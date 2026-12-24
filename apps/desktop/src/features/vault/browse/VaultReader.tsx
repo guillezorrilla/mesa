@@ -4,6 +4,8 @@ import { Muted } from '@/components/text/Muted';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableRow } from '@/components/ui/table';
+import { ImageCanvas } from '@/features/files/viewer/ImageCanvas';
+import { fromBase64 } from '@/lib/bridge/bytes';
 import { useOptional } from '@/lib/calls/useCommand';
 import { ProposeOwnNote } from '../company/ProposeOwnNote';
 import { explain, NoteMarkdown } from '../NoteMarkdown';
@@ -193,6 +195,19 @@ function Preview({ read, onSelect }: { read: VaultRead; onSelect: Select }) {
       </>
     );
   }
+  if (read.preview === 'image')
+    return (
+      <div className="flex h-[70vh] rounded-md border">
+        <ImageCanvas
+          name={read.path}
+          type={read.type}
+          size={fromBase64(read.bytes).length}
+          bytes={read.bytes}
+        >
+          <OpenInObsidian path={read.path} />
+        </ImageCanvas>
+      </div>
+    );
   return <NoPreview path={read.path} why={read.reason} />;
 }
 

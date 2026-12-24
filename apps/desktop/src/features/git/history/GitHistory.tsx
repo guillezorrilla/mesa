@@ -11,6 +11,7 @@ import { useDiffLook } from '../diff/look/useDiffLook';
 import type { OpenFile } from '../diff/stack/DiffStack';
 import { CommitActionDialog } from './actions/CommitActionDialog';
 import { useCommitActions } from './actions/useCommitActions';
+import { baseOf } from './baseOf';
 import { CommitList } from './CommitList';
 import { CommitTitle } from './CommitTitle';
 import { CompareForm } from './CompareForm';
@@ -18,9 +19,6 @@ import { FoundCommits } from './FoundCommits';
 import { GitComparison } from './GitComparison';
 import { GitInsight } from './GitInsight';
 import { useGitHistory } from './useGitHistory';
-
-/** Git's name for the start of a history, which a first commit is compared with. */
-const START = ':root';
 
 /** The Git tab's History: the drawn commits, searched or not, beside the changes of the one picked. */
 export function GitHistory(props: {
@@ -160,7 +158,7 @@ export function GitHistory(props: {
             <GitComparison
               key={commit.oid}
               target={target}
-              base={commit.parents[0] ?? START}
+              base={baseOf(commit)}
               head={commit.oid}
               look={look}
               onOpenFile={props.onOpenFile}

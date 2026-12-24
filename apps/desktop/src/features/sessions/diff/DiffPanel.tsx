@@ -99,7 +99,15 @@ export function DiffPanel(props: {
               onOpenFile={sessionFiles ? openFile : undefined}
               readWhole={panel.readWhole}
               imageOf={panel.imageOf}
-              renderFile={(section) => <NotedFile {...section} notes={notes} />}
+              renderFile={(section) => (
+                <NotedFile
+                  {...section}
+                  notes={notes}
+                  onPreview={
+                    sessionFiles && ((path) => sessionFiles.preview(props.sessionId, path))
+                  }
+                />
+              )}
             >
               {data.omitted > 0 && (
                 <p className="px-3 py-3 text-xs text-state-waiting">

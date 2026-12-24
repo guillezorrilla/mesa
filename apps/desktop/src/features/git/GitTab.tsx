@@ -1,32 +1,37 @@
-import type { GitGraphCommit } from '@mesa/core';
 import { GitBranch } from 'lucide-react';
 import { useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import type { FileTarget } from '@/features/files/tabs/tab';
 import { CheckoutPicker } from '@/features/worktrees/CheckoutPicker';
+import type { GitPlace } from '@/lib/window/workspaceView';
 import { DiffBasePicker } from './branch/DiffBasePicker';
 import { GitCompared } from './changes/GitCompared';
 import { GitUncommitted } from './changes/GitUncommitted';
 import { useGitChanges } from './changes/useGitChanges';
 import type { OpenFile } from './diff/stack/DiffStack';
+import { FileHistory } from './history/FileHistory';
 import { GitHistory } from './history/GitHistory';
 
 /** The project's Git tab: one checkout's changes, against its last commit or any other, and its history. */
 export function GitTab(props: {
   project: string;
-  /** The checkout it opens on; the project's main one without it. */
-  initialCheckout?: string;
+  /** What it opens on; without it, the changes of the project's main checkout. */
+  at?: GitPlace;
   /** After this tab stages, unstages, commits or refreshes. */
   onChanged?: () => void;
   onOpenFile?: (file: FileTarget) => void;
 }) {
-  const { project, onOpenFile } = props;
-  const [checkout, setCheckout] = useState(props.initialCheckout ?? '');
-  const [view, setView] = useState<'changes' | 'history'>('changes');
+  const { project, at, onOpenFile } = props;
+  const [checkout, setCheckout] = useState(at?.checkout ?? '');
+  const [view, setView] = useState<'changes' | 'history'>(
+    at?.path || at?.commit ? 'history' : 'changes',
+  );
+  // The one file History is of; none: every commit.
+  const [path, setPath] = useState(at?.path);
   // What the changes are compared with: the last commit, whose changes can be staged, or another.
   const [base, setBase] = useState('HEAD');
   // The commit History shows, kept while Changes is up.
-  const [commit, setCommit] = useState<GitGraphCommit>();
+  const [commit, setCommit] = useState(at?.commit);
   const target = { project, checkout: checkout || undefined };
   const git = useGitChanges(target, props.onChanged);
   const status = git.status.data;
@@ -64,6 +69,7 @@ export function GitTab(props: {
           setCheckout(path);
           setBase('HEAD');
           setCommit(undefined);
+          setPath(undefined);
         }}
       />
       {view === 'changes' && (
@@ -79,7 +85,18 @@ export function GitTab(props: {
       className="flex h-[calc(100vh-13rem)] min-h-[30rem] flex-col overflow-hidden rounded-lg border bg-card/40"
       aria-label="Git status"
     >
-      {view === 'history' ? (
+      {view === 'history' && path ? (
+        <FileHistory
+          target={target}
+          path={path}
+          bar={bar}
+          onOpenFile={openFile}
+          onAll={(shown) => {
+            setCommit(shown);
+            setPath(undefined);
+          }}
+        />
+      ) : view === 'history' ? (
         <GitHistory
           key={`history:${checkout}`}
           target={target}

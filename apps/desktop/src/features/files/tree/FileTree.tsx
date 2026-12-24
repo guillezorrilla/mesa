@@ -99,6 +99,8 @@ export function FileTree(props: FileTreeProps) {
           beside={props.beside}
           editor={menu.editor}
           searches={Boolean(props.onSearch)}
+          previews={Boolean(props.onPreview)}
+          history={menu.history}
           busy={acting}
           onAction={menu.onAction}
           onClosed={menu.onClosed}

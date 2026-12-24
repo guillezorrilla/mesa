@@ -2,8 +2,8 @@ import type { GitGraphCommit } from '@mesa/core';
 import { useNow } from '@/lib/time/useNow';
 import type { CommitMenu } from './actions/CommitMenuItems';
 import { CommitRow } from './CommitRow';
-import { GraphLines, laneColor, ROW, widthOf } from './GraphLines';
-import { graphLanes } from './graphLanes';
+import { GraphLines, laneColor, ROW, widthOf } from './graph/GraphLines';
+import { graphLanes } from './graph/graphLanes';
 import { PageEnd } from './PageEnd';
 import type { usePages } from './usePages';
 

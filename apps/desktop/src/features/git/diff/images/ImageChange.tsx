@@ -5,7 +5,9 @@ import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { BytesImage } from '@/features/files/viewer/BytesImage';
+import { CHECKER } from '@/features/files/viewer/checker';
 import { useOptional } from '@/lib/calls/useCommand';
+import { cn } from '@/lib/utils';
 import type { DiffFile } from '../diffFiles';
 import { ImageOverlay } from './ImageOverlay';
 import { type ImageSide, type ImageSource, imageSides } from './imageSides';
@@ -80,7 +82,7 @@ function OneSide(props: { side: ImageSide; name: string }) {
         bytes={bytes}
         type={type}
         alt={`${props.name}: ${props.side.path}`}
-        className="mx-auto max-h-[60vh] max-w-full object-contain"
+        className={cn(CHECKER, 'mx-auto max-h-[60vh] max-w-full object-contain')}
         onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) =>
           setPixels(`${naturalWidth} by ${naturalHeight}, `)
         }

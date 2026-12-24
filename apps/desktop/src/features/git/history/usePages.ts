@@ -1,8 +1,8 @@
-import type { GitGraphCommit } from '@mesa/core';
+import type { GitLogCommit } from '@mesa/core';
 import { useRef } from 'react';
 import { useResetState } from '@/lib/useResetState';
 
-export type CommitPage = { commits: GitGraphCommit[]; more: boolean };
+export type CommitPage = { commits: GitLogCommit[]; more: boolean };
 
 /** The commits of `first` and of the pages after it, each read once the one before was seen to its end. */
 export function usePages(

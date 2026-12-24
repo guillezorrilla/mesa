@@ -135,3 +135,31 @@ test("a review session's checkout offers only a commit's hash", async () => {
   await click(items[0]);
   expect(platform.pasteboard).toEqual(['b'.repeat(40)]);
 });
+
+test("a file's history shows each commit's change of it alone, by both its names at a rename", async () => {
+  const log = (letter: string, path: string, parent?: string) => ({
+    ...commit(letter, parent),
+    path,
+  });
+  const { bridge, calls } = history({
+    'git log': () =>
+      envelope({
+        checkout,
+        commits: [log('c', 'cove.md', 'b'), log('b', 'cove.md', 'a'), log('a', 'reef.md')],
+        more: false,
+      }),
+  });
+  await renderWithMesa(<GitTab project="lantern-cove" at={{ path: 'cove.md' }} />, bridge);
+  expect(listed()).toEqual(['Commit c', 'Commit b', 'Commit a']);
+  const compared = () => calls.filter((args) => args.includes('compare')).at(-1);
+  expect(compared()?.slice(-3)).toEqual(['b'.repeat(40), 'c'.repeat(40), 'cove.md']);
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[aria-label="Commits"] button')].find((row) =>
+      row.textContent?.includes('Commit b'),
+    ),
+  );
+  expect(compared()?.slice(-3)).toEqual(['b'.repeat(40), 'cove.md', 'reef.md']);
+  // Every commit again, the one picked staying, now with all it changed.
+  await click(document.querySelector<HTMLElement>('[aria-label="Show all commits"]') ?? undefined);
+  expect(compared()?.at(-1)).toBe('b'.repeat(40));
+});

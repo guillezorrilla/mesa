@@ -78,9 +78,9 @@ export function ProjectScreen(props: {
         <div className="space-y-3">
           <PutOnGitHub project={project.name} shape="banner" />
           <GitTab
-            key={project.name}
+            key={`${project.name}:${page.arrivals}`}
             project={project.name}
-            initialCheckout={page.gitCheckout}
+            at={page.gitAt}
             onChanged={page.gitChanged}
             onOpenFile={files.open}
           />

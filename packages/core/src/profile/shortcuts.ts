@@ -36,6 +36,8 @@ export const FIXED_SHORTCUTS = {
   closeTab: 'Mod+W',
   previousTab: 'Ctrl+Tab',
   wrapLines: 'Alt+Z',
+  nextView: 'Mod+Shift+V',
+  findInText: 'Mod+F',
 } as const;
 
 const RESERVED = new Set(['Mod+Q', 'Mod+W', 'Mod+R', 'Mod+H', 'Mod+M']);

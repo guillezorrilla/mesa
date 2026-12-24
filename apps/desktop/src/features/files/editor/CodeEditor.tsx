@@ -1,16 +1,9 @@
-import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
-import { useInterfaceDark } from '@/lib/window/useInterfaceDark';
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import type { Jump } from '../tabs/tab';
 import { editorOptions } from './editorOptions';
 import type { Monaco, TextModel, ViewState } from './monaco/loadMonaco';
-import { applyTheme } from './monaco/theme';
 import type { EditorSettings } from './useEditorSettings';
-
-/** Keeps every editor in the interface's colours, light or dark. */
-export function useEditorTheme(monaco: Monaco) {
-  const dark = useInterfaceDark();
-  useEffect(() => applyTheme(monaco, dark), [monaco, dark]);
-}
+import { useEditorTheme } from './useEditorTheme';
 
 /**
  * Monaco on `model`, filling its parent. The model and `view` (the cursor, the scroll, the folds)
@@ -20,6 +13,8 @@ export function CodeEditor(props: {
   monaco: Monaco;
   model: TextModel;
   view?: RefObject<ViewState | null>;
+  /** The line to show first, once: where the file's rendered text was. */
+  top?: RefObject<number | undefined>;
   label: string;
   settings: EditorSettings;
   readOnly?: boolean;
@@ -27,6 +22,8 @@ export function CodeEditor(props: {
   jump?: Jump;
   onJumped?: () => void;
   onBlur?: () => void;
+  /** The cursor is on another line, or on its first. */
+  onLine?: (line: number) => void;
 }) {
   const { monaco, model, settings, readOnly = false, jump } = props;
   const host = useRef<HTMLDivElement>(null);
@@ -37,22 +34,35 @@ export function CodeEditor(props: {
   const create = useEffectEvent((parent: HTMLElement) =>
     monaco.editor.create(parent, { ...options, model }),
   );
-  const { view } = props;
+  const { view, top } = props;
   const blurred = useEffectEvent(() => props.onBlur?.());
+  const moved = useEffectEvent((line: number) => props.onLine?.(line));
   // biome-ignore lint/correctness/useExhaustiveDependencies: each file makes a new editor.
   useEffect(() => {
     if (!host.current) return;
     const created = create(host.current);
     editor.current = created;
     if (view?.current) created.restoreViewState(view.current);
+    if (top?.current) created.setScrollTop(created.getTopForLineNumber(top.current));
+    if (top) top.current = undefined;
     const blur = created.onDidBlurEditorWidget(blurred);
+    moved(created.getPosition()?.lineNumber ?? 1);
+    const cursor = created.onDidChangeCursorPosition(({ position }) => moved(position.lineNumber));
     return () => {
-      if (view) view.current = created.saveViewState();
       editor.current = null;
       blur.dispose();
+      cursor.dispose();
       created.dispose();
     };
-  }, [monaco, model, view]);
+  }, [monaco, model, view, top]);
+  // Kept as it goes, before what takes its place (the rendered text) starts at it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each file makes a new editor.
+  useLayoutEffect(
+    () => () => {
+      if (view && editor.current) view.current = editor.current.saveViewState();
+    },
+    [monaco, model, view],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: the options are what these make.
   useEffect(() => {
     editor.current?.updateOptions(options);

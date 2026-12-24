@@ -7,10 +7,10 @@ import { useDiffStack } from '../diff/stack/useDiffStack';
 /** The changes between two refs, read as `look` asks, and where the person is in them. */
 export function useGitComparison(
   target: { project: string; checkout?: string },
-  { base, head }: { base: string; head: string },
+  { base, head, paths }: { base: string; head: string; paths?: string[] },
   { ignoreSpace, collapse }: DiffLook,
 ) {
-  const read = { ...target, base, head, ignoreSpace };
+  const read = { ...target, base, head, paths, ignoreSpace };
   const compared = useCommand('git.compare', { ...read, full: !collapse });
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const run = useRun();

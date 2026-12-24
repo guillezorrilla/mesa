@@ -282,6 +282,8 @@ const ConfigShape = z.strictObject({
       fontSize: z.number().int().min(10).max(24).default(13),
       tabSize: z.number().int().min(2).max(8).default(2),
       wordWrap: z.boolean().default(true),
+      // How a Markdown file opens.
+      markdown: z.enum(['rendered', 'source']).default('rendered'),
       vim: z.boolean().default(false),
       external: z
         .array(z.string().min(1))

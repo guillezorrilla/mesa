@@ -15,6 +15,8 @@ export function GitComparison(props: {
   target: { project: string; checkout?: string };
   base: string;
   head: string;
+  /** Only these files. */
+  paths?: string[];
   look: DiffLook;
   title: ReactNode;
   /** Shows how far the two refs are apart. */

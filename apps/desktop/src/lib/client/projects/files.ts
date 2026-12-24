@@ -6,6 +6,7 @@ import type {
   FileLook,
   FileMatches,
   FileOpened,
+  FilePreview,
   FileSearch,
   FilesFound,
   FoundEditor,
@@ -63,6 +64,10 @@ export const filesCommands = {
     project,
     path,
   ]),
+  /** What an HTML file shown in the browser may load; Rust asks for the files themselves. */
+  'files.preview': commandWith<{ project: string; checkout?: string; path: string }, FilePreview>(
+    ({ project, checkout, path }) => ['files', 'preview', ...at(checkout), '--', project, path],
+  ),
   /** The file itself on the clipboard, or with `image` its picture. */
   'files.copy': commandWith<
     { project: string; checkout?: string; path: string; image?: boolean },

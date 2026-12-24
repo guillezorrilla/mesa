@@ -82,7 +82,9 @@ fn add_parents(cwd: &str, ranges: &mut [Value]) -> Result<(), Failure> {
         })
         .collect();
     for range in ranges {
-        let found = range["commit"]["oid"].as_str().and_then(|oid| parents.get(oid));
+        let found = range["commit"]["oid"]
+            .as_str()
+            .and_then(|oid| parents.get(oid));
         if let Some(found) = found {
             range["commit"]["parents"] = json!(found);
         }

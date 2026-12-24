@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useShowGit } from '@/features/git/blame/useShowGit';
 import { moveListFocus } from '../browse/listKeys';
 import { externalName } from '../editor/externalEditor';
 import { useEditorSettings } from '../editor/useEditorSettings';
@@ -32,6 +33,8 @@ export type FileTreeProps = {
   /** The file open beside it, and whether it has changes not saved. */
   opened?: { path: string; dirty: boolean };
   onOpen: (target: { path: string; line?: number }, way?: OpenWay) => void;
+  /** Shows an HTML file as its page; not offered without it. */
+  onPreview?: (path: string) => void;
   /** A file opens beside a session, not on a page of its own. */
   beside?: boolean;
   /** A file or folder has another path now, or is gone (null). */
@@ -59,6 +62,7 @@ export function useTreeCommands(props: FileTreeProps) {
     onMoved: props.onMoved,
   });
   const { rows } = tree;
+  const showGit = useShowGit(project);
   const { external } = useEditorSettings().settings;
   const box = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<string>();
@@ -106,6 +110,7 @@ export function useTreeCommands(props: FileTreeProps) {
     const { path, entry } = row;
     if (action === 'open-mesa') open(row, { in: 'mesa' });
     if (action === 'open-external') open(row, { in: 'external' });
+    if (action === 'preview') props.onPreview?.(path);
     if (action === 'stage' || action === 'unstage') void actions.index(action, path);
     if (action === 'discard' && entry.change) setAsking({ kind: 'discard', change: entry.change });
     if (action === 'rename') setRenaming(path);
@@ -113,6 +118,7 @@ export function useTreeCommands(props: FileTreeProps) {
     if (action === 'copy') void actions.copy(path);
     if (action === 'copy-path') void actions.copyText(`${tree.root}/${path}`, 'the path');
     if (action === 'copy-relative') void actions.copyText(path, 'the relative path');
+    if (action === 'history') showGit?.({ checkout: checkout || undefined, path });
     if (action === 'reveal') void actions.reveal(path);
     if (action === 'find')
       props.onSearch?.({ folder: entry.kind === 'directory' ? path : parentOf(path) });
@@ -192,6 +198,7 @@ export function useTreeCommands(props: FileTreeProps) {
       row: rowAt(menuPath),
       unsaved: menuPath !== undefined && unsaved(menuPath),
       editor: externalName(external),
+      history: showGit && { project, checkout: checkout || undefined },
       openOn: setMenuPath,
       onAction: (action: RowAction) => {
         // The open menu keeps the focus, which the name's field and Search's need.

@@ -22,6 +22,7 @@ import {
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
+import { NoteMarkdown } from './NoteMarkdown';
 import { VaultScreen } from './VaultScreen';
 
 const at = '2026-09-24T12:00:00.000Z';
@@ -311,7 +312,7 @@ const READS: Record<string, VaultPreview> = {
   'Garden/beds.base': { preview: 'base', yaml: 'views:\n  - type: table\n' },
   'raw/chart.png': {
     preview: 'unsupported',
-    reason: 'Mesa does not preview images, audio, video, or PDFs',
+    reason: 'Mesa previews only images of up to 50 MB here, not audio, video, or PDFs',
   },
   'raw/tides.json': {
     preview: 'unsupported',
@@ -437,13 +438,37 @@ test('broken and ambiguous links are marked, explained, and an ambiguous one off
   expect(reader(byTestId)?.textContent).toContain('No note links here.');
 });
 
+test('an image is drawn, in the reader and in a note that embeds it', async () => {
+  const image = { preview: 'image', type: 'image/png', bytes: 'dGlkZQ==' } as const;
+  const chart = NOTES.find(({ path }) => path === 'raw/chart.png') as VaultItem;
+  const { bridge } = readerBridge({
+    'vault read': () => envelope(readOf(chart, image, undefined)),
+  });
+  const byTestId = await renderWithMesa(<VaultScreen />, bridge);
+  await select(byTestId, 'raw/chart.png');
+  expect(reader(byTestId)?.querySelector('img')?.alt).toBe('raw/chart.png');
+
+  const onSelect = vi.fn();
+  const text = '![[chart.png]]';
+  const link = { text, start: 5, end: 5 + text.length, embed: true, target: 'chart.png' };
+  const found = { ...link, status: 'resolved', path: 'raw/chart.png' } as VaultLink;
+  await renderWithMesa(
+    <NoteMarkdown body={`See: ${text}`} links={[found]} onSelect={onSelect} testId="note" />,
+    bridge,
+  );
+  const drawn = document.querySelector('[data-testid="note"] img');
+  expect(drawn?.getAttribute('alt')).toBe('raw/chart.png');
+  await click(drawn?.closest('button') ?? undefined);
+  expect(onSelect).toHaveBeenCalledWith('raw/chart.png');
+});
+
 test('a canvas, a base, an attachment, and another file say Preview not available and open in Obsidian', async () => {
   const { bridge, calls } = readerBridge();
   const byTestId = await renderWithMesa(<VaultScreen />, bridge);
   const cases: [string, string][] = [
     ['projects/tide/map.canvas', "Mesa shows a canvas's text, not its layout."],
     ['Garden/beds.base', "Mesa shows a base's YAML, not its views."],
-    ['raw/chart.png', 'Mesa does not preview images, audio, video, or PDFs.'],
+    ['raw/chart.png', 'Mesa previews only images of up to 50 MB here, not audio, video, or PDFs.'],
     ['raw/tides.json', 'Mesa previews only Markdown, canvases, and bases.'],
   ];
   for (const [path, why] of cases) {
@@ -739,7 +764,7 @@ test('a look or a read still running is not asked again, and the looks stop with
     });
     const byTestId = await renderWithMesa(<VaultScreen />, bridge);
     const lists = () => calls.filter((c) => c[2] === 'list').length;
-    const reads = () => calls.filter((c) => c[2] === 'read').length;
+    const reads = () => calls.filter((c) => c[2] === 'read' && c[4] === 'wiki/currents.md').length;
     expect(lists()).toBe(1);
 
     slowList = deferred();

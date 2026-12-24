@@ -253,3 +253,12 @@
     scroll-behavior: auto;
   }
 }
+
+/* The words found in rendered Markdown (features/files/rendered/useFind.ts). */
+::highlight(mesa-find) {
+  background-color: color-mix(in oklch, var(--state-waiting) 30%, transparent);
+}
+::highlight(mesa-find-current) {
+  background-color: var(--state-waiting);
+  color: var(--background);
+}

@@ -1,10 +1,10 @@
 import type { GitGraphCommit } from '@mesa/core';
 import { useState } from 'react';
-import { said, useToast } from '@/components/status/Toast';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { said } from '@/components/status/Toast';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import type { CommitAction } from './commitActions';
+import { useCopyHash } from './useCopyHash';
 
 const COMMANDS = {
   checkout: 'git.checkout',
@@ -25,8 +25,7 @@ export function useCommitActions(
   const [asked, setAsked] = useState<{ action: CommitAction; commit: GitGraphCommit }>();
   const run = useRun();
   const { acting, act } = useAct();
-  const toast = useToast();
-  const { clipboard } = usePlatform();
+  const copy = useCopyHash();
   const start = (branch: string) =>
     act(async () => {
       if (!asked) return undefined;
@@ -54,11 +53,7 @@ export function useCommitActions(
     acting,
     /** Does what was asked; `branch` names the one to create. */
     start: (branch: string) => void start(branch),
-    copy: (commit: GitGraphCommit) =>
-      void clipboard.write(commit.oid).then(
-        () => toast(`Copied ${commit.oid.slice(0, 7)}`, 'confirmation'),
-        (error: unknown) => toast(`Could not copy the hash: ${String(error)}`, 'alert'),
-      ),
+    copy,
   };
 }
 

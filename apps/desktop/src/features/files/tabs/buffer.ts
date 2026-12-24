@@ -9,6 +9,8 @@ export type FileBuffer = {
   monaco: Monaco;
   model: TextModel;
   view: RefObject<ViewState | null>;
+  /** The line its rendered text was scrolled to, for the editor to start at. */
+  top: RefObject<number | undefined>;
 };
 /** A buffer and what saving it needs. */
 export type Kept = FileBuffer & {
@@ -29,7 +31,14 @@ export function bufferOf(
   const model = modelOf(monaco, file.text, path, file.readOnly);
   const endings = readEndings(file.text);
   const saved = model.getAlternativeVersionId();
-  const buffer: Kept = { monaco, model, view: { current: null }, endings, saved };
+  const buffer: Kept = {
+    monaco,
+    model,
+    view: { current: null },
+    top: { current: undefined },
+    endings,
+    saved,
+  };
   model.onDidChangeContent(({ changes }) => {
     followEdit(buffer.endings, changes);
     onEdit();

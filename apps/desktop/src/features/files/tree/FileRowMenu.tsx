@@ -4,13 +4,17 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut,
 } from '@/components/ui/context-menu';
+import type { FileAt } from '@/features/git/blame/useBlame';
+import { WhenCommitted } from '@/features/git/blame/WhenCommitted';
 import { usePlace } from '@/lib/place/usePlace';
+import { isHtml } from '../isHtml';
 import { isStaged } from './fileStatus';
 import type { TreeRow } from './treeRows';
 
 export type RowAction =
   | 'open-mesa'
   | 'open-external'
+  | 'preview'
   | 'new-file'
   | 'new-folder'
   | 'stage'
@@ -21,6 +25,7 @@ export type RowAction =
   | 'copy'
   | 'copy-path'
   | 'copy-relative'
+  | 'history'
   | 'reveal'
   | 'find';
 
@@ -36,6 +41,10 @@ export function FileRowMenu(props: {
   editor?: string;
   /** Contents can be searched from here. */
   searches: boolean;
+  /** An HTML file can be shown as its page. */
+  previews: boolean;
+  /** Where its commits are; not offered without it. */
+  history?: Omit<FileAt, 'path'>;
   onAction: (action: RowAction) => void;
   /** Once it has closed, for the focus to go somewhere. */
   onClosed: () => void;
@@ -67,6 +76,7 @@ export function FileRowMenu(props: {
         <>
           {item('open-mesa', props.beside ? 'Open beside' : 'Open in Mesa')}
           {props.editor && item('open-external', `Open in ${props.editor}`)}
+          {props.previews && isHtml(entry.path) && item('preview', 'Open preview')}
           <ContextMenuSeparator />
         </>
       )}
@@ -88,6 +98,11 @@ export function FileRowMenu(props: {
           {item('copy', 'Copy', away)}
           {item('copy-path', 'Copy path')}
           {item('copy-relative', 'Copy relative path')}
+          {props.history && entry.kind === 'file' && !gone && (
+            <WhenCommitted {...props.history} path={entry.path}>
+              {item('history', 'File history')}
+            </WhenCommitted>
+          )}
           <ContextMenuSeparator />
           {item('reveal', 'Reveal in Finder', away)}
           {props.searches && item('find', 'Find in folder...', gone && entry.kind === 'directory')}

@@ -4,12 +4,12 @@ import { type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { BytesImage } from './BytesImage';
+import { CHECKER } from './checker';
 
 const STEP = 1.25;
 const MIN = 0.05;
 const MAX = 16;
-
-/** An image fitted to the space, or at a zoom. */
+/** An image fitted to the space, or at a zoom, over a checker. */
 export function ImageCanvas(props: {
   name: string;
   type: string;
@@ -19,7 +19,6 @@ export function ImageCanvas(props: {
   /** The buttons at the end of its bar. */
   children: ReactNode;
 }) {
-  const { bytes, type } = props;
   const [pixels, setPixels] = useState<{ width: number; height: number }>();
   const [failed, setFailed] = useState(false);
   // None is fitted.
@@ -60,10 +59,10 @@ export function ImageCanvas(props: {
           className={`grid min-h-0 flex-1 overflow-auto p-4 ${zoom === undefined ? 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]' : ''}`}
         >
           <BytesImage
-            bytes={bytes}
-            type={type}
+            bytes={props.bytes}
+            type={props.type}
             alt={props.name}
-            className={`m-auto ${zoom === undefined ? 'max-h-full max-w-full object-contain' : 'max-w-none'}`}
+            className={`m-auto ${CHECKER} ${zoom === undefined ? 'max-h-full max-w-full object-contain' : 'max-w-none'}`}
             style={zoom === undefined || !pixels ? undefined : { width: pixels.width * zoom }}
             onLoad={({ currentTarget: image }) => {
               const { naturalWidth: width, naturalHeight: height } = image;

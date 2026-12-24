@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BytesImage } from '@/features/files/viewer/BytesImage';
+import { CHECKER } from '@/features/files/viewer/checker';
 import type { Drawable } from './ImageChange';
 
 /** The new image over the old one: up to a line that is dragged across, or faded in. */
@@ -7,7 +8,7 @@ export function ImageOverlay(props: { before: Drawable; after: Drawable; way: 's
   const { before, after, way } = props;
   const [at, setAt] = useState(50);
   const swipe = way === 'swipe';
-  const layer = 'max-h-[60vh] w-full object-contain [grid-area:1/1]';
+  const layer = `${CHECKER} max-h-[60vh] w-full object-contain [grid-area:1/1]`;
   return (
     <div className="mx-auto w-fit max-w-full">
       <div className="relative grid grid-cols-[minmax(0,1fr)]">

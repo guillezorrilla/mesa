@@ -1004,7 +1004,7 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
           : { text, lines: text.split('\n').length }),
       }),
     // Saved by hand, so the edit is still unsaved when the page is left.
-    config: editorConfig({ autosave: false }),
+    config: editorConfig({ autosave: false, markdown: 'source' }),
     'files write': (_, stdin) => {
       text = stdin ?? '';
       revision = 'b'.repeat(64);
@@ -1069,7 +1069,7 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
   expect(byTestId('files-workspace')).toHaveLength(1);
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent === 'Preview',
+      (button) => button.textContent === 'Rendered',
     ),
   );
   expect(byTestId('markdown-preview')[0]?.querySelector('h1')?.textContent).toBe('Edited');
@@ -2800,6 +2800,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       fontSize: 13,
       tabSize: 2,
       wordWrap: true,
+      markdown: 'rendered',
       vim: false,
       external: [],
     },
@@ -2958,7 +2959,7 @@ test('quitting asks first while a file beside a session has edits that are not s
     },
   });
   const { bridge } = fakeBridge({
-    config: editorConfig({ autosave: false }),
+    config: editorConfig({ autosave: false, markdown: 'source' }),
     sessions: () => envelope([managedRow('aaaaaaaa')]),
     'files read': () =>
       envelope({ path: 'reef.md', text: 'saved', revision: 'a'.repeat(64), lines: 1 }),
