@@ -1,5 +1,5 @@
 import type { ViewQuery } from '@mesa/core';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useRepoAccess } from '../../github/useRepoAccess';
 import type { FollowDialogProps } from '../../tracker/trackers';
 import { FollowDialogFrame } from '../FollowDialogFrame';
@@ -24,12 +24,11 @@ export function FollowRepoDialog(props: FollowDialogProps) {
   };
   // A repo given access to just now is picked.
   const added = access.status.step === 'added' ? access.status.repos[0] : undefined;
-  useEffect(() => {
-    if (!added) return;
-    setPicked(added);
-    setLabels([]);
-    setMilestone(undefined);
-  }, [added]);
+  const [lastAdded, setLastAdded] = useState<string>();
+  if (added && added !== lastAdded) {
+    setLastAdded(added);
+    pick(added);
+  }
   const repo = picked ?? access.repos?.[0]?.fullName;
   const query: ViewQuery | undefined = repo
     ? {

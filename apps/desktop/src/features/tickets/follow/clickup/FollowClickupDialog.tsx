@@ -5,8 +5,9 @@ import { useCommand } from '@/lib/calls/useCommand';
 import type { FollowDialogProps } from '../../tracker/trackers';
 import { FollowDialogFrame } from '../FollowDialogFrame';
 import { useFollowView } from '../useFollowView';
-import { type ClickupLocation, ClickupLocationTree } from './ClickupLocationTree';
+import { ClickupLocationTree } from './ClickupLocationTree';
 import { ClickupSavedViews } from './ClickupSavedViews';
+import { type ClickupLocation, firstLocation } from './clickupLocations';
 
 const MODES = [
   ['location', 'Location'],
@@ -23,6 +24,9 @@ export function FollowClickupDialog(props: FollowDialogProps) {
   const [mode, setMode] = useState<'location' | 'saved'>('location');
   const [location, setLocation] = useState<ClickupLocation>();
   const [savedView, setSavedView] = useState<ClickupSavedView>();
+  // The first List is picked once: a later read of the tree does not move the pick.
+  const first = locations.data && firstLocation(locations.data.workspaces);
+  if (!location && first) setLocation(first);
   const picked =
     mode === 'location'
       ? location && { at: { [location.kind]: location.id }, ...location }

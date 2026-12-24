@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { FileEditor } from '@/features/files/editor/FileEditor';
+import { useUnloadGuard } from '@/features/files/useUnloadGuard';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 
@@ -25,15 +26,7 @@ export function InstructionsPanel(props: {
   const [draft, setDraft] = useState('');
   const dirty = Boolean(opened && draft !== opened.text);
   useEffect(() => props.onDirtyChange(dirty), [dirty, props.onDirtyChange]);
-  useEffect(() => {
-    if (!dirty) return;
-    const preventClose = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', preventClose);
-    return () => window.removeEventListener('beforeunload', preventClose);
-  }, [dirty]);
+  useUnloadGuard(dirty);
   const visible = (files.data ?? []).filter(
     (row) =>
       filter === 'all' ||
