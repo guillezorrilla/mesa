@@ -1,8 +1,8 @@
 //! News of the sessions for a caller on a machine, who cannot watch its files (ADR-0048):
 //!   caller: {"id","events":true}         server: {"event":"sessions"} after each change
 //! The same line asks for news of the vault, {"event":"vault"}: vault/history.rs. With "quiet":<seconds>
-//! the caller says that it writes a line, an empty one too, more often than that: SSH may not tell for
-//! hours that a caller is gone, so without one the server ends.
+//! the caller says that it writes something, an empty line too, more often than that: SSH may not tell for
+//! hours that a caller is gone, so after as long without a byte the server ends.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

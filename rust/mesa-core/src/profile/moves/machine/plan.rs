@@ -15,7 +15,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::machines::store::{self, Machine};
 use crate::profile::moves::item::{Shelf, Unit};
-use crate::profile::moves::journal::Journal;
+use crate::profile::moves::journal::{Journal, OnMachine};
 use crate::profile::moves::kinds;
 use crate::profile::moves::names::Names;
 use crate::profile::moves::plan::Step;
@@ -96,15 +96,20 @@ impl Plan {
         let mut there = There::open(&machine)?;
         let first: Seen = there.ask(&Ask::Look {
             folders: Vec::new(),
+            id: journal.as_ref().map(|j| j.id.clone()),
         })?;
         if let Some(journal) = &mut journal {
-            match first.vault {
-                Some(_) => super::ends::not_undoing(journal, &machine.name)?,
-                // Nothing is placed before there is a profile: a machine that was made again under this name.
-                None => {
-                    journal.kept.clear();
-                    journal.machine = None;
-                }
+            if super::ends::made_again(journal, &first) {
+                journal.kept.clear();
+                // What was on is paused here, and is on nowhere now.
+                let on = journal.machine.take().and_then(|own| own.on);
+                journal.machine = Some(OnMachine {
+                    waits: on.clone().unwrap_or_default(),
+                    on,
+                    ..OnMachine::default()
+                });
+            } else {
+                super::ends::not_undoing(journal, &machine.name)?;
             }
         }
         let home = crate::profile::context::home();
@@ -112,7 +117,7 @@ impl Plan {
         let paths: Vec<&str> = registry.iter().filter_map(|e| e["path"].as_str()).collect();
         let map = Map::new((&home, &first.home), (&root, &first.root), &paths);
         let folders = projects.iter().filter_map(|p| map.rel(&p.path)).collect();
-        let seen: Seen = there.ask(&Ask::Look { folders })?;
+        let seen: Seen = there.ask(&Ask::Look { folders, id: None })?;
 
         let kept = journal.iter().flat_map(|j| &j.kept).filter(|k| k.ours);
         let ours: BTreeSet<&str> = kept.map(|k| k.unit.as_str()).collect();

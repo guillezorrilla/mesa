@@ -170,6 +170,8 @@ fn answer_ask(socket: UnixStream, input: Input, pid: u32) -> Option<Asked> {
     };
     let mut socket = socket;
     let _ = socket.write_all(format!("{}\n{text}", text.len()).as_bytes());
+    // For a second ask, which has no answer. Not the sign of the end: see `given` in serve/served.rs.
+    let _ = socket.shutdown(std::net::Shutdown::Write);
     None
 }
 

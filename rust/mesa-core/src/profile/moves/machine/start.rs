@@ -53,6 +53,13 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         let ever = own.on.take().unwrap_or_default();
         // An earlier run may have paused some and not started them. The others a person may have stopped there.
         let mut all = std::mem::take(&mut own.waits);
+        // Some of an earlier run may not have come to a machine that was made again.
+        let came = |list, name: &String| {
+            let shelf = Shelf::List(list, name.to_lowercase());
+            journal.kept.iter().any(|k| k.shelf == shelf && k.checked)
+        };
+        all.bots.retain(|name| came(List::Bots, name));
+        all.automations.retain(|name| came(List::Automations, name));
         all.bots.extend(bots.values().cloned());
         all.automations.extend(rules.values().cloned());
         // As they came, or as a person changed them there since.

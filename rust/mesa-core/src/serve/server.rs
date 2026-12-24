@@ -8,8 +8,9 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::ExitCode;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -21,6 +22,8 @@ use crate::serve::open::Open;
 
 /// How long the calls of a caller that fell silent get to end.
 const LAST: Duration = Duration::from_secs(10 * 60);
+/// How often it is looked at whether they did.
+const LOOK: Duration = Duration::from_millis(100);
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let socket = crate::profile::context::path(call, "commandSocket")?;
@@ -42,23 +45,42 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut calls = Vec::new();
     let open = Open::default();
     let (give, given) = channel();
+    let heard = Arc::new(Mutex::new(Instant::now()));
+    let hears = heard.clone();
     std::thread::spawn(move || {
-        let mut lines = Lines::new(std::io::stdin().lock());
+        let mut lines = Lines::new(Heard {
+            input: std::io::stdin().lock(),
+            last: hears,
+        });
         while let Some(line) = lines.next_line() {
             if give.send(line).is_err() {
                 return;
             }
         }
     });
-    let mut quiet = None;
+    let mut quiet: Option<Duration> = None;
     let mut silent = false;
     loop {
         let line = match quiet {
             None => given.recv().ok(),
-            Some(limit) => given
-                .recv_timeout(limit)
-                .inspect_err(|e| silent = *e == std::sync::mpsc::RecvTimeoutError::Timeout)
-                .ok(),
+            Some(limit) => {
+                let quiet_for = || heard.lock().map_or(Duration::ZERO, |last| last.elapsed());
+                let wait = limit.saturating_sub(quiet_for()).max(LOOK);
+                match given.recv_timeout(wait) {
+                    Err(RecvTimeoutError::Timeout) => {
+                        // A large line may still arrive over a slow network, and calls still run.
+                        let runs = calls
+                            .iter()
+                            .any(|call: &JoinHandle<()>| !call.is_finished());
+                        silent = quiet_for() >= if runs { limit + LAST } else { limit };
+                        if !silent {
+                            continue;
+                        }
+                        None
+                    }
+                    line => line.ok(),
+                }
+            }
         };
         let Some(line) = line else { break };
         if crate::shared::formats::schema::js_trim(&line).is_empty() {
@@ -143,10 +165,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     open.close();
     // What a silent caller does not read may hold a call's reply for good.
-    let last = Instant::now() + LAST;
-    while silent && Instant::now() < last && calls.iter().any(|call| !call.is_finished()) {
-        std::thread::sleep(Duration::from_millis(100));
-    }
     for call in calls
         .into_iter()
         .filter(|call| !silent || call.is_finished())
@@ -280,6 +298,22 @@ pub fn refused(message: &str) -> (u8, String) {
         2,
         format!("{}\n", crate::shared::formats::js_json::compact(&failed)),
     )
+}
+
+/// Notes when `input` last gave something.
+struct Heard<R> {
+    input: R,
+    last: Arc<Mutex<Instant>>,
+}
+
+impl<R: Read> Read for Heard<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.input.read(buf)?;
+        if let Ok(mut last) = self.last.lock() {
+            *last = Instant::now();
+        }
+        Ok(read)
+    }
 }
 
 /// Lines as node's readline gives them (`crlfDelay: Infinity`): ended by `\n`, `\r\n` or a

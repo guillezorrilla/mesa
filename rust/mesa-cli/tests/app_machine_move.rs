@@ -438,6 +438,14 @@ fn a_machine_made_again_under_its_name_gets_all_of_it() {
     go(&two, &[]);
     again();
     go(&two, &[]);
+    // Also when Mesa was set up there before.
+    again();
+    let vault = two.there.home.join("vault");
+    let new = ["init", "--vault", vault.to_str().unwrap(), "--json"];
+    two.there.json(&new, &[]);
+    go(&two, &[]);
+    assert!(odd(&two.there).join("notes.txt").exists());
+    assert!(two.there.home.join("vault/wiki/Boat list.md").exists());
     // Also when taking it back was cut off before: the undo ends, with nothing to remove.
     two.mode("cut4");
     assert_eq!(two.mac.said(&UNDO, "", &[])["ok"], false);

@@ -76,9 +76,9 @@ pub const TIMING: Timing = Timing {
     resend: Duration::from_secs(15),
 };
 
-/// Mesa there ends after this many seconds without a line (rust/mesa-core/src/serve/changes.rs). Far more
-/// than a beat: macOS can hold a hidden app's threads back.
-const QUIET: u64 = 180;
+/// Mesa there ends after this many seconds without a byte (rust/mesa-core/src/serve/changes.rs). Far more
+/// than a beat: macOS can hold a hidden app's threads back, and a Mac may sleep for a while.
+const QUIET: u64 = 30 * 60;
 
 /// What comes back for a request; the channel closed without an answer is a request that was sent
 /// and lost.

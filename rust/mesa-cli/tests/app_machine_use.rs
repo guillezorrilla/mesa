@@ -235,3 +235,34 @@ fn a_copy_that_is_not_whole_is_not_gone_over_to() {
     let said = two.mac.said(&USE, "", &[]);
     assert!(message(&said).contains("was cut off"), "{said}");
 }
+
+#[test]
+fn what_was_on_starts_on_a_machine_that_was_made_again() {
+    let two = copied();
+    two.mac.json(&USE, &[]);
+    for gone in [".mesa/default", "vault", "code", ".claude"] {
+        std::fs::remove_dir_all(two.there.home.join(gone)).unwrap();
+    }
+    go(&two, &[]);
+    assert_eq!(on(&two.there), Vec::<String>::new());
+    two.mac.json(&USE, &[]);
+    assert_eq!(on(&two.there), ["harbor-check", "nightly", "scout"]);
+}
+
+#[test]
+fn undo_leaves_off_what_the_machine_had_as_it_is_here() {
+    let two = copied();
+    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+    two.mac.json(&undo, &[]);
+    let rule = "{name: boats, when: cron, cron: '0 8 * * *', run: ask, bot: scout, prompt: Count}";
+    for live in [&two.mac, &two.there] {
+        live.json(&["automations", "add", rule, "--json"], &[]);
+    }
+    two.there
+        .json(&["automations", "disable", "boats", "--json"], &[]);
+    go(&two, &[]);
+    two.mac.json(&USE, &[]);
+    assert!(on(&two.there).contains(&"boats".to_owned()));
+    two.mac.json(&undo, &[]);
+    assert_eq!(on(&two.there), Vec::<String>::new());
+}

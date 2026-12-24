@@ -27,6 +27,13 @@ pub(super) fn found(from: &Side, name: &str) -> Result<Journal, Failure> {
     })
 }
 
+/// Whether the machine is another one than `journal` went to, under the same name: nothing of it is there.
+/// Nothing is placed before there is a profile.
+pub(super) fn made_again(journal: &Journal, seen: &Seen) -> bool {
+    let marked = journal.machine.as_ref().is_some_and(|own| own.marked);
+    seen.vault.is_none() || marked && !seen.came
+}
+
 /// Refuses to go on with a move whose undo was cut off.
 pub(super) fn not_undoing(journal: &Journal, name: &str) -> Result<(), Failure> {
     match &journal.machine {
@@ -74,9 +81,11 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
         let mut journal = found(&from, name)?;
         let own = journal.machine.clone().unwrap_or_default();
         let mut there = There::open(&machine)?;
-        let folders = Vec::new();
-        if there.ask::<Seen>(&Ask::Look { folders })?.vault.is_none() {
-            // A machine that was made again under this name has nothing of the move.
+        let seen = there.ask(&Ask::Look {
+            folders: Vec::new(),
+            id: Some(journal.id.clone()),
+        })?;
+        if made_again(&journal, &seen) {
             journal.kept.clear();
         }
         let mut units: BTreeMap<&str, Vec<(Shelf, Vec<String>)>> = BTreeMap::new();
@@ -138,23 +147,24 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
             }
         }
         drop(titles);
+        // One that stays, as a person changed it there, is not left on: it may be turned on again here. Nor is
+        // one the machine had as it is here. A bot's own Automations are part of its unit.
+        let entry = |list, name: &str| Shelf::List(list, name.to_lowercase());
+        let stays_there = |list, name: &str| {
+            let shelf = entry(list, name);
+            let mut all = journal.kept.iter();
+            all.any(|k| k.shelf == shelf && (!k.ours || kept.contains(&k.unit)))
+        };
+        let mut left = own.on.clone().unwrap_or_default();
+        left.bots.retain(|name| stays_there(List::Bots, name));
+        left.automations
+            .retain(|name| stays_there(List::Automations, name));
         // What went can be copied again later.
         journal.kept.retain(|k| {
             let of = own.needs.get(&k.unit).and_then(|needs| needs.first());
             let of = of.filter(|_| k.unit.starts_with("file:"));
             kept.contains(&k.unit) || of.is_some_and(|of| kept.contains(of))
         });
-        // One that stays, as a person changed it there, is not left on: it may be turned on again here. A
-        // bot's own Automations are part of its unit.
-        let entry = |list, name: &str| Shelf::List(list, name.to_lowercase());
-        let stays_there = |list, name: &str| {
-            let shelf = entry(list, name);
-            journal.kept.iter().any(|k| k.shelf == shelf)
-        };
-        let mut left = own.on.clone().unwrap_or_default();
-        left.bots.retain(|name| stays_there(List::Bots, name));
-        left.automations
-            .retain(|name| stays_there(List::Automations, name));
         for (off, names) in [
             (["bots", "pause"], &left.bots),
             (["automations", "disable"], &left.automations),
@@ -178,6 +188,8 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
                 .automations
                 .retain(|name| left.automations.contains(name));
             own.on = own.on.take().map(|_| left);
+            own.starts
+                .retain(|(shelf, _)| journal.kept.iter().any(|k| k.shelf == *shelf));
         }
         // A new vault's own notes are in the place of those that went.
         if let Some(notes) = notes {

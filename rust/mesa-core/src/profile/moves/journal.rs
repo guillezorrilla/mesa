@@ -90,6 +90,8 @@ pub(super) struct OnMachine {
     pub undoing: bool,
     /// Notes are missing there that an undo or a copy that was cut off left out: they go one by one.
     pub fills: bool,
+    /// The profile there keeps the id of this move, so another one under the same name is known.
+    pub marked: bool,
     /// The machine keeps the receipts that came with the vault out of its Audit log.
     pub held: bool,
 }

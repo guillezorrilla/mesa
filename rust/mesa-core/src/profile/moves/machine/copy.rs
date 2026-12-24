@@ -84,6 +84,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
         .filter(|(unit, steps)| unit.kind == "session" && steps.contains(&Step::Place))
         .map(|(unit, _)| (unit.id.clone(), plan.now.clone()));
     let hold = Ask::Hold {
+        id: journal.id.clone(),
         sessions: sessions.collect(),
         // The run that sent the vault may have been cut off before this.
         receipts: matches!(plan.vault, Vault::Goes | Vault::Fills | Vault::Went) && !held,
@@ -91,6 +92,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     let _: Value = plan.there.ask(&hold)?;
     if let Some(own) = &mut journal.machine {
         own.held = true;
+        own.marked = true;
         journal.save(&plan.from)?;
     }
     let mut sending = Sending {
@@ -131,6 +133,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     if fills {
         // Those that came one by one were not there at the first.
         let receipts = Ask::Hold {
+            id: journal.id.clone(),
             sessions: BTreeMap::new(),
             receipts: true,
         };

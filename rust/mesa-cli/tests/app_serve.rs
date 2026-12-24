@@ -108,6 +108,13 @@ fn a_caller_that_fell_silent_ends_the_server() {
         std::thread::sleep(std::time::Duration::from_secs(1));
         writeln!(stdin).unwrap();
     }
+    // So does a line that takes longer than that to arrive.
+    write!(stdin, r#"{{"id":2,"args":["#).unwrap();
+    for _ in 0..5 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        write!(stdin, " ").unwrap();
+    }
+    writeln!(stdin, r#""--version"]}}"#).unwrap();
     assert!(serve.try_wait().unwrap().is_none());
     let silent = std::time::Instant::now();
     while serve.try_wait().unwrap().is_none() {

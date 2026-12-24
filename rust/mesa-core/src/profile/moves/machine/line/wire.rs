@@ -11,9 +11,10 @@ use crate::profile::moves::item::Shelf;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "do")]
 pub(in crate::profile::moves::machine) enum Ask {
-    /// What is there. `folders` are under the home folder.
+    /// What is there. `folders` are under the home folder. `id` is the one of a move that went before.
     Look {
         folders: Vec<String>,
+        id: Option<String>,
     },
     /// The print of each shelf, null for an empty one.
     Prints {
@@ -23,8 +24,10 @@ pub(in crate::profile::moves::machine) enum Ask {
     Selves {
         shelves: Vec<Shelf>,
     },
-    /// The records that are about to arrive stay out of the Audit log there.
+    /// The records that are about to arrive stay out of the Audit log there, and the profile keeps the `id`
+    /// of the move.
     Hold {
+        id: String,
         sessions: BTreeMap<String, String>,
         receipts: bool,
     },
@@ -103,6 +106,8 @@ pub(in crate::profile::moves::machine) struct Seen {
     pub root: String,
     /// None when the profile is not there yet.
     pub vault: Option<String>,
+    /// The profile there is the one that the move asked about went to.
+    pub came: bool,
     /// Nobody used that vault yet.
     pub unused: bool,
     /// The files of its layout that are as they were made, with their prints: a note of the Mac may replace
