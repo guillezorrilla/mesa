@@ -48,6 +48,12 @@ export const switchable = (s: SessionRow): s is ManagedRow =>
   liveAgent(s) && !s.background && s.chat !== 'transcript';
 /** A live Mesa session with an interactive agent: one Mesa can type a prompt into. */
 export const liveAgent = (s: SessionRow): s is ManagedRow => reviewable(s) && s.alive && !s.endedAt;
+/**
+ * Whether an image can go to its agent with a prompt: Mesa's host hands it over, and Claude Code
+ * reads one by its path in its own terminal too. Codex's and Antigravity's terminals take none.
+ */
+export const takesImage = (s: SessionRow) =>
+  s.managed && (s.agent === 'claude' || s.view === 'structured');
 /** A Mesa session in a registered project, whose checkout the Diff panel compares with its base. */
 export const diffable = (s: SessionRow): s is ManagedRow =>
   s.managed && s.project !== GENERAL_PROJECT;

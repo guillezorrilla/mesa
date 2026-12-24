@@ -1,5 +1,5 @@
 import type { ManagedRow, SavedPrompt } from '@mesa/core';
-import { takesPrompt } from '@mesa/core/browser';
+import { takesImage, takesPrompt } from '@mesa/core/browser';
 import { X } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { cn } from '@/lib/utils';
@@ -51,7 +51,7 @@ export function MessageBox(props: {
           savedPrompts={props.savedPrompts}
           onInsert={insert.insertPrompt}
           onSend={(text, form, image) => prompt.send(row.id, text, form, false, image)}
-          onPickImage={() => prompt.pickImage(row.id)}
+          onPickImage={takesImage(row) ? () => prompt.pickImage(row.id) : undefined}
           onClearImage={prompt.clearImage}
         />
       )}

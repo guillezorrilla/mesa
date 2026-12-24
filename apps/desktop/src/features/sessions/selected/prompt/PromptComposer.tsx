@@ -15,7 +15,8 @@ export function PromptComposer(props: {
   savedPrompts?: readonly SavedPrompt[];
   onInsert: (text: string) => void;
   onSend: (prompt: string, form: HTMLFormElement, image?: SessionImage) => void;
-  onPickImage: () => void;
+  /** None for an agent that takes no image. */
+  onPickImage?: () => void;
   onClearImage: () => void;
 }) {
   const image = props.image?.session === props.sessionId ? props.image : undefined;
@@ -42,16 +43,18 @@ export function PromptComposer(props: {
           className="min-h-9 flex-1 resize-y"
         />
         <SavedPromptPicker prompts={props.savedPrompts} onSelect={props.onInsert} />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={props.acting}
-          onClick={props.onPickImage}
-          aria-label="Attach image"
-        >
-          <ImagePlus aria-hidden />
-        </Button>
+        {props.onPickImage && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={props.acting}
+            onClick={props.onPickImage}
+            aria-label="Attach image"
+          >
+            <ImagePlus aria-hidden />
+          </Button>
+        )}
         <Button type="submit" size="sm" disabled={props.acting}>
           <Send aria-hidden /> {image ? 'Send image' : 'Send'}
         </Button>

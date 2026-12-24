@@ -1,13 +1,9 @@
 import type { ManagedRow } from '@mesa/core';
-import { Gauge, Loader2 } from 'lucide-react';
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { FreshFor } from '@/lib/calls/useCommand';
 import { ContextRing } from '../../selected/details/ContextRing';
-import { UsagePanel } from '../commands/UsagePanel';
 import { ModelPicker } from './ModelPicker';
 import { ModePicker } from './ModePicker';
+import { UsagePopover } from './UsagePopover';
 import { useSessionControls } from './useSessionControls';
 
 const MODELS_FRESH_MS = 30 * 60_000;
@@ -30,9 +26,7 @@ export function SessionControlsPanel(props: {
     props.row,
     props.items,
   );
-  const [checking, setChecking] = useState(false);
   if (!controls) return null;
-  const usage = controls.usageReport;
   return (
     <div
       data-testid="session-controls"
@@ -65,39 +59,7 @@ export function SessionControlsPanel(props: {
       <span className="px-1">
         <ContextRing context={props.row.context} />
       </span>
-      {controls.agent === 'claude' && (
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Usage" className="size-7">
-              <Gauge aria-hidden />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent data-testid="usage-card" align="end" className="w-96 text-xs">
-            {usage ? (
-              <UsagePanel report={usage} />
-            ) : (
-              <p className="whitespace-pre-wrap">
-                {controls.usage ?? 'No usage read yet in this session.'}
-              </p>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              className="mt-2"
-              disabled={checking}
-              onClick={() => {
-                setChecking(true);
-                void checkUsage().finally(() => setChecking(false));
-              }}
-            >
-              {checking && (
-                <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
-              )}
-              Check usage
-            </Button>
-          </PopoverContent>
-        </Popover>
-      )}
+      <UsagePopover controls={controls} onCheck={checkUsage} />
     </div>
   );
 }

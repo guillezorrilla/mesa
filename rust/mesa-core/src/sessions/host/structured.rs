@@ -288,6 +288,11 @@ fn prompt_of(id: &str, w: &Waiting, agent: &str) -> Value {
     p.insert("kind".into(), json!("permission"));
     p.insert("tool".into(), json!(w.tool));
     p.insert("summary".into(), json!(summary));
+    if w.tool == "ExitPlanMode"
+        && let Some(plan) = w.input["plan"].as_str()
+    {
+        p.insert("plan".into(), json!(plan));
+    }
     p.insert("options".into(), json!(options));
     Value::Object(p)
 }

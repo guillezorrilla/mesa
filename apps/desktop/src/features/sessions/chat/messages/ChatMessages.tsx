@@ -77,6 +77,7 @@ export function ChatMessages(props: {
             sessionId={props.sessionId}
             placed={cards.cards.get(item)}
             newest={item === newestCard}
+            replied={/^(agent|steps)$/.test(messages[messages.indexOf(item) + 1]?.from ?? '')}
             terminal={props.terminal}
             onFocusComposer={props.onFocusComposer}
           />

@@ -16,6 +16,8 @@ export type PendingPrompt =
       kind: AgentPrompt['kind'];
       tool?: string;
       summary: string;
+      /** The plan it asks to start on, as Markdown (Claude Code's ExitPlanMode). */
+      plan?: string;
       options: PromptOption[];
       /** It takes a typed answer too (`mesa answer --text`). */
       freeText: boolean;
