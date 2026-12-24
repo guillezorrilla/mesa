@@ -318,7 +318,7 @@ fn receipt(
         return Some((Value::Null, None));
     };
     let record = crate::sessions::record::store::find(Path::new(&ctx.sessions), first)?.ok()??;
-    let guard = crate::sessions::start::open::launch_guardrail(&ctx.config["agents"], &record);
+    let guard = crate::sessions::start::receipt::launch_guardrail(&ctx.config["agents"], &record);
     if guard.is_empty() {
         return Some((Value::Null, None));
     }

@@ -143,7 +143,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let how = match gate {
         crate::decisions::guardrail::gate::Gate::Through(how) => how,
         crate::decisions::guardrail::gate::Gate::Blocked(message) => {
-            crate::sessions::start::open::blocked_receipt(call, &open, &check.decision, &message);
+            crate::sessions::start::receipt::blocked_receipt(
+                call,
+                &open,
+                &check.decision,
+                &message,
+            );
             return Some(fail_with(
                 json,
                 "guardrail_blocked",

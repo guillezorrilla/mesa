@@ -1,52 +1,26 @@
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useAct } from '@/lib/calls/useAct';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useBranches } from './useBranches';
 
 /** The Git footer: a folded count of local branches that opens onto their guarded actions. */
 export function GitBranches(props: { project: string; checkout?: string; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [base, setBase] = useState('');
-  const [deleteName, setDeleteName] = useState<string>();
-  const branches = useCommand('git.branches', { project: props.project, checkout: props.checkout });
-  const run = useRun();
-  const { acting, act } = useAct();
-  const changed = async () => {
-    await branches.refresh();
-    props.onChanged();
-  };
-  const create = () =>
-    act(async () => {
-      const result = await run('git.branchCreate', {
-        project: props.project,
-        checkout: props.checkout,
-        name,
-        base: base || undefined,
-      });
-      if (!result) return undefined;
-      setName('');
-      setBase('');
-      await changed();
-      return warningOf(result);
-    });
-  const change = (action: 'checkout' | 'delete', branch: string) =>
-    act(async () => {
-      const input = { project: props.project, checkout: props.checkout, name: branch };
-      const result =
-        action === 'checkout'
-          ? await run('git.branchCheckout', input)
-          : await run('git.branchDelete', input);
-      if (!result) return undefined;
-      setDeleteName(undefined);
-      await changed();
-      return warningOf(result);
-    });
+  const {
+    branches,
+    name,
+    setName,
+    base,
+    setBase,
+    deleteName,
+    setDeleteName,
+    acting,
+    create,
+    change,
+  } = useBranches({ project: props.project, checkout: props.checkout }, props.onChanged);
   return (
     <section aria-label="Local branches" className="shrink-0 border-t bg-card">
       <button

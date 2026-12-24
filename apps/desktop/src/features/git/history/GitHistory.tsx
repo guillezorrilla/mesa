@@ -1,4 +1,3 @@
-import type { GitComparison, GitGraphCommit } from '@mesa/core';
 import { ChartNoAxesColumn, GitCompareArrows, GitFork, RefreshCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -6,11 +5,11 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
 import type { DiffLayout } from '../diff/GitDiffRows';
 import { GitCommitGraph } from './GitCommitGraph';
 import { GitCommitPanel } from './GitCommitPanel';
 import { GitInsight } from './GitInsight';
+import { useGitHistory } from './useGitHistory';
 
 /** The Git tab's Graph view: the drawn commit graph, one commit's changes, and two-ref compare. */
 export function GitHistory(props: {
@@ -24,27 +23,10 @@ export function GitHistory(props: {
   /** The profile's diff text size in px, for the comparison's patch. */
   diffFontSize: number;
 }) {
-  const [branch, setBranch] = useState('');
   const [panel, setPanel] = useState<'compare' | 'insight'>();
-  const [base, setBase] = useState('');
-  const [head, setHead] = useState('');
-  const [shown, setShown] = useState<{ comparison: GitComparison; commit?: GitGraphCommit }>();
   const target = { project: props.project, checkout: props.checkout };
-  const branches = useCommand('git.branches', target);
-  const graph = useCommand('git.graph', { ...target, branch: branch || undefined });
-  const run = useRun();
-  const commits = graph.data?.rows.flatMap((row) => (row.commit ? [row.commit] : [])) ?? [];
-  const compare = async (from: string, to: string, commit?: GitGraphCommit) => {
-    const comparison = await run('git.compare', { ...target, base: from, head: to });
-    if (comparison) setShown({ comparison, commit });
-  };
-  const select = (commit: GitGraphCommit) => {
-    setHead(commit.oid);
-    if (shown?.commit?.oid === commit.oid) setShown(undefined);
-    else if (commit.parents[0]) void compare(commit.parents[0], commit.oid, commit);
-    // The root commit has no parent to compare with.
-    else setShown(undefined);
-  };
+  const history = useGitHistory(target);
+  const { branch, branches, graph, commits, base, head, shown } = history;
   const toggle = (name: 'compare' | 'insight') => setPanel(panel === name ? undefined : name);
   return (
     <>
@@ -56,10 +38,7 @@ export function GitHistory(props: {
             size="sm"
             className="bg-background dark:bg-background"
             value={branch}
-            onChange={(event) => {
-              setBranch(event.target.value);
-              setShown(undefined);
-            }}
+            onChange={(event) => history.pickBranch(event.target.value)}
           >
             <NativeSelectOption value="">All branches</NativeSelectOption>
             {branches.data?.branches.map((row) => (
@@ -101,7 +80,7 @@ export function GitHistory(props: {
           className="flex shrink-0 items-center gap-2 border-b px-3 py-2"
           onSubmit={(event) => {
             event.preventDefault();
-            void compare(base, head);
+            void history.compare(base, head);
           }}
         >
           <Input
@@ -109,7 +88,7 @@ export function GitHistory(props: {
             size="sm"
             className="flex-1 font-mono"
             value={base}
-            onChange={(event) => setBase(event.target.value)}
+            onChange={(event) => history.setBase(event.target.value)}
             placeholder="Base ref"
           />
           <Input
@@ -117,7 +96,7 @@ export function GitHistory(props: {
             size="sm"
             className="flex-1 font-mono"
             value={head}
-            onChange={(event) => setHead(event.target.value)}
+            onChange={(event) => history.setHead(event.target.value)}
             placeholder="Head ref or selected commit"
           />
           <Button type="submit" size="sm" disabled={!base.trim() || !head.trim()}>
@@ -132,7 +111,11 @@ export function GitHistory(props: {
       )}
       <section className="min-h-0 flex-1 overflow-y-auto" aria-label="Git graph">
         {commits.length > 0 && (
-          <GitCommitGraph commits={commits} selected={shown?.commit?.oid} onSelect={select} />
+          <GitCommitGraph
+            commits={commits}
+            selected={shown?.commit?.oid}
+            onSelect={history.select}
+          />
         )}
         {graph.data && !commits.length && (
           <div className="grid h-full place-items-center text-center text-muted-foreground">
@@ -150,7 +133,7 @@ export function GitHistory(props: {
           {...shown}
           layout={props.layout}
           diffFontSize={props.diffFontSize}
-          onClose={() => setShown(undefined)}
+          onClose={history.close}
         />
       )}
     </>

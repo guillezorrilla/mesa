@@ -152,7 +152,7 @@ pub fn reporting_records(dir: &Path) -> Option<Vec<Value>> {
         .into_iter()
         .map(Value::Object)
         .collect();
-    let now = crate::sessions::board::look::parents_now(&records);
+    let now = crate::sessions::board::successors::parents_now(&records);
     Some(
         records
             .into_iter()
@@ -406,7 +406,11 @@ pub fn collect(
                 return to_parent_now(r);
             }
             let (id, parent) = (r["id"].as_str().unwrap_or_default(), r["parent"].as_str());
-            match crate::sessions::board::look::successor(records, id, parent.unwrap_or_default()) {
+            match crate::sessions::board::successors::successor(
+                records,
+                id,
+                parent.unwrap_or_default(),
+            ) {
                 Some(now) if Some(now.as_str()) != parent => {
                     let mut r = r;
                     r["parent"] = json!(now);

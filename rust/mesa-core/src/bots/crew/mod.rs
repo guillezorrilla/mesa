@@ -42,7 +42,7 @@ impl Crew {
     }
 
     pub fn of(records: Vec<Value>) -> Crew {
-        let parents = crate::sessions::board::look::parents_now(&records)
+        let parents = crate::sessions::board::successors::parents_now(&records)
             .into_iter()
             .collect();
         let id = |r: &Value| r["id"].as_str().unwrap_or_default().to_owned();

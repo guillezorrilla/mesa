@@ -1,6 +1,6 @@
 //! git/branch-diff.ts `readBranchDiff` from its base on: everything a checkout holds that the
 //! base lacks (its commits since the merge-base, staged and unstaged edits, untracked files) as
-//! one patch. `git pr-text` (git/text.rs) and the board's line counts (sessions/board/look.rs) read it.
+//! one patch. `git pr-text` (git/text.rs) and the board's line counts (sessions/board/line_counts.rs) read it.
 
 use serde_json::json;
 

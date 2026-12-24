@@ -1,9 +1,9 @@
 import { Archive, Check, Sparkles } from 'lucide-react';
-import { useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useCommitMessage } from './useCommitMessage';
 
 /**
  * The commit message, Generate (an agent writes it from what is staged), and Commit; the message
@@ -20,26 +20,9 @@ export function GitCommitBox(props: {
   /** Resolves the generated message, or undefined when the run failed (its toast says why). */
   onGenerate: () => Promise<string | undefined>;
 }) {
-  const [message, setMessageState] = useState('');
-  // What the box holds now, read when a generated message lands after the person typed meanwhile.
-  const typed = useRef('');
-  const setMessage = (text: string) => {
-    typed.current = text;
-    setMessageState(text);
-  };
-  const [generating, setGenerating] = useState(false);
-  const [replacing, setReplacing] = useState<string>();
-  const generate = async () => {
-    setGenerating(true);
-    try {
-      const written = await props.onGenerate();
-      if (written === undefined) return;
-      if (typed.current.trim()) setReplacing(written);
-      else setMessage(written);
-    } finally {
-      setGenerating(false);
-    }
-  };
+  const { message, setMessage, generating, generate, replacing, setReplacing } = useCommitMessage(
+    props.onGenerate,
+  );
   return (
     <>
       <form

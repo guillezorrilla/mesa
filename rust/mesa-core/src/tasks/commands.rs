@@ -358,7 +358,7 @@ fn report_gate(call: &Call, gate: &Value, coordinator: &str) -> Result<(), Failu
         .map(Value::Object)
         .collect();
     let id = s(&gate["id"]);
-    let parent = crate::sessions::board::look::successor(&records, id, coordinator)
+    let parent = crate::sessions::board::successors::successor(&records, id, coordinator)
         .unwrap_or_else(|| coordinator.to_owned());
     // reports.ts MESSAGE_CHARS.
     let short =

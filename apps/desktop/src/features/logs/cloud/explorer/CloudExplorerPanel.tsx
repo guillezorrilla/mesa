@@ -4,9 +4,8 @@ import { PanelLeftOpen, PanelRightOpen } from 'lucide-react';
 import { useState } from 'react';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { ReadingBar } from '@/components/status/ReadingBar';
-import { useToast } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
-import { useCall, useOptional } from '@/lib/calls/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
 import type { CloudAsked, CloudFilters } from '@/lib/client/projects/logs';
 import { useLatest } from '@/lib/useLatest';
 import { clampWidth, type WidthBounds } from '@/lib/window/useKeptWidth';
@@ -22,10 +21,11 @@ import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { useLogsKept } from '../useLogsKept';
 import { SaveViewDialog } from '../views/SaveViewDialog';
 import { ExplorerResultsPanel } from './ExplorerResultsPanel';
-import { type ClauseState, matchingClause, withClause, withoutClause } from './explorerQuery';
+import { matchingClause } from './explorerQuery';
 import { FieldsPanel } from './fields/FieldsPanel';
 import { useFieldsPane } from './fields/useFieldsPane';
 import { QueryField } from './QueryField';
+import { useExplorerQuery } from './useExplorerQuery';
 import { useServiceKinds } from './useServiceKinds';
 import { ViewFilterChips } from './ViewFilterChips';
 
@@ -49,19 +49,10 @@ export function CloudExplorerPanel(props: {
   onSession: (id: string) => void;
 }) {
   const read = useOptional('logs.gcp', props.filters);
-  const call = useCall();
-  const toast = useToast();
   const { copy, copyText } = useCloudCopy();
   const cloudSession = useCloudSession(props.filters.env, props.onSession);
-  const [query, setQuery] = useState(props.filters.filter ?? '');
-  const ran = props.filters.filter ?? '';
-  // A query set from outside (a view, a chip, Ask about this) shows in the bar; only a change does,
-  // so an edit not run yet survives the tab being hidden and shown again (Activity).
-  const [shownRan, setShownRan] = useState(ran);
-  if (ran !== shownRan) {
-    setShownRan(ran);
-    setQuery(ran);
-  }
+  const { query, setQuery, ran, written, edited, apply, run, add, setClause, write } =
+    useExplorerQuery(props.filters, props.onFilters);
   const pane = useFieldsPane();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [focus, setFocus] = useState<string>();
@@ -75,8 +66,6 @@ export function CloudExplorerPanel(props: {
   const claudeWidth = clampWidth(claudeBounds, claudeKept);
   const [draft, setDraft] = useState(props.draft);
   const [saving, setSaving] = useState<CloudFilters>();
-  // A query written from the person's words waits in the bar, highlighted, until they run it.
-  const [written, setWritten] = useState(false);
   // The last entries read stay while the next query reads, so the panes do not blank.
   const [last, setLast] = useState<CloudLogEntry[]>();
   const entries = read.data?.entries ?? last;
@@ -88,20 +77,6 @@ export function CloudExplorerPanel(props: {
   const kinds = useServiceKinds(props.filters.env, volume.data);
   const service = useCloudLogsConfig().gcp?.service;
   const fields = queryFields(older.entries, (ref) => kinds.get(ref) ?? undefined, { service });
-  const apply = (filters: CloudFilters) => {
-    setQuery(filters.filter ?? '');
-    setWritten(false);
-    props.onFilters(filters);
-  };
-  const run = (next: string) => apply({ ...props.filters, filter: next.trim() || undefined });
-  const add = (clause: string, exclude = false) => run(withClause(query, clause, exclude));
-  // A clause the fields pane sets: in, excluded, or taken out, on its own line of the query that
-  // ran (what the pane and the chips show), so an edit not run yet is not run with it.
-  const setClause = (clause: string, state?: ClauseState) => {
-    const rest = withoutClause(ran, clause);
-    run(state ? withClause(rest, clause, state === 'out') : rest);
-  };
-  const edited = !written && query.trim() !== ran.trim();
   const lastCited = props.conversation?.turns.at(-1)?.cited;
   const cited = new Set(lastCited ?? []);
   const picked = [...selected];
@@ -136,12 +111,7 @@ export function CloudExplorerPanel(props: {
         edited={edited}
         onChange={setQuery}
         onRun={run}
-        onWords={async (sentence) => {
-          const found = await call('logs.query', { ...props.filters, sentence });
-          if (!found.ok) return toast(found.error.message);
-          setQuery(found.data.query);
-          setWritten(true);
-        }}
+        onWords={write}
       />
       <ViewFilterChips
         filters={props.filters}

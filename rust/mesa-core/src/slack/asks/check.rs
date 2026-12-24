@@ -98,7 +98,7 @@ pub(crate) fn check(call: &Call, file: &Path, mention: &Value) -> Result<bool, F
         .ok_or_else(|| Failure::internal("the decision could not be saved"))?;
     if tell {
         // The notice first: the note says the person was told.
-        crate::notifications::inbox::deliver(call);
+        crate::notifications::deliver::deliver(call);
         if let Some(bot) = &bot {
             let owner = owner(bot, &slack);
             let note = format!("Only {owner} can ask this bot. They have been told.");

@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { useAct } from '@/lib/calls/useAct';
 import { useOptional } from '@/lib/calls/useCommand';
 import { projectsLabel } from '../entries/cloudLines';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
@@ -57,16 +58,16 @@ function SwitchDialog(props: { gcp: GcpLogs; onClose: () => void; onSwitched: ()
   const { logs, setup, star, importMetrics } = useCloudLogsConfig();
   const [picked, setPicked] = useState(props.gcp.projects);
   const [importing, setImporting] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const { acting: busy, act } = useAct();
   const { recentProjects = [], starredProjects = [] } = logs ?? {};
   const added = (projects: string[]) => projects.filter((p) => !props.gcp.projects.includes(p));
-  const apply = async (projects: string[]) => {
-    setBusy(true);
-    const saved = await setup(projects, props.gcp.envs);
-    if (saved && importing) await importMetrics(added(projects));
-    setBusy(false);
-    if (saved) props.onSwitched();
-  };
+  const apply = (projects: string[]) =>
+    act(async () => {
+      const saved = await setup(projects, props.gcp.envs);
+      if (saved && importing) await importMetrics(added(projects));
+      if (saved) props.onSwitched();
+      return undefined;
+    });
   const fix = (found.error?.details as { fix?: string } | undefined)?.fix;
   const unchanged =
     picked.length === props.gcp.projects.length &&

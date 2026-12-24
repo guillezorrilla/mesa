@@ -336,7 +336,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     outputs.insert("note".into(), json!(path));
     outputs.insert("stop".into(), json!(stop));
     let summary = format!("Handed off session {id} to {to_id} ({stop})");
-    let (receipt, unkept) = crate::sessions::start::open::guardrail_receipt(
+    let (receipt, unkept) = crate::sessions::start::receipt::guardrail_receipt(
         &ctx,
         &to,
         Some(id),
