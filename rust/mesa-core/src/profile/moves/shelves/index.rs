@@ -50,7 +50,7 @@ pub(super) fn lines(side: &Side) -> Result<BTreeMap<String, Value>, Failure> {
 }
 
 fn change(side: &Side, change: impl FnOnce(String) -> String) -> Result<(), Failure> {
-    crate::shared::locked::with_vault_lock(&side.vault, || {
+    crate::vault::lock::with_vault_lock(&side.vault, || {
         let before = text(side)?;
         let after = change(before.clone());
         if after == before {

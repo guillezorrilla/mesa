@@ -131,7 +131,7 @@ pub fn sources_of(
             crate::shared::formats::js_json::number_text(crate::usage::service::mtime_ms(&meta)?),
             meta.len()
         );
-        let (frontmatter, body) = crate::vault::reading::list::parse_note(&text)?;
+        let (frontmatter, body) = crate::vault::reading::note::parse_note(&text)?;
         // itemProject: the frontmatter's project, else the path's.
         let own = match frontmatter.get("project").and_then(Value::as_str) {
             Some(p) if !p.is_empty() => Some(p.to_owned()),

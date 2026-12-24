@@ -36,7 +36,7 @@ fn notes_in(vault: &str, project: &str, category: &str) -> Option<Vec<String>> {
 
 /// `readNote(vault, path).frontmatter`.
 pub fn frontmatter(vault: &str, path: &str) -> Option<Value> {
-    crate::vault::reading::list::frontmatter(
+    crate::vault::reading::note::frontmatter(
         &std::fs::read_to_string(Path::new(vault).join(path)).ok()?,
     )
 }
@@ -160,7 +160,7 @@ pub fn write(
             Err(_) => std::fs::create_dir(&at).ok()?,
         }
     }
-    let title = crate::vault::daily::one_line(&item.title);
+    let title = crate::shared::text::one_line::one_line(&item.title);
     let mut fields = Map::new();
     fields.insert("created".into(), json!(fetched));
     fields.insert("updated".into(), json!(fetched));

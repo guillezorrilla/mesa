@@ -23,7 +23,7 @@ pub fn refusal(text: &str) -> Option<&'static str> {
         return Some("is larger than 512 KB");
     }
     // Every search reads them, so none may take long to read.
-    let fields = crate::vault::reading::list::fences(text).map_or("", |(yaml, _)| yaml);
+    let fields = crate::vault::reading::note::fences(text).map_or("", |(yaml, _)| yaml);
     let nested = fields.chars().filter(|c| "[{*".contains(*c)).count() > 200;
     let deep = |line: &str| line.len() - line.trim_start_matches([' ', '-', '?', '\t']).len() > 100;
     if fields.len() > FIELDS_BYTES || nested || fields.lines().any(deep) {

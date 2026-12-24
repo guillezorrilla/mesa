@@ -49,7 +49,7 @@ pub fn read(shelf: Option<&Shelf>, given: &str) -> Result<Map<String, Value>, Fa
 }
 
 fn links_to(note: &Note, links: &Index, path: &str) -> bool {
-    let body = crate::vault::reading::list::parse_note(&note.text).map_or("", |(_, body)| body);
+    let body = crate::vault::reading::note::parse_note(&note.text).map_or("", |(_, body)| body);
     let found = resolve_links(links, &note.path, body).unwrap_or_default();
     let to = |r: &Resolution| matches!(r, Resolution::Resolved(p) if p == path);
     note.path != path && found.iter().any(|l| to(&l.resolution))

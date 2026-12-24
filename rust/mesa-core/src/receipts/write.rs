@@ -464,7 +464,8 @@ pub fn decision_entries_with(decision: &Value, redact: &dyn Fn(&str) -> String) 
 /// `restoreLogLine`: the log.md line of the receipt at `path` saying `summary`, appended at `ms`
 /// unless log.md has it already.
 pub fn restore_log_line(vault: &Path, summary: &str, path: &str, ms: i64) -> Option<()> {
-    let line = crate::vault::daily::one_line(&crate::receipts::store::log_line(summary, path));
+    let line =
+        crate::shared::text::one_line::one_line(&crate::receipts::store::log_line(summary, path));
     if fs::read_to_string(vault.join("log.md"))
         .ok()?
         .contains(&line)
@@ -477,7 +478,7 @@ pub fn restore_log_line(vault: &Path, summary: &str, path: &str, ms: i64) -> Opt
 /// `appendLog`: `- <ISO> <line>` added to log.md in one write, after a newline if it lacks one.
 pub fn append_log(vault: &Path, line: &str, ms: i64) -> Option<()> {
     use std::io::Write;
-    let text = crate::vault::daily::one_line(line);
+    let text = crate::shared::text::one_line::one_line(line);
     let log = vault.join("log.md");
     let previous = fs::read(&log).ok()?;
     let separator = if previous.last().is_some_and(|b| *b != b'\n') {

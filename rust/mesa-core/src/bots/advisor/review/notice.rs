@@ -50,7 +50,7 @@ fn asked(entry: &Value, advisor: &str) -> Option<Value> {
     let reason = entry["reason"].as_str().unwrap_or_default();
     Some(automation_item(
         &entry["at"],
-        title(&crate::vault::daily::one_line(&what)),
+        title(&crate::shared::text::one_line::one_line(&what)),
         json!(format!("{advisor}: {recommends}{reason}")),
         format!("advisor:{}", entry["id"].as_str()?),
         "inbox",

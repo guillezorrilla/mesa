@@ -87,7 +87,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // or its lock held past the wait, is core's error.
     let exited = || exit(&ending).ok_or_else(|| crate::profile::fresh::unchanged(&file));
     let recorded = match &opening {
-        Some(o) => crate::vault::daily::vault_lock(&o.vault, exited),
+        Some(o) => crate::vault::lock::vault_lock(&o.vault, exited),
         None => exited(),
     };
     let recorded = match recorded {
@@ -306,7 +306,7 @@ pub(crate) fn board_exit(call: &Call, row: &Value) -> Option<bool> {
         } else if let Some(o) = &opening {
             let (status, outputs) = crate::sessions::end::receipt::end_of(exited.as_object()?);
             let at = exited["lastState"]["at"].as_str()?;
-            crate::vault::daily::under_lock(&o.vault, || {
+            crate::vault::lock::under_lock(&o.vault, || {
                 crate::sessions::end::receipt::update(o, at, status, None, outputs)
             })?;
         }

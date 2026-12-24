@@ -113,7 +113,7 @@ pub(crate) fn title_of(path: &str, fields: &Value, body: &str) -> Option<String>
 fn read_item(vault: &str, path: &str) -> Option<(Value, String)> {
     let bytes = std::fs::read(Path::new(vault).join(path)).ok()?;
     let text = String::from_utf8_lossy(&bytes);
-    let (fields, body) = crate::vault::reading::list::note(&text)?;
+    let (fields, body) = crate::vault::reading::note::note(&text)?;
     Some((fields, body.to_owned()))
 }
 
@@ -190,7 +190,7 @@ fn org_rows(shelf: &Shelf, project: &str) -> Vec<Value> {
     notes.sort_by_key(|n| std::cmp::Reverse(key(n, "modified").as_str().map(str::to_owned)));
     notes.sort_by_key(|n| !general && key(n, "project") != project);
     let row = |note: &&Note| {
-        let (fields, body) = crate::vault::reading::list::parse_note(&note.text)?;
+        let (fields, body) = crate::vault::reading::note::parse_note(&note.text)?;
         let title = title_of(&note.path, &fields, body)?;
         Some(
             json!({"path": note.item["path"], "title": crate::shared::text::untrusted::clean(&title)}),

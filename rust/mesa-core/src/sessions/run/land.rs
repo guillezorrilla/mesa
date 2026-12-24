@@ -27,7 +27,7 @@ pub fn finish(
         let marked = if locked {
             mark()
         } else {
-            crate::vault::daily::under_lock(&o.vault, mark)
+            crate::vault::lock::under_lock(&o.vault, mark)
         };
         marked.is_none().then(|| {
             let id = run["id"].as_str().unwrap_or_default();
@@ -117,7 +117,7 @@ fn land(
     let landed = if locked {
         write()
     } else {
-        crate::vault::daily::under_lock(vault, write)
+        crate::vault::lock::under_lock(vault, write)
     };
     let not_written = |why: &str| format!("run {id}'s output not written to the vault: {why}");
     match landed {
