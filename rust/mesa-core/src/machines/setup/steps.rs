@@ -156,7 +156,7 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
                 .map(|(program, _)| install::on(System::Linux, program).to_owned());
             let commands = install
                 .into_iter()
-                .chain(way.map(|way| way.command()))
+                .chain(way.map(|way| way.command_there()))
                 .collect();
             (is("signedIn"), line.to_owned(), commands)
         }

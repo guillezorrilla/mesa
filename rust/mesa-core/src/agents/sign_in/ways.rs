@@ -73,6 +73,12 @@ impl Way {
         format!("{program} {}", self.words.join(" "))
     }
 
+    /// `command` for a machine, over SSH: what it runs starts no login shell, which is what adds the folder an
+    /// agent is installed in.
+    pub fn command_there(&self) -> String {
+        format!("PATH=\"$HOME/.local/bin:$PATH\" {}", self.command())
+    }
+
     /// `address` when it is a page of this agent's own sign-in, as a browser is given it.
     pub fn page(&self, address: &str) -> Option<String> {
         let url = url::Url::parse(address).ok()?;
