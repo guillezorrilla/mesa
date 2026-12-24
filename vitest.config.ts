@@ -1,10 +1,12 @@
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { reactCompiler } from './apps/desktop/reactCompiler.ts';
 
 const core = (file: string) => fileURLToPath(new URL(`packages/core/src/${file}`, import.meta.url));
 
 export default defineConfig({
+  plugins: [reactCompiler()],
   // Tests run before build in `pnpm verify`, so resolve core from source. Most specific first.
   resolve: {
     alias: [
