@@ -1,4 +1,4 @@
-import { AnnotationMode, type PDFPageProxy, TextLayer } from 'pdfjs-dist';
+import { AnnotationMode, type PDFPageProxy, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { ACTUAL } from './openPdf';
 
 /**

@@ -1,4 +1,4 @@
-import { type RefObject, useCallback } from 'react';
+import { type RefObject, Suspense, useCallback } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
 import { useCommand, useLook } from '@/lib/calls/useCommand';
@@ -13,11 +13,11 @@ import type { FileTabs } from '../tabs/fileTabs';
 import { isLarge } from '../tabs/firstView';
 import type { FileTab } from '../tabs/tab';
 import { useFileBuffer } from '../tabs/useFileTabs';
-import { DrawnFile } from '../viewer/DrawnFile';
-import { FileViewer } from '../viewer/FileViewer';
+import { DrawnFile, FileViewer } from '../viewer/lazyViewers';
 
 /** How often the file shown is checked against the disk, where the agent works too. */
 const CHECK_MS = 2000;
+const OPENING = <CenteredState message="Opening the file..." />;
 
 /** The file of the tab shown: its editor, it rendered or drawn, or what changed in it. */
 export function FileBody(props: {
@@ -55,14 +55,16 @@ export function FileBody(props: {
     );
   if (tab.viewed)
     return (
-      <FileViewer
-        key={id}
-        file={tab.viewed}
-        onLoadAnyway={() => void tabs.showLarge(id)}
-        place={tabs.place(id)}
-      />
+      <Suspense fallback={OPENING}>
+        <FileViewer
+          key={id}
+          file={tab.viewed}
+          onLoadAnyway={() => void tabs.showLarge(id)}
+          place={tabs.place(id)}
+        />
+      </Suspense>
     );
-  if (!tab.ready || !buffer) return <CenteredState message="Opening the file..." />;
+  if (!tab.ready || !buffer) return OPENING;
   /** Drawn by a viewer: Markdown is a text to read. */
   const viewer = tab.view === 'rendered' && !isMarkdown(tab.path);
   const editor = {
@@ -94,14 +96,16 @@ export function FileBody(props: {
         </p>
       )}
       {viewer ? (
-        <DrawnFile
-          key={id}
-          tabs={tabs}
-          tab={tab}
-          project={props.project}
-          buffer={buffer}
-          onWebLink={props.onWebLink}
-        />
+        <Suspense fallback={OPENING}>
+          <DrawnFile
+            key={id}
+            tabs={tabs}
+            tab={tab}
+            project={props.project}
+            buffer={buffer}
+            onWebLink={props.onWebLink}
+          />
+        </Suspense>
       ) : tab.view === 'rendered' ? (
         <RenderedFile
           key={id}

@@ -3,12 +3,13 @@ import {
   getDocument,
   PasswordException,
   type PDFDocumentProxy,
-} from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&url';
+} from 'pdfjs-dist/legacy/build/pdf.mjs';
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&url';
 import { fromBase64 } from '@/lib/bridge/bytes';
 import type { Size } from '../zoom/useZoom';
 import { PdfAssets } from './pdfAssets';
 
+// The legacy build, for the WebKit of a Mac that is not on the newest macOS.
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 /** A PDF's points are 72 to the inch, and a screen's pixels 96. */

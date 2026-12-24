@@ -16,3 +16,14 @@ export const DiagramViewer = lazy(() =>
 export const NotebookViewer = lazy(() =>
   import('./notebook/NotebookViewer').then((module) => ({ default: module.NotebookViewer })),
 );
+/** An open file that is not text. */
+export const FileViewer = lazy(() =>
+  import('./FileViewer').then((module) => ({ default: module.FileViewer })),
+);
+/** A text file as what it stands for. */
+export const DrawnFile = lazy(() =>
+  import('./DrawnFile').then((module) => ({ default: module.DrawnFile })),
+);
+export const ImageCanvas = lazy(() =>
+  import('./ImageCanvas').then((module) => ({ default: module.ImageCanvas })),
+);
