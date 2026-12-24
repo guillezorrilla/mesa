@@ -1,0 +1,288 @@
+//! Structured Codex sessions over a fake Codex's app-server: what it asks a person, its model, effort
+//! and plan mode, images and slash commands; and what its shell is told of the session.
+#![cfg(debug_assertions)]
+
+#[allow(dead_code)]
+mod common;
+
+use common::Live;
+use common::bots::{mesa, once, record, refused};
+use serde_json::{Value, json};
+
+/// A Codex that keeps its argv and every line its app-server is sent, by session. A turn asks what its
+/// message names, and ends once that is answered.
+const CODEX: &str = r##"case "$1" in --version) echo 'codex-cli 0.179.0'; exit 0 ;; esac
+printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
+[ "$1" = app-server ] || exec cat > "$HOME/typed-$MESA_SESSION_ID"
+item() { printf '{"method":"item/completed","params":{"item":%s}}\n' "$1"; }
+say() { item "{\"type\":\"agentMessage\",\"id\":\"m$n\",\"text\":\"$1\"}"; }
+end() { echo '{"method":"turn/completed","params":{"turn":{"id":"t1","status":"completed"}}}'; }
+ask() { printf '{"id":%s,"method":"%s","params":%s}\n' "$1" "$2" "$3"; }
+n=0
+while IFS= read -r line; do
+  n=$((n+1))
+  printf '%s\n' "$line" >> "$HOME/sent-$MESA_SESSION_ID"
+  id=$(printf '%s' "$line" | sed -n 's/^{"id":"\([^"]*\)".*/\1/p')
+  case "$id" in
+    initialize*) printf '{"id":"%s","result":{}}\n' "$id" ;;
+    thread/start*|thread/resume*) printf '{"id":"%s","result":{"thread":{"id":"01a27c19-5f92-7100-adb6-05484cabc3f9"},"model":"gpt-9-tern","reasoningEffort":"low","approvalPolicy":"on-request","sandbox":{"type":"workspaceWrite"}}}\n' "$id" ;;
+    model/list*) printf '{"id":"%s","result":{"data":[{"id":"gpt-9-tern","displayName":"Tern","isDefault":true,"defaultReasoningEffort":"low","supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"max"}]},{"id":"gpt-9-gull","displayName":"Gull","defaultReasoningEffort":"high","supportedReasoningEfforts":[{"reasoningEffort":"high"}]}]}}\n' "$id" ;;
+    account/rateLimits/read*) printf '{"id":"%s","result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":70,"windowDurationMins":300}}}}\n' "$id" ;;
+    review/start*) echo '{"method":"turn/started","params":{"turn":{"id":"t1"}}}'; say 'Reviewed the harbour'; end ;;
+    turn/start*)
+      echo '{"method":"turn/started","params":{"turn":{"id":"t1"}}}'
+      case "$line" in
+        *touch*) ask 0 item/commandExecution/requestApproval '{"itemId":"c1","command":"touch tide.txt","availableDecisions":["accept",{"acceptWithExecpolicyAmendment":{"execpolicy_amendment":["touch","tide.txt"]}},"cancel"]}' ;;
+        *plain*) ask 1 item/commandExecution/requestApproval '{"itemId":"c2","command":"rm tide.txt","availableDecisions":["accept","decline"]}' ;;
+        *boat*) ask 2 item/tool/requestUserInput '{"itemId":"q1","questions":[{"id":"boat","header":"Boat","question":"Which boat?","options":[{"label":"Tern","description":"Small"},{"label":"Plover","description":"Fast"}]}]}' ;;
+        *berth*) item '{"type":"agentMessage","id":"async-1","text":"Which berth?","delivery":"async","questions":[{"title":"Which berth?","options":["North","South"]}]}'; end ;;
+        *strange*) ask 3 item/tool/call '{}' ;;
+        *) say "Counted 3 boats"; end ;;
+      esac ;;
+    turn/steer*) say 'Heard it'; end ;;
+    '') case "$line" in
+        '{"id":'*) say "Answered"; end ;;
+      esac ;;
+  esac
+done
+"##;
+
+fn home() -> Live {
+    let live = Live::new();
+    live.tool("codex", CODEX);
+    live
+}
+
+fn opened(live: &Live, view: &str) -> String {
+    let args = [
+        "open",
+        "lantern-cove",
+        "--agent",
+        "codex",
+        "--view",
+        view,
+        "--goal",
+        "Count them",
+    ];
+    let id = mesa(live, &args, &[])["id"].as_str().unwrap().to_owned();
+    if view == "structured" {
+        until(live, &["chat", &id], |c| {
+            c.to_string().contains("Counted 3")
+        });
+    }
+    id
+}
+
+/// What `mesa <args>` gives once `done` holds; the last it gave after 10 s, which fails.
+fn until(live: &Live, args: &[&str], done: impl Fn(&Value) -> bool) -> Value {
+    let since = std::time::Instant::now();
+    loop {
+        let (_, out, _) = live.run(&[args, &["--json"]].concat(), "", &[]);
+        let said: Value = serde_json::from_str(&out).unwrap_or_default();
+        let said = said["data"].clone();
+        if done(&said) {
+            return said;
+        }
+        assert!(since.elapsed().as_secs() < 10, "{args:?}: {said}");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+fn asked(live: &Live, id: &str, summary: &str) -> Value {
+    until(live, &["prompt", id], |p| p["summary"] == summary)
+}
+
+/// The lines the app-server of session `id` was sent, once one holds `words`.
+fn sent(live: &Live, id: &str, words: &str) -> Vec<Value> {
+    let lines = once(live, &format!("sent-{id}"), words);
+    let lines = lines.lines().filter_map(|l| serde_json::from_str(l).ok());
+    lines.collect()
+}
+
+fn last_turn(live: &Live, id: &str, words: &str) -> Value {
+    let lines = sent(live, id, words);
+    let turn = lines.iter().rfind(|l| l["method"] == "turn/start");
+    turn.unwrap()["params"].clone()
+}
+
+#[test]
+fn it_allows_always_only_what_codex_remembers_and_hears_why_not() {
+    let live = home();
+    let id = opened(&live, "structured");
+    mesa(&live, &["send", &id, "touch the file"], &[]);
+    let prompt = asked(&live, &id, "touch tide.txt");
+    let always = &prompt["options"][1];
+    assert_eq!(always["id"], "always", "{prompt}");
+    let what = always["description"].as_str().unwrap();
+    assert!(what.contains("in every session"), "{what}");
+    mesa(&live, &["answer", &id, "always"], &[]);
+    let lines = sent(&live, &id, "\"decision\"");
+    let reply = lines.iter().find(|l| l["id"] == 0).unwrap();
+    let rule = &reply["result"]["decision"]["acceptWithExecpolicyAmendment"];
+    assert_eq!(rule["execpolicy_amendment"], json!(["touch", "tide.txt"]));
+
+    until(&live, &["prompt", &id], |p| p["status"] != "pending");
+    mesa(&live, &["send", &id, "a plain one"], &[]);
+    let prompt = asked(&live, &id, "rm tide.txt");
+    let ids: Vec<&Value> = prompt["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| &o["id"])
+        .collect();
+    assert_eq!(ids, ["allow", "deny"], "{prompt}");
+    mesa(
+        &live,
+        &["answer", &id, "deny", "--text", "Keep the tide"],
+        &[],
+    );
+    let lines = sent(&live, &id, "Keep the tide");
+    let reply = lines.iter().find(|l| l["id"] == 1).unwrap();
+    assert_eq!(reply["result"]["decision"], "decline");
+}
+
+#[test]
+fn its_questions_are_cards_and_a_request_mesa_does_not_know_is_refused() {
+    let live = home();
+    let id = opened(&live, "structured");
+    mesa(&live, &["send", &id, "ask me the boat"], &[]);
+    let prompt = asked(&live, &id, "Which boat?");
+    assert_eq!(prompt["kind"], "question");
+    assert_eq!(prompt["options"][1]["label"], "Plover");
+    mesa(&live, &["answer", &id, "2"], &[]);
+    let lines = sent(&live, &id, "\"answers\"");
+    let reply = lines.iter().find(|l| l["id"] == 2).unwrap();
+    assert_eq!(
+        reply["result"]["answers"]["boat"]["answers"],
+        json!(["Plover"])
+    );
+
+    until(&live, &["prompt", &id], |p| p["status"] != "pending");
+    mesa(&live, &["send", &id, "and the berth"], &[]);
+    asked(&live, &id, "Which berth?");
+    mesa(&live, &["answer", &id, "1"], &[]);
+    let turn = last_turn(&live, &id, "North");
+    assert_eq!(turn["input"][0]["text"], "North");
+    let (code, _) = refused(&live, &["answer", &id, "1"], &[]);
+    assert_ne!(code, "", "it is answered once");
+
+    mesa(&live, &["send", &id, "a strange one"], &[]);
+    let lines = sent(&live, &id, "\"error\"");
+    let reply = lines.iter().find(|l| l["id"] == 3).unwrap();
+    assert_eq!(reply["error"]["code"], -32601);
+    until(&live, &["chat", &id], |c| {
+        c.to_string()
+            .contains("Mesa does not answer Codex's request")
+    });
+}
+
+#[test]
+fn its_model_effort_plan_and_limits_are_codexs_own() {
+    let live = home();
+    let id = opened(&live, "structured");
+    let controls = until(&live, &["sessions", "controls", &id], |c| {
+        !c["limits"].is_null()
+    });
+    assert_eq!(controls["efforts"], json!(["low", "max"]), "{controls}");
+    assert_eq!(controls["modelEfforts"]["gpt-9-gull"], json!(["high"]));
+    assert_eq!(
+        controls["limits"],
+        json!([{"label": "5-hour limit", "usedPercent": 70}])
+    );
+    let set = |more: &[&str]| mesa(&live, &[&["sessions", "model", &id], more].concat(), &[]);
+    let refuse = |more: &[&str]| refused(&live, &[&["sessions", "model", &id], more].concat(), &[]);
+    let (code, why) = refuse(&["gpt-9-heron"]);
+    assert_eq!(code, "usage");
+    assert!(why.contains("gpt-9-tern, gpt-9-gull"), "{why}");
+    assert!(refuse(&["--effort", "high"]).1.contains("low, max"));
+    set(&["--effort", "max"]);
+    // The other one does not take it, and starts with its own.
+    let now = set(&["gpt-9-gull"]);
+    assert_eq!(now["effort"], "high", "{now}");
+
+    let set = mesa(&live, &["sessions", "mode", &id, "plan"], &[]);
+    assert_eq!(set["mode"], "plan", "{set}");
+    mesa(&live, &["send", &id, "plan the harbour"], &[]);
+    let turn = last_turn(&live, &id, "plan the harbour");
+    let settings =
+        json!({"model": "gpt-9-gull", "reasoning_effort": "high", "developer_instructions": null});
+    assert_eq!(
+        turn["collaborationMode"],
+        json!({"mode": "plan", "settings": settings})
+    );
+    assert_eq!(turn["approvalPolicy"], Value::Null);
+    mesa(&live, &["sessions", "mode", &id, "auto"], &[]);
+    mesa(&live, &["send", &id, "now build it"], &[]);
+    let turn = last_turn(&live, &id, "now build it");
+    assert_eq!(turn["collaborationMode"]["mode"], "default");
+    assert_eq!(turn["sandboxPolicy"]["type"], "workspaceWrite");
+}
+
+#[test]
+fn it_takes_images_and_the_commands_it_has() {
+    let live = home();
+    let id = opened(&live, "structured");
+    let image = live.home.join("tide.png");
+    std::fs::write(&image, [137, 80, 78, 71, 13, 10, 26, 10, 0]).unwrap();
+    let path = image.display().to_string();
+    let seen = mesa(&live, &["image", "preview", &id, &path], &[]);
+    let (revision, profile) = (
+        seen["revision"].as_str().unwrap(),
+        seen["profile"].as_str().unwrap(),
+    );
+    let send = [
+        "image",
+        "send",
+        &id,
+        &path,
+        "--revision",
+        revision,
+        "--profile",
+        profile,
+        "--note",
+        "What tide?",
+    ];
+    mesa(&live, &send, &[]);
+    let turn = last_turn(&live, &id, "localImage");
+    assert_eq!(
+        turn["input"][0],
+        json!({"type": "localImage", "path": path})
+    );
+    assert_eq!(turn["input"][1]["text"], "What tide?");
+
+    let rows = mesa(&live, &["commands", &id], &[]);
+    let builtin = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["source"] == "builtin");
+    let names: Vec<&Value> = builtin.map(|r| &r["name"]).collect();
+    assert_eq!(names, ["compact", "review"]);
+    let (code, why) = refused(&live, &["send", &id, "/status"], &[]);
+    assert_eq!(code, "usage");
+    assert!(why.contains("in its terminal only"), "{why}");
+    mesa(&live, &["send", &id, "/review"], &[]);
+    let lines = sent(&live, &id, "review/start");
+    let review = lines
+        .iter()
+        .find(|l| l["method"] == "review/start")
+        .unwrap();
+    assert_eq!(review["params"]["target"]["type"], "uncommittedChanges");
+}
+
+#[test]
+fn its_shell_knows_the_session_in_either_view() {
+    let live = home();
+    for view in ["structured", "terminal"] {
+        let id = opened(&live, view);
+        let argv = once(&live, &format!("argv-{id}"), "MESA_PROFILE");
+        let set = format!("shell_environment_policy.set.MESA_SESSION_ID=\"{id}\"");
+        assert!(argv.contains(&set), "{argv}");
+        if view == "terminal" {
+            assert_eq!(record(&live, &id)["view"], Value::Null);
+            let (code, why) = refused(&live, &["image", "preview", &id, "tide.png"], &[]);
+            assert_eq!(code, "usage");
+            assert!(why.contains("in Chat only"), "{why}");
+        }
+    }
+}

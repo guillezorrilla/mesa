@@ -72,6 +72,9 @@ fn item(raw: Option<&Js>) -> Value {
             "text": str_or_empty(field("text")),
             "phase": str_or_undefined(field("phase")),
         })
+    } else if is(t, "plan") {
+        // Codex takes a plan out of the message it is in: it reads as one of its own.
+        json!({ "kind": "agentMessage", "id": id, "text": str_or_empty(field("text")) })
     } else if is(t, "reasoning") {
         json!({ "kind": "reasoning", "id": id, "text": texts(field("summary"), "\n\n") })
     } else if is(t, "commandExecution") {
@@ -145,7 +148,7 @@ fn response(method: &[u16], d: &Js, line: &str) -> Value {
     let field = |key| result.and_then(|r| r.get(key));
     let method_is = |m: &str| method.iter().copied().eq(m.encode_utf16());
     if error.is_none() {
-        if method_is("thread/start") || method_is("thread/resume") {
+        if method_is("thread/start") || method_is("thread/resume") || method_is("thread/fork") {
             if let Some(event) = thread(result) {
                 return event;
             }
@@ -221,7 +224,7 @@ fn notification(method: &[u16], p: Option<&Js>) -> Value {
     let turn_field = |key| turn.and_then(|t| t.get(key));
     let method_text = String::from_utf16_lossy(method);
     let kind = match method_text.as_str() {
-        "item/agentMessage/delta" => Some(json!("text")),
+        "item/agentMessage/delta" | "item/plan/delta" => Some(json!("text")),
         "item/reasoning/summaryTextDelta" => Some(json!("reasoning")),
         "item/commandExecution/outputDelta" => Some(json!("output")),
         key => prototype_value(key),

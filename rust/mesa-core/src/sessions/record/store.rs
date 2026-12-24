@@ -79,6 +79,7 @@ fn fields() -> Vec<(&'static str, S)> {
         ("backgroundId", o(Matches(|s| hex(s, 8..=8)))),
         ("background", only(true.into())),
         ("agentSessionId", o(text())),
+        ("forkOf", o(text())),
         ("view", o(Enum(&["terminal", "structured"]))),
         ("goal", o(text())),
         ("brief", only(true.into())),

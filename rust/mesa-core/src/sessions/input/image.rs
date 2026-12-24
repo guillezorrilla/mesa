@@ -1,7 +1,8 @@
 //! `mesa image preview` (sessions/input/images.ts `previewSessionImage`): a PNG, JPEG or WebP of
-//! at most 5 MiB, never through a symlink, checked for a live Claude Code session, with its type,
-//! revision and data URL; `image send` checks it again (`sessionImagePrompt`) and types its path
-//! through the guarded send (sessions/input/send.rs).
+//! at most 5 MiB, never through a symlink, checked for a live session that takes one, with its type,
+//! revision and data URL; `image send` checks it again (`sessionImagePrompt`) and gives it through
+//! the guarded send (sessions/input/send.rs): its path as text to Claude Code, which reads it, and the
+//! image itself to a Structured Codex or Antigravity.
 
 use std::io::Read;
 use std::path::Path;
@@ -41,14 +42,24 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     else {
         return Some(crate::profile::fresh::unread(&file).answer(json));
     };
-    let live = session.get("agent").and_then(|a| a.as_str()) == Some("claude")
-        && session.get("kind").and_then(|k| k.as_str()) == Some("interactive")
+    let text = |k: &str| session.get(k).and_then(|v| v.as_str());
+    let agent = text("agent").unwrap_or_default();
+    let live = ["claude", "codex", "antigravity"].contains(&agent)
+        && text("kind") == Some("interactive")
         && !session.contains_key("endedAt");
     if !live {
         return Some(usage_error(
             json,
-            "image delivery requires a live Claude Code session",
+            "image delivery requires a live agent session",
         ));
+    }
+    let hosted = agent != "claude";
+    if hosted && text("view") != Some("structured") {
+        let label = crate::agents::command::label(agent);
+        let message = format!(
+            "{label} takes an image in Chat only; mesa sessions view {id} structured first"
+        );
+        return Some(usage_error(json, &message));
     }
     let given = call.arg("path");
     // A cwd that is gone leaves a relative path as given, which then does not read.
@@ -70,13 +81,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(fail(json, "locked", message));
         }
         let note = crate::shared::formats::schema::js_trim(call.values.value("note").unwrap_or(""));
+        if hosted {
+            let prompt = if note.is_empty() {
+                "Look at this image."
+            } else {
+                note
+            };
+            return crate::sessions::input::send::deliver(call, id, prompt, &[path], true);
+        }
         let note = if note.is_empty() {
             String::new()
         } else {
             format!("{note}\n\n")
         };
         let prompt = format!("{note}Read this image as visual input: {}", json!(path));
-        return crate::sessions::input::send::deliver(call, id, &prompt, true);
+        return crate::sessions::input::send::deliver(call, id, &prompt, &[], true);
     }
     let data_url = format!(
         "data:{mime};base64,{}",

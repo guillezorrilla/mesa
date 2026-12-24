@@ -213,9 +213,15 @@ fn message_of(raw: Option<&Value>, at: Option<&Value>, line: &str) -> Option<Mes
             })
             .collect(),
     };
-    let text = parts.join("\n");
+    let mut text = parts.join("\n");
     if text.is_empty() {
         return None;
+    }
+    // Codex marks the plan in its message, which its app-server gives without the marks.
+    if role == "assistant" && text.contains("<proposed_plan>\n") {
+        text = text
+            .replace("<proposed_plan>\n", "")
+            .replace("\n</proposed_plan>", "");
     }
     let tool = blocks
         .iter()
@@ -900,11 +906,13 @@ mod tests {
             r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"AGENTS"}]}}"#,
             r#"{"type":"turn_context"}"#,
             r#"{"type":"response_item","timestamp":"t","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}}"#,
+            r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"<proposed_plan>\n1. Paint it\n</proposed_plan>"}]}}"#,
         ]
         .map(str::to_owned)
         .to_vec();
         let (m, _) = turns(&lines, "codex", false).unwrap();
-        assert_eq!(m.len(), 1);
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[1].text, "1. Paint it");
         assert_eq!(m[0].text, "hi");
         assert_eq!(m[0].at.as_deref(), Some("t"));
     }

@@ -145,6 +145,18 @@ pub fn request(line: &str) -> Result<Value, String> {
         return refused(message);
     }
     match kind {
+        "send" => match given.get("images") {
+            None => {}
+            Some(Value::Array(list)) if list.iter().all(Value::is_string) => {
+                out.insert("images".into(), json!(list));
+            }
+            other => {
+                return refused(format!(
+                    "Invalid input: expected array of strings, received {}",
+                    received(other)
+                ));
+            }
+        },
         "allow" => {
             match given.get("input") {
                 Some(input @ Value::Object(_)) => {

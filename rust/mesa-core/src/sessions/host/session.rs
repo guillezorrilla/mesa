@@ -95,13 +95,35 @@ fn show(s: &Status) {
 }
 
 /// host.ts's `send`: journalled, then written; whether it waits for the turn running.
-fn send(s: &mut Status, session: &Session, runner: &Runner, text: &str) -> bool {
+fn send(s: &mut Status, session: &Session, runner: &Runner, text: &str, images: &[String]) -> bool {
     let queued = s.busy;
     s.busy = true;
-    session.journal("sent", json!({"type": "user", "text": text}));
-    runner.send(text);
+    let mut sent = json!({"type": "user", "text": text});
+    if !images.is_empty() {
+        sent["images"] = json!(images);
+    }
+    session.journal("sent", sent);
+    runner.send(text, images);
     s.doing = "working".into();
     queued
+}
+
+/// The images a `send` request comes with.
+fn images_of(request: &Value) -> Vec<String> {
+    let images = request["images"].as_array().into_iter().flatten();
+    let paths = images.filter_map(Value::as_str);
+    paths.map(str::to_owned).collect()
+}
+
+/// Whether the journal `text` of a Codex says it plans; none when it never did.
+fn planned(text: &str) -> Option<bool> {
+    let modes: Vec<bool> = journal_lines(text)
+        .into_iter()
+        .filter_map(crate::shared::formats::js_json::parse_lossy)
+        .filter(|e| e["sent"]["type"] == "mode")
+        .map(|e| e["sent"]["mode"] == "plan")
+        .collect();
+    modes.contains(&true).then(|| modes.last() == Some(&true))
 }
 
 /// setup-session.ts `notedGoal`: the goal with the note naming its Setup session.
@@ -172,6 +194,8 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         _ => None,
     };
     let resume = transcript.is_some() || (!claude && session_id.is_some());
+    // A fork's own conversation is there once it has started.
+    let fork = text("forkOf").filter(|_| !resume);
     let dirs = crate::sessions::start::additional::dirs(&record);
     let deny = crate::bots::advisor::link::deny_again(call, &agent, &record);
     let reads = crate::bots::home::reads::of(&record);
@@ -184,6 +208,10 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let mode = text("mode").filter(|m| !m.is_empty());
     let acp = crate::agents::command::acp_start(&launch, mode);
     let mut args = crate::agents::command::host_args(&agent, &launch, mode, &dirs, &deny);
+    if agent == "codex" {
+        let profile = crate::profile::context::current(call);
+        args.extend(crate::agents::codex::shell_identity(id, &profile));
+    }
     let hooks = crate::shared::self_path::me()
         .and_then(|me| crate::bots::advisor::plan::hooks(&record, &me));
     let mut settings = serde_json::Map::new();
@@ -205,7 +233,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         sessions,
         limits: crate::usage::limits::plan_limits::file(call),
     });
-    let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume);
+    let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume && fork.is_none());
     // The socket first: a second host is refused before it starts an agent on the conversation.
     let listener = match crate::sessions::host::client::serve(&socket) {
         Ok(listener) => listener,
@@ -222,15 +250,19 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let launched = crate::agents::runner::Launch {
         session_id,
         resume,
+        fork,
         args,
         acp,
     };
     let runner = crate::agents::runner::start(&agent, &launched);
+    if let Some(plans) = read_journal(&session.journal).as_deref().and_then(planned) {
+        runner.set_planning(plans);
+    }
     {
         let mut s = lock(&status);
         match goal {
             Some(goal) => {
-                send(&mut s, &session, &runner, &goal);
+                send(&mut s, &session, &runner, &goal, &[]);
             }
             None => s.doing = "idle".into(),
         }
@@ -285,6 +317,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                 &on_session,
                 &on_runner,
                 text("text").unwrap_or_default(),
+                &images_of(request),
             );
             json!({"ok": true, "queued": queued})
         } else {
@@ -296,12 +329,12 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                 }
                 "deny" => {
                     let why = text("message").unwrap_or_default();
-                    on_runner.deny(request_id, why);
-                    // Antigravity ends its turn on a denial and hears no reason: a typed one is
-                    // its next message.
+                    let heard = on_runner.deny(request_id, why);
+                    // Antigravity ends its turn on a denial and Codex goes on with it, and neither
+                    // hears a reason: a typed one is its next message.
                     let typed = !why.is_empty() && why != super::structured::DENIED;
-                    if asked_of == "antigravity" && typed {
-                        send(&mut s, &on_session, &on_runner, why);
+                    if !heard && typed {
+                        send(&mut s, &on_session, &on_runner, why, &[]);
                     }
                 }
                 "interrupt" => on_runner.interrupt(),

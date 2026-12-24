@@ -49,3 +49,9 @@ test('Share says why it is off, unless the session has a share to stop', () => {
   expect(share({})?.blocked).toBe('Sharing is off for Lantern Cove');
   expect(share({ shared: { id: 'x', at: 'x', expiresAt: 'x' } })?.blocked).toBeUndefined();
 });
+
+test('Antigravity forks from its Chat only', () => {
+  const row = { agent: 'antigravity', agentSessionId: '5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e11' };
+  expect(labels({ ...row, view: 'structured' }).flat()).toContain('Fork');
+  expect(labels(row).flat()).not.toContain('Fork');
+});

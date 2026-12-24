@@ -6,7 +6,8 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::reading::prompt_readers::{asked_question, tool_summary};
+use crate::agents::codex::requests::{self, Asked as Request, Card};
+use crate::agents::reading::prompt_readers::{Asked, asked_question, tool_summary};
 use crate::cli::dispatch::Call;
 use crate::sessions::window::tmux::Failed;
 
@@ -18,13 +19,63 @@ pub struct Waiting {
     pub request_id: String,
     pub tool: String,
     input: Value,
+    /// What "Allow always" gives back, empty when it is not offered, and what it remembers.
     suggestions: Vec<Value>,
+    remembers: Option<String>,
     about: Option<String>,
+    /// Codex's question that came in a message: its answer is the next one.
+    in_message: bool,
+    /// A question that takes one of its answers only, or can be declined.
+    fixed: bool,
+    declines: bool,
 }
 
-/// A parser's field, none when it is JS `undefined`.
-fn defined(v: &Value) -> Option<&Value> {
-    (!v.is_null() && !claude_stream_events::js::is_undefined(v)).then_some(v)
+impl Waiting {
+    /// Codex's request `request_id`, shown as `card`.
+    fn codex(request_id: String, card: Card, in_message: bool) -> Waiting {
+        let question = card.tool.is_none();
+        Waiting {
+            request_id,
+            tool: card.tool.unwrap_or("AskUserQuestion").into(),
+            input: match question {
+                true => json!({"questions": card.questions}),
+                false => json!({}),
+            },
+            suggestions: card.always.iter().map(|_| json!("always")).collect(),
+            remembers: card.always,
+            about: card.about,
+            in_message,
+            fixed: card.fixed,
+            declines: card.declines,
+        }
+    }
+}
+
+/// The one question `input` asks, one with no answers to choose from included.
+fn asked(input: &Value) -> Option<Asked> {
+    asked_question(Some(input)).or_else(|| match input["questions"].as_array()?.as_slice() {
+        [one] if one["options"].as_array().is_some_and(Vec::is_empty) => Some(Asked {
+            text: one["question"].as_str()?.to_owned(),
+            multi: false,
+            choices: Vec::new(),
+        }),
+        _ => None,
+    })
+}
+
+/// Several questions in one line, each with its answers.
+fn listed(input: &Value) -> String {
+    let questions = input["questions"].as_array().into_iter().flatten();
+    let said = questions.enumerate().map(|(at, q)| {
+        let options = q["options"].as_array().into_iter().flatten();
+        let labels: Vec<&str> = options.filter_map(|o| o["label"].as_str()).collect();
+        let text = q["question"].as_str().unwrap_or_default();
+        match labels.is_empty() {
+            true => format!("{}. {text}", at + 1),
+            false => format!("{}. {text} ({})", at + 1, labels.join(", ")),
+        }
+    });
+    said.collect::<Vec<_>>().join(" ")
 }
 
 /// `waitingRequest`: the last request Mesa has not answered or interrupted, the agent has not
@@ -51,6 +102,7 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
         if crate::shared::formats::js_json::truthy(sent) {
             match sent["type"].as_str() {
                 Some("interrupt" | "stop") => pending.clear(),
+                Some("user") => pending.retain(|p| !p.in_message),
                 Some("allow" | "deny") => {
                     let id = crate::sessions::host::client::js_string(&sent["requestId"]);
                     pending.retain(|p| p.request_id != id);
@@ -64,30 +116,23 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
         };
         let text = crate::shared::formats::js_json::compact(event);
         if agent == "codex" {
+            if let Some(id) = requests::id(event) {
+                if let Some(Request::Card(card)) = requests::read(event) {
+                    set(Waiting::codex(id, card, false), &mut pending);
+                }
+                continue;
+            }
+            if let Some((id, card)) = requests::asked_in_message(event) {
+                set(Waiting::codex(id, card, true), &mut pending);
+                continue;
+            }
             let e = codex_appserver_events::port::parse_app_server_line(text).ok()?;
             match e["type"].as_str() {
-                Some("approval") => {
-                    let tool = if e["kind"] == "command" {
-                        "Command"
-                    } else {
-                        "File change"
-                    };
-                    let about = defined(&e["command"]).or(defined(&e["reason"]));
-                    let about = about.and_then(Value::as_str).filter(|a| !a.is_empty());
-                    let w = Waiting {
-                        request_id: e["requestId"].as_str()?.to_owned(),
-                        tool: tool.into(),
-                        input: json!({}),
-                        suggestions: Vec::new(),
-                        about: about.map(str::to_owned),
-                    };
-                    set(w, &mut pending);
-                }
                 Some("resolved") => {
                     let id = e["requestId"].as_str()?;
                     pending.retain(|p| p.request_id != id);
                 }
-                Some("turn_completed") => pending.clear(),
+                Some("turn_completed") => pending.retain(|p| p.in_message),
                 _ => {}
             }
         } else {
@@ -99,6 +144,10 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
                         tool: e["toolName"].as_str()?.to_owned(),
                         input: e["input"].clone(),
                         suggestions: e["suggestions"].as_array()?.clone(),
+                        remembers: None,
+                        in_message: false,
+                        fixed: false,
+                        declines: false,
                         // Antigravity's, which its own card shows too.
                         about: (e["input"]["BypassSandbox"] == true).then(|| {
                             let tool = e["toolName"].as_str().unwrap_or_default();
@@ -123,18 +172,24 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
 }
 
 /// `promptOf`: a question's answers by number, or a permission's Allow, Allow always (when
-/// Claude suggests rules) and Deny, as PendingPrompt.
-fn prompt_of(id: &str, w: &Waiting) -> Value {
+/// the agent offers it) and Deny, as PendingPrompt.
+fn prompt_of(id: &str, w: &Waiting, agent: &str) -> Value {
     let mut p = Map::new();
     p.insert("status".into(), json!("pending"));
     p.insert("session".into(), json!(id));
     p.insert("id".into(), json!(w.request_id));
-    p.insert("freeText".into(), json!(true));
+    p.insert("freeText".into(), json!(!w.fixed));
     if w.tool == "AskUserQuestion" {
-        let Some(asked) = asked_question(Some(&w.input)) else {
-            let reason = format!(
-                "Mesa answers one question of up to 8 answers; decline this one with mesa answer {id} --text \"<why>\""
-            );
+        let Some(mut asked) = asked(&w.input) else {
+            let reason = match agent {
+                "codex" => format!(
+                    "Codex asks several questions; answer them together with mesa answer {id} --text \"<answers>\": {}",
+                    listed(&w.input)
+                ),
+                _ => format!(
+                    "Mesa answers one question of up to 8 answers; decline this one with mesa answer {id} --text \"<why>\""
+                ),
+            };
             return json!({"status": "unsupported", "session": id, "reason": reason});
         };
         let summary = if asked.multi {
@@ -142,6 +197,11 @@ fn prompt_of(id: &str, w: &Waiting) -> Value {
         } else {
             asked.text
         };
+        if w.declines {
+            asked
+                .choices
+                .push(json!({"id": "deny", "label": "Decline"}));
+        }
         p.insert("kind".into(), json!("question"));
         p.insert("tool".into(), json!(w.tool));
         p.insert("summary".into(), json!(summary));
@@ -150,7 +210,11 @@ fn prompt_of(id: &str, w: &Waiting) -> Value {
     }
     let mut options = vec![json!({"id": "allow", "label": "Allow"})];
     if !w.suggestions.is_empty() {
-        options.push(json!({"id": "always", "label": "Allow always"}));
+        let mut always = json!({"id": "always", "label": "Allow always"});
+        if let Some(what) = &w.remembers {
+            always["description"] = json!(what);
+        }
+        options.push(always);
     }
     options.push(json!({"id": "deny", "label": "Deny"}));
     let summary = w
@@ -171,7 +235,7 @@ fn prompt_of(id: &str, w: &Waiting) -> Value {
 
 /// `journalPrompt`: the prompt journal `lines` say session `id`'s agent waits on.
 pub fn journal_prompt(lines: &[&str], id: &str, agent: &str) -> Option<Option<Value>> {
-    Some(waiting_request(lines, agent)?.map(|w| prompt_of(id, &w)))
+    Some(waiting_request(lines, agent)?.map(|w| prompt_of(id, &w, agent)))
 }
 
 /// The host socket of session `id`.
@@ -187,14 +251,15 @@ pub fn found(call: &Call, r: &Value) -> Option<Option<(Waiting, Value)>> {
         &crate::sessions::host::session::journal_file(call, id),
     )?;
     let lines = crate::sessions::host::session::journal_lines(&text);
-    let Some(waiting) = waiting_request(&lines, r["agent"].as_str()?)? else {
+    let agent = r["agent"].as_str()?;
+    let Some(waiting) = waiting_request(&lines, agent)? else {
         return Some(None);
     };
     // The journal outlives the host: a request its process died with waits on nothing now.
     if crate::sessions::host::client::ask(&socket(call, id)?, r#"{"type":"ping"}"#).is_none() {
         return Some(None);
     }
-    let prompt = prompt_of(id, &waiting);
+    let prompt = prompt_of(id, &waiting, agent);
     Some(Some((waiting, prompt)))
 }
 
@@ -218,11 +283,15 @@ pub fn answer(
         return usage("pass an option or --text".into());
     }
     let request_id = waiting.request_id.as_str();
+    let message = |text: &str| json!({"type": "send", "text": text});
     let (ask, answered) = if prompt["status"] != "pending" {
         let (Some(text), None) = (text, option) else {
             return usage(prompt["reason"].as_str()?.to_owned());
         };
-        let ask = json!({"type": "deny", "requestId": request_id, "message": text});
+        let ask = match waiting.in_message {
+            true => message(text),
+            false => json!({"type": "deny", "requestId": request_id, "message": text}),
+        };
         (
             ask,
             Answered {
@@ -255,7 +324,15 @@ pub fn answer(
         if text.is_some() && first.is_some_and(|f| f["id"] != "deny") {
             return usage("pass an option or --text, not both; only deny takes a reason".into());
         }
-        if prompt["kind"] == "question" {
+        if text.is_some() && first.is_none() && prompt["freeText"] == false {
+            return usage("this question takes one of its answers only".into());
+        }
+        let question = prompt["kind"] == "question";
+        let declined = first.is_some_and(|f| f["id"] == "deny");
+        if question && declined && chosen.len() > 1 {
+            return usage("choose an answer or deny, not both".into());
+        }
+        if question && !declined {
             // Several answers to a multi-select question go back joined, as Claude reads them.
             let answer = match first {
                 Some(_) => chosen
@@ -265,10 +342,13 @@ pub fn answer(
                     .join(", "),
                 None => text.unwrap_or_default().to_owned(),
             };
-            let asked = asked_question(Some(&waiting.input)).map_or(String::new(), |a| a.text);
+            let asked = asked(&waiting.input).map_or(String::new(), |a| a.text);
             let mut input = waiting.input.as_object().cloned().unwrap_or_default();
             input.insert("answers".into(), json!({asked: answer}));
-            let ask = json!({"type": "allow", "requestId": request_id, "input": input});
+            let ask = match waiting.in_message {
+                true => message(&answer),
+                false => json!({"type": "allow", "requestId": request_id, "input": input}),
+            };
             let option = first.map(|_| {
                 chosen
                     .iter()

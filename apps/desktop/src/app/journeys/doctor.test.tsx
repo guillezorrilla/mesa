@@ -60,14 +60,14 @@ test('Doctor shows bounded diagnostic event names and filters through the CLI br
 });
 
 test('Doctor shows installed and qualified versions with unsupported native operations', async () => {
-  const claude: Check = { name: 'claude', ok: true, status: 'ok', version: '2.1.284', hint: '' };
+  const claude: Check = { name: 'claude', ok: true, status: 'ok', version: '2.1.358', hint: '' };
   const { bridge } = fakeBridge({ doctor: () => envelope(report([check('3.7c'), claude])) });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
   const rows = byTestId('agent-capability').map((row) => row.textContent);
-  expect(rows[0]).toContain('Installed 2.1.284.Qualified on 2.1.284:');
-  expect(rows[1]).toContain('Not installed.Qualified on 0.157.1:');
-  expect(rows[2]).toContain('Unsupported natively: background, fork, adopt, history, search.');
+  expect(rows[0]).toContain('Installed 2.1.358.Qualified on 2.1.358:');
+  expect(rows[1]).toContain('Not installed.Qualified on 0.179.0:');
+  expect(rows[2]).toContain('Unsupported natively: background, adopt, history, search.');
 });
 
 test('the Doctor screen says rules only when no decision model is in use, with Set up', async () => {

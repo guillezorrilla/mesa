@@ -36,3 +36,13 @@ ADR-0029 weighed ACP as an adapter in front of every agent and left it, to look 
 ## Evidence
 
 [docs/spikes/antigravity-acp.md](../spikes/antigravity-acp.md), Antigravity CLI 1.6.2 on 2026-12-22.
+
+## Addendum, 2026-12-24 (#1635)
+
+Antigravity CLI 1.6.4 changes some of the above; the evidence is in the spike.
+
+- Fork is in, in Structured view only: the host opens the copy with ACP's `session/fork`. In Terminal view it is refused, as the command line has none. Its history, search and adoption are still out.
+- A fork of a Structured session is Structured, for each agent. The record keeps the conversation it copies as `forkOf`, and its host starts the copy: Claude Code with `--resume --fork-session`, Codex with `thread/fork`. Once the copy has a conversation of its own, that one is resumed.
+- Mesa declares ACP's form elicitation, so the agent's questions are cards. A form with several is one card after another, and goes back when all are answered; one a card cannot show is declined.
+- "Allow always" is offered only when a permission request has that option. No request seen in 1.6.4 did.
+- A message sent mid-turn still waits for the turn's end.
