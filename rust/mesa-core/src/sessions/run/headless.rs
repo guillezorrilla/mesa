@@ -100,7 +100,7 @@ pub(super) fn headless(
                 )
             };
             let mesa: Vec<String> = if lean.is_none_or(|(_, vault, _)| vault) {
-                crate::agents::command::mesa_rules()
+                crate::agents::claude_rules::mesa_rules()
             } else {
                 vec![]
             };

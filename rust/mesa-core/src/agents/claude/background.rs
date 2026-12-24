@@ -40,7 +40,7 @@ pub fn start(ctx: &Ctx, record: &Map<String, Value>, cwd: &str) -> Option<Result
         "--settings={}",
         crate::shared::formats::js_json::compact(&binding)
     ));
-    args.push(agents::claude_allow(&launch));
+    args.push(crate::agents::claude_rules::claude_allow(&launch));
     for a in record
         .get("additional")
         .and_then(Value::as_array)

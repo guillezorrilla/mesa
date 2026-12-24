@@ -168,7 +168,7 @@ fn defaults(agents: &Value, permission: Option<&str>, own: Option<(&str, &str)>)
         return launched(had(agents.clone()), false);
     };
     let mut agents = json!({
-        // What it may run unasked follows its mode (agents/command.rs `claude_allow`).
+        // What it may run unasked follows its mode (agents/claude_rules.rs `claude_allow`).
         "mode": mode.name,
         "claude": {"permissionMode": mode.claude},
         "codex": {

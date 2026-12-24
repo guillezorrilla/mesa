@@ -11,6 +11,7 @@ use crate::logs::cloud::counts::monitoring_filter::{Mapped, monitoring_filter};
 use crate::logs::cloud::gcloud::Error;
 use crate::logs::cloud::query as q;
 use crate::logs::cloud::query::{Query, SERVICE_LABELS, severity_rank};
+use crate::logs::cloud::since;
 
 const METRIC: &str = "logging.googleapis.com/log_entry_count";
 /// Bar widths for the series, in seconds: the first giving at most 60 bars over the range.
@@ -154,9 +155,9 @@ fn filter_for(
 /// `cloudVolume`.
 pub(crate) fn volume(gcp: &Value, query: &Query) -> Result<Value, Error> {
     let now = crate::shared::state::now_ms();
-    let start = q::since_time(query.since.as_deref().unwrap_or("1h"), now)?;
+    let start = since::since_time(query.since.as_deref().unwrap_or("1h"), now)?;
     // since_time's ISO time always parses.
-    let from = q::date_parse(&start).unwrap_or_default();
+    let from = since::date_parse(&start).unwrap_or_default();
     let range = ((now - from) as f64 / 1000.0).round().max(60.0);
     let step = STEPS
         .iter()
