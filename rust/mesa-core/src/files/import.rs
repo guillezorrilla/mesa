@@ -49,7 +49,11 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
         return std::os::unix::fs::symlink(std::fs::read_link(from)?, to);
     }
     if !kind.is_dir() {
-        return std::fs::copy(from, to).map(|_| ());
+        // A file made there since the check is not written over.
+        let mut made = std::fs::File::create_new(to)?;
+        let mut source = std::fs::File::open(from)?;
+        std::io::copy(&mut source, &mut made)?;
+        return made.set_permissions(source.metadata()?.permissions());
     }
     std::fs::create_dir(to)?;
     for child in std::fs::read_dir(from)? {
@@ -57,4 +61,19 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
         copy(&child.path(), &to.join(child.file_name()))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_file_made_there_since_the_check_is_not_written_over() {
+        let dir = std::env::temp_dir().join(format!("mesa-import-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (from, to) = (dir.join("a.csv"), dir.join("b.csv"));
+        std::fs::write(&from, "new").unwrap();
+        std::fs::write(&to, "theirs").unwrap();
+        assert!(super::copy(&from, &to).is_err());
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "theirs");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

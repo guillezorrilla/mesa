@@ -9,6 +9,7 @@ import {
   fakeBridge,
   fileListing,
   renderWithMesa,
+  shownAsText,
 } from '@/lib/testing';
 import { FilesTab } from './FilesTab';
 
@@ -20,6 +21,7 @@ test('a late file read cannot replace the newer selection', async () => {
       { path: 'a.md', kind: 'file' },
       { path: 'b.md', kind: 'file' },
     ]),
+    'files show': shownAsText,
     'files read': (args) => new Promise((resolve) => pending.set(args.at(-1) ?? '', resolve)),
   });
   const byTestId = await renderWithMesa(
@@ -41,6 +43,7 @@ test('a terminal file target selects its checkout and exact line', async () => {
   const checkout = { project: 'lantern-cove', path: '/tmp/feature', registered: false };
   const { bridge, calls } = fakeBridge({
     'files list': fileListing(() => []),
+    'files show': shownAsText,
     'files read': () =>
       envelope({
         checkout,
@@ -95,6 +98,7 @@ test('a save that lands after switching files keeps the newly opened file', asyn
       { path: 'a.md', kind: 'file' },
       { path: 'b.md', kind: 'file' },
     ]),
+    'files show': shownAsText,
     'files read': (args) =>
       envelope({ checkout, path: args.at(-1), text: 'saved', revision: 'a'.repeat(64), lines: 1 }),
     'files write': () => written.promise,
@@ -131,6 +135,7 @@ test('Go to file reads path:line:column as the path at that line, as terminal li
   const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
   const { bridge, calls } = fakeBridge({
     'files list': fileListing(() => []),
+    'files show': shownAsText,
     'files read': () =>
       envelope({
         checkout,
@@ -196,4 +201,79 @@ test('the file tree and file search results use the profile tree size', async ()
     document.querySelector<HTMLButtonElement>('[aria-label="Run file search"]') ?? undefined,
   );
   expect(sizeOf('[aria-label="File search results"] [data-file-row]')).toBe('18px');
+});
+
+/** Types `text` over what the editor holds. */
+const type = (editor: HTMLTextAreaElement, text: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+      editor,
+      text,
+    );
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+test('text typed while the tree renames the open file stays, under the new name', async () => {
+  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
+  const renamed = deferred();
+  const { bridge } = fakeBridge({
+    'files list': fileListing(() => [{ path: 'a.md', kind: 'file' }]),
+    'files show': shownAsText,
+    'files read': (args) =>
+      envelope({ checkout, path: args.at(-1), text: 'saved', revision: 'a'.repeat(64), lines: 1 }),
+    'files rename': () => renamed.promise,
+  });
+  const byTestId = await renderWithMesa(
+    <FilesTab project="lantern-cove" onDirtyChange={() => {}} />,
+    bridge,
+  );
+  const row = document.querySelector<HTMLElement>('[data-file-row="a.md"]');
+  await click(row ?? undefined);
+  await act(async () => {
+    row?.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+  });
+  const field = document.querySelector<HTMLInputElement>('[aria-label="New name of a.md"]');
+  if (field) field.value = 'b.md';
+  await act(async () => field?.form?.requestSubmit());
+  const editor = () => byTestId('file-editor-text')[0] as HTMLTextAreaElement;
+  await type(editor(), 'typed meanwhile');
+  await act(async () => renamed.resolve(envelope({ path: 'b.md', receipt: null })));
+  expect(byTestId('files-workspace')[0]?.querySelector('h3[title]')?.textContent).toBe('b.md *');
+  expect(editor().value).toBe('typed meanwhile');
+});
+
+test('an SVG opens as an image, and switches to its source and back', async () => {
+  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
+  const { bridge } = fakeBridge({
+    'files list': fileListing(() => [{ path: 'chart.svg', kind: 'file' }]),
+    'files show': () =>
+      envelope({
+        checkout,
+        path: 'chart.svg',
+        kind: 'image',
+        type: 'image/svg+xml',
+        size: 6,
+        bytes: btoa('<svg/>'),
+      }),
+    'files read': () =>
+      envelope({
+        checkout,
+        path: 'chart.svg',
+        text: '<svg/>',
+        revision: 'a'.repeat(64),
+        lines: 1,
+      }),
+  });
+  const byTestId = await renderWithMesa(
+    <FilesTab project="lantern-cove" onDirtyChange={() => {}} />,
+    bridge,
+  );
+  const press = (selector: string) =>
+    click(document.querySelector<HTMLElement>(selector) ?? undefined);
+  await press('[data-file-row="chart.svg"]');
+  expect(document.querySelector('img[alt="chart.svg"]')).not.toBeNull();
+  await press('[aria-label="Show the source"]');
+  expect((byTestId('file-editor-text')[0] as HTMLTextAreaElement).value).toBe('<svg/>');
+  await press('[aria-label="Show the image"]');
+  expect(document.querySelector('img[alt="chart.svg"]')).not.toBeNull();
 });

@@ -1,7 +1,10 @@
-import type { WorkspaceFile } from '@mesa/core';
+import type { ShownFile, WorkspaceFile } from '@mesa/core';
 import { useRef, useState } from 'react';
 import { type Message, said, warningOf } from '@/components/status/Toast';
 import { useRun } from '@/lib/calls/useCommand';
+
+/** Text in the editor, or what the viewer shows of a file that is not text. */
+export type OpenFile = WorkspaceFile | ShownFile;
 
 /**
  * The Files tab's open file and its unsaved draft, over the same checked file commands as the CLI:
@@ -16,20 +19,34 @@ export function useOpenFile(props: {
   onWritten: () => void;
 }) {
   const { project, checkout, refresh } = props;
-  const [opened, setOpened] = useState<(WorkspaceFile & { targetLine?: number }) | null>(null);
+  const [opened, setOpened] = useState<OpenFile | null>(null);
   const [openCount, setOpenCount] = useState(0);
   const [draft, setDraft] = useState('');
   const loadRequest = useRef(0);
   const run = useRun();
-  const dirty = Boolean(opened && draft !== opened.text);
+  const text = opened && 'text' in opened ? opened : undefined;
+  const dirty = Boolean(text && draft !== text.text);
   const where = { project, checkout: checkout || undefined };
-  const load = async (path: string, line?: number, selected = checkout) => {
+  /** With a `line`, or as its `source`, a file is read as text; an image over the limit needs `anySize`. */
+  const load = async (
+    path: string,
+    how: { line?: number; checkout?: string; source?: boolean; anySize?: boolean } = {},
+  ) => {
     const request = ++loadRequest.current;
-    const file = await run('files.read', { project, checkout: selected || undefined, path, line });
+    const { line, source, anySize } = how;
+    const at = { project, checkout: (how.checkout ?? checkout) || undefined, path };
+    const read = async (): Promise<OpenFile | undefined> => {
+      if (!line && !source) {
+        const shown = await run('files.show', { ...at, anySize });
+        if (shown?.kind !== 'text') return shown;
+      }
+      return run('files.read', { ...at, line });
+    };
+    const file = await read();
     if (!file || request !== loadRequest.current) return;
     setOpenCount((count) => count + 1);
     setOpened(file);
-    setDraft(file.text);
+    setDraft('text' in file ? file.text : '');
   };
   /** No file open, and any load still running dropped. */
   const close = () => {
@@ -37,40 +54,46 @@ export function useOpenFile(props: {
     setOpened(null);
   };
   const save = async (): Promise<Message | undefined> => {
-    if (!opened) return undefined;
+    if (!text) return undefined;
     const request = loadRequest.current;
     const result = await run('files.write', {
       ...where,
-      path: opened.path,
+      path: text.path,
       text: draft,
-      revision: opened.revision,
+      revision: text.revision,
     });
     if (!result) return undefined;
     // Another file opened meanwhile: this one's header must not return over its text.
     if (request === loadRequest.current)
-      setOpened({
-        ...opened,
-        text: draft,
-        lines: draft.split('\n').length,
-        revision: result.revision ?? opened.revision,
-      });
+      setOpened(
+        (last) =>
+          last && {
+            ...last,
+            text: draft,
+            lines: draft.split('\n').length,
+            revision: result.revision ?? text.revision,
+          },
+      );
     await refresh();
     return warningOf(result);
   };
   const openExternally = async (): Promise<Message | undefined> => {
-    if (!opened) return undefined;
-    const result = await run('files.open', {
-      ...where,
-      path: opened.path,
-      line: opened.targetLine,
-    });
-    return result && said(`Opened ${opened.path} externally`, result);
+    if (!text) return undefined;
+    const result = await run('files.open', { ...where, path: text.path, line: text.targetLine });
+    return result && said(`Opened ${text.path} externally`, result);
   };
-  /** The tree moved `from`, a file or a folder, to `to`, put it back (`to` is `from`), or removed it. */
-  const moved = async (from: string, to: string | null) => {
-    if (!opened || (opened.path !== from && !opened.path.startsWith(`${from}/`))) return;
-    if (to === null) close();
-    else await load(to + opened.path.slice(from.length), opened.targetLine);
+  /**
+   * The tree moved `from`, a file or a folder, to `to`, or removed it. What was typed or opened while
+   * it did stays: only the open file's path changes.
+   */
+  const moved = (from: string, to: string | null) =>
+    setOpened((last) => {
+      if (!last || (last.path !== from && !last.path.startsWith(`${from}/`))) return last;
+      return to === null ? null : { ...last, path: to + last.path.slice(from.length) };
+    });
+  /** The same file read again as it is now, text still as text. */
+  const reload = async () => {
+    if (opened) await load(opened.path, { line: text?.targetLine, source: Boolean(text) });
   };
   const rename = async (path: string): Promise<Message | undefined> => {
     if (!opened) return undefined;
@@ -78,12 +101,12 @@ export function useOpenFile(props: {
       ...where,
       from: opened.path,
       path,
-      revision: opened.revision,
+      revision: text?.revision,
     });
     if (!result) return undefined;
     props.onWritten();
     await refresh();
-    await load(path);
+    await load(path, { source: Boolean(text) });
     return warningOf(result);
   };
   const remove = async (): Promise<Message | undefined> => {
@@ -91,7 +114,7 @@ export function useOpenFile(props: {
     const result = await run('files.delete', {
       ...where,
       path: opened.path,
-      revision: opened.revision,
+      revision: text?.revision,
     });
     if (!result) return undefined;
     props.onWritten();
@@ -101,11 +124,13 @@ export function useOpenFile(props: {
   };
   return {
     opened,
+    text,
     openCount,
     draft,
     setDraft,
     dirty,
     load,
+    reload,
     close,
     save,
     openExternally,

@@ -52,6 +52,10 @@ fn in_home(target: &Path) -> std::io::Result<()> {
         } else {
             format!("{name}.{turn}")
         };
+        // Left there by something that wrote no info file: the move below would replace it.
+        if files.join(&own).symlink_metadata().is_ok() {
+            continue;
+        }
         let info = infos.join(format!("{own}.trashinfo"));
         // The info file claims the name, as the specification asks.
         match std::fs::File::create_new(&info) {

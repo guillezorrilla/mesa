@@ -19,6 +19,11 @@ function run(argv) {
   board.writeObjects($([$.NSURL.fileURLWithPath(argv[1])]));
 }"#;
 
+/// Files whose app runs what they say, or follows them to something else, with no permission to run.
+const RUN_BY_THEIR_APP: [&str; 8] = [
+    "terminal", "command", "tool", "jar", "inetloc", "fileloc", "webloc", "shortcut",
+];
+
 pub fn reveal(root: &str, path: &str) -> Result<(), Failure> {
     needs_mac("Finder")?;
     let target = super::target(root, path, Want::Any)?;
@@ -30,7 +35,9 @@ pub fn launch(root: &str, path: &str) -> Result<(), Failure> {
     use std::os::unix::fs::PermissionsExt;
     needs_mac("Opening a file in its app")?;
     let target = super::target(root, path, Want::File)?;
-    let runs = std::fs::metadata(&target).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+    let extension = path.rsplit('.').next().unwrap_or_default().to_lowercase();
+    let runs = RUN_BY_THEIR_APP.contains(&extension.as_str())
+        || std::fs::metadata(&target).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
     if runs {
         let why = format!("{path} is a program: opening it would run it");
         return Err(Failure::usage(why));

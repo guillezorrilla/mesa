@@ -1,8 +1,9 @@
 import type { ShownFile } from '@mesa/core';
 import { formatBytes } from '@mesa/core/browser';
-import { ClipboardCopy, Copy, ExternalLink, FolderSearch } from 'lucide-react';
+import { ClipboardCopy, CodeXml, Copy, ExternalLink, FolderSearch } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
+import { nameOf } from '@/features/git/changes/gitChanges';
 import { ImageCanvas } from './ImageCanvas';
 import { useViewerActions } from './useViewerActions';
 
@@ -14,12 +15,17 @@ export function FileViewer(props: {
   file: ShownFile;
   /** Reads an image over the size limit. */
   onLoadAnyway: () => void;
+  /** Opens an SVG as its text. */
+  onSource: () => void;
 }) {
   const { path, kind, type, size, bytes } = props.file;
   const { acting, away, copyPath, copyImage, reveal, launch } = useViewerActions(props.file);
-  const name = path.slice(path.lastIndexOf('/') + 1);
+  const name = nameOf(path);
   const actions = (
     <>
+      {type === 'image/svg+xml' && (
+        <IconButton label="Show the source" icon={CodeXml} onClick={props.onSource} />
+      )}
       <IconButton label="Copy path" icon={Copy} disabled={acting} onClick={() => void copyPath()} />
       <IconButton
         label="Reveal in Finder"
@@ -31,7 +37,7 @@ export function FileViewer(props: {
   );
   if (kind === 'image' && bytes !== undefined)
     return (
-      <ImageCanvas key={`${path}:${size}`} name={name} type={type} size={size} bytes={bytes}>
+      <ImageCanvas name={name} type={type} size={size} bytes={bytes}>
         <IconButton
           label="Copy image"
           icon={ClipboardCopy}

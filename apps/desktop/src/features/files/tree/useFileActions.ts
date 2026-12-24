@@ -21,10 +21,13 @@ export function useFileActions(props: {
   const change = (
     task: () => Promise<Parameters<typeof warningOf>[0] | undefined>,
     then?: () => void,
+    /** Before the tree is read again, which a large repository takes a while for. */
+    done?: () => void,
   ) =>
     act(async () => {
       const result = await task();
       if (!result) return undefined;
+      done?.();
       await props.refresh();
       then?.();
       return warningOf(result);
@@ -36,18 +39,14 @@ export function useFileActions(props: {
     rename: (from: string, path: string, then: () => void) =>
       change(
         () => run('files.rename', { ...where, from, path }),
-        () => {
-          props.onMoved(from, path);
-          then();
-        },
+        then,
+        () => props.onMoved(from, path),
       ),
     remove: (path: string, then: () => void) =>
       change(
         () => run('files.delete', { ...where, path }),
-        () => {
-          props.onMoved(path, null);
-          then();
-        },
+        then,
+        () => props.onMoved(path, null),
       ),
     index: (action: 'stage' | 'unstage', path: string) =>
       change(() => run(`git.${action}`, { ...where, path })),

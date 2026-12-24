@@ -18,7 +18,10 @@ test('an SVG is drawn by an img, never put in the page', async () => {
   const { bridge, calls } = fakeBridge({
     'files copy': () => envelope({ path: 'docs/chart.svg' }),
   });
-  await renderWithMesa(<FileViewer file={file({ bytes: SVG })} onLoadAnyway={vi.fn()} />, bridge);
+  await renderWithMesa(
+    <FileViewer file={file({ bytes: SVG })} onLoadAnyway={vi.fn()} onSource={vi.fn()} />,
+    bridge,
+  );
   expect(document.querySelector<HTMLImageElement>('img[alt="chart.svg"]')?.src).toMatch(/^blob:/);
   expect(document.querySelector('svg script')).toBeNull();
   await click(document.querySelector<HTMLElement>('[aria-label="Copy image"]') ?? undefined);
@@ -38,7 +41,11 @@ test('a large image waits to be asked for, and another binary is a card', async 
   const onLoadAnyway = vi.fn();
   const { bridge } = fakeBridge();
   const byTestId = await renderWithMesa(
-    <FileViewer file={file({ size: 60 * 1024 * 1024 })} onLoadAnyway={onLoadAnyway} />,
+    <FileViewer
+      file={file({ size: 60 * 1024 * 1024 })}
+      onLoadAnyway={onLoadAnyway}
+      onSource={vi.fn()}
+    />,
     bridge,
   );
   expect(document.querySelector('img')).toBeNull();

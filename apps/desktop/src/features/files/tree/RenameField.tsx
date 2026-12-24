@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Input } from '@/components/ui/input';
+import { nameOf } from '@/features/git/changes/gitChanges';
 import { nameIndent } from './FileRow';
 import type { TreeRow } from './treeRows';
 
@@ -11,7 +12,7 @@ export function RenameField(props: {
   onCancel: () => void;
 }) {
   const { path, entry, depth } = props.row;
-  const name = path.slice(path.lastIndexOf('/') + 1);
+  const name = nameOf(path);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     // The name without its extension, as Finder picks it out.

@@ -483,6 +483,16 @@ fn a_folder_lists_its_entries_in_natural_order_with_their_git_status() {
 }
 
 #[test]
+fn a_folder_that_became_a_file_does_not_stop_the_others() {
+    let live = tree();
+    let args = ["files", "list", "lantern-cove", "docs", "notes.txt"];
+    let listed = json(&live, &args, &[]);
+    let folders = listed["data"]["folders"].as_array().unwrap();
+    assert_eq!(folders.len(), 1, "{listed}");
+    assert_eq!(folders[0]["path"], "docs");
+}
+
+#[test]
 fn a_filter_finds_files_in_folders_never_opened() {
     let live = tree();
     let args = ["files", "list", "lantern-cove", "--filter", "S"];
@@ -606,6 +616,12 @@ fn the_mac_shows_opens_and_copies_a_file_but_never_runs_one() {
     assert!(
         asked.contains("file ") && asked.ends_with("/lantern-cove/notes.txt\n"),
         "{asked}"
+    );
+    std::fs::write(live.home.join("code/lantern-cove/run.terminal"), "x").unwrap();
+    let refused = run(&["launch", "lantern-cove", "run.terminal"]);
+    assert_eq!(
+        message(&refused),
+        "run.terminal is a program: opening it would run it"
     );
     let script = live.home.join("code/lantern-cove/run.command");
     std::fs::write(&script, "#!/bin/sh\n").unwrap();

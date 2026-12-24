@@ -18,11 +18,11 @@ struct Child {
 }
 
 /// Each folder's `{path, entries}`, the checkout's top folder being `""` and the default. One that is
-/// gone is left out, unless none is left.
+/// gone, or no longer a folder that can be read, is left out, unless none is left.
 pub fn folders(root: &str, marks: &Marks, asked: &[String]) -> Result<Vec<Value>, Failure> {
     let top = [String::new()];
     let asked = if asked.is_empty() { &top } else { asked };
-    let mut missing = None;
+    let mut failed = None;
     let mut read = Vec::new();
     for folder in asked {
         let folder = folder.trim_end_matches('/');
@@ -34,11 +34,10 @@ pub fn folders(root: &str, marks: &Marks, asked: &[String]) -> Result<Vec<Value>
                     .collect();
                 read.push(json!({"path": folder, "entries": entries}));
             }
-            Err(failure) if failure.code == "not_found" => missing = Some(failure),
-            Err(failure) => return Err(failure),
+            Err(failure) => failed = Some(failure),
         }
     }
-    match missing {
+    match failed {
         Some(failure) if read.is_empty() => Err(failure),
         _ => Ok(read),
     }
@@ -55,31 +54,33 @@ fn join(folder: &str, name: &str) -> String {
 /// gone from it. `.git`, symlinks and special files are left out.
 fn children(root: &str, marks: &Marks, folder: &str) -> Result<Vec<Child>, Failure> {
     let mut found = Vec::new();
-    let at = match folder {
-        "" => Ok(root.to_owned()),
-        _ => super::target(root, folder, Want::Folder),
-    };
-    let on_disk = match at {
-        Ok(at) => std::fs::read_dir(&at)
-            .map_err(|e| Failure::internal(crate::shared::state::node_error(&e, "scandir", &at)))?,
+    let on_disk = match on_disk(root, folder) {
+        Ok(on_disk) => on_disk,
         Err(failure) if marks.gone(folder).next().is_none() => return Err(failure),
         Err(_) => return Ok(sorted(gone(marks, folder, &[]))),
     };
-    for child in on_disk.flatten() {
-        let name = child.file_name().to_string_lossy().into_owned();
-        match child.file_type() {
-            Ok(kind) if name != ".git" && (kind.is_dir() || kind.is_file()) => {
-                found.push(Child {
-                    name,
-                    folder: kind.is_dir(),
-                });
-            }
-            _ => {}
-        }
-    }
+    found.extend(on_disk);
     let gone = gone(marks, folder, &found);
     found.extend(gone);
     Ok(sorted(found))
+}
+
+fn on_disk(root: &str, folder: &str) -> Result<impl Iterator<Item = Child> + use<>, Failure> {
+    let at = match folder {
+        "" => Ok(root.to_owned()),
+        _ => super::target(root, folder, Want::Folder),
+    }?;
+    let read = std::fs::read_dir(&at)
+        .map_err(|e| Failure::internal(crate::shared::state::node_error(&e, "scandir", &at)))?;
+    Ok(read.flatten().filter_map(|child| {
+        let name = child.file_name().to_string_lossy().into_owned();
+        let kind = child.file_type().ok()?;
+        let shown = name != ".git" && (kind.is_dir() || kind.is_file());
+        shown.then(|| Child {
+            name,
+            folder: kind.is_dir(),
+        })
+    }))
 }
 
 fn gone(marks: &Marks, folder: &str, on_disk: &[Child]) -> Vec<Child> {
@@ -128,9 +129,12 @@ fn entry(root: &str, marks: &Marks, path: &str, folder: bool) -> Value {
 /// Where the folders that hold one folder and nothing else lead from `path`.
 fn chain_end(root: &str, marks: &Marks, path: &str) -> String {
     let mut end = path.to_owned();
-    while let Ok(children) = children(root, marks, &end)
+    // Two are enough to know it holds more than one.
+    while let Ok(on_disk) = on_disk(root, &end)
+        && let children = on_disk.take(2).collect::<Vec<_>>()
         && let [only] = children.as_slice()
         && only.folder
+        && gone(marks, &end, &children).is_empty()
     {
         let next = join(&end, &only.name);
         if marks.ignored(&next) {
@@ -161,11 +165,13 @@ pub fn matching(root: &str, marks: &Marks, filter: &str) -> Result<(Vec<Value>, 
         let name = path.rsplit('/').next().unwrap_or(path);
         name.to_lowercase().contains(&filter)
     };
-    let mut paths: Vec<&str> = listed
+    let mut paths: Vec<(bool, &str)> = listed
         .split('\0')
         .filter(|path| path.to_lowercase().contains(&filter))
+        .map(|path| (named(path), path))
         .collect();
-    paths.sort_by(|a, b| named(b).cmp(&named(a)).then_with(|| natural_cmp(a, b)));
+    paths
+        .sort_by(|(a_named, a), (b_named, b)| b_named.cmp(a_named).then_with(|| natural_cmp(a, b)));
     // Git lists symlinks and submodules too, which the tree leaves out.
     let shown = |path: &&str| match std::fs::symlink_metadata(Path::new(root).join(path)) {
         Ok(stat) => stat.is_file(),
@@ -173,6 +179,7 @@ pub fn matching(root: &str, marks: &Marks, filter: &str) -> Result<(Vec<Value>, 
     };
     let mut entries: Vec<Value> = paths
         .into_iter()
+        .map(|(_, path)| path)
         .filter(shown)
         .take(MAX_MATCHES + 1)
         .map(|path| entry(root, marks, path, false))

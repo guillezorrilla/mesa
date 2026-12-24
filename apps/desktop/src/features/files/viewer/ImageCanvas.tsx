@@ -69,7 +69,9 @@ export function ImageCanvas(props: {
       {failed ? (
         <ErrorLine className="p-4">{props.name} could not be drawn as an image.</ErrorLine>
       ) : (
-        <div className="grid min-h-0 flex-1 overflow-auto p-4">
+        <div
+          className={`grid min-h-0 flex-1 overflow-auto p-4 ${zoom === undefined ? 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]' : ''}`}
+        >
           <img
             ref={draw}
             alt={props.name}

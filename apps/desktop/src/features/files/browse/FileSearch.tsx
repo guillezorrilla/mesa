@@ -1,16 +1,11 @@
-import type { FileSearch as Found } from '@mesa/core';
 import { Folder, Search, X } from 'lucide-react';
-import { type RefObject, useEffect, useEffectEvent, useState } from 'react';
+import type { RefObject } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { useAct } from '@/lib/calls/useAct';
-import { useRun } from '@/lib/calls/useCommand';
 import { moveListFocus } from './listKeys';
-
-/** What the tree asks to be searched for: a text, or a folder to search in. */
-export type FileAsked = { query?: string; folder?: string };
+import { type FileAsked, useFileSearch } from './useFileSearch';
 
 /**
  * The Search pane: file names or contents through `files.search`, in the whole checkout or one
@@ -26,28 +21,8 @@ export function FileSearch(props: {
   /** The profile's file tree text size in px. */
   fontSize: number;
 }) {
-  const { asked } = props;
-  const [query, setQuery] = useState(asked?.query ?? '');
-  const [mode, setMode] = useState<'name' | 'content'>(asked ? 'content' : 'name');
-  const [folder, setFolder] = useState(asked?.folder ?? '');
-  const [found, setFound] = useState<Found>();
-  const run = useRun();
-  const { acting, act } = useAct();
-  const search = () =>
-    act(async () => {
-      const result = await run('files.search', {
-        project: props.project,
-        checkout: props.checkout,
-        query,
-        content: mode === 'content',
-        folder,
-      });
-      if (result) setFound(result);
-    });
-  const searchAsked = useEffectEvent(() => {
-    if (asked?.query) void search();
-  });
-  useEffect(() => searchAsked(), []);
+  const { query, setQuery, mode, setMode, folder, setFolder, found, acting, search } =
+    useFileSearch(props);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <form

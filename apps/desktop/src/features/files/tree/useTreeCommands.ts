@@ -1,7 +1,6 @@
 import type { GitChange } from '@mesa/core';
 import { parseFileTarget } from '@mesa/core/browser';
-import { type KeyboardEvent, type RefObject, useRef, useState } from 'react';
-import { pressed } from '@/lib/keyboard/shortcutKeys';
+import { type KeyboardEvent, type RefObject, type SyntheticEvent, useRef, useState } from 'react';
 import { moveListFocus } from '../browse/listKeys';
 import type { RowAction } from './FileRowMenu';
 import { parentOf, type TreeRow } from './treeRows';
@@ -25,6 +24,8 @@ export type FileTreeProps = {
   onOpen: (target: { path: string; line?: number }) => void;
   /** A file or folder has another path now, or is gone (null). */
   onMoved: (path: string, to: string | null) => void;
+  /** The open file is again as the last commit has it. */
+  onRestored: () => void;
   /** Searches the contents, of one folder or for a text. */
   onSearch: (asked: { query?: string; folder?: string }) => void;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -97,14 +98,21 @@ export function useTreeCommands(props: FileTreeProps) {
     if (action === 'copy-path') void actions.copyText(`${tree.root}/${path}`, 'the path');
     if (action === 'copy-relative') void actions.copyText(path, 'the relative path');
     if (action === 'reveal') void actions.reveal(path);
-    if (action === 'find') props.onSearch({ folder: path });
+    if (action === 'find')
+      props.onSearch({ folder: entry.kind === 'directory' ? path : parentOf(path) });
   };
-  const onKey = (event: KeyboardEvent<HTMLButtonElement>, row: TreeRow) => {
+  const rowOf = (event: SyntheticEvent) => {
+    const button = (event.target as Element).closest<HTMLElement>('button[data-file-row]');
+    return { button, row: rowAt(button?.dataset.fileRow) };
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    const { button, row } = rowOf(event);
+    if (!button || !row) return;
     const folder = row.entry.kind === 'directory';
     const changeable = row.entry.status !== 'deleted' && !unsaved(row.path) && !actions.acting;
     if (event.key === 'F2' && changeable) act('rename', row);
-    else if ((event.key === 'Delete' || pressed(event, 'Mod+Backspace')) && changeable)
-      act('delete', row);
+    // A Mac's delete key is Backspace.
+    else if (['Delete', 'Backspace'].includes(event.key) && changeable) act('delete', row);
     else if (event.key === 'ArrowRight' && folder && !row.open) tree.toggle(row);
     else if (event.key === 'ArrowLeft' && folder && row.open) tree.toggle(row);
     else if (event.key === 'ArrowLeft') {
@@ -113,7 +121,7 @@ export function useTreeCommands(props: FileTreeProps) {
       const above = before.at(-1);
       if (above) element(above.path)?.focus();
     } else {
-      moveListFocus(event);
+      moveListFocus(event, button);
       return;
     }
     event.preventDefault();
@@ -134,9 +142,21 @@ export function useTreeCommands(props: FileTreeProps) {
     box,
     acting: actions.acting,
     tabStop,
-    open,
-    onKey,
-    onFocus: setActive,
+    /** One of each for all the rows, which then draw again only when what they show changes. */
+    list: {
+      onClick: (event: SyntheticEvent) => {
+        const { button, row } = rowOf(event);
+        if (!button || !row) return;
+        // WebKit leaves a clicked button without the focus, and the row's keys need it.
+        button.focus();
+        open(row);
+      },
+      onFocus: (event: SyntheticEvent) => {
+        const { row } = rowOf(event);
+        if (row) setActive(row.path);
+      },
+      onKeyDown,
+    },
     act,
     go,
     onReveal: opened && (() => seek(opened.path)),
@@ -177,7 +197,8 @@ export function useTreeCommands(props: FileTreeProps) {
       remove: (path: string) => void actions.remove(path, () => setAsking(undefined)),
       discarded: async ({ path, index, oldPath }: GitChange) => {
         // A file the last commit does not have is gone; another is read again as it was.
-        props.onMoved(path, index === '?' || index === 'A' || oldPath ? null : path);
+        if (index === '?' || index === 'A' || oldPath) props.onMoved(path, null);
+        else if (opened?.path === path) props.onRestored();
         setAsking(undefined);
         await tree.refresh();
       },

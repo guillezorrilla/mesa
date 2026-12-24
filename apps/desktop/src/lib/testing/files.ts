@@ -27,3 +27,13 @@ export const fileListing =
       folders: folders.map((folder) => ({ path: folder, entries: inside(folder) })),
     });
   };
+
+/** What `files show` answers of any file: that it is text. */
+export const shownAsText = (args: string[]) =>
+  envelope({
+    checkout: { project: 'lantern-cove', path: '/src/lantern-cove', registered: true },
+    path: args.at(-1),
+    kind: 'text',
+    type: 'text/plain',
+    size: 1,
+  });

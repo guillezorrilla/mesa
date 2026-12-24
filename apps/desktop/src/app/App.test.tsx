@@ -37,6 +37,7 @@ import {
   report,
   searchFor,
   sessionAction,
+  shownAsText,
   toasts,
   toastTexts,
 } from '@/lib/testing';
@@ -988,6 +989,7 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
       { path: 'docs', kind: 'directory' },
       { path: 'docs/guide.md', kind: 'file' },
     ]),
+    'files show': shownAsText,
     'files read': () =>
       envelope({
         checkout,
@@ -1108,6 +1110,7 @@ test('project Files tab searches, jumps to an exact line, and exposes checked fi
       { path: 'docs', kind: 'directory' },
       ...[...files.keys()].map((path) => ({ path, kind: 'file' as const })),
     ]),
+    'files show': shownAsText,
     'files read': (args) => {
       const path = args.at(-1) ?? '';
       const text = files.get(path) ?? '';

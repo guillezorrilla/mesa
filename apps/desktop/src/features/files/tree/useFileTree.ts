@@ -1,5 +1,5 @@
 import type { FileEntry, FileListing, FileMatches } from '@mesa/core';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { oneAtATime } from '@/lib/calls/oneAtATime';
 import { type CommandError, useLook, useNewFailureAlert } from '@/lib/calls/useCommand';
@@ -45,24 +45,32 @@ export function useFileTree(props: { project: string; checkout: string; revision
   useLayoutEffect(() => {
     latest.current = { look, alertNew, project, checkout, wanted, folders, join };
   });
+  const pace = useRef({ ended: 0, took: 0 });
   const [refresh] = useState(() =>
     oneAtATime(async () => {
+      const began = performance.now();
       const { look, alertNew, project, checkout, wanted, folders, join } = latest.current;
       const where = { project, checkout: checkout || undefined };
       const read = wanted
         ? await look('files.find', { ...where, filter: wanted })
         : await look('files.list', { ...where, folders });
+      const ended = performance.now();
+      pace.current = { ended, took: ended - began };
       setError(read.ok ? undefined : read.error);
       alertNew(read.ok ? undefined : read.error, true);
       if (!read.ok) return;
       const { data } = read;
       if ('folders' in data) {
-        setListing(data);
+        setListing((last) => (JSON.stringify(last) === JSON.stringify(data) ? last : data));
         if (join) setOpen((last) => withJoined(last, data));
       } else setMatches({ ...data, filter: wanted });
     }),
   );
-  useSessionEvents(() => void refresh());
+  // Only a change below a closed folder needs these, so a slow repository is read less often for them.
+  useSessionEvents(() => {
+    const { ended, took } = pace.current;
+    if (performance.now() - ended > took * 10) void refresh();
+  });
   const asked = JSON.stringify([wanted, folders, props.revision]);
   const read = useRef(asked);
   useEffect(() => {
@@ -106,15 +114,26 @@ export function useFileTree(props: { project: string; checkout: string; revision
     };
   }, [watched, files, refresh]);
 
-  const rows = typed
-    ? (matches?.entries ?? []).map(
-        (entry): TreeRow => ({ entry, path: entry.path, name: entry.path, depth: 0, open: false }),
-      )
-    : treeRows(
-        new Map(listing?.folders.map((folder) => [folder.path, folder.entries])),
-        open,
-        join,
-      );
+  // The same rows until what they show changes, for the memoized FileRow.
+  const rows = useMemo(
+    () =>
+      typed
+        ? (matches?.entries ?? []).map(
+            (entry): TreeRow => ({
+              entry,
+              path: entry.path,
+              name: entry.path,
+              depth: 0,
+              open: false,
+            }),
+          )
+        : treeRows(
+            new Map(listing?.folders.map((folder) => [folder.path, folder.entries])),
+            open,
+            join,
+          ),
+    [typed, matches, listing, open, join],
+  );
   return {
     rows,
     error,

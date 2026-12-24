@@ -43,6 +43,7 @@ export function FileTree(props: FileTreeProps) {
         <ContextMenuTrigger asChild>
           <div
             ref={commands.box}
+            {...commands.list}
             role="tree"
             aria-label="File tree"
             className="min-h-0 flex-1 overflow-auto px-1 pb-2"
@@ -70,9 +71,6 @@ export function FileTree(props: FileTreeProps) {
                   row={row}
                   selected={props.opened?.path === row.path}
                   tabStop={commands.tabStop === row.path}
-                  onOpen={() => commands.open(row)}
-                  onFocus={() => commands.onFocus(row.path)}
-                  onKeyDown={(event) => commands.onKey(event, row)}
                 />
               ),
             )}

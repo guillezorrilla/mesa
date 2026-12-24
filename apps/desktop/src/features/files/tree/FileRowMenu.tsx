@@ -75,7 +75,7 @@ export function FileRowMenu(props: {
           {item('copy-relative', 'Copy relative path')}
           <ContextMenuSeparator />
           {item('reveal', 'Reveal in Finder', away)}
-          {entry.kind === 'directory' && item('find', 'Find in folder...', gone)}
+          {item('find', 'Find in folder...', gone && entry.kind === 'directory')}
         </>
       )}
     </ContextMenuContent>

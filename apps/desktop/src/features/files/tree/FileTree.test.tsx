@@ -54,7 +54,7 @@ async function show(
     'files list': fileListing(() => disk.entries),
     ...answers,
   });
-  const heard = { onOpen: vi.fn(), onMoved: vi.fn(), onSearch: vi.fn() };
+  const heard = { onOpen: vi.fn(), onMoved: vi.fn(), onRestored: vi.fn(), onSearch: vi.fn() };
   await renderWithMesa(
     <FileTree
       project="lantern-cove"
