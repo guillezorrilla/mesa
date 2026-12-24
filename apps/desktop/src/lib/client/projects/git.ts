@@ -1,14 +1,17 @@
 import type {
   Checkout,
   ConflictHandoff,
+  GitBlame,
   GitBranch,
   GitBranchAction,
   GitCommit,
+  GitCommitAction,
   GitComparison,
   GitDiff,
   GitDiscard,
   GitFix,
   GitGraph,
+  GitLog,
   GitMessage,
   GitPathAction,
   GitPullRequestText,
@@ -26,6 +29,20 @@ import { commandWith, type Recorded } from '../spec';
 /** One hunk instead of the whole path; `--expect=` keeps a range that starts with `-` a value. */
 const hunkArgs = (hunk?: HunkPick) =>
   hunk ? ['--hunk', String(hunk.index), ...(hunk.expect ? [`--expect=${hunk.expect}`] : [])] : [];
+
+type At = { project: string; checkout?: string };
+const at = (checkout?: string) => (checkout ? ['--checkout', checkout] : []);
+/** How a patch is read: with every unchanged line, or without the changes that are only white space. */
+export type PatchLook = { full?: boolean; ignoreSpace?: boolean };
+export const lookArgs = ({ full, ignoreSpace }: PatchLook) => [
+  ...(full ? ['--full'] : []),
+  ...(ignoreSpace ? ['--ignore-whitespace'] : []),
+];
+/** One of the three actions on a commit. */
+const onCommit = (action: GitCommitAction['action']) =>
+  commandWith<At & { commit: string }, Recorded<GitCommitAction>>(
+    ({ project, checkout, commit }) => ['git', action, ...at(checkout), '--', project, commit],
+  );
 
 /** Git commands over a project's checkout. */
 export const gitCommands = {
@@ -48,17 +65,19 @@ export const gitCommands = {
     ],
   ),
   'git.diff': commandWith<
-    { project: string; checkout?: string; path?: string; staged?: boolean; full?: boolean },
+    At & PatchLook & { paths?: string[]; staged?: boolean; untracked?: boolean; base?: string },
     GitDiff
-  >(({ project, checkout, path, staged, full }) => [
+  >(({ project, checkout, paths = [], staged, untracked, base, ...look }) => [
     'git',
     'diff',
-    ...(checkout ? ['--checkout', checkout] : []),
+    ...at(checkout),
     ...(staged ? ['--staged'] : []),
-    ...(full ? ['--full'] : []),
+    ...(untracked ? ['--untracked'] : []),
+    ...(base ? ['--base', base] : []),
+    ...lookArgs(look),
     '--',
     project,
-    ...(path ? [path] : []),
+    ...paths,
   ]),
   'git.stage': commandWith<
     { project: string; checkout?: string; path: string; hunk?: HunkPick },
@@ -147,7 +166,7 @@ export const gitCommands = {
   ),
   'git.branches': commandWith<
     { project: string; checkout?: string },
-    { checkout: Checkout; branches: GitBranch[]; remotes: string[] }
+    { checkout: Checkout; branches: GitBranch[]; remotes: string[]; default?: string | null }
   >(({ project, checkout }) => [
     'git',
     'branches',
@@ -282,26 +301,53 @@ export const gitCommands = {
       project,
     ],
   ),
-  'git.graph': commandWith<{ project: string; checkout?: string; branch?: string }, GitGraph>(
-    ({ project, checkout, branch }) => [
+  'git.checkout': onCommit('checkout'),
+  'git.cherryPick': onCommit('cherry-pick'),
+  'git.revert': onCommit('revert'),
+  'git.blame': commandWith<At & { path: string }, GitBlame>(({ project, checkout, path }) => [
+    'git',
+    'blame',
+    ...at(checkout),
+    '--',
+    project,
+    path,
+  ]),
+  /** `=` keeps what a person typed a value, whatever it starts with. */
+  'git.log': commandWith<At & { path?: string; search?: string; skip?: number }, GitLog>(
+    ({ project, checkout, path, search, skip }) => [
+      'git',
+      'log',
+      ...at(checkout),
+      ...(path ? [`--path=${path}`] : []),
+      ...(search ? [`--search=${search}`] : []),
+      ...(skip ? ['--skip', String(skip)] : []),
+      '--',
+      project,
+    ],
+  ),
+  'git.graph': commandWith<At & { branch?: string; skip?: number }, GitGraph>(
+    ({ project, checkout, branch, skip }) => [
       'git',
       'graph',
-      ...(checkout ? ['--checkout', checkout] : []),
+      ...at(checkout),
       ...(branch ? ['--branch', branch] : []),
+      ...(skip ? ['--skip', String(skip)] : []),
       '--',
       project,
     ],
   ),
   'git.compare': commandWith<
-    { project: string; checkout?: string; base: string; head: string },
+    At & PatchLook & { base: string; head: string; paths?: string[] },
     GitComparison
-  >(({ project, checkout, base, head }) => [
+  >(({ project, checkout, base, head, paths = [], ...look }) => [
     'git',
     'compare',
-    ...(checkout ? ['--checkout', checkout] : []),
+    ...at(checkout),
+    ...lookArgs(look),
     '--',
     project,
     base,
     head,
+    ...paths,
   ]),
 };

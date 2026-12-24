@@ -33,7 +33,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - fork
 - force-start
 - goal
-- git: branch checkout, branch create, branch delete, branches, commit, compare, diff, discard, fix, graph, insight, message, pr-text, pull, push, resolve, stage, stash apply, stash create, stash drop, stash pop, stashes, status, tracking, unstage
+- git: blame, branch checkout, branch create, branch delete, branches, checkout, cherry-pick, commit, compare, diff, discard, fix, graph, insight, log, message, pr-text, pull, push, resolve, revert, stage, stash apply, stash create, stash drop, stash pop, stashes, status, tracking, unstage
 - grid: save, remove
 - guardrail: check
 - handoff

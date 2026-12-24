@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Copy,
   FileDiff,
+  History,
   Keyboard,
   Pencil,
   RotateCw,
@@ -11,6 +12,7 @@ import {
   WrapText,
   X,
 } from 'lucide-react';
+import type { FileAt } from '@/features/git/blame/useBlame';
 import { externalName } from '../editor/externalEditor';
 import type { EditorSettings } from '../editor/useEditorSettings';
 import { type AnyTab, isFile } from '../tabs/tab';
@@ -20,6 +22,8 @@ export type TabAction = {
   icon?: LucideIcon;
   shortcut?: string;
   disabled?: boolean;
+  /** Offered once a commit is known to hold this file. */
+  committed?: FileAt;
   run: () => void;
 };
 
@@ -31,6 +35,8 @@ export type TabDoes = {
   openOutside: () => void;
   reload: () => void;
   copyPath: () => void;
+  /** Shows its commits, where the app can go to them. */
+  history?: { of: FileAt; show: () => void };
   rename: () => void;
   remove: () => void;
   save: <K extends 'wordWrap' | 'vim'>(key: K, on: boolean) => void;
@@ -72,6 +78,16 @@ export function tabActions(
       },
       ...(editor && !tab.viewed
         ? [{ label: `Open in ${editor}`, icon: SquareArrowOutUpRight, run: does.openOutside }]
+        : []),
+      ...(does.history
+        ? [
+            {
+              label: 'File history',
+              icon: History,
+              committed: does.history.of,
+              run: does.history.show,
+            },
+          ]
         : []),
       { label: 'Copy path', icon: Copy, run: does.copyPath },
       { label: 'Reload from disk', icon: RotateCw, run: does.reload },

@@ -1,50 +1,57 @@
-import { memo, useEffect, useRef } from 'react';
-import { cn } from '@/lib/utils';
+import { type KeyboardEvent, useRef } from 'react';
 import type { DiffFile } from '../diffFiles';
 import { DiffFileRow } from './DiffFileRow';
-import { DiffFileTree } from './DiffFileTree';
 import type { DiffTreeNode } from './diffTree';
+import { PathTree } from './PathTree';
+import { treeKeys } from './treeKeys';
+import { useShownRow } from './useShownRow';
 
-/**
- * The changed files, as a folder tree (DiffFileTree) or flat (DiffFileRow, each name over its
- * folder), in one scrolling list whose focus follows the open file. Memoised: a drag of the
- * edge beside it re-renders none of its rows.
- */
-export const DiffFileList = memo(function DiffFileList(props: {
+/** The changed files, in their folders or flat, in one scrolling list that follows the file in view. */
+export function DiffFileList(props: {
   files: DiffFile[];
   /** The folder tree to show (diffTree); none for the flat list. */
-  tree?: DiffTreeNode[];
-  open: string;
-  onOpen: (path: string) => void;
-  className?: string;
+  tree?: DiffTreeNode<DiffFile>[];
+  /** The file in view. */
+  current?: DiffFile;
+  notesOn?: (path: string) => number;
+  onShow: (key: string) => void;
+  /** Enter on a file. */
+  onOpenFile?: (file: DiffFile, event: KeyboardEvent) => void;
 }) {
+  const { files, tree, current, notesOn, onShow, onOpenFile } = props;
   const list = useRef<HTMLUListElement>(null);
-  // Focus in the list follows the open file, so j and k never leave the ring on the last one.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a newly opened file moves the focus.
-  useEffect(() => {
-    if (list.current?.contains(document.activeElement))
-      list.current.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
-  }, [props.open]);
+  useShownRow(list, current?.key);
+  const row = (file: DiffFile, indent?: number) => (
+    <DiffFileRow
+      file={file}
+      current={file.key === current?.key}
+      withFolder={indent === undefined}
+      indent={indent}
+      notes={notesOn?.(file.path)}
+      onShow={onShow}
+    />
+  );
   return (
     <ul
       ref={list}
       aria-label="Changed files"
-      className={cn('min-h-0 shrink-0 overflow-y-auto border-r py-1', props.className)}
+      className="min-h-0 flex-1 overflow-y-auto py-1 text-sm"
+      onKeyDown={(event) =>
+        treeKeys(
+          event,
+          onOpenFile &&
+            ((key, pressed) => {
+              const file = files.find((each) => each.key === key);
+              if (file) onOpenFile(file, pressed);
+            }),
+        )
+      }
     >
-      {props.tree ? (
-        <DiffFileTree tree={props.tree} open={props.open} onOpen={props.onOpen} />
+      {tree ? (
+        <PathTree tree={tree} current={current?.path} renderFile={row} />
       ) : (
-        props.files.map((file) => (
-          <li key={file.path}>
-            <DiffFileRow
-              file={file}
-              current={file.path === props.open}
-              withFolder
-              onOpen={props.onOpen}
-            />
-          </li>
-        ))
+        files.map((file) => <li key={file.key}>{row(file)}</li>)
       )}
     </ul>
   );
-});
+}

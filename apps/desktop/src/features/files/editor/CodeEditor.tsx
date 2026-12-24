@@ -22,6 +22,8 @@ export function CodeEditor(props: {
   jump?: Jump;
   onJumped?: () => void;
   onBlur?: () => void;
+  /** The cursor is on another line, or on its first. */
+  onLine?: (line: number) => void;
 }) {
   const { monaco, model, settings, readOnly = false, jump } = props;
   const host = useRef<HTMLDivElement>(null);
@@ -34,6 +36,7 @@ export function CodeEditor(props: {
   );
   const { view, top } = props;
   const blurred = useEffectEvent(() => props.onBlur?.());
+  const moved = useEffectEvent((line: number) => props.onLine?.(line));
   // biome-ignore lint/correctness/useExhaustiveDependencies: each file makes a new editor.
   useEffect(() => {
     if (!host.current) return;
@@ -43,9 +46,12 @@ export function CodeEditor(props: {
     if (top?.current) created.setScrollTop(created.getTopForLineNumber(top.current));
     if (top) top.current = undefined;
     const blur = created.onDidBlurEditorWidget(blurred);
+    moved(created.getPosition()?.lineNumber ?? 1);
+    const cursor = created.onDidChangeCursorPosition(({ position }) => moved(position.lineNumber));
     return () => {
       editor.current = null;
       blur.dispose();
+      cursor.dispose();
       created.dispose();
     };
   }, [monaco, model, view, top]);

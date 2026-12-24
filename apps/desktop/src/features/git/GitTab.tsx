@@ -1,111 +1,83 @@
-import { DEFAULT_APPEARANCE } from '@mesa/core/browser';
-import {
-  ArrowUpDown,
-  Columns2,
-  FileText,
-  GitBranch,
-  GitFork,
-  RefreshCw,
-  Rows2,
-  Search,
-  Undo2,
-} from 'lucide-react';
+import { GitBranch } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/controls/IconButton';
-import { CountPill } from '@/components/figures/CountPill';
-import { ListPane } from '@/components/layout/ListPane';
-import { Muted } from '@/components/text/Muted';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import type { FileTarget } from '@/features/files/tabs/tab';
 import { CheckoutPicker } from '@/features/worktrees/CheckoutPicker';
-import { useCommand } from '@/lib/calls/useCommand';
-import { GitBranches } from './branch/GitBranches';
-import { GitStashes } from './branch/GitStashes';
-import { GitSyncPanel } from './branch/GitSyncPanel';
-import { GitChangeList } from './changes/GitChangeList';
-import { GitCommitBox } from './changes/GitCommitBox';
-import { GitConflictBanner } from './changes/GitConflictBanner';
-import { type DiscardRequest, GitDiscardDialog } from './changes/GitDiscardDialog';
-import { type GitSelection, gitSections, isSelected, listOrder } from './changes/gitChanges';
+import type { GitPlace } from '@/lib/window/workspaceView';
+import { DiffBasePicker } from './branch/DiffBasePicker';
+import { GitCompared } from './changes/GitCompared';
+import { GitUncommitted } from './changes/GitUncommitted';
 import { useGitChanges } from './changes/useGitChanges';
-import { GitDiffHeader } from './diff/GitDiffHeader';
-import type { DiffLayout } from './diff/GitDiffRows';
-import { GitDiffView } from './diff/GitDiffView';
+import type { OpenFile } from './diff/stack/DiffStack';
+import { FileHistory } from './history/FileHistory';
 import { GitHistory } from './history/GitHistory';
 
-const VIEWS = [
-  ['status', 'Status', FileText],
-  ['graph', 'Graph', GitFork],
-] as const;
-
-/** Git changes for the registered checkout and session worktrees, as the project's Git tab. */
+/** The project's Git tab: one checkout's changes, against its last commit or any other, and its history. */
 export function GitTab(props: {
   project: string;
-  /** The checkout it opens on; the project's main one without it. */
-  initialCheckout?: string;
+  /** What it opens on; without it, the changes of the project's main checkout. */
+  at?: GitPlace;
   /** After this tab stages, unstages, commits or refreshes. */
   onChanged?: () => void;
+  onOpenFile?: (file: FileTarget) => void;
 }) {
-  const [checkout, setCheckout] = useState(props.initialCheckout ?? '');
-  const [view, setView] = useState<'status' | 'graph'>('status');
-  const [selected, setSelected] = useState<GitSelection>();
-  const [layout, setLayout] = useState<DiffLayout>('side-by-side');
-  const [panel, setPanel] = useState<'stashes' | 'remote'>();
-  const [filter, setFilter] = useState('');
-  const [discarding, setDiscarding] = useState<DiscardRequest>();
-  const target = { project: props.project, checkout: checkout || undefined };
-  const { status, revision, acting, changed, changeIndex, commit, generate } = useGitChanges(
-    target,
-    props.onChanged,
+  const { project, at, onOpenFile } = props;
+  const [checkout, setCheckout] = useState(at?.checkout ?? '');
+  const [view, setView] = useState<'changes' | 'history'>(
+    at?.path || at?.commit ? 'history' : 'changes',
   );
-  const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
-  const changes = status.data?.changes ?? [];
-  const conflicted = changes.filter((change) => change.conflicted).length;
-  const sections = gitSections(changes, filter);
-  const order = listOrder(sections);
-  const at = Math.max(
-    0,
-    order.findIndex((entry) => isSelected(entry, selected)),
-  );
-  const current = order[at];
-  const select = (index: number) => {
-    const entry = order[index];
-    if (entry) setSelected({ path: entry.change.path, staged: entry.staged });
-  };
-  const togglePanel = (name: 'stashes' | 'remote') => setPanel(panel === name ? undefined : name);
-  const switcher = (
-    <div className="flex items-center gap-1 rounded-lg bg-background p-0.5">
-      {VIEWS.map(([name, label, Icon]) => (
-        <button
-          key={name}
-          type="button"
-          aria-pressed={view === name}
-          className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground"
-          onClick={() => setView(name)}
-        >
-          <Icon aria-hidden className="size-4" />
-          {label}
-          {name === 'status' && changes.length > 0 && <CountPill count={changes.length} />}
-        </button>
-      ))}
-    </div>
-  );
-  const picker = (
-    <CheckoutPicker
-      project={props.project}
-      label="Checkout"
-      value={checkout}
-      onChange={(path) => {
-        setCheckout(path);
-        setSelected(undefined);
-      }}
-    />
-  );
-  const tools = (
+  // The one file History is of; none: every commit.
+  const [path, setPath] = useState(at?.path);
+  // What the changes are compared with: the last commit, whose changes can be staged, or another.
+  const [base, setBase] = useState('HEAD');
+  // The commit History shows, kept while Changes is up.
+  const [commit, setCommit] = useState(at?.commit);
+  const target = { project, checkout: checkout || undefined };
+  const git = useGitChanges(target, props.onChanged);
+  const status = git.status.data;
+  const count = status?.changes.length ?? 0;
+  const openFile: OpenFile | undefined =
+    onOpenFile &&
+    (({ path, status, firstLine: line }) => {
+      if (status !== 'D') onOpenFile({ path, line, checkout: target.checkout });
+    });
+  const bar = (
     <>
-      <IconButton
-        label={layout === 'inline' ? 'Side-by-side diff' : 'Inline diff'}
-        icon={layout === 'inline' ? Columns2 : Rows2}
-        onClick={() => setLayout(layout === 'inline' ? 'side-by-side' : 'inline')}
+      <SegmentedControl
+        label="Git view"
+        options={[
+          ['changes', count ? `Changes ${count}` : 'Changes'],
+          ['history', 'History'],
+        ]}
+        value={view}
+        onChange={setView}
       />
+      {status && (
+        <span
+          className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-state-working"
+          title={status.checkout.path}
+        >
+          <GitBranch aria-hidden className="size-4 shrink-0" />
+          <span className="truncate">{status.branch ?? 'Detached HEAD'}</span>
+        </span>
+      )}
+      <CheckoutPicker
+        project={project}
+        label="Checkout"
+        value={checkout}
+        onChange={(path) => {
+          setCheckout(path);
+          setBase('HEAD');
+          setCommit(undefined);
+          setPath(undefined);
+        }}
+      />
+      {view === 'changes' && (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          Compare with{' '}
+          <DiffBasePicker key={checkout} {...target} head base={base} onPick={setBase} />
+        </span>
+      )}
     </>
   );
   return (
@@ -113,173 +85,48 @@ export function GitTab(props: {
       className="flex h-[calc(100vh-13rem)] min-h-[30rem] flex-col overflow-hidden rounded-lg border bg-card/40"
       aria-label="Git status"
     >
-      {view === 'graph' ? (
+      {view === 'history' && path ? (
+        <FileHistory
+          target={target}
+          path={path}
+          bar={bar}
+          onOpenFile={openFile}
+          onAll={(shown) => {
+            setCommit(shown);
+            setPath(undefined);
+          }}
+        />
+      ) : view === 'history' ? (
         <GitHistory
-          key={`graph:${checkout}:${revision}`}
-          {...target}
-          switcher={
-            <>
-              {switcher}
-              {picker}
-            </>
-          }
-          tools={tools}
-          layout={layout}
-          diffFontSize={appearance.diffFontSize}
+          key={`history:${checkout}`}
+          target={target}
+          revision={git.revision}
+          bar={bar}
+          commit={commit}
+          onCommit={setCommit}
+          onOpenFile={openFile}
+          onChanged={() => void git.changed()}
+          onConflicts={() => {
+            setBase('HEAD');
+            setView('changes');
+          }}
+        />
+      ) : base === 'HEAD' ? (
+        <GitUncommitted
+          key={`changes:${checkout}`}
+          target={target}
+          git={git}
+          bar={bar}
+          onOpenFile={openFile}
         />
       ) : (
-        <>
-          <div className="flex shrink-0 items-center gap-3 border-b px-3 py-2">
-            {switcher}
-            {status.data && (
-              <span
-                className="flex min-w-0 items-center gap-1.5 truncate font-mono text-sm text-state-working"
-                title={status.data.checkout.path}
-              >
-                <GitBranch aria-hidden className="size-4 shrink-0" />
-                {status.data.branch ?? 'Detached HEAD'}
-              </span>
-            )}
-            {picker}
-            <span className="ml-auto flex items-center gap-1">
-              {tools}
-              <IconButton
-                label="Remote"
-                icon={ArrowUpDown}
-                active={panel === 'remote'}
-                onClick={() => togglePanel('remote')}
-              />
-              <IconButton
-                label="Refresh"
-                icon={RefreshCw}
-                disabled={status.busy}
-                onClick={() => void changed()}
-              />
-            </span>
-          </div>
-          {status.data?.operation && conflicted > 0 && (
-            <GitConflictBanner
-              target={target}
-              operation={status.data.operation}
-              conflicted={conflicted}
-            />
-          )}
-          <div className="flex min-h-0 flex-1">
-            <ListPane label="Git changes" ownScroll className="bg-card">
-              <div className="flex items-center gap-1 border-b p-2">
-                <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-background px-2.5 py-1.5">
-                  <Search aria-hidden className="size-4 text-muted-foreground" />
-                  <input
-                    aria-label="Filter files"
-                    className="min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
-                    placeholder="Filter files..."
-                    value={filter}
-                    onChange={(event) => setFilter(event.target.value)}
-                  />
-                </label>
-                <IconButton
-                  label="Discard all"
-                  icon={Undo2}
-                  disabled={acting || !changes.length}
-                  onClick={() => setDiscarding({ changes, all: true })}
-                />
-              </div>
-              <section className="min-h-0 flex-1 overflow-y-auto" aria-label="Changed files">
-                {!status.data && status.busy && (
-                  <Muted className="p-4">Loading Git status...</Muted>
-                )}
-                <GitChangeList
-                  sections={sections}
-                  fontSize={appearance.fileTreeFontSize}
-                  selected={current && { path: current.change.path, staged: current.staged }}
-                  acting={acting}
-                  onSelect={(entry) =>
-                    setSelected({ path: entry.change.path, staged: entry.staged })
-                  }
-                  onIndex={(action, paths) => void changeIndex(action, paths)}
-                  onDiscard={(change) => setDiscarding({ changes: [change], all: false })}
-                />
-                {status.data && !changes.length && (
-                  <Muted className="p-4">Working tree clean.</Muted>
-                )}
-              </section>
-              <GitCommitBox
-                // A message generated for one checkout never lands in another's box.
-                key={checkout}
-                canCommit={sections.some((section) => section.title === 'Staged')}
-                acting={acting}
-                stashesOpen={panel === 'stashes'}
-                onToggleStashes={() => togglePanel('stashes')}
-                onCommit={commit}
-                onGenerate={generate}
-              />
-            </ListPane>
-            <section className="flex min-w-0 flex-1 flex-col" aria-label="Git diff">
-              {panel && (
-                <div className="shrink-0 border-b p-3">
-                  {panel === 'stashes' ? (
-                    <GitStashes
-                      key={`stashes:${checkout}`}
-                      {...target}
-                      onChanged={() => void changed()}
-                    />
-                  ) : (
-                    <GitSyncPanel
-                      key={`sync:${checkout}:${revision}`}
-                      {...target}
-                      onChanged={() => void changed()}
-                    />
-                  )}
-                </div>
-              )}
-              {current ? (
-                <>
-                  <GitDiffHeader
-                    code={current.code}
-                    path={
-                      current.change.oldPath
-                        ? `${current.change.oldPath} -> ${current.change.path}`
-                        : current.change.path
-                    }
-                    at={at}
-                    total={order.length}
-                    onMove={(step) => select(at + step)}
-                  />
-                  <div className="min-h-0 flex-1 overflow-auto p-3">
-                    <GitDiffView
-                      key={`${checkout}:${current.change.path}:${current.staged}:${layout}:${revision}`}
-                      {...target}
-                      path={current.change.path}
-                      staged={current.staged}
-                      untracked={current.code === '?'}
-                      onChanged={() => void changed()}
-                      layout={layout}
-                      fontSize={appearance.diffFontSize}
-                    />
-                  </div>
-                </>
-              ) : (
-                status.data && (
-                  <div className="grid flex-1 place-items-center text-sm text-muted-foreground">
-                    {changes.length ? 'No changes match the filter.' : 'Nothing to commit.'}
-                  </div>
-                )
-              )}
-            </section>
-          </div>
-          {discarding && (
-            <GitDiscardDialog
-              {...target}
-              request={discarding}
-              onDone={async () => {
-                setDiscarding(undefined);
-                await changed();
-              }}
-              onCancel={() => setDiscarding(undefined)}
-            />
-          )}
-          <GitBranches key={`branches:${checkout}`} {...target} onChanged={() => void changed()} />
-        </>
+        <GitCompared
+          key={`compared:${checkout}:${base}`}
+          target={target}
+          base={base}
+          bar={bar}
+          onOpenFile={openFile}
+        />
       )}
     </section>
   );

@@ -67,6 +67,8 @@ export function FileArea(props: {
           <FileHeader
             tab={file}
             branch={props.branch}
+            project={project}
+            line={does.line}
             autosave={settings.autosave}
             onCopyPath={() => void does.copyPath(file.path)}
             onView={(view) => tabs.setView(file.id, view)}
@@ -94,6 +96,7 @@ export function FileArea(props: {
             outline={does.outline}
             onCopy={(copied, what) => void does.copy(copied, what)}
             onWebLink={props.onWebLink}
+            onLine={does.setLine}
           />
         </>
       )}

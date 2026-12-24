@@ -3,6 +3,7 @@ import { IconButton } from '@/components/controls/IconButton';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { CutStartText } from '@/components/text/CutStartText';
 import { Button } from '@/components/ui/button';
+import { BlameLine } from '@/features/git/blame/BlameLine';
 import { isHtml } from '../isHtml';
 import { isMarkdown } from '../isMarkdown';
 import type { FileTab, FileView } from '../tabs/tab';
@@ -16,6 +17,9 @@ export function FileHeader(props: {
   tab: FileTab;
   /** The branch of the worktree the file is in, when that is not the project's own folder. */
   branch?: string;
+  project: string;
+  /** The line the source's cursor is on. */
+  line: number;
   autosave: boolean;
   onCopyPath: () => void;
   onView: (view: FileView) => void;
@@ -42,7 +46,7 @@ export function FileHeader(props: {
           ? 'Saved'
           : '';
   return (
-    <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3">
+    <div className="@container flex h-10 shrink-0 items-center gap-2 border-b px-3">
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <CutStartText
           text={tab.path}
@@ -67,6 +71,16 @@ export function FileHeader(props: {
             <GitBranch aria-hidden className="size-3.5 shrink-0" />
             <span className="truncate">{props.branch}</span>
           </span>
+        )}
+        {/* The lines on disk: with edits not saved they are others. */}
+        {tab.ready && tab.view === 'edit' && !tab.dirty && (
+          <BlameLine
+            key={`${tab.id}:${tab.revision}`}
+            project={props.project}
+            checkout={tab.checkout}
+            path={tab.path}
+            line={props.line}
+          />
         )}
       </div>
       {props.onPreview && isHtml(tab.path) && (
