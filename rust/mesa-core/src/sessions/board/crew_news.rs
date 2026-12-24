@@ -9,7 +9,6 @@ use crate::cli::dispatch::Call;
 /// Each child's newest report that says something, and the children asking a question.
 pub(crate) type CrewReports = (Map<String, Value>, Vec<String>);
 
-/// withCrewNews with no reports ledger: a coordinator's settled progress hidden, a child's task title.
 /// reports/report-delivery.ts `latestReports(ctx, false)` and `askingChildren`: each child's newest
 /// report as last written (an explicit one from before `latest` was kept still counts), and the
 /// children with a question no one answered; `None` when the ledger does not read.
@@ -35,6 +34,7 @@ pub(crate) fn crew_reports(
     Some(Ok((latest, asking)))
 }
 
+/// withCrewNews with no reports ledger: a coordinator's settled progress hidden, a child's task title.
 pub(super) fn crew_news(
     rows: Vec<Value>,
     tasks: &[Value],

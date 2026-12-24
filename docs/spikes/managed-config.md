@@ -333,7 +333,7 @@ From the code on main at 3b7d26b5.
 | Sources and tickets, some of them writes | Atlassian, Notion, ClickUp, Linear, GitHub | `sources/calls.rs`, `tickets/` | `sources.allowed` |
 | A web page to import | the page's host | `sources/items/web_page.rs` | `sources.allowed` |
 | Cloud Logs | Google Cloud, through `gcloud` and two APIs | `logs/` | `logs.cloud: false`; `logs.gcp` |
-| Pull requests and builds | GitHub, Bitbucket and Jira, through `gh` and `twg` | `prs/`, `pr_events/`, `automations/triggers/forges.rs`, `bots/advisor/`, `sessions/board/look.rs`, `doctor/run.rs`, `git/` | `forges.enabled: false`, in all of them |
+| Pull requests and builds | GitHub, Bitbucket and Jira, through `gh` and `twg` | `prs/`, `pr_events/`, `automations/triggers/forges.rs`, `bots/advisor/`, `sessions/board/pull_requests.rs`, `doctor/run.rs`, `git/` | `forges.enabled: false`, in all of them |
 | `git` fetch, pull, push and clone | the project's remotes | `git/sync.rs`, `projects/clone.rs`, `worktrees/create/` and `worktrees/apply.rs`, `prs/review_start.rs` | `worktrees.fetch` for the fetch before a new worktree; `forges.enabled: false` for a review's. **The rest has no key**: they are acts of the person on a remote the project already has, and the company controls the remote. |
 | The Company library | its repository, at GitHub or Bitbucket | `library/` | `library.enabled: false`; `library.invitation` names the one it may be |
 | Installing a missing tool | Homebrew, through `brew install`, on a click or `mesa doctor install` | `doctor/run.rs` | `tools.install: false` |
