@@ -25,7 +25,7 @@ The pattern: at the desk, Mesa is fast; orchestration is a pile of `send`, `slee
 | orca feature | How orca does it | Mesa |
 | --- | --- | --- |
 | Parallel worktrees | A worktree or plain folder per task; `orca.yaml` setup scripts, `.worktreeinclude` copies ignored files | Has it: `--branch`, `--worktree`, `--with`; `worktrees.setup`, explicit ignored directories |
-| Agents in a terminal or a chat UI | About 40 agent CLIs; structured chat over ACP or a transcript view of a terminal | Terminal only, three agents; a session panel reads native responses |
+| Agents in a terminal or a chat UI | About 40 agent CLIs; structured chat over ACP or a transcript view of a terminal | Terminal only, three agents; a session panel read native responses |
 | Agent state | Hooks POST to a loopback server; OSC 7501 status from the PTY stream as fallback | Has it: hook log, agent listing, pane tail (ADR-0003) |
 | Terminals survive app restarts | `orcad` daemon owns the PTYs; restore brings back splits and scrollback | Has it: tmux server (ADR-0001) |
 | Hibernation | Stops idle, finished, unwatched agent processes; resumes on return | No |
@@ -143,7 +143,7 @@ Filed as #902; child issues are filed when it starts, once SwiftUI or Expo is ch
 | Anchor | A line, a dragged range, or a whole file; also passages of rendered Markdown | One whole hunk, picked from a list |
 | Keeping notes | Saved as written, across restarts; a Notes shelf lists them | One note at a time, lost when the file changes in the view |
 | Sending | All unsent notes, or one file's, as one prompt of `File:`, `Lines:`, `User comment:` blocks; to any agent in the worktree, or into its input without sending | One hunk per prompt, quoting the hunk, through the guardrail with a receipt and a staleness check orca lacks |
-| Answer | In the terminal | A session panel lists the agent's answers, and a passage of one can be reviewed in turn, which orca lacks |
+| Answer | In the terminal | A session panel listed the agent's answers, and a passage of one could be reviewed in turn, which orca lacks |
 | Re-review | Sent notes stay pinned; editing one makes it unsent | Nothing on the diff |
 
 So Mesa keeps its sending path and gains line notes on the Session diff, kept as drafts and sent in one prompt: epic #903 (#904 to #907). orca's docs describe a Resolve state and AI line attribution that its code does not seem to have yet.
