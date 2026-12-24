@@ -1,10 +1,9 @@
 import { expect, test } from 'vitest';
-import type { DiffFile } from '../diffFiles';
 import { type DiffTreeNode, diffTree, treeOrder } from './diffTree';
 
-const file = (path: string): DiffFile => ({ path, status: 'M', added: 1, removed: 0, rows: [] });
+const file = (path: string) => ({ path });
 /** A tree as `name/` for a folder over its indented children, and a file's name. */
-const outline = (nodes: DiffTreeNode[], depth = 0): string[] =>
+const outline = (nodes: DiffTreeNode<{ path: string }>[], depth = 0): string[] =>
   nodes.flatMap((node) =>
     node.kind === 'file'
       ? [`${'  '.repeat(depth)}${node.file.path.split('/').at(-1)}`]

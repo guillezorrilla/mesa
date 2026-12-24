@@ -1,0 +1,13 @@
+Usage: mesa git blame <project> <path> [flags]
+
+Show who last changed each line of a file, when, and in which commit
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --line <string>      Only this line, from 1
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

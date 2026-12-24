@@ -1,6 +1,6 @@
 import type { GuardrailCheck, ListedNote } from '@mesa/core';
 import { counted, inNextSend, notesRecipients, sessionLabel } from '@mesa/core/browser';
-import { useCallback, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { type Message, said } from '@/components/status/Toast';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand } from '@/lib/calls/useCommand';
@@ -21,60 +21,38 @@ export function useDiffNotes(sessionId: string) {
   const call = useCall();
   const { act, acting } = useAct();
   const [ask, setAsk] = useState<{ check: GuardrailCheck; send: NotesSend }>();
-  const recipients = useMemo(
-    // None until the board is read: whether this session is a plain terminal decides the default.
-    () => (sessions.data ? notesRecipients(sessions.data, sessionId) : []),
-    [sessions.data, sessionId],
-  );
+  // None until the board is read: whether this session is a plain terminal decides the default.
+  const recipients = sessions.data ? notesRecipients(sessions.data, sessionId) : [];
   /** A session's name, as the board shows it, else its id. */
-  const nameOf = useCallback(
-    (id: string) => {
-      const row = sessions.data?.find((r) => r.id === id);
-      return row ? sessionLabel(row) : id;
-    },
-    [sessions.data],
-  );
-  const notes = useMemo(
-    () => (read.data ?? []).filter((note) => note.scope === 'branch'),
-    [read.data],
-  );
+  const nameOf = (id: string) => {
+    const row = sessions.data?.find((r) => r.id === id);
+    return row ? sessionLabel(row) : id;
+  };
+  const notes = (read.data ?? []).filter((note) => note.scope === 'branch');
   /** How many notes the next send holds, or `path`'s: unsent ones not stale, and sent ones still open. */
   const toSend = (path?: string) =>
     notes.filter((n) => inNextSend(n) && (!path || n.path === path)).length;
 
   /** Runs a change, reads the notes again, and says whether it went through. */
   const { refresh } = read;
-  const change = useCallback(
-    async (run: () => ReturnType<typeof call>) => {
-      let ok = false;
-      await act(async (): Promise<Message | undefined> => {
-        const result = await run();
-        await refresh();
-        ok = result.ok;
-        return result.ok ? undefined : { text: result.error.message, tone: 'alert' };
-      });
-      return ok;
-    },
-    [act, refresh],
-  );
-  // Stable, so the diff's line slots (useLineNotes) stay as they are while nothing changes.
-  const add = useCallback(
-    (path: string, line: number, end: number, text: string) =>
-      change(() =>
-        call('review.notesAdd', { id: sessionId, path, line, ...(line ? { end } : {}), text }),
-      ),
-    [change, call, sessionId],
-  );
-  const edit = useCallback(
-    (note: ListedNote, text: string) =>
-      change(() => call('review.notesEdit', { id: sessionId, note: note.id, text })),
-    [change, call, sessionId],
-  );
-  const remove = useCallback(
-    (note: ListedNote) =>
-      change(() => call('review.notesRemove', { id: sessionId, note: note.id })),
-    [change, call, sessionId],
-  );
+  const change = async (run: () => ReturnType<typeof call>) => {
+    let ok = false;
+    await act(async (): Promise<Message | undefined> => {
+      const result = await run();
+      await refresh();
+      ok = result.ok;
+      return result.ok ? undefined : { text: result.error.message, tone: 'alert' };
+    });
+    return ok;
+  };
+  const add = (path: string, line: number, end: number, text: string) =>
+    change(() =>
+      call('review.notesAdd', { id: sessionId, path, line, ...(line ? { end } : {}), text }),
+    );
+  const edit = (note: ListedNote, text: string) =>
+    change(() => call('review.notesEdit', { id: sessionId, note: note.id, text }));
+  const remove = (note: ListedNote) =>
+    change(() => call('review.notesRemove', { id: sessionId, note: note.id }));
   const send = (to: NotesSend = {}, yes = false) =>
     act(async (): Promise<Message | undefined> => {
       const result = await call('review.notesSend', { id: sessionId, ...to, yes });
@@ -109,15 +87,9 @@ export function useDiffNotes(sessionId: string) {
       return reviewOutcome(delivery, 'Notes').message;
     });
 
-  const resolve = useCallback(
-    (note: ListedNote) =>
-      change(() => call('review.notesResolve', { id: sessionId, note: note.id })),
-    [change, call, sessionId],
-  );
-  const clearSent = useCallback(
-    () => change(() => call('review.notesClear', { id: sessionId })),
-    [change, call, sessionId],
-  );
+  const resolve = (note: ListedNote) =>
+    change(() => call('review.notesResolve', { id: sessionId, note: note.id }));
+  const clearSent = () => change(() => call('review.notesClear', { id: sessionId }));
 
   return {
     notes,

@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useToast } from '@/components/status/Toast';
+import { useShowGit } from '@/features/git/blame/useShowGit';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useKept } from '@/lib/keptValue';
 import { focusPanelBody } from '@/lib/keyboard/focusPanelBody';
@@ -42,6 +43,8 @@ export function useFileArea(props: {
   const file = isFile(shown) ? shown : undefined;
   const [outline, keepOutline] = useKept('mesa.files.outline');
   const text = useRef<Rendered>(null);
+  const [line, setLine] = useState(1);
+  const showGit = useShowGit(project);
 
   // The file shown was only listed until now after a restart, and may have changed while hidden.
   useEffect(() => {
@@ -90,6 +93,13 @@ export function useFileArea(props: {
           ? setAsked({ kind: 'reload', id: tab.id })
           : void tabs.reload(tab.id),
       copyPath: () => isFile(tab) && void copyPath(tab.path),
+      history:
+        showGit && isFile(tab)
+          ? {
+              of: { project, checkout: tab.checkout, path: tab.path },
+              show: () => showGit({ checkout: tab.checkout, path: tab.path }),
+            }
+          : undefined,
       rename: () => setAsked({ kind: 'rename', id: tab.id }),
       remove: () => setAsked({ kind: 'delete', id: tab.id }),
       save: (key, on) => !saving && void save(key, on),
@@ -126,6 +136,8 @@ export function useFileArea(props: {
     menuOf,
     /** The rendered text shown, for its find. */
     text,
+    line,
+    setLine,
     outline: outline === 'open',
     toggleOutline: () => keepOutline(outline === 'open' ? undefined : 'open'),
     /** The source of `file`, at the line its rendered text is at. */

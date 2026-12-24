@@ -3,8 +3,10 @@
 pub mod branch_diff;
 pub mod command;
 pub mod commands;
+pub mod diff;
 pub mod discard;
 pub mod exclude;
+pub mod history;
 pub mod hook_fix;
 pub mod insight;
 pub mod pull_requests;

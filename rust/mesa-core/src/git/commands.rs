@@ -1,15 +1,16 @@
 //! Glue from the front door to `git-path`: the `mesa git` commands, each on a registered project's
-//! checkout (git/command.rs). `git status`, `git diff`, `git tracking`, `git branches`, `git stashes` and
+//! checkout (git/command.rs). `git status`, `git tracking`, `git branches`, `git stashes` and
 //! `git graph` of a project's root or the checkout `--checkout` selects are answered here; the
 //! other git commands by their owners.
 
 use std::path::Path;
 use std::process::ExitCode;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::cli::dispatch::{self, Call, Step};
 use crate::cli::output::{Failure, fail, say_data};
+use crate::git::command::Look;
 
 pub fn run(_command: &str) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -24,6 +25,9 @@ pub fn run(_command: &str) -> ExitCode {
 pub(crate) fn answer(call: &Call) -> Option<ExitCode> {
     if crate::git::write::ANSWERED.contains(&call.name.as_str()) {
         return crate::git::write::answer(call);
+    }
+    if crate::git::history::act::ANSWERED.contains(&call.name.as_str()) {
+        return crate::git::history::act::answer(call);
     }
     if call.name == "git push"
         && let Err(failure) = crate::bots::advisor::link::guard(call)
@@ -88,12 +92,28 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
                     s(&c["patch"])
                 )
             };
-            let compared = crate::git::command::compare(checkout, base, head)
+            let look = Look {
+                paths: call.rest("paths"),
+                full: call.values.given("full"),
+                ignore_space: call.values.given("ignore-whitespace"),
+            };
+            let compared = crate::git::command::compare(checkout, base, head, &look)
                 .ok_or_else(|| in_checkout(&format!("{base}...{head}")))?;
             return Ok(match compared {
                 Ok(compared) => say_data(json, &compared, &text(&compared)),
                 Err(message) => crate::cli::output::usage_error(json, &message),
             });
+        }
+        "git blame" => {
+            return crate::git::history::blame::answer(call, checkout).map_err(|f| f.answer(json));
+        }
+        "git log" => {
+            return crate::git::history::log::answer(call, checkout).map_err(|f| f.answer(json));
+        }
+        "git diff" => {
+            return crate::git::diff::answer(call, checkout)
+                .ok_or_else(|| in_checkout("the diff"))?
+                .map_err(|f| f.answer(json));
         }
         _ => {}
     }
@@ -105,8 +125,11 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
             .iter()
             .find(|e| e["name"] == project)
             .map_or(String::new(), |e| s(&e["path"]));
-        let listed = crate::git::command::branches(checkout, &root)
+        let mut listed = crate::git::command::branches(checkout, &root)
             .ok_or_else(|| in_checkout("the branches"))?;
+        // What a branch's changes are compared with, unless another is picked.
+        listed["default"] =
+            json!(crate::worktrees::list::default_branch(call, project, &root).flatten());
         let rows: Vec<Vec<String>> = list(&listed["branches"])
             .iter()
             .map(|b| {
@@ -143,32 +166,20 @@ fn read(call: &Call) -> Result<ExitCode, ExitCode> {
             }
         });
     }
-    if call.name == "git diff" {
-        let path = call.one("path");
-        let pathspec = match path.map(|p| git_path::port::literal_path(p.to_owned())) {
-            Some(Err(message)) => return Err(crate::cli::output::usage_error(json, &message)),
-            Some(Ok(spec)) => Some(spec),
-            None => None,
-        };
-        let (staged, full) = (call.values.given("staged"), call.values.given("full"));
-        let diff = crate::git::command::diff(checkout, pathspec.as_deref(), path, staged, full)
-            .ok_or_else(|| in_checkout("the diff"))?;
-        let patch = s(&diff["patch"]);
-        let text = if patch.is_empty() {
-            "no changes".to_owned()
-        } else {
-            patch
-        };
-        return Ok(say_data(json, &diff, &text));
-    }
     if call.name == "git graph" {
-        let graph = crate::git::command::graph(
-            checkout,
-            call.values.value("branch"),
-            call.values.value("path"),
-        )
-        .ok_or_else(|| in_checkout("the commit graph"))?;
-        let graph = graph.map_err(|(code, message)| fail(json, code, &message))?;
+        let of = crate::git::history::log::Of {
+            branch: call.values.value("branch"),
+            path: call.values.value("path"),
+            skip: crate::git::history::log::skip(call).map_err(|f| f.answer(json))?,
+        };
+        // A review session's checkout stays at its pull request: the app offers no action there.
+        let reviewed =
+            crate::git::history::act::reviewed(call, checkout["path"].as_str().unwrap_or_default())
+                .map_err(|f| f.answer(json))?;
+        let graph = crate::git::history::log::graph(checkout, &of)
+            .ok_or_else(|| in_checkout("the commit graph"))?;
+        let mut graph = graph.map_err(|(code, message)| fail(json, code, &message))?;
+        graph["reviewed"] = json!(reviewed);
         let lines: Vec<String> = list(&graph["rows"])
             .iter()
             .map(|r| match r.get("commit") {

@@ -1,46 +1,34 @@
-import type { GitComparison, GitGraphCommit } from '@mesa/core';
-import { useState } from 'react';
+import type { GitGraphCommit } from '@mesa/core';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
+import { usePages } from './usePages';
 
-/** A checkout's commits, of one branch or all, and the two refs compared: typed, or a picked commit's. */
-export function useGitHistory(target: { project: string; checkout?: string }) {
+const commitsOf = (graph: { rows: { commit?: GitGraphCommit }[]; more: boolean }) => ({
+  commits: graph.rows.flatMap((row) => (row.commit ? [row.commit] : [])),
+  more: graph.more,
+});
+
+/** A checkout's commits, of one branch or all, read again on a new `revision`, and what is searched for. */
+export function useGitHistory(target: { project: string; checkout?: string }, revision: number) {
   const [branch, setBranch] = useState('');
-  const [base, setBase] = useState('');
-  const [head, setHead] = useState('');
-  const [shown, setShown] = useState<{ comparison: GitComparison; commit?: GitGraphCommit }>();
+  const [typed, setTyped] = useState('');
+  const search = useDebouncedValue(typed.trim(), 250);
   const branches = useCommand('git.branches', target);
-  const graph = useCommand('git.graph', { ...target, branch: branch || undefined });
+  const read = { ...target, branch: branch || undefined };
+  const graph = useCommand('git.graph', read);
   const run = useRun();
-  const commits = graph.data?.rows.flatMap((row) => (row.commit ? [row.commit] : [])) ?? [];
-  const compare = async (from: string, to: string, commit?: GitGraphCommit) => {
-    const comparison = await run('git.compare', { ...target, base: from, head: to });
-    if (comparison) setShown({ comparison, commit });
+  const pages = usePages(graph.data && commitsOf(graph.data), graph.data, async (skip) => {
+    const page = await run('git.graph', { ...read, skip });
+    return page && commitsOf(page);
+  });
+  const refresh = () => {
+    void graph.refresh();
+    void branches.refresh();
   };
-  const select = (commit: GitGraphCommit) => {
-    setHead(commit.oid);
-    if (shown?.commit?.oid === commit.oid) setShown(undefined);
-    else if (commit.parents[0]) void compare(commit.parents[0], commit.oid, commit);
-    // The root commit has no parent to compare with.
-    else setShown(undefined);
-  };
-  return {
-    branch,
-    pickBranch: (name: string) => {
-      setBranch(name);
-      setShown(undefined);
-    },
-    branches,
-    graph,
-    commits,
-    base,
-    setBase,
-    head,
-    setHead,
-    compare,
-    /** The comparison on screen, with its commit when one was picked. */
-    shown,
-    /** Opens a commit's changes, or closes them when it is open. */
-    select,
-    close: () => setShown(undefined),
-  };
+  const readAgain = useEffectEvent(refresh);
+  useEffect(() => {
+    if (revision) readAgain();
+  }, [revision]);
+  return { branch, setBranch, branches, typed, setTyped, search, graph, pages, refresh };
 }

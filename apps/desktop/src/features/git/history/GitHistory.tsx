@@ -1,60 +1,73 @@
-import { ChartNoAxesColumn, GitCompareArrows, GitFork, RefreshCw } from 'lucide-react';
+import type { GitGraphCommit } from '@mesa/core';
+import { ChartNoAxesColumn, GitCompareArrows } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
+import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import type { DiffLayout } from '../diff/GitDiffRows';
-import { GitCommitGraph } from './GitCommitGraph';
-import { GitCommitPanel } from './GitCommitPanel';
+import { FilterField } from '../changes/FilterField';
+import { DiffViewMenu } from '../diff/look/DiffViewMenu';
+import { useDiffLook } from '../diff/look/useDiffLook';
+import type { OpenFile } from '../diff/stack/DiffStack';
+import { CommitActionDialog } from './actions/CommitActionDialog';
+import { useCommitActions } from './actions/useCommitActions';
+import { baseOf } from './baseOf';
+import { CommitList } from './CommitList';
+import { CommitTitle } from './CommitTitle';
+import { CompareForm } from './CompareForm';
+import { FoundCommits } from './FoundCommits';
+import { GitComparison } from './GitComparison';
 import { GitInsight } from './GitInsight';
 import { useGitHistory } from './useGitHistory';
 
-/** The Git tab's Graph view: the drawn commit graph, one commit's changes, and two-ref compare. */
+/** The Git tab's History: the drawn commits, searched or not, beside the changes of the one picked. */
 export function GitHistory(props: {
-  project: string;
-  checkout?: string;
-  /** The Status/Graph switch, first in the toolbar. */
-  switcher: ReactNode;
-  /** Toolbar buttons the Status view shares, before this view's own. */
-  tools: ReactNode;
-  layout: DiffLayout;
-  /** The profile's diff text size in px, for the comparison's patch. */
-  diffFontSize: number;
+  target: { project: string; checkout?: string };
+  /** Counts what changed in the checkout: a new one reads the commits again. */
+  revision: number;
+  /** The start of its bar. */
+  bar: ReactNode;
+  /** The commit shown; none: the newest. */
+  commit?: GitGraphCommit;
+  onCommit: (commit: GitGraphCommit) => void;
+  onOpenFile?: OpenFile;
+  onChanged: () => void;
+  /** A commit's action stopped on conflicts. */
+  onConflicts: () => void;
 }) {
+  const { target } = props;
   const [panel, setPanel] = useState<'compare' | 'insight'>();
-  const target = { project: props.project, checkout: props.checkout };
-  const history = useGitHistory(target);
-  const { branch, branches, graph, commits, base, head, shown } = history;
+  const [refs, setRefs] = useState<{ base: string; head: string }>();
+  const history = useGitHistory(target, props.revision);
+  const { graph, pages, branches } = history;
+  const { look, change } = useDiffLook();
+  const actions = useCommitActions(target, {
+    changed: props.onChanged,
+    conflicts: props.onConflicts,
+  });
+  const commit = props.commit ?? pages.commits[0];
+  // A review session's checkout is not to change under it.
+  const menu = {
+    ask: graph.data && !graph.data.reviewed ? actions.ask : undefined,
+    copy: actions.copy,
+  };
+  const show = (picked: GitGraphCommit) => {
+    setRefs(undefined);
+    props.onCommit(picked);
+  };
   const toggle = (name: 'compare' | 'insight') => setPanel(panel === name ? undefined : name);
+  const list = { current: refs ? undefined : commit?.oid, menu, onShow: show };
   return (
     <>
-      <div className="flex shrink-0 items-center gap-3 border-b px-3 py-2">
-        {props.switcher}
-        <div className="w-52 shrink-0">
-          <NativeSelect
-            aria-label="Graph branch"
-            size="sm"
-            className="bg-background dark:bg-background"
-            value={branch}
-            onChange={(event) => history.pickBranch(event.target.value)}
-          >
-            <NativeSelectOption value="">All branches</NativeSelectOption>
-            {branches.data?.branches.map((row) => (
-              <NativeSelectOption key={row.name} value={row.name}>
-                {row.current ? `${row.name} (current)` : row.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-        {graph.data && (
-          <span className="shrink-0 text-xs text-muted-foreground" title="At most 100 commits">
-            {graph.data.commits} {graph.data.commits === 1 ? 'commit' : 'commits'}
-          </span>
-        )}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2">
+        {props.bar}
         <span className="ml-auto flex items-center gap-1">
-          {props.tools}
+          <DiffViewMenu
+            look={look}
+            layout="side-by-side"
+            onChange={change}
+            onRefresh={history.refresh}
+          />
           <IconButton
             label="Compare refs"
             icon={GitCompareArrows}
@@ -67,73 +80,98 @@ export function GitHistory(props: {
             active={panel === 'insight'}
             onClick={() => toggle('insight')}
           />
-          <IconButton
-            label="Refresh"
-            icon={RefreshCw}
-            disabled={graph.busy}
-            onClick={() => void Promise.all([graph.refresh(), branches.refresh()])}
-          />
         </span>
       </div>
       {panel === 'compare' && (
-        <form
-          className="flex shrink-0 items-center gap-2 border-b px-3 py-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void history.compare(base, head);
-          }}
-        >
-          <Input
-            aria-label="Compare base"
-            size="sm"
-            className="flex-1 font-mono"
-            value={base}
-            onChange={(event) => history.setBase(event.target.value)}
-            placeholder="Base ref"
-          />
-          <Input
-            aria-label="Compare head"
-            size="sm"
-            className="flex-1 font-mono"
-            value={head}
-            onChange={(event) => history.setHead(event.target.value)}
-            placeholder="Head ref or selected commit"
-          />
-          <Button type="submit" size="sm" disabled={!base.trim() || !head.trim()}>
-            Compare
-          </Button>
-        </form>
+        <CompareForm head={commit?.oid ?? ''} onCompare={(base, head) => setRefs({ base, head })} />
       )}
       {panel === 'insight' && (
         <div className="max-h-[45%] shrink-0 overflow-y-auto border-b p-3">
           <GitInsight {...target} />
         </div>
       )}
-      <section className="min-h-0 flex-1 overflow-y-auto" aria-label="Git graph">
-        {commits.length > 0 && (
-          <GitCommitGraph
-            commits={commits}
-            selected={shown?.commit?.oid}
-            onSelect={history.select}
-          />
-        )}
-        {graph.data && !commits.length && (
-          <div className="grid h-full place-items-center text-center text-muted-foreground">
-            <div className="space-y-2">
-              <GitFork aria-hidden className="mx-auto size-10 opacity-40" />
-              <p className="text-sm">No commits found.</p>
-            </div>
+      <div className="flex min-h-0 flex-1">
+        <ListPane label="Git history" initial={440} ownScroll className="bg-card">
+          <div className="flex items-center gap-1 border-b p-2">
+            <FilterField
+              label="Search history"
+              placeholder="Search message, author or path"
+              value={history.typed}
+              onChange={history.setTyped}
+            />
           </div>
+          {!history.search && (
+            <div className="border-b px-2 py-1.5">
+              <NativeSelect
+                aria-label="Graph branch"
+                size="sm"
+                className="bg-background dark:bg-background"
+                value={history.branch}
+                onChange={(event) => history.setBranch(event.target.value)}
+              >
+                <NativeSelectOption value="">All branches</NativeSelectOption>
+                {branches.data?.branches.map((row) => (
+                  <NativeSelectOption key={row.name} value={row.name}>
+                    {row.current ? `${row.name} (current)` : row.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+          <section data-scroller className="min-h-0 flex-1 overflow-y-auto" aria-label="Git graph">
+            {history.search ? (
+              <FoundCommits
+                key={history.search}
+                target={target}
+                search={history.search}
+                {...list}
+              />
+            ) : pages.commits.length ? (
+              <CommitList pages={pages} graph {...list} />
+            ) : (
+              <Muted className="p-4">
+                {graph.data
+                  ? 'No commits yet.'
+                  : graph.error
+                    ? `Could not read the history: ${graph.error.message}`
+                    : 'Loading commits...'}
+              </Muted>
+            )}
+          </section>
+        </ListPane>
+        {refs ? (
+          <GitComparison
+            key={`${refs.base}:${refs.head}`}
+            target={target}
+            {...refs}
+            look={look}
+            onOpenFile={props.onOpenFile}
+            apart
+            title={
+              <h3 className="font-mono text-sm font-medium [overflow-wrap:anywhere]">
+                {refs.base}..{refs.head}
+              </h3>
+            }
+          />
+        ) : (
+          commit && (
+            <GitComparison
+              key={commit.oid}
+              target={target}
+              base={baseOf(commit)}
+              head={commit.oid}
+              look={look}
+              onOpenFile={props.onOpenFile}
+              title={<CommitTitle commit={commit} menu={menu} />}
+            />
+          )
         )}
-        {!graph.data && graph.busy && <Muted className="p-4">Loading commits...</Muted>}
-      </section>
-      {shown && (
-        <GitCommitPanel
-          key={`${shown.comparison.base}:${shown.comparison.head}`}
-          {...shown}
-          layout={props.layout}
-          diffFontSize={props.diffFontSize}
-          onClose={history.close}
+      </div>
+      {actions.asked && (
+        <CommitActionDialog
+          asked={actions.asked}
+          actions={actions}
+          branch={branches.data?.branches.find((row) => row.current)?.name ?? null}
         />
       )}
     </>
