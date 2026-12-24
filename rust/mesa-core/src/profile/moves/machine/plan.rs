@@ -96,7 +96,7 @@ impl Plan {
         let mut there = There::open(&machine)?;
         let first: Seen = there.ask(&Ask::Look {
             folders: Vec::new(),
-            id: journal.as_ref().map(|j| j.id.clone()),
+            id: journal.as_ref().and_then(Journal::mark),
         })?;
         let mut elsewhere = Vec::new();
         if let Some(journal) = &mut journal {

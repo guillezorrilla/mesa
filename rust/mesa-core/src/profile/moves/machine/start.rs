@@ -52,7 +52,7 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         let mut there = There::open(&machine)?;
         let seen = there.ask(&Ask::Look {
             folders: Vec::new(),
-            id: Some(journal.id.clone()),
+            id: journal.mark(),
         })?;
         if super::ends::made_again(&journal, &seen) {
             return Err(Failure::usage(format!(
@@ -99,7 +99,7 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         }
         own.waits = all.clone();
         // A person may have taken away since what was put there.
-        own.service |= !all.automations.is_empty();
+        own.service |= !rules.is_empty();
         own.used = false;
         journal.machine = Some(own.clone());
         journal.save(&side)?;
@@ -150,10 +150,11 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
         })?;
         // Before the journal forgets what it was to start: when this is lost, the same is done again.
         let after = there.prints(&shelves)?.into_iter().zip(selves(&mut there)?);
-        own.used = failed.is_empty();
+        // One that a person removed there is not tried again.
+        own.used = failed.iter().all(|f| f["gone"] == true);
         let waits = |kind: &str, name: &str| {
             let mut failed = failed.iter();
-            failed.any(|f| f["kind"] == kind && f["name"] == name)
+            failed.any(|f| f["kind"] == kind && f["name"] == name && f["gone"] != true)
         };
         own.service = waits("service", SERVICE);
         own.waits.bots.retain(|name| waits("bot", name));
@@ -186,12 +187,28 @@ pub(super) fn run(call: &Call, name: &str) -> Result<Value, Failure> {
     })
 }
 
-/// Why the first of the `items` that a command did one by one was not done.
-pub(super) fn refused(said: &Value) -> Option<String> {
-    let mut items = said["items"].as_array()?.iter();
-    let bad = items.find(|item| item["ok"] == false)?;
-    let why = bad["error"]["message"].as_str();
-    Some(why.unwrap_or("Mesa there did not do it").to_owned())
+/// Why a command for one bot or Automation was not done there, and whether that one is not there.
+pub(super) fn refused(there: &mut There, args: &[&str]) -> Result<Option<(String, bool)>, Failure> {
+    let (why, code) = match there.run(args, String::new()) {
+        Ok(said) => {
+            let mut items = said["items"].as_array().into_iter().flatten();
+            let Some(bad) = items.find(|item| item["ok"] == false) else {
+                return Ok(None);
+            };
+            let why = bad["error"]["message"].as_str();
+            let why = why.unwrap_or("Mesa there did not do it").to_owned();
+            (why, bad["error"]["code"].clone())
+        }
+        Err(failure) if failure.code == "machine_refused" => {
+            let code = failure.details.map(|d| d["code"].clone());
+            (failure.message, code.unwrap_or_default())
+        }
+        Err(failure) => return Err(failure),
+    };
+    Ok(Some((
+        crate::machines::link::plain(&why),
+        code == "not_found",
+    )))
 }
 
 /// Starts them there but the `busy` ones, and with `rules` what runs the Automations; `{name, why}` of each that did not start.
@@ -204,15 +221,8 @@ fn started(
     let waits: Vec<Value> = busy.iter().map(|b| b["name"].clone()).collect();
     let mut failed = busy;
     let mut run = |kind: &str, name: &str, args: &[&str]| -> Result<(), Failure> {
-        let why = match there.run(args, String::new()) {
-            Ok(said) => refused(&said),
-            Err(failure) if failure.code == "machine_refused" => Some(failure.message),
-            Err(failure) => return Err(failure),
-        };
-        if let Some(why) = why {
-            failed.push(
-                json!({"kind": kind, "name": name, "why": crate::machines::link::plain(&why)}),
-            );
+        if let Some((why, gone)) = refused(there, args)? {
+            failed.push(json!({"kind": kind, "name": name, "gone": gone, "why": why}));
         }
         Ok(())
     };

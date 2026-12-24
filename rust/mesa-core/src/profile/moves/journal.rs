@@ -92,8 +92,8 @@ pub(super) struct OnMachine {
     pub undoing: bool,
     /// Notes are missing there that an undo or a copy that was cut off left out: they go one by one.
     pub fills: bool,
-    /// The profile there keeps the id of this move, so another one under the same name is known.
-    pub marked: bool,
+    /// What the profile there keeps, so another one under the same name is known. Each has one of its own.
+    pub mark: Option<String>,
     /// The machine keeps the receipts that came with the vault out of its Audit log.
     pub held: bool,
 }
@@ -138,6 +138,11 @@ impl Journal {
             machine: None,
             kept: Vec::new(),
         })
+    }
+
+    /// The mark in the profile of the machine it went to.
+    pub fn mark(&self) -> Option<String> {
+        self.machine.as_ref().and_then(|own| own.mark.clone())
     }
 
     pub fn save(&self, side: &Side) -> Result<(), Failure> {

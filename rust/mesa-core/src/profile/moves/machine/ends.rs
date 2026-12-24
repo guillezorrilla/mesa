@@ -30,8 +30,7 @@ pub(super) fn found(from: &Side, name: &str) -> Result<Journal, Failure> {
 /// Whether the machine is another one than `journal` went to, under the same name: nothing of it is there.
 /// Nothing is placed before there is a profile.
 pub(super) fn made_again(journal: &Journal, seen: &Seen) -> bool {
-    let marked = journal.machine.as_ref().is_some_and(|own| own.marked);
-    seen.vault.is_none() || marked && !seen.came
+    seen.vault.is_none() || journal.mark().is_some() && !seen.came
 }
 
 /// What the person should know of the ones that are `on` on another machine than the one that answers: Mesa
@@ -101,7 +100,7 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
         let mut there = There::open(&machine)?;
         let seen = there.ask(&Ask::Look {
             folders: Vec::new(),
-            id: Some(journal.id.clone()),
+            id: journal.mark(),
         })?;
         let mut others = Vec::new();
         if made_again(&journal, &seen) {
@@ -190,11 +189,10 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
             (["automations", "disable"], &left.automations),
         ] {
             for name in names {
-                let said = there.run(&[off[0], off[1], "--", name], String::new())?;
                 // One that was removed there is off.
-                let gone = said["items"][0]["error"]["code"] == "not_found";
-                if let Some(why) = super::start::refused(&said).filter(|_| !gone) {
-                    let why = crate::machines::link::plain(&why);
+                if let Some((why, false)) =
+                    super::start::refused(&mut there, &[off[0], off[1], "--", name])?
+                {
                     let message = format!("{name} may still be on on {}: {why}", machine.name);
                     return Err(Failure::internal(message));
                 }
