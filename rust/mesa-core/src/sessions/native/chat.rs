@@ -359,12 +359,14 @@ pub(crate) fn chat_of(
             crate::sessions::host::live_chat::fold(call, record, &lines, &history)
                 .ok_or_else(|| unread("journal"))??;
     }
+    let nothing = messages.is_empty();
     Ok(Chat {
         history,
         messages,
         more: more || (count == usize::MAX && read.truncated),
         suggestion,
-        unavailable,
+        // A journal may say what no transcript does.
+        unavailable: unavailable.filter(|_| nothing),
     })
 }
 

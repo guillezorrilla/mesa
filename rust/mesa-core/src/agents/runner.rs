@@ -84,8 +84,10 @@ struct Codex {
     opened: (Value, Value),
     /// Whether it plans; none until it first did, as Codex keeps the mode it was last given.
     plans: Option<bool>,
-    /// What the chat is told of a request Mesa declined by itself.
-    declined: Option<String>,
+    /// What Mesa itself tells the chat next: a request it declined, or why no thread opened.
+    told: Option<String>,
+    /// No thread opened: there is nothing to go on with.
+    unopened: bool,
 }
 
 /// `AgentRunner`: one agent process; `None` stdin is a child that never started.
@@ -471,9 +473,12 @@ impl Runner {
                 }
                 let signal = runner.read(line);
                 on_line(line, signal);
-                let declined = runner.codex().and_then(|mut c| c.declined.take());
-                if let Some(said) = declined {
+                let told = runner.codex().map(|mut c| (c.told.take(), c.unopened));
+                if let Some((Some(said), unopened)) = told {
                     on_line(&said, None);
+                    if unopened {
+                        runner.stop();
+                    }
                 }
             };
             if let Some(stdout) = stdout {
@@ -573,6 +578,13 @@ impl Runner {
                             self.codex_send(c, steered);
                         }
                     }
+                } else if !ok && codex::opens_thread(&method) {
+                    let answer: Value = serde_json::from_str(line).unwrap_or_default();
+                    let why = answer["error"]["message"].as_str();
+                    let why = why.unwrap_or("it gave no reason");
+                    let why = format!("Codex could not open this conversation: {why}");
+                    c.told = Some(codex::said("mesa-unopened", &why));
+                    c.unopened = true;
                 } else if !ok && codex::starts_turn(&method) {
                     c.starting = false;
                     self.flush(c);
@@ -605,11 +617,8 @@ impl Runner {
                 match codex::requests::read(&asked) {
                     Some(codex::requests::Asked::Refused(reply, why)) => {
                         self.write(&reply);
-                        // An item as Codex's own, so the chat shows it.
                         let id = format!("mesa-declined-{}", text("requestId"));
-                        let item = json!({"type": "agentMessage", "id": id, "text": why});
-                        let said = json!({"method": "item/completed", "params": {"item": item}});
-                        c.declined = Some(crate::shared::formats::js_json::compact(&said));
+                        c.told = Some(codex::said(&id, &why));
                     }
                     Some(_) => {
                         c.awaiting.insert(text("requestId"), asked);

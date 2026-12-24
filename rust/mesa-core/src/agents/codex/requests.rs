@@ -171,7 +171,14 @@ pub(crate) fn accept(raw: &Value, input: &Value, always: bool) -> Value {
             json!({"permissions": p["permissions"], "scope": scope})
         }
         QUESTION => json!({"answers": answers(p, answered)}),
-        FORM => json!({"action": "accept", "content": filled(p, answered(&question(p)))}),
+        FORM => {
+            let mut given =
+                json!({"action": "accept", "content": filled(p, answered(&question(p)))});
+            if let Some((how, _)) = persists(p).filter(|_| always) {
+                given["_meta"] = json!({"persist": how});
+            }
+            given
+        }
         _ => {
             let remembered = remembered(p).filter(|_| always);
             let decision = remembered.map_or(json!("accept"), |(decision, _)| decision);
@@ -322,6 +329,25 @@ fn question(p: &Value) -> String {
     }
 }
 
+/// How long Codex can keep the approval of an MCP tool that form `p` asks for, the shorter first, and
+/// what it remembers; none for a form of the server's own.
+fn persists(p: &Value) -> Option<(&'static str, &'static str)> {
+    let meta = &p["_meta"];
+    let offered = |how: &str| meta["persist"] == how || list(&meta["persist"]).any(|h| h == how);
+    let ways = [
+        (
+            "session",
+            "Codex does not ask for this tool again in this session.",
+        ),
+        (
+            "always",
+            "Codex does not ask for this tool again, in any session.",
+        ),
+    ];
+    let tool = meta["codex_approval_kind"].is_string();
+    ways.into_iter().find(|(how, _)| tool && offered(how))
+}
+
 /// An MCP server's form as a card: one with no field is a permission, one with a single field a
 /// question; none for any other.
 fn form(p: &Value) -> Option<Card> {
@@ -332,6 +358,7 @@ fn form(p: &Value) -> Option<Card> {
         return Some(Card {
             tool: Some("MCP server"),
             about: Some(question(p)),
+            always: persists(p).map(|(_, what)| what.to_owned()),
             ..Card::default()
         });
     }
@@ -517,6 +544,27 @@ mod tests {
         };
         assert_eq!(said["result"]["action"], "decline");
         assert!(why.contains("harbour") && why.contains("Pick one"), "{why}");
+    }
+
+    #[test]
+    fn an_mcp_tools_approval_is_kept_as_codex_offers_it() {
+        let asked = |meta: Value| {
+            request(
+                FORM,
+                json!({"mode": "form", "serverName": "harbour", "message": "Ring the bell?", "_meta": meta, "requestedSchema": {"type": "object", "properties": {}}}),
+            )
+        };
+        let both = asked(
+            json!({"codex_approval_kind": "mcp_tool_call", "persist": ["session", "always"]}),
+        );
+        assert!(card(&both).always.unwrap().contains("in this session"));
+        let kept = accept(&both, &json!({}), true);
+        assert_eq!(kept["result"]["_meta"], json!({"persist": "session"}));
+        assert!(accept(&both, &json!({}), false)["result"]["_meta"].is_null());
+        let ever = asked(json!({"codex_approval_kind": "mcp_tool_call", "persist": "always"}));
+        let kept = accept(&ever, &json!({}), true);
+        assert_eq!(kept["result"]["_meta"]["persist"], "always");
+        assert!(card(&asked(json!({"persist": "always"}))).always.is_none());
     }
 
     #[test]

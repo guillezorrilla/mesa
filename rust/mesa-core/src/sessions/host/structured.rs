@@ -178,6 +178,12 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
         };
         let text = crate::shared::formats::js_json::compact(event);
         if agent == "codex" {
+            // A new process of it numbers its requests from 0 again; the last one's are gone with it.
+            let answers = event["id"].as_str();
+            if answers.is_some_and(|id| id.starts_with("initialize#")) {
+                pending.retain(|p| p.in_message);
+                continue;
+            }
             if let Some(id) = requests::id(event) {
                 if let Some(Request::Card(card)) = requests::read(event) {
                     set(Waiting::codex(id, card, false), &mut pending);
@@ -461,4 +467,33 @@ pub fn answer(
         return Some(Err(Failed::new("agent_unavailable", message)));
     }
     Some(Ok(answered))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_request_of_a_codex_that_died_is_not_the_next_ones() {
+        let event = |e: Value| json!({"at": "t", "event": e}).to_string();
+        let asks = |command: &str| {
+            event(
+                json!({"id": 0, "method": "item/commandExecution/requestApproval", "params": {"command": command}}),
+            )
+        };
+        let access = event(
+            json!({"id": 1, "method": "item/permissions/requestApproval", "params": {"reason": "Read the tides", "permissions": {}}}),
+        );
+        let started = event(json!({"id": "initialize#1", "result": {}}));
+        let summary = |lines: &[&str]| {
+            journal_prompt(lines, "a1b2c3d4", "codex")
+                .unwrap()
+                .map(|p| p["summary"].clone())
+        };
+        let old = asks("rm tide.txt");
+        assert!(summary(&[&started, &old, &access, &started]).is_none());
+        let new = asks("touch tide.txt");
+        let now = summary(&[&started, &old, &access, &started, &new]);
+        assert_eq!(now.unwrap(), "touch tide.txt");
+    }
 }
