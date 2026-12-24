@@ -73,8 +73,8 @@ export function TicketDetails(props: {
       )}
       <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
         <FieldRow name={tracker.statusName} className="flex items-center gap-2">
-          <StatusMenu ticket={read.now} disabled={acting} onPick={read.move}>
-            <tracker.Status ticket={read.now} />
+          <StatusMenu ticket={ticket} onPick={read.move}>
+            <tracker.Status ticket={ticket} />
           </StatusMenu>
         </FieldRow>
         <FieldRow

@@ -8,8 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useOptional } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
-import { clickupHex } from '../clickup/ClickupStatus';
-import { StatusIcon } from '../StatusIcon';
+import { StatusLabel } from '../StatusLabel';
 import type { PanelTicket } from './ticketFields';
 
 type Picks = { ticket: PanelTicket; onPick: (status: TicketStatus) => void };
@@ -22,13 +21,11 @@ function Statuses({ ticket, onPick }: Picks) {
   return (
     <>
       <ChoiceMenuItem checked onSelect={() => {}}>
-        <StatusIcon category={ticket.category} color={clickupHex(ticket.color)} />
-        <span className="first-letter:uppercase">{ticket.status}</span>
+        <StatusLabel {...ticket} name={ticket.status} />
       </ChoiceMenuItem>
       {others?.map((status) => (
         <ChoiceMenuItem key={status.name} checked={false} onSelect={() => onPick(status)}>
-          <StatusIcon category={status.category} color={clickupHex(status.color)} />
-          <span className="first-letter:uppercase">{status.name}</span>
+          <StatusLabel {...status} />
         </ChoiceMenuItem>
       ))}
       {!others?.length && (
@@ -41,7 +38,7 @@ function Statuses({ ticket, onPick }: Picks) {
 }
 
 /** A ticket's status, drawn by `children`, as a button whose menu moves the ticket to another. */
-export function StatusMenu(props: Picks & { disabled: boolean; children: ReactNode }) {
+export function StatusMenu(props: Picks & { children: ReactNode }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -49,8 +46,7 @@ export function StatusMenu(props: Picks & { disabled: boolean; children: ReactNo
           type="button"
           title="Change status"
           data-testid="ticket-status"
-          disabled={props.disabled}
-          className="-ml-1.5 inline-flex items-center gap-2 rounded-md px-1.5 py-1 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+          className="-ml-1.5 inline-flex items-center gap-2 rounded-md px-1.5 py-1 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           {props.children}
           <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />

@@ -70,7 +70,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return show(call, &src, provider, &key, at);
     }
     if call.name == "tickets statuses" {
-        let found = or_fail!(json, moves(&src, provider, &key, at));
+        let found = or_fail!(json, reachable(&src, provider, &key, at));
         return Some(statuses(json, &key, &found));
     }
     // tickets assign, tickets progress and tickets move.
@@ -192,14 +192,14 @@ fn place(src: &Sources, provider: &str, at: Option<&str>) -> Got<String> {
     }
 }
 
-/// The row's `moves`: the ticket's `status` and its `category`, and in `to` each status it can move
+/// The row's `reachable`: the ticket's `status` and its `category`, and in `to` each status it can move
 /// to now, in its tracker's order.
-fn moves(src: &Sources, provider: &str, key: &str, at: Option<&str>) -> Got<Value> {
+fn reachable(src: &Sources, provider: &str, key: &str, at: Option<&str>) -> Got<Value> {
     match provider {
-        "jira" => jira::moves(src, at, key),
-        "github" => github_tickets::moves(src, key),
-        "linear" => linear::moves(src, key),
-        _ => clickup::moves(src, key, at),
+        "jira" => jira::reachable(src, at, key),
+        "github" => github_tickets::reachable(src, key),
+        "linear" => linear::reachable(src, key),
+        _ => clickup::reachable(src, key, at),
     }
 }
 
@@ -231,7 +231,7 @@ fn progress(src: &Sources, provider: &str, key: &str, at: Option<&str>) -> Got<V
     if provider == "github" {
         return Some(Ok(json!({"moved": false})));
     }
-    let from = got!(moves(src, provider, key, at));
+    let from = got!(reachable(src, provider, key, at));
     let next = from["to"]
         .as_array()?
         .iter()
@@ -247,7 +247,7 @@ fn move_named(
     at: Option<&str>,
     name: &str,
 ) -> Got<Value> {
-    let from = got!(moves(src, provider, key, at));
+    let from = got!(reachable(src, provider, key, at));
     let same = |status: &Value| crate::tickets::views::same(s(status), name);
     if same(&from["status"]) {
         return moved(src, provider, key, at, &from, None);
@@ -268,7 +268,7 @@ fn move_named(
     )))
 }
 
-/// `statuses`: what `found` (`moves`) says, its current status left out of the others.
+/// `statuses`: what `found` (`reachable`) says, its current status left out of the others.
 fn statuses(json: bool, key: &str, found: &Value) -> ExitCode {
     let mut to = found["to"].as_array().cloned().unwrap_or_default();
     to.retain(|x| x["name"] != found["status"]);

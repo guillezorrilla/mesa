@@ -917,9 +917,9 @@ pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
     Some(Ok(s(&user["name"]).to_owned()))
 }
 
-/// The row's `moves`: task `key`'s status, and its List's others in ClickUp's order; `in` is the
+/// The row's `reachable`: task `key`'s status, and its List's, that one too, in ClickUp's order; `in` is the
 /// Workspace it was found in.
-pub fn moves(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
+pub fn reachable(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
     let (found, workspace) = got!(task(src, key, at));
     let now = &found["status"];
     let mut to: Vec<(f64, Value)> = Vec::new();
@@ -952,7 +952,7 @@ pub fn moves(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
     ))
 }
 
-/// The row's `move_to`: task `key` in `workspace` set to the status `to` (of `moves`).
+/// The row's `move_to`: task `key` in `workspace` set to the status `to` (of `reachable`).
 pub fn move_to(src: &Sources, key: &str, workspace: &str, to: &Value) -> Got<String> {
     let name = s(&to["name"]);
     let body = crate::shared::formats::js_json::compact(&json!({"status": name}));

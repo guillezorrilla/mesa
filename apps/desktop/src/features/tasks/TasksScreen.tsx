@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { rowId, ticketRow } from '@/features/tickets/list/GroupedTickets';
+import { inStatus } from '@/features/tickets/list/inStatus';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
 import { useReadAt } from '@/lib/time/useReadAt';
@@ -82,12 +83,16 @@ export function TasksScreen(props: {
   useEscape(opened !== undefined, close);
 
   // The card shows where it was dropped at once, and goes back when its tracker refuses.
+  const moving = useRef(new Set<string>());
   const move = async (ticket: ListedTicket, to: TicketStatus) => {
-    const { status: name, category, color } = ticket;
+    const { id, site, status: name, category, color } = ticket;
+    // One move of a ticket at a time, so the first's answer never undoes the second.
+    if (moving.current.has(rowId(ticket))) return;
+    moving.current.add(rowId(ticket));
     list.place(ticket, to);
-    if (await run('tickets.move', { id: ticket.id, site: ticket.site, status: to.name }))
-      list.reread();
-    else list.place(ticket, { name, category, ...(color ? { color } : {}) });
+    if (!(await run('tickets.move', { id, site, status: to.name })))
+      list.place(ticket, { name, category, ...(color ? { color } : {}) });
+    moving.current.delete(rowId(ticket));
   };
 
   const readAll = () => {
@@ -188,8 +193,10 @@ export function TasksScreen(props: {
           room={room}
           projects={projects}
           onChanged={(to) => {
-            if (to) list.place(shown, to);
-            list.reread();
+            if (!to) return list.reread();
+            list.place(shown, to);
+            // One the list no longer has shows its move too.
+            setOpened((now) => now && inStatus([now], shown, to)[0]);
           }}
           onSession={props.onSession}
           onClose={close}

@@ -1,6 +1,7 @@
 import type { ListedTicket, ProviderId, TrackerTickets } from '@mesa/core';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { rowId } from '@/features/tickets/list/GroupedTickets';
+import { inStatus } from '@/features/tickets/list/inStatus';
 import { useCall, useCommand } from '@/lib/calls/useCommand';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
 
@@ -14,8 +15,8 @@ type Pages = {
 /**
  * The tickets `ask` lists in every tracker, a page of each, and `loadMore`, which adds the page
  * after to one tracker's, or asks again for what failed there. `reread` reads the first pages
- * again under the ones added; `refresh` starts over; `place` shows a ticket in another status
- * before its tracker says so.
+ * again under the ones added; `refresh` starts over; `place` shows a ticket in the
+ * status it moves to.
  */
 export function useAllTickets(ask: {
   tracker?: ProviderId;
@@ -69,16 +70,9 @@ export function useAllTickets(ask: {
     busy: list.busy,
     read: first,
     reread: () => void list.refresh(),
-    place: (ticket: ListedTicket, { name, category, color }: TicketStatus) => {
-      const id = rowId(ticket);
-      const placed = (all: ListedTicket[]) =>
-        all.map((each) => {
-          if (rowId(each) !== id) return each;
-          const { color: _, ...rest } = each;
-          return { ...rest, status: name, category, ...(color ? { color } : {}) };
-        });
-      list.mutate((data) => ({ ...data, tickets: placed(data.tickets) }));
-      setPages((last) => last && { ...last, tickets: placed(last.tickets) });
+    place: (ticket: ListedTicket, to: TicketStatus) => {
+      list.mutate((data) => ({ ...data, tickets: inStatus(data.tickets, ticket, to) }));
+      setPages((last) => last && { ...last, tickets: inStatus(last.tickets, ticket, to) });
     },
     refresh: () => {
       setTurn((last) => last + 1);

@@ -1,6 +1,7 @@
 import type { Ticket, TicketDefaults } from '@mesa/core';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import type { TicketStatus } from '@/lib/client/sources/tickets';
 import { TicketStartPanel } from '../start/TicketStartPanel';
 import { TrackerIcon } from '../tracker/TrackerIcon';
 import { TRACKERS } from '../tracker/trackers';
@@ -19,7 +20,8 @@ export function TicketPanel(props: {
   defaults: TicketDefaults;
   prompt: string | null;
   onBack: () => void;
-  onChanged: () => void;
+  /** It or its project's settings changed; a move says the status it moved `to`. */
+  onChanged: (to?: TicketStatus) => void;
   onSession: (id: string) => void;
 }) {
   const { ticket } = props;

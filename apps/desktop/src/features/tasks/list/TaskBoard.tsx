@@ -8,7 +8,7 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import type { ListedTicket } from '@mesa/core';
-import { groupByStatus } from '@mesa/core/browser';
+import { groupByStatus, statusGroupId } from '@mesa/core/browser';
 import { useState } from 'react';
 import { rowId } from '@/features/tickets/list/GroupedTickets';
 import { type Grouping, groupTickets } from '@/features/tickets/list/groupTickets';
@@ -17,8 +17,7 @@ import type { TicketStatus } from '@/lib/client/sources/tickets';
 import { BoardCard } from './BoardCard';
 import { BoardColumn, type Column } from './BoardColumn';
 
-/** The id groupByStatus gives the group of `status`. */
-const idOf = ({ name, category }: TicketStatus) => `${category}:${name.toLowerCase()}`;
+const idOf = ({ name, category }: TicketStatus) => statusGroupId(name, category);
 
 /** The tickets' columns; by status, each says the status a card dropped on it moves to. */
 function columnsOf(by: Grouping, tickets: readonly ListedTicket[]): Column[] {

@@ -10,7 +10,7 @@ import type { PanelTicket, TicketSession } from './ticketFields';
  * A listed ticket's panel read: the ticket whole once it arrives (`full`), and until then what the
  * list says of whose it is and its sessions; what a start needs of it; and Assign to me, a move
  * to another status and the Jira fields it shows, after which it reads again (`onChanged` for the
- * list, with the status it moved to).
+ * list, given the status it moved to).
  */
 export function useTicketDetail(ticket: PanelTicket, onChanged: (to?: TicketStatus) => void) {
   const tracker = TRACKERS[ticket.provider];
@@ -41,19 +41,8 @@ export function useTicketDetail(ticket: PanelTicket, onChanged: (to?: TicketStat
     mine,
     assignee: assignees.join(', ') || undefined,
   };
-  const color = full && 'color' in full ? full.color : ticket.color;
-  const now: PanelTicket = full?.status
-    ? {
-        ...ticket,
-        status: full.status,
-        category: full.category as PanelTicket['category'],
-        ...(color ? { color } : {}),
-      }
-    : ticket;
   return {
     full,
-    /** The ticket in the status its read gives, which the list may not have yet. */
-    now,
     failed: detail.error && !full ? detail.error.message : undefined,
     mine,
     assignees,

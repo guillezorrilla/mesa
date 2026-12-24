@@ -398,12 +398,20 @@ test('on the board a card dragged to another status moves its ticket, one its tr
   }
   expect(words()).toContain('tickets move -- jira:HBR-2 In Review');
 
+  expect(columns()).toEqual([
+    ['To Do', 'linear:FRN-27'],
+    ['In Review', 'jira:HBR-1', 'jira:HBR-2'],
+  ]);
+
   await click(card());
   expect(byTestId('task-panel')).toHaveLength(1);
   await click(byTestId('ticket-status')[0]);
   const choice = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
-  expect(choice.map((each) => each.textContent)).toEqual(['To Do', 'Blocked', 'In Review']);
-  await click(choice[2]);
-  expect(moved).toEqual(['Blocked', 'In Review', 'In Review']);
+  expect(choice.map((each) => each.textContent)).toEqual(['In Review', 'Blocked']);
+  await click(choice[1]);
+  // Refused, it stays, and focus is back on the menu's button.
+  expect(byTestId('ticket-status')[0]?.textContent).toBe('In Review');
+  expect(document.activeElement).toBe(byTestId('ticket-status')[0]);
+  expect(moved).toEqual(['Blocked', 'In Review', 'Blocked']);
   expect(label('Layout')?.textContent).toBe('ListBoard');
 });

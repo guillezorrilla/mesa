@@ -463,7 +463,7 @@ fn issues(
 fn category(state_type: &str) -> &'static str {
     match state_type {
         "started" => "indeterminate",
-        "completed" | "canceled" => "done",
+        "completed" | "canceled" | "duplicate" => "done",
         _ => "new",
     }
 }
@@ -784,8 +784,8 @@ pub fn assign(s: &Sources, key: &str) -> Got<String> {
     Some(Ok(s_of(&assignee["name"]).to_owned()))
 }
 
-/// The row's `moves`: issue `key`'s workflow state, and its team's others by position.
-pub fn moves(s: &Sources, key: &str) -> Got<Value> {
+/// The row's `reachable`: issue `key`'s workflow state, and its team's, that one too, by position.
+pub fn reachable(s: &Sources, key: &str) -> Got<Value> {
     let data = got!(linear(
         s,
         "query TicketWorkflow($id: String!) { issue(id: $id) { state { name type } team { states { nodes { id name type position } } } } }",
@@ -829,7 +829,7 @@ pub fn moves(s: &Sources, key: &str) -> Got<Value> {
     ))
 }
 
-/// The row's `move_to`: issue `key` moved to the workflow state `to` (of `moves`).
+/// The row's `move_to`: issue `key` moved to the workflow state `to` (of `reachable`).
 pub fn move_to(s: &Sources, key: &str, to: &Value) -> Got<String> {
     let name = s_of(&to["name"]);
     let data = got!(linear(

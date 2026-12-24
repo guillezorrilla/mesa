@@ -659,10 +659,14 @@ pub fn assign(s: &Sources, key: &str) -> Got<String> {
     Some(Ok(name.to_owned()))
 }
 
-/// The row's `moves`: issue `key`'s state, and the other one.
-pub fn moves(s: &Sources, key: &str) -> Got<Value> {
+/// The row's `reachable`: issue `key`'s state, and the other one.
+pub fn reachable(s: &Sources, key: &str) -> Got<Value> {
     let what = format!("GitHub issue {key}");
     let raw = got!(github(s, &issue_path(key)?, &what, None, issue_ok));
+    if raw.get("pull_request").is_some() {
+        let message = format!("{key} is a pull request: Mesa moves GitHub issues");
+        return Some(Err(Failure::new("usage", message)));
+    }
     let open = json!({"id": "open", "name": "Open", "category": "new"});
     let closed = json!({"id": "closed", "name": "Closed", "category": "done"});
     let (now, other) = if raw["state"] == "open" {
@@ -675,7 +679,7 @@ pub fn moves(s: &Sources, key: &str) -> Got<Value> {
     ))
 }
 
-/// The row's `move_to`: issue `key` closed or opened again, as `to` (of `moves`) says.
+/// The row's `move_to`: issue `key` closed or opened again, as `to` (of `reachable`) says.
 pub fn move_to(s: &Sources, key: &str, to: &Value) -> Got<String> {
     let name = to["name"].as_str()?;
     let body = crate::shared::formats::js_json::compact(&json!({"state": to["id"]}));

@@ -2,7 +2,7 @@
 //! tickets/jira-provider.ts, sources/jira-tickets.ts, sources/atlassian.ts): the site a call
 //! names, the signed-in account, boards and their sprints, saved filters, fields, and the tickets
 //! a view's JQL finds; one issue whole for its panel (sources/jira.ts `readJiraIssue`), and Mesa's
-//! two writes to Jira, an issue's assignee and its move to in progress.
+//! two writes to Jira, an issue's assignee and its move to another status.
 
 use serde_json::{Value, json};
 
@@ -814,8 +814,8 @@ pub fn assign(s: &Sources, site_name: Option<&str>, key: &str) -> Got<String> {
     Some(Ok(me["name"].as_str()?.to_owned()))
 }
 
-/// The row's `moves`: issue `key`'s status, and the ones its workflow lets it move to now.
-pub fn moves(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
+/// The row's `reachable`: issue `key`'s status, and the ones its workflow lets it move to now.
+pub fn reachable(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
     let site = got!(site_of(s, site_name));
     let path = format!("{}/issue/{}", jira_api(site["id"].as_str()?), enc(key));
     let url = format!("{path}?fields=status&expand=transitions");
@@ -848,7 +848,7 @@ pub fn moves(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
     ))
 }
 
-/// The row's `move_to`: issue `key` through the transition `to` (of `moves`).
+/// The row's `move_to`: issue `key` through the transition `to` (of `reachable`).
 pub fn move_to(s: &Sources, site_name: Option<&str>, key: &str, to: &Value) -> Got<String> {
     let site = got!(site_of(s, site_name));
     let name = to["name"].as_str()?;
