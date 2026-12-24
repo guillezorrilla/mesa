@@ -42,7 +42,7 @@ export function SessionArea(props: {
         project={projectOf(row) ?? ''}
         branch={branchOf(row)}
         tools={tools}
-        onOpenFile={view.findFile}
+        onOpenFile={view.quickOpen.show}
         onMenu={setMenuOpen}
         start={props.start}
         end={

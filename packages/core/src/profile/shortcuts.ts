@@ -17,7 +17,11 @@ export type Shortcuts = Record<ShortcutAction, string>;
 export const FIXED_SHORTCUTS = {
   keyboardShortcuts: 'Mod+/',
   goToFile: 'Mod+P',
+  // In Quick Open: where the setting does not open files, Mesa or the person's own editor.
+  openOther: 'Mod+Shift+Enter',
   filterFiles: 'Mod+F',
+  // With the keyboard in a terminal, where the tree's filter is not.
+  findInTerminal: 'Mod+F',
   findInFiles: 'Mod+Shift+F',
   startSession: 'Mod+Enter',
   sendFeedback: 'Mod+Enter',

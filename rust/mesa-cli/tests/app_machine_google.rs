@@ -366,6 +366,23 @@ fn a_project_somebody_else_shares_is_never_taken_for_mesas() {
 }
 
 #[test]
+fn going_on_with_one_that_was_deleted_makes_nothing() {
+    let google = Google::new();
+    let args = [
+        "machines",
+        "create",
+        "google",
+        "--name=harbor-box",
+        "--yes",
+        "--go-on",
+        "--json",
+    ];
+    let ran = google.door.mac.run(&args, "", &[]);
+    assert_ne!(ran.0, Some(0));
+    assert_eq!(google.there("project"), 0);
+}
+
+#[test]
 fn a_delete_cut_at_any_command_ends_with_nothing_left() {
     let google = Google::new();
     for call in [

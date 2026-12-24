@@ -140,6 +140,13 @@ fn step(call: &Call, given: &Given) -> Result<Stand, Failure> {
         .as_ref()
         .and_then(|name| known.iter().find(|m| m.name == *name));
     let Some(machine) = there else {
+        // One that was deleted meanwhile is not made anew, in a place nobody chose.
+        if call.values.given("go-on") {
+            let name = given.name.as_deref().unwrap_or_default();
+            return Err(Failure::usage(format!(
+                "{name} is not there to go on with: it was deleted"
+            )));
+        }
         return if given.yes {
             begin(call, given, &known)
         } else {

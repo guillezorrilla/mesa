@@ -3,7 +3,7 @@ import { FileX } from 'lucide-react';
 import { keyCaps } from '@/lib/keyboard/shortcutKeys';
 
 /** No file open: the prompt and the two shortcuts, each also a button. */
-export function FilesEmptyState(props: { onGoTo: () => void; onSearch: () => void }) {
+export function FilesEmptyState(props: { onGoTo?: () => void; onSearch: () => void }) {
   const chip = 'rounded-md bg-muted px-3 py-1.5 hover:text-foreground';
   return (
     <div className="grid flex-1 place-items-center">

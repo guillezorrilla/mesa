@@ -136,6 +136,11 @@ impl Gcloud {
         let account = self.account.trim_start_matches("--account=");
         let _ = ran(&["auth", "revoke", account], SECONDS);
     }
+
+    /// Every one of Mesa's: also of an account that was signed in and then not chosen.
+    pub fn sign_out_all() {
+        let _ = ran(&["auth", "revoke", "--all"], SECONDS);
+    }
 }
 
 /// The command that is SSH's way to the machine: Google's gateway.

@@ -6,8 +6,10 @@ import {
   click,
   envelope,
   fakeBridge,
+  fileListing,
   menuItems,
   PROJECTS,
+  press,
   radio,
   renderWithMesa,
 } from '@/lib/testing';
@@ -163,4 +165,12 @@ test('automatic cleanup is set for the project alone, after showing what goes no
   await click(byTestId('cleanup-on-confirm')[0]);
   expect(sets()).toHaveLength(1);
   expect(sets()[0]).toEqual(expect.arrayContaining(['lantern-cove', 'worktrees.cleanupAfterDays']));
+});
+
+test('Shift+Cmd+F on any of its tabs goes to Search in its files, with the keyboard in it', async () => {
+  await openPage({ 'files list': fileListing(() => []) });
+  expect(shownTab()?.textContent).toBe('overview');
+  await press(document.activeElement, 'f', { metaKey: true, shiftKey: true });
+  expect(shownTab()?.textContent).toBe('files');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Search in files');
 });

@@ -113,7 +113,7 @@ test('three steps, with a way to pay in between, and nothing is made before Crea
   await click(button('Create'));
   expect(calls('create').slice(4)).toEqual([
     'google --name=harbor-box --billing=0A-1 --yes',
-    ...Array(4).fill('google --name=harbor-box --yes'),
+    ...Array(4).fill('google --name=harbor-box --yes --go-on'),
   ]);
   expect(text()).toContain('harbor-box is connected');
 });
@@ -149,7 +149,7 @@ test('one that was not finished goes on, asks for a yes, and is deleted by Stop'
     part('install', { why: 'install', message: 'The install did not finish.', machine: 'there' }),
   ]);
   await click(button('Trust and go on'));
-  expect(calls('create')[1]).toBe('google --name=harbor-box --trust=SHA256:tide --yes');
+  expect(calls('create')[1]).toBe('google --name=harbor-box --trust=SHA256:tide --yes --go-on');
   expect(text()).toContain('The install did not finish.');
   await click(button('Stop and delete it'));
   expect(calls('delete')).toEqual(['--yes -- harbor-box']);
@@ -201,4 +201,18 @@ test('after a Stop that could not delete, the button deletes again and makes not
   expect(calls('delete')).toHaveLength(2);
   expect(calls('create')).toHaveLength(1);
   expect(text()).toContain('Add a machine');
+});
+
+test('Close deletes nothing, and says where to go on', async () => {
+  const making = deferred();
+  const { calls, text } = await open({ view: 'google', name: 'harbor-box' }, [
+    part('create'),
+    making.promise,
+  ]);
+  expect(text()).toContain('go on later in Settings, Machines');
+  await click(button('Close'));
+  await act(async () => making.resolve(envelope(part('connect'))));
+  expect(text()).not.toContain('Creating harbor-box');
+  expect(calls('delete')).toEqual([]);
+  expect(calls('create')).toHaveLength(2);
 });

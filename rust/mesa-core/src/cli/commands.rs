@@ -222,8 +222,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "rewind" => crate::usage::rewind::rewind(call),
         "history" => crate::sessions::native::history::history(call),
         "history search" => crate::sessions::native::history::search(call),
-        "panel" | "prompt" => crate::sessions::record::lookups::session(call, call.arg("session"))
-            .or_else(|| crate::sessions::ops::answer(call)),
+        "panel" | "prompt" | "scrollback" => {
+            crate::sessions::record::lookups::session(call, call.arg("session"))
+                .or_else(|| crate::sessions::ops::answer(call))
+        }
         "show" => crate::sessions::record::lookups::session(call, call.arg("session"))
             .or_else(|| crate::sessions::show::answer(call)),
         "goal" | "diff" => crate::sessions::record::lookups::session(call, call.arg("session"))
@@ -496,10 +498,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs errors" => crate::logs::cloud::errors::errors(call),
         "logs query" => crate::logs::cloud::gcp::query(call),
         "files editors" | "files open" => crate::projects::open_file::answer(call),
-        "files read" | "files tree" | "files search" | "files write" | "files create"
-        | "files rename" | "files delete" => crate::projects::files::answer(call),
-        "files list" | "files show" | "files import" | "files reveal" | "files launch"
-        | "files copy" => Some(crate::files::answer(call)),
+        "files read" | "files tree" | "files write" | "files create" | "files rename"
+        | "files delete" => crate::projects::files::answer(call),
+        "files list" | "files find" | "files search" | "files show" | "files import"
+        | "files reveal" | "files launch" | "files copy" => Some(crate::files::answer(call)),
         "init" => crate::profile::init::init(call),
         "profile create" => crate::profile::init::profile_create(call),
         "projects update" => crate::projects::update::update(call),

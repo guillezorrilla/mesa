@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent } from 'react';
-import { pressed } from '@/lib/keyboard/shortcutKeys';
+import { pressed } from './shortcutKeys';
 
-/** Runs the side pane's shortcuts, the first of `keys` that a press matches. */
-export function usePaneKeys(keys: readonly (readonly [shortcut: string, run: () => void])[]) {
+export type ShortcutKeys = readonly (readonly [shortcut: string, run: () => void])[];
+
+/** Runs a screen's own shortcuts wherever the keyboard is: the first of `keys` that a press matches. */
+export function useShortcutKeys(keys: ShortcutKeys) {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     // Command only: a terminal's own Ctrl+J is a new line.
     if (event.repeat || !event.metaKey) return;

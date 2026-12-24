@@ -33,7 +33,7 @@ export function usePaletteChoice(props: {
     else if (hit.id === 'new-session') props.onNewSession();
     else if (hit.id === 'share-session') {
       if (view.kind === 'session') requests.shareSession(view.id);
-    } else if (hit.id === 'open-file') requests.findFile();
+    } else if (hit.id === 'open-file') requests.askFile({});
     else if (hit.id === 'new-bot') bots.openDialog({ kind: 'new' });
     else if (hit.id === 'smarter-decisions') openSettings('decisions');
     else if (hit.id === 'open-vault') {

@@ -1,0 +1,13 @@
+Usage: mesa scrollback <session> [flags]
+
+Show what a session's terminal has shown, its history and its screen; --json keeps its colours, and says how wide the terminal is and whether a program in it has the mouse
+
+Flags:
+  --lines <string>  Only the last lines, this many
+  --plain           Leave the colours out of --json too
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

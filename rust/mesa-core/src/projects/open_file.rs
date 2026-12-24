@@ -68,6 +68,7 @@ fn open(call: &Call) -> Option<Result<ExitCode, ExitCode>> {
         Ok(file) => file,
         Err((code, message)) => return Some(Err(fail(json, code, &message))),
     };
+    crate::files::opened(call, project, path);
     let argv: Vec<String> = config["editor"][EXTERNAL]
         .as_array()?
         .iter()

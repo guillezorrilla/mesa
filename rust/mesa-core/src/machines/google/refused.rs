@@ -78,7 +78,9 @@ impl Refused {
         for name in args.iter().filter_map(|arg| arg.strip_prefix("--project=")) {
             low = low.replace(&name.to_lowercase(), "");
         }
-        let named = |word: &&str| !word.starts_with("(gcloud.") && !word.contains("projects/");
+        let named = |word: &&str| {
+            !word.starts_with("(gcloud.") && !word.contains("projects/") && !word.contains('@')
+        };
         let low: Vec<&str> = low.split_whitespace().filter(named).collect();
         let low = low.join(" ");
         let has = |any: &[&str]| any.iter().any(|text| low.contains(text));
@@ -249,6 +251,10 @@ mod tests {
             (
                 "ERROR: (gcloud.compute.networks.delete) The network was not found in acme-billing",
                 "missing",
+            ),
+            (
+                "ERROR: (gcloud.compute.networks.create) billing@tide.example does not have permission",
+                "permission",
             ),
             (
                 "ERROR: (gcloud.billing.accounts.list) The caller does not have permission",

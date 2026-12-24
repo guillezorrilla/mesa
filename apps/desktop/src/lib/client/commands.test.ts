@@ -20,6 +20,7 @@ import { worktreesCommands } from './projects/worktrees';
 import { reviewCommands } from './sessions/review';
 import { sessionsCommands } from './sessions/sessions';
 import { slashCommandsCommands } from './sessions/slash';
+import { terminalCommands } from './sessions/terminal';
 import { importsCommands } from './sources/imports';
 import { sourcesCommands } from './sources/sources';
 
@@ -46,6 +47,7 @@ test('no command name is defined by two domain tables', () => {
     skillsCommands,
     slashCommandsCommands,
     sourcesCommands,
+    terminalCommands,
     usageCommands,
     vaultCommands,
     worktreesCommands,

@@ -14,7 +14,7 @@ const LOOK: Record<FileStatus, { letter?: string; word: string; tone: string }> 
 export const isStaged = ({ change }: FileEntry) =>
   change !== undefined && !change.conflicted && change.workingTree === ' ';
 
-export const statusLook = (entry: FileEntry) => entry.status && LOOK[entry.status];
+export const statusLook = (entry: Pick<FileEntry, 'status'>) => entry.status && LOOK[entry.status];
 
 /** A file's status in words: "Modified, staged". */
 export const statusWords = (entry: FileEntry) => {

@@ -24,6 +24,8 @@ export type GoogleCreate = {
   /** The fingerprint they said yes to. */
   trust?: string | undefined;
   yes?: boolean;
+  /** Never starts a new one, when it was deleted meanwhile. */
+  goOn?: boolean;
 };
 
 const one = <T>(...verb: string[]) =>
@@ -59,6 +61,7 @@ export const machinesCommands = {
     ...(given.signIn ? ['--sign-in'] : []),
     ...(given.open ? ['--open-network'] : []),
     ...(given.yes ? ['--yes'] : []),
+    ...(given.goOn ? ['--go-on'] : []),
   ]),
   /** Deletes one that Mesa made, with `yes`; without it, it says what is lost. */
   'machines.delete': commandWith<Named & { yes?: boolean; keepSignIn?: boolean }, GoogleDeleted>(

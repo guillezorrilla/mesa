@@ -79,7 +79,7 @@ export function useGoogle(
       if (goesOn) setName(given.name);
       if (said?.at === 'done') return on.done(given.name);
       if (!goesOn || said?.why || said?.needs) return;
-      next = { name: given.name };
+      next = { name: given.name, goOn: true };
     }
   };
   const run = (does: () => Promise<void>) =>
@@ -93,7 +93,9 @@ export function useGoogle(
       if (said) show(said);
     });
 
-  const start = useEffectEvent(() => (first ? run(() => make({ name: first })) : look()));
+  const start = useEffectEvent(() =>
+    first ? run(() => make({ name: first, goOn: true })) : look(),
+  );
   useEffect(() => {
     left.current = false;
     start();
@@ -118,7 +120,7 @@ export function useGoogle(
     /** Goes on with the one being made, with what the person gave. */
     goOn: (given: Pick<GoogleCreate, 'open' | 'trust'> = {}) =>
       run(async () => {
-        if (name) await make({ name, ...given });
+        if (name) await make({ name, ...given, goOn: true });
       }),
     /** Signs in again, then goes on. */
     signIn: () =>
@@ -127,7 +129,7 @@ export function useGoogle(
         if (!name) return;
         if (stop.current || (undeleted && said && said.at !== 'sign-in')) await halt(name);
         else if (said?.at === 'sign-in') setError(said);
-        else if (said) await make({ name });
+        else if (said) await make({ name, goOn: true });
       }),
     /** Deletes what was made, once the part that runs has ended: nothing is left out of sight. */
     stop: () => {

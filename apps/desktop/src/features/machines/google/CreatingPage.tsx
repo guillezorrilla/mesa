@@ -4,6 +4,7 @@ import { StepLine } from '@/components/steps/StepLine';
 import type { StepState } from '@/components/steps/StepMark';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { DialogClose } from '@/components/ui/dialog';
 import { Trust } from '../connect/Trust';
 import { MachinePage } from '../dialog/MachinePage';
 import { OutLink } from '../OutLink';
@@ -30,18 +31,21 @@ export function CreatingPage({ name, google }: { name: string; google: Google })
       title={`Creating ${name}`}
       line="Step 3 of 3"
       foot={
-        <div className="flex items-center justify-end gap-3">
-          {stopping && (
-            <Muted size="xs">It ends what it is doing, then deletes what was made.</Muted>
-          )}
-          <Button
-            variant={at > 0 ? 'destructive' : 'outline'}
-            disabled={stopping}
-            onClick={google.stop}
-          >
-            {stopping ? 'Stopping' : at > 0 ? 'Stop and delete it' : 'Stop'}
-          </Button>
-        </div>
+        <>
+          <Muted size="xs">
+            {stopping
+              ? 'It ends what it is doing, then deletes what was made.'
+              : `You can close this and go on later in Settings, Machines.${at > 0 ? ' It costs money until you delete it.' : ''}`}
+          </Muted>
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="outline" disabled={stopping} onClick={google.stop}>
+              {stopping ? 'Stopping' : at > 0 ? 'Stop and delete it' : 'Stop'}
+            </Button>
+            <DialogClose asChild>
+              <Button>Close</Button>
+            </DialogClose>
+          </div>
+        </>
       }
     >
       <ul className="space-y-4" aria-live="polite">

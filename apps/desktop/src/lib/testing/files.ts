@@ -1,4 +1,4 @@
-import type { FileEntry } from '@mesa/core';
+import type { FileEntry, TextHit } from '@mesa/core';
 import { envelope } from './replies';
 
 /**
@@ -28,10 +28,43 @@ export const fileListing =
     });
   };
 
+const lanternCove = { project: 'lantern-cove', path: '/src/lantern-cove', registered: true };
+
+/** What `files find` answers over `paths`: those that hold the query, its `:line` apart. */
+export const filesFound =
+  (...paths: string[]) =>
+  (args: string[]) => {
+    const query = args.at(-1) ?? '';
+    const [name = '', line] = query.split(':');
+    const hits = paths
+      .filter((path) => path.includes(name))
+      .map((path) => {
+        const at = path.indexOf(name);
+        return { path, ranges: name ? [[at, at + name.length]] : [] };
+      });
+    return envelope({
+      checkout: lanternCove,
+      query,
+      ...(line ? { line: Number(line) } : {}),
+      hits,
+      truncated: false,
+    });
+  };
+
+/** What `files search` answers: `hits` in the one file at `path`. */
+export const textFound = (path: string, ...hits: TextHit[]) =>
+  envelope({
+    checkout: lanternCove,
+    query: '',
+    files: hits.length ? [{ path, hits }] : [],
+    total: hits.length,
+    cut: 0,
+  });
+
 /** What `files show` answers of any file: that it is text. */
 export const shownAsText = (args: string[]) =>
   envelope({
-    checkout: { project: 'lantern-cove', path: '/src/lantern-cove', registered: true },
+    checkout: lanternCove,
     path: args.at(-1),
     kind: 'text',
     type: 'text/plain',

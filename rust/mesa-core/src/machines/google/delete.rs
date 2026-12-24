@@ -166,8 +166,13 @@ fn forget(call: &Call, machine: &Machine, made: &Made) -> Result<(), Failure> {
 /// Takes the sign-in back when no machine here needs it any more.
 pub fn sign_out(made: &Made) -> Result<(), Failure> {
     let left = store::list()?;
-    let mut others = left.iter().filter_map(|machine| machine.google.as_ref());
-    if !others.any(|other| other.account == made.account) {
+    let mut others = left
+        .iter()
+        .filter_map(|machine| machine.google.as_ref())
+        .peekable();
+    if others.peek().is_none() {
+        Gcloud::sign_out_all();
+    } else if !others.any(|other| other.account == made.account) {
         Gcloud::of(&made.account).sign_out();
     }
     Ok(())
