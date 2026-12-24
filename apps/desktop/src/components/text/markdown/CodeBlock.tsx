@@ -1,11 +1,9 @@
 import { Copy } from 'lucide-react';
-import { type ComponentProps, Fragment, use, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, Fragment, useRef } from 'react';
 import { IconButton } from '../../controls/IconButton';
-import { CodeColoursContext, type ColouredLine } from './codeColours';
+import type { ColouredLine } from './codeColours';
 import { type Node, placeOf, textOf, useMarkdownParts } from './markdownParts';
-import { useSeen } from './useSeen';
-
-type Coloured = { code: string; lines: readonly ColouredLine[] };
+import { useColouredCode } from './useColouredCode';
 
 /**
  * A code block in the editor's colours, given once it is on the screen: until then, and for a
@@ -18,23 +16,8 @@ export function CodeBlock(props: ComponentProps<'pre'> & { node?: unknown }) {
   const className = Array.isArray(names) ? names.join(' ') : undefined;
   const language = /language-(\S+)/.exec(className ?? '')?.[1];
   const { onCopyCode } = useMarkdownParts();
-  const colour = use(CodeColoursContext);
   const block = useRef<HTMLPreElement>(null);
-  const seen = useSeen(block);
-  const [coloured, setColoured] = useState<Coloured>();
-  useEffect(() => {
-    if (!seen || !language || !colour) return;
-    let shown = true;
-    // Code that cannot be coloured stays plain, which it already is.
-    colour(code, language).then(
-      (lines) => shown && setColoured(lines && { code, lines }),
-      () => {},
-    );
-    return () => {
-      shown = false;
-    };
-  }, [seen, language, colour, code]);
-  const lines = coloured?.code === code ? coloured.lines : undefined;
+  const lines = useColouredCode(block, code, language);
   return (
     <div className="group/code relative">
       <pre ref={block} {...placeOf(props)}>

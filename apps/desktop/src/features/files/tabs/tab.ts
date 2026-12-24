@@ -5,7 +5,7 @@ import { readKept, writeKept } from '@/lib/keptValue';
 /** A file to open: `checkout` none is the project's own folder. */
 export type FileTarget = { checkout?: string; path: string; line?: number };
 /** What a file's tab shows: its source to edit, it rendered, or it against another text. */
-export type FileView = 'edit' | 'preview' | 'changes' | 'compare';
+export type FileView = 'edit' | 'rendered' | 'changes' | 'compare';
 
 export type FileTab = {
   id: string;

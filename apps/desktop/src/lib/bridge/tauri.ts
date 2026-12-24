@@ -118,6 +118,12 @@ export const tauriPlatform = (machine?: string): Platform => ({
       withBrowserLifecycle(sessionId, () =>
         invoke('preview_allow', { session: sessionId, folder }),
       ),
+    previewState: (sessionId) =>
+      withBrowserLifecycle(sessionId, () => invoke('preview_state', { session: sessionId })),
+    onPreviewPage: (listener) =>
+      listen<{ session: string; path: string }>('preview://page', (event) =>
+        listener(event.payload),
+      ),
     onWants: (listener) =>
       listen<{ session: string; wants: PreviewWants }>('preview://asks', (event) =>
         listener(event.payload),

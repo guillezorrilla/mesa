@@ -9,7 +9,7 @@ use crate::cli::output::Failure;
 use crate::projects::files::Want;
 
 /// An image over this is given without its bytes until it is asked for (`--any-size`).
-const MAX_IMAGE: u64 = 50 * 1024 * 1024;
+pub(super) const MAX_IMAGE: u64 = 50 * 1024 * 1024;
 const UNKNOWN: &str = "application/octet-stream";
 /// How much of a file says whether it is text.
 const SNIFFED: u64 = 8 * 1024;

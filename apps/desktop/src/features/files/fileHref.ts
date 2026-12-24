@@ -1,6 +1,9 @@
 /** Whether `href` is an address of its own, not a place in this checkout. */
 export const isWeb = (href: string) => /^[a-z][a-z\d+.-]*:|^\/\//i.test(href);
 
+/** Whether `href` is a page of the web, which the person may open. */
+export const isPage = (href: string) => /^https?:/i.test(href);
+
 /** `href` as the path it stands for. */
 export function decoded(href: string) {
   try {

@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import { said } from '@/components/status/Toast';
-import { useAct } from '@/lib/calls/useAct';
-import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { PanelBody } from '../../pane/PanelBody';
 import { BrowserAnnotation } from './BrowserAnnotation';
 import { BrowserPageBar } from './BrowserPageBar';
 import { BrowserToolbar } from './BrowserToolbar';
 import { useBrowserPage } from './useBrowserPage';
 import { useBrowserSelection } from './useBrowserSelection';
+import { useWebReview } from './useWebReview';
 
 /** A web page in a native child WKWebView alongside one selected session's terminal. */
 export function WebPanel({
@@ -20,10 +18,7 @@ export function WebPanel({
   /** A menu is open over the panel: the native view, which sits over the window, hides for it. */
   covered?: boolean;
 }) {
-  const call = useCall();
-  const { act, acting } = useAct();
-  const profile = useCommand('profile.get');
-  const responses = useCommand('review.responses', { id: sessionId });
+  const review = useWebReview(sessionId);
   const [error, setError] = useState('');
   const selection = useBrowserSelection(sessionId, setError);
   const page = useBrowserPage({
@@ -40,20 +35,13 @@ export function WebPanel({
         address={page.address}
         current={page.current}
         busy={page.busy}
-        acting={acting}
+        acting={review.acting}
         onAddress={page.setAddress}
         onNavigate={() => void page.navigate(page.address)}
         onBack={page.back}
         onForward={page.forward}
         onReload={page.reload}
-        onOpenExternal={() =>
-          void act(async () => {
-            const result = await call('browser.external', { url: page.current });
-            return result.ok
-              ? said('Opened in default browser')
-              : { text: result.error.message, tone: 'alert' };
-          })
-        }
+        onOpenExternal={() => review.openExternal(page.current)}
       />
       {error && (
         <p role="alert" className="p-2 text-xs text-destructive">
@@ -66,7 +54,7 @@ export function WebPanel({
           picking={selection.picking}
           onInspect={selection.inspect}
           onPick={selection.startPicking}
-          onUseSelection={() => selection.takePicked(profile.data?.profile)}
+          onUseSelection={() => selection.takePicked(review.profile)}
         />
       )}
       {selection.probe && (
@@ -81,12 +69,12 @@ export function WebPanel({
       />
       <BrowserAnnotation
         sessionId={sessionId}
-        profile={profile.data?.profile}
+        profile={review.profile}
         selection={selection}
-        reviews={responses.data?.reviews}
-        act={act}
-        acting={acting}
-        onSent={() => void responses.refresh()}
+        reviews={review.reviews}
+        act={review.act}
+        acting={review.acting}
+        onSent={review.refresh}
       />
     </PanelBody>
   );

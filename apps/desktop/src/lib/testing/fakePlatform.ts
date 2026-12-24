@@ -227,6 +227,10 @@ export const fakePlatform = ({
     navigate: async () => {},
     preview: async () => {},
     allow: async () => {},
+    previewState: async () => {
+      throw new Error('the preview is closed');
+    },
+    onPreviewPage: async () => () => {},
     onWants: async () => () => {},
     bounds: async () => {},
     hide: async () => {},

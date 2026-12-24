@@ -8,6 +8,7 @@ import { useEditorSettings } from '../editor/useEditorSettings';
 import { isMarkdown } from '../isMarkdown';
 import type { Rendered } from '../rendered/RenderedFile';
 import type { FileTabs } from '../tabs/fileTabs';
+import { firstView } from '../tabs/firstView';
 import { type AnyTab, type FileTab, type FileView, isFile } from '../tabs/tab';
 import { useTabsState } from '../tabs/useFileTabs';
 import { useOpenFile } from '../useOpenFile';
@@ -15,7 +16,7 @@ import { tabActions } from './tabActions';
 import { useAreaKeys } from './useAreaKeys';
 
 /** A Markdown file's views, in the order its key goes through them. */
-const VIEWS: readonly FileView[] = ['preview', 'edit', 'changes'];
+const VIEWS: readonly FileView[] = ['rendered', 'edit', 'changes'];
 
 /** What the area asks before it does it. */
 export type AreaAsked =
@@ -39,7 +40,6 @@ export function useFileArea(props: {
   const openFile = useOpenFile();
   const shown = state.tabs.find((tab) => tab.id === state.active);
   const file = isFile(shown) ? shown : undefined;
-  const rendered = settings.markdown === 'rendered';
   const [outline, keepOutline] = useKept('mesa.files.outline');
   const text = useRef<Rendered>(null);
 
@@ -73,8 +73,10 @@ export function useFileArea(props: {
       close: (ids) => void close(ids),
       showChanges: (on) => {
         tabs.show(tab.id);
-        const first = isFile(tab) && isMarkdown(tab.path) && !tab.dirty && rendered;
-        tabs.setView(tab.id, on ? 'changes' : first ? 'preview' : 'edit');
+        const length = tabs.buffer(tab.id)?.model.getValueLength() ?? 0;
+        const first =
+          isFile(tab) && !tab.dirty ? firstView(tab.path, length, settings.markdown) : 'edit';
+        tabs.setView(tab.id, on ? 'changes' : first);
       },
       openOutside: () => {
         if (!isFile(tab)) return;
@@ -109,7 +111,7 @@ export function useFileArea(props: {
             move(() => tabs.setView(file.id, next));
           }
         : undefined,
-    onFind: file?.ready && file.view === 'preview' ? () => text.current?.find() : undefined,
+    onFind: file?.ready && file.view === 'rendered' ? () => text.current?.find() : undefined,
   });
   return {
     state,

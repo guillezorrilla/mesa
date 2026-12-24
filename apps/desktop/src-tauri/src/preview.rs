@@ -1,25 +1,23 @@
-//! An HTML file of a checkout in a session's browser view, sandboxed (docs/adr/0055). The page is served
+//! An HTML file of a checkout in a session's browser view, sandboxed (docs/adr/0056). The page is served
 //! under a scheme of its own, and only to the view it was opened in; which files it is given is core's to
 //! say (`mesa files preview`). It has no network, no downloads and no windows, keeps nothing, and a link
 //! out of it only tells the app, which asks the person.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
-use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use objc2::{msg_send, rc::Retained, runtime::AnyObject, sel};
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::http::{header, Response, StatusCode, Uri};
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
-    AppHandle, Emitter, Manager, Runtime, UriSchemeContext, Url, Webview, WebviewBuilder,
-    WebviewUrl,
+    AppHandle, Emitter, Manager, Runtime, UriSchemeContext, Url, WebviewBuilder, WebviewUrl,
 };
 
 use crate::browser::{bounds, label};
+use crate::offline;
 
 pub const SCHEME: &str = "mesa-preview";
 
@@ -39,6 +37,8 @@ pub struct Page {
 
 struct Preview {
     page: Page,
+    /// The page it is on now: a link may have led on to another.
+    at: String,
     /// The folders outside the page's own that the person allowed, and those they were asked about.
     allowed: Vec<String>,
     asked: HashSet<String>,
@@ -71,6 +71,23 @@ impl Previews {
         Some((page.machine.clone(), args))
     }
 
+    /// The preview in the view `label` is on the page at `path` now.
+    fn moved(&self, label: &str, path: &str) {
+        if let Some(preview) = self.0.lock().unwrap().get_mut(label) {
+            preview.at = path.to_owned();
+        }
+    }
+
+    fn state(&self, label: &str) -> Option<State> {
+        let previews = self.0.lock().unwrap();
+        let preview = previews.get(label)?;
+        let allowed = |folder: &&String| !preview.allowed.contains(folder);
+        Some(State {
+            path: preview.at.clone(),
+            asked: preview.asked.iter().filter(allowed).cloned().collect(),
+        })
+    }
+
     /// Whether the person still has to be asked about `folder`: once in a preview's life.
     fn asks(&self, label: &str, folder: &str) -> bool {
         let mut previews = self.0.lock().unwrap();
@@ -80,12 +97,25 @@ impl Previews {
     }
 }
 
+/// What the app may have missed of a preview while its panel was hidden.
+#[derive(Serialize)]
+pub struct State {
+    path: String,
+    /// The folders asked for that are not allowed.
+    asked: Vec<String>,
+}
+
 /// Something the page in a session's preview wants, for the person to decide.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "lowercase", tag = "kind", content = "value")]
 enum Wants {
     Folder(String),
     Link(String),
+}
+#[derive(Clone, Serialize)]
+struct Moved {
+    session: String,
+    path: String,
 }
 #[derive(Clone, Serialize)]
 struct Asked {
@@ -187,6 +217,7 @@ pub fn preview_open(
         view.close().map_err(|error| error.to_string())?;
     }
     let preview = Preview {
+        at: page.path.clone(),
         page,
         allowed: Vec::new(),
         asked: HashSet::new(),
@@ -203,6 +234,7 @@ pub fn preview_open(
         }
     };
     let opens = leaves.clone();
+    let shown_in = (app.clone(), label.clone(), session.clone());
     let builder = WebviewBuilder::new(&label, WebviewUrl::CustomProtocol(url))
         // Its own cookies and storage, gone with it.
         .incognito(true)
@@ -210,6 +242,16 @@ pub fn preview_open(
         .on_new_window(move |url, _| {
             opens(&url);
             NewWindowResponse::Deny
+        })
+        .on_page_load(move |_, load| {
+            let (app, label, session) = &shown_in;
+            let uri = load.url().as_str().parse().ok();
+            let path = uri.and_then(|uri| asset_of(label, &uri));
+            if let (PageLoadEvent::Finished, Some(path)) = (load.event(), path) {
+                app.state::<Previews>().moved(label, &path);
+                let session = session.clone();
+                let _ = app.emit_to("main", "preview://page", Moved { session, path });
+            }
         })
         .on_navigation(move |url| {
             let stays = stays(&session, url);
@@ -222,7 +264,7 @@ pub fn preview_open(
         .add_child(builder, rect.position, rect.size)
         .map_err(|error| error.to_string())
         .and_then(|view| {
-            keep_off_peers(&view).inspect_err(|_| {
+            offline::keep(&view).inspect_err(|_| {
                 let _ = view.close();
             })
         });
@@ -230,39 +272,6 @@ pub fn preview_open(
         previews.end(&label);
     }
     shown
-}
-
-/// Turns WebRTC off in `view`, the one way to the network a content policy does not cover. Called in the
-/// same turn of the main thread as the view is made, so before its page can run.
-fn keep_off_peers<R: Runtime>(view: &Webview<R>) -> Result<(), String> {
-    let (done, off) = std::sync::mpsc::channel();
-    view.with_webview(move |platform| {
-        let _ = done.send(peers_off(platform.inner()));
-    })
-    .map_err(|error| error.to_string())?;
-    match off.recv_timeout(Duration::from_secs(1)) {
-        Ok(true) => Ok(()),
-        _ => {
-            Err("this macOS cannot keep the page off the network, so Mesa does not show it".into())
-        }
-    }
-}
-
-/// WebKit has the switch, but not in its public headers: a version without it says so here.
-fn peers_off(view: *mut std::ffi::c_void) -> bool {
-    let view = view.cast::<AnyObject>();
-    // Safety: `view` is the live WKWebView Tauri hands over on the main thread, and the setter is
-    // sent only to an object that has it.
-    unsafe {
-        let configuration: Retained<AnyObject> = msg_send![view, configuration];
-        let preferences: Retained<AnyObject> = msg_send![&configuration, preferences];
-        let known: bool =
-            msg_send![&preferences, respondsToSelector: sel!(_setPeerConnectionEnabled:)];
-        if known {
-            let _: () = msg_send![&preferences, _setPeerConnectionEnabled: false];
-        }
-        known
-    }
 }
 
 /// Lets the session's preview load the files right in `folder`, one it was asked about, and loads it again.
@@ -283,6 +292,13 @@ pub fn preview_allow(app: AppHandle, session: String, folder: String) -> Result<
         .map_err(|error| error.to_string())
 }
 
+/// The page the session's preview is on, and the folders it still waits for.
+#[tauri::command]
+pub fn preview_state(app: AppHandle, session: String) -> Result<State, String> {
+    let state = app.state::<Previews>().state(&label(&session)?);
+    state.ok_or("the preview is closed".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,6 +315,7 @@ mod tests {
         };
         let previews = Previews::default();
         let preview = Preview {
+            at: page.path.clone(),
             page,
             allowed: vec!["shared".into()],
             asked: HashSet::new(),
@@ -338,6 +355,13 @@ mod tests {
         assert!(!previews.asks(VIEW, "docs"));
         assert!(previews.asks(VIEW, ""));
         assert!(!previews.asks("browser-bbbbbbbb", "docs"));
+        // A panel that was hidden is told what is still open: not a folder that was allowed.
+        previews.asks(VIEW, "shared");
+        previews.moved(VIEW, "docs/more.html");
+        let mut state = previews.state(VIEW).unwrap();
+        state.asked.sort();
+        assert_eq!(state.path, "docs/more.html");
+        assert_eq!(state.asked, ["", "docs"]);
     }
 
     #[test]

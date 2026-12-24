@@ -21,8 +21,13 @@ const named = (label: string) =>
 beforeEach(() => void vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }));
 afterEach(() => void vi.useRealTimers());
 
-async function shown() {
+async function shown(
+  state = (): { path: string; asked: string[] } => {
+    throw new Error('the preview is closed');
+  },
+) {
   const log: string[] = [];
+  let goTo: (event: { session: string; path: string }) => void = () => {};
   let ask: (event: { session: string; wants: PreviewWants }) => void = () => {};
   const browser: BrowserHost = {
     ...fakePlatform().browser,
@@ -34,6 +39,12 @@ async function shown() {
     allow: async (_, folder) => void log.push(`allow ${folder}`),
     reload: async () => void log.push('reload'),
     close: async () => void log.push('close'),
+    back: async () => void log.push('back'),
+    previewState: async () => state(),
+    onPreviewPage: async (listener) => {
+      goTo = listener;
+      return () => {};
+    },
     onWants: async (listener) => {
       ask = listener;
       return () => {};
@@ -42,10 +53,10 @@ async function shown() {
   let revision = 'a';
   let gone = false;
   const { bridge, calls } = fakeBridge({
-    'files preview': () =>
+    'files preview': (args) =>
       gone
         ? failure('docs/tides.html not found', 'not_found')
-        : envelope({ checkout: {}, path: PAGE.path, folder: 'docs', revision }),
+        : envelope({ checkout: {}, path: args.at(-1), folder: 'docs', revision }),
     'review responses': () => envelope({ rows: [], reviews: [], truncated: false }),
     'browser clear': () => envelope({ cleared: true }),
   });
@@ -72,6 +83,7 @@ async function shown() {
     platform,
     wants: (kind: PreviewWants['kind'], value: string, session = 'aaaaaaaa') =>
       act(async () => ask({ session, wants: { kind, value } })),
+    goTo: (path: string) => act(async () => goTo({ session: 'aaaaaaaa', path })),
     disk: (next: { revision?: string; gone?: boolean }) => {
       revision = next.revision ?? revision;
       gone = next.gone ?? false;
@@ -128,6 +140,26 @@ test('a folder outside its own is allowed by the person alone, a link asked abou
   expect(asked()).toContain('the top folder');
   await click(button('Allow this folder'));
   expect(log.at(-1)).toBe('allow ');
+  expect(asked()).toBeUndefined();
+});
+
+test('a link to another of its pages takes the tools along, and Back returns', async () => {
+  const { log, disk, files, goTo } = await shown();
+  expect(named('Back')).toBeUndefined();
+  await goTo('docs/more.html');
+  await click(named('Open source'));
+  expect(files.open).toHaveBeenCalledWith('aaaaaaaa', { path: 'docs/more.html' }, { in: 'mesa' });
+  expect(log).toHaveLength(1);
+  await disk({ revision: 'b' });
+  expect(log.at(-1)).toBe('reload');
+  await click(named('Back'));
+  expect(log.at(-1)).toBe('back');
+});
+
+test('a folder asked for while the panel was hidden is asked about when it is back', async () => {
+  await shown(() => ({ path: PAGE.path, asked: ['shared'] }));
+  expect(asked()).toContain('shared');
+  await click(button('Do not allow'));
   expect(asked()).toBeUndefined();
 });
 

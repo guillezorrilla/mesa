@@ -9,6 +9,7 @@ mod machines;
 mod main_only;
 mod menu;
 mod notifications;
+mod offline;
 mod preview;
 mod profile;
 mod server;
@@ -171,7 +172,8 @@ pub fn run() {
             updater::update_open_page,
             updater::update_quit,
             preview::preview_open,
-            preview::preview_allow
+            preview::preview_allow,
+            preview::preview_state
         ]))
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

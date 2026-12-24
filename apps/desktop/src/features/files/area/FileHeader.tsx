@@ -9,7 +9,7 @@ import type { FileTab, FileView } from '../tabs/tab';
 
 const CHANGES = ['changes', 'Changes'] as const;
 const TEXT = [['edit', 'Edit'], CHANGES] as const;
-const MARKDOWN = [['preview', 'Rendered'], ['edit', 'Source'], CHANGES] as const;
+const MARKDOWN = [['rendered', 'Rendered'], ['edit', 'Source'], CHANGES] as const;
 
 /** The one line under the tabs: where the file is, how it shows, and whether it is saved. */
 export function FileHeader(props: {
@@ -72,7 +72,7 @@ export function FileHeader(props: {
       {props.onPreview && isHtml(tab.path) && (
         <IconButton label="Open preview" icon={Globe} onClick={props.onPreview} />
       )}
-      {tab.ready && tab.view === 'preview' && (
+      {tab.ready && tab.view === 'rendered' && (
         <span className="flex shrink-0 items-center">
           <IconButton
             label="Outline"

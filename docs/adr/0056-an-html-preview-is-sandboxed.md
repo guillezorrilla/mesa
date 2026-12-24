@@ -1,4 +1,4 @@
-# ADR-0055: An HTML preview is sandboxed
+# ADR-0056: An HTML preview is sandboxed
 
 Status: accepted
 Date: 2026-12-24
@@ -17,7 +17,12 @@ Three ways to show it were weighed. An `iframe` in Mesa's own page shares the pr
 
 **No command for any webview but the main one.** Tauri counts a page on a scheme the app registers as one of the app's own, and an app's own commands are not checked against a capability. A preview would therefore have reached all of them. `main_only` wraps the whole command handler and refuses every webview not labelled `main`, whatever its address. Tauri's plugin commands are kept to `main` by the capability file.
 
-**No network.** Each answer carries a content policy with no `http`, `https` or `ws` address, and no forms. WebRTC is not covered by a content policy, so it is turned off in the view through WebKit's own switch, which is not in its public headers; on a macOS without that switch Mesa does not show the page. A page that needs a library from a CDN shows without it.
+**No network.** Each answer carries a content policy with no `http`, `https` or `ws` address, and no forms. A content policy does not cover everything, so `offline.rs` closes the rest in the view before its page can run:
+
+- WebRTC, `<link rel=preconnect>` and WebTransport, by WebKit's own switches, which are not in its public headers.
+- `<link rel=dns-prefetch>`, whose lookup alone can carry data out in a name. It has no switch that works, but WebKit leaves it out in a view that has a proxy, so the view is given one that is not there.
+
+If any of these cannot be set, Mesa does not show the page. The proxy needs macOS 14, so on macOS 13 there is no HTML preview. A page that needs a library from a CDN shows without it.
 
 **Nothing kept, nothing downloaded, no windows.** The view is incognito, refuses downloads and new windows, and moves only within its own preview. A link out tells the app, which asks before it opens the address by the web link setting.
 
@@ -27,7 +32,9 @@ Three ways to show it were weighed. An `iframe` in Mesa's own page shares the pr
 - `rust/mesa-cli/tests/app_files_preview.rs` asks for files above the folder, outside the checkout, hidden, and through a link.
 - `preview.rs` tests that a view gets only its own preview's files, that a folder is asked about once, and that every answer, a refusal too, carries the policy.
 
-These prove what Mesa hands out and refuses, not what WebKit does with it. For that, `preview.rs`, `browser.rs` and `main_only.rs` were run in a throwaway Tauri app on macOS 27.2 on 2026-12-24, with a hidden window, a listener on two local ports, and a page that tried each way out:
+These prove what Mesa hands out and refuses, not what WebKit does with it. `apps/desktop/src-tauri/tests/hostile_preview` does: a real WebKit view, in a window that is not shown, runs a page that tries each way to the network, to Mesa's commands and to files it was not given. It passes only when nothing arrived at a local port and no command ran, and it fails when any one of WebRTC's switch, preconnect's, the content policy or `main_only` is taken out.
+
+By hand on macOS 27.2 on 2026-12-24, in a throwaway Tauri app with the same modules:
 
 | It tried | What happened |
 | --- | --- |
@@ -37,11 +44,13 @@ These prove what Mesa hands out and refuses, not what WebKit does with it. For t
 | `ipc://` by `fetch`, and the native message handler | blocked, nothing ran |
 | `fetch`, XHR, beacon, web socket, frame, image, stylesheet, worker, form to the listener | nothing arrived |
 | WebRTC to the listener | packets arrived, which is why it is now off; then nothing, from an `iframe` too |
+| `<link rel=preconnect>` to the listener | it connected, which is why it is now off; then nothing |
+| `<link rel=dns-prefetch>`, read in the log of macOS's resolver | the name was looked up, also with WebKit's DNS prefetch preference off; with the proxy, no lookup |
 | A download of its own file and of a `blob:` | no file |
 | A new window, and going to a web address | no window, the page stayed, the person was asked |
 | Reading what it stored, in a second preview | nothing kept |
 
-The signed, packaged app was not tried.
+The signed, packaged app was not tried, nor a macOS before 27: WebKit's sources for macOS 14 and 15 name the same switches.
 
 ## Consequences
 

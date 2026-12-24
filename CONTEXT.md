@@ -419,7 +419,7 @@ Not: HTML preview, Vault reader.
 
 ## HTML preview
 
-An `.html` file of a session's checkout shown as its page in the session's Browser tab, sandboxed (ADR-0055). It opens from the file's header, the tree's menu or a path in chat, and loads again when the file changes on disk. The page gets the files of its own folder only; one elsewhere in the checkout is asked about once for each folder, and a hidden file or one outside the checkout is refused. It has no network, no downloads, and none of Mesa's commands; a link to a site asks, then opens as web links do. `mesa files preview <project> <path> [--checkout <path>] [--asset <file>] [--allow <folder>] --json` says what the page may load.
+An `.html` file of a session's checkout shown as its page in the session's Browser tab, sandboxed (ADR-0056). It opens from the file's header, the tree's menu or a path in chat, and loads again when the file changes on disk. The page gets the files of its own folder only; one elsewhere in the checkout is asked about once for each folder, and a hidden file or one outside the checkout is refused. It has no network, no downloads, and none of Mesa's commands; a link to a site asks, then opens as web links do. `mesa files preview <project> <path> [--checkout <path>] [--asset <file>] [--allow <folder>] --json` says what the page may load.
 Not: Rendered view, the Browser's web page.
 
 ## Session diff

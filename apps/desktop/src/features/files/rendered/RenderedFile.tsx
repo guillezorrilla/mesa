@@ -3,11 +3,11 @@ import { TextLink } from '@/components/controls/TextLink';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { READING } from '@/components/text/prose';
 import { cn } from '@/lib/utils';
-import { fileOfHref, isWeb } from '../fileHref';
+import { decoded, fileOfHref, isPage, isWeb } from '../fileHref';
 import type { FileBuffer } from '../tabs/buffer';
 import type { FileTabs } from '../tabs/fileTabs';
 import type { FileTab } from '../tabs/tab';
-import { FileImage } from '../viewer/TextImage';
+import { FileImage } from '../viewer/FileImage';
 import { FindBar } from './FindBar';
 import { Outline } from './Outline';
 import { RenderedMenu } from './RenderedMenu';
@@ -47,7 +47,7 @@ export function RenderedFile(props: {
 
   const open = (path: string) => void tabs.open({ checkout, path });
   const link = (href: string, children: ReactNode) => {
-    if (/^https?:/i.test(href)) {
+    if (isPage(href)) {
       const follow = onWebLink && (() => onWebLink(href));
       return (
         <TextLink href={href} onOpen={follow}>
@@ -59,8 +59,7 @@ export function RenderedFile(props: {
     const follow = path
       ? () => open(path)
       : href.startsWith('#') &&
-        (() =>
-          headingAt(outline.headings, decodeURIComponent(href.slice(1)))?.element.scrollIntoView());
+        (() => headingAt(outline.headings, decoded(href.slice(1)))?.element.scrollIntoView());
     return (
       follow && (
         <TextLink href={href} onOpen={follow}>

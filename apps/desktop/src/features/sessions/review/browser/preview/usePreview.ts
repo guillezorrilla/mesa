@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
-import type { PreviewPage, PreviewWants } from '@/lib/bridge/platform';
+import type { PreviewPage } from '@/lib/bridge/platform';
 import { useOptional } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
 import { useNativeView } from '../useNativeView';
+import { usePreviewEvents } from './usePreviewEvents';
 
 /** How often the file is checked against the disk, where the agent works too. */
 const CHECK_MS = 2000;
@@ -11,12 +12,12 @@ const CHECK_MS = 2000;
 /** An HTML file in the session's native view: loaded again when it changes, and what its page asks for. */
 export function usePreview(props: { sessionId: string; page: PreviewPage; covered?: boolean }) {
   const { sessionId, page, covered } = props;
-  const { machine, project, checkout, path } = page;
+  const { machine, project, checkout } = page;
   const { browser } = usePlatform();
   const [error, setError] = useState('');
-  /** The revision the view shows. */
-  const [loaded, setLoaded] = useState<string>();
-  const [asked, setAsked] = useState<readonly PreviewWants[]>([]);
+  /** The page the view shows, as it was read. */
+  const [loaded, setLoaded] = useState<{ path: string; revision: string }>();
+  const { path = page.path, wants, answered } = usePreviewEvents(sessionId);
   const file = useOptional('files.preview', { project, checkout, path });
   useEvery(file.refresh, CHECK_MS);
   const { surface, openIn } = useNativeView({
@@ -27,50 +28,33 @@ export function usePreview(props: { sessionId: string; page: PreviewPage; covere
   });
 
   useEffect(() => {
-    let stop: (() => void) | undefined;
-    let gone = false;
-    const listening = browser.onWants(({ session, wants }) => {
-      if (session !== sessionId) return;
-      setAsked((all) =>
-        all.some((each) => each.kind === wants.kind && each.value === wants.value)
-          ? all
-          : [...all, wants],
-      );
-    });
-    void listening.then((unlisten) => {
-      if (gone) unlisten();
-      else stop = unlisten;
-    });
-    return () => {
-      gone = true;
-      stop?.();
-    };
-  }, [browser, sessionId]);
-
-  const revision = file.data?.revision;
-  useEffect(() => {
-    if (!revision || revision === loaded) return;
+    const found = file.data;
+    // Of the page before, while the one it went on to is read.
+    if (!found || found.path !== path) return;
+    const same = loaded?.path === path;
+    if (same && loaded.revision === found.revision) return;
     const failed = (cause: unknown) => setError(String(cause));
-    if (loaded) void browser.reload(sessionId).catch(failed);
-    else
+    if (same) void browser.reload(sessionId).catch(failed);
+    else if (!loaded)
       void openIn((bounds) =>
         browser.preview(sessionId, { machine, project, checkout, path }, bounds),
       ).catch(failed);
-    setLoaded(revision);
-  }, [revision, loaded, browser, sessionId, openIn, machine, project, checkout, path]);
+    setLoaded({ path, revision: found.revision });
+  }, [file.data, loaded, browser, sessionId, openIn, machine, project, checkout, path]);
 
+  const failed = (cause: unknown) => setError(String(cause));
   return {
     surface,
     error: file.error?.message ?? error,
-    /** What the page asks for, the oldest first. */
-    wants: asked[0],
-    /** Lets go of the question shown. */
-    answered: () => setAsked((all) => all.slice(1)),
-    allow: (folder: string) =>
-      void browser.allow(sessionId, folder).catch((cause) => setError(String(cause))),
+    path,
+    wants,
+    answered,
+    /** Back to the page before, when a link led on. */
+    back: path === page.path ? undefined : () => void browser.back(sessionId).catch(failed),
+    allow: (folder: string) => void browser.allow(sessionId, folder).catch(failed),
     reload: () => {
       setError('');
-      void browser.reload(sessionId).catch((cause) => setError(String(cause)));
+      void browser.reload(sessionId).catch(failed);
     },
     close: () => void browser.close(sessionId).catch(() => undefined),
   };

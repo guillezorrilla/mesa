@@ -62,10 +62,16 @@ export type BrowserSelection = { url: string; title: string; selector: string; t
 export type BrowserHost = {
   owner: () => Promise<{ pid: number; socket: string }>;
   open: (sessionId: string, url: string, bounds: BrowserBounds) => Promise<string>;
-  /** Shows a file in the session's view, sandboxed (docs/adr/0055), in place of what was there. */
+  /** Shows a file in the session's view, sandboxed (docs/adr/0056), in place of what was there. */
   preview: (sessionId: string, page: PreviewPage, bounds: BrowserBounds) => Promise<void>;
   /** Lets the preview load the files of a folder it asked for, and loads it again. */
   allow: (sessionId: string, folder: string) => Promise<void>;
+  /** The page the preview is on now, and the folders it asked for that are not allowed. */
+  previewState: (sessionId: string) => Promise<{ path: string; asked: string[] }>;
+  /** The preview went on to another of its pages. */
+  onPreviewPage: (
+    listener: (event: { session: string; path: string }) => void,
+  ) => Promise<() => void>;
   onWants: (
     listener: (event: { session: string; wants: PreviewWants }) => void,
   ) => Promise<() => void>;

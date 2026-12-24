@@ -1,8 +1,8 @@
 import type { ComponentProps, ReactNode } from 'react';
 import type { Components } from 'react-markdown';
-import { Quote } from './Callout';
 import { CodeBlock } from './CodeBlock';
 import { placeOf, useMarkdownParts } from './markdownParts';
+import { Quote } from './Quote';
 
 /** What a caller drew for an element, which says nothing of its place, with that place around it. */
 function Placed({ of, children }: { of: object; children: ReactNode }) {

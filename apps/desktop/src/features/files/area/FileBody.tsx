@@ -9,8 +9,8 @@ import type { EditorSettings } from '../editor/useEditorSettings';
 import { isMarkdown } from '../isMarkdown';
 import { type Rendered, RenderedFile } from '../rendered/RenderedFile';
 import type { FileBuffer } from '../tabs/buffer';
-import { LARGE } from '../tabs/fileRead';
 import type { FileTabs } from '../tabs/fileTabs';
+import { isLarge } from '../tabs/firstView';
 import type { FileTab } from '../tabs/tab';
 import { useFileBuffer } from '../tabs/useFileTabs';
 import { FileViewer } from '../viewer/FileViewer';
@@ -77,18 +77,18 @@ export function FileBody(props: {
           Over 2 MB: this file opens to read only, without colours.
         </p>
       )}
-      {tab.view === 'edit' && isMarkdown(tab.path) && buffer.model.getValueLength() > LARGE && (
+      {tab.view === 'edit' && isMarkdown(tab.path) && isLarge(buffer.model.getValueLength()) && (
         <p
           role="status"
           className="flex shrink-0 items-center gap-3 border-b px-3 py-1.5 text-muted-foreground text-xs"
         >
           Over 1 MB: this file opens as its source.
-          <Button size="xs" variant="outline" onClick={() => tabs.setView(id, 'preview')}>
+          <Button size="xs" variant="outline" onClick={() => tabs.setView(id, 'rendered')}>
             Open rendered
           </Button>
         </p>
       )}
-      {tab.view === 'preview' ? (
+      {tab.view === 'rendered' ? (
         <RenderedFile
           key={id}
           ref={props.text}

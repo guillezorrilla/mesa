@@ -1,4 +1,4 @@
-import { Code, Copy, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, Code, Copy, RotateCw, X } from 'lucide-react';
 import { use } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -19,17 +19,26 @@ export function PreviewPanel(props: {
   /** Back to the browser. */
   onClose: () => void;
 }) {
-  const { sessionId, page } = props;
+  const { sessionId } = props;
   const files = use(SessionFilesContext);
   const { clipboard } = usePlatform();
   const toast = useToast();
   const preview = usePreview(props);
-  const { wants } = preview;
+  const { wants, back } = preview;
+  const copyPath = async () => {
+    try {
+      await clipboard.write(preview.path);
+      toast('Copied the path', 'confirmation');
+    } catch (error) {
+      toast(`Could not copy the path: ${String(error)}`);
+    }
+  };
   return (
     <PanelBody label="HTML preview">
       <div className="flex h-10 shrink-0 items-center gap-1 border-b px-3">
+        {back && <IconButton label="Back" icon={ArrowLeft} onClick={back} />}
         <CutStartText
-          text={page.path}
+          text={preview.path}
           testId="preview-path"
           className="min-w-0 flex-1 text-muted-foreground"
         />
@@ -37,15 +46,9 @@ export function PreviewPanel(props: {
         <IconButton
           label="Open source"
           icon={Code}
-          onClick={() => files?.open(sessionId, { path: page.path }, { in: 'mesa' })}
+          onClick={() => files?.open(sessionId, { path: preview.path }, { in: 'mesa' })}
         />
-        <IconButton
-          label="Copy path"
-          icon={Copy}
-          onClick={() =>
-            void clipboard.write(page.path).then(() => toast('Copied the path', 'confirmation'))
-          }
-        />
+        <IconButton label="Copy path" icon={Copy} onClick={() => void copyPath()} />
         <IconButton
           label="Close preview"
           icon={X}

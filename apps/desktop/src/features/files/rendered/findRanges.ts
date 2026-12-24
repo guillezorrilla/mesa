@@ -8,6 +8,9 @@ export function findRanges(root: HTMLElement, query: string): Range[] {
   let text = '';
   let block: Element | null | undefined;
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    // Nor is what a fold hides.
+    const fold = node.parentElement?.closest('details:not([open])');
+    if (fold && !node.parentElement?.closest('summary')) continue;
     const inside = node.parentElement?.closest(BLOCK);
     // Words of two blocks never read as one.
     if (block && inside !== block) text += '\n';
@@ -20,8 +23,14 @@ export function findRanges(root: HTMLElement, query: string): Range[] {
     .map((each) => (each.toLowerCase().length === each.length ? each.toLowerCase() : each))
     .join('');
   const wanted = query.toLowerCase();
+  // Asked for in order, so each node is passed once.
+  let index = 0;
   const place = (at: number, end: boolean) => {
-    const holds = nodes.filter(({ from }) => (end ? from < at : from <= at)).at(-1);
+    for (let next = nodes[index + 1]; next && (end ? next.from < at : next.from <= at); ) {
+      index += 1;
+      next = nodes[index + 1];
+    }
+    const holds = nodes[index];
     return holds && { node: holds.node, offset: Math.min(at - holds.from, holds.node.length) };
   };
   const found: Range[] = [];

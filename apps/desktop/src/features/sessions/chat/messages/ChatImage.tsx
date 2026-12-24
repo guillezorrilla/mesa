@@ -1,5 +1,5 @@
 import { type ReactNode, use } from 'react';
-import { FileImage } from '@/features/files/viewer/TextImage';
+import { FileImage } from '@/features/files/viewer/FileImage';
 import { useOptional } from '@/lib/calls/useCommand';
 import { type SessionFiles, SessionFilesContext } from '../../pane/sessionFiles';
 

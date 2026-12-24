@@ -1,6 +1,6 @@
 //! Mesa's commands are for Mesa's own page. Tauri takes a page of a scheme the app registers for one of
 //! the app's own, so an HTML preview would reach them all: every other webview is refused here
-//! (docs/adr/0055).
+//! (docs/adr/0056).
 
 use tauri::{ipc::Invoke, Runtime};
 

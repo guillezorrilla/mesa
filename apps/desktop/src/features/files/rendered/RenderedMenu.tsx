@@ -32,7 +32,8 @@ export function RenderedMenu(props: {
           const selection = window.getSelection();
           const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
           const inside = range && event.currentTarget.contains(range.commonAncestorContainer);
-          const words = inside ? range.toString() : '';
+          // The selection's own text keeps the cells of a table apart.
+          const words = (inside && selection?.toString()) || '';
           const line = lineOf(event.target, text);
           setAsked({ words, source: words && range ? sourceOf(range, text) : '', line });
         }}

@@ -91,7 +91,7 @@ test('it opens as its source by the setting, at a line, and with edits not saved
   expect(editor.line()).toBe(3);
   await editor.type('# Ebb');
   const { active = '' } = tabs.state();
-  await act(async () => tabs.setView(active, 'preview'));
+  await act(async () => tabs.setView(active, 'rendered'));
   await act(() => tabs.open({ path: 'docs/tides.md' }));
   expect(view()).toBe('Source');
 });
@@ -113,6 +113,23 @@ test('a file over 1 MB opens as its source and is rendered when asked', async ()
     [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open rendered'),
   );
   expect(text()?.querySelector('h1')?.textContent).toBe('Tides');
+});
+
+test('the text starts where its source was scrolled to', async () => {
+  const { text } = await shown();
+  await key({ key: 'v', shiftKey: true });
+  const { editor } = await shownEditor();
+  const state = editor.saveViewState();
+  if (!state) throw new Error('the editor has no state');
+  const position = { lineNumber: 5, column: 1 };
+  vi.spyOn(editor, 'saveViewState').mockReturnValue({
+    ...state,
+    viewState: { ...state.viewState, firstPosition: position },
+  });
+  const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+  await act(async () => tabs.setView(tabs.state().active ?? '', 'rendered'));
+  expect(text()).toBeDefined();
+  expect((scrolled.mock.contexts[0] as Element).textContent).toBe('Ports');
 });
 
 test('a double click on a paragraph, or Edit, goes to its line in the source', async () => {
@@ -180,6 +197,27 @@ test('find counts the matches and goes through them, and Escape gives the text b
   expect(document.activeElement).toBe(text());
 });
 
+test('find passes over what is folded, and only the person moves the text', async () => {
+  files['docs/tides.md'] = '---\ntitle: tide\n---\n\nThe tide.\n\nA tide.\n';
+  const { text } = await shown();
+  files['docs/tides.md'] = NOTE;
+  text()?.focus();
+  await key({ key: 'f' });
+  const field = named('Find in the text') as HTMLInputElement;
+  const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+  await fill(field, 'tide');
+  const said = () => field.closest('search')?.querySelector('[role=status]')?.textContent;
+  expect(said()).toBe('1 of 2');
+  expect(scrolled).toHaveBeenCalled();
+  scrolled.mockClear();
+  const last = text()?.querySelector('p:last-of-type');
+  await act(async () => void last?.append(' More tide.'));
+  expect(said()).toBe('1 of 3');
+  expect(scrolled).not.toHaveBeenCalled();
+  await press(field, 'Enter');
+  expect(scrolled).toHaveBeenCalledOnce();
+});
+
 test('Copy all has the file, the menu the words or the source of the selection', async () => {
   const { platform, text } = await shown();
   await click(named('Copy all'));
@@ -216,7 +254,7 @@ test('reading it never writes: every document of this repo is byte for byte the 
     const tab = {
       id: path,
       path,
-      view: 'preview',
+      view: 'rendered',
       ready: true,
       dirty: false,
       saving: false,

@@ -2,11 +2,9 @@ import type { Result, WorkspaceFile } from '@mesa/core';
 import type { Call } from '@/lib/calls/useCommand';
 import { loadMonaco, type Monaco } from '../editor/monaco/loadMonaco';
 import { isMarkdown } from '../isMarkdown';
+import { firstView } from './firstView';
 import type { FileTab } from './tab';
 import type { createTabList } from './tabList';
-
-/** A Markdown file longer than this opens as its source: drawing it would hold the window up. */
-export const LARGE = 1_000_000;
 
 /** Reads a tab's file for the first time, as text into its buffer or as what is drawn in its place. */
 export function createFileRead(deps: {
@@ -23,11 +21,10 @@ export function createFileRead(deps: {
   const { call, place } = deps;
   const { find, patch } = deps.list;
   const reading = new Map<string, Promise<void>>();
-  /** The view a file opens in. The setting is asked for: the first file may be read before it is. */
-  const firstView = async (path: string) => {
-    if (!isMarkdown(path)) return 'edit';
-    const config = await call('config.get');
-    return config.ok && config.data.editor.markdown === 'source' ? 'edit' : 'preview';
+  /** How Markdown opens. The setting is asked for: the first file may be read before it is. */
+  const howMarkdown = async (path: string) => {
+    const config = isMarkdown(path) ? await call('config.get') : undefined;
+    return config?.ok ? config.data.editor.markdown : 'rendered';
   };
 
   const readNow = async (id: string, tab: FileTab, asked: boolean): Promise<void> => {
@@ -40,13 +37,13 @@ export function createFileRead(deps: {
       patch(id, { viewed: viewed.data, error: undefined });
       return;
     }
-    const [result, monaco, view = 'edit'] =
+    const [result, monaco, markdown = 'rendered'] =
       viewed && !viewed.ok
         ? [viewed]
         : await Promise.all([
             call('files.read', place(tab)),
             loadMonaco().catch((error: unknown) => String(error)),
-            firstView(tab.path),
+            howMarkdown(tab.path),
           ]);
     const now = find(id);
     if (!now) return;
@@ -67,13 +64,12 @@ export function createFileRead(deps: {
     }
     const { readOnly, revision, text } = result.data;
     deps.keep(id, monaco, result.data, tab.path);
-    const source = now.jump || text.length > LARGE;
     patch(id, {
       ready: true,
       readOnly,
       revision,
       error: undefined,
-      view: source ? 'edit' : view,
+      view: now.jump ? 'edit' : firstView(tab.path, text.length, markdown),
     });
   };
 

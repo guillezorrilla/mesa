@@ -1,26 +1,20 @@
 //! `mesa files preview`: what an HTML page shown beside a session may load. It has its own folder and
 //! all below it. A file in another folder of the checkout is given once that folder is in `--allow`, and
 //! until then the answer names the folder to ask for. Nothing outside the checkout, behind a symlink, in
-//! .git or hidden is ever given (docs/adr/0055).
+//! .git or hidden is ever given (docs/adr/0056).
 
 use std::io::Read;
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
+use super::show::MAX_IMAGE as MAX;
 use crate::cli::output::Failure;
 use crate::projects::files::Want;
-
-/// The largest file a page is given.
-const MAX: u64 = 50 * 1024 * 1024;
 
 /// The page at `path`: the folder it is free to load from, and a revision that changes with its text.
 pub fn page(checkout: &Value, root: &str, path: &str) -> Result<Value, Failure> {
     let bytes = read(root, page_path(path)?)?;
-    let revision: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let revision = crate::shared::hash::sha256(&bytes);
     Ok(json!({"checkout": checkout, "path": path, "folder": folder_of(path), "revision": revision}))
 }
 

@@ -43,7 +43,7 @@ export const explain = (link: VaultLink) =>
     ? `${link.candidates.length} items match ${link.target}, and Mesa does not guess which one`
     : `no item in the vault matches ${link.target}`;
 
-const IMAGE = /\.(png|jpe?g|gif|webp|bmp|ico|svg)$/i;
+const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
 
 /** An image of the vault inside a note; `children`, its link, while it is not read. */
 function VaultImage(props: { path: string; children: ReactNode; onSelect: Select }) {

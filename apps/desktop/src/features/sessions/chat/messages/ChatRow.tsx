@@ -2,14 +2,17 @@ import type { ChatItem } from '@mesa/core';
 import type { ReactNode } from 'react';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { READING } from '@/components/text/prose';
-import { decoded, isWeb } from '@/features/files/fileHref';
+import { decoded, isPage, isWeb } from '@/features/files/fileHref';
 import { cn } from '@/lib/utils';
 import { ChatImage } from './ChatImage';
-import { FileLink, isPath, PathText, WebLink } from './FileLink';
+import { FileLink } from './FileLink';
 import { FoldedPrompt } from './FoldedPrompt';
+import { isPath } from './isPath';
 import { MessageTime } from './MessageTime';
 import { mesaPrompt } from './mesaPrompt';
+import { PathText } from './PathText';
 import { StepRun } from './StepRun';
+import { WebLink } from './WebLink';
 
 /** The person's message: a plain bubble on the right (a prompt still sending reads the same). */
 export const YOU =
@@ -19,7 +22,7 @@ const link = (href: string, children: ReactNode) =>
   isPath(href) ? (
     <FileLink target={href}>{children}</FileLink>
   ) : (
-    /^https?:/i.test(href) && <WebLink url={href}>{children}</WebLink>
+    isPage(href) && <WebLink url={href}>{children}</WebLink>
   );
 const code = (text: string) => isPath(text) && <FileLink target={text}>{text}</FileLink>;
 const image = (src: string, alt: string) =>

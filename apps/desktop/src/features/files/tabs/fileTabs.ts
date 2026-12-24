@@ -183,7 +183,7 @@ export function createFileTabs(deps: {
     if (open) {
       if (jump) patch(id, { jump, view: 'edit' });
       // Unsaved edits are where they were typed.
-      else if (open.dirty && open.view === 'preview') patch(id, { view: 'edit' });
+      else if (open.dirty && open.view === 'rendered') patch(id, { view: 'edit' });
       if (source && open.viewed) patch(id, { source, viewed: undefined });
       list.show(id);
       void check(id);

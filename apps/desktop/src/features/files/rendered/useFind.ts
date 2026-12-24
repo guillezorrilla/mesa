@@ -20,27 +20,39 @@ const unmark = () => {
 export function useFind(article: RefObject<HTMLElement | null>) {
   const [open, setOpen] = useState<{ asked: number }>();
   const [query, setQuery] = useState('');
-  const [found, setFound] = useState<readonly Range[]>([]);
+  /** `goes` when the person asked, so the text moves to the match; not when the text changed. */
+  const [looked, setLooked] = useState<{ ranges: readonly Range[]; goes: boolean }>({
+    ranges: [],
+    goes: false,
+  });
+  const found = looked.ranges;
   const [index, setIndex] = useState(0);
   const at = found.length ? index % found.length : 0;
   const current = open && found[at];
   const wanted = open ? query : '';
-  const look = useEffectEvent(() => {
-    if (article.current) setFound(findRanges(article.current, wanted));
+  const look = useEffectEvent((goes: boolean) => {
+    if (article.current) setLooked({ ranges: findRanges(article.current, wanted), goes });
   });
   useEffect(() => {
-    look();
+    look(true);
     if (!wanted || !article.current) return;
-    // The text changes as the file does, and a code block's as it gets its colours.
-    const observer = new MutationObserver(() => look());
-    observer.observe(article.current, { childList: true, subtree: true, characterData: true });
+    // The text changes as the file does, a code block's as it gets its colours, and with a fold.
+    const observer = new MutationObserver(() => look(false));
+    observer.observe(article.current, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: ['open'],
+    });
     return () => observer.disconnect();
   }, [article, wanted]);
   useEffect(() => {
     mark(found, current);
-    current?.startContainer.parentElement?.scrollIntoView({ block: 'nearest' });
     return unmark;
   }, [found, current]);
+  useEffect(() => {
+    if (looked.goes) current?.startContainer.parentElement?.scrollIntoView({ block: 'nearest' });
+  }, [looked, current]);
   return {
     open,
     query,
@@ -54,7 +66,10 @@ export function useFind(article: RefObject<HTMLElement | null>) {
       setQuery(next);
       setIndex(0);
     },
-    step: (by: 1 | -1) => setIndex(found.length ? (at + by + found.length) % found.length : 0),
+    step: (by: 1 | -1) => {
+      setIndex(found.length ? (at + by + found.length) % found.length : 0);
+      setLooked({ ranges: found, goes: true });
+    },
   };
 }
 export type Find = ReturnType<typeof useFind>;
