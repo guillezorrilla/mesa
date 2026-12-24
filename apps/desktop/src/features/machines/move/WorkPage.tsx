@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Working } from '@/components/status/Working';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { usePlace } from '@/lib/place/usePlace';
+import { CodePage } from '../code/CodePage';
 import type { PageProps } from '../dialog/MachineDialog';
 import { MachinePage } from '../dialog/MachinePage';
 import { LookAgain } from '../setup/LookAgain';
@@ -47,6 +48,8 @@ export function WorkPage(
   };
   const ends = useMoveEnds({ name, onChanged: look, onUsed: next });
   const [seen, setSeen] = useState(false);
+  /** The sign-ins to where the code is come before the person goes over: bots there need them. */
+  const [coded, setCoded] = useState(false);
   const over = () => {
     files.leave();
     setMore(false);
@@ -82,6 +85,8 @@ export function WorkPage(
       />
     );
   const failed = ends.used && !seen ? ends.used : undefined;
+  if (move?.state === 'copied' && !more && !move.used && move.projects.length > 0 && !coded)
+    return <CodePage name={name} next="Go on" onNext={() => setCoded(true)} />;
   if (move?.state === 'copied' && !more && (!move.used || failed))
     return (
       <MovedPage

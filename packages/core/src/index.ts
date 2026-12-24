@@ -167,7 +167,11 @@ export type { LogSource } from './logs/source-id.js';
 export type { MessagePart } from './logs/tokens.js';
 export type { CloudVolume } from './logs/volume.js';
 export type {
+  CodeHost,
+  CodeProject,
+  CommitName,
   Machine,
+  MachineCode,
   MachineConnect,
   MachineList,
   MachineRemoved,

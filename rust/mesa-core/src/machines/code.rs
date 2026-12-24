@@ -80,8 +80,16 @@ fn sign_in(call: &Call, machine: &Machine, host: &str) -> Result<ExitCode, Failu
 }
 
 fn state(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
-    let mut state = link::data(machine, &["code"])?;
+    let also = call.values.value("also").map(|url| format!("--also={url}"));
+    let args: Vec<&str> = ["code"].into_iter().chain(also.as_deref()).collect();
+    let mut state = link::data(machine, &args)?;
     for host in state["hosts"].as_array_mut().into_iter().flatten() {
+        if let Ok(known) = named(host["id"].as_str().unwrap_or_default()) {
+            // This Mac's own words, not the machine's: a person clicks and runs these.
+            host["terms"] = json!(known.terms);
+            host["manage"] = json!(known.manage);
+            host["command"] = json!(known.login.command_there());
+        }
         for project in host["projects"].as_array_mut().into_iter().flatten() {
             if project["why"] == "alias" {
                 project["aliasOf"] = json!(project["alias"].as_str().and_then(here));
@@ -89,6 +97,7 @@ fn state(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
         }
     }
     state["machine"] = json!(machine.name);
+    state["terminal"] = json!(machine.terminal_by_hand());
     state["identityHere"] = crate::code::identity::read();
     let text = link::plain(&words::lines(&state));
     Ok(say_data(call.json, &state, &text))

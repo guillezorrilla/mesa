@@ -21,8 +21,8 @@ fn standing(host: &Host, account: &Account, its: &[&Project]) -> &'static str {
     {
         return "ended";
     }
-    let git =
-        settings::on(host) || settings::own_helper(host) || own.all(|p| p.tried == Tried::Reached);
+    let reached = own.clone().next().is_some() && own.all(|p| p.tried == Tried::Reached);
+    let git = settings::on(host) || settings::own_helper(host) || reached;
     let git =
         git && (host.token.is_none() || token::kept(host).is_some() || settings::own_helper(host));
     match (account.login, account.token) {
@@ -53,9 +53,14 @@ fn projects(its: &[&Project], works: bool) -> Vec<Value> {
     its.iter().map(|project| project.json(works)).collect()
 }
 
-pub fn read(call: &Call) -> Result<Value, Failure> {
+/// `also` is the address of a project that is not here yet, whose host is shown too.
+pub fn read(call: &Call, also: Option<&str>) -> Result<Value, Failure> {
     let all = super::projects::all(call)?;
+    let also = also.and_then(super::projects::host_of);
     let mut by_host: BTreeMap<&str, Vec<&Project>> = BTreeMap::new();
+    if let Some((host, _)) = &also {
+        by_host.entry(host).or_default();
+    }
     for project in &all {
         by_host.entry(&project.host).or_default().push(project);
     }
@@ -63,7 +68,7 @@ pub fn read(call: &Call) -> Result<Value, Failure> {
         let asked: Vec<_> = by_host
             .iter()
             .map(|(host, its)| {
-                scope.spawn(move || match its[0].button() {
+                scope.spawn(move || match super::hosts::of(host) {
                     Some(known) => with_button(known, its),
                     None => json!({"id": null, "host": host, "name": host, "state": "no-button", "projects": projects(its, false)}),
                 })

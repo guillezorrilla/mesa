@@ -33,6 +33,13 @@ fn each_project_that_git_does_not_reach_is_named_with_why() {
     };
     assert_eq!(why("work-gh"), "alias");
     assert_eq!(why("git.example.com"), "no-button");
+    // One that could not be cloned there yet: its host is shown, with what this Mac says of it.
+    let also = hosts.code(&["--also", "https://bitbucket.org/tide/kelp.git"]);
+    let all = also["data"]["hosts"].as_array().unwrap();
+    let bitbucket = all.iter().find(|h| h["id"] == "bitbucket").unwrap();
+    assert_eq!(bitbucket["projects"], json!([]));
+    assert_eq!(bitbucket["state"], "not-signed-in");
+    assert!(bitbucket["command"].as_str().unwrap().contains("twg login"));
     let text = hosts.two.mac.run(&["machines", "code", "tide"], "", &[]).1;
     assert!(text.contains("its remote says work-gh"), "{text}");
     assert!(text.contains("no sign-in for git.example.com"), "{text}");

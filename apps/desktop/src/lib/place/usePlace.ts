@@ -35,6 +35,8 @@ export type Place = {
   add: () => void;
   /** Opens a connected machine's page: its agents, and the work that goes to it. */
   work: (name: string) => void;
+  /** Opens a machine's sign-ins to where its projects have their code; `also` is one that is not there yet. */
+  code: (name: string, also?: string) => void;
   /** Opens the undo of what was copied to a machine. */
   undo: (name: string) => void;
 };
@@ -51,6 +53,7 @@ export const THIS_MAC: Place = {
   connect: () => {},
   add: () => {},
   work: () => {},
+  code: () => {},
   undo: () => {},
 };
 

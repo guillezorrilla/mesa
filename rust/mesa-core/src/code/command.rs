@@ -41,7 +41,7 @@ fn on_a_machine() -> Result<(), Failure> {
 
 fn state(call: &Call) -> Result<ExitCode, Failure> {
     on_a_machine()?;
-    let state = super::state::read(call)?;
+    let state = super::state::read(call, call.values.value("also"))?;
     Ok(say_data(call.json, &state, &super::words::lines(&state)))
 }
 

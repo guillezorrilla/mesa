@@ -1868,6 +1868,12 @@
     {
       "name": "code",
       "summary": "On a Linux machine: the hosts its projects have their code at, whether it is signed in to each, which projects git gets to, tried by a read alone, and the name git puts on commits",
+      "flags": {
+        "also": {
+          "type": "string",
+          "description": "The address of a project that is not there yet, whose host is shown too"
+        }
+      },
       "example": "mesa code --json"
     },
     {
@@ -5906,6 +5912,10 @@
         "sign-out": {
           "type": "string",
           "description": "Take back what Mesa's sign-in to this host set there"
+        },
+        "also": {
+          "type": "string",
+          "description": "The address of a project that is not there yet, whose host is shown too"
         },
         "commit-name": {
           "type": "string",

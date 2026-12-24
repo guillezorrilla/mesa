@@ -86,8 +86,12 @@ pub fn folder_at(call: &Call, host: &Host) -> Option<String> {
 /// The host of the project at `path`, and the alias its remote has for it.
 fn place(path: &str) -> Option<(String, Option<String>)> {
     // Not `git remote get-url`, which gives it as git's own rules rewrite it.
-    let remote = crate::git::command::git(path, &["config", "--get", "remote.origin.url"])?.ok()?;
-    let remote = written(&remote)?;
+    host_of(&crate::git::command::git(path, &["config", "--get", "remote.origin.url"])?.ok()?)
+}
+
+/// The host of `remote`, and the alias it has for it.
+pub fn host_of(remote: &str) -> Option<(String, Option<String>)> {
+    let remote = written(remote)?;
     if !remote.ssh || is_host(&remote.host) {
         return Some((one_name(&remote.host).to_owned(), None));
     }
