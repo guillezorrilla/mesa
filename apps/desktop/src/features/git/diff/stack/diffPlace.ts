@@ -13,6 +13,17 @@ export const stopsOf = (files: readonly DiffFile[]): DiffPlace[] =>
 export const stopAt = (stops: readonly DiffPlace[], place: DiffPlace | undefined) =>
   stops.findIndex((stop) => stop.key === place?.key && stop.change === place.change);
 
+/** The last of `items`, in their order on the page, that is `passed`; few are asked, as each is measured. */
+export function lastPassed<T>(items: readonly T[], passed: (item: T) => boolean) {
+  let [from, to] = [0, items.length];
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if (passed(items[middle] as T)) from = middle + 1;
+    else to = middle;
+  }
+  return items[from - 1];
+}
+
 /** The stop `step` away from a place: from a file nothing was stepped to in, its first or the one before. */
 export function nextStop(
   stops: readonly DiffPlace[],

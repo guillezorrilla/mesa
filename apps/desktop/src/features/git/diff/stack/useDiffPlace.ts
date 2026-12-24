@@ -2,7 +2,7 @@ import { type RefObject, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { DiffFile } from '../diffFiles';
 import type { Wanted } from '../GitDiffRows';
-import { type DiffPlace, nextStop, stopAt, stopsOf } from './diffPlace';
+import { type DiffPlace, lastPassed, nextStop, stopAt, stopsOf } from './diffPlace';
 
 /** A file's header stays at the top while its lines pass under it; a change stops below it. */
 const HEADER = 44;
@@ -64,16 +64,14 @@ export function useDiffPlace(
     const at = scroller.current;
     if (!at || jumping.current) return;
     const top = at.getBoundingClientRect().top;
-    const section = sections()
-      .filter((each) => each.getBoundingClientRect().top <= top + HEADER)
-      .at(-1);
+    const topOf = (each: Element | null) => each?.getBoundingClientRect().top ?? 0;
+    const section = lastPassed(sections(), (each) => topOf(each) <= top + HEADER);
     const key = section?.dataset.diffFile;
     if (!section || !key) return;
-    const passed = [...section.querySelectorAll<HTMLElement>('[data-change]')]
-      .filter(
-        (line) => (line.firstElementChild?.getBoundingClientRect().top ?? 0) <= top + ROOM + 4,
-      )
-      .at(-1);
+    const passed = lastPassed(
+      [...section.querySelectorAll<HTMLElement>('[data-change]')],
+      (line) => topOf(line.firstElementChild) <= top + ROOM + 4,
+    );
     const change = passed && Number(passed.dataset.change);
     if (place?.key !== key || place.change !== change) setPlace({ key, change });
   };
