@@ -55,7 +55,39 @@ fn blame(cwd: &str, path: &str, line: Option<u64>) -> Result<Vec<Value>, Failure
         let why = format!("cannot blame {path}: {}", ran.detail().unwrap_or_default());
         return Err(Failure::new("usage", why));
     }
-    Ok(ranges(&ran.stdout))
+    let mut ranges = ranges(&ran.stdout);
+    add_parents(cwd, &mut ranges)?;
+    Ok(ranges)
+}
+
+/// Gives each commit its `parents`, which blame does not name and a diff of the commit starts from.
+fn add_parents(cwd: &str, ranges: &mut [Value]) -> Result<(), Failure> {
+    let mut oids: Vec<String> = ranges
+        .iter()
+        .filter_map(|r| r["commit"]["oid"].as_str().map(str::to_owned))
+        .collect();
+    oids.sort_unstable();
+    oids.dedup();
+    if oids.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec!["rev-list", "--no-walk", "--parents"];
+    args.extend(oids.iter().map(String::as_str));
+    let out = crate::git::command::must(cwd, &args, "cannot read the commits", 30)?;
+    let parents: HashMap<&str, Vec<&str>> = out
+        .lines()
+        .filter_map(|line| {
+            let mut oids = line.split(' ');
+            Some((oids.next()?, oids.collect()))
+        })
+        .collect();
+    for range in ranges {
+        let found = range["commit"]["oid"].as_str().and_then(|oid| parents.get(oid));
+        if let Some(found) = found {
+            range["commit"]["parents"] = json!(found);
+        }
+    }
+    Ok(())
 }
 
 /// `git blame --porcelain` as runs: a commit's facts come with its first line alone.

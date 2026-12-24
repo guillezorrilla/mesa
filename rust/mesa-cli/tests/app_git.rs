@@ -752,6 +752,9 @@ fn a_files_history_follows_its_rename_and_blame_names_each_lines_commit() {
     assert_eq!(said, by_line);
     let one = cove.git("blame", &["src/tide table.ts", "--line", "4"]);
     assert_eq!(one["data"]["ranges"][0]["commit"]["author"], "Ada");
+    // The first commit has no parent, and a later one names the one before it.
+    assert_eq!(ranges[0]["commit"]["parents"], serde_json::json!([]));
+    assert_eq!(ranges[1]["commit"]["parents"].as_array().unwrap().len(), 1);
     let new = cove.git("blame", &["nope.ts"]);
     assert!(message(&new).starts_with("cannot blame nope.ts"), "{new}");
 }

@@ -37,7 +37,7 @@ export type GitCommitAction = {
 export type GitBlameRange = {
   line: number;
   end: number;
-  commit: Pick<GitGraphCommit, 'oid' | 'author' | 'authoredAt' | 'subject'> | null;
+  commit: Pick<GitGraphCommit, 'oid' | 'parents' | 'author' | 'authoredAt' | 'subject'> | null;
 };
 export type GitBlame = { checkout: Checkout; path: string; ranges: GitBlameRange[] };
 export type GitComparison = {
