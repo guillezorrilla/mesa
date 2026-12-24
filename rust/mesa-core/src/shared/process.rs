@@ -282,6 +282,85 @@ fn bytes_of(
     }
 }
 
+/// How a program read line by line ended.
+pub enum Lines {
+    /// Its exit code, none when a signal ended it, and its stderr.
+    Ended(Option<i32>, String),
+    /// It ran past its seconds, and was killed.
+    TimedOut,
+    /// `stopped` said so, and it was killed.
+    Stopped,
+}
+
+/// Runs `program` and gives `line` each line of its output as it comes, so no more than one is held.
+/// `stopped` is asked again and again, whether or not there is output.
+pub fn run_lines(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    stopped: &(dyn Fn() -> bool + Sync),
+    line: &mut dyn FnMut(&[u8]),
+) -> std::io::Result<Lines> {
+    use std::io::{BufRead, BufReader};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    const LOOK: Duration = Duration::from_millis(50);
+    let mut command = Command::new(self::program(program));
+    command.args(args);
+    allowed(&command)?;
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let pid = child.id() as i32;
+    let (out, err) = (child.stdout.take(), child.stderr.take());
+    let over = AtomicBool::new(false);
+    let (read, killed, said) = thread::scope(|scope| {
+        let watch = scope.spawn(|| {
+            let start = Instant::now();
+            while !over.load(Ordering::Acquire) {
+                let ended = match stopped() {
+                    true => Lines::Stopped,
+                    false if start.elapsed() > Duration::from_secs(seconds) => Lines::TimedOut,
+                    false => {
+                        thread::park_timeout(LOOK);
+                        continue;
+                    }
+                };
+                // SAFETY: the pid is this process's own child, not waited on before this ends.
+                unsafe { kill(pid, SIGKILL) };
+                return Some(ended);
+            }
+            None
+        });
+        let said = scope.spawn(|| {
+            let mut said = Vec::new();
+            err.map(|mut err| err.read_to_end(&mut said));
+            String::from_utf8_lossy(&said).into_owned()
+        });
+        let each = || {
+            let mut out = BufReader::new(out.into_iter().next().ok_or(std::io::ErrorKind::Other)?);
+            let mut held = Vec::new();
+            while out.read_until(b'\n', &mut held)? > 0 {
+                line(held.strip_suffix(b"\n").unwrap_or(&held));
+                held.clear();
+            }
+            Ok::<(), std::io::Error>(())
+        };
+        let read = each();
+        over.store(true, Ordering::Release);
+        watch.thread().unpark();
+        let killed = watch.join().unwrap_or_default();
+        (read, killed, said.join().unwrap_or_default())
+    });
+    let status = child.wait()?;
+    if let Some(killed) = killed {
+        return Ok(killed);
+    }
+    read?;
+    Ok(Lines::Ended(status.code(), said))
+}
+
 /// `envRunner`'s run: stdout, or its failure's `detail` in execFile's words (`spawn <file> ENOENT`, or
 /// `Command failed: <file> <args>\n<stderr>`), its output decoded as UTF-8 with replacements. Killed
 /// with SIGTERM at its timeout, as execFile kills it. `None` only when this process cannot wait

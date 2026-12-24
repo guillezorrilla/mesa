@@ -39,6 +39,7 @@ import {
   report,
   searchFor,
   sessionAction,
+  textFound,
   toasts,
   toastTexts,
 } from '@/lib/testing';
@@ -1007,14 +1008,6 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
         receipt: null,
       });
     },
-    'files search': () =>
-      envelope({
-        checkout,
-        query: 'second',
-        mode: 'content',
-        hits: [{ path: 'docs/guide.md', line: 2, preview: 'second line' }],
-        truncated: false,
-      }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
@@ -1112,12 +1105,12 @@ test('project Files tab searches, jumps to an exact line, and exposes checked fi
       });
     },
     'files search': () =>
-      envelope({
-        checkout,
-        query: 'second',
-        mode: 'content',
-        hits: [{ path: 'docs/guide.md', line: 2, preview: 'second line' }],
-        truncated: false,
+      textFound('docs/guide.md', {
+        line: 2,
+        column: 1,
+        length: 6,
+        text: 'second line',
+        ranges: [[0, 6]],
       }),
     'files create': (args) => {
       const path = args.at(-1) ?? '';
@@ -1162,23 +1155,20 @@ test('project Files tab searches, jumps to an exact line, and exposes checked fi
       (button) => button.textContent === 'Search',
     ),
   );
-  await choose(document.querySelector('[aria-label="File search mode"]') ?? undefined, 'content');
   await act(async () => {
-    const input = document.querySelector<HTMLInputElement>('[aria-label="Search files"]');
+    const input = document.querySelector<HTMLInputElement>('[aria-label="Search in files"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
       input,
       'second',
     );
     input?.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await click(
-    document.querySelector<HTMLButtonElement>('[aria-label="Run file search"]') ?? undefined,
-  );
-  await click(
+  const found = () =>
     document.querySelector<HTMLButtonElement>(
       '[aria-label="File search results"] button:nth-child(2)',
-    ) ?? undefined,
-  );
+    );
+  await vi.waitFor(() => expect(found()).not.toBeNull());
+  await click(found() ?? undefined);
   expect((await shownEditor()).line()).toBe(2);
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(

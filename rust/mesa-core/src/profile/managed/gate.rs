@@ -28,6 +28,7 @@ const ANSWERS: &[&str] = &[
     "show",
     "chat",
     "panel",
+    "scrollback",
     "prompt",
     "logs",
     "windows",

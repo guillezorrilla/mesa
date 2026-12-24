@@ -1,6 +1,7 @@
 import type { Config, ProjectRow, TreeRow } from '@mesa/core';
 import { DEFAULT_TERMINAL_PREFERENCES, reviewable } from '@mesa/core/browser';
 import type { OpenWay } from '@/features/files/useOpenFile';
+import type { WebLinkPlace } from '@/features/terminal/links/LinkMenuItems';
 import { TerminalPanel } from './TerminalPanel';
 import type { TerminalPanels } from './useTerminalPanels';
 
@@ -33,7 +34,7 @@ export function TerminalTiles({
   projects?: readonly ProjectRow[];
   acting: boolean;
   onFileLink?: (session: string, target: string, way: OpenWay) => void;
-  onWebLink: (session: string, url: string) => void;
+  onWebLink: (session: string, url: string, place?: WebLinkPlace) => void;
   onOpenTerminal: (id: string) => void;
 }) {
   const { liveRows, zoomed } = panels;

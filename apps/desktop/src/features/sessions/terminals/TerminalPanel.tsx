@@ -3,6 +3,7 @@ import { ExternalLink, Maximize2, Minimize2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import type { OpenWay } from '@/features/files/useOpenFile';
+import type { WebLinkPlace } from '@/features/terminal/links/LinkMenuItems';
 import { Terminal } from '@/features/terminal/Terminal';
 import { MessageActions } from './MessageActions';
 
@@ -17,7 +18,7 @@ export function TerminalPanel(props: {
   onOpenExternal: () => void;
   onClose: () => void;
   onFileLink?: (session: string, target: string, way: OpenWay) => void;
-  onWebLink?: (session: string, url: string) => void;
+  onWebLink?: (session: string, url: string, place?: WebLinkPlace) => void;
   grid?: boolean;
   selected?: boolean;
   /** The session in view: its terminal takes the keyboard. */

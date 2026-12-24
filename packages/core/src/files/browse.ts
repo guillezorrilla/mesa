@@ -13,14 +13,18 @@ export type FileEntry = {
   changed?: true;
   /** A folder that holds one folder and nothing else: where that chain of folders ends. */
   joined?: string;
+  /** The letters of the path a filter matched. */
+  ranges?: TextRange[];
 };
+/** Where a part of a text is, `[start, end)` as JavaScript counts. */
+export type TextRange = [start: number, end: number];
 /** The entries of the folders asked for, the checkout's top folder being `''`. */
 export type FileListing = {
   checkout: Checkout;
   gitDir: string;
   folders: { path: string; entries: FileEntry[] }[];
 };
-/** The files whose path holds a text. */
+/** The files whose path fits a filter, best first. */
 export type FileMatches = {
   checkout: Checkout;
   gitDir: string;
@@ -36,11 +40,31 @@ export type ShownFile = {
   size: number;
   bytes?: string;
 };
-export type FileHit = { path: string; line: number; preview: string };
+/** A file `files find` found, with the letters of its path that matched. */
+export type FoundFile = { path: string; ranges: TextRange[]; status?: FileStatus };
+export type FilesFound = {
+  checkout: Checkout;
+  query: string;
+  /** The line a query like `name:42` names. */
+  line?: number;
+  hits: FoundFile[];
+  truncated: boolean;
+};
+/** A line `files search` found: `column` (from 1) and `length` are its first match's in the file. */
+export type TextHit = {
+  line: number;
+  column: number;
+  length: number;
+  /** The line, or the part of a very long one around its match. */
+  text: string;
+  /** Every match in `text`. */
+  ranges: TextRange[];
+};
 export type FileSearch = {
   checkout: Checkout;
   query: string;
-  mode: 'name' | 'content';
-  hits: FileHit[];
-  truncated: boolean;
+  files: { path: string; hits: TextHit[] }[];
+  /** The lines found, and how many of them are not here. */
+  total: number;
+  cut: number;
 };

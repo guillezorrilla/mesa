@@ -64,7 +64,8 @@ export function useTreeCommands(props: FileTreeProps) {
   const [active, setActive] = useState<string>();
   const [menuPath, setMenuPath] = useState<string>();
   const [renaming, setRenaming] = useState<string>();
-  const renameNext = useRef<string>(undefined);
+  // What the menu asked for that takes the keyboard, once it has closed.
+  const next = useRef<RowAction>(undefined);
   const [asking, setAsking] = useState<Asking>();
   // The row to bring into view and focus once the tree shows it.
   const [seeking, setSeeking] = useState<string>();
@@ -193,14 +194,14 @@ export function useTreeCommands(props: FileTreeProps) {
       editor: externalName(external),
       openOn: setMenuPath,
       onAction: (action: RowAction) => {
-        // The open menu keeps the focus, which the name's field needs.
-        if (action === 'rename') renameNext.current = menuPath;
+        // The open menu keeps the focus, which the name's field and Search's need.
+        if (action === 'rename' || action === 'find') next.current = action;
         else act(action, rowAt(menuPath));
       },
       onClosed: () => {
-        if (renameNext.current) setRenaming(renameNext.current);
+        if (next.current) act(next.current, rowAt(menuPath));
         else if (menuPath && !asking) element(menuPath)?.focus();
-        renameNext.current = undefined;
+        next.current = undefined;
       },
     },
     dialog: {

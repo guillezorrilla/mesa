@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, use } from 'react';
 import { wayOf } from '@/features/files/useOpenFile';
-import { SessionFilesContext } from '../../pane/sessionFiles';
+import { SessionFilesContext } from '../../pane/files/sessionFiles';
 
 const PATH = String.raw`(?:~?\/|\.{1,2}\/)?(?:[\w.@+[\]-]+\/)*[\w.@+[\]-]*\.[A-Za-z][\w+-]*(?::\d+(?::\d+)?)?`;
 const WHOLE = new RegExp(`^${PATH}$`);

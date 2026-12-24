@@ -15,8 +15,8 @@ import { SwitchViewDialog } from './chat/view/SwitchViewDialog';
 import { crewStamp } from './crew/crewPlan';
 import { SessionDialogs } from './dialogs/SessionDialogs';
 import { GridToolbar } from './grid/GridToolbar';
+import { SessionFilesContext } from './pane/files/sessionFiles';
 import { SidePane } from './pane/SidePane';
-import { SessionFilesContext } from './pane/sessionFiles';
 import { SessionStart } from './SessionStart';
 import { SelectedSessionBar } from './selected/SelectedSessionBar';
 import { SessionActionsMenu } from './selected/SessionActionsMenu';
@@ -67,7 +67,7 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
               projects={props.projects}
               acting={acting}
               pane={pane.button}
-              onFindFile={pane.findFile}
+              onFindFile={pane.quickOpen.show}
               onProject={props.onProject}
               onSessions={props.onSessions}
               onSwap={commands.swap}
