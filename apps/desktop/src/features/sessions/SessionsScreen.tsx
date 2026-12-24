@@ -329,10 +329,6 @@ export function SessionsScreen(
               props.onSelectSession?.(session);
             }}
             onOpenTerminal={commands.openTerminal}
-            onReviewResponse={(id, response) => {
-              side.requestReview(response);
-              props.onSelectSession?.(id);
-            }}
           />
         </div>
       </div>

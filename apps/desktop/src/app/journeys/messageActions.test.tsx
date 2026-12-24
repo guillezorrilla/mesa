@@ -57,21 +57,11 @@ test('hovering the terminal shows Copy, which copies the latest response, until 
   const { platform, terminal } = await setup();
   expect(toolbar()).toBeNull();
   await hover(terminal);
-  expect(toolbar()).not.toBeNull();
+  expect(toolbar()?.querySelectorAll('button')).toHaveLength(1);
   await click(button('Copy latest reply'));
   expect(platform.pasteboard).toEqual(['A violet otter.']);
   await leave(terminal);
   expect(toolbar()).toBeNull();
-});
-
-test('Replies opens the Replies pane on the latest reply', async () => {
-  const { terminal } = await setup();
-  await hover(terminal);
-  await click(button('Replies'));
-  const replies = document.querySelector('section[aria-label="Replies"]') as HTMLElement;
-  expect(replies).not.toBeNull();
-  const heads = [...replies.querySelectorAll('button[aria-expanded]')];
-  expect(heads.map((head) => head.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
 });
 
 test('with terminal.messageActions off, hovering shows no overlay and reads no responses', async () => {
@@ -95,13 +85,11 @@ test('the overlay never takes keyboard focus from the terminal', async () => {
   expect(document.activeElement).toBe(input);
   await hover(terminal);
   expect(document.activeElement).toBe(input);
-  for (const label of ['Copy latest reply', 'Replies']) {
-    const action = button(label) as HTMLButtonElement;
-    expect(action.tabIndex).toBe(-1);
-    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-    act(() => void action.dispatchEvent(press));
-    expect(press.defaultPrevented).toBe(true);
-  }
+  const copy = button('Copy latest reply') as HTMLButtonElement;
+  expect(copy.tabIndex).toBe(-1);
+  const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  act(() => void copy.dispatchEvent(press));
+  expect(press.defaultPrevented).toBe(true);
   await click(button('Copy latest reply'));
   expect(platform.pasteboard).toEqual(['A violet otter.']);
   expect(document.activeElement).toBe(input);

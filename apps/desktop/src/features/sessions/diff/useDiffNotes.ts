@@ -5,7 +5,7 @@ import { type Message, said } from '@/components/status/Toast';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { guardrailOf } from '../dialogs/GuardrailDialog';
-import { reviewOutcome } from '../review/reviewOutcome';
+import { reviewOutcome } from './reviewOutcome';
 
 /** Where Send notes sends: the open file's only (`path`), and to whom (`to`: none is its own). */
 type NotesSend = { path?: string; to?: string };
