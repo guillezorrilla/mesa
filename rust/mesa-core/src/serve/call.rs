@@ -148,7 +148,7 @@ pub fn run(
     })
 }
 
-/// Waits for the call to ask for its stdin and gives it, then ends its input. A caller that sent
+/// Waits for the call to ask for its stdin and gives it. A caller that sent
 /// none in its place stops the call (`Some` of what it sent instead).
 fn answer_ask(socket: UnixStream, input: Input, pid: u32) -> Option<Asked> {
     let mut line = Vec::new();
@@ -169,8 +169,7 @@ fn answer_ask(socket: UnixStream, input: Input, pid: u32) -> Option<Asked> {
         },
     };
     let mut socket = socket;
-    let _ = socket.write_all(text.as_bytes());
-    let _ = socket.shutdown(std::net::Shutdown::Write);
+    let _ = socket.write_all(format!("{}\n{text}", text.len()).as_bytes());
     None
 }
 

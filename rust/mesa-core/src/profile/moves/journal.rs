@@ -79,8 +79,11 @@ pub(super) struct OnMachine {
     pub folders: BTreeMap<String, Vec<String>>,
     /// The bots and Automations that were on here when the person went over to the machine.
     pub on: Option<On>,
-    /// The ones of those that are not known to have started there yet.
+    /// The ones of those that are still to start there.
     pub waits: On,
+    /// Those that were there as they came before the first try to start them: that they are on is this
+    /// move's doing. With the print of each without whether it is on, to know one that a person changed.
+    pub starts: Vec<(Shelf, String)>,
     /// All of those are on there.
     pub used: bool,
     /// An undo began and is not known to have ended: what it removed reads as removed by a person.

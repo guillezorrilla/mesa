@@ -9,7 +9,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use common::bots::{chat, hook, inside, with_claude};
-use common::machine_moves::{PASSWORD, ended, go, key, odd, two, why};
+use common::machine_moves::{PASSWORD, ended, go, key, odd, two, why, worktree};
 use common::machines::Two;
 use common::message;
 use common::moves::keys;
@@ -106,6 +106,98 @@ fn a_project_that_was_only_looked_at_there_is_brought_up_to_date() {
 }
 
 #[test]
+fn a_branch_does_not_move_under_a_worktree_that_stays_as_it_is() {
+    let two = two();
+    go(&two, &[]);
+    let (here, there) = (worktree(&two.mac), worktree(&two.there));
+    let head = |dir: &Path| git(dir, &["rev-parse", "HEAD"]);
+    let (before, looks) = (head(&there), git(&there, &["status", "--porcelain"]));
+    // Its session is none that goes this time.
+    let sessions = two.mac.home.join(".mesa/default/sessions");
+    let all = std::fs::read_dir(&sessions).unwrap().flatten();
+    for record in all.filter(|e| {
+        std::fs::read_to_string(e.path()).is_ok_and(|text| text.contains("session-kelp"))
+    }) {
+        std::fs::remove_file(record.path()).unwrap();
+    }
+    git(&here, &["add", "."]);
+    git(&here, &["commit", "-qm", "Made here"]);
+    let data = go(&two, &[]);
+    assert!(why(&data, "careful", "project:odd").contains("a branch in it does not go"));
+    assert_ne!(head(&here), before);
+    assert_eq!(head(&there), before);
+    assert_eq!(git(&there, &["status", "--porcelain"]), looks);
+}
+
+#[test]
+fn a_later_copy_brings_what_git_packed_and_is_not_stopped_by_a_new_name() {
+    let two = two();
+    let (here, there) = (odd(&two.mac), odd(&two.there));
+    let fetched = ["update-ref", "refs/remotes/origin/main", "main"];
+    git(&here, &fetched);
+    let main = git(&here, &["rev-parse", "main"]);
+    std::fs::write(here.join(".git/MERGE_HEAD"), format!("{main}\n")).unwrap();
+    go(&two, &[]);
+    std::fs::remove_file(here.join(".git/MERGE_HEAD")).unwrap();
+    git(&here, &["commit", "-qam", "Made here"]);
+    git(&here, &fetched);
+    git(&here, &["pack-refs", "--all"]);
+    let data = go(&two, &[]);
+    let at = |dir: &Path| git(dir, &["rev-parse", "origin/main", "main"]);
+    assert_eq!(at(&here), at(&there));
+    assert!(why(&data, "careful", "project:odd").contains("still open on tide"));
+    // What is fetched has a name now that goes through the one before.
+    git(&here, &["update-ref", "-d", "refs/remotes/origin/main"]);
+    git(
+        &here,
+        &["update-ref", "refs/remotes/origin/main/two", "main"],
+    );
+    std::fs::write(here.join("mesa.yaml"), "name: odd\n# here\n").unwrap();
+    let data = go(&two, &[]);
+    assert!(why(&data, "careful", "project:odd").contains("git fetch --prune"));
+    assert!(
+        two.there
+            .read("code/two words; touch x/mesa.yaml")
+            .contains("here")
+    );
+    // A folder takes the place of a file that went.
+    std::fs::remove_file(here.join("run.sh")).unwrap();
+    std::fs::create_dir(here.join("run.sh")).unwrap();
+    std::fs::write(here.join("run.sh/new.txt"), "new\n").unwrap();
+    let data = go(&two, &[]);
+    assert!(why(&data, "careful", "project:odd").contains("does not go"));
+    assert!(there.join("run.sh").is_file());
+}
+
+#[test]
+fn undo_takes_back_a_later_copy_that_was_cut_off() {
+    let two = two();
+    go(&two, &[]);
+    let here = odd(&two.mac);
+    std::fs::write(here.join("mesa.yaml"), "name: odd\n# here\n").unwrap();
+    let state = || {
+        let row = two.mac.json(&["machines", "moves", "--json"], &[])["data"][0].clone();
+        row["state"].as_str().unwrap().to_owned()
+    };
+    for lines in 1..40 {
+        two.mode(&format!("cut{lines}"));
+        let args = ["machines", "move", "tide", "--yes", "--json"];
+        assert_eq!(two.mac.said(&args, "", &[])["ok"], false);
+        if state() == "copying" {
+            break;
+        }
+    }
+    let _ = std::fs::remove_file(two.mac.home.join("ssh.mode"));
+    assert_eq!(state(), "copying");
+    let own = two.there.read("code/two words; touch x/mesa.yaml");
+    assert!(!own.contains("here"), "it was cut off before that file");
+    let undo = ["machines", "moves", "undo", "tide", "--yes", "--json"];
+    let data = two.mac.json(&undo, &[])["data"].clone();
+    assert!(!data["stays"].to_string().contains("project:odd"), "{data}");
+    assert!(!odd(&two.there).exists());
+}
+
+#[test]
 fn a_key_is_asked_about_wherever_it_hides() {
     let two = two();
     let odd = odd(&two.mac);
@@ -117,8 +209,9 @@ fn a_key_is_asked_about_wherever_it_hides() {
     // Committed without a key, and with one since; one is staged; one is in a folder git ignores.
     file("app.json", "{}\n");
     file("deep/own.txt", "own\n");
+    file("old.json", &format!("{{\"token\": \"{}\"}}\n", key()));
     file(".gitignore", "node_modules\n.env\nprivate/\n");
-    git(&odd, &["add", "app.json", "deep", ".gitignore"]);
+    git(&odd, &["add", "app.json", "deep", "old.json", ".gitignore"]);
     git(&odd, &["commit", "-qm", "Second"]);
     file("app.json", &format!("{{\"token\": \"{}\"}}\n", key()));
     file("staged.pem", "a key\n");
@@ -155,12 +248,13 @@ fn a_key_is_asked_about_wherever_it_hides() {
         "a GitHub token is in it"
     );
     assert!(why(&data, "asks", "file:odd/staged.pem").contains("looks like"));
-    assert!(why(&data, "careful", "project:odd").contains("staged.pem"));
+    let project = data["careful"].to_string();
+    assert!(project.contains("staged.pem"), "{project}");
     assert!(
-        data["careful"]
-            .to_string()
-            .contains("film.bin: larger than 16 MB")
+        project.contains("old.json: a GitHub token is in it, and it is in the git history"),
+        "{project}"
     );
+    assert!(project.contains("film.bin: larger than 16 MB"), "{project}");
     assert!(why(&data, "asks", "file:odd/private/a/.env").contains("looks like"));
     let there = common::machine_moves::odd(&two.there);
     for left in [

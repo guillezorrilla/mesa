@@ -7,9 +7,12 @@ use super::arrive::passing;
 use crate::profile::moves::item::{Item, Shelf, Unit};
 use crate::profile::moves::journal::Kept;
 use crate::profile::moves::plan::{Step, step};
+use crate::profile::moves::shelves::home;
 use crate::shared::hash::sha256;
 
 pub(super) type Before<'a> = BTreeMap<&'a Shelf, &'a Kept>;
+/// The worktrees the machine has, and what each is on (wire.rs `Seen`).
+pub(super) type Worktrees = BTreeMap<String, String>;
 
 #[derive(Default)]
 pub(super) struct Again {
@@ -21,6 +24,13 @@ pub(super) struct Again {
     pub looked: Vec<(Shelf, String)>,
     /// It is the machine's by now, and this Mac has changes that do not go.
     pub behind: bool,
+    /// A branch that does not go, as a worktree there is on it and does not go either.
+    pub held: bool,
+    /// A merge or rebase that ended here and is still open there.
+    pub open: bool,
+    /// A fetched branch or a tag that does not go as a file, as an older one there is in its way. Where git had
+    /// packed it, it goes in that file.
+    pub old: bool,
 }
 
 /// What an earlier run sent of `item`, whole or not.
@@ -33,12 +43,42 @@ pub(super) fn looked_at(shelf: &Shelf) -> bool {
     matches!(shelf, Shelf::Home(path) if passing(path))
 }
 
+/// The files of a merge or rebase that were sent for `unit`, and that this Mac has no more.
+pub(super) fn ended<'a>(unit: &Unit, before: &Before<'a>) -> Vec<&'a Shelf> {
+    const HEADS: [&str; 3] = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"];
+    const FOLDERS: [&str; 3] = ["/rebase-merge/", "/rebase-apply/", "/sequencer/"];
+    let key = unit.key();
+    let items: BTreeSet<&Shelf> = unit.items.iter().map(|item| &item.shelf).collect();
+    let of = |shelf: &Shelf| {
+        matches!(shelf, Shelf::Home(path) if path.split_once("/.git/").is_some_and(|(_, rel)| {
+            HEADS.iter().any(|head| rel.ends_with(head)) || FOLDERS.iter().any(|f| format!("/{rel}").contains(f))
+        }))
+    };
+    let all = before
+        .values()
+        .filter(|k| k.ours && k.unit == key && of(&k.shelf));
+    all.map(|k| &k.shelf)
+        .filter(|shelf| !items.contains(shelf))
+        .collect()
+}
+
+/// Whether what is there is in the way of `item`: git had a fetched branch or a tag `a` where it has `a/b`
+/// by now, or the other way round. A branch of the person's own is none: a folder may be on it.
+fn in_the_way(item: &Item, there: Option<&String>) -> bool {
+    let of = matches!(&item.shelf, Shelf::Home(path) if path.split_once("/.git/").is_some_and(|(_, rel)| {
+        let rel = rel.strip_prefix("logs/").unwrap_or(rel);
+        rel.starts_with("refs/") && !rel.starts_with("refs/heads/")
+    }));
+    of && item.becomes != home::FOLDER
+        && there.is_some_and(|there| there == home::FOLDER || there == home::OTHER)
+}
+
 /// Whether `unit` was gone on with there since a copy of it was checked. `worktrees` are the ones the
 /// machine has, by their folder in the repository.
-fn used(unit: &Unit, there: &[Option<String>], before: &Before, worktrees: &[String]) -> bool {
+fn used(unit: &Unit, there: &[Option<String>], before: &Before, worktrees: &Worktrees) -> bool {
     let all = || {
         let all = unit.items.iter().zip(there);
-        all.filter(|(item, _)| !looked_at(&item.shelf))
+        all.filter(|(item, there)| !looked_at(&item.shelf) && !in_the_way(item, there.as_ref()))
     };
     let was = |item: &Item| sent(item, before).is_some_and(|sent| sent.checked);
     if !["project", "worktree"].contains(&unit.kind) || !all().any(|(item, _)| was(item)) {
@@ -63,7 +103,7 @@ fn used(unit: &Unit, there: &[Option<String>], before: &Before, worktrees: &[Str
             .any(|item| matches!(&item.shelf, Shelf::Home(path) if *path == of))
             && before.keys().find(came).is_none()
     };
-    changed || worktrees.iter().any(own)
+    changed || worktrees.keys().any(own)
 }
 
 /// The branch a worktree is on, by its name in a repository: `refs/heads/tide`.
@@ -81,12 +121,12 @@ pub(super) fn steps(
     there: &[&[Option<String>]],
     before: &Before,
     needs: &BTreeMap<String, Vec<String>>,
-    worktrees: &[String],
+    there_are: &Worktrees,
 ) -> Vec<Again> {
     let project = |unit: &Unit| needs.get(&unit.key())?.first().cloned();
     let mut gone_on: BTreeSet<String> = BTreeSet::new();
     for (unit, there) in goes.iter().zip(there) {
-        if used(unit, there, before, worktrees) {
+        if used(unit, there, before, there_are) {
             gone_on.insert(unit.key());
             // A worktree shares its project's branches.
             if unit.kind == "worktree" {
@@ -101,16 +141,35 @@ pub(super) fn steps(
             branches.entry(project).or_default().push(branch);
         }
     }
+    let updated = |worktree: &str| {
+        let mut own = goes
+            .iter()
+            .filter(|u| u.kind == "worktree" && !gone_on.contains(&u.key()));
+        own.any(|unit| {
+            unit.items.iter().any(|item| {
+                matches!(&item.shelf, Shelf::Home(path) if path.strip_prefix(worktree).is_some_and(|p| p.starts_with('/')))
+            })
+        })
+    };
+    let mut held: BTreeSet<String> = BTreeSet::new();
+    for (worktree, head) in there_are.iter().filter(|(worktree, _)| !updated(worktree)) {
+        if let (Some((git, _)), Some(branch)) = (
+            worktree.rsplit_once("/worktrees/"),
+            head.strip_prefix("ref: "),
+        ) {
+            held.extend([format!("{git}/{branch}"), format!("{git}/logs/{branch}")]);
+        }
+    }
     let mut lacks: BTreeSet<(String, String)> = BTreeSet::new();
     let mut all: Vec<Again> = Vec::new();
     for (unit, there) in goes.iter().zip(there) {
         let key = unit.key();
         if !gone_on.contains(&key) {
-            all.push(copied(unit, there, before));
+            all.push(copied(unit, there, before, &held));
             continue;
         }
         let wanted = branches.get(&key).map(Vec::as_slice).unwrap_or_default();
-        let (again, came) = left(unit, there, before, wanted);
+        let (again, came) = left(unit, there, before, (wanted, &held));
         let gone = wanted.iter().filter(|branch| !came.contains(*branch));
         lacks.extend(gone.map(|branch| (key.clone(), branch.clone())));
         all.push(again);
@@ -134,11 +193,25 @@ pub(super) fn steps(
     all
 }
 
+/// Whether `shelf` is one of the branches `held` there.
+fn is_held(shelf: &Shelf, held: &BTreeSet<String>) -> bool {
+    matches!(shelf, Shelf::Home(path) if held.contains(path))
+}
+
 /// The steps of a unit that is only a copy there.
-fn copied(unit: &Unit, there: &[Option<String>], before: &Before) -> Again {
+fn copied(
+    unit: &Unit,
+    there: &[Option<String>],
+    before: &Before,
+    held: &BTreeSet<String>,
+) -> Again {
     let mut again = Again::default();
     for (item, there) in unit.items.iter().zip(there) {
         let step = match (sent(item, before), there) {
+            (_, there) if in_the_way(item, there.as_ref()) => {
+                again.old = true;
+                Some(Step::Left)
+            }
             // It was removed there.
             (Some(sent), None) if sent.checked => Some(Step::Left),
             (Some(sent), Some(print)) if looked_at(&item.shelf) && *print != item.becomes => {
@@ -152,6 +225,10 @@ fn copied(unit: &Unit, there: &[Option<String>], before: &Before) -> Again {
             _ => step(item, there.as_deref(), before.get(&item.shelf).copied()),
         };
         match step {
+            Some(Step::Place | Step::Renew) if is_held(&item.shelf, held) => {
+                again.held = true;
+                again.steps.push(Step::Left);
+            }
             Some(step) => again.steps.push(step),
             None if again.clash.is_none() => again.clash = Some(item.shelf.shown()),
             None => {}
@@ -161,13 +238,12 @@ fn copied(unit: &Unit, there: &[Option<String>], before: &Before) -> Again {
 }
 
 /// The steps of a project or worktree that is the machine's by now, and the ones of `wanted` it has then:
-/// it gets the commits it lacks and those branches, unless they changed there or are checked out in its
-/// folder. The rest stays as it is there.
+/// it gets the commits it lacks and those branches, unless they changed there or are checked out there. The rest stays as it is there.
 fn left(
     unit: &Unit,
     there: &[Option<String>],
     before: &Before,
-    wanted: &[String],
+    (wanted, held): (&[String], &BTreeSet<String>),
 ) -> (Again, BTreeSet<String>) {
     // Of the project's own repository, not of one inside it.
     let to = unit.items.iter().find_map(|item| match &item.shelf {
@@ -200,7 +276,8 @@ fn left(
     for (item, there) in all() {
         let name = own(item).unwrap_or_default();
         let branch = name.strip_prefix("logs/").unwrap_or(&name);
-        let goes = wanted.iter().any(|w| w == branch) && !out(branch);
+        let goes =
+            wanted.iter().any(|w| w == branch) && !out(branch) && !is_held(&item.shelf, held);
         let sent = sent(item, before);
         let is_new = there.is_none() && sent.is_none_or(|sent| !sent.checked);
         let as_sent = there.as_ref().is_some_and(|there| {
@@ -247,6 +324,10 @@ mod tests {
     }
 
     fn of(project: &[File], worktree: &[File]) -> Vec<Again> {
+        beside(project, worktree, &Worktrees::new())
+    }
+
+    fn beside(project: &[File], worktree: &[File], worktrees: &Worktrees) -> Vec<Again> {
         let kept = |unit: &str, f: &File| Kept {
             unit: unit.into(),
             title: "tide".into(),
@@ -276,7 +357,7 @@ mod tests {
             &[&there(project), &there(worktree)],
             &went.iter().map(|k| (&k.shelf, k)).collect(),
             &needs,
-            &[],
+            worktrees,
         )
     }
 
@@ -361,6 +442,57 @@ mod tests {
         ];
         let again = of(&both, &[]);
         assert!(again[0].clash.is_none() && again[0].behind);
+    }
+
+    #[test]
+    fn a_branch_does_not_move_under_a_worktree_that_stays_as_it_is() {
+        let on = |name: &str| {
+            let at = format!("tide/.git/worktrees/{name}");
+            Worktrees::from([(at, "ref: refs/heads/kelp".to_owned())])
+        };
+        let project = [
+            ("tide/.git/HEAD", "m", true, "m", "m"),
+            ("tide/.git/refs/heads/kelp", "1", true, "2", "1"),
+            ("tide/.git/logs/refs/heads/kelp", "1", true, "2", "1"),
+            // Of an earlier run, so the machine did not make the worktree.
+            ("tide/.git/worktrees/k/HEAD", "1", true, "1", "1"),
+        ];
+        // Its session runs on the Mac again.
+        let again = beside(&project, &[], &on("k"));
+        assert_eq!(again[0].steps, [Step::There, LEFT, LEFT, Step::There]);
+        assert!(again[0].held && !again[0].behind);
+        // It goes along, so both are new.
+        let renew = Step::Renew;
+        let again = beside(&project[..3], &[KELP], &on("k"));
+        assert_eq!(again[0].steps[1..], [renew, renew]);
+        // Another there is on it.
+        let again = beside(&project[..3], &[KELP], &on("made"));
+        assert_eq!(again[0].steps[1..], [LEFT, LEFT]);
+        assert!(again[1].clash.is_some());
+    }
+
+    #[test]
+    fn an_older_fetched_branch_in_the_way_does_not_stop_a_project() {
+        let project = [
+            ("tide/a.txt", "1", true, "2", "1"),
+            (
+                "tide/.git/refs/remotes/origin/kelp/two",
+                "",
+                false,
+                "1",
+                home::OTHER,
+            ),
+            (
+                "tide/.git/refs/remotes/origin/reef",
+                "",
+                false,
+                "1",
+                home::FOLDER,
+            ),
+        ];
+        let again = &of(&project, &[])[0];
+        assert_eq!(again.steps, [Step::Renew, LEFT, LEFT]);
+        assert!(again.old && !again.behind && again.clash.is_none());
     }
 
     #[test]

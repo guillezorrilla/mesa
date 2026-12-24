@@ -79,9 +79,11 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
             // A machine that was made again under this name has nothing of the move.
             journal.kept.clear();
         }
-        let mut units: BTreeMap<&str, Vec<(Shelf, String)>> = BTreeMap::new();
+        let mut units: BTreeMap<&str, Vec<(Shelf, Vec<String>)>> = BTreeMap::new();
         for kept in journal.kept.iter().filter(|k| k.ours) {
-            let item = (kept.shelf.clone(), kept.becomes.clone());
+            // A later run that was cut off did not get to all of them.
+            let came = [std::slice::from_ref(&kept.becomes), &kept.over].concat();
+            let item = (kept.shelf.clone(), came);
             units.entry(&kept.unit).or_default().push(item);
         }
         // A file the person took along is part of its project, which stays whole.
@@ -153,23 +155,15 @@ pub(super) fn undo(call: &Call, name: &str) -> Result<Value, Failure> {
         left.bots.retain(|name| stays_there(List::Bots, name));
         left.automations
             .retain(|name| stays_there(List::Automations, name));
-        for (list, off, names) in [
-            (List::Bots, ["bots", "pause"], &left.bots),
-            (
-                List::Automations,
-                ["automations", "disable"],
-                &left.automations,
-            ),
+        for (off, names) in [
+            (["bots", "pause"], &left.bots),
+            (["automations", "disable"], &left.automations),
         ] {
-            let shelves: Vec<Shelf> = names.iter().map(|name| entry(list, name)).collect();
-            // One that a person removed there is on nowhere.
-            for (name, _) in names
-                .iter()
-                .zip(there.prints(&shelves)?)
-                .filter(|(_, print)| print.is_some())
-            {
+            for name in names {
                 let said = there.run(&[off[0], off[1], "--", name], String::new())?;
-                if let Some(why) = super::start::refused(&said) {
+                // One that was removed there is off.
+                let gone = said["items"][0]["error"]["code"] == "not_found";
+                if let Some(why) = super::start::refused(&said).filter(|_| !gone) {
                     let why = crate::machines::link::plain(&why);
                     let message = format!("{name} may still be on on {}: {why}", machine.name);
                     return Err(Failure::internal(message));

@@ -62,8 +62,10 @@ pub(in crate::profile::moves::machine) fn found(path: &Path, rel: &str) -> Optio
     if key_like(rel) {
         return Some("it looks like a file with keys".to_owned());
     }
-    let size = std::fs::metadata(path).ok()?.len();
-    let bytes = std::fs::read(path).ok().filter(|_| size <= READ)?;
+    if std::fs::metadata(path).ok()?.len() > READ {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
     Some(format!("{} is in it", patterns::secret_in(&bytes)?))
 }
 

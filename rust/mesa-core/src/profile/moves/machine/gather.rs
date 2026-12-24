@@ -301,6 +301,21 @@ impl Gathered<'_> {
                     "it is on {machine} already and went on since, so what changed in it here does not go"
                 ));
             }
+            if again.held {
+                say(format!(
+                    "a branch in it does not go, as a worktree on {machine} is on that branch and does not go along"
+                ));
+            }
+            if again.old {
+                say(format!(
+                    "a fetched branch or a tag in it may be missing on {machine}, as an older one there has its place: git fetch --prune there puts that right"
+                ));
+            }
+            if again.open {
+                say(format!(
+                    "a merge or rebase that ended on this Mac is still open on {machine}: end it there with git merge --quit or git rebase --quit"
+                ));
+            }
             if ["prompt", "bot", "automation"].contains(&unit.kind) {
                 let texts = unit.items.iter().filter_map(|item| match &item.next {
                     Some(next) => Some(next.clone()),

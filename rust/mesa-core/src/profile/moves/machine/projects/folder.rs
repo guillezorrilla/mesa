@@ -132,10 +132,8 @@ impl Taken {
             return Ok(());
         };
         if tracked.is_some_and(|(cwd, name)| keys::committed(cwd, name, &path)) {
-            if keys::key_like(rel) {
-                let why = "a file that looks like keys, and is in the git history that goes";
-                self.found.push((rel.to_owned(), why.into()));
-            }
+            let why = format!("{why}, and it is in the git history that goes");
+            self.found.push((rel.to_owned(), why));
             self.items.push(item);
             return Ok(());
         }
