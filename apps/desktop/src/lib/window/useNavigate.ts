@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, use } from 'react';
 import type { WorkspaceView } from './workspaceView';
 
 /**
@@ -9,4 +9,4 @@ export const NavigateContext = createContext<((view: WorkspaceView) => void) | u
   undefined,
 );
 
-export const useNavigate = () => useContext(NavigateContext);
+export const useNavigate = () => use(NavigateContext);

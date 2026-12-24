@@ -1,5 +1,5 @@
 import type { MachineList } from '@mesa/core';
-import { createContext, type RefObject, useContext } from 'react';
+import { createContext, type RefObject, use } from 'react';
 import type { MachineStatus, NotificationTarget } from '../bridge/platform';
 import type { Client } from '../client';
 
@@ -66,4 +66,4 @@ export const aboutMac = ({ mac, known, refreshKnown, changed }: Place): Place =>
 /** A screen rendered on its own is on this Mac. */
 export const PlaceContext = createContext<Place>(THIS_MAC);
 
-export const usePlace = () => useContext(PlaceContext);
+export const usePlace = () => use(PlaceContext);

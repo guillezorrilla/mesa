@@ -37,9 +37,9 @@ test('a project with no origin is offered GitHub in its reviews, opening its set
     prs: () => envelope({ prs: [], blocked: [], problems: [], quiet: [] }),
   });
   const byTestId = await renderWithMesa(
-    <NavigateContext.Provider value={(view) => views.push(view)}>
+    <NavigateContext value={(view) => views.push(view)}>
       <ProjectReviews project="pos-bridge" onSetup={() => undefined} onOpen={() => undefined} />
-    </NavigateContext.Provider>,
+    </NavigateContext>,
     bridge,
   );
   expect(byTestId('put-on-github')[0]?.textContent).toContain('pos-bridge is only on this Mac.');
@@ -57,9 +57,9 @@ test('a project with an origin, or one elsewhere, is offered nothing', async () 
       prs: () => envelope({ prs: [], blocked: [], problems: [], quiet: [] }),
     });
     const byTestId = await renderWithMesa(
-      <NavigateContext.Provider value={() => undefined}>
+      <NavigateContext value={() => undefined}>
         <ProjectReviews project="pos-bridge" onSetup={() => undefined} onOpen={() => undefined} />
-      </NavigateContext.Provider>,
+      </NavigateContext>,
       bridge,
     );
     expect(byTestId('put-on-github')).toHaveLength(0);

@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, use } from 'react';
 import type { SettingsCategory } from './categories';
 
 /**
@@ -10,4 +10,4 @@ export const OpenSettingsContext = createContext<
   ((category: SettingsCategory, project?: string) => void) | undefined
 >(undefined);
 
-export const useOpenSettings = () => useContext(OpenSettingsContext);
+export const useOpenSettings = () => use(OpenSettingsContext);
