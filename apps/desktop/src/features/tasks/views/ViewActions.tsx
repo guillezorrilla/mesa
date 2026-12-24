@@ -29,7 +29,7 @@ export function ViewActions(props: {
     if (!now) return undefined;
     if (now.tracker && now.tracker !== view.provider)
       return {
-        text: `${project} tracks work in ${TRACKERS[now.tracker].name}, and ${view.name} is a ${TRACKERS[view.provider].name} view. To follow it, open Ticket settings in Tasks, pick ${project} and click Change.`,
+        text: `${project} tracks work in ${TRACKERS[now.tracker].name}, and ${view.name} is a ${TRACKERS[view.provider].name} view. To follow it, open Ticket settings in Tasks, pick ${project}, click Change and choose ${TRACKERS[view.provider].name}.`,
         tone: 'alert',
       };
     if (!now.tracker && !(await run('tickets.tracker', { project, tracker: view.provider })))

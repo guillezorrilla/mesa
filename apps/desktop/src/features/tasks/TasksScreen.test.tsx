@@ -303,7 +303,7 @@ test("a view of another tracker than the project's says what to click, not a com
   await click(menuItems().find((item) => item.textContent === 'Manage views'));
   await pick(button('Followed by 1 project'), 'lantern-cove');
   expect(toastTexts(byTestId)).toEqual([
-    'lantern-cove tracks work in Linear, and Late tides is a Jira view. To follow it, open Ticket settings in Tasks, pick lantern-cove and click Change.',
+    'lantern-cove tracks work in Linear, and Late tides is a Jira view. To follow it, open Ticket settings in Tasks, pick lantern-cove, click Change and choose Jira.',
   ]);
   expect(words().filter((line) => line.startsWith('tickets follow'))).toEqual([]);
 });
