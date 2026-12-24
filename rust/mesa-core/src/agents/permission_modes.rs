@@ -36,7 +36,11 @@ pub(crate) const KEPT_MODES: &[&str] = &[
 pub(crate) fn modes(agent: &str) -> Vec<&'static str> {
     match agent {
         "claude" => CLAUDE_PERMISSION_MODES.to_vec(),
-        "codex" => CODEX_PRESETS.iter().map(|p| p.0).collect(),
+        // Its plan mode is beside its presets: the one it had stays while it plans.
+        "codex" => {
+            let presets = CODEX_PRESETS.iter().map(|p| p.0);
+            presets.chain(["plan"]).collect()
+        }
         _ => ANTIGRAVITY_MODES.to_vec(),
     }
 }

@@ -53,6 +53,10 @@ pub(crate) fn hold(
         return Ok(None);
     }
     let name = bot["name"].as_str().unwrap_or_default();
+    if !flags.images.is_empty() {
+        let message = format!("bot {name} is paused, and a held message takes no image");
+        return Err(Failure::usage(message));
+    }
     let typed = crate::shared::text::untrusted::typeable(text);
     if crate::shared::formats::schema::js_trim(&typed).is_empty() {
         let message = "nothing to send: the prompt is empty";

@@ -318,10 +318,83 @@ pub fn read_controls(
         "modes".into(),
         json!(agent_modes(agent, started.as_deref())),
     );
+    // What its model takes, by its own list.
+    let own = c.get("model").and_then(Value::as_str).map(str::to_owned);
+    let own = own.and_then(|m| Some(c.get("modelEfforts")?.get(&m)?.clone()));
+    if let Some(efforts) = own {
+        c.insert("efforts".into(), efforts);
+    }
     if launched == Some(SKIPS) {
         c.insert("mode".into(), json!(SKIPS));
     }
     Ok(c)
+}
+
+/// The limits of the plan a Codex app-server line reads out, each in the place of the last of its name:
+/// an update leaves out what did not change.
+fn codex_limits(c: &mut Map<String, Value>, e: &Value) {
+    use crate::usage::limits::codex_snapshot::{account_reading, rate_limits, reading};
+    let read = match e.get("method") {
+        None => rate_limits(e).and_then(|_| account_reading(&e["result"])),
+        Some(_) => rate_limits(e).and_then(reading),
+    };
+    let Some(read) = read else { return };
+    let mut limits = c
+        .get("limits")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for limit in read["limits"].as_array().into_iter().flatten() {
+        let mut row = json!({"label": limit["label"], "usedPercent": limit["percent"]});
+        if let Some(resets) = limit.get("resets") {
+            row["resetsAt"] = resets.clone();
+        }
+        match limits.iter_mut().find(|l| l["label"] == row["label"]) {
+            Some(kept) => *kept = row,
+            None => limits.push(row),
+        }
+    }
+    c.insert("limits".into(), json!(limits));
+}
+
+/// Why the running Codex of `c` does not take `model` or `effort`, by its own list; none before it
+/// gave one. Its models' efforts differ, so an effort is one of those of the model it is for.
+fn codex_refusal(
+    c: &Map<String, Value>,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Option<String> {
+    let listed = |v: Option<&Value>| -> Vec<String> {
+        let list = v.and_then(Value::as_array).into_iter().flatten();
+        list.filter_map(|v| v.as_str().map(str::to_owned)).collect()
+    };
+    let models = listed(c.get("models"));
+    if let Some(m) = model.filter(|m| !models.is_empty() && !models.iter().any(|l| l == m)) {
+        let models = models.join(", ");
+        return Some(format!("this Codex has no model {m}; it takes {models}"));
+    }
+    let (effort, of) = (effort?, model.or(c.get("model").and_then(Value::as_str))?);
+    let efforts = listed(c.get("modelEfforts").and_then(|all| all.get(of)));
+    (!efforts.is_empty() && !efforts.iter().any(|e| e == effort)).then(|| {
+        let efforts = efforts.join(", ");
+        format!("{of} --effort is one of {efforts}, not {effort}")
+    })
+}
+
+/// The effort Codex's `model` starts with, by the model list in the journal `text`, when it does not
+/// take the one the session has: the next turn would fail on that.
+fn codex_effort_for(c: &Map<String, Value>, text: &str, model: &str) -> Option<String> {
+    let has = c.get("effort").and_then(Value::as_str)?;
+    codex_refusal(c, Some(model), Some(has))?;
+    let lists = entries(&crate::sessions::host::session::journal_lines(text));
+    let rows = lists.into_iter().rev().find_map(|entry| match entry {
+        Entry::Event(e) if e["id"].as_str()?.starts_with("model/list#") => {
+            e["result"]["data"].as_array().cloned()
+        }
+        _ => None,
+    })?;
+    let row = rows.iter().find(|m| m["id"] == model)?;
+    row["defaultReasoningEffort"].as_str().map(str::to_owned)
 }
 
 /// The models and thinking levels an Antigravity session offers (agents/antigravity/acp.rs), when it says them.
@@ -342,12 +415,19 @@ fn antigravity_models(c: &mut Map<String, Value>, response: &Value) {
     }
 }
 
-/// A Codex app-server line as readControls reads it: a thread's model and preset, the model list.
+/// Whether `c` names model `id` among its own.
+fn labelled(c: &Map<String, Value>, id: &str) -> bool {
+    c.get("modelLabels").is_some_and(|l| l.get(id).is_some())
+}
+
+/// A Codex app-server line as readControls reads it: a thread's model and preset, the model list, its
+/// plan's limits.
 fn codex_event(
     c: &mut Map<String, Value>,
     e: &Value,
     set_mode: &dyn Fn(&mut Map<String, Value>, &str),
 ) {
+    codex_limits(c, e);
     // parseAppServerLine: a response to Mesa's request `<method>#<n>`, with no error.
     if e.get("method").is_some() || e.get("id").is_none() || e["error"].is_object() {
         return;
@@ -400,6 +480,15 @@ fn codex_event(
             let labels: Map<String, Value> =
                 models.iter().map(|m| (m.0.clone(), json!(m.1))).collect();
             c.insert("modelLabels".into(), Value::Object(labels));
+            let efforts = result["data"].as_array().into_iter().flatten();
+            let efforts = efforts.filter_map(|m| {
+                let id = m["id"].as_str().filter(|id| labelled(c, id))?;
+                let efforts = m["supportedReasoningEfforts"].as_array()?;
+                let own: Vec<&Value> = efforts.iter().map(|e| &e["reasoningEffort"]).collect();
+                Some((id.to_owned(), json!(own)))
+            });
+            let efforts: Map<String, Value> = efforts.collect();
+            c.insert("modelEfforts".into(), Value::Object(efforts));
             if let Some(fallback) = models.iter().find(|m| m.2) {
                 c.insert("defaultModel".into(), json!(fallback.0));
             }
@@ -586,9 +675,19 @@ fn apply(
     if model.is_none() && effort.is_none() && mode.is_none() {
         return Err(Failure::new("usage", "pass a model, an effort or a mode"));
     }
-    if let Some(why) = crate::agents::command::session_model_refusal(agent, model, effort) {
+    // A running Codex says itself which efforts each model takes.
+    let running = match agent == "codex" {
+        true => session_controls(call, id)?,
+        false => Map::new(),
+    };
+    let known = running.contains_key("modelEfforts");
+    let refusal =
+        crate::agents::command::session_model_refusal(agent, model, effort.filter(|_| !known));
+    if let Some(why) = refusal.or_else(|| codex_refusal(&running, model, effort)) {
         return Err(Failure::new("usage", why));
     }
+    let own = model.and_then(|m| codex_effort_for(&running, &text, m));
+    let effort = effort.or(own.as_deref());
     if let Some(mode) = mode {
         let modes = modes(agent);
         if !modes.contains(&mode) {
@@ -818,7 +917,41 @@ mod tests {
         assert_eq!(c["mode"], "full-access");
         assert_eq!(c["models"], json!(["gpt-5"]));
         assert_eq!(c["defaultModel"], "gpt-5");
-        assert_eq!(c["modes"], json!(["read-only", "auto", "full-access"]));
+        assert_eq!(
+            c["modes"],
+            json!(["read-only", "auto", "full-access", "plan"])
+        );
+    }
+
+    #[test]
+    fn a_codex_model_has_efforts_and_its_plan_limits() {
+        let lines = [
+            r#"{"at":"t","event":{"id":"thread/start#1","result":{"thread":{"id":"th"},"model":"gpt-9-tern","approvalPolicy":"on-request","sandbox":{"type":"readOnly"}}}}"#,
+            r#"{"at":"t","event":{"id":"model/list#2","result":{"data":[{"id":"gpt-9-tern","displayName":"Tern","supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"max"}]},{"id":"gpt-9-gull","displayName":"Gull","supportedReasoningEfforts":[{"reasoningEffort":"high"}]}]}}}"#,
+            r#"{"at":"t","event":{"id":"account/rateLimits/read#3","result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":70,"windowDurationMins":300,"resetsAt":1800000000},"secondary":{"usedPercent":7,"windowDurationMins":10080}}}}}"#,
+            r#"{"at":"t","event":{"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":76,"windowDurationMins":300,"resetsAt":1800000000}}}}}"#,
+            r#"{"at":"t","sent":{"type":"mode","mode":"plan"}}"#,
+        ];
+        let c = read_controls(&record("codex"), &lines, None).unwrap();
+        assert_eq!(c["efforts"], json!(["low", "max"]));
+        assert_eq!(c["modelEfforts"]["gpt-9-gull"], json!(["high"]));
+        assert_eq!(
+            (&c["mode"], &c["defaultMode"]),
+            (&json!("plan"), &json!("read-only"))
+        );
+        assert_eq!(
+            c["limits"],
+            json!([
+                {"label": "5-hour limit", "usedPercent": 76, "resetsAt": "2027-01-15T08:00:00.000Z"},
+                {"label": "Weekly limit", "usedPercent": 7},
+            ])
+        );
+        assert_eq!(codex_refusal(&c, None, Some("max")), None);
+        assert_eq!(codex_refusal(&c, Some("gpt-9-gull"), Some("high")), None);
+        let why = codex_refusal(&c, Some("gpt-9-gull"), Some("max")).unwrap();
+        assert_eq!(why, "gpt-9-gull --effort is one of high, not max");
+        let why = codex_refusal(&c, Some("gpt-9-heron"), None).unwrap();
+        assert!(why.ends_with("it takes gpt-9-tern, gpt-9-gull"), "{why}");
     }
 
     #[test]
