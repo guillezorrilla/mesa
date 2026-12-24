@@ -105,7 +105,7 @@ fn changed(call: &Call) -> Result<ExitCode, Failure> {
         let ctx = crate::sessions::start::launch::Ctx::new(call, config)
             .ok_or_else(|| Failure::internal("cannot find mesa's own path or HOME"))?;
         let summary = format!("Updated dependencies of session {id}");
-        let (receipt, unkept) = crate::sessions::start::open::guardrail_receipt(
+        let (receipt, unkept) = crate::sessions::start::receipt::guardrail_receipt(
             &ctx,
             &data,
             Some(id),

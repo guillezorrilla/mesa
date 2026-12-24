@@ -14,11 +14,9 @@ import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { CountPill } from '@/components/figures/CountPill';
 import { ListPane } from '@/components/layout/ListPane';
-import { said, warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { CheckoutPicker } from '@/features/worktrees/CheckoutPicker';
-import { useAct } from '@/lib/calls/useAct';
-import { useCall, useCommand, useRun } from '@/lib/calls/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { GitBranches } from './branch/GitBranches';
 import { GitStashes } from './branch/GitStashes';
 import { GitSyncPanel } from './branch/GitSyncPanel';
@@ -27,7 +25,7 @@ import { GitCommitBox } from './changes/GitCommitBox';
 import { GitConflictBanner } from './changes/GitConflictBanner';
 import { type DiscardRequest, GitDiscardDialog } from './changes/GitDiscardDialog';
 import { type GitSelection, gitSections, isSelected, listOrder } from './changes/gitChanges';
-import { useHookFix } from './changes/useHookFix';
+import { useGitChanges } from './changes/useGitChanges';
 import { GitDiffHeader } from './diff/GitDiffHeader';
 import type { DiffLayout } from './diff/GitDiffRows';
 import { GitDiffView } from './diff/GitDiffView';
@@ -53,46 +51,12 @@ export function GitTab(props: {
   const [panel, setPanel] = useState<'stashes' | 'remote'>();
   const [filter, setFilter] = useState('');
   const [discarding, setDiscarding] = useState<DiscardRequest>();
-  const [revision, setRevision] = useState(0);
-  const run = useRun();
-  const { acting, act } = useAct();
   const target = { project: props.project, checkout: checkout || undefined };
-  const status = useCommand('git.status', target);
+  const { status, revision, acting, changed, changeIndex, commit, generate } = useGitChanges(
+    target,
+    props.onChanged,
+  );
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
-  const changed = async () => {
-    await status.refresh();
-    setRevision((last) => last + 1);
-    props.onChanged?.();
-  };
-  const changeIndex = (action: 'stage' | 'unstage', paths: string[]) =>
-    act(async () => {
-      let result: Awaited<ReturnType<typeof run<'git.stage'>>>;
-      // ponytail: one call per path; core takes only literal file paths, never the whole tree.
-      for (const path of paths) {
-        result = await run(action === 'stage' ? 'git.stage' : 'git.unstage', { ...target, path });
-        if (!result) break;
-      }
-      await changed();
-      if (!result) return undefined;
-      return warningOf(result);
-    });
-  const call = useCall();
-  const commitFailed = useHookFix(target, status.data?.hooks?.preCommit ?? false);
-  const commit = async (message: string) => {
-    let done = false;
-    await act(async () => {
-      const committed = await call('git.commit', { ...target, message });
-      if (!committed.ok) {
-        commitFailed(committed.error.message);
-        return undefined;
-      }
-      const result = committed.data;
-      done = true;
-      await changed();
-      return said(`Committed ${result.oid.slice(0, 7)}`, result);
-    });
-    return done;
-  };
   const changes = status.data?.changes ?? [];
   const conflicted = changes.filter((change) => change.conflicted).length;
   const sections = gitSections(changes, filter);
@@ -247,7 +211,7 @@ export function GitTab(props: {
                 stashesOpen={panel === 'stashes'}
                 onToggleStashes={() => togglePanel('stashes')}
                 onCommit={commit}
-                onGenerate={async () => (await run('git.message', target))?.message}
+                onGenerate={generate}
               />
             </ListPane>
             <section className="flex min-w-0 flex-1 flex-col" aria-label="Git diff">

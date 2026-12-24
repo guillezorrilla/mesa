@@ -4,6 +4,8 @@
 //! a view's JQL finds; one issue whole for its panel (sources/jira.ts `readJiraIssue`), and Mesa's
 //! writes to Jira: an issue's assignee, its move to another status and a comment on it.
 
+pub(super) mod view;
+
 use serde_json::{Value, json};
 
 use crate::cli::output::Failure;

@@ -92,7 +92,7 @@ fn connect(src: &Sources, source: &str) -> Got<()> {
         root: src.root.clone(),
         token: Some(access.clone()),
     };
-    let sites = crate::tickets::jira::got!(crate::sources::calls::sites(&signed, source));
+    let sites = crate::tickets::jira::got!(crate::sources::accounts::sites(&signed, source));
     let mut kept = json!({"accessToken": access});
     if let Some(r) = refresh {
         kept["refreshToken"] = json!(r);

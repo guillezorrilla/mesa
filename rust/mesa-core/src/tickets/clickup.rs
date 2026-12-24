@@ -51,7 +51,7 @@ fn person_name(person: &Value) -> &str {
 pub fn me(src: &Sources) -> Got<Value> {
     static VIEWER: OnceLock<Got<Value>> = OnceLock::new();
     VIEWER
-        .get_or_init(|| crate::sources::calls::account(src, "clickup"))
+        .get_or_init(|| crate::sources::accounts::account(src, "clickup"))
         .clone()
 }
 

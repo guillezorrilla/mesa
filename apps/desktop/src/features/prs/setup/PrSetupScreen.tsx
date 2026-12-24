@@ -1,16 +1,12 @@
-import type { PrSetupRow } from '@mesa/core';
 import { PR_CLIS } from '@mesa/core/browser';
 import { Check, Copy, Loader2, SquareTerminal } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { useToast } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
-import { useCall, useCommand, useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
-import { useSharedPrs } from '../usePrs';
 import { NoOriginPanel } from './NoOriginPanel';
+import { usePrSetup } from './usePrSetup';
 
 type Step = { title: string; how: ReactNode; action?: ReactNode; done: boolean };
 
@@ -21,31 +17,21 @@ type Step = { title: string; how: ReactNode; action?: ReactNode; done: boolean }
  * resumes there.
  */
 export function PrSetupScreen(props: { project: string; onSession: (id: string) => void }) {
-  const setup = useCommand('prs.setup', { project: props.project });
-  const shared = useSharedPrs();
-  const call = useCall();
-  const run = useRun();
-  const toast = useToast();
-  const { clipboard } = usePlatform();
-  const [busy, setBusy] = useState(false);
-  const [noBrew, setNoBrew] = useState(false);
-  // Opened, not proven: `twg whoami` cannot see the Bitbucket token, so Check is the proof.
-  const [connected, setConnected] = useState(false);
-  const [checked, setChecked] = useState<'ok' | string>();
-  const row: PrSetupRow | undefined = setup.data?.find((r) => r.project === props.project);
+  const {
+    setup,
+    row,
+    busy,
+    noBrew,
+    connected,
+    checked,
+    inTerminal,
+    connectIn,
+    copy,
+    install,
+    check,
+  } = usePrSetup(props.project, props.onSession);
   if (!row)
     return <Muted>{setup.busy || !setup.data ? 'Reading setup...' : 'Unknown project.'}</Muted>;
-  /** A terminal session in the project that runs `command`, shown to finish it there. */
-  const inTerminal = async (command: string) => {
-    const opened = await run('sessions.open', {
-      project: props.project,
-      terminal: true,
-      run: command,
-    });
-    if (!opened) return false;
-    props.onSession(opened.id);
-    return true;
-  };
   if (row.elsewhere)
     return (
       <section data-testid="pr-setup-elsewhere" className="max-w-2xl space-y-5">
@@ -68,31 +54,6 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
   const cli = PR_CLIS[row.provider];
   const connect = 'connect' in cli ? cli.connect : undefined;
 
-  const copy = async (text: string) => {
-    await clipboard.write(text);
-    toast('Command copied', 'confirmation');
-  };
-  const install = async () => {
-    setBusy(true);
-    const result = await call('doctor.install', { name: cli.cli });
-    setBusy(false);
-    if (result.ok) return void setup.refresh();
-    if (result.error.code === 'not_found') setNoBrew(true);
-    else toast(result.error.message);
-  };
-  // Listing the project is the proof: its blocked row or read problem says what is still missing.
-  const check = async () => {
-    setBusy(true);
-    const list = await call('prs', { project: props.project });
-    setBusy(false);
-    if (!list.ok) return setChecked(list.error.message);
-    const problem = list.data.problems[0]?.reason;
-    const blocked = list.data.blocked[0];
-    if (blocked) return setChecked(`${cli.cli} is ${blocked.state}`);
-    if (problem) return setChecked(problem);
-    setChecked('ok');
-    void shared?.list.refresh();
-  };
   const command = (text: string) => (
     <span className="inline-flex items-center gap-1">
       <code className="font-mono text-xs text-foreground">{text}</code>
@@ -124,7 +85,7 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
           {setup.busy && <Loader2 aria-hidden className="animate-spin" />}Check again
         </Button>
       ) : (
-        <Button size="sm" disabled={busy} onClick={() => void install()}>
+        <Button size="sm" disabled={busy} onClick={() => void install(cli.cli)}>
           {busy && <Loader2 aria-hidden className="animate-spin" />}Install
         </Button>
       ),
@@ -168,10 +129,7 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
               </>
             ),
             action: (
-              <Button
-                size="sm"
-                onClick={() => void inTerminal(connect).then((opened) => setConnected(opened))}
-              >
+              <Button size="sm" onClick={() => void connectIn(connect)}>
                 <SquareTerminal aria-hidden />
                 Open terminal
               </Button>
@@ -189,7 +147,7 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
           <span className="text-state-failed">{checked}</span>
         ),
       action: (
-        <Button size="sm" disabled={busy} onClick={() => void check()}>
+        <Button size="sm" disabled={busy} onClick={() => void check(cli.cli)}>
           Check
         </Button>
       ),

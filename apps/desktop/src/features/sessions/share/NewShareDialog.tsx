@@ -1,4 +1,4 @@
-import type { ManagedRow, ShareAudience, SharePreview } from '@mesa/core';
+import type { ManagedRow } from '@mesa/core';
 import { counted, formatBytes, sessionTitle } from '@mesa/core/browser';
 import {
   FileDiff,
@@ -8,7 +8,6 @@ import {
   MessageSquare,
   ShieldCheck,
 } from 'lucide-react';
-import { useState } from 'react';
 import { Stat } from '@/components/figures/Stat';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
@@ -17,15 +16,13 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch';
 import type { Company } from '@/features/organization/company';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
-import { type CommandError, useCall, useCommand } from '@/lib/calls/useCommand';
-import type { ShareChoice } from '@/lib/client/sessions/share';
 import { PlaceText } from '@/lib/place/PlaceText';
 import { useNow } from '@/lib/time/useNow';
 import { AudienceFact } from './AudienceFact';
 import { ShareFact } from './ShareFact';
 import { ShareTooBig } from './ShareTooBig';
 import { day, hasCompanyKey, LAST_TURNS, readers, reasonOf, shareError } from './shareWords';
-import { useSharePreview } from './useSharePreview';
+import { useNewShare } from './useNewShare';
 
 const DAYS = [1, 3, 7, 14, 30];
 
@@ -38,50 +35,31 @@ export function NewShareDialog(props: {
 }) {
   const now = useNow();
   const { row, company } = props;
-  const call = useCall();
   const openSettings = useOpenSettings();
-  const store = useCommand('share.store');
-  const [last, setLast] = useState<number>();
-  const [diff, setDiff] = useState(true);
-  const [picked, setPicked] = useState<'mesa' | 'own'>();
-  const [asked, setAsked] = useState<ShareAudience>();
-  const [days, setDays] = useState(7);
-  const [sharing, setSharing] = useState(false);
-  const [refused, setRefused] = useState<CommandError>();
-  const choice: ShareChoice = { session: row.id, last, diff, store: picked, audience: asked, days };
-  const { preview, error, counting } = useSharePreview(choice);
-  // What the diff has while it is in, still told once it is switched off.
-  const [withDiff, setWithDiff] = useState<SharePreview>();
-  if (preview && diff && preview !== withDiff) setWithDiff(preview);
-  const known = preview ?? withDiff;
-  const tooLarge = (error?.details as { allTurns?: number } | undefined)?.allTurns;
-  const turns = known?.allTurns ?? tooLarge;
-  // A project can keep its shares to the person's own bucket, whatever was picked.
-  const own = preview?.own ?? (picked ?? store.data?.store) === 'own';
-  const hasOwn = Boolean(store.data?.bucket && store.data.key);
-  const audience = asked ?? preview?.audience ?? (hasCompanyKey(company) ? 'company' : 'link');
+  const {
+    choice,
+    pick,
+    store,
+    own,
+    hasOwn,
+    audience,
+    preview,
+    known,
+    withDiff,
+    turns,
+    counting,
+    tooBig,
+    problem,
+    sharing,
+    share,
+  } = useNewShare(row.id, company, props.onShared);
+  const { last, diff, days } = choice;
+  const unknown = counting ? 'Checking...' : 'Not counted';
   const max = own ? (store.data?.maxDays ?? 7) : 30;
   const end = day(new Date(now + days * 86_400_000).toISOString());
-  const failed = refused ?? error;
-  const tooBig = !counting && reasonOf(failed) === 'too_large' ? failed : undefined;
-  const noStore = reasonOf(failed) === 'no_own_store';
-  const unknown = counting ? 'Checking...' : 'Not counted';
-  const share = async () => {
-    setSharing(true);
-    setRefused(undefined);
-    const made = await call('share.create', choice);
-    if (made.ok) await props.onShared();
-    else setRefused(made.error);
-    setSharing(false);
-  };
   const show = (page: 'sharing' | 'organization') => {
     props.onClose();
     openSettings?.(page);
-  };
-  /** Another choice: what refused the last one no longer stands. */
-  const choose = (change: () => void) => {
-    setRefused(undefined);
-    change();
   };
   return (
     <ActionDialog
@@ -118,8 +96,8 @@ export function NewShareDialog(props: {
           error={tooBig}
           turns={last ?? turns}
           diff={diff}
-          onLast={(n) => choose(() => setLast(n))}
-          onNoDiff={() => choose(() => setDiff(false))}
+          onLast={(n) => pick({ last: n })}
+          onNoDiff={() => pick({ diff: false })}
         />
       )}
       <ul className="divide-y rounded-lg border" data-testid="share-leaves">
@@ -129,7 +107,7 @@ export function NewShareDialog(props: {
             audience={audience}
             ownServer={preview?.ownServer ?? false}
             disabled={sharing}
-            onPick={(who) => choose(() => setAsked(who))}
+            onPick={(who) => pick({ audience: who })}
             onShow={() => show('organization')}
           />
         )}
@@ -145,7 +123,7 @@ export function NewShareDialog(props: {
               disabled={sharing || !turns}
               onChange={(event) => {
                 const value = Number(event.target.value) || undefined;
-                choose(() => setLast(value));
+                pick({ last: value });
               }}
             >
               <NativeSelectOption value="">
@@ -190,7 +168,7 @@ export function NewShareDialog(props: {
               data-testid="share-diff"
               checked={diff}
               disabled={sharing}
-              onCheckedChange={(on) => choose(() => setDiff(on))}
+              onCheckedChange={(on) => pick({ diff: on })}
             />
           }
         />
@@ -225,9 +203,9 @@ export function NewShareDialog(props: {
             disabled={sharing || !store.data}
             onChange={(event) => {
               const next = event.target.value as 'mesa' | 'own';
-              choose(() => {
-                setPicked(next);
-                if (next === 'own') setDays((now) => Math.min(now, store.data?.maxDays ?? 7));
+              pick({
+                store: next,
+                ...(next === 'own' ? { days: Math.min(days, store.data?.maxDays ?? 7) } : {}),
               });
             }}
           >
@@ -248,7 +226,7 @@ export function NewShareDialog(props: {
             disabled={sharing}
             onChange={(event) => {
               const next = Number(event.target.value);
-              choose(() => setDays(next));
+              pick({ days: next });
             }}
           >
             {DAYS.filter((n) => n <= max).map((n) => (
@@ -265,10 +243,10 @@ export function NewShareDialog(props: {
           sharing.
         </p>
       )}
-      {failed && !tooBig && !(counting && !refused) && (
+      {problem && (
         <div role="alert" data-testid="share-error" className="grid justify-items-start gap-2">
-          <p className="text-sm text-destructive">{shareError(failed)}</p>
-          {noStore && openSettings && (
+          <p className="text-sm text-destructive">{shareError(problem)}</p>
+          {reasonOf(problem) === 'no_own_store' && openSettings && (
             <Button type="button" size="sm" variant="outline" onClick={() => show('sharing')}>
               Open Settings &gt; Sharing
             </Button>

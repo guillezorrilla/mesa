@@ -1,8 +1,8 @@
 //! A native conversation's messages and the steps between them, as each agent's transcripts read
 //! them (agents/transcripts.ts messageOf, agents/steps.ts readTurns, agents/claude/transcripts.ts
-//! and agents/codex/transcripts.ts messages, agents/claude/steps.ts claudeStepEvents,
-//! agents/codex/steps.ts codexStepEvents). `None` is unsure: a line JSON.parse and serde_json might
-//! read apart, a cut that would split a surrogate pair, a path Node resolves against its own cwd.
+//! messages, agents/claude/steps.ts claudeStepEvents); codex_turns.rs reads Codex's lines. `None` is
+//! unsure: a line JSON.parse and serde_json might read apart, a cut that would split a surrogate
+//! pair, a path Node resolves against its own cwd.
 
 use std::collections::HashMap;
 use std::fs;
@@ -11,9 +11,9 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::reading::codex_command::{self, script_output};
+use crate::agents::reading::codex_turns::{codex_events, codex_message};
 use crate::sessions::native::history::parsed;
-use crate::shared::formats::schema::{is_js_space, js_trim};
+use crate::shared::formats::schema::js_trim;
 
 /// MESSAGE_TAIL.
 pub const TAIL: u64 = 2 << 20;
@@ -187,7 +187,7 @@ fn last_lines(file: &Path, tail: u64) -> std::io::Result<(Vec<String>, bool)> {
 
 /// messageOf: a user or assistant message's text, its string content or its blocks' texts and
 /// tool results' joined; none when it is none or has no text.
-fn message_of(raw: Option<&Value>, at: Option<&Value>, line: &str) -> Option<Message> {
+pub(super) fn message_of(raw: Option<&Value>, at: Option<&Value>, line: &str) -> Option<Message> {
     let message = raw?.as_object()?;
     let role = message.get("role")?.as_str()?;
     if role != "user" && role != "assistant" {
@@ -280,16 +280,8 @@ fn typed_mid_turn(entry: &Map<String, Value>, line: &str) -> Option<Message> {
     })
 }
 
-/// Codex's messageIn: a response item that is a message.
-fn codex_message(entry: &Map<String, Value>, line: &str) -> Option<Message> {
-    let payload = entry.get("payload")?;
-    (entry.get("type") == Some(&json!("response_item"))
-        && payload.get("type") == Some(&json!("message")))
-    .then(|| message_of(Some(payload), entry.get("timestamp"), line))?
-}
-
 /// `stringOf`: a field as a string, empty when it is none.
-fn text(value: Option<&Value>) -> &str {
+pub(super) fn text(value: Option<&Value>) -> &str {
     value.and_then(Value::as_str).unwrap_or("")
 }
 
@@ -321,7 +313,7 @@ pub fn keep(text: &str) -> Option<String> {
 }
 
 /// `resultText`: a tool result's string, or its text blocks' joined, kept.
-fn result_text(content: Option<&Value>) -> Option<String> {
+pub(super) fn result_text(content: Option<&Value>) -> Option<String> {
     match content {
         Some(Value::String(s)) => keep(s),
         Some(Value::Array(parts)) => keep(
@@ -609,240 +601,17 @@ pub(super) fn tool(
     }
 }
 
-/// Codex's tools by kind; any other name is `other`.
-pub(super) fn codex_kind(name: &str) -> &'static str {
-    match name {
-        "shell" | "exec" | "exec_command" | "local_shell" => "command",
-        "update_plan" => "plan",
-        "web_search" => "web",
-        "view_image" => "read",
-        "spawn_agent" => "agent",
-        _ => "other",
-    }
-}
-
-/// codexStepEvents: function, custom and shell calls start tool calls (apply_patch its edits),
-/// their outputs finish them, a reasoning summary is a thought.
-fn codex_events(entry: &Map<String, Value>) -> Option<Vec<Event>> {
-    let none = Some(Vec::new());
-    if entry.get("type") != Some(&json!("response_item")) {
-        return none;
-    }
-    let Some(payload) = entry.get("payload") else {
-        return none;
-    };
-    let field = |k: &str| text(payload.get(k));
-    Some(match payload.get("type").and_then(Value::as_str) {
-        Some("function_call" | "custom_tool_call" | "local_shell_call") => {
-            codex_call(payload)?.into_iter().map(Event::Start).collect()
-        }
-        Some("function_call_output" | "custom_tool_call_output")
-            if !field("call_id").is_empty() =>
-        {
-            let output = result_text(payload.get("output"))?;
-            let (printed, failed) = script_output(&output);
-            vec![Event::Result {
-                id: field("call_id").to_owned(),
-                failed: failed || exit_failed(printed),
-                output: printed.to_owned(),
-            }]
-        }
-        Some("web_search_call") if !field("id").is_empty() => {
-            let query = payload.get("action").and_then(|a| a.get("query"));
-            vec![Event::Start(tool(
-                field("id"),
-                "web",
-                "web_search",
-                first_line(query),
-                "done",
-            ))]
-        }
-        Some("reasoning") => {
-            let summary = match payload.get("summary") {
-                Some(Value::Array(parts)) => parts
-                    .iter()
-                    .map(|p| text(p.get("text")))
-                    .collect::<Vec<_>>()
-                    .join("\n\n"),
-                _ => String::new(),
-            };
-            if js_trim(&summary).is_empty() || field("id").is_empty() {
-                return none;
-            }
-            vec![Event::Start(Step {
-                id: field("id").to_owned(),
-                status: "done",
-                kind: StepKind::Thought {
-                    text: keep(&summary)?,
-                },
-                at: None,
-            })]
-        }
-        _ => Vec::new(),
-    })
-}
-
-/// `outputOf`'s check: a JSON output that says it exited non-zero.
-fn exit_failed(output: &str) -> bool {
-    let head: String = {
-        let mut units = 0;
-        output
-            .chars()
-            .take_while(|c| {
-                units += c.len_utf16();
-                units <= 2000
-            })
-            .collect()
-    };
-    let mut rest = head.as_str();
-    while let Some(at) = rest.find("\"exit_code\"") {
-        rest = &rest[at + 11..];
-        let after = rest.trim_start_matches(is_js_space);
-        let Some(after) = after.strip_prefix(':') else {
-            continue;
-        };
-        let after = after.trim_start_matches(is_js_space);
-        let digits = after.strip_prefix('-').unwrap_or(after);
-        let n = digits.bytes().take_while(u8::is_ascii_digit).count();
-        if n > 0 {
-            let exit = &after[..after.len() - digits.len() + n];
-            return exit != "0";
-        }
-    }
-    false
-}
-
-/// A call's `arguments`, parsed when they are a JSON object (an array reads as one with no
-/// fields); `None` when JSON.parse and serde_json might read them apart.
-fn arguments_of(raw: Option<&Value>) -> Option<Map<String, Value>> {
-    Some(match crate::shared::formats::js_json::parse(text(raw))? {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    })
-}
-
-/// `a ?? b`: a field that is neither missing nor null.
-fn given<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
-    map.get(key).filter(|v| !v.is_null())
-}
-
-/// `commandLine`: an argv's command, out of the shell it runs in, or the string itself, on one line.
-fn command_line(command: Option<&Value>) -> String {
-    match command {
-        Some(Value::Array(words)) => {
-            let words: Vec<&str> = words.iter().map(|w| w.as_str().unwrap_or("")).collect();
-            first_line_of(&codex_command::of_words(&words))
-        }
-        other => first_line(other),
-    }
-}
-
-/// callSteps: one call as its steps.
-fn codex_call(payload: &Value) -> Option<Vec<Step>> {
-    let field = |k: &str| text(payload.get(k));
-    let id = if field("call_id").is_empty() {
-        field("id")
-    } else {
-        field("call_id")
-    };
-    let name = if field("name").is_empty() {
-        "local_shell"
-    } else {
-        field("name")
-    };
-    if id.is_empty() {
-        return Some(Vec::new());
-    }
-    let args = arguments_of(payload.get("arguments"))?;
-    let input = if field("input").is_empty() {
-        text(args.get("input"))
-    } else {
-        field("input")
-    };
-    if name == "apply_patch" {
-        return patch_edits(id, input);
-    }
-    if name == "exec" && payload.get("type") == Some(&json!("custom_tool_call")) {
-        return codex_command::script_steps(id, input);
-    }
-    let kind = codex_kind(name);
-    let target = if payload.get("type") == Some(&json!("local_shell_call")) {
-        command_line(payload.get("action").and_then(|a| a.get("command")))
-    } else if kind == "command" {
-        let input = Value::String(input.to_owned());
-        command_line(
-            given(&args, "command")
-                .or(given(&args, "cmd"))
-                .or(Some(&input)),
-        )
-    } else {
-        let empty = json!("");
-        first_line(
-            given(&args, "query")
-                .or(given(&args, "path"))
-                .or(given(&args, "message"))
-                .or(Some(&empty)),
-        )
-    };
-    Some(vec![tool(id, kind, name, target, "running")])
-}
-
-/// patchEdits: each file an apply_patch patch adds, deletes or updates, as an edit.
-pub(super) fn patch_edits(id: &str, patch: &str) -> Option<Vec<Step>> {
-    let mut edits: Vec<(String, Vec<String>)> = Vec::new();
-    for line in patch.split('\n') {
-        let named = ["*** Add File: ", "*** Delete File: ", "*** Update File: "]
-            .iter()
-            .find_map(|p| line.strip_prefix(p))
-            .filter(|rest| !rest.is_empty() && !rest.contains(['\r', '\u{2028}', '\u{2029}']));
-        if let Some(rest) = named {
-            edits.push((js_trim(rest).to_owned(), Vec::new()));
-        } else if line.starts_with(['-', '+', ' '])
-            && !line.starts_with("***")
-            && let Some(last) = edits.last_mut()
-        {
-            last.1.push(line.to_owned());
-        }
-    }
-    Some(
-        edits
-            .into_iter()
-            .enumerate()
-            .map(|(at, (path, lines))| Step {
-                id: if at > 0 {
-                    format!("{id}:{at}")
-                } else {
-                    id.to_owned()
-                },
-                status: "running",
-                kind: StepKind::Edit {
-                    path,
-                    added: lines.iter().filter(|l| l.starts_with('+')).count(),
-                    removed: lines.iter().filter(|l| l.starts_with('-')).count(),
-                    hunk: lines.into_iter().take(HUNK_LINES).collect(),
-                },
-                at: None,
-            })
-            .collect(),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn hunks_paths_and_exits() {
+    fn hunks_and_paths() {
         let (a, r, h) = edit_hunk("x\ny\nz", "x\nY\nz");
         assert_eq!((a, r), (1, 1));
         assert_eq!(h, [" x", "-y", "+Y", " z"]);
         assert_eq!(in_folder("/a/b", "/a/b/c/d.rs").unwrap(), "c/d.rs");
         assert_eq!(in_folder("/a/b", "/a/x.rs").unwrap(), "/a/x.rs");
-        assert!(exit_failed(r#"{"exit_code": 2}"#));
-        assert!(!exit_failed(r#"{"exit_code":0}"#));
-        let steps = patch_edits("c", "*** Update File: a.rs\n+x\n-y\n*** Add File: b\n+z").unwrap();
-        assert_eq!(steps.len(), 2);
-        assert_eq!(steps[1].id, "c:1");
     }
 
     #[test]

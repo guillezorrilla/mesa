@@ -27,7 +27,7 @@ fn hooks(agent: &str, home: &Path, me: &[String]) -> Judged<Value> {
         return crate::hooks::codex::status(&crate::hooks::codex::home(home), me);
     }
     if agent == "antigravity" {
-        return crate::agents::antigravity::status(home, me);
+        return crate::agents::antigravity::hooks::status(home, me);
     }
     let file = crate::hooks::install::claude(home);
     Some(
@@ -208,7 +208,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .map(Value::Object)
         .collect();
     let now: std::collections::HashMap<String, Option<String>> =
-        crate::sessions::board::look::parents_now(&records)
+        crate::sessions::board::successors::parents_now(&records)
             .into_iter()
             .collect();
     let up_of = |id: &str| now.get(id).cloned().flatten();

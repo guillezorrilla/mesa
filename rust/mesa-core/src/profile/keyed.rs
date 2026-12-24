@@ -210,7 +210,7 @@ fn row_of(src: &Sources, id: &str, stored: Option<Value>) -> Option<Result<Value
         ));
     };
     if c["status"] == "connected"
-        && let Ok(account) = crate::sources::calls::account(src, id)?
+        && let Ok(account) = crate::sources::accounts::account(src, id)?
     {
         return Some(Ok(
             json!({"id": id, "label": label, "connected": true, "status": c["status"], "account": account, "sites": c["sites"]}),

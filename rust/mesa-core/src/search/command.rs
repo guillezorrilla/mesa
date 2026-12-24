@@ -32,7 +32,7 @@ fn search(call: &Call) -> Result<ExitCode, ExitCode> {
     // mesa.sessions.tree(): the board as `mesa sessions --tree` reads it.
     let sessions = match crate::sessions::board::list::empty(call) {
         Some(()) => Vec::new(),
-        None => crate::sessions::board::look::tree(
+        None => crate::sessions::board::tree::tree(
             crate::sessions::board::look::rows(call, "board")
                 .ok_or_else(|| broken("the board".into()))?
                 .map_err(|failed| failed.print(call.json))?,

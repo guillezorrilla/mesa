@@ -412,7 +412,7 @@ fn may_sleep(
     shown: Option<&str>,
     rule: &Rule,
 ) -> Option<bool> {
-    let parents = crate::sessions::board::look::parents_now(records);
+    let parents = crate::sessions::board::successors::parents_now(records);
     let label = format!(
         "{}:{}",
         r["tmux"]["session"].as_str()?,

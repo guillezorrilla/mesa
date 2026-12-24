@@ -26,7 +26,7 @@ const TRUST_HINT: &str = "The next Codex start asks you to review hooks: choose 
 /// `CODEX_MESA_RULES`: one allowed prefix per command, which Codex runs unasked and outside its
 /// sandbox, where Mesa's files can be written.
 fn rules_text() -> String {
-    crate::agents::command::session_commands()
+    crate::agents::claude_rules::session_commands()
         .map(|c| {
             let words: Vec<&str> = c.split(' ').collect();
             format!(

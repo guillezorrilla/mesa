@@ -64,7 +64,7 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
             format!("no session {id}; see mesa sessions"),
         ));
     };
-    let parent = crate::sessions::board::look::parent_now(&records, id);
+    let parent = crate::sessions::board::successors::parent_now(&records, id);
     let Some(parent) = parent.filter(|_| truthy(&worker["brief"])) else {
         return Err(usage(format!(
             "session {id} is no worker: start one with mesa worker"

@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use crate::sessions::native::history::{last_matching_line, parsed};
+use crate::sessions::native::history::parsed;
+use crate::shared::file_ends::last_matching_line;
 
 /// How far back from the rollout's end its latest turn is looked for: each look reads it.
 const TURN_TAIL: u64 = 1 << 20;

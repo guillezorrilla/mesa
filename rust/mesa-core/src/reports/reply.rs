@@ -43,7 +43,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .into_iter()
         .map(Value::Object)
         .collect();
-    let parent = crate::sessions::board::look::parent_now(&records, &child)
+    let parent = crate::sessions::board::successors::parent_now(&records, &child)
         .unwrap_or_else(|| asked["parent"].as_str().unwrap_or_default().to_owned());
     let caller_id = caller
         .as_ref()

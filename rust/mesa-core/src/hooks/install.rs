@@ -11,7 +11,10 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data};
 use crate::hooks::file::{self as hook_file, Event, HOOKS_UPDATE_HINT, HookFile, Judged};
-use crate::{agents::antigravity, hooks::codex as codex_hooks};
+use crate::{
+    agents::antigravity::{hooks as agy_hooks, mounts as agy_mounts},
+    hooks::codex as codex_hooks,
+};
 
 /// claude/hooks.ts `HOOK_EVENTS`.
 const CLAUDE_EVENTS: &[Event] = &[
@@ -65,7 +68,7 @@ fn statuses(home: &Path, me: &[String]) -> Judged<[Value; 3]> {
     let claude = hook_file::load(&claude(home).path)?
         .map(|loaded| hook_file::status_of(&claude(home), &loaded.settings, me));
     let codex = || codex_hooks::status(&codex_hooks::home(home), me);
-    let agy = || antigravity::status(home, me);
+    let agy = || agy_hooks::status(home, me);
     Some(match (claude, codex()?, agy()?) {
         (Ok(c), Ok(x), Ok(a)) => Ok([c, x, a]),
         (Err(m), _, _) | (_, Err(m), _) | (_, _, Err(m)) => Err(m),
@@ -88,7 +91,7 @@ fn mark(on: bool) -> &'static str {
 }
 
 fn status(call: &Call, home: &Path, me: &[String], agents: [Value; 3]) -> Option<ExitCode> {
-    let mounts = antigravity::mounts(home)?;
+    let mounts = agy_mounts::mounts(home)?;
     let profile = crate::profile::context::current(call);
     let socket = format!("mesa-{profile}");
     let (server, pane_died) = pane_died(&socket, me, &profile);
@@ -203,7 +206,7 @@ fn pane_died(socket: &str, me: &[String], profile: &str) -> (bool, bool) {
 /// mounts removed; nothing is recorded (no receipt kind).
 fn change(json: bool, home: &Path, me: &[String], install: bool) -> Option<ExitCode> {
     // Mounts in a shape only the original reads stop it before any write.
-    antigravity::mounts(home)?;
+    agy_mounts::mounts(home)?;
     let codex = codex_hooks::home(home);
     let claude = &claude(home);
     type Step<'a> = Box<dyn Fn() -> Judged<Value> + 'a>;
@@ -211,13 +214,13 @@ fn change(json: bool, home: &Path, me: &[String], install: bool) -> Option<ExitC
         [
             Box::new(|| hook_file::install(claude, me)),
             Box::new(|| codex_hooks::install(&codex, me)),
-            Box::new(|| antigravity::install(home, me)),
+            Box::new(|| agy_hooks::install(home, me)),
         ]
     } else {
         [
             Box::new(|| hook_file::uninstall(claude, me)),
             Box::new(|| codex_hooks::uninstall(&codex, me)),
-            Box::new(|| antigravity::uninstall(home, me)),
+            Box::new(|| agy_hooks::uninstall(home, me)),
         ]
     };
     // In core's order, the first file that does not read stopping the rest (invalid_config, as
@@ -230,7 +233,7 @@ fn change(json: bool, home: &Path, me: &[String], install: bool) -> Option<ExitC
         };
     }
     let [c, x, a] = done;
-    let mounts = antigravity::remove_mounts(home)?;
+    let mounts = agy_mounts::remove_mounts(home)?;
     let changed = [&c, &x, &a, &mounts].iter().any(|r| r["changed"] == true);
     let warning = mounts["conflict"].as_str().map(str::to_owned);
     let mut data = c;
