@@ -314,9 +314,27 @@ fn form(text: &str) -> String {
     out
 }
 
-/// The row's `read`: the repo's issues the view lists now.
-pub fn read(s: &Sources, view: &Value) -> Got<Value> {
-    let repo = view["repo"].as_str()?;
+/// The number a page is asked by, from `cursor`: `first` for none or an empty one.
+pub(super) fn page_number(cursor: Option<&str>, first: usize) -> Result<usize, Failure> {
+    match cursor.filter(|c| !c.is_empty()) {
+        None => Ok(first),
+        Some(c) => c
+            .parse()
+            .map_err(|_| Failure::usage(format!("{c} is not a page Mesa gave"))),
+    }
+}
+
+/// A repo as a Tracker scope.
+pub(super) fn scope(repo: &Value) -> Value {
+    json!({"id": format!("github:{}", repo.as_str().unwrap_or_default()), "name": repo})
+}
+
+/// The row's `read`: the issues the view lists now, of its repo, or of every repo Mesa's app
+/// reads for a view that names none. `at` is the page to start from, most recently updated first.
+pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
+    let repo = view["repo"].as_str();
+    let what = format!("GitHub {}'s issues", repo.unwrap_or("repos"));
+    let first = got!(Some(page_number(at, 1)));
     let mut query = vec![format!(
         "state={}",
         if view["showDone"] == true {
@@ -325,9 +343,19 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
             "open"
         }
     )];
-    if view["everyone"] != true {
+    if repo.is_none() {
+        let whose = if view["everyone"] == true {
+            "all"
+        } else {
+            "assigned"
+        };
+        query.push(format!("filter={whose}"));
+    } else if view["everyone"] != true {
         let u = got!(user(s));
         query.push(format!("assignee={}", form(u["login"].as_str()?)));
+    }
+    if at.is_some() {
+        query.push("sort=updated".into());
     }
     if let Some(labels) = view["labels"].as_array() {
         let names: Vec<&str> = labels.iter().filter_map(Value::as_str).collect();
@@ -338,21 +366,19 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
         Value::String(m) => query.push(format!("milestone={}", form(m))),
         m => query.push(format!("milestone={}", id_text(m))),
     }
-    let path = format!("/repos/{repo}/issues?{}", query.join("&"));
+    let of = repo.map(|r| format!("/repos/{r}")).unwrap_or_default();
+    let path = format!("{of}/issues?{}", query.join("&"));
     let mut issues = Vec::new();
-    let mut full = false;
-    for page in 1..=PAGES {
+    let mut next = None;
+    // More than one page only while pull requests fill them.
+    for page in first..first + PAGES {
         if issues.len() >= ISSUES {
             break;
         }
         let at = format!("{path}&per_page={ISSUES}&page={page}");
-        let found = got!(github(
-            s,
-            &at,
-            &format!("GitHub {repo}'s issues"),
-            None,
-            |b| list(b, issue_ok)
-        ));
+        let found = got!(github(s, &at, &what, None, |b| list(b, |i| {
+            issue_ok(i) && (repo.is_some() || is_str(&i["repository"], "full_name"))
+        })));
         let found = found.as_array()?;
         issues.extend(
             found
@@ -360,16 +386,19 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
                 .filter(|i| i.get("pull_request").is_none())
                 .cloned(),
         );
-        full = found.len() == ISSUES;
-        if !full {
+        next = (found.len() == ISSUES).then(|| (page + 1).to_string());
+        if next.is_none() {
             break;
         }
     }
-    let (owner, name) = repo.split_once('/')?;
     let tickets: Vec<Value> = issues
         .iter()
-        .take(ISSUES)
         .map(|i| {
+            let repo = if repo.is_some() {
+                &view["repo"]
+            } else {
+                &i["repository"]["full_name"]
+            };
             let open = i["state"] == "open";
             let assignees: Vec<Value> = i["assignees"]
                 .as_array()
@@ -378,7 +407,7 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
                 .map(|a| json!({"id": id_text(&a["id"]), "name": a["login"]}))
                 .collect();
             let mut t = json!({
-                "key": format!("{owner}/{name}#{}", id_text(&i["number"])),
+                "key": format!("{}#{}", repo.as_str().unwrap_or_default(), id_text(&i["number"])),
                 "summary": i["title"],
                 "status": if open { "Open" } else { "Closed" },
                 "category": if open { "new" } else { "done" },
@@ -392,11 +421,13 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
             let labels = i["labels"].as_array().into_iter().flatten();
             let labels: Vec<&Value> = labels.map(|l| l.get("name").unwrap_or(l)).collect();
             t["activity"] = json!({"updated": i["updated_at"], "labels": labels});
+            // GitHub Issues has no sprint and no epic.
+            t["place"] = json!({"scope": scope(repo), "sprint": null, "epic": null});
             t
         })
         .collect();
     Some(Ok(
-        json!({"tickets": tickets, "query": format!("GET {path}"), "more": full}),
+        json!({"tickets": tickets, "query": format!("GET {path}"), "more": next.is_some(), "next": next}),
     ))
 }
 
@@ -578,6 +609,12 @@ pub fn show(s: &Sources, key: &str) -> Got<Value> {
     }
     let (owner, repo, _) = issue_of(key)?;
     out["repository"] = json!(format!("{owner}/{repo}"));
+    if let Some(login) = raw["user"]["login"].as_str() {
+        out["reporter"] = json!(login);
+    }
+    if raw["created_at"].is_string() {
+        out["created"] = raw["created_at"].clone();
+    }
     out["description"] = json!(raw["body"].as_str().unwrap_or_default());
     let said: Vec<Value> = comments
         .iter()

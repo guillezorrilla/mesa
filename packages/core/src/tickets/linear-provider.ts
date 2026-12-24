@@ -17,6 +17,9 @@ export type LinearDetail = {
   estimate?: number;
   project?: string;
   team: string;
+  /** Who opened it, and when (ISO 8601). */
+  reporter?: string;
+  created?: string;
   description: string;
   comments: { author: string; created: string; markdown: string }[];
   /** None: the fields a profile picks for every panel are Jira's. */

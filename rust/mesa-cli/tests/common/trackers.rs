@@ -1,0 +1,146 @@
+//! Fake Jira, GitHub, ClickUp and Linear on 127.0.0.1 for the app cases, each with a ticket or two
+//! of an invented harbour, and the connections to them in a Keychain of files.
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+
+use super::Live;
+use super::http::{Request, serve};
+
+pub struct Trackers {
+    pub base: String,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+fn jira_issue(key: &str, sprints: Value, parent: Value) -> Value {
+    json!({"key": key, "fields": {
+        "summary": format!("Tide work {key}"),
+        "status": {"name": "In Review", "statusCategory": {"key": "indeterminate"}},
+        "priority": {"name": "High"},
+        "assignee": {"displayName": "Mira Keel", "accountId": "me-1"},
+        "project": {"id": "10001", "key": "HBR", "name": "Harbour"},
+        "customfield_10020": sprints,
+        "parent": parent,
+        "labels": [], "updated": "2026-12-01T10:00:00.000Z",
+    }})
+}
+
+fn github_issue(number: u64) -> Value {
+    json!({"number": number, "title": "Quay lock times out", "state": "open",
+        "html_url": format!("https://github.com/tide-co/quay/issues/{number}"),
+        "assignees": [], "labels": [], "milestone": {"number": 1, "title": "v2"},
+        "repository": {"full_name": "tide-co/quay"}, "updated_at": "2026-12-01T10:00:00Z"})
+}
+
+/// The answer to `path` (its host first, its query last) or, for Linear, to `query`.
+fn answer(path: &str, query: &str) -> Option<Value> {
+    let has = |part: &str| path.contains(part);
+    Some(if has("/me") {
+        json!({"account_id": "me-1", "name": "Mira Keel"})
+    } else if has("/rest/api/3/field") {
+        json!([{"id": "summary", "name": "Summary"}, {"id": "customfield_10020", "name": "Sprint",
+            "schema": {"custom": "com.pyxis.greenhopper.jira:gh-sprint"}}])
+    } else if has("/project/search") {
+        json!({"values": [{"id": "10001", "key": "HBR", "name": "Harbour"}], "isLast": true})
+    } else if has("/search/jql") && has("nextPageToken=t2") {
+        let subtask = json!({"key": "HBR-1", "fields": {"summary": "A story",
+            "issuetype": {"hierarchyLevel": 0}}});
+        let past = json!([{"id": 6, "name": "Tide 6", "state": "closed"}]);
+        json!({"issues": [jira_issue("HBR-2", past, subtask)], "isLast": true})
+    } else if has("/search/jql") {
+        let epic = json!({"key": "HBR-9", "fields": {"summary": "Reliable tides",
+            "issuetype": {"hierarchyLevel": 1}}});
+        let sprints = json!([{"id": 6, "name": "Tide 6", "state": "closed"},
+            {"id": 7, "name": "Tide 7", "state": "active"}]);
+        json!({"issues": [jira_issue("HBR-1", sprints, epic)], "nextPageToken": "t2"})
+    } else if has("api.github.com/user/installations/5/") {
+        json!({"repositories": [{"full_name": "tide-co/quay", "html_url": "https://github.com/tide-co/quay"}]})
+    } else if has("api.github.com/user/installations") {
+        json!({"installations": [{"id": 5, "account": {"login": "tide-co"}}]})
+    } else if has("api.github.com/user") {
+        json!({"id": 70, "login": "mira-keel"})
+    } else if has("/issues?") {
+        let mut pull = github_issue(13);
+        pull["pull_request"] = json!({});
+        json!([github_issue(12), pull])
+    } else if has("/v2/user") {
+        json!({"user": {"id": 80, "username": "Mira Keel"}})
+    } else if has("/v2/team/9/space") {
+        json!({"spaces": [{"id": "s1", "name": "Harbour desk"}]})
+    } else if has("/v2/team/9/task") {
+        json!({"last_page": true, "tasks": [{"id": "8a7f", "name": "Export the berths",
+            "status": {"status": "doing", "type": "custom", "color": "#ff8800"},
+            "priority": {"priority": "normal"}, "assignees": [{"id": 80, "username": "Mira Keel"}],
+            "list": {"id": "l1", "name": "Berths"}, "space": {"id": "s1"}}]})
+    } else if query.contains("query Viewer") {
+        json!({"data": {"viewer": {"id": "u1", "name": "Mira Keel"}}})
+    } else if query.contains("query TicketTeams") {
+        json!({"data": {"teams": {"nodes": [{"id": "team-1", "key": "FRN", "name": "Docs"}]}}})
+    } else if query.contains("query TicketIssues") {
+        json!({"data": {"issues": {"pageInfo": {"hasNextPage": false}, "nodes": [{
+            "identifier": "FRN-27", "title": "Changelog page", "url": "https://linear.app/tide/issue/FRN-27",
+            "priority": 0, "priorityLabel": "No priority", "state": {"name": "Backlog", "type": "backlog"},
+            "assignee": null, "team": {"id": "team-1", "key": "FRN", "name": "Docs"},
+            "cycle": {"id": "c9", "number": 9, "startsAt": "2026-12-01", "endsAt": "2026-12-15"},
+            "project": {"id": "p1", "name": "Docs 2.0"}, "updatedAt": "2026-12-01", "labels": {"nodes": []},
+            "comments": {"nodes": []}}]}}})
+    } else {
+        return None;
+    })
+}
+
+impl Trackers {
+    /// All four connected in `live`; a request whose path holds `broken` is answered HTTP 500.
+    pub fn start(live: &Live, broken: Option<&'static str>) -> Trackers {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let heard = asked.clone();
+        let base = serve(live, move |request: Request| {
+            let path = request.line.split(' ').nth(1)?.to_owned();
+            let query = String::from_utf8_lossy(&request.body).into_owned();
+            heard.lock().unwrap().push(format!("{path} {query}"));
+            let json = "Content-Type: application/json\r\n".to_owned();
+            if broken.is_some_and(|part| path.contains(part)) {
+                return Some((500, json, b"{}".to_vec()));
+            }
+            Some((200, json, answer(&path, &query)?.to_string().into_bytes()))
+        });
+        for (source, id) in [
+            ("atlassian", "site-1"),
+            ("github", "mira-keel"),
+            ("clickup", "9"),
+            ("linear", "org-1"),
+        ] {
+            let site = json!({"id": id, "name": "Tide", "url": "https://tide.example.com"});
+            let connection =
+                json!({"accessToken": "tide-token", "status": "connected", "sites": [site]});
+            live.write(
+                &format!("keychain/mesa.default.sources.{source}"),
+                &connection.to_string(),
+            );
+        }
+        Trackers { base, asked }
+    }
+
+    pub fn disconnect(&self, live: &Live, source: &str) {
+        std::fs::remove_file(
+            live.home
+                .join(format!("keychain/mesa.default.sources.{source}")),
+        )
+        .unwrap();
+    }
+
+    /// `args`' data with --json.
+    pub fn json(&self, live: &Live, args: &[&str]) -> Value {
+        live.json(
+            &[args, &["--json"]].concat(),
+            &[("MESA_TEST_BASE_URL", &self.base)],
+        )["data"]
+            .clone()
+    }
+
+    /// What has been asked since the last call, each a path and a body.
+    pub fn asked(&self) -> Vec<String> {
+        std::mem::take(&mut *self.asked.lock().unwrap())
+    }
+}

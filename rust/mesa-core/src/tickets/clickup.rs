@@ -337,21 +337,37 @@ fn request(view: &Value, me: Option<&str>) -> String {
     format!("{path}?{}&", query.join("&"))
 }
 
-/// The row's `read`: the tasks `view` lists now, up to PAGES pages, the request it sent, and
-/// whether there are more; a saved view narrows by its own filters, so whose and closed are
-/// kept here.
-pub fn read(src: &Sources, view: &Value) -> Got<Value> {
+/// Workspace `site`'s Spaces as Tracker scopes.
+pub(super) fn scopes(src: &Sources, site: &Value) -> Got<Vec<Value>> {
+    let spaces = got!(spaces_of(src, site));
+    let scope = |x: &Value| json!({"id": scope_id(s(&site["id"]), s(&x["id"])), "name": x["name"], "site": site["name"]});
+    Some(Ok(spaces.iter().map(scope).collect()))
+}
+
+fn scope_id(workspace: &str, space: &str) -> String {
+    format!("clickup:{workspace}/{space}")
+}
+
+/// The row's `read`: the tasks `view` lists now, the request it sent, and whether there are
+/// more; a saved view narrows by its own filters, so whose and closed are kept here. With `at` it
+/// is that one page, most recently updated first, its Spaces named; else up to PAGES pages.
+pub fn read(src: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
     let who = if view["everyone"] == true {
         None
     } else {
         Some(s(&got!(me(src))["id"]).to_owned())
     };
     let saved = view["kind"] == "view";
-    let path = request(view, if saved { None } else { who.as_deref() });
+    let mut path = request(view, if saved { None } else { who.as_deref() });
+    if at.is_some() && !saved {
+        path.push_str("order_by=updated&");
+    }
+    let first = got!(Some(super::github::page_number(at, 0)));
+    let last = first + if at.is_some() { 1 } else { PAGES };
     let what = format!("ClickUp {} {}'s tasks", s(&view["kind"]), s(&view["id"]));
     let mut tasks: Vec<Value> = Vec::new();
     let mut more = false;
-    for page in 0..PAGES {
+    for page in first..last {
         let body = got!(clickup(
             src,
             &format!("{path}page={page}"),
@@ -382,6 +398,17 @@ pub fn read(src: &Sources, view: &Value) -> Got<Value> {
                 && (view["showDone"] == true || t["status"]["type"] != "closed"))
     });
     let workspace = s(&view["workspace"]);
+    // A task names its Space by id alone.
+    let spaces = match at {
+        Some(_) => {
+            let sites = got!(workspaces(src));
+            match sites.iter().find(|x| x["id"] == workspace) {
+                Some(site) => got!(scopes(src, site)),
+                None => Vec::new(),
+            }
+        }
+        None => Vec::new(),
+    };
     let tickets: Vec<Value> = kept
         .map(|t| {
             let assignees: Vec<Value> = t["assignees"]
@@ -416,12 +443,20 @@ pub fn read(src: &Sources, view: &Value) -> Got<Value> {
             let tags = t["tags"].as_array().into_iter().flatten();
             let tags: Vec<&Value> = tags.map(|g| &g["name"]).collect();
             out["activity"] = json!({"updated": t["date_updated"], "labels": tags});
+            let id = scope_id(workspace, s(&t["space"]["id"]));
+            let space = spaces.iter().find(|x| x["id"] == id.as_str()).cloned();
+            // A Space shared with the person in part is in no list of Spaces: its id stands in.
+            let space = space.unwrap_or_else(|| json!({"id": id, "name": t["space"]["id"]}));
+            let list = &t["list"];
+            let list = list["id"].as_str().map(|id| json!({"id": id, "name": list["name"]}));
+            // ClickUp does not say which Lists are sprints, so a task's List is its epic.
+            out["place"] = json!({"scope": space, "sprint": null, "epic": list});
             out
         })
         .collect();
     let sent = path[..path.len() - 1].replace("%5B%5D", "[]");
     Some(Ok(
-        json!({"tickets": tickets, "query": format!("GET {sent}"), "more": more}),
+        json!({"tickets": tickets, "query": format!("GET {sent}"), "more": more, "next": more.then(|| last.to_string())}),
     ))
 }
 
@@ -780,6 +815,12 @@ pub fn show(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
     out["labels"] = json!(labels);
     if let Some(due) = iso(&raw["due_date"])? {
         out["due"] = json!(due);
+    }
+    if let Some(name) = raw["creator"]["username"].as_str() {
+        out["reporter"] = json!(name);
+    }
+    if let Some(created) = iso(&raw["date_created"])? {
+        out["created"] = json!(created);
     }
     let folder = if raw["folder"]["hidden"] == true {
         &Value::Null

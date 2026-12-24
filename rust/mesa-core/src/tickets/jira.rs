@@ -368,10 +368,106 @@ pub fn fields(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>
     Some(Ok(found))
 }
 
-/// `searchTickets`: the first TICKETS tickets `jql` finds.
-pub fn search(s: &Sources, site: &Value, jql: &str) -> Got<Vec<Value>> {
+/// The custom field type of Jira Software's Sprint field, whose id each site gives its own.
+const SPRINT_FIELD: &str = "com.pyxis.greenhopper.jira:gh-sprint";
+
+/// The id of `site`'s Sprint field, none on a site without Jira Software.
+pub(super) fn sprint_field(s: &Sources, site: &Value) -> Got<Option<String>> {
+    let url = format!("{}/field", jira_api(site["id"].as_str()?));
+    let response = got!(s.get("atlassian", &url));
+    let body = got!(Some(jira_json(response, "Jira fields", |b| {
+        b.as_array()
+            .is_some_and(|a| a.iter().all(|f| f.is_object() && filter_shape(f)))
+    })));
+    let field = body
+        .as_array()?
+        .iter()
+        .find(|f| f["schema"]["custom"] == SPRINT_FIELD);
+    Some(Ok(field.and_then(|f| f["id"].as_str()).map(str::to_owned)))
+}
+
+/// A project of `site` as a Tracker scope: its id, which a rename of its key leaves alone.
+fn scope(site: &Value, project: &Value) -> Value {
+    let id = format!(
+        "jira:{}/{}",
+        site["id"].as_str().unwrap_or_default(),
+        project["id"].as_str().unwrap_or_default()
+    );
+    json!({"id": id, "key": project["key"], "name": project["name"], "site": site["name"]})
+}
+
+/// How many pages of 100 projects one read lists at most.
+const PROJECT_PAGES: usize = 5;
+
+/// `site`'s projects whose name or key holds `search` as Tracker scopes, by key, and whether
+/// there are more.
+pub(super) fn scopes(s: &Sources, site: &Value, search: Option<&str>) -> Got<(Vec<Value>, bool)> {
+    let words = search
+        .map(crate::shared::formats::schema::js_trim)
+        .filter(|w| !w.is_empty())
+        .map(|w| format!("&query={}", enc(w)))
+        .unwrap_or_default();
+    let mut found = Vec::new();
+    for page in 0..PROJECT_PAGES {
+        let url = format!(
+            "{}/project/search?startAt={}&maxResults=100&orderBy=key{words}",
+            jira_api(site["id"].as_str()?),
+            page * 100
+        );
+        let response = got!(s.get("atlassian", &url));
+        let body = got!(Some(jira_json(response, "Jira projects", |b| {
+            list_of(b, "values", |p| {
+                is_str(p, "id") && is_str(p, "key") && is_str(p, "name")
+            }) && b.get("isLast").is_none_or(Value::is_boolean)
+        })));
+        let values = body["values"].as_array()?;
+        found.extend(values.iter().map(|p| scope(site, p)));
+        if body["isLast"] != false || values.is_empty() {
+            return Some(Ok((found, false)));
+        }
+    }
+    Some(Ok((found, true)))
+}
+
+/// The sprint a ticket is in, of every one its Sprint field lists: the active one, else a future
+/// one. A closed sprint is only a done ticket's: one still open went back to the backlog.
+fn sprint(field: &Value, category: &Value) -> Value {
+    let all = field.as_array().map_or(&[][..], Vec::as_slice);
+    let done: &[&str] = if category == "done" { &["closed"] } else { &[] };
+    ["active", "future"]
+        .iter()
+        .chain(done)
+        .find_map(|state| all.iter().rfind(|x| x["state"] == *state))
+        .map_or(
+            Value::Null,
+            |x| json!({"id": x["id"].to_string(), "name": x["name"]}),
+        )
+}
+
+/// The epic a ticket is in: its parent, when that is one level up (a subtask's parent is not).
+fn epic(parent: &Value) -> Value {
+    if parent["fields"]["issuetype"]["hierarchyLevel"] != 1 {
+        return Value::Null;
+    }
+    json!({"id": parent["key"], "name": parent["fields"]["summary"]})
+}
+
+/// `searchTickets`: up to TICKETS tickets `jql` finds, from the page `after` names or the first,
+/// and the token of the page after them. `sprints` is the site's Sprint field, when it is wanted.
+pub fn search(
+    s: &Sources,
+    site: &Value,
+    jql: &str,
+    sprints: Option<&str>,
+    after: Option<&str>,
+) -> Got<(Vec<Value>, Option<String>)> {
+    let field = sprints.map(|f| format!(",{f}")).unwrap_or_default();
+    let token = after
+        .filter(|a| !a.is_empty())
+        .map(|a| format!("&nextPageToken={}", enc(a)))
+        .unwrap_or_default();
     let url = format!(
-        "{}/search/jql?jql={}&fields=summary,status,assignee,priority,labels,updated&maxResults={TICKETS}",
+        "{}/search/jql?jql={}&fields=summary,status,assignee,priority,labels,updated,project,parent{field}&maxResults={TICKETS}{token}",
         jira_api(site["id"].as_str()?),
         enc(jql)
     );
@@ -396,9 +492,11 @@ pub fn search(s: &Sources, site: &Value, jql: &str) -> Got<Vec<Value>> {
                 && f.get("assignee").is_none_or(person)
                 && f.get("priority")
                     .is_none_or(|p| p.is_null() || (p.is_object() && is_str(p, "name")))
-        })
+        }) && b
+            .get("nextPageToken")
+            .is_none_or(|t| t.is_null() || t.is_string())
     })));
-    Some(Ok(body["issues"]
+    let tickets = body["issues"]
         .as_array()?
         .iter()
         .map(|i| {
@@ -424,9 +522,16 @@ pub fn search(s: &Sources, site: &Value, jql: &str) -> Got<Vec<Value>> {
             }
             t["url"] = json!(issue_url(site, key));
             t["activity"] = json!({"updated": f["updated"], "labels": f["labels"]});
+            t["place"] = json!({
+                "scope": scope(site, &f["project"]),
+                "sprint": sprint(sprints.map_or(&Value::Null, |id| &f[id]), &t["category"]),
+                "epic": epic(&f["parent"]),
+            });
             t
         })
-        .collect()))
+        .collect();
+    let next = body["nextPageToken"].as_str().filter(|t| !t.is_empty());
+    Some(Ok((tickets, next.map(str::to_owned))))
 }
 
 /// atlassian.ts `readItem`: a 404 or 403 is missing or not shared, else `readJson`.

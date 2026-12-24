@@ -38,6 +38,8 @@ pub mod slack;
 pub mod systemd;
 #[allow(dead_code)]
 pub mod touch;
+#[allow(dead_code)]
+pub mod trackers;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

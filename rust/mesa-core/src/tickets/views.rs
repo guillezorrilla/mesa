@@ -406,7 +406,7 @@ pub fn provider_name(id: &str) -> &'static str {
 }
 
 /// `providerOf`: `id` as a provider, or core's usage error listing them.
-fn provider_of(json: bool, id: &str) -> Result<&'static str, ExitCode> {
+pub(super) fn provider_of(json: bool, id: &str) -> Result<&'static str, ExitCode> {
     let wanted = schema::js_trim(id).to_lowercase();
     PROVIDERS
         .iter()
@@ -556,7 +556,7 @@ fn described(view: &Value) -> Value {
     out
 }
 
-fn not_found_view(json: bool, name: &str) -> ExitCode {
+pub(super) fn not_found_view(json: bool, name: &str) -> ExitCode {
     fail(
         json,
         "not_found",
@@ -565,7 +565,7 @@ fn not_found_view(json: bool, name: &str) -> ExitCode {
 }
 
 /// The index of view `name` in `tickets`.
-fn view_at(tickets: &Value, name: &str) -> Option<usize> {
+pub(super) fn view_at(tickets: &Value, name: &str) -> Option<usize> {
     tickets["views"]
         .as_array()?
         .iter()

@@ -23,6 +23,8 @@ const LISTED: &str =
     "identifier title url priority priorityLabel state { name type color } assignee { id name }";
 /// What tells that an issue changed: a comment may leave its `updatedAt` as it was.
 const ACTIVITY: &str = "updatedAt labels { nodes { name } } comments(first: 1) { nodes { id } }";
+/// Where a listed issue is, beside its cycle.
+const PLACE: &str = "team { id key name } project { id name }";
 const CUSTOM_VIEW: &str = "id name shared modelName team { id key name color }";
 
 fn cycles_query() -> String {
@@ -389,6 +391,7 @@ fn issue_ok(i: &Value) -> bool {
         && maybe(i, "assignee", |a| {
             a.is_object() && text_of(a, "id") && text_of(a, "name")
         })
+        && maybe(i, "cycle", cycle_ok)
 }
 
 fn page_ok(p: &Value) -> bool {
@@ -401,13 +404,20 @@ fn page_ok(p: &Value) -> bool {
 }
 
 /// `linearIssues`: the issues `filter` keeps, in custom view `view` when given, a page
-/// at a time up to TICKETS, and whether there are more.
-fn issues(s: &Sources, filter: &Value, view: Option<&str>) -> Got<(Vec<Value>, bool)> {
+/// at a time up to TICKETS, and the cursor of what follows them; with `at`, the page after it.
+fn issues(
+    s: &Sources,
+    filter: &Value,
+    view: Option<&str>,
+    at: Option<&str>,
+) -> Got<(Vec<Value>, Option<String>)> {
     let page = format!(
-        "first: $first, after: $after, filter: $filter, orderBy: updatedAt) {{ nodes {{ {LISTED} {ACTIVITY} }} pageInfo {{ hasNextPage endCursor }} }}"
+        "first: $first, after: $after, filter: $filter, orderBy: updatedAt) {{ nodes {{ {LISTED} {ACTIVITY} {PLACE} cycle {{ {CYCLE} }} }} pageInfo {{ hasNextPage endCursor }} }}"
     );
     let mut found: Vec<Value> = Vec::new();
-    let mut after = Value::Null;
+    let mut after = at
+        .filter(|a| !a.is_empty())
+        .map_or(Value::Null, |a| json!(a));
     loop {
         let mut variables = json!({"filter": filter, "first": ISSUES_PAGE, "after": after});
         let body = if let Some(view) = view {
@@ -441,9 +451,8 @@ fn issues(s: &Sources, filter: &Value, view: Option<&str>) -> Got<(Vec<Value>, b
         } else {
             None
         };
-        if next.is_none() || found.len() >= TICKETS {
-            found.truncate(TICKETS);
-            return Some(Ok((found, next.is_some())));
+        if next.is_none() || at.is_some() || found.len() >= TICKETS {
+            return Some(Ok((found, next)));
         }
         after = json!(next);
     }
@@ -458,9 +467,18 @@ fn category(state_type: &str) -> &'static str {
     }
 }
 
-/// The row's `read`: what the view lists now, its cycle found again.
-pub fn read(s: &Sources, view: &Value) -> Got<Value> {
+/// A team as a Tracker scope.
+pub(super) fn scope(team: &Value) -> Value {
+    json!({"id": format!("linear:{}", s_of(&team["id"])), "key": team["key"], "name": team["name"]})
+}
+
+/// The row's `read`: what the view lists now, its cycle found again; with `at`, the page after
+/// it. A view of `scope`, a team's id, is of every cycle and none.
+pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
     let mut filter = json!({});
+    if let Some(team) = view["scope"].as_str() {
+        filter["team"] = json!({"id": {"eq": team}});
+    }
     if let Some(p) = view["project"].as_str().filter(|p| !p.is_empty()) {
         filter["project"] = json!({"id": {"eq": p}});
     }
@@ -488,7 +506,7 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
         sprints = Some(json!([cycle["name"]]));
     }
     let custom = view["customView"].as_str();
-    let (found, more) = got!(issues(s, &filter, custom));
+    let (found, next) = got!(issues(s, &filter, custom, at));
     let tickets: Vec<Value> = found
         .iter()
         .map(|i| {
@@ -512,6 +530,13 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
             let newest = text(&i["comments"]["nodes"][0]["id"]);
             let updated = format!("{} {newest}", text(&i["updatedAt"]));
             t["activity"] = json!({"updated": updated, "labels": labels});
+            let cycle = i["cycle"].is_object().then(|| to_cycle(&i["cycle"]));
+            let project = &i["project"];
+            t["place"] = json!({
+                "scope": scope(&i["team"]),
+                "sprint": cycle.map(|c| json!({"id": c["id"], "name": c["name"]})),
+                "epic": project.is_object().then(|| json!({"id": project["id"], "name": project["name"]})),
+            });
             t
         })
         .collect();
@@ -524,7 +549,8 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
     if let Some(sp) = sprints {
         out["sprints"] = sp;
     }
-    out["more"] = json!(more);
+    out["more"] = json!(next.is_some());
+    out["next"] = json!(next);
     Some(Ok(out))
 }
 
@@ -623,13 +649,15 @@ pub fn key(input: &str) -> Result<String, Failure> {
 pub fn show(s: &Sources, key: &str) -> Got<Value> {
     let what = format!("Linear issue {key}");
     let query = format!(
-        "query TicketIssue($id: String!, $after: String) {{ issue(id: $id) {{ {LISTED}\n      description estimate labels {{ nodes {{ name color }} }} cycle {{ {CYCLE} }} project {{ name }}\n      team {{ key name }} {COMMENTS} }} }}"
+        "query TicketIssue($id: String!, $after: String) {{ issue(id: $id) {{ {LISTED}\n      description createdAt creator {{ name }} estimate labels {{ nodes {{ name color }} }} cycle {{ {CYCLE} }} project {{ name }}\n      team {{ key name }} {COMMENTS} }} }}"
     );
     // Read together, as Promise.all does: both are asked whatever the other answers.
     let issue = linear(s, &query, json!({"id": key}), &what, |d| {
         let i = &d["issue"];
         issue_ok(i)
             && nullish(i, "description")
+            && nullish(i, "createdAt")
+            && maybe(i, "creator", |c| c.is_object() && text_of(c, "name"))
             && maybe(i, "estimate", Value::is_number)
             && i["labels"].is_object()
             && list_of(&i["labels"]["nodes"], |l| {
@@ -685,6 +713,12 @@ pub fn show(s: &Sources, key: &str) -> Got<Value> {
         out["project"] = i["project"]["name"].clone();
     }
     out["team"] = i["team"]["name"].clone();
+    if i["creator"].is_object() {
+        out["reporter"] = i["creator"]["name"].clone();
+    }
+    if i["createdAt"].is_string() {
+        out["created"] = i["createdAt"].clone();
+    }
     out["description"] = json!(s_of(&i["description"]));
     let said: Vec<Value> = comments
         .iter()

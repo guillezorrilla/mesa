@@ -647,6 +647,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "tickets team"
         | "tickets locations"
         | "tickets saved-views" => crate::tickets::service::answer(call),
+        "tickets" if call.one("project").is_none() => crate::tickets::across::answer(call),
+        "tickets scopes" => crate::tickets::scopes::answer(call),
         "tickets" => {
             crate::tickets::views::answer(call).or_else(|| crate::tickets::service::answer(call))
         }

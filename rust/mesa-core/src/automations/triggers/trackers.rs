@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::automations::triggers::project_read::ProjectRead;
 use crate::cli::dispatch::Call;
 use crate::sources::fetch::Sources;
+use crate::tickets::service::UNREAD;
 use crate::tickets::views::read_views;
 
 /// One project's tracker for this tick: its state, as `automations status` reports it under
@@ -43,8 +44,6 @@ pub fn trackers(call: &Call, enabled: &[&Value]) -> Vec<Tracker> {
         })
         .collect()
 }
-
-const UNREAD: &str = "the ticket provider could not be read";
 
 fn unavailable(provider: Option<&str>, reason: &str) -> Value {
     json!({"provider": provider, "state": "unavailable", "reason": reason})

@@ -166,11 +166,27 @@ Example: `mesa automations disable refresh-docs`
 
 ## tickets
 
-### `mesa tickets <project>`
+### `mesa tickets [project] [--tracker <string>] [--scope <string>] [--view <string>] [--with-session] [--mine] [--after <string>]`
 
-List the tickets of a project's followed views in its tracker, read live
+List the tickets of a project's followed views in its tracker, read live; with no project, the open tickets of every tracker, a page of each
+
+- `--tracker <string>`: With no project: only jira, github, clickup or linear
+- `--scope <string>`: With no project: only one Jira project, GitHub repo, ClickUp Space or Linear team, by its id in mesa tickets scopes
+- `--view <string>`: With no project: what this saved view lists; see mesa tickets views
+- `--with-session`: With no project: only tickets with a live session
+- `--mine`: With no project: only tickets assigned to you
+- `--after <string>`: With no project: the page after, by the next its tracker's entry gave
 
 Example: `mesa tickets lantern-cove`
+
+### `mesa tickets scopes [--tracker <string>] [--search <string>]`
+
+List what mesa tickets --scope takes in each tracker: Jira projects, GitHub repos, ClickUp Spaces and Linear teams
+
+- `--tracker <string>`: Only jira, github, clickup or linear
+- `--search <string>`: Only those whose name or key holds this text
+
+Example: `mesa tickets scopes --tracker jira`
 
 ### `mesa tickets show <key> [--site <string>]`
 

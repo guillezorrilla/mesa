@@ -217,7 +217,10 @@ fn view_jql(view: &Value, base: &str) -> String {
         None if view.get("board").is_some() => "ORDER BY Rank ASC",
         None => "ORDER BY updated DESC",
     };
-    let mut clauses = vec![format!("({query})")];
+    let mut clauses = Vec::new();
+    if !query.is_empty() {
+        clauses.push(format!("({query})"));
+    }
     if view["everyone"] != true {
         clauses.push("assignee = currentUser()".into());
     }
@@ -231,8 +234,9 @@ fn view_jql(view: &Value, base: &str) -> String {
     )
 }
 
-/// Jira's `read(view)`: what the view lists now.
-fn jira_read(s: &Sources, view: &Value) -> Got<Value> {
+/// Jira's `read(view)`: what the view lists now, from page `at`. Every sprint of a ticket is read
+/// for a page alone, as the id of the field that lists them takes a read of its own.
+fn jira_read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
     let sites = got!(jira::connected(s));
     let Some(site) = sites.iter().find(|x| x["id"] == view["site"]).cloned() else {
         let name = view
@@ -294,11 +298,16 @@ fn jira_read(s: &Sources, view: &Value) -> Got<Value> {
         };
         (Some(view_jql(view, &base)), None, None)
     };
-    let found = match &jql {
-        Some(q) => got!(jira::search(s, &site, q)),
-        None => Vec::new(),
+    let (found, next) = match &jql {
+        Some(q) => {
+            let field = match at {
+                Some(_) => got!(jira::sprint_field(s, &site)),
+                None => None,
+            };
+            got!(jira::search(s, &site, q, field.as_deref(), at))
+        }
+        None => (Vec::new(), None),
     };
-    let more = found.len() >= jira::TICKETS;
     let tickets: Vec<Value> = found
         .into_iter()
         .map(|mut t| {
@@ -321,7 +330,8 @@ fn jira_read(s: &Sources, view: &Value) -> Got<Value> {
     if let Some(n) = note {
         out["note"] = json!(n);
     }
-    out["more"] = json!(more);
+    out["more"] = json!(next.is_some());
+    out["next"] = json!(next);
     Some(Ok(out))
 }
 
@@ -345,6 +355,31 @@ pub(crate) fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
         ));
     }
     Some(out)
+}
+
+/// The item a session from ticket `key` names: an import gives `owner/repo#12` the id
+/// `owner/repo/12`.
+pub(super) fn item_id(provider: &str, key: &str) -> String {
+    format!("{provider}:{}", key.replacen('#', "/", 1))
+}
+
+/// The sessions of `live` started from ticket `key`.
+pub(super) fn sessions_from(live: &[(String, Value)], provider: &str, key: &str) -> Vec<Value> {
+    let item = item_id(provider, key);
+    live.iter()
+        .filter(|(id, _)| *id == item)
+        .map(|(_, session)| session.clone())
+        .collect()
+}
+
+/// Whether the person whose account id is `me` is an assignee of `ticket`.
+pub(super) fn is_mine(ticket: &Value, me: Option<&Value>) -> bool {
+    me.is_some_and(|me| {
+        ticket.get("assigneeId") == Some(me)
+            || ticket["assignees"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|x| x["id"] == *me))
+    })
 }
 
 /// The source a provider's connection is.
@@ -387,13 +422,20 @@ fn provider_view(
     }
 }
 
-/// The row's `read`.
+/// The row's `read`: what a project's list or a rule reads of a view.
 pub(crate) fn provider_read(s: &Sources, view: &Value) -> Got<Value> {
+    provider_page(s, view, None)
+}
+
+/// The row's `read` of one page of a view, the one the cursor `at` names ("" the first), each
+/// ticket with its `place` (scope, sprint and epic) and `next` the cursor of the page after it.
+/// With no `at` it is `provider_read`.
+pub(super) fn provider_page(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
     match view["provider"].as_str() {
-        Some("jira") | None => jira_read(s, view),
-        Some("github") => crate::tickets::github::read(s, view),
-        Some("linear") => crate::tickets::linear::read(s, view),
-        Some("clickup") => crate::tickets::clickup::read(s, view),
+        Some("jira") | None => jira_read(s, view, at),
+        Some("github") => crate::tickets::github::read(s, view, at),
+        Some("linear") => crate::tickets::linear::read(s, view, at),
+        Some("clickup") => crate::tickets::clickup::read(s, view, at),
         _ => None,
     }
 }
@@ -445,7 +487,7 @@ pub(crate) fn utf16_head(text: &str, n: usize) -> Option<&str> {
     Some(text)
 }
 
-fn lines_or(lines: Vec<String>, none: &str) -> String {
+pub(super) fn lines_or(lines: Vec<String>, none: &str) -> String {
     if lines.is_empty() {
         none.to_owned()
     } else {
@@ -462,9 +504,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(command(call).unwrap_or_else(|code| code))
 }
 
+/// What is said of a provider read that did not finish.
+pub(crate) const UNREAD: &str = "the ticket provider could not be read";
+
 /// A provider read that did not finish (its keychain or transport gave out): core's internal error.
 fn unanswered(json: bool) -> ExitCode {
-    crate::cli::output::fail(json, "internal", "the ticket provider could not be read")
+    crate::cli::output::fail(json, "internal", UNREAD)
 }
 
 /// A provider read's value, or the command's answer with its failure.
@@ -474,7 +519,7 @@ fn got<T>(json: bool, read: Got<T>) -> Result<T, ExitCode> {
 }
 
 /// A shared step's value, or its own answer (a config that does not open).
-fn coded<T>(json: bool, step: Option<Result<T, ExitCode>>) -> Result<T, ExitCode> {
+pub(super) fn coded<T>(json: bool, step: Option<Result<T, ExitCode>>) -> Result<T, ExitCode> {
     step.ok_or_else(|| unanswered(json))?
 }
 
@@ -816,26 +861,16 @@ fn list(call: &Call, src: &Sources) -> Result<ExitCode, ExitCode> {
                     continue;
                 }
                 let mut t = ticket.clone();
-                // What the scheduler looks at (bots/asks), not a reader of the list.
+                // What the scheduler looks at (bots/asks) and the list of every tracker shows.
                 if let Some(row) = t.as_object_mut() {
                     row.shift_remove("activity");
+                    row.shift_remove("place");
                 }
                 t["id"] = json!(id);
                 t["provider"] = json!(tracker);
-                t["mine"] = json!(my_id.as_ref().is_some_and(|me| {
-                    ticket.get("assigneeId") == Some(me)
-                        || ticket["assignees"]
-                            .as_array()
-                            .is_some_and(|a| a.iter().any(|x| x["id"] == *me))
-                }));
+                t["mine"] = json!(is_mine(ticket, my_id.as_ref()));
                 t["views"] = json!([view["name"]]);
-                let item = format!("{tracker}:{}", s(&ticket["key"]).replacen('#', "/", 1));
-                let sessions: Vec<Value> = live
-                    .iter()
-                    .filter(|(i, _)| *i == item)
-                    .map(|(_, v)| v.clone())
-                    .collect();
-                t["sessions"] = json!(sessions);
+                t["sessions"] = json!(sessions_from(&live, tracker, s(&ticket["key"])));
                 tickets.push((at, t));
             }
             for k in ["sprints", "note"] {
@@ -860,6 +895,15 @@ fn list(call: &Call, src: &Sources) -> Result<ExitCode, ExitCode> {
         }
     }
     let tickets: Vec<Value> = tickets.into_iter().map(|(_, t)| t).collect();
+    data["views"] = json!(views);
+    data["tickets"] = json!(tickets);
+    lines.push(String::new());
+    lines.push(ticket_lines(&tickets));
+    Ok(say_data(json, &data, &lines.join("\n")))
+}
+
+/// The CLI's text for listed tickets, a line each.
+pub(super) fn ticket_lines(tickets: &[Value]) -> String {
     let rows: Vec<String> = tickets
         .iter()
         .map(|t| {
@@ -882,9 +926,5 @@ fn list(call: &Call, src: &Sources) -> Result<ExitCode, ExitCode> {
             )
         })
         .collect();
-    data["views"] = json!(views);
-    data["tickets"] = json!(tickets);
-    lines.push(String::new());
-    lines.push(lines_or(rows, "No tickets."));
-    Ok(say_data(json, &data, &lines.join("\n")))
+    lines_or(rows, "No tickets.")
 }
