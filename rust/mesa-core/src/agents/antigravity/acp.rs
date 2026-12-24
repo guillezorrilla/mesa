@@ -273,8 +273,9 @@ impl Acp {
 
     /// Stops the turn; what it still asks is cancelled with it, as the protocol wants.
     pub fn interrupt(&mut self) -> Vec<Value> {
-        if self.session.is_none() {
-            // The turn that waits for the session never starts; its end is said once there is one.
+        if self.session.is_none() || self.setting && !self.running {
+            // The turn that waits for the session or a setting never starts; its end is said once that
+            // is there.
             self.cancelling |= !self.waiting.is_empty();
             self.waiting.clear();
         }
@@ -435,6 +436,14 @@ impl Acp {
         }
     }
 
+    /// The end of a turn stopped before it was sent, unless another message waits now.
+    fn never_started(&mut self) -> Option<Value> {
+        (std::mem::take(&mut self.cancelling) && self.waiting.is_empty()).then(|| {
+            json!({"type": "result", "subtype": "cancelled",
+                "is_error": false, "session_id": self.session})
+        })
+    }
+
     fn reply(&mut self, asked: Asked, line: &Value) -> Said {
         let (result, error) = (&line["result"], &line["error"]);
         let refused = !error.is_null();
@@ -470,10 +479,7 @@ impl Acp {
                 let (model, effort, mode) =
                     (start.model.take(), start.effort.take(), start.mode.take());
                 let mut events = vec![self.init(), confirmed(now)];
-                if std::mem::take(&mut self.cancelling) && self.waiting.is_empty() {
-                    events.push(json!({"type": "result", "subtype": "cancelled",
-                        "is_error": false, "session_id": self.session}));
-                }
+                events.extend(self.never_started());
                 Said {
                     events,
                     send: self.set(model.as_deref(), effort.as_deref(), mode.as_deref()),
@@ -490,8 +496,12 @@ impl Acp {
                         confirmed(now.unwrap_or_else(|| self.now()))
                     }
                 };
+                let mut events = vec![event];
+                if !self.running {
+                    events.extend(self.never_started());
+                }
                 Said {
-                    events: vec![event],
+                    events,
                     send: self.next(),
                     failed: false,
                 }

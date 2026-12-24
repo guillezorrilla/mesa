@@ -250,7 +250,7 @@ pub fn read_controls(
             Entry::Event(e) => e,
         };
         if codex {
-            codex_event(&mut c, &e, &set_mode);
+            codex_event(&mut c, &e, &set_mode, r.contains_key("permissionMode"));
             continue;
         }
         match (e["type"].as_str(), e["subtype"].as_str()) {
@@ -476,11 +476,12 @@ fn labelled(c: &Map<String, Value>, id: &str) -> bool {
 }
 
 /// A Codex app-server line as readControls reads it: a thread's model and preset, the model list, its
-/// plan's limits.
+/// plan's limits. A `fixed` preset, a bot's or a share's, is what each new process starts in again.
 fn codex_event(
     c: &mut Map<String, Value>,
     e: &Value,
     set_mode: &dyn Fn(&mut Map<String, Value>, &str),
+    fixed: bool,
 ) {
     codex_limits(c, e);
     // parseAppServerLine: a response to Mesa's request `<method>#<n>`, with no error.
@@ -511,7 +512,8 @@ fn codex_event(
                 .iter()
                 .find(|p| Some(p.1) == policy && Some(p.2) == sandbox);
             if let Some(preset) = preset {
-                if c.get("mode").is_none() {
+                let mode = c.get("mode");
+                if mode.is_none() || fixed && mode.is_some_and(|m| m != "plan") {
                     set_mode(c, preset.0);
                 }
                 // What it was given before its thread opened is not what it started in.
@@ -996,6 +998,20 @@ mod tests {
             c["modes"],
             json!(["read-only", "auto", "full-access", "plan"])
         );
+    }
+
+    #[test]
+    fn a_bots_codex_is_in_its_own_preset_again_once_it_restarts() {
+        let start = r#"{"at":"t","event":{"id":"thread/resume#1","result":{"thread":{"id":"th"},"model":"gpt-5","approvalPolicy":"on-request","sandbox":{"type":"workspaceWrite"}}}}"#;
+        let sent = r#"{"at":"t","sent":{"type":"mode","mode":"read-only"}}"#;
+        let mut bot = record("codex");
+        bot.insert("permissionMode".into(), json!("edits"));
+        let mode = |r: &Map<String, Value>| {
+            let c = read_controls(r, &[start, sent, start], None).unwrap();
+            c["mode"].clone()
+        };
+        assert_eq!(mode(&bot), "auto");
+        assert_eq!(mode(&record("codex")), "read-only");
     }
 
     #[test]

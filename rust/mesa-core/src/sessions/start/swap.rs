@@ -159,6 +159,10 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
     })?;
     // The old agent's hooks spoke for it, not for the new one.
     let _ = std::fs::remove_file(events_dir.join(format!("{id}.jsonl")));
+    // So did its Chat's journal, whose modes have the names of the new one's.
+    let journal = crate::sessions::host::session::journal_file(call, id);
+    let aside = journal.with_extension("swapped");
+    let _ = std::fs::rename(&journal, &aside);
     let reads = crate::bots::home::reads::of(&found);
     let launch = agents::Launch {
         defaults: &crate::agents::permission_modes::session_defaults(
@@ -192,8 +196,12 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
         in_place: false,
     };
     let (record, warning) = match crate::sessions::start::launch::start(&ctx, swapped, &start) {
-        Ok(done) => done,
+        Ok(done) => {
+            let _ = std::fs::remove_file(&aside);
+            done
+        }
         Err((code, message)) => {
+            let _ = std::fs::rename(&aside, &journal);
             crate::sessions::record::store::edit(sessions, id, |r| {
                 for (k, v) in &before {
                     match v {

@@ -149,6 +149,23 @@ fn a_turn_interrupted_before_the_session_opens_ends() {
 }
 
 #[test]
+fn a_turn_interrupted_while_a_setting_is_asked_for_ends() {
+    let (mut acp, _, turn) = opened(Start::default());
+    told(
+        &mut acp,
+        json!({"id": turn, "result": {"stopReason": "end_turn"}}),
+    );
+    let set = acp.set(None, Some("low"), None);
+    assert!(acp.send("Count the boats", &[]).is_empty());
+    assert!(acp.interrupt().is_empty());
+    let result = json!({"configOptions": options("gull", "low", "default")});
+    let (events, send) = told(&mut acp, json!({"id": set[0]["id"], "result": result}));
+    assert!(send.is_empty());
+    assert_eq!(events.last().unwrap()["subtype"], "cancelled");
+    assert_eq!(acp.send("And the oars", &[])[0]["method"], "session/prompt");
+}
+
+#[test]
 fn a_command_it_may_run_unasked_asks_no_one() {
     let (mut acp, _, _) = opened(Start {
         cwd: "/w".into(),
