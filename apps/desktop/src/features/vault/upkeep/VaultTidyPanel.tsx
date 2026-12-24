@@ -1,9 +1,10 @@
 import type { VaultTidy } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { Archive, ListChecks, Undo2 } from 'lucide-react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { notes, useVaultTidy } from './useVaultTidy';
+import { useVaultTidy } from './useVaultTidy';
 
 const REASONS: Record<VaultTidy['items'][number]['reason'], string> = {
   superseded: 'Replaced by a newer decision:',
@@ -111,7 +112,9 @@ export function VaultTidyPanel(props: {
             onClick={() => void archive()}
           >
             <Archive aria-hidden />{' '}
-            {chosen.length === 0 ? 'Pick notes to archive' : `Archive ${notes(chosen.length)}`}
+            {chosen.length === 0
+              ? 'Pick notes to archive'
+              : `Archive ${counted(chosen.length, 'note')}`}
           </Button>
         </>
       )}

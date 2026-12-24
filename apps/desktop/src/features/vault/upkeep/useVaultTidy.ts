@@ -1,11 +1,9 @@
 import type { Result, VaultMoved, VaultTidy } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { useEffect, useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { Recorded } from '@/lib/client/spec';
 import { useToggleSet } from '@/lib/useToggleSet';
-
-/** `2 notes`. */
-export const notes = (count: number) => `${count} ${count === 1 ? 'note' : 'notes'}`;
 
 /**
  * The notes `mesa vault tidy` proposes, the ones picked, and the moves: `archive` the picked and
@@ -48,7 +46,7 @@ export function useVaultTidy(onMoved: () => Promise<void>) {
       }
       const moved = result.data.notes;
       setArchived(back ? [] : moved);
-      setSaid({ text: `${back ? 'Put back' : 'Archived'} ${notes(moved.length)}.` });
+      setSaid({ text: `${back ? 'Put back' : 'Archived'} ${counted(moved.length, 'note')}.` });
       await Promise.all([look(), onMoved()]);
     });
   const chosen = list?.items.filter((item) => picked.has(item.path)) ?? [];
