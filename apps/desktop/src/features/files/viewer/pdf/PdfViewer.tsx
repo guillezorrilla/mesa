@@ -21,6 +21,8 @@ export function PdfViewer(props: {
   file: string;
   place: RefObject<Place | null>;
   children: ReactNode;
+  /** Opens it in the Mac's own app, for one that is not read here. */
+  launch: ReactNode;
 }) {
   const read = usePdf(props.bytes);
   const pdf = read?.pdf;
@@ -60,6 +62,7 @@ export function PdfViewer(props: {
           <CenteredState
             alert={Boolean(read?.error)}
             message={read?.error ?? 'Opening the PDF...'}
+            action={read?.error && props.launch}
           />
         )}
       </ZoomPane>

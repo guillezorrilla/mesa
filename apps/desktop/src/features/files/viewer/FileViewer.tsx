@@ -48,7 +48,7 @@ export function FileViewer(props: {
   if (bytes !== undefined && kind === 'pdf')
     return (
       <Suspense fallback={<CenteredState message="Opening the PDF..." />}>
-        <PdfViewer name={name} bytes={bytes} {...kept}>
+        <PdfViewer name={name} bytes={bytes} launch={launcher} {...kept}>
           <ViewerActions file={where} launches />
         </PdfViewer>
       </Suspense>

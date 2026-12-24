@@ -63,7 +63,7 @@ function NotebookCell(props: { cell: Cell; language: string; parts: MarkdownPart
   const { cell, language } = props;
   if (cell.kind === 'markdown')
     return (
-      <div className={`${READING} pl-14`}>
+      <div className={`${READING} pl-14 [&>:first-child]:mt-0`}>
         <MarkdownView text={cell.text} {...props.parts} />
       </div>
     );

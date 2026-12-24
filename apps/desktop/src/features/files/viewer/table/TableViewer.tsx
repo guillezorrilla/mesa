@@ -58,23 +58,25 @@ export function TableViewer(props: {
           value={typed}
           onChange={({ target }) => setTyped(target.value)}
         />
-        <NativeSelect
-          size="sm"
-          aria-label="Delimiter"
-          className="h-7 w-28"
-          value={picked ?? table?.delimiter ?? 'comma'}
-          onChange={({ target }) => {
-            setPicked(target.value as TableDelimiter);
-            // Its columns are others.
-            setSort(undefined);
-          }}
-        >
-          {DELIMITERS.map(([value, name]) => (
-            <NativeSelectOption key={value} value={value}>
-              {name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        <span className="w-28 shrink-0">
+          <NativeSelect
+            size="sm"
+            aria-label="Delimiter"
+            className="data-[size=sm]:h-7"
+            value={picked ?? table?.delimiter ?? 'comma'}
+            onChange={({ target }) => {
+              setPicked(target.value as TableDelimiter);
+              // Its columns are others.
+              setSort(undefined);
+            }}
+          >
+            {DELIMITERS.map(([value, name]) => (
+              <NativeSelectOption key={value} value={value}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </span>
       </HeaderControls>
       {props.dirty && (
         <p role="status" className="shrink-0 border-b px-3 py-1.5 text-muted-foreground text-xs">
