@@ -1,6 +1,5 @@
 import type { Config } from '@mesa/core';
 import { type TerminalColors, terminalPalette } from '@mesa/core/browser';
-import { useMemo } from 'react';
 import { ansiSpans } from '@/lib/text/ansiSpans';
 import { cn } from '@/lib/utils';
 import { useInterfaceDark } from '@/lib/window/useInterfaceDark';
@@ -17,10 +16,7 @@ export function AnsiLines(props: {
 }) {
   const dark = useInterfaceDark();
   const { theme = 'follow', colors } = props.terminal ?? {};
-  const palette: TerminalColors = useMemo(
-    () => terminalPalette({ theme, colors }, dark),
-    [theme, colors, dark],
-  );
+  const palette: TerminalColors = terminalPalette({ theme, colors }, dark);
   return (
     <pre
       className={cn(

@@ -1,7 +1,6 @@
 import type { CloudErrorGroup, CloudLogEntry } from '@mesa/core';
 import { groupQuery, occurrenceRuns, type ServiceConfig } from '@mesa/core/browser';
 import { ScanSearch } from 'lucide-react';
-import { useMemo } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useOptional } from '@/lib/calls/useCommand';
@@ -58,13 +57,10 @@ export function ErrorOccurrencesPanel(props: {
 }) {
   const now = useNow();
   const { gcp } = useCloudLogsConfig();
-  const query = useMemo(
-    () => ({ ...occurrenceFilters(props.group, props.filters, gcp), limit: PAGE }),
-    [props.group, props.filters, gcp],
-  );
+  const query = { ...occurrenceFilters(props.group, props.filters, gcp), limit: PAGE };
   const first = useOptional('logs.gcp', query);
   const older = useOlderEntries(first.data?.entries, query, PAGE);
-  const runs = useMemo(() => occurrenceRuns(older.entries), [older.entries]);
+  const runs = occurrenceRuns(older.entries);
   if (!older.entries.length)
     return (
       <Muted size="xs">

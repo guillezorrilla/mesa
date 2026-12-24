@@ -1,5 +1,5 @@
 import type { MovePlan } from '@mesa/core';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { MoveChoice } from '@/lib/client/profile/moves';
 
@@ -38,6 +38,6 @@ export function useMovePlan(choice: MoveChoice | undefined) {
     plan: read.plan,
     error: mine ? read.error : undefined,
     ready: mine && !read.error,
-    again: useCallback(() => setRound((last) => last + 1), []),
+    again: () => setRound((last) => last + 1),
   };
 }

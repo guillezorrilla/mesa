@@ -1,5 +1,5 @@
 import { stackView } from '@mesa/core/browser';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
  */
 export function LogStack(props: { stack: string }) {
   const [open, setOpen] = useState(false);
-  const view = useMemo(() => stackView(props.stack), [props.stack]);
+  const view = stackView(props.stack);
   const lines = open ? view.lines : view.folded;
   return (
     <div className="mt-0.5 overflow-x-auto whitespace-pre [scrollbar-width:thin] [tab-size:2]">

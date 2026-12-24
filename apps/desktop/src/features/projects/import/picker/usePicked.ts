@@ -1,5 +1,5 @@
 import type { BrowseChild, SourceId } from '@mesa/core';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { useCall } from '@/lib/calls/useCommand';
 
@@ -14,7 +14,7 @@ export function usePicked(source: SourceId) {
   const [picked, setPicked] = useState(new Map<string, BrowseChild>());
   const [asking, setAsking] = useState<BrowseChild>();
   const [including, setIncluding] = useState(false);
-  const mark = useCallback((children: BrowseChild[], on: boolean) => {
+  const mark = (children: BrowseChild[], on: boolean) => {
     setPicked((last) => {
       const next = new Map(last);
       for (const child of children) {
@@ -23,7 +23,7 @@ export function usePicked(source: SourceId) {
       }
       return next;
     });
-  }, []);
+  };
   const tick = async (child: BrowseChild, on: boolean) => {
     mark([child], on);
     if (!on || child.kind !== 'page') return;

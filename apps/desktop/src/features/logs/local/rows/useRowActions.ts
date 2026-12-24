@@ -1,5 +1,4 @@
 import type { CopyFormat, ErrorGroup, LogAsk, ServerLogEntry } from '@mesa/core';
-import { useCallback, useMemo } from 'react';
 import { useLatest } from '@/lib/useLatest';
 import type { KeyedEntry } from '../../shared/logLines';
 
@@ -41,48 +40,26 @@ export function useRowActions(props: {
 }): RowActions {
   const latest = useLatest(props);
   const { setPicked, setRequest, takesPrompt } = props;
-  const onMute = useCallback((pattern: string) => latest.current.mute(pattern), [latest]);
-  const onCopy = useCallback(
-    (entry: KeyedEntry, format: CopyFormat) => latest.current.copy([entry], format),
-    [latest],
-  );
-  const onCopyGroup = useCallback(
-    (group: ErrorGroup<KeyedEntry>) => latest.current.copyGroup(group),
-    [latest],
-  );
-  const onSendOne = useCallback(
-    (key: string) => void latest.current.askAbout({ kind: 'send' }, new Set([key])),
-    [latest],
-  );
-  const onShowRequest = useCallback((id: string) => latest.current.showRequest(id), [latest]);
-  const onSendRequest = useCallback((id: string) => latest.current.sendRequest(id), [latest]);
-  return useMemo(
-    () => ({
-      onToggle: (key: string) =>
-        setPicked((now) => {
-          const next = new Set(now);
-          if (!next.delete(key)) next.add(key);
-          return next;
-        }),
-      onRequest: setRequest,
-      onMute,
-      onCopy,
-      onSendOne,
-      onCopyGroup,
-      onShowRequest,
-      onSendRequest,
-      sendLabel: takesPrompt ? 'Send to agent' : 'Start a session with this line',
-    }),
-    [
-      setPicked,
-      setRequest,
-      onMute,
-      onCopy,
-      onSendOne,
-      onCopyGroup,
-      onShowRequest,
-      onSendRequest,
-      takesPrompt,
-    ],
-  );
+  const onMute = (pattern: string) => latest.current.mute(pattern);
+  const onCopy = (entry: KeyedEntry, format: CopyFormat) => latest.current.copy([entry], format);
+  const onCopyGroup = (group: ErrorGroup<KeyedEntry>) => latest.current.copyGroup(group);
+  const onSendOne = (key: string) => void latest.current.askAbout({ kind: 'send' }, new Set([key]));
+  const onShowRequest = (id: string) => latest.current.showRequest(id);
+  const onSendRequest = (id: string) => latest.current.sendRequest(id);
+  return {
+    onToggle: (key: string) =>
+      setPicked((now) => {
+        const next = new Set(now);
+        if (!next.delete(key)) next.add(key);
+        return next;
+      }),
+    onRequest: setRequest,
+    onMute,
+    onCopy,
+    onSendOne,
+    onCopyGroup,
+    onShowRequest,
+    onSendRequest,
+    sendLabel: takesPrompt ? 'Send to agent' : 'Start a session with this line',
+  };
 }
