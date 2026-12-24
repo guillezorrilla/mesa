@@ -1,6 +1,7 @@
 import type { PrRow, PrSetupRow } from '@mesa/core';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import type { PrRef } from '@/lib/client/projects/prs';
+import { useNow } from '@/lib/time/useNow';
 import type { Prs } from '../usePrs';
 import { CheckedLine } from './CheckedLine';
 import { ReviewsList } from './ReviewsList';
@@ -16,7 +17,7 @@ export function ReviewsSection(props: {
   reviewing?: ReadonlySet<string>;
 }) {
   const [by, setBy] = useGrouping();
-  const now = Date.now();
+  const now = useNow();
   return (
     <div className="flex h-full flex-col gap-3">
       <SegmentedControl

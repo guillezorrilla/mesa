@@ -7,6 +7,7 @@ import { CountPill } from '@/components/figures/CountPill';
 import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { useCommand } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { RemoveDialog } from '../dialogs/ending/RemoveDialog';
 import { useSessionAct } from '../useSessionAct';
 import { useSessionCommands } from '../useSessionCommands';
@@ -62,7 +63,7 @@ export function ArchivedSection(props: {
     selectionVersion,
     onSelectSession: props.onSelectSession,
   });
-  const now = Date.now();
+  const now = useNow();
   return (
     <div data-testid="archived-sessions" className="mt-3">
       <button

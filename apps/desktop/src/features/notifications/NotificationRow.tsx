@@ -14,6 +14,7 @@ import { IconButton } from '@/components/controls/IconButton';
 import { Muted } from '@/components/text/Muted';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { GateOptions } from '@/features/tasks/GateOptions';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { LimitNotice } from './LimitNotice';
 import { NoticeButton } from './NoticeButton';
@@ -57,6 +58,7 @@ export function NotificationRow(props: {
   /** After a gate option was picked: the refused resolve's reason, if any. */
   onGateDone: (refused?: string) => Promise<unknown>;
 }) {
+  const now = useNow();
   const { item } = props;
   const [Icon, tone] = ICON[item.kind];
   return (
@@ -114,7 +116,7 @@ export function NotificationRow(props: {
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <time dateTime={item.at} className="text-xs text-muted-foreground">
-          {timeAgo(item.at, Date.now())}
+          {timeAgo(item.at, now)}
         </time>
         <IconButton
           label={`Clear ${item.title}`}

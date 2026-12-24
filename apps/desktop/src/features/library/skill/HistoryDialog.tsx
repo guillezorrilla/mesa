@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useCommand } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { approvedWords } from '../libraryWords';
 
 /** Every version of a company Skill, who made it and who approved it, and the way back to one. */
@@ -22,6 +23,7 @@ export function HistoryDialog(props: {
   /** Makes the own copy of that version's text, to propose. */
   onTakeBack: (version: number) => void;
 }) {
+  const now = useNow();
   const { library, skill } = props;
   const history = useCommand('library.history', { skill });
   const versions = history.data?.versions;
@@ -47,7 +49,7 @@ export function HistoryDialog(props: {
                   <Muted size="xs">
                     {version.author},{' '}
                     {approvedWords(library, { ...version, number: version.version })}
-                    {version.at && `, ${timeAgo(version.at, Date.now())}`}
+                    {version.at && `, ${timeAgo(version.at, now)}`}
                     {version.url && (
                       <>
                         {' '}

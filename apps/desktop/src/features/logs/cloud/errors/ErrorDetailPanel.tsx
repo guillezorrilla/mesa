@@ -17,6 +17,7 @@ import { Sparkline } from '@/components/figures/Sparkline';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import type { CloudFilters } from '@/lib/client/projects/logs';
+import { useNow } from '@/lib/time/useNow';
 import { CopyButton } from '../../shared/CopyButton';
 import { dayTime } from '../../shared/logLines';
 import { ServiceDot } from '../../shared/ServiceDot';
@@ -67,7 +68,7 @@ export function ErrorDetailPanel(props: {
   const json = jsonObject(splitMessage(raw).head);
   const afterDeploy = startedAfter(group, props.deploys);
   // The range the chart spans, as core counts it: `since` back from now.
-  const to = Date.now();
+  const to = useNow();
   const from = Date.parse(sinceTime(props.filters.since ?? '1h', new Date(to)));
   const explore = (extra?: string) =>
     props.onExplore({
@@ -95,8 +96,8 @@ export function ErrorDetailPanel(props: {
             <ServiceDot key={service} service={service} colorKey={`${group.project}/${service}`} />
           ))}
           <span>{group.project}</span>
-          <span>first {dayTime(group.firstSeen)}</span>
-          <span>last {dayTime(group.lastSeen)}</span>
+          <span>first {dayTime(group.firstSeen, to)}</span>
+          <span>last {dayTime(group.lastSeen, to)}</span>
           {group.reported && (
             <span>{group.reported.count.toLocaleString()} in all envs (Error Reporting)</span>
           )}

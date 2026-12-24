@@ -6,6 +6,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useOptional } from '@/lib/calls/useCommand';
 import type { CloudFilters } from '@/lib/client/projects/logs';
+import { useNow } from '@/lib/time/useNow';
 import { clockTime, dayTime } from '../../shared/logLines';
 import { MessagePanel } from '../entries/MessagePanel';
 import { RepeatRun } from '../entries/RepeatRun';
@@ -55,6 +56,7 @@ export function ErrorOccurrencesPanel(props: {
   filters: CloudFilters;
   onExplore: () => void;
 }) {
+  const now = useNow();
   const { gcp } = useCloudLogsConfig();
   const query = useMemo(
     () => ({ ...occurrenceFilters(props.group, props.filters, gcp), limit: PAGE }),
@@ -84,7 +86,7 @@ export function ErrorOccurrencesPanel(props: {
       <div className="flex flex-wrap items-center gap-2 font-sans">
         <Muted size="xs">
           Showing {older.entries.length.toLocaleString()} of {props.group.count.toLocaleString()},
-          back to {dayTime(older.entries.at(-1)?.time ?? null)}
+          back to {dayTime(older.entries.at(-1)?.time ?? null, now)}
         </Muted>
         {!older.end && (
           <Button

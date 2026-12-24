@@ -1,7 +1,7 @@
 import type { ProviderId, TicketScope } from '@mesa/core';
 import { PickerField } from '@/components/controls/PickerField';
 import { TRACKERS } from '@/features/tickets/tracker/trackers';
-import { recentPicks, rememberPick } from '@/lib/recentPicks';
+import { rememberPick, useRecentPicks } from '@/lib/recentPicks';
 import { useScopes } from './useScopes';
 import type { PickedScope, TasksFilter } from './useTasksFilter';
 
@@ -66,7 +66,7 @@ export function InsidePicker(props: {
             })),
         })),
       ]}
-      recent={recentPicks('inside')}
+      recent={useRecentPicks('inside')}
       onSearch={held.search}
       note={held.note || (board && sprints.note)}
       onPick={(id) => {

@@ -1,5 +1,6 @@
 import type { DecisionDeliveryStatus, DeliveryStatus } from '@mesa/core';
 import { shortAgo } from '@mesa/core/browser';
+import { useNow } from '@/lib/time/useNow';
 
 const LABEL: Record<DeliveryStatus['state'], string> = {
   configured: 'Configured',
@@ -30,7 +31,7 @@ function Channel(props: { name: string; seen: string; status: DeliveryStatus; no
  */
 export function DecisionDeliveryField(props: { status: DecisionDeliveryStatus }) {
   const { status } = props;
-  const now = Date.now();
+  const now = useNow();
   return (
     <div data-testid="session-decision-delivery" className="grid gap-1">
       <ul className="grid gap-0.5">

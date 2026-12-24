@@ -1,12 +1,13 @@
 import type { TreeRow } from '@mesa/core';
 import { createContext, use, useCallback, useEffect, useRef, useState } from 'react';
 import { useCall, useRun } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { useWindowFocused } from '@/lib/window/useWindowFocused';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /** How long a mark shows before the looks read it back. */
 const MARK_MS = 5_000;
-const live = (mark: { at: number }) => Date.now() - mark.at < MARK_MS;
+const live = (mark: { at: number }, now: number) => now - mark.at < MARK_MS;
 
 export type Unread = {
   /** Whether the card shows `row` unread. */
@@ -27,6 +28,7 @@ export const useUnreadContext = () => use(UnreadContext);
  * while shown stays unread until another session is shown.
  */
 export function useUnread(view: WorkspaceView, sessions: readonly TreeRow[]): Unread {
+  const now = useNow();
   const call = useCall();
   const run = useRun();
   const focused = useWindowFocused();
@@ -39,12 +41,12 @@ export function useUnread(view: WorkspaceView, sessions: readonly TreeRow[]): Un
   const watching = focused && held !== shown ? shown : undefined;
   const isUnread = (row: TreeRow) => {
     const mark = pending[row.id];
-    return mark && live(mark) ? mark.unread : row.managed && row.unread === true;
+    return mark && live(mark, now) ? mark.unread : row.managed && row.unread === true;
   };
   const showMarks = useCallback(
     (ids: readonly string[], unread: boolean) =>
       setPending((current) => ({
-        ...Object.fromEntries(Object.entries(current).filter(([, mark]) => live(mark))),
+        ...Object.fromEntries(Object.entries(current).filter(([, mark]) => live(mark, Date.now()))),
         ...Object.fromEntries(ids.map((id) => [id, { unread, at: Date.now() }])),
       })),
     [],

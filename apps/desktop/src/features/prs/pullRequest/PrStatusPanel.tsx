@@ -3,6 +3,7 @@ import { counted, PR_CLIS, prStatus, relativeAgo, threadProgress } from '@mesa/c
 import { Check, Clock, ExternalLink, Eye, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { PR_TONE } from '../prTone';
 
@@ -63,9 +64,10 @@ export function PrStatusPanel(props: {
   /** The next step besides submitting drafts: start or open a review session. */
   action?: ReactNode;
 }) {
+  const now = useNow();
   const { pr } = props;
   const status = prStatus(pr);
-  const { Icon, say, sub } = STATUS[status](pr, Date.now());
+  const { Icon, say, sub } = STATUS[status](pr, now);
   const tone = PR_TONE[status];
   const { done, of: threads, by } = threadProgress(pr);
   const doneWord = by === 'verdicts' ? 'addressed or partly' : 'resolved';

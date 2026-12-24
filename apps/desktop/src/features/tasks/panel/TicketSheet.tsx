@@ -15,6 +15,7 @@ import { StartChooser } from '@/features/tickets/start/StartChooser';
 import { TrackerIcon } from '@/features/tickets/tracker/TrackerIcon';
 import { TRACKERS } from '@/features/tickets/tracker/trackers';
 import type { TicketStatus } from '@/lib/client/sources/tickets';
+import { useNow } from '@/lib/time/useNow';
 import { PriorityBadge } from '../list/PriorityBadge';
 import { ActivityTab } from './ActivityTab';
 import { ConversationTab } from './ConversationTab';
@@ -36,6 +37,7 @@ export function TicketSheet(props: {
   onSession: (id: string) => void;
   onClose: () => void;
 }) {
+  const now = useNow();
   const { ticket } = props;
   const { scope, sprint, epic } = ticket;
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('conversation');
@@ -71,7 +73,7 @@ export function TicketSheet(props: {
           {full && (full.reporter || full.created) && (
             <span>
               Opened {full.reporter && `by ${full.reporter}`}{' '}
-              {full.created && timeAgo(full.created, Date.now())}
+              {full.created && timeAgo(full.created, now)}
             </span>
           )}
           <PriorityBadge priority={ticket.priority} />

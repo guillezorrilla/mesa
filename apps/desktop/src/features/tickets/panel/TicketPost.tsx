@@ -4,6 +4,7 @@ import { ExternalLink } from '@/components/controls/ExternalLink';
 import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
+import { useNow } from '@/lib/time/useNow';
 
 /** Links in a ticket's text open in the browser, never in the app. */
 const link = (href: string, children: ReactNode) => (
@@ -23,6 +24,7 @@ export function TicketPost(props: {
   /** Under a line at its foot: the ticket's fields. */
   footer?: ReactNode;
 }) {
+  const now = useNow();
   const { author, at } = props;
   return (
     <article className="grid gap-2.5 rounded-lg border bg-card px-4 py-3.5">
@@ -31,7 +33,7 @@ export function TicketPost(props: {
           <PersonAvatar name={author} />
           <span className="truncate font-medium text-[13px]">{author}</span>
           <span className="shrink-0 text-muted-foreground">
-            {props.did} {at && timeAgo(at, Date.now())}
+            {props.did} {at && timeAgo(at, now)}
           </span>
         </header>
       )}

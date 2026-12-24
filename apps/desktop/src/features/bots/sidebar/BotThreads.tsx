@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { StateIcon } from '@/features/sessions/state/StateIcon';
 import { useUnreadContext } from '@/features/sessions/useUnread';
 import { AgentMark } from '@/features/usage/AgentLabel';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import type { BotActivity } from '../botActivity';
 import type { BotSession, Bots } from '../useBots';
@@ -27,7 +28,7 @@ export function BotThreads(props: {
   const { bot, bots, activity, shown } = props;
   const { home, workers } = activity;
   const marks = useUnreadContext();
-  const now = Date.now();
+  const now = useNow();
   const line = (row: {
     key: string;
     icon: ReactNode;
