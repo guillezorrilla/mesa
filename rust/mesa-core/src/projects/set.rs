@@ -14,7 +14,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, usage_error};
 
 /// project-file.ts `PROJECT_OVERRIDES`.
-const OVERRIDES: [&str; 15] = [
+const OVERRIDES: [&str; 16] = [
     "worktrees.base",
     "worktrees.fetch",
     "worktrees.sparseDirectories",
@@ -25,6 +25,7 @@ const OVERRIDES: [&str; 15] = [
     "git.commitMessageRecipe",
     "git.pullRequestRecipe",
     "terminal.theme",
+    "editor.openIn",
     "logs.panel",
     "advisor.name",
     "advisor.checks",

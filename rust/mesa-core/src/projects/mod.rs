@@ -4,6 +4,7 @@ pub mod check;
 pub mod clone;
 pub mod files;
 pub mod folder;
+pub mod open_file;
 pub mod register;
 pub mod registry;
 pub mod set;

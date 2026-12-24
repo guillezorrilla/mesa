@@ -27,6 +27,11 @@ export const FIXED_SHORTCUTS = {
   // area and back (CONTEXT.md, Side pane); each panel's own key is in the app's list of them.
   focusPane: 'Mod+J',
   fullPane: 'Mod+Shift+M',
+  // In the File area (CONTEXT.md).
+  saveFile: 'Mod+S',
+  closeTab: 'Mod+W',
+  previousTab: 'Ctrl+Tab',
+  wrapLines: 'Alt+Z',
 } as const;
 
 const RESERVED = new Set(['Mod+Q', 'Mod+W', 'Mod+R', 'Mod+H', 'Mod+M']);

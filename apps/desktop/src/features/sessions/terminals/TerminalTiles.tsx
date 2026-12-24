@@ -1,5 +1,6 @@
 import type { Config, ProjectRow, TreeRow } from '@mesa/core';
 import { DEFAULT_TERMINAL_PREFERENCES, reviewable } from '@mesa/core/browser';
+import type { OpenWay } from '@/features/files/useOpenFile';
 import { TerminalPanel } from './TerminalPanel';
 import type { TerminalPanels } from './useTerminalPanels';
 
@@ -31,7 +32,7 @@ export function TerminalTiles({
   terminalPreferences?: Config['terminal'];
   projects?: readonly ProjectRow[];
   acting: boolean;
-  onFileLink?: (session: string, target: string) => void;
+  onFileLink?: (session: string, target: string, way: OpenWay) => void;
   onWebLink: (session: string, url: string) => void;
   onOpenTerminal: (id: string) => void;
 }) {

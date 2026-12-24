@@ -15,6 +15,8 @@ import type { Overlay } from './navigation';
 export function useWorkspaceNavigation() {
   const [view, setView] = useState<WorkspaceView>({ kind: 'sessions' });
   const [filesDirty, setFilesDirty] = useState(false);
+  /** Whether an open file of any project or session has edits that are not on disk. */
+  const [unsaved, setUnsaved] = useState(false);
   /** Where the person was going when unsaved file edits held them back. */
   const [leave, setLeave] = useState<() => void>();
   const { guard } = usePlace();
@@ -61,8 +63,8 @@ export function useWorkspaceNavigation() {
     },
     [filesDirty, overlay, view],
   );
-  // Another place is another tree, which would drop the edits too.
-  const holds = filesDirty && view.kind === 'project';
+  // Another place is another tree, which would drop every open file's edits too.
+  const holds = unsaved || (filesDirty && view.kind === 'project');
   useEffect(() => {
     if (!holds) return;
     guard.current = (go) => setLeave(() => go);
@@ -101,6 +103,9 @@ export function useWorkspaceNavigation() {
     closeGuide,
     filesDirty,
     setFilesDirty,
+    setUnsaved,
+    /** Asks before `go`, which ends every screen; undefined while no edit would be lost. */
+    askFirst: holds ? (go: () => void) => setLeave(() => go) : undefined,
     /** Whether it asks before unsaved file edits are lost. */
     leaving: Boolean(leave),
     discardPending,

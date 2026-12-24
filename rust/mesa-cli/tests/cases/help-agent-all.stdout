@@ -1348,6 +1348,12 @@ Move a file or folder to the Trash
 
 Example: `mesa files delete lantern-cove notes.md`
 
+### `mesa files editors`
+
+List the code editors found on this machine, each with the editor.external that opens a file at its line
+
+Example: `mesa files editors`
+
 ### `mesa files import <project> [sources...] [--checkout <string>] [--folder <string>]`
 
 Copy files or folders from this computer into the checkout, replacing nothing
@@ -1380,21 +1386,26 @@ List folders' entries with their git status, or the files whose path holds a tex
 
 Example: `mesa files list lantern-cove src docs`
 
-### `mesa files open <project> <path> [--checkout <string>] [--line <string>]`
+### `mesa files open <project> <path> [--checkout <string>] [--line <string>] [--in <string>] [--other] [--decide]`
 
-Open a checked file in the configured external editor
+Open a file where the project opens its files: in Mesa, or in your own editor (editor.openIn)
 
 - `--checkout <string>`: Select a linked worktree path
 - `--line <string>`: Exact one-based line target
+- `--in <string>`: mesa or external, whatever the setting
+- `--other`: The one the setting does not name
+- `--decide`: For the app: when the file opens in Mesa, say so and leave it to the caller
 
 Example: `mesa files open lantern-cove README.md --line 1`
 
-### `mesa files read <project> <path> [--checkout <string>] [--line <string>]`
+### `mesa files read <project> <path> [--checkout <string>] [--line <string>] [--head] [--known <string>]`
 
 Read a UTF-8 file with its revision
 
 - `--checkout <string>`: Select a linked worktree path
 - `--line <string>`: Exact one-based line target
+- `--head`: The text in the last commit instead of the file on disk
+- `--known <string>`: A revision you hold: when the file still has it, the answer leaves the text out
 
 Example: `mesa files read lantern-cove README.md --line 1`
 
@@ -1442,12 +1453,12 @@ List a bounded repository file tree
 
 Example: `mesa files tree lantern-cove`
 
-### `mesa files write <project> <path> [--checkout <string>] --text <string> --revision <string>`
+### `mesa files write <project> <path> [--checkout <string>] [--text <string>] --revision <string>`
 
 Save text only when its read revision is current
 
 - `--checkout <string>`: Select a linked worktree path
-- `--text <string>` (required): New UTF-8 text
+- `--text <string>`: New UTF-8 text; left out, it is read from stdin
 - `--revision <string>` (required): Revision from files read
 
 Example: `mesa files write lantern-cove README.md --text "New text" --revision <sha256>`

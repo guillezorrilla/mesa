@@ -352,29 +352,50 @@ fn shape() -> S {
         ),
         (
             "editor",
-            pre(obj(vec![
-                ("fontSize", def(int(10.0, 24.0), json!(13))),
-                ("tabSize", def(int(2.0, 8.0), json!(2))),
-                ("wordWrap", boolean(false)),
-                ("vim", boolean(false)),
-                (
-                    "external",
-                    def(
-                        refine(
-                            Items(Box::new(filled()), 0, 16),
-                            vec![(
-                                |argv| {
-                                    argv.as_array()
-                                        .is_some_and(|a| a.is_empty() || external_argv(a))
-                                },
-                                "must be an absolute executable argv with one {file} argument",
-                                &[],
-                            )],
-                        ),
-                        json!([]),
+            pre(refine(
+                obj(vec![
+                    ("openIn", pick(&["mesa", "external"], "mesa")),
+                    ("autosave", boolean(true)),
+                    // Unset, the editor's font is the terminal's.
+                    (
+                        "fontFamily",
+                        opt(Text {
+                            trim: true,
+                            min: 1,
+                            max: 200,
+                        }),
                     ),
-                ),
-            ])),
+                    ("fontSize", def(int(10.0, 24.0), json!(13))),
+                    ("tabSize", def(int(2.0, 8.0), json!(2))),
+                    ("wordWrap", boolean(true)),
+                    ("vim", boolean(false)),
+                    (
+                        "external",
+                        def(
+                            refine(
+                                Items(Box::new(filled()), 0, 16),
+                                vec![(
+                                    |argv| {
+                                        argv.as_array()
+                                            .is_some_and(|a| a.is_empty() || external_argv(a))
+                                    },
+                                    "must be an absolute executable argv with one {file} argument",
+                                    &[],
+                                )],
+                            ),
+                            json!([]),
+                        ),
+                    ),
+                ]),
+                vec![(
+                    |e| {
+                        e["openIn"] != "external"
+                            || e["external"].as_array().is_some_and(|a| !a.is_empty())
+                    },
+                    "external needs an editor: set editor.external first",
+                    &["openIn"],
+                )],
+            )),
         ),
         (
             "worktrees",

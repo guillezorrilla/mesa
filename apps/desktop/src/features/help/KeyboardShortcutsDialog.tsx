@@ -8,7 +8,7 @@ import { Muted } from '@/components/text/Muted';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { CustomShortcut } from './CustomShortcut';
 import { ShortcutRow } from './ShortcutRow';
-import { CUSTOM, PROJECT, SIDE_PANE } from './shortcutNames';
+import { CUSTOM, FILE_AREA, PROJECT, SIDE_PANE } from './shortcutNames';
 
 /** Every Mesa shortcut as key caps; hover a customizable one and press its pencil to record keys. */
 export function KeyboardShortcutsDialog(props: {
@@ -72,6 +72,7 @@ export function KeyboardShortcutsDialog(props: {
           <div className="grid content-start gap-8">
             <FixedSection title="Side pane" shortcuts={SIDE_PANE} />
             <FixedSection title="Project view" shortcuts={PROJECT} />
+            <FixedSection title="Open files" shortcuts={FILE_AREA} />
           </div>
         </div>
         <Muted size="xs" className="border-t px-4 py-3 text-center">

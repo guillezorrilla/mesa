@@ -1,7 +1,17 @@
 import type { GitChange } from '@mesa/core';
 import { parseFileTarget } from '@mesa/core/browser';
-import { type KeyboardEvent, type RefObject, type SyntheticEvent, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type RefObject,
+  type SyntheticEvent,
+  useRef,
+  useState,
+} from 'react';
 import { moveListFocus } from '../browse/listKeys';
+import { externalName } from '../editor/externalEditor';
+import { useEditorSettings } from '../editor/useEditorSettings';
+import { type OpenWay, wayOf } from '../useOpenFile';
 import type { RowAction } from './FileRowMenu';
 import { parentOf, type TreeRow } from './treeRows';
 import { useFileActions } from './useFileActions';
@@ -21,13 +31,15 @@ export type FileTreeProps = {
   revision: number;
   /** The file open beside it, and whether it has changes not saved. */
   opened?: { path: string; dirty: boolean };
-  onOpen: (target: { path: string; line?: number }) => void;
+  onOpen: (target: { path: string; line?: number }, way?: OpenWay) => void;
+  /** A file opens beside a session, not on a page of its own. */
+  beside?: boolean;
   /** A file or folder has another path now, or is gone (null). */
   onMoved: (path: string, to: string | null) => void;
   /** The open file is again as the last commit has it. */
   onRestored: () => void;
-  /** Searches the contents, of one folder or for a text. */
-  onSearch: (asked: { query?: string; folder?: string }) => void;
+  /** Searches the contents, of one folder or for a text; not offered without it. */
+  onSearch?: (asked: { query?: string; folder?: string }) => void;
   inputRef: RefObject<HTMLInputElement | null>;
   /** The profile's file tree text size in px. */
   fontSize: number;
@@ -47,6 +59,7 @@ export function useTreeCommands(props: FileTreeProps) {
     onMoved: props.onMoved,
   });
   const { rows } = tree;
+  const { external } = useEditorSettings().settings;
   const box = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<string>();
   const [menuPath, setMenuPath] = useState<string>();
@@ -73,9 +86,9 @@ export function useTreeCommands(props: FileTreeProps) {
 
   const unsaved = (path: string) =>
     Boolean(opened?.dirty && (opened.path === path || opened.path.startsWith(`${path}/`)));
-  const open = (row: TreeRow) => {
+  const open = (row: TreeRow, way?: OpenWay) => {
     if (row.entry.kind === 'directory') tree.toggle(row);
-    else if (row.entry.status !== 'deleted') props.onOpen({ path: row.path });
+    else if (row.entry.status !== 'deleted') props.onOpen({ path: row.path }, way);
   };
   const go = async () => {
     const target = parseFileTarget(tree.filter);
@@ -90,6 +103,8 @@ export function useTreeCommands(props: FileTreeProps) {
     }
     if (!row) return;
     const { path, entry } = row;
+    if (action === 'open-mesa') open(row, { in: 'mesa' });
+    if (action === 'open-external') open(row, { in: 'external' });
     if (action === 'stage' || action === 'unstage') void actions.index(action, path);
     if (action === 'discard' && entry.change) setAsking({ kind: 'discard', change: entry.change });
     if (action === 'rename') setRenaming(path);
@@ -99,7 +114,7 @@ export function useTreeCommands(props: FileTreeProps) {
     if (action === 'copy-relative') void actions.copyText(path, 'the relative path');
     if (action === 'reveal') void actions.reveal(path);
     if (action === 'find')
-      props.onSearch({ folder: entry.kind === 'directory' ? path : parentOf(path) });
+      props.onSearch?.({ folder: entry.kind === 'directory' ? path : parentOf(path) });
   };
   const rowOf = (event: SyntheticEvent) => {
     const button = (event.target as Element).closest<HTMLElement>('button[data-file-row]');
@@ -146,12 +161,12 @@ export function useTreeCommands(props: FileTreeProps) {
     tabStop,
     /** One of each for all the rows, which then draw again only when what they show changes. */
     list: {
-      onClick: (event: SyntheticEvent) => {
+      onClick: (event: MouseEvent) => {
         const { button, row } = rowOf(event);
         if (!button || !row) return;
         // WebKit leaves a clicked button without the focus, and the row's keys need it.
         button.focus();
-        open(row);
+        open(row, wayOf(event));
       },
       onFocus: (event: SyntheticEvent) => {
         const { row } = rowOf(event);
@@ -175,6 +190,7 @@ export function useTreeCommands(props: FileTreeProps) {
     menu: {
       row: rowAt(menuPath),
       unsaved: menuPath !== undefined && unsaved(menuPath),
+      editor: externalName(external),
       openOn: setMenuPath,
       onAction: (action: RowAction) => {
         // The open menu keeps the focus, which the name's field needs.

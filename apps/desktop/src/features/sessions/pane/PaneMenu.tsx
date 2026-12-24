@@ -27,7 +27,7 @@ import type { PaneLayout } from './usePaneLayout';
  */
 export function PaneMenu(props: {
   panels: readonly ListedPanel[];
-  open?: SidePanelId;
+  open: readonly SidePanelId[];
   layout: PaneLayout;
   onPick: (panel: SidePanelId) => void;
   onSession: () => void;
@@ -58,7 +58,7 @@ export function PaneMenu(props: {
             picture={panel.picture}
             label={panel.label}
             shortcut={panel.shortcut}
-            current={panel.id === props.open}
+            current={props.open.includes(panel.id)}
             onSelect={() => props.onPick(panel.id)}
           />
         ))}

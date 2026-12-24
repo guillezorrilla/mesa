@@ -2,6 +2,7 @@ import type { Config } from '@mesa/core';
 import { ExternalLink, Maximize2, Minimize2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import type { OpenWay } from '@/features/files/useOpenFile';
 import { Terminal } from '@/features/terminal/Terminal';
 import { MessageActions } from './MessageActions';
 
@@ -15,7 +16,7 @@ export function TerminalPanel(props: {
   busy: boolean;
   onOpenExternal: () => void;
   onClose: () => void;
-  onFileLink?: (session: string, target: string) => void;
+  onFileLink?: (session: string, target: string, way: OpenWay) => void;
   onWebLink?: (session: string, url: string) => void;
   grid?: boolean;
   selected?: boolean;

@@ -5,6 +5,8 @@ Read a UTF-8 file with its revision
 Flags:
   --checkout <string>  Select a linked worktree path
   --line <string>      Exact one-based line target
+  --head               The text in the last commit instead of the file on disk
+  --known <string>     A revision you hold: when the file still has it, the answer leaves the text out
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

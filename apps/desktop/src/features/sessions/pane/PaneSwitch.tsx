@@ -3,18 +3,21 @@ import { keyCaps } from '@/lib/keyboard/shortcutKeys';
 import { cn } from '@/lib/utils';
 import type { ListedPanel, SidePanelId } from './sidePanels';
 
-/** The pane's switch: one icon per panel the session can show, the open one with its name. */
+/**
+ * The column's icons: one per panel the session can show, pressed while it shows, in the column or
+ * as the file area's tab. A wide column has room for the open one's name.
+ */
 export function PaneSwitch(props: {
   panels: readonly ListedPanel[];
-  open?: SidePanelId;
+  open: readonly SidePanelId[];
   alerts: Partial<Record<SidePanelId, string>>;
   onPick: (panel: SidePanelId) => void;
 }) {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is a form's; this groups toggles.
     <div role="group" aria-label="Side panels" className="flex min-w-0 items-center gap-0.5">
-      {props.panels.map(({ id, label, icon: Icon, picture, shortcut }) => {
-        const on = id === props.open;
+      {props.panels.map(({ id, label, place, icon: Icon, picture, shortcut }) => {
+        const on = props.open.includes(id);
         const alert = on ? undefined : props.alerts[id];
         return (
           <Button
@@ -35,7 +38,7 @@ export function PaneSwitch(props: {
             onClick={() => props.onPick(id)}
           >
             {picture ?? <Icon aria-hidden />}
-            {on && label}
+            {on && place === 'column' && <span className="hidden @md:inline">{label}</span>}
             {alert && <AlertDot />}
           </Button>
         );
