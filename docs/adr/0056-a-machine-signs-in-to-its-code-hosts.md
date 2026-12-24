@@ -9,7 +9,7 @@ A copy (ADR-0051) brings projects and no sign-in, so on the machine `git pull` o
 
 ## Decision
 
-- **The sign-in is the machine's own.** Nothing of the Mac's sign-ins, SSH keys or Keychain is read or sent. The host's own program signs in there, `gh` for GitHub and `twg` for Bitbucket, as an agent does (ADR-0050): the Mac opens the page, after it checked that it is a page of that host's sign-in, each page once.
+- **The sign-in is the machine's own.** Nothing of the Mac's sign-ins, SSH keys or Keychain is read or sent. The host's own program signs in there, `gh` for GitHub and `twg` for Bitbucket, as an agent does (ADR-0050): the Mac opens the page, after it checked that it is a page of that host's sign-in, each page once. Links, commands to run and the token's scopes are the Mac's own, whatever the machine says.
 - **Git works as in any terminal.** Mesa writes a file of its own for each host, `~/.mesa/git/<host>.gitconfig`, and one line in `~/.gitconfig` that includes it. It has the helper that answers git for that host over https, by its whole path, and the rules that send an SSH address of that host over https. So every shell there works, with either kind of remote, and no project's remote is written. `gh auth setup-git` is not used, as it replaces a helper that is there.
 - **What the machine had stays.** Its lines come first and git takes the first of two equal ones. A helper it has for that host stays the only one, a `gh` that is signed in is used as it is, and a program that is there is not replaced. Signing out takes the line and the file away, and signs the program out only when Mesa signed it in.
 - **Bitbucket needs a login and a token.** `twg login` covers Jira and Confluence as well, which the page says. It gives nothing for git, and nothing for Bitbucket's pull requests: twg asks for an API token for these, and only once it is logged in. So the login comes first, and the token, which the person makes once on Atlassian's page with the scopes the page names, is the second step of the same row. It is tried with a read before it is kept.
@@ -29,8 +29,10 @@ A copy (ADR-0051) brings projects and no sign-in, so on the machine `git pull` o
 
 - Whoever can sign in to the machine as its user can use these accounts from there. The page says so and links where each host takes the access back.
 - A Bitbucket token ends after a year at most. Atlassian does not say when through its API, so the page cannot warn before: the check names it once it has ended, and only the token is asked for again.
+- A machine that was logged in to twg before keeps that login when Mesa signs out, and twg keeps the Bitbucket token beside it, as it can take back only both. The token is taken back at Atlassian, where the page links.
+- `gh` and `twg` are on the PATH of a login shell, of Mesa's terminals and of its sessions, as the agents are. `ssh <machine> gh` reads no profile and needs the whole path; plain git does not.
 - A host with several accounts has one here. A project of another needs a key of its own there, by hand.
-- When a program changes what it prints, or the address of its page, the sign-in fails with the command to run by hand, until `code/hosts.rs` is updated.
+- When a program changes what it prints, or the address of its page, the sign-in fails with the command to run by hand, until `rust/mesa-core/src/code/` is updated.
 
 ## Evidence
 

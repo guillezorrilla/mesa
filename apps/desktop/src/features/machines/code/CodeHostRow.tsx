@@ -1,14 +1,11 @@
 import type { CodeHost } from '@mesa/core';
 import { CircleCheck } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useActionState } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/calls/useAct';
-import { usePlace } from '@/lib/place/usePlace';
-import { askMac } from '../askMac';
 import { RemoteCommand } from '../signIn/RemoteCommand';
 import { SignInAsks } from '../signIn/SignInAsks';
 import { BUSY, reasonOf } from '../signIn/signInWords';
@@ -31,27 +28,21 @@ export function CodeHostRow(props: {
   host: Known;
   /** Reads the machine again, and ends once it did. */
   onDone: () => Promise<unknown>;
+  /** Signs it out, and says why when it could not. */
+  onOut: () => Promise<string | undefined>;
 }) {
-  const { machine, host, onDone } = props;
-  const { mac } = usePlace();
+  const { machine, host } = props;
   const terms = host.installed ? [] : host.terms;
   const { state, start, give } = useSignIn(
     (machines) => machines.signInCode(machine, host.id, terms.length > 0),
-    onDone,
+    props.onDone,
   );
-  const { acting, act } = useAct();
-  const [failed, setFailed] = useState<string>();
+  const [failed, signOut, leaving] = useActionState(() => props.onOut(), undefined);
   const done = host.state === 'signed-in';
   const resting = state.at === 'idle' || state.at === 'failed';
   const busy = BUSY[state.at];
-  const out = () =>
-    void act(async () => {
-      setFailed(undefined);
-      const answer = await askMac(mac, 'machines.code.out', { name: machine, host: host.id });
-      if (!answer.ok) setFailed(answer.error.message);
-      await onDone();
-      return undefined;
-    });
+  /** There is an account to leave, whether or not all of it works. */
+  const account = resting && ['signed-in', 'ended', 'unfinished'].includes(host.state);
   const label = terms.length
     ? 'Agree and sign in'
     : state.at === 'failed'
@@ -87,8 +78,13 @@ export function CodeHostRow(props: {
           {terms.length > 0 && (
             <Muted size="xs">
               It needs Atlassian's own program, twg. By pressing the button you agree to its{' '}
-              <ExternalLink href={terms[0] ?? ''}>customer agreement</ExternalLink> and{' '}
-              <ExternalLink href={terms[1] ?? ''}>privacy policy</ExternalLink>.
+              {terms.map(({ name, url }, index) => (
+                <Fragment key={url}>
+                  {index > 0 && ' and '}
+                  <ExternalLink href={url}>{name}</ExternalLink>
+                </Fragment>
+              ))}
+              .
             </Muted>
           )}
         </>
@@ -98,27 +94,35 @@ export function CodeHostRow(props: {
       {!done && state.at === 'failed' && (
         <>
           <ErrorLine>{reasonOf(state.reason)}</ErrorLine>
-          <Muted>
-            Try again. Or run this in Terminal on this Mac, and then sign in here, which does the
-            rest:
-          </Muted>
-          <RemoteCommand machine={machine} terminal={props.terminal} commands={[host.command]} />
+          {state.reason !== 'checksum' && (
+            <>
+              <Muted>
+                Try again. Or run this in Terminal on this Mac, and then sign in here, which does
+                the rest:
+              </Muted>
+              <RemoteCommand
+                machine={machine}
+                terminal={props.terminal}
+                commands={[state.reason === 'install' ? host.install : host.command]}
+              />
+            </>
+          )}
         </>
       )}
       <CodeProjects host={host} machine={machine} />
-      {done && (
-        <div className="flex items-center gap-3 text-xs">
+      {account && (
+        <form action={signOut} className="flex items-center gap-3 text-xs">
           <ExternalLink href={host.manage}>Limit or take back the access</ExternalLink>
           <Button
+            type="submit"
             size="sm"
             variant="ghost"
-            disabled={acting}
+            disabled={leaving}
             aria-label={`Sign out of ${host.name}`}
-            onClick={out}
           >
-            {acting ? 'Signing out' : 'Sign out'}
+            {leaving ? 'Signing out' : 'Sign out'}
           </Button>
-        </div>
+        </form>
       )}
       <ErrorLine>{failed}</ErrorLine>
     </li>

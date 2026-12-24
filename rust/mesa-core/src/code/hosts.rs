@@ -12,8 +12,10 @@ pub struct Host {
     pub login: Way,
     /// Where the person makes the token git and pull requests need beside it, and what it must allow.
     pub token: Option<(Way, &'static [&'static str])>,
-    /// What the person agrees to before the program is downloaded.
-    pub terms: &'static [&'static str],
+    /// What installs it by hand, as its maker says, where Mesa could not.
+    pub install: &'static str,
+    /// What the person agrees to before the program is downloaded, each with its address.
+    pub terms: &'static [(&'static str, &'static str)],
     /// Where the person limits or takes back the access.
     pub manage: &'static str,
     /// How a remote over SSH starts there.
@@ -48,6 +50,7 @@ pub const HOSTS: [Host; 2] = [
             keys: &[],
         },
         token: None,
+        install: "sudo mkdir -p -m 755 /etc/apt/keyrings && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null && echo \"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main\" | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null && sudo apt-get update && sudo apt-get install -y gh",
         terms: &[],
         manage: "https://github.com/settings/applications",
         ssh: &[
@@ -86,9 +89,16 @@ pub const HOSTS: [Host; 2] = [
                 "write:pullrequest:bitbucket",
             ],
         )),
+        install: "curl -fsSL https://teamwork-graph.atlassian.com/cli/install | bash",
         terms: &[
-            "https://www.atlassian.com/legal/atlassian-customer-agreement",
-            "https://www.atlassian.com/legal/privacy-policy",
+            (
+                "customer agreement",
+                "https://www.atlassian.com/legal/atlassian-customer-agreement",
+            ),
+            (
+                "privacy policy",
+                "https://www.atlassian.com/legal/privacy-policy",
+            ),
         ],
         manage: "https://id.atlassian.com/manage-profile/security/api-tokens",
         ssh: &[
@@ -98,6 +108,15 @@ pub const HOSTS: [Host; 2] = [
         ],
     },
 ];
+
+impl Host {
+    /// As the app shows them.
+    pub fn terms(&self) -> Vec<serde_json::Value> {
+        let all = self.terms.iter();
+        all.map(|(name, url)| serde_json::json!({"name": name, "url": url}))
+            .collect()
+    }
+}
 
 pub fn by_id(id: &str) -> Option<&'static Host> {
     HOSTS.iter().find(|known| known.id == id)

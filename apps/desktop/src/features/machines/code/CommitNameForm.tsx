@@ -5,29 +5,22 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { usePlace } from '@/lib/place/usePlace';
-import { askMac } from '../askMac';
 
 /** The name and email git on a machine has none of, offered as this Mac has them and set on a press. */
 export function CommitNameForm(props: {
   machine: string;
   there: CommitName;
   here: CommitName;
-  onDone: () => Promise<unknown>;
+  /** Sets them, and says why when it could not. */
+  onSet: (name: string, email: string) => Promise<string | undefined>;
 }) {
-  const { machine, there, here, onDone } = props;
-  const { mac } = usePlace();
+  const { machine, there, here, onSet } = props;
   const id = useId();
-  const [error, set, setting] = useActionState(async (_: string | undefined, form: FormData) => {
-    const answer = await askMac(mac, 'machines.code.commits', {
-      name: machine,
-      as: String(form.get('name')),
-      email: String(form.get('email')),
-    });
-    if (!answer.ok) return answer.error.message;
-    await onDone();
-    return undefined;
-  }, undefined);
+  const [error, set, setting] = useActionState(
+    (_: string | undefined, form: FormData) =>
+      onSet(String(form.get('name')), String(form.get('email'))),
+    undefined,
+  );
   const field = (name: 'name' | 'email', label: string) => (
     <div className="space-y-1">
       <Label htmlFor={`${id}-${name}`}>{label}</Label>

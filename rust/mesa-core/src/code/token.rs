@@ -5,8 +5,10 @@ use std::io::Read;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
+use super::account::{self, Login};
 use super::hosts::{Host, of};
 use super::projects::{Tried, tried};
+use super::settings;
 use crate::agents::sign_in::hidden_terminal::{HiddenTerminal, shown};
 use crate::agents::sign_in::run::PERSON;
 use crate::agents::sign_in::talk::{Said, Talk, Why};
@@ -32,34 +34,40 @@ pub fn works(host: &Host, token: &str, project: Option<&str>) -> bool {
     let Some(project) = project else {
         return true;
     };
-    let key = format!("credential.https://{}.helper", host.host);
-    let say = format!("{key}=!printf 'username={USER}\\npassword=%s\\n' \"$MESA_CODE_TOKEN\" #");
-    let none = format!("{key}=");
-    let with = ["-c", none.as_str(), "-c", say.as_str()];
-    let https = format!("url.https://{}/.insteadOf", host.host);
-    let to_https: Vec<String> = host
-        .ssh
+    let say = format!("!printf 'username={USER}\\npassword=%s\\n' \"$MESA_CODE_TOKEN\" #");
+    let rules = settings::helped(host, &say)
+        .into_iter()
+        .chain(settings::to_https(host));
+    let rules: Vec<String> = rules.map(|(key, value)| format!("{key}={value}")).collect();
+    let with: Vec<&str> = rules
         .iter()
-        .map(|ssh| format!("{https}={ssh}"))
+        .flat_map(|rule| ["-c", rule.as_str()])
         .collect();
-    let to_https = to_https.iter().flat_map(|rule| ["-c", rule.as_str()]);
-    let with: Vec<&str> = with.into_iter().chain(to_https).collect();
     let got = tried(project, &with, &[("MESA_CODE_TOKEN", token)]);
     !matches!(got, Tried::Refused | Tried::Unsigned)
 }
 
-/// Asks for one until it is taken, and keeps it.
+/// The page that makes one, and what it is to allow: said by the machine, and by a Mac in its own words.
+pub fn page(host: &Host) -> Option<Said> {
+    let (way, scopes) = host.token.as_ref()?;
+    let (at, path) = way.pages[0];
+    Some(Said::Token {
+        url: format!("https://{at}{path}"),
+        scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+    })
+}
+
+/// Asks for one until it is taken, and keeps it. The program gets it too, unless it `has` one that works.
 pub fn ask(
     host: &Host,
-    (way, scopes): &(Way, &[&str]),
+    way: &Way,
+    has: bool,
     project: Option<&str>,
     talk: &Talk,
 ) -> Result<(), Why> {
-    let (at, path) = way.pages[0];
-    talk.say(&Said::Token {
-        url: format!("https://{at}{path}"),
-        scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
-    });
+    if let Some(page) = page(host) {
+        talk.say(&page);
+    }
     let until = Instant::now() + PERSON;
     loop {
         let left = until.saturating_duration_since(Instant::now());
@@ -70,7 +78,7 @@ pub fn ask(
         };
         talk.say(&Said::Checking);
         let plain = token.bytes().all(|b| b.is_ascii_graphic());
-        if plain && works(host, &token, project) && given(way, &token)? {
+        if plain && works(host, &token, project) && (has || given(host, way, &token)?) {
             return match keychain::set(SERVICE, host.host, &token) {
                 Some(Ok(())) => Ok(()),
                 _ => Err(Why::Settings),
@@ -80,8 +88,8 @@ pub fn ask(
     }
 }
 
-/// Gives `token` to the program's own setup, which tries it: whether it took it.
-fn given(way: &Way, token: &str) -> Result<bool, Why> {
+/// Gives `token` to the program's own setup, which tries it: whether it works there now.
+fn given(host: &Host, way: &Way, token: &str) -> Result<bool, Why> {
     let mut program = HiddenTerminal::start(way.agent, way.words).map_err(|_| Why::Asks)?;
     let line = format!("{token}\r");
     let mut answers = way
@@ -108,8 +116,8 @@ fn given(way: &Way, token: &str) -> Result<bool, Why> {
             (from, next) = (bytes.len(), answers.next());
         }
     }
-    // One that ended before it asked for the token did not get it.
-    Ok(next.is_none() && !shown(&bytes).contains("rejected the new token"))
+    // Its words for a token it does not take are many, and its own check says it plainly.
+    Ok(next.is_none() && account::read(host).token == Login::Works)
 }
 
 /// `mesa code credential get`, as git asks it: what it wants on stdin, and the answer on stdout. For another

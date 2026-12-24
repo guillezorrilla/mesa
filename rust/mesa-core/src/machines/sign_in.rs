@@ -17,28 +17,30 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("Signing in")?;
     let machine = store::find(call.arg("name"))?;
     let way = named(call.arg("agent"))?;
-    let end = followed(call, &machine, &["agents", "sign-in", way.agent], &[way])?;
+    let end = followed(call, &machine, &["agents", "sign-in", way.agent], way, None)?;
     if end.is_err() && !call.json {
-        by_hand(&machine, way);
+        by_hand(&machine, &way.command_there());
     }
     Ok(ExitCode::from(u8::from(end.is_err())))
 }
 
-/// Says how the person does `way` in a terminal instead.
-pub(super) fn by_hand(machine: &Machine, way: &Way) {
+/// Says how the person runs `command` in a terminal instead.
+pub(super) fn by_hand(machine: &Machine, command: &str) {
     eprintln!(
-        "Run it there yourself: {} '{}'",
-        machine.terminal_by_hand(),
-        way.command_there()
+        "Run it there yourself: {} '{command}'",
+        machine.terminal_by_hand()
     );
 }
 
-/// `command` on `machine`, a sign-in in these `ways`, followed to its end, which is said and given.
+/// `command` on `machine`, a sign-in in this `way`, followed to its end, which is said and given. `token` is
+/// what this Mac says when the machine waits for one: which page, and what it is to allow, are not the
+/// machine's to say.
 pub(super) fn followed(
     call: &Call,
     machine: &Machine,
     command: &[&str],
-    ways: &[&Way],
+    way: &Way,
+    mut token: Option<Said>,
 ) -> Result<Result<(), Why>, Failure> {
     let mut link = Link::open(machine)?;
     let talk = Talk::new(call.json);
@@ -48,14 +50,10 @@ pub(super) fn followed(
     let mut end = Err(Why::Lost);
     // Codes go only to an agent that asked for one.
     let mut asked = false;
-    // The ways whose page was not opened yet.
-    let mut ways = ways.to_vec();
-    let mut open = |url: &str| {
-        let at = ways.iter().position(|way| way.page(url).is_some())?;
-        let url = ways.remove(at).page(url)?;
-        // One that does not open is still said, for the person to open.
-        let _ = crate::sessions::input::browser_open::open_external(&url);
-        Some(url)
+    let mut opened = false;
+    // One that does not open is still said, for the person to open.
+    let open = |url: &str| {
+        let _ = crate::sessions::input::browser_open::open_external(url);
     };
     link.follow(&args, |line| {
         if interrupt::pressed() {
@@ -75,20 +73,26 @@ pub(super) fn followed(
             }
             Some(Said::Page { url, code }) => {
                 let code_is_plain = code.as_deref().is_none_or(is_page_code);
-                let Some(url) = code_is_plain.then(|| open(&url)).flatten() else {
+                let url = way.page(&url).filter(|_| code_is_plain && !opened);
+                let Some(url) = url else {
                     end = Err(Why::NoPage);
                     return Turn::Stop;
                 };
+                opened = true;
+                open(&url);
                 asked = code.is_none();
                 talk.say(&Said::Page { url, code });
             }
-            Some(Said::Token { url, scopes }) => {
-                let Some(url) = open(&url) else {
+            Some(Said::Token { .. }) => {
+                let Some(said) = token.take() else {
                     end = Err(Why::NoPage);
                     return Turn::Stop;
                 };
+                if let Said::Token { url, .. } = &said {
+                    open(url);
+                }
                 asked = true;
-                talk.say(&Said::Token { url, scopes });
+                talk.say(&said);
             }
             Some(Said::Choose(names)) => {
                 asked = true;

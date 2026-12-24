@@ -14,6 +14,9 @@ fn project(project: &Value, host: &Value) -> String {
         "" => format!("git gets to it as {alias}, with a key of its own"),
         "not-signed-in" => format!("not signed in to {at}"),
         "ended" => format!("the sign-in to {at} has ended: sign in again"),
+        "own-way" => format!(
+            "git has another way to {at} for it, which does not work: look at its remote and at git's settings there"
+        ),
         "no-access" => format!("{at} has none, or not for this account"),
         "alias" => {
             let of = match text(project, "aliasOf") {

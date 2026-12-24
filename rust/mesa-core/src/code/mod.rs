@@ -9,7 +9,7 @@ mod projects;
 mod settings;
 mod sign_in;
 mod state;
-mod token;
+pub mod token;
 mod tool;
 mod waits;
 pub mod words;

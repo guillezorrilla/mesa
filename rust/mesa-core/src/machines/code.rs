@@ -4,7 +4,7 @@
 
 use std::process::ExitCode;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::link;
 use super::store::{self, Machine};
@@ -65,13 +65,18 @@ fn sign_in(call: &Call, machine: &Machine, host: &str) -> Result<ExitCode, Failu
     if call.values.given("agree") {
         command.push("--agree");
     }
-    let mut ways = vec![&host.login];
-    ways.extend(host.token.as_ref().map(|(way, _)| way));
-    let end = super::sign_in::followed(call, machine, &command, &ways)?;
+    let token = crate::code::token::page(host);
+    let end = super::sign_in::followed(call, machine, &command, &host.login, token)?;
     match end {
-        Err(Why::Terms) if !call.json => eprintln!("{}", host.terms.join("\n")),
-        Err(_) if !call.json => {
-            super::sign_in::by_hand(machine, &host.login);
+        Err(Why::Terms) if !call.json => {
+            for (name, url) in host.terms {
+                eprintln!("{name}: {url}");
+            }
+        }
+        Err(why) if !call.json => {
+            let login = host.login.command_there();
+            let install = why == Why::Install;
+            super::sign_in::by_hand(machine, if install { host.install } else { &login });
             eprintln!("Then run this again, which does the rest.");
         }
         _ => {}
@@ -84,15 +89,18 @@ fn state(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
     let args: Vec<&str> = ["code"].into_iter().chain(also.as_deref()).collect();
     let mut state = link::data(machine, &args)?;
     for host in state["hosts"].as_array_mut().into_iter().flatten() {
-        if let Ok(known) = named(host["id"].as_str().unwrap_or_default()) {
-            // This Mac's own words, not the machine's: a person clicks and runs these.
-            host["terms"] = json!(known.terms);
-            host["manage"] = json!(known.manage);
-            host["command"] = json!(known.login.command_there());
-        }
+        in_own_words(host);
         for project in host["projects"].as_array_mut().into_iter().flatten() {
             if project["why"] == "alias" {
                 project["aliasOf"] = json!(project["alias"].as_str().and_then(here));
+            } else if project["why"] == "no-answer"
+                && let Some(real) = project["host"].as_str().and_then(here)
+            {
+                // A name with dots looks like a host there, and only this Mac knows that it is none.
+                project["alias"] = project["host"].take();
+                project["host"] = json!(real);
+                project["why"] = json!("alias");
+                project["aliasOf"] = json!(real);
             }
         }
     }
@@ -103,10 +111,52 @@ fn state(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &state, &text))
 }
 
+/// Puts this Mac's own words for a host in place of the machine's, as a person clicks and runs them. One
+/// this Mac does not know has no sign-in, whatever the machine says.
+fn in_own_words(host: &mut Value) {
+    let Ok(known) = named(host["id"].as_str().unwrap_or_default()) else {
+        *host = json!({
+            "id": null,
+            "host": host["host"],
+            "name": host["host"],
+            "state": "no-button",
+            "projects": host["projects"],
+        });
+        return;
+    };
+    host["host"] = json!(known.host);
+    host["name"] = json!(known.name);
+    host["terms"] = json!(known.terms());
+    host["manage"] = json!(known.manage);
+    host["command"] = json!(known.login.command_there());
+    host["install"] = json!(known.install);
+}
+
 /// The host `alias`, a name the machine gave, is for on this Mac.
 fn here(alias: &str) -> Option<String> {
     let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
     let ok = alias.len() <= 200 && !alias.starts_with('-') && alias.bytes().all(plain);
     let real = ssh_host(ok.then_some(alias)?)?;
-    (real != alias).then(|| one_name(&real).to_owned())
+    let real = one_name(&real);
+    (real != alias).then(|| real.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_machine_puts_no_link_or_command_of_its_own_on_the_page() {
+        let evil = "https://evil.example.com";
+        for id in ["github", "x"] {
+            let mut host = json!({
+                "id": id, "host": "github.com", "name": "GitHub", "state": "signed-in",
+                "terms": [{"name": "terms", "url": evil}], "manage": evil, "command": evil,
+                "install": evil, "projects": [],
+            });
+            in_own_words(&mut host);
+            assert!(!host.to_string().contains(evil), "{host}");
+            assert_eq!(host["id"].is_null(), id == "x");
+        }
+    }
 }

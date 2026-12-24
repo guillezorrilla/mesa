@@ -94,7 +94,16 @@ export type CodeProject = {
   /** The name of an SSH config its remote has for the host. */
   alias: string | null;
   ok: boolean;
-  why: 'not-signed-in' | 'ended' | 'no-access' | 'alias' | 'no-button' | 'no-answer' | null;
+  why:
+    | 'not-signed-in'
+    | 'ended'
+    | 'no-access'
+    /** Git has a key, an address or a rule of its own for it, which does not work. */
+    | 'own-way'
+    | 'alias'
+    | 'no-button'
+    | 'no-answer'
+    | null;
   /** The host `alias` is for on this Mac, when the machine does not know it. */
   aliasOf?: string | null;
 };
@@ -113,11 +122,13 @@ export type CodeHost = {
       /** Its program is on the machine. */
       installed: boolean;
       /** What the person agrees to before the program is downloaded. */
-      terms: string[];
+      terms: { name: string; url: string }[];
       /** Where the access is limited or taken back. */
       manage: string;
       /** The login, to run by hand there. */
       command: string;
+      /** What installs its program, to run by hand there. */
+      install: string;
     }
 );
 

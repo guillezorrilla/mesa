@@ -84,6 +84,53 @@ fn what_the_machine_had_stays() {
 }
 
 #[test]
+fn a_token_twg_has_is_left_there_and_only_git_gets_one() {
+    let hosts = Hosts::new(
+        "https://bitbucket.org/tide/cove.git",
+        "git@bitbucket.org:tide/cove.git",
+    );
+    let there = hosts.there();
+    there.write("twg.in", "");
+    there.write("twg.token", "g00d-secret");
+    assert_eq!(hosts.host("bitbucket")["state"], "unfinished");
+    let mut sign_in = SignIn::start(&hosts.two, &["code", "tide", "--sign-in", "bitbucket"]);
+    let mut lines = sign_in.lines.by_ref().map_while(Result::ok);
+    assert!(lines.any(|line| line.contains("\"token\"")));
+    sign_in.code("g00d-secret");
+    let last = sign_in.lines.by_ref().map_while(Result::ok).last().unwrap();
+    assert!(last.contains("\"ok\":true"), "{last}");
+    hosts.pushes("lantern-cove");
+    hosts.pushes("my-app");
+}
+
+#[test]
+fn a_project_with_a_way_of_its_own_is_not_an_ended_sign_in() {
+    let hosts = Hosts::new(
+        "https://github.com/tide/cove.git",
+        "https://github.com/tide/cove.git",
+    );
+    assert_eq!(ended(&hosts, &["github"])["ok"], true);
+    let folder = hosts.folder("my-app");
+    let old = "!printf 'username=ada\\npassword=old\\n' #";
+    for value in ["", old] {
+        hosts.there().git(
+            &folder,
+            &[
+                "config",
+                "--add",
+                "credential.https://github.com.helper",
+                value,
+            ],
+        );
+    }
+    let github = hosts.host("github");
+    assert_eq!(github["state"], "signed-in");
+    let all = github["projects"].as_array().unwrap();
+    let mine = all.iter().find(|p| p["name"] == "my-app").unwrap();
+    assert_eq!(mine["why"], "own-way");
+}
+
+#[test]
 fn a_name_and_an_email_are_offered_and_set_only_when_asked() {
     let hosts = Hosts::new(
         "https://github.com/tide/cove.git",

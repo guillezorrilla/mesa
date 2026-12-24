@@ -53,6 +53,8 @@ export function WorkPage(
   const over = () => {
     files.leave();
     setMore(false);
+    // What came now may need another host.
+    setCoded(false);
   };
   if (!loaded)
     return (

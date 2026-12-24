@@ -32,13 +32,14 @@ pub fn sign_in(call: &Call, host: &Host, agreed: bool, talk: &Talk) -> Result<()
         // Said now, so that a sign-out finds it when the rest is left for later.
         settings::write(host, made).ok_or(Why::Settings)?;
     }
-    if let Some(page) = &host.token {
+    if let Some((way, _)) = &host.token {
         let project = projects::folder_at(call, host);
         let project = project.as_deref();
         let git = settings::own_helper(host)
             || token::kept(host).is_some_and(|token| token::works(host, &token, project));
-        if account.token != Login::Works || !git {
-            token::ask(host, page, project, talk)?;
+        let has = account.token == Login::Works;
+        if !has || !git {
+            token::ask(host, way, has, project, talk)?;
         }
     }
     settings::write(host, made).ok_or(Why::Settings)

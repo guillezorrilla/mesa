@@ -47,9 +47,10 @@ impl Project {
             _ if unknown => "alias",
             Tried::NoSuchHost | Tried::NoAnswer => "no-answer",
             _ if self.button().is_none() => "no-button",
-            // What an alias signs in with is a key of its own.
-            Tried::Refused if self.alias.is_none() => "ended",
             Tried::Unseen if works || self.alias.is_some() => "no-access",
+            // A key of the alias, or an address or rule of the person's: signing in changes nothing for it.
+            _ if works || self.alias.is_some() => "own-way",
+            Tried::Refused => "ended",
             _ => "not-signed-in",
         })
     }
@@ -92,11 +93,10 @@ fn place(path: &str) -> Option<(String, Option<String>)> {
 /// The host of `remote`, and the alias it has for it.
 pub fn host_of(remote: &str) -> Option<(String, Option<String>)> {
     let remote = written(remote)?;
-    if !remote.ssh || is_host(&remote.host) {
-        return Some((one_name(&remote.host).to_owned(), None));
-    }
-    let real = ssh_host(&remote.host).unwrap_or_else(|| remote.host.clone());
-    Some((one_name(&real).to_owned(), Some(remote.host)))
+    let real = remote.ssh.then(|| ssh_host(&remote.host)).flatten();
+    let real = one_name(real.as_deref().unwrap_or(&remote.host)).to_owned();
+    let alias = remote.ssh && (real != one_name(&remote.host) || !is_host(&remote.host));
+    Some((real, alias.then_some(remote.host)))
 }
 
 fn one(entry: &Value) -> Option<Project> {

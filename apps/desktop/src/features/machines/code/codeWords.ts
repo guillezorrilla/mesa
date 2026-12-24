@@ -8,6 +8,8 @@ export const whyOf = (project: CodeProject, host: string, machine: string): stri
       return 'It waits for the sign-in.';
     case 'ended':
       return 'The sign-in has ended. Sign in again.';
+    case 'own-way':
+      return `Git has another way to ${host} for this one, which does not work. Look at its address, and at git's settings on ${machine}.`;
     case 'no-access':
       return `${host} has no such repository, or this account may not see it.`;
     case 'alias':

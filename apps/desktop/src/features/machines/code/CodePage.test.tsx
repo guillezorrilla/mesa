@@ -35,6 +35,7 @@ const github = (over: Partial<Known> = {}): Known => ({
   terms: [],
   manage: 'https://github.com/settings/applications',
   command: 'gh auth login',
+  install: 'apt-get install gh',
   projects: [project('reef', 'github.com', 'not-signed-in')],
   ...over,
 });
@@ -43,7 +44,10 @@ const bitbucket = (over: Partial<Known> = {}): Known => ({
   id: 'bitbucket',
   host: 'bitbucket.org',
   name: 'Bitbucket',
-  terms: ['https://example.com/agreement', 'https://example.com/privacy'],
+  terms: [
+    { name: 'customer agreement', url: 'https://example.com/agreement' },
+    { name: 'privacy policy', url: 'https://example.com/privacy' },
+  ],
   command: 'twg login',
   projects: [project('cove', 'bitbucket.org', 'not-signed-in')],
   ...over,
@@ -169,6 +173,9 @@ test('one that ended is signed in to again, and one that failed gives the comman
   await say({ type: 'end', ok: false, reason: 'refused' });
   expect(text()).toContain('It did not sign in.');
   expect(text()).toContain('gh auth login');
+  await click(labelled('Try again to GitHub'));
+  await say({ type: 'end', ok: false, reason: 'install' });
+  expect(text()).toContain('apt-get install gh');
   expect(labelled('Try again to GitHub')).toBeTruthy();
 });
 
@@ -208,4 +215,20 @@ test('the name on commits is set only on a press, and signing out says when it f
   ]);
   await click(labelled('Sign out of GitHub'));
   expect(text()).toContain('tide does not answer');
+});
+
+test('signed out again, the row starts anew, and an unfinished one can be left too', async () => {
+  let host = github();
+  const { say, text } = await open(() => codeOf({ hosts: [host] }));
+  await click(labelled('Sign in to GitHub'));
+  host = github({ state: 'signed-in', account: 'ada' });
+  await say({ type: 'end', ok: true });
+  host = github();
+  await click(labelled('Sign out of GitHub'));
+  expect(labelled('Sign in to GitHub')).toBeTruthy();
+  expect(text()).not.toContain('does not show it as signed in');
+  host = github({ state: 'unfinished', account: 'ada' });
+  await click(button('Check again'));
+  expect(text()).toContain('The sign-in is not finished.');
+  expect(labelled('Sign out of GitHub')).toBeTruthy();
 });

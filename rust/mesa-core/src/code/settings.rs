@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use super::hosts::Host;
-use crate::shared::process::{run, shell_word};
+use crate::shared::process::shell_word;
 
 /// Says that the program's login is Mesa's doing.
 const MADE: &str = "mesa.login";
@@ -17,8 +17,7 @@ fn file(host: &Host) -> PathBuf {
 
 fn git(args: &[&str]) -> Option<String> {
     let home = crate::profile::context::home();
-    let ran = run("git", &[&["-C", &home, "config"], args].concat(), 5)?;
-    ran.ok.then_some(ran.stdout)
+    crate::git::command::git(&home, &[&["config"], args].concat())?.ok()
 }
 
 fn included(path: &str) -> bool {
@@ -39,10 +38,28 @@ pub fn made(host: &Host) -> bool {
 
 /// Whether the machine's git has a helper of its own for this very host.
 pub fn own_helper(host: &Host) -> bool {
-    let key = format!("credential.https://{}.helper", host.host);
+    let key = helper_key(host);
     let ours = file(host).to_string_lossy().into_owned();
     let all = git(&["--show-origin", "--get-all", &key]);
     all.is_some_and(|all| all.lines().any(|line| !line.contains(&ours)))
+}
+
+fn helper_key(host: &Host) -> String {
+    format!("credential.https://{}.helper", host.host)
+}
+
+/// The rules that have `helper` alone answer git for this host.
+pub fn helped(host: &Host, helper: &str) -> [(String, String); 2] {
+    // An empty one first: git gives what this answers to each other helper to keep.
+    [String::new(), helper.to_owned()].map(|value| (helper_key(host), value))
+}
+
+/// The rules that send its SSH addresses over https.
+pub fn to_https(host: &Host) -> impl Iterator<Item = (String, String)> {
+    let key = format!("url.https://{}/.insteadOf", host.host);
+    host.ssh
+        .iter()
+        .map(move |ssh| (key.clone(), (*ssh).to_owned()))
 }
 
 /// What answers git for this host, from any shell: its path is whole.
@@ -70,14 +87,12 @@ pub fn write(host: &Host, made: bool) -> Option<()> {
         git(&["--file", &new.to_string_lossy(), "--add", key, value]).map(|_| ())
     };
     if !own_helper {
-        let key = format!("credential.https://{}.helper", host.host);
-        // An empty one first: git gives what this answers to each other helper to keep.
-        add(&key, "")?;
-        add(&key, &helper(host)?)?;
+        for (key, value) in helped(host, &helper(host)?) {
+            add(&key, &value)?;
+        }
     }
-    let https = format!("url.https://{}/.insteadOf", host.host);
-    for ssh in host.ssh {
-        add(&https, ssh)?;
+    for (key, value) in to_https(host) {
+        add(&key, &value)?;
     }
     if made {
         add(MADE, "true")?;

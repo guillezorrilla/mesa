@@ -62,6 +62,7 @@ case "$1 $2" in
     touch "$in" ;;
   'setup bitbucket')
     [ -f "$in" ] || { echo 'Skipping Bitbucket setup.'; exit 0; }
+    [ -f "$key" ] && cmp -s "$key" "$good" && { echo '  Bitbucket token already configured.'; exit 0; }
     ask 'Open in browser?'; ask 'Read Bitbucket token from clipboard?'
     printf 'Paste Bitbucket token (Enter = skip): '; read -r token
     printf '%s' "$token" > "$HOME/tried"
