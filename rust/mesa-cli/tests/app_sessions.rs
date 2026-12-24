@@ -462,3 +462,37 @@ fn continue_limited_is_refused_while_off_and_waits_for_the_reset() {
     let record = live.read(".mesa/default/sessions/ab12cd34.json");
     assert!(record.contains("\"limited\""), "{record}");
 }
+
+/// `claude agents` is given 2 s, and on a busy Mac takes longer: no record is broken, and the
+/// sessions are listed from what it said last.
+#[test]
+fn a_slow_claude_does_not_fail_the_list() {
+    let live = common::Live::new();
+    live.session("ab12cd34", serde_json::json!({}));
+    let before = live.read(".mesa/default/sessions/ab12cd34.json");
+    live.tool("claude", "[ \"$1\" = agents ] && exec /bin/sleep 5\n");
+    let listed = live.said(&["sessions", "--json"], "", &[]);
+    assert_eq!(listed["data"][0]["id"], "ab12cd34", "{listed}");
+    // Without a window only the listing could say it still runs: it is not taken for over.
+    let state = &listed["data"][0]["lastState"]["state"];
+    assert_eq!(state, "idle", "{listed}");
+    assert_eq!(live.read(".mesa/default/sessions/ab12cd34.json"), before);
+    // What did not answer is not kept as an empty answer.
+    assert!(
+        !live
+            .home
+            .join(".mesa/default/sessions/listing.json")
+            .exists()
+    );
+}
+
+#[test]
+fn a_record_that_does_not_read_is_still_told() {
+    let live = common::Live::new();
+    live.session("ab12cd34", serde_json::json!({}));
+    let file = live.home.join(".mesa/default/sessions/ab12cd34.json");
+    std::fs::write(file, b"\xff").unwrap();
+    let said = live.said(&["sessions", "--json"], "", &[]);
+    let why = common::message(&said);
+    assert!(why.ends_with("a session record does not read"), "{said}");
+}

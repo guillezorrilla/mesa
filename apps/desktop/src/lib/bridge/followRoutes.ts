@@ -17,14 +17,14 @@ export type FollowRoutes = Map<string, FollowRoute>;
  */
 export const routedBridge =
   (bridge: Bridge, routes: FollowRoutes): Bridge =>
-  async (args, stdin) => {
+  async (args, stdin, limitMs) => {
     const session = stdin === undefined ? followedSession(args) : undefined;
     const route = session === undefined ? undefined : routes.get(session);
-    if (!route) return bridge(args, stdin);
+    if (!route) return bridge(args, stdin, limitMs);
     try {
       return await route(args);
     } catch {
-      return bridge(args, stdin);
+      return bridge(args, stdin, limitMs);
     }
   };
 

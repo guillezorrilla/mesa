@@ -37,3 +37,14 @@ The same read, change, write under `<file>.lock` was written by hand in each sto
 - State files change through `changeJson` (`lib/json-file.ts`) and `changeYaml` or `setYamlPath` (`lib/yaml-file.ts`), which hold `<file>.lock` through `withFileLock`. A session record's lock is therefore `<id>.json.lock`.
 - `withLockSync` outside `lib/` guards only critical sections that are not one file's read-change-write: the session dependency lock (`sessions/start/dependencies.ts`), the output-log cut, and the inbox delivery claim.
 - Evidence: `packages/core/src/profile/config.test.ts` runs a second `config set` in its own process while the first holds the lock; both keys survive, and without the lock in `setYamlPath` the second key is lost.
+
+## Amendment, 2026-12-23: a waiter writes nothing, a read takes no lock
+
+Evidence: 370 hung `mesa bots list` calls, each waiting on `usage.json.lock` or `tasks.json.lock`. Every try, 5 ms apart, wrote a temp file, synced it to the disk and linked it, only to find the lock there.
+
+- A waiter looks for the lock file first, and writes one only when there is none. The pause between looks grows from 5 to 50 ms; the whole wait is as long as before.
+- A lock file is no longer synced to the disk: it says something only while its process lives. The file it guards still is. After a power loss a lock may be left empty: one a minute old is taken over as a dead holder's.
+- A command that only reads waits for no lock. What it could save on the way (a settled task, the refreshed usage ledger, a session's observed state) it saves only when the lock is free, and the next one saves it otherwise. `mesa bots list` saves nothing at all.
+- The lock file's name, its content and the takeover of a dead holder are as they were, so an older Mesa and this one keep each other out.
+- `mesa serve` removes the temp files a killed write left (`.<name>.<uuid>.tmp`) once they are a day old, from the profile's folder, its sessions' and the one above.
+- Evidence: `waiting_for_a_live_holder_writes_nothing` and `many_at_one_lock_are_in_it_one_at_a_time_and_a_dead_holder_holds_none_back` in `rust/mesa-core/src/shared/state.rs`; `a_list_of_the_bots_takes_no_lock_and_changes_no_file` in `rust/mesa-cli/tests/app_bot_usage.rs`.

@@ -36,3 +36,23 @@ What remains is mostly children: the Claude listing runs on every look over idle
 ## Addendum, 2026-11-25: a stale server hands calls back
 
 Evidence: testing the Cloud Logs setup in the dev app, `mesa logs projects` from a shell listed about 1600 projects while the app listed none and did not know `mesa logs envs`: its `mesa serve`, started before `pnpm build` rewrote the CLI and core, still ran the code it had loaded. The server now compares the build on disk (version.ts `currentBuild`, the same stamp the Command socket checks, ADR-0032) with the one it loaded before each call; once they differ it answers `{"id","here":true}` without running it, and the app spawns the call and starts a fresh server for the next one. A released app never differs, as its CLI ships inside it.
+
+## Amendment, 2026-12-23: looks do not pile up
+
+Evidence: the app asked for the bots at every session event and waited for no earlier answer, so while each took 40 s hundreds ran at once, and one the app gave up ran on in the server.
+
+- The app's client has two ways to run a command. `call` runs it each time. `look`, for what is polled or read again at an event, has one running and one waiting for each command and arguments, shared by all who ask.
+- A look is given up after 120 s (the sessions after 30 s, a read of every transcript after 10 min). Its request carries `"limitMs"`, three minutes more, and the server ends its process then: a look at the sessions also starts what was queued, setup script and all. A server that does not know the field ignores it.
+- When `claude agents` does not answer in its 2 s, the sessions are shown from its last listing, up to 10 minutes old, and a hook since then counts for more. Such a look saves, ends and starts nothing.
+- A failure that may pass (`internal`, `locked`) is not told while an earlier answer shows, until three looks in a row fail, and then once until one succeeds.
+- `mesa serve` refreshes the usage ledger a minute after its start and every 15 minutes when there is a bot, in one process, as `mesa bots list` now shows the costs the ledger has.
+
+- The server forgets a forwarded call when it ends: it kept each connection open, one file a call, and each process number, which it signalled when it closed. Case: `a_forwarded_call_leaves_no_file_open`.
+- What a caller writes to a follow is written by a thread of its own, so a process that does not read holds up no other call.
+
+Measured with a debug build, a ledger of 164 MB, 1500 sessions, three bots, an event every 100 ms and the disk busy, for two minutes. The first run was sent no more events once 8 calls ran, to spare the Mac:
+
+| | Most calls at once | `bots list`, median | Written |
+| --- | --- | --- | --- |
+| Before | 8 after 0.9 s, the cap | 42.3 s | 831 MB by 9 calls |
+| After | 3, no cap reached | 0.78 s | 165 MB by 236 calls, one refresh |

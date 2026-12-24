@@ -55,7 +55,10 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     // A ledger that does not read leaves the costs unknown, and the bots listed.
     let costs = match bots.is_empty() {
         true => None,
-        false => Costs::load(call).ok().zip(Crew::load(call).ok()),
+        false => {
+            let week = Costs::kept(call, crate::bots::usage::since(7));
+            week.ok().zip(Crew::load(call).ok())
+        }
     };
     let weeks: Vec<Option<f64>> = bots
         .iter()

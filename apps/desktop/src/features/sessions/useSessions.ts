@@ -1,20 +1,13 @@
 import type { TreeRow } from '@mesa/core';
 import { wantsName } from '@mesa/core/browser';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { answerWithin } from '@/lib/calls/answerWithin';
 import { oneAtATime } from '@/lib/calls/oneAtATime';
-import { useCall, useNewFailureAlert } from '@/lib/calls/useCommand';
+import { useCall, useLook, useNewFailureAlert } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 
 /**
- * How long a look may go unanswered before it is given up, so one call that never answers (a
- * stuck Command server call) cannot hold back every later look and freeze the sidebar (#1431).
- */
-export const LOOK_LIMIT_MS = 30_000;
-
-/**
  * Refresh session state when a hook event lands, on the fallback poll (useSessionEvents) and after
- * actions, without overlapping requests, each given up after LOOK_LIMIT_MS. A row the Board is
+ * actions, without overlapping requests (useLook). A row the Board is
  * unsure of is placed by the chosen model beside the look, never inside it; the next look shows the reply, so a screen that keeps
  * changing costs at most one ask per look. A session no one has named is named (mesa rename --auto) when it wants one (wantsName): once from its
  * item's title, else once per turn, between turns, until it has one,
@@ -22,10 +15,13 @@ export const LOOK_LIMIT_MS = 30_000;
  */
 export function useSessions(names = false) {
   const call = useCall();
+  const read = useLook();
   const alertNew = useNewFailureAlert('board');
   const [data, setData] = useState<TreeRow[]>();
   // The first look has answered, rows or a failure.
   const [loaded, setLoaded] = useState(false);
+  /** Whether rows show, which one failed look leaves as they are. */
+  const shows = useRef(false);
   const naming = useRef(names);
   useEffect(() => {
     naming.current = names;
@@ -36,11 +32,12 @@ export function useSessions(names = false) {
       await call('decisions.place');
     });
     return oneAtATime(async () => {
-      const result = await answerWithin(call('sessions.list'), LOOK_LIMIT_MS, 'mesa sessions');
+      const result = await read('sessions.list');
       setLoaded(true);
-      // Looked at often: a failure alerts once, not on each look.
-      alertNew(result.ok ? undefined : result.error);
+      // Looked at often: a failure that goes on alerts once, not on each look.
+      alertNew(result.ok ? undefined : result.error, shows.current);
       if (!result.ok) return;
+      shows.current = true;
       const rows = result.data;
       setData(rows);
       if (rows.some((row) => row.managed && row.supervision.pending)) void place();
@@ -48,7 +45,7 @@ export function useSessions(names = false) {
       if (naming.current)
         for (const row of rows) if (wantsName(row)) void call('sessions.autoName', { id: row.id });
     });
-  }, [call, alertNew]);
+  }, [call, read, alertNew]);
   useSessionEvents(look);
   return { data, loaded, look };
 }

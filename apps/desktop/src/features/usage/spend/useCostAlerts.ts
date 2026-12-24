@@ -1,7 +1,7 @@
 import { costAlertText } from '@mesa/core/browser';
 import { useEffect } from 'react';
 import { useToast } from '@/components/status/Toast';
-import { useCall, useNewFailureAlert } from '@/lib/calls/useCommand';
+import { useLook, useNewFailureAlert } from '@/lib/calls/useCommand';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 /** How often the app checks the usage alerts. */
@@ -12,16 +12,16 @@ const COST_ALERTS_INTERVAL_MS = 300_000;
  * opens Usage through `navigate`, which must be stable.
  */
 export function useCostAlerts(navigate: (view: WorkspaceView) => void) {
-  const call = useCall();
+  const look = useLook();
   const alertNew = useNewFailureAlert('cost alerts');
   const toast = useToast();
   useEffect(() => {
     let active = true;
     const announced = new Set<string>();
     const check = async () => {
-      const read = await call('usage.list', {});
+      const read = await look('usage.list', {});
       if (!active) return;
-      alertNew(read.ok ? undefined : read.error);
+      alertNew(read.ok ? undefined : read.error, true);
       if (!read.ok) return;
       const report = read.data;
       const day = new Date().toISOString().slice(0, 10);
@@ -41,5 +41,5 @@ export function useCostAlerts(navigate: (view: WorkspaceView) => void) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [call, alertNew, toast, navigate]);
+  }, [look, alertNew, toast, navigate]);
 }

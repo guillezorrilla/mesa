@@ -9,7 +9,7 @@
 //! Each call runs in its caller's environment and folder (serve/call.rs); one this port leaves to
 //! the original goes back to its caller, which is the original.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -30,7 +30,8 @@ pub struct Listening {
     path: String,
     ino: u64,
     closed: Arc<AtomicBool>,
-    open: Arc<Mutex<Vec<UnixStream>>>,
+    /// The connections still answered, each until its answer: one kept longer is an open file more.
+    open: Arc<Mutex<HashMap<u64, UnixStream>>>,
     running: Arc<Mutex<HashSet<u32>>>,
 }
 
@@ -81,7 +82,7 @@ pub fn listen(path: &str, identity: (String, String)) -> Result<Listening, Strin
         path: path.to_owned(),
         ino,
         closed: Arc::new(AtomicBool::new(false)),
-        open: Arc::new(Mutex::new(Vec::new())),
+        open: Arc::new(Mutex::new(HashMap::new())),
         running: Arc::new(Mutex::new(HashSet::new())),
     };
     let (closed, open, running) = (
@@ -91,19 +92,22 @@ pub fn listen(path: &str, identity: (String, String)) -> Result<Listening, Strin
     );
     let identity = Arc::new(identity);
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
+        for (id, stream) in (0..).zip(listener.incoming()) {
             if closed.load(Ordering::SeqCst) {
                 break;
             }
             let Ok(stream) = stream else { continue };
             if let (Ok(clone), Ok(mut open)) = (stream.try_clone(), open.lock()) {
-                open.push(clone);
+                open.insert(id, clone);
             }
-            let (identity, running) = (identity.clone(), running.clone());
+            let (identity, running, open) = (identity.clone(), running.clone(), open.clone());
             std::thread::spawn(move || {
                 answer(&stream, &identity, &running);
                 // A caller gone mid-call has no one to answer.
                 let _ = stream.shutdown(std::net::Shutdown::Both);
+                if let Ok(mut open) = open.lock() {
+                    open.remove(&id);
+                }
             });
         }
     });
@@ -118,7 +122,7 @@ impl Listening {
         // Wakes the accept loop, which then sees it is closed.
         let _ = UnixStream::connect(&self.path);
         if let Ok(open) = self.open.lock() {
-            for stream in open.iter() {
+            for stream in open.values() {
                 let _ = stream.shutdown(std::net::Shutdown::Both);
             }
         }
@@ -221,12 +225,19 @@ fn answer(stream: &UnixStream, identity: &(String, String), running: &Mutex<Hash
             None => Asked::Missing,
         }
     };
+    let started = std::cell::Cell::new(None);
     let track = |pid: u32| {
+        started.set(Some(pid));
         if let Ok(mut r) = running.lock() {
             r.insert(pid);
         }
     };
-    let outcome = crate::serve::call::run(&argv, Some(&caller), Input::Ask(Box::new(ask)), track);
+    let outcome =
+        crate::serve::call::run(&argv, Some(&caller), Input::Ask(Box::new(ask)), None, track);
+    // Ended: its number may be another process's by the time this server closes.
+    if let (Some(pid), Ok(mut r)) = (started.get(), running.lock()) {
+        r.remove(&pid);
+    }
     let reply = match outcome {
         None | Some(Outcome::Here) => here,
         Some(Outcome::Reply {

@@ -669,7 +669,6 @@ test('a selected note that stops reading explains the failure without retaining 
   await focus();
   expect(byTestId('vault-markdown')).toEqual([]);
   expect(byTestId('vault-item')[0]?.textContent).toContain('The note no longer reads');
-  expect(toastTexts(byTestId)).toContain('The note no longer reads');
   missing = false;
   await focus();
   expect(byTestId('vault-markdown')).toHaveLength(1);

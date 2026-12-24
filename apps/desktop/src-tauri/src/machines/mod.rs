@@ -36,9 +36,10 @@ impl Machines {
         machine: &str,
         args: &[String],
         stdin: Option<&str>,
+        limit_ms: Option<u64>,
     ) -> Result<Value, String> {
         match self.of(machine) {
-            Some(connection) => connection.call(args, stdin),
+            Some(connection) => connection.call(args, stdin, limit_ms),
             None => Ok(away()),
         }
     }
