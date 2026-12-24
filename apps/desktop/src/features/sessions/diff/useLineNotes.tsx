@@ -2,6 +2,7 @@ import type { DiffRow, ListedNote } from '@mesa/core';
 import { Plus } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { LineSlots } from '@/features/git/diff/GitDiffRows';
+import { useResetState } from '@/lib/useResetState';
 import { cn } from '@/lib/utils';
 import { NoteCard } from './NoteCard';
 import { NoteField } from './NoteField';
@@ -36,9 +37,8 @@ export function useLineNotes(path: string | undefined, rows: DiffRow[], notes: D
   const [draft, setDraft] = useState<Draft>();
   const [drag, setDrag] = useState<Drag>();
   // Lines marked from the keyboard (Shift with an arrow), which `c` writes a note on.
-  const [mark, setMark] = useState<Drag>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another file's lines are not this one's.
-  useEffect(() => setMark(undefined), [path]);
+  // Another file's lines are not this one's.
+  const [mark, setMark] = useResetState<Drag | undefined>(undefined, path);
   // Write where the drag ended, when it ends anywhere.
   useEffect(() => {
     if (!drag || !path) return;

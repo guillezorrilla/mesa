@@ -22,9 +22,8 @@ export function useWorkspaceNavigation() {
   const { guard } = usePlace();
   // The pull request last shown, so going back to Reviews keeps it.
   const [lastPr, setLastPr] = useState<PrRef>();
-  useEffect(() => {
-    if (view.kind === 'pr') setLastPr({ project: view.project, number: view.number });
-  }, [view]);
+  if (view.kind === 'pr' && (view.project !== lastPr?.project || view.number !== lastPr.number))
+    setLastPr({ project: view.project, number: view.number });
   // The project Reviews is narrowed to, kept while a pull request or another screen shows.
   const [reviewsProject, setReviewsProject] = useProjectFilter(
     view.kind === 'reviews' ? view : undefined,
