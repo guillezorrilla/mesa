@@ -70,18 +70,18 @@ beforeEach(() => localStorage.clear());
 test('a late file read cannot replace the newer selection', async () => {
   const pending = new Map<string, (answer: unknown) => void>();
   const { bridge } = fakeBridge({
-    'files list': files('a.md', 'b.md'),
+    'files list': files('a.txt', 'b.txt'),
     'files open': inMesa,
     'files read': (args) => new Promise((resolve) => pending.set(args.at(-1) ?? '', resolve)),
   });
   await renderWithMesa(<Files />, bridge);
-  await click(row('a.md'));
-  await click(row('b.md'));
-  await act(async () => pending.get('b.md')?.(holding('text b')(['b.md'])));
+  await click(row('a.txt'));
+  await click(row('b.txt'));
+  await act(async () => pending.get('b.txt')?.(holding('text b')(['b.txt'])));
   expect((await shownEditor()).text()).toBe('text b');
-  await act(async () => pending.get('a.md')?.(holding('text a')(['a.md'])));
+  await act(async () => pending.get('a.txt')?.(holding('text a')(['a.txt'])));
   expect((await shownEditor()).text()).toBe('text b');
-  expect(tabs()).toEqual(['a.md', 'b.md']);
+  expect(tabs()).toEqual(['a.txt', 'b.txt']);
 });
 
 test('a terminal file target selects its checkout and exact line', async () => {
@@ -90,7 +90,7 @@ test('a terminal file target selects its checkout and exact line', async () => {
     'files read': holding('one\ntwo\n'),
   });
   await renderWithMesa(
-    <Files target={{ checkout: '/tmp/feature', path: 'docs/guide.md', line: 2 }} />,
+    <Files target={{ checkout: '/tmp/feature', path: 'docs/guide.txt', line: 2 }} />,
     bridge,
   );
   expect((await shownEditor()).line()).toBe(2);
@@ -102,42 +102,42 @@ test('a terminal file target selects its checkout and exact line', async () => {
     '/tmp/feature',
     '--',
     'lantern-cove',
-    'docs/guide.md',
+    'docs/guide.txt',
   ]);
 });
 
 test('each tab keeps its text and its undo while another shows', async () => {
   const { bridge } = fakeBridge({
     config: editorConfig({ autosave: false }),
-    'files list': files('a.md', 'b.md'),
+    'files list': files('a.txt', 'b.txt'),
     'files open': inMesa,
     'files read': holding('saved'),
   });
   await renderWithMesa(<Files />, bridge);
-  await click(row('a.md'));
+  await click(row('a.txt'));
   await (await shownEditor()).type('edited a');
-  expect(active()).toBe('a.md, not saved');
-  await click(row('b.md'));
+  expect(active()).toBe('a.txt, not saved');
+  await click(row('b.txt'));
   expect((await shownEditor()).text()).toBe('saved');
-  await click(row('a.md'));
+  await click(row('a.txt'));
   const back = await shownEditor();
   expect(back.text()).toBe('edited a');
   await act(async () => back.editor.trigger('test', 'undo', null));
   expect(back.text()).toBe('saved');
-  expect(active()).toBe('a.md');
+  expect(active()).toBe('a.txt');
 });
 
 test('closing a tab with unsaved edits asks first', async () => {
   const { bridge, calls } = fakeBridge({
     config: editorConfig({ autosave: false }),
-    'files list': files('a.md'),
+    'files list': files('a.txt'),
     'files open': inMesa,
     'files read': holding('saved'),
   });
   const byTestId = await renderWithMesa(<Files />, bridge);
-  await click(row('a.md'));
+  await click(row('a.txt'));
   await (await shownEditor()).type('edited');
-  await click(document.querySelector<HTMLElement>('[aria-label="Close a.md"]') ?? undefined);
+  await click(document.querySelector<HTMLElement>('[aria-label="Close a.txt"]') ?? undefined);
   expect(tabs()).toHaveLength(1);
   await click(byTestId('confirm-file-navigation')[0]);
   expect(tabs()).toHaveLength(0);
@@ -148,7 +148,7 @@ test('a save sends the text on stdin with the revision it was read at', async ()
   const written = deferred();
   const inputs: (string | undefined)[] = [];
   const { bridge, calls } = fakeBridge({
-    'files list': files('a.md', 'b.md'),
+    'files list': files('a.txt', 'b.txt'),
     'files open': inMesa,
     'files read': holding('one\r\ntwo\n'),
     'files write': (_, stdin) => {
@@ -157,7 +157,7 @@ test('a save sends the text on stdin with the revision it was read at', async ()
     },
   });
   await renderWithMesa(<Files />, bridge);
-  await click(row('a.md'));
+  await click(row('a.txt'));
   const { editor } = await shownEditor();
   await act(
     async () =>
@@ -170,10 +170,12 @@ test('a save sends the text on stdin with the revision it was read at', async ()
   );
   await act(async () => editor.focus());
   await press(document.activeElement, 's', { metaKey: true });
-  await click(row('b.md'));
-  await act(async () => written.resolve(envelope({ path: 'a.md', revision: NEXT, receipt: null })));
-  expect(active()).toBe('b.md');
-  expect(tabs()).toEqual(['a.md', 'b.md']);
+  await click(row('b.txt'));
+  await act(async () =>
+    written.resolve(envelope({ path: 'a.txt', revision: NEXT, receipt: null })),
+  );
+  expect(active()).toBe('b.txt');
+  expect(tabs()).toEqual(['a.txt', 'b.txt']);
   expect(calls).toContainEqual([
     '--json',
     'files',
@@ -182,7 +184,7 @@ test('a save sends the text on stdin with the revision it was read at', async ()
     REVISION,
     '--',
     'lantern-cove',
-    'a.md',
+    'a.txt',
   ]);
   expect(inputs).toContain('uno\r\ntwo\n');
 });
@@ -190,19 +192,19 @@ test('a save sends the text on stdin with the revision it was read at', async ()
 test('a file changed on disk under unsaved edits asks, and Keep mine saves over it', async () => {
   let agentWrote = false;
   const { bridge, calls } = fakeBridge({
-    'files list': files('a.md'),
+    'files list': files('a.txt'),
     'files open': inMesa,
     'files read': (args) =>
       args.includes('--known') && agentWrote
-        ? envelope({ checkout, path: 'a.md', text: 'by the agent', revision: NEXT, lines: 1 })
+        ? envelope({ checkout, path: 'a.txt', text: 'by the agent', revision: NEXT, lines: 1 })
         : holding('saved')(args),
     'files write': (args) =>
       args.includes(REVISION)
         ? failure('the file changed on disk', 'locked')
-        : envelope({ path: 'a.md', revision: 'c'.repeat(64), receipt: null }),
+        : envelope({ path: 'a.txt', revision: 'c'.repeat(64), receipt: null }),
   });
   const byTestId = await renderWithMesa(<Files />, bridge);
-  await click(row('a.md'));
+  await click(row('a.txt'));
   const { type, editor, text } = await shownEditor();
   await type('mine');
   agentWrote = true;
@@ -212,7 +214,7 @@ test('a file changed on disk under unsaved edits asks, and Keep mine saves over 
   expect(text()).toBe('mine');
   await click(button('Keep mine'));
   expect(byTestId('file-conflict')).toHaveLength(0);
-  expect(active()).toBe('a.md');
+  expect(active()).toBe('a.txt');
   expect(calls.filter((args) => args[2] === 'write').at(-1)).toContain(NEXT);
 });
 
@@ -220,7 +222,7 @@ test('a file the agent gave other line endings keeps those when it is edited nex
   let agentWrote = false;
   const inputs: (string | undefined)[] = [];
   const { bridge } = fakeBridge({
-    'files list': files('a.md', 'b.md'),
+    'files list': files('a.txt', 'b.txt'),
     'files open': inMesa,
     'files read': (args) =>
       agentWrote
@@ -234,15 +236,15 @@ test('a file the agent gave other line endings keeps those when it is edited nex
         : holding('one\ntwo\n')(args),
     'files write': (_, stdin) => {
       inputs.push(stdin);
-      return envelope({ path: 'a.md', revision: 'c'.repeat(64), receipt: null });
+      return envelope({ path: 'a.txt', revision: 'c'.repeat(64), receipt: null });
     },
   });
   await renderWithMesa(<Files />, bridge);
-  await click(row('a.md'));
+  await click(row('a.txt'));
   await shownEditor();
-  await click(row('b.md'));
+  await click(row('b.txt'));
   agentWrote = true;
-  await click(row('a.md'));
+  await click(row('a.txt'));
   const { editor } = await shownEditor();
   const range = { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 4 };
   await act(async () => void editor.executeEdits('test', [{ range, text: 'uno' }]));
@@ -255,17 +257,17 @@ test('closing a file that is gone from disk asks before its edits go', async () 
   let gone = false;
   const { bridge } = fakeBridge({
     config: editorConfig({ autosave: false }),
-    'files list': files('a.md', 'b.md'),
+    'files list': files('a.txt', 'b.txt'),
     'files open': inMesa,
     'files read': (args) => (gone ? failure('no such file', 'not_found') : holding('saved')(args)),
   });
   const byTestId = await renderWithMesa(<Files />, bridge);
-  await click(row('b.md'));
+  await click(row('b.txt'));
   await shownEditor();
-  await click(row('a.md'));
+  await click(row('a.txt'));
   await (await shownEditor()).type('edited');
   gone = true;
-  await click(row('a.md'));
+  await click(row('a.txt'));
   expect(byTestId('file-conflict')).toHaveLength(1);
   await click(
     [...(byTestId('file-conflict')[0]?.querySelectorAll('button') ?? [])].find(
@@ -278,15 +280,15 @@ test('closing a file that is gone from disk asks before its edits go', async () 
 
 test('the open files come back after a restart, without their text kept', async () => {
   const { bridge } = fakeBridge({
-    'files list': files('a.md', 'b.md'),
+    'files list': files('a.txt', 'b.txt'),
     'files open': inMesa,
     'files read': holding('private words'),
   });
   await renderWithMesa(<Files />, bridge);
-  await click(row('a.md'));
-  await click(row('b.md'));
+  await click(row('a.txt'));
+  await click(row('b.txt'));
   await renderWithMesa(<Files />, bridge);
-  expect(tabs()).toEqual(['a.md', 'b.md']);
+  expect(tabs()).toEqual(['a.txt', 'b.txt']);
   expect((await shownEditor()).text()).toBe('private words');
   expect(JSON.stringify({ ...localStorage })).not.toContain('private');
 });
@@ -294,12 +296,12 @@ test('the open files come back after a restart, without their text kept', async 
 test('Vim keys move without editing', async () => {
   const { bridge } = fakeBridge({
     config: editorConfig({ vim: true }),
-    'files list': files('a.md'),
+    'files list': files('a.txt'),
     'files open': inMesa,
     'files read': holding('one\ntwo\n'),
   });
   const byTestId = await renderWithMesa(<Files />, bridge);
-  await click(row('a.md'));
+  await click(row('a.txt'));
   const { text } = await shownEditor();
   await act(async () => void (await import('monaco-vim')));
   expect(byTestId('vim-status')[0]?.textContent).toContain('NORMAL');
@@ -366,7 +368,7 @@ test('Enter in an empty filter opens nothing, since the first row may be a folde
   const { bridge, calls } = fakeBridge({
     'files list': fileListing(() => [
       { path: 'docs', kind: 'directory' },
-      { path: 'docs/guide.md', kind: 'file' },
+      { path: 'docs/guide.txt', kind: 'file' },
     ]),
   });
   await renderWithMesa(<Files />, bridge);
@@ -379,16 +381,16 @@ test('text typed while the tree renames the open file stays, under the new name'
   const renamed = deferred();
   const { bridge } = fakeBridge({
     config: editorConfig({ autosave: false }),
-    'files list': files('a.md'),
+    'files list': files('a.txt'),
     'files open': inMesa,
     'files read': holding('saved'),
     'files rename': () => renamed.promise,
   });
   await renderWithMesa(<Files />, bridge);
-  await click(row('a.md'));
+  await click(row('a.txt'));
   const { editor, type, text } = await shownEditor();
-  await press(row('a.md') ?? null, 'F2');
-  const field = document.querySelector<HTMLInputElement>('[aria-label="New name of a.md"]');
+  await press(row('a.txt') ?? null, 'F2');
+  const field = document.querySelector<HTMLInputElement>('[aria-label="New name of a.txt"]');
   if (field) field.value = 'b.ts';
   await act(async () => field?.form?.requestSubmit());
   await type('typed meanwhile');

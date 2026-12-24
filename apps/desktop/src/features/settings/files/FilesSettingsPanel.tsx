@@ -1,4 +1,4 @@
-import { FolderOpen, Keyboard, Save, SpellCheck, Type, WrapText } from 'lucide-react';
+import { BookOpenText, FolderOpen, Keyboard, Save, SpellCheck, Type, WrapText } from 'lucide-react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ChoiceField } from '../controls/ChoiceField';
 import { RangeField } from '../controls/RangeField';
@@ -10,6 +10,10 @@ import { SettingSection } from '../SettingSection';
 import { useSettings } from '../useSettings';
 import { EditorPicker } from './EditorPicker';
 
+const MARKDOWN = [
+  ['rendered', 'Rendered'],
+  ['source', 'Source'],
+] as const;
 const OPEN_IN = [
   ['mesa', 'Mesa'],
   ['external', 'My editor'],
@@ -72,6 +76,26 @@ export function FilesSettingsPanel() {
           htmlFor="editor-word-wrap"
           control={
             <ToggleField id="editor-word-wrap" path="editor.wordWrap" checked={editor.wordWrap} />
+          }
+        />
+        <SettingRow
+          icon={BookOpenText}
+          title="Open Markdown as"
+          description="Rendered to read it, or its source to edit it. The file's header switches between them."
+          keywords="markdown md preview rendered source"
+          control={
+            <Held
+              path="editor.markdown"
+              value={editor.markdown === 'rendered' ? 'Rendered' : 'Source'}
+            >
+              <SegmentedControl
+                label="Open Markdown as"
+                options={MARKDOWN}
+                value={editor.markdown}
+                disabled={acting}
+                onChange={(view) => save('editor.markdown', view)}
+              />
+            </Held>
           }
         />
         <SettingRow

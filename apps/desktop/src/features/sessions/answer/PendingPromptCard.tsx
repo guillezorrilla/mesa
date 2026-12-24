@@ -5,8 +5,8 @@ import { type KeyboardEvent, useEffect, useRef } from 'react';
 import { Kbd } from '@/components/text/Kbd';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
+import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
-import { PROSE } from '@/features/vault/NoteMarkdown';
 import { numberKey } from '@/lib/keyboard/numberKey';
 import { cn } from '@/lib/utils';
 import { PromptTextField } from './PromptTextField';
@@ -97,7 +97,7 @@ export function PendingPromptCard(props: {
       {prompt.plan ? (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a long plan scrolls with the keys too.
         <section aria-label="Plan" tabIndex={0} className={cn(PROSE, PLAN)}>
-          <MarkdownView text={prompt.plan} gfm />
+          <MarkdownView text={prompt.plan} />
         </section>
       ) : (
         !question && (

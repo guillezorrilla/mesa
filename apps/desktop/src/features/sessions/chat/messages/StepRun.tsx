@@ -1,8 +1,8 @@
 import type { ChatRun } from '@mesa/core';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { PathText } from './FileLink';
 import { MessageTime } from './MessageTime';
+import { PathText } from './PathText';
 
 /**
  * What the agent did between two replies as one collapsed row ("Read 3 files, ran 2 commands"),

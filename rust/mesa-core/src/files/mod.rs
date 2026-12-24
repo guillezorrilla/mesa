@@ -15,6 +15,7 @@ mod import;
 mod list;
 mod mac;
 mod marks;
+mod preview;
 mod search;
 pub(crate) mod show;
 pub(crate) mod trash;
@@ -86,6 +87,22 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 shown["size"]
             );
             Ok(say_data(call.json, &shown, &text))
+        }
+        "files preview" => {
+            let data = match call.values.value("asset") {
+                Some(asset) => preview::asset(&root, path, asset, &call.values.values("allow"))?,
+                None => preview::page(&checkout, &root, path)?,
+            };
+            let named = |folder: &Value| match folder.as_str().unwrap_or_default() {
+                "" => "the checkout's top folder".to_owned(),
+                folder => format!("{folder}/"),
+            };
+            let text = match (data.get("asks"), data["type"].as_str()) {
+                (Some(folder), _) => format!("{path} has to be allowed {} first", named(folder)),
+                (None, Some(mime)) => format!("{}: {mime}", data["path"].as_str().unwrap_or(path)),
+                (None, None) => format!("{path} may load what is in {}", named(&data["folder"])),
+            };
+            Ok(say_data(call.json, &data, &text))
         }
         "files import" => {
             let folder = call.values.value("folder").unwrap_or_default();

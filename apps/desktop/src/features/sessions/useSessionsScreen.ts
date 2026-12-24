@@ -13,7 +13,7 @@ import type { CrewActions } from './crew/CrewPanel';
 import type { OpenDialog } from './dialogs/SessionDialogs';
 import { useDialogRequest } from './dialogs/useDialogRequest';
 import { useGrid } from './grid/useGrid';
-import { useSessionFiles } from './pane/files/sessionFiles';
+import { useSessionFiles } from './pane/files/useSessionFiles';
 import { projectOf } from './pane/sidePanels';
 import { useSidePane } from './pane/useSidePane';
 import { useSidePanel } from './pane/useSidePanel';
@@ -89,10 +89,28 @@ export function useSessionsScreen(props: SessionsScreenProps) {
     closeDialog: close,
   });
   const side = useSidePanel(props.selectedSession, selected && (projectOf(selected) ?? ''));
+  /** Opens it in `place`, or without one where the setting says. */
+  const openWebLink = (
+    session: string,
+    url: string,
+    place = props.terminalPreferences?.webLinks,
+  ) => {
+    if (place === 'default') {
+      void run('browser.external', { url });
+      return;
+    }
+    side.requestBrowser(session, url);
+    props.onSelectSession?.(session);
+  };
   const files = useSessionFiles({
     rows: data,
     selectedSession: props.selectedSession,
     onSelectSession: props.onSelectSession,
+    onWebLink: openWebLink,
+    onPreview: (session, page) => {
+      side.requestPreview(session, page);
+      props.onSelectSession?.(session);
+    },
   });
   const view = useSessionView(selected, props.terminalPreferences?.sessionView ?? 'terminal', act);
   const chat = Boolean(props.selectedSession) && view.view === 'chat';
@@ -144,19 +162,6 @@ export function useSessionsScreen(props: SessionsScreenProps) {
   const composer = useRef<FillComposer>(null);
   const tabs = useChatTabs(props.selectedSession);
   const emptyStart = !props.selectedSession && !props.gridMode;
-  /** Opens it in `place`, or without one where the setting says. */
-  const openWebLink = (
-    session: string,
-    url: string,
-    place = props.terminalPreferences?.webLinks,
-  ) => {
-    if (place === 'default') {
-      void run('browser.external', { url });
-      return;
-    }
-    side.requestBrowser(session, url);
-    props.onSelectSession?.(session);
-  };
   /** Shows one of a bot's runs in its session's chat. */
   const openRun = (session: string, run?: RunTab) => {
     tabs.open(session, run);

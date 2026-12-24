@@ -1,8 +1,9 @@
 import type { FileChange, Result, WorkspaceFile } from '@mesa/core';
 import { type Message, warningOf } from '@/components/status/Toast';
 import type { Call } from '@/lib/calls/useCommand';
-import { colourAs, loadMonaco } from '../editor/monaco/loadMonaco';
+import { colourAs } from '../editor/monaco/loadMonaco';
 import { bufferOf, type FileBuffer, type Kept, takeText, textOf } from './buffer';
+import { createFileRead } from './fileRead';
 import { type FileTab, type FileTarget, type FileView, idOf } from './tab';
 import { createTabList } from './tabList';
 
@@ -23,7 +24,6 @@ export function createFileTabs(deps: {
 }) {
   const { key, project, call, tell } = deps;
   const buffers = new Map<string, Kept>();
-  const reading = new Map<string, Promise<void>>();
   const list = createTabList(key);
   const { find, patch, state } = list;
   const place = (tab: FileTab) => ({ project, checkout: tab.checkout, path: tab.path });
@@ -69,55 +69,19 @@ export function createFileTabs(deps: {
     });
   };
 
-  const readNow = async (id: string, tab: FileTab, asked: boolean): Promise<void> => {
-    // One asked for at a line, or as its source, is read as text.
-    const viewed =
-      tab.jump || tab.source
-        ? undefined
-        : await call('files.show', { ...place(tab), anySize: tab.anySize });
-    if (viewed?.ok && viewed.data.kind !== 'text' && find(id)?.path === tab.path) {
-      patch(id, { viewed: viewed.data, error: undefined });
-      return;
-    }
-    const [result, monaco] =
-      viewed && !viewed.ok
-        ? [viewed, undefined]
-        : await Promise.all([
-            call('files.read', place(tab)),
-            loadMonaco().catch((error: unknown) => String(error)),
-          ]);
-    const now = find(id);
-    if (!now) return;
-    // Renamed while it was read.
-    if (now.path !== tab.path) return readNow(id, now, asked);
-    if (!result.ok) {
-      if (result.error.code !== 'not_found') {
-        patch(id, { error: result.error.message });
-        return;
-      }
-      if (asked) failed(result);
-      remove([id]);
-      return;
-    }
-    if (!monaco || typeof monaco === 'string') {
-      patch(id, { error: `The editor did not load: ${monaco}` });
-      return;
-    }
-    buffers.set(
-      id,
-      bufferOf(monaco, result.data, tab.path, () => edited(id)),
-    );
-    const { readOnly, revision } = result.data;
-    patch(id, { ready: true, readOnly, revision, error: undefined });
-  };
-  /** Reads a tab's file for the first time; one gone since the last run just closes. */
-  const read = (id: string, asked = false) => {
-    const tab = find(id);
-    if (!tab || buffers.has(id)) return Promise.resolve();
-    const run = reading.get(id) ?? readNow(id, tab, asked).finally(() => reading.delete(id));
-    reading.set(id, run);
-    return run;
-  };
+  const read = createFileRead({
+    call,
+    place,
+    list,
+    holds: (id) => buffers.has(id),
+    keep: (id, monaco, file, path) =>
+      buffers.set(
+        id,
+        bufferOf(monaco, file, path, () => edited(id)),
+      ),
+    onGone: (id) => remove([id]),
+    onFailed: failed,
+  });
 
   /** Looks at the disk: a file with no edits takes what is there, one with edits asks. */
   const check = async (id: string, look: Call = call) => {
@@ -219,6 +183,8 @@ export function createFileTabs(deps: {
     const source = Boolean(line) && /\.svg$/i.test(target.path);
     if (open) {
       if (jump) patch(id, line ? { jump, view: 'edit' } : { jump });
+      // Unsaved edits are where they were typed.
+      if (!line && open.dirty && open.view === 'rendered') patch(id, { view: 'edit' });
       if (source && open.viewed) patch(id, { source, viewed: undefined });
       list.show(id);
       void check(id);
@@ -265,6 +231,8 @@ export function createFileTabs(deps: {
       return ids.filter((id) => find(id)?.dirty);
     },
     setView: (id: string, view: FileView) => patch(id, { view }),
+    /** The file's source, with the cursor at `line`. */
+    edit: (id: string, line = 1) => patch(id, { view: 'edit', jump: { line } }),
     jumped: (id: string) => patch(id, { jump: undefined }),
     save,
     check,

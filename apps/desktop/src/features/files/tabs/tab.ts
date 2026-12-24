@@ -15,8 +15,8 @@ export type FileTarget = {
 };
 /** Where the editor goes once: without a line it only takes the keyboard. */
 export type Jump = Pick<FileTarget, 'line' | 'column' | 'length'>;
-/** What a file's tab shows: the text to edit, it rendered, or it against another text. */
-export type FileView = 'edit' | 'preview' | 'changes' | 'compare';
+/** What a file's tab shows: its source to edit, it rendered, or it against another text. */
+export type FileView = 'edit' | 'rendered' | 'changes' | 'compare';
 
 export type FileTab = {
   id: string;

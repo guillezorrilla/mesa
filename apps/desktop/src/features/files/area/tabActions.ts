@@ -26,7 +26,8 @@ export type TabAction = {
 /** What the area does to a tab, each asked for by its menu. */
 export type TabDoes = {
   close: (ids: readonly string[]) => void;
-  setView: (view: 'edit' | 'changes') => void;
+  /** Its changes, or none for how it was shown first. */
+  showChanges: (on: boolean) => void;
   openOutside: () => void;
   reload: () => void;
   copyPath: () => void;
@@ -67,7 +68,7 @@ export function tabActions(
         label: changes ? 'Back to the file' : 'Show changes',
         icon: FileDiff,
         disabled: !tab.ready,
-        run: () => does.setView(changes ? 'edit' : 'changes'),
+        run: () => does.showChanges(!changes),
       },
       ...(editor && !tab.viewed
         ? [{ label: `Open in ${editor}`, icon: SquareArrowOutUpRight, run: does.openOutside }]
