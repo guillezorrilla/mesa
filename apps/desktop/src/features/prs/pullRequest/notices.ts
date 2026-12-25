@@ -1,7 +1,9 @@
 import type { PrDetail } from '@mesa/core';
 import { counted, PR_CLIS, threadProgress } from '@mesa/core/browser';
 import {
+  CircleCheck,
   CircleSlash,
+  Clock,
   GitMerge,
   GitPullRequestDraft,
   History,
@@ -9,10 +11,11 @@ import {
   SquarePen,
   TriangleAlert,
 } from 'lucide-react';
-import { standing } from './standing';
+import { I_SAID } from '../verdictWords';
+import { nothingNew, standing } from './standing';
 
 type Notice = {
-  kind: 'merged' | 'closed' | 'draft' | 'conflict' | 'unsent' | 'news';
+  kind: 'merged' | 'closed' | 'draft' | 'conflict' | 'unsent' | 'news' | 'said';
   icon: LucideIcon;
   tone: string;
   text: string;
@@ -62,7 +65,7 @@ export function prNotices(pr: PrDetail, now: number): Notice[] {
       kind: 'unsent',
       icon: SquarePen,
       tone: MINE,
-      text: `${counted(pr.drafts.length, 'draft comment')} ${one ? 'is' : 'are'} waiting on ${PR_CLIS[pr.provider].name}. Only you can see ${one ? 'it' : 'them'} until you submit.`,
+      text: `${counted(pr.drafts.length, 'draft comment')} ${one ? 'is' : 'are'} waiting on ${PR_CLIS[pr.provider].name}. Only you can see ${one ? 'it' : 'them'} until you finish the review.`,
     });
   }
   if (pr.bucket === 'updated') {
@@ -74,5 +77,14 @@ export function prNotices(pr: PrDetail, now: number): Notice[] {
       text: `${standing(pr, now)}${progress ? ` ${progress}.` : ''}`,
     });
   }
+  // On GitHub a comment alone is no review, so it has no verdict.
+  const mine = pr.verdict ?? (pr.bucket === 'waiting' ? 'commented' : undefined);
+  if (pr.state === 'open' && mine && (pr.bucket === 'waiting' || pr.bucket === 'done'))
+    notices.push({
+      kind: 'said',
+      icon: mine === 'approved' ? CircleCheck : Clock,
+      tone: mine === 'approved' ? MINE : QUIET,
+      text: `${I_SAID[mine]}. ${nothingNew(pr, now)}`,
+    });
   return notices;
 }

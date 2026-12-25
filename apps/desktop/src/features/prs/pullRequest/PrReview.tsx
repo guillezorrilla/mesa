@@ -9,10 +9,10 @@ import { PrNotices } from './PrNotices';
 import { AboutPanel } from './side/AboutPanel';
 import { CommentsPanel } from './side/CommentsPanel';
 import { SideColumn } from './side/SideColumn';
-import { ThreadCard } from './threads/ThreadCard';
-import type { Thread } from './threads/threadPlace';
 import type { PrActs } from './usePrActs';
+import { usePrNotes } from './usePrNotes';
 import { usePrReview } from './usePrReview';
+import { usePrWriting } from './writing/usePrWriting';
 
 const FILES = { min: 180, max: 560, initial: 264, step: 32 };
 const SIDE = { min: 240, max: 640, initial: 320, step: 32 };
@@ -29,6 +29,8 @@ export function PrReview(props: {
   acts: PrActs;
   sessions: readonly TreeRow[];
   onDiscard: (draft: PrDraft) => void;
+  /** Opens Finish review. */
+  onFinish: () => void;
 }) {
   const { pr, acts } = props;
   const row = useRef<HTMLDivElement>(null);
@@ -37,27 +39,15 @@ export function PrReview(props: {
   const review = usePrReview(pr, props.at, row, search);
   const { columns, stack, threads, tab } = review;
   const { room } = stack;
-  const card = (thread: Thread, placed: boolean) => (
-    <ThreadCard
-      key={thread.id}
-      thread={thread}
-      open={threads.isOpen(thread)}
-      selected={thread.id === threads.selected}
-      placed={placed}
-      onOpen={(open) => threads.setOpen(thread.id, open)}
-      onResolve={
-        // Only GitHub's threads can be resolved from here.
-        pr.provider === 'github'
-          ? async (resolved) => {
-              if (await acts.resolve(thread.id, resolved)) threads.settle(thread.id);
-            }
-          : undefined
-      }
-    />
-  );
+  const writing = usePrWriting(pr);
+  const notes = usePrNotes({ pr, acts, threads, writing, onDiscard: props.onDiscard });
+  // What is being written on a file the changes no longer have.
+  const adrift = review.diff.data
+    ? writing.comments.filter((comment) => !review.inDiff(comment.path))
+    : [];
   return (
     <>
-      <PrNotices pr={pr} onAnswers={review.answers} />
+      <PrNotices pr={pr} onAnswers={review.answers} onFinish={props.onFinish} />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
       <div ref={row} onKeyDown={stack.onKeyDown} className="relative flex min-h-0 flex-1">
         {columns.files && (
@@ -72,7 +62,7 @@ export function PrReview(props: {
               files={pr.files}
               stack={stack}
               search={search}
-              notesOn={(path) => pr.threads.filter((thread) => thread.path === path).length}
+              notesOn={(path) => notes.on(path, false).filter(({ counts }) => counts).length}
               onHide={() => columns.showFiles(false)}
               current={review.current}
               onShow={review.showFile}
@@ -98,9 +88,9 @@ export function PrReview(props: {
             pr={pr}
             diff={review.diff}
             stack={stack}
-            threads={threads}
+            notes={notes}
+            writing={writing}
             look={look.look}
-            renderThread={card}
             whole={review.whole}
             onWhole={review.setWhole}
           />
@@ -120,15 +110,20 @@ export function PrReview(props: {
               comments={pr.threads.length + pr.drafts.length + pr.conversation.length}
               onHide={() => columns.showSide(false)}
             >
+              {adrift.length > 0 && (
+                <div className="px-3">
+                  {adrift.map((comment) => notes.commentField(comment, { placed: true }))}
+                </div>
+              )}
               {tab === 'comments' ? (
                 <CommentsPanel
                   pr={pr}
                   threads={threads}
+                  notes={notes}
                   inDiff={review.inDiff}
                   onGo={review.goToThread}
                   onGoToDraft={review.goToPlace}
                   onDiscard={props.onDiscard}
-                  renderThread={(thread) => card(thread, false)}
                 />
               ) : (
                 <AboutPanel pr={pr} sessions={props.sessions} />

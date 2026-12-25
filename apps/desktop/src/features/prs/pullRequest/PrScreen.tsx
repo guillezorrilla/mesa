@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/calls/useCommand';
 import type { PrRef } from '@/lib/client/projects/prs';
 import { AutoMergeLine } from './AutoMergeLine';
+import { FinishDialog } from './finish/FinishDialog';
 import { PrActions } from './PrActions';
 import { PrHead } from './PrHead';
 import { PrReview } from './PrReview';
@@ -19,7 +20,7 @@ import { usePrActs } from './usePrActs';
 export function PrScreen(
   props: PrRef & {
     /** Where to land (WorkspaceView); its changes when not said. */
-    at?: 'answers';
+    at?: 'answers' | 'finish';
     /** Back to the Reviews list. */
     onBack: () => void;
     /** The board's sessions: a live review session of this PR turns Start into Open review. */
@@ -33,6 +34,8 @@ export function PrScreen(
   const acts = usePrActs(props, show.refresh);
   // The draft a Discard click asks about: it is deleted on the provider, with no undo.
   const [discarding, setDiscarding] = useState<PrDraft>();
+  const [finishing, setFinishing] = useState(props.at === 'finish');
+  const finish = () => setFinishing(true);
   const pr = show.data;
   if (!pr)
     return (
@@ -56,12 +59,22 @@ export function PrScreen(
   return (
     <div data-testid="pr-screen" className="flex h-full min-h-0 flex-col">
       <PrHead pr={pr} onBack={props.onBack}>
-        <PrActions pr={pr} acts={acts} sessions={sessions} agent={props.agent} />
+        <PrActions pr={pr} acts={acts} sessions={sessions} agent={props.agent} onFinish={finish} />
       </PrHead>
       {pr.state === 'open' && pr.autoMerge && (
         <AutoMergeLine method={pr.autoMerge} onCancel={acts.cancelAutoMerge} />
       )}
-      <PrReview pr={pr} at={props.at} acts={acts} sessions={sessions} onDiscard={setDiscarding} />
+      <PrReview
+        pr={pr}
+        at={props.at === 'answers' ? props.at : undefined}
+        acts={acts}
+        sessions={sessions}
+        onDiscard={setDiscarding}
+        onFinish={finish}
+      />
+      {finishing && (
+        <FinishDialog pr={pr} onFinish={acts.finish} onClose={() => setFinishing(false)} />
+      )}
       {discarding && (
         <ActionDialog
           testId="discard-draft-dialog"

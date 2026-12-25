@@ -41,7 +41,9 @@ export function usePrThreads(
     selected,
     /** The place of the selected one among all; -1 with none. */
     index,
-    isOpen: (thread: Thread) => byHand[thread.id] ?? !(thread.resolved || thread.outdated),
+    /** `mine`: I am writing in it, or have a draft there, so it starts open whatever its state. */
+    isOpen: (thread: Thread, mine: boolean) =>
+      byHand[thread.id] ?? (mine || !(thread.resolved || thread.outdated)),
     setOpen,
     /** How a thread starts again, once it is resolved or opened again. */
     settle: (id: string) =>

@@ -14,10 +14,12 @@ function news(pr: PrDetail) {
   return parts.length ? `${pr.author} ${parts.join(' and ')}` : 'There is news';
 }
 
+export const nothingNew = (pr: PrDetail, now: number) => `Nothing new ${sinceReview(pr, now)}.`;
+
 const STANDING: Record<Bucket, (pr: PrDetail, now: number) => string> = {
   need: (pr) => `${pr.author} asked for your review.`,
   updated: (pr, now) => `${news(pr)} ${sinceReview(pr, now)}.`,
-  waiting: (pr, now) => `Nothing new ${sinceReview(pr, now)}.`,
+  waiting: nothingNew,
   done: () => 'Nothing to do: you approved it, or it is merged or closed.',
   other: () => 'Your review is not requested on this PR.',
 };

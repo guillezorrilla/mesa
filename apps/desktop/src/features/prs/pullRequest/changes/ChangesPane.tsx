@@ -1,5 +1,4 @@
 import type { PrDetail } from '@mesa/core';
-import type { ReactNode } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
 import type { DiffFile } from '@/features/git/diff/diffFiles';
@@ -7,24 +6,24 @@ import type { useDiffLook } from '@/features/git/diff/look/useDiffLook';
 import { DiffStack } from '@/features/git/diff/stack/DiffStack';
 import type { DiffStackState } from '@/features/git/diff/stack/useDiffStack';
 import type { CommandState } from '@/lib/calls/useCommand';
-import type { Thread } from '../threads/threadPlace';
-import type { PrThreads } from '../threads/usePrThreads';
+import type { PrNotes } from '../usePrNotes';
 import { WholeFile } from '../wholeFile/WholeFile';
+import type { PrWriting } from '../writing/usePrWriting';
 import { ThreadedFile } from './ThreadedFile';
 
-/** The changes as one diff with every thread on its line, and a file opened whole over them. */
+/** The changes as one diff with every comment on its line, and a file opened whole over them. */
 export function ChangesPane(props: {
   pr: PrDetail;
   diff: Pick<CommandState<unknown>, 'data' | 'error' | 'refresh'>;
   stack: DiffStackState;
-  threads: PrThreads;
+  notes: PrNotes;
+  writing: PrWriting;
   look: ReturnType<typeof useDiffLook>['look'];
-  renderThread: (thread: Thread, placed: boolean) => ReactNode;
   /** The file shown whole. */
   whole?: DiffFile;
   onWhole: (file: DiffFile | undefined) => void;
 }) {
-  const { pr, diff, stack, threads, whole } = props;
+  const { pr, diff, stack, notes, writing, whole } = props;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {stack.files.length > 0 ? (
@@ -39,8 +38,8 @@ export function ChangesPane(props: {
             renderFile={(section) => (
               <ThreadedFile
                 section={section}
-                threads={threads.all.filter(({ path }) => path === section.file.path)}
-                renderThread={props.renderThread}
+                notes={notes.on(section.file.path, section.file.path === whole?.path)}
+                writing={writing}
               />
             )}
           />
@@ -67,7 +66,17 @@ export function ChangesPane(props: {
         />
       )}
       {whole && (
-        <WholeFile key={whole.key} pr={pr} file={whole} onClose={() => props.onWhole(undefined)} />
+        <WholeFile
+          key={whole.key}
+          pr={pr}
+          file={whole}
+          onComment={(line) => writing.comment(whole.path, { side: 'new', from: line, to: line })}
+          onClose={() => props.onWhole(undefined)}
+        >
+          {writing.comments
+            .filter(({ path, side }) => path === whole.path && side === 'new')
+            .map((comment) => notes.commentField(comment, {}))}
+        </WholeFile>
       )}
     </div>
   );

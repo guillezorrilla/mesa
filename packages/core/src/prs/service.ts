@@ -51,7 +51,7 @@ export type PrList = {
 
 /** One PR in full (mesa prs show): its row, the detail, every thread, my Pending drafts, its files. */
 export type PrDetail = PrStanding &
-  Pick<PrQueue, 'draft' | 'conflict'> &
+  Pick<PrQueue, 'draft' | 'conflict' | 'verdict'> &
   Omit<PrRead, 'me' | 'pr' | 'threads'> & {
     state: PrFacts['state'];
     /** Every thread, mine with the latest verdict a review round gave it (CONTEXT.md, Comment verdict). */

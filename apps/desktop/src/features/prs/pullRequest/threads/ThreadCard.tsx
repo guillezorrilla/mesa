@@ -1,5 +1,6 @@
 import { counted } from '@mesa/core/browser';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { CommentText } from './CommentText';
@@ -17,6 +18,8 @@ export function ThreadCard(props: {
   onOpen: (open: boolean) => void;
   /** Resolves it or opens it again; absent where Mesa cannot (Bitbucket). */
   onResolve?: (resolved: boolean) => void;
+  /** Under what was said, while it is open: my drafts in it, and the way to answer. */
+  children?: ReactNode;
 }) {
   const { thread, open, onResolve } = props;
   const Chevron = open ? ChevronDown : ChevronRight;
@@ -64,17 +67,20 @@ export function ThreadCard(props: {
         )}
       </header>
       {open && (
-        <ol className="grid gap-3 px-3 pt-1 pb-3">
-          {thread.comments.map((comment, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a thread only grows at its end.
-            <li key={i}>
-              <CommentText
-                comment={comment}
-                who={thread.mine && comment.author === thread.author ? 'You' : undefined}
-              />
-            </li>
-          ))}
-        </ol>
+        <div className="grid gap-3 px-3 pt-1 pb-3">
+          <ol className="grid gap-3">
+            {thread.comments.map((comment, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a thread only grows at its end.
+              <li key={i}>
+                <CommentText
+                  comment={comment}
+                  who={thread.mine && comment.author === thread.author ? 'You' : undefined}
+                />
+              </li>
+            ))}
+          </ol>
+          {props.children}
+        </div>
       )}
     </article>
   );

@@ -1,5 +1,4 @@
 import type { PrDetail, PrDraft } from '@mesa/core';
-import type { ReactNode } from 'react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -7,21 +6,22 @@ import { CommentText } from '../threads/CommentText';
 import { ThreadState } from '../threads/ThreadState';
 import type { Thread } from '../threads/threadPlace';
 import type { PrThreads } from '../threads/usePrThreads';
+import type { PrNotes } from '../usePrNotes';
 import { CommentRow } from './CommentRow';
 
 /** Every comment on the pull request: my unsent drafts, the threads, and what is on no line. */
 export function CommentsPanel(props: {
   pr: PrDetail;
   threads: PrThreads;
+  /** Draws a comment whole, for one the diff has no file of. */
+  notes: PrNotes;
   /** Whether the diff has the file, so that there is a line to go to. */
   inDiff: (path: string | null) => boolean;
   onGo: (thread: Thread) => void;
   onGoToDraft: (draft: PrDraft) => void;
   onDiscard: (draft: PrDraft) => void;
-  /** Draws a thread whole, for one the diff has no file of. */
-  renderThread: (thread: Thread) => ReactNode;
 }) {
-  const { pr, threads, inDiff } = props;
+  const { pr, threads, notes, inDiff } = props;
   const { drafts, conversation } = pr;
   const open = threads.all.filter((thread) => !thread.resolved);
   const resolved = threads.all.filter((thread) => thread.resolved);
@@ -47,7 +47,7 @@ export function CommentsPanel(props: {
           }
           onGo={() => props.onGo(thread)}
         />
-        {selected && !inDiff(thread.path) && props.renderThread(thread)}
+        {selected && !inDiff(thread.path) && notes.threadCard(thread, false)}
       </li>
     );
   };
@@ -60,24 +60,32 @@ export function CommentsPanel(props: {
       {drafts.length > 0 && (
         <FoldGroup name="Your drafts" count={drafts.length}>
           <ul>
-            {drafts.map((draft) => (
-              <li key={draft.id} className="grid justify-items-start">
-                <CommentRow
-                  place={draft}
-                  who="You"
-                  body={draft.body}
-                  onGo={inDiff(draft.path) ? () => props.onGoToDraft(draft) : undefined}
-                />
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="ml-0.5 text-muted-foreground"
-                  onClick={() => props.onDiscard(draft)}
-                >
-                  Discard
-                </Button>
-              </li>
-            ))}
+            {drafts.map((draft) => {
+              const thread = notes.threadOf(draft);
+              const shown = inDiff(draft.path);
+              // Nothing else shows this one, so here is where it is changed.
+              if (!draft.finding && !thread && !shown)
+                return <li key={draft.id}>{notes.draftCard(draft, true)}</li>;
+              const go = () => (thread ? props.onGo(thread) : props.onGoToDraft(draft));
+              return (
+                <li key={draft.id} className="grid justify-items-start">
+                  <CommentRow
+                    place={draft}
+                    who="You"
+                    body={draft.body}
+                    onGo={thread || shown ? go : undefined}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="ml-0.5 text-muted-foreground"
+                    onClick={() => props.onDiscard(draft)}
+                  >
+                    Discard
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         </FoldGroup>
       )}

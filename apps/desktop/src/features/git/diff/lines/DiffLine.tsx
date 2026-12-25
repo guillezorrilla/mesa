@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import type { LineSlots } from '../GitDiffRows';
 import { changedWords, type Span } from './changedWords';
@@ -39,7 +38,6 @@ export function DiffLine(props: {
   slots?: LineSlots | undefined;
 }) {
   const { line, slots, look } = props;
-  const gutter = slots?.gutter?.(line);
   const below = slots?.below(line);
   const Cells = look.side ? SideCells : InlineCells;
   return (
@@ -50,13 +48,13 @@ export function DiffLine(props: {
       data-old={line.oldLine}
       data-new={line.newLine}
     >
-      <Cells line={line} look={look} gutter={gutter} />
+      <Cells line={line} look={look} gutter={slots?.gutter} />
       {below && <div className="col-span-full">{below}</div>}
     </div>
   );
 }
 
-type CellsProps = { line: Line; look: LineLook; gutter: ReactNode };
+type CellsProps = { line: Line; look: LineLook; gutter: LineSlots['gutter'] };
 
 function SideCells({ line, look, gutter }: CellsProps) {
   const changed = line.kind === 'change';
@@ -66,9 +64,15 @@ function SideCells({ line, look, gutter }: CellsProps) {
   return (
     <>
       <span
-        className={cn(NUMBER, removed && 'border-l-2 border-state-failed', removed && REMOVED.cell)}
+        className={cn(
+          NUMBER,
+          'relative',
+          removed && 'border-l-2 border-state-failed',
+          removed && REMOVED.cell,
+        )}
       >
         {look.numbers && line.oldLine}
+        {removed && gutter?.(line, 'old')}
       </span>
       <Text
         look={look}
@@ -87,7 +91,7 @@ function SideCells({ line, look, gutter }: CellsProps) {
         )}
       >
         {look.numbers && line.newLine}
-        {gutter}
+        {gutter?.(line, 'new')}
       </span>
       <Text
         look={look}
@@ -118,7 +122,7 @@ function InlineCells({ line, look, gutter }: CellsProps) {
       <span className={cn(NUMBER, tone?.cell)}>{look.numbers && line.oldLine}</span>
       <span className={cn(NUMBER, 'relative', tone?.cell)}>
         {look.numbers && line.newLine}
-        {gutter}
+        {gutter?.(line, removed ? 'old' : 'new')}
       </span>
       <span className={cn('select-none', tone?.cell, tone?.sign)}>
         {removed ? '-' : added ? '+' : ' '}

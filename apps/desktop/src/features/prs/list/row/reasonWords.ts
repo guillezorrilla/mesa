@@ -13,6 +13,7 @@ import {
   SquarePen,
 } from 'lucide-react';
 import type { RowReview } from '../../reviewSessions';
+import { I_SAID } from '../../verdictWords';
 
 /** Why a row is in the queue, in words, with its icon and colour. */
 type Reason = { text: string; icon: LucideIcon; tone: string };
@@ -21,12 +22,6 @@ const NEWS = 'text-state-waiting';
 const AGENT = 'text-state-working';
 const GOOD = 'text-state-idle';
 const QUIET = 'text-muted-foreground';
-
-const I_SAID = {
-  approved: 'You approved it',
-  changes: 'You asked for changes',
-  commented: 'You commented',
-} as const;
 
 /** My approval, and what keeps the pull request from being ready. */
 function approved({ checks }: PrRow) {

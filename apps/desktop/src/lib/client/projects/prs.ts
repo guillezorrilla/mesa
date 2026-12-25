@@ -5,6 +5,7 @@ import type {
   PrCreated,
   PrDefaults,
   PrDetail,
+  PrDraft,
   PrFileText,
   PrList,
   PrPatch,
@@ -35,6 +36,19 @@ type PrMerged = {
 
 /** One pull request: its project and number. */
 export type PrRef = { project: string; number: number };
+
+/** Where a new draft goes: lines of a file (`line` is the last one of a range), or a thread. */
+export type DraftPlace =
+  | { path: string; line: number; from?: number; side: 'old' | 'new' }
+  | { replyTo: string };
+
+/** What a review can be finished as. */
+export type FinishAs = 'comment' | 'approve' | 'changes';
+
+/** What `mesa prs finish` answers: how many drafts went, and how many findings were held back. */
+type ReviewFinished = { verdict: FinishAs; text: boolean; comments: number; heldBack: number };
+
+type Kept = Pick<Recorded<unknown>, 'receipt' | 'warning'>;
 
 /** The Reviews screen's commands (CONTEXT.md, PR review). */
 export const prsCommands = {
@@ -147,6 +161,49 @@ export const prsCommands = {
       ...(review ? ['--review', review] : []),
       '--',
       project,
+    ],
+  ),
+  /** Leaves a Pending draft on the PR; a place its provider takes no comment on is refused. */
+  'prs.draft': commandWith<PrRef & { text: string; place: DraftPlace }, PrDraft & Kept>(
+    ({ project, number, text, place }) => [
+      'prs',
+      'draft',
+      `--text=${text}`,
+      ...('replyTo' in place
+        ? [`--reply-to=${place.replyTo}`]
+        : [
+            `--path=${place.path}`,
+            `--line=${place.line}`,
+            ...(place.from === undefined ? [] : [`--from=${place.from}`]),
+            `--side=${place.side}`,
+          ]),
+      '--',
+      project,
+      String(number),
+    ],
+  ),
+  /** Changes the words of one of my Pending drafts. */
+  'prs.editDraft': commandWith<PrRef & { id: string; text: string }, { id: string } & Kept>(
+    ({ project, number, id, text }) => [
+      'prs',
+      'edit-draft',
+      `--text=${text}`,
+      '--',
+      project,
+      String(number),
+      id,
+    ],
+  ),
+  /** Sends my review of the PR with a verdict: my Pending drafts, and `text` as its words. */
+  'prs.finish': commandWith<PrRef & { as: FinishAs; text: string }, ReviewFinished & Kept>(
+    ({ project, number, as, text }) => [
+      'prs',
+      'finish',
+      `--as=${as}`,
+      ...(text.trim() ? [`--text=${text}`] : []),
+      '--',
+      project,
+      String(number),
     ],
   ),
   /** Deletes one of my Pending drafts on the PR. */

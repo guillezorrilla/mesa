@@ -1,6 +1,6 @@
 import type { PrDetail } from '@mesa/core';
-import { X } from 'lucide-react';
-import { useState } from 'react';
+import { MessageSquarePlus, X } from 'lucide-react';
+import { Children, type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { CenteredState } from '@/components/status/CenteredState';
@@ -13,9 +13,18 @@ import { nameOf } from '@/lib/text/path';
 import { usePrFile } from './usePrFile';
 
 /** One file whole in the editor, read only, as it is at the pull request's head; over the diff. */
-export function WholeFile(props: { pr: PrDetail; file: DiffFile; onClose: () => void }) {
+export function WholeFile(props: {
+  pr: PrDetail;
+  file: DiffFile;
+  /** Writes a comment on one of its lines. */
+  onComment: (line: number) => void;
+  onClose: () => void;
+  /** The comments being written on it. */
+  children?: ReactNode;
+}) {
   const { file, onClose } = props;
   const { read, retry } = usePrFile(props.pr, file.path);
+  const [line, setLine] = useState(file.firstLine ?? 1);
   return (
     <section
       aria-label={`${file.path}, whole`}
@@ -35,13 +44,29 @@ export function WholeFile(props: { pr: PrDetail; file: DiffFile; onClose: () => 
         />
         <IconButton label="Close file" icon={X} size="icon-xs" onClick={onClose} />
       </div>
-      <p className="shrink-0 truncate border-b px-3 py-1.5 text-muted-foreground text-xs">
-        <span className="font-mono">{file.path}</span> as in this pull request, read only
-      </p>
+      <div className="flex min-h-10 shrink-0 items-center gap-3 border-b py-1 pr-1.5 pl-3">
+        <p className="min-w-0 flex-1 truncate text-muted-foreground text-xs">
+          <span className="font-mono">{file.path}</span> as in this pull request, read only
+        </p>
+        {read?.ok && (
+          <Button size="xs" variant="outline" onClick={() => props.onComment(line)}>
+            <MessageSquarePlus aria-hidden />
+            Comment on line {line}
+          </Button>
+        )}
+      </div>
+      {Children.count(props.children) > 0 && (
+        <div className="max-h-1/2 shrink-0 overflow-y-auto border-b px-3">{props.children}</div>
+      )}
       {!read ? (
         <CenteredState message="Reading the file..." />
       ) : read.ok ? (
-        <ReadOnlyText path={file.path} text={read.data.text} line={file.firstLine} />
+        <ReadOnlyText
+          path={file.path}
+          text={read.data.text}
+          line={file.firstLine}
+          onLine={setLine}
+        />
       ) : read.error.code === 'usage' ? (
         <CenteredState message={read.error.message} />
       ) : (
@@ -60,7 +85,12 @@ export function WholeFile(props: { pr: PrDetail; file: DiffFile; onClose: () => 
 }
 
 /** `text` in the editor, at its first changed `line`. */
-function ReadOnlyText(props: { path: string; text: string; line?: number }) {
+function ReadOnlyText(props: {
+  path: string;
+  text: string;
+  line?: number;
+  onLine: (line: number) => void;
+}) {
   const { settings } = useEditorSettings();
   const buffer = useTextBuffer({ path: props.path, value: props.text, onChange: () => {} });
   // One object, as the editor goes there once for each new one.
@@ -73,6 +103,7 @@ function ReadOnlyText(props: { path: string; text: string; line?: number }) {
       label={`${props.path}, read only`}
       settings={settings}
       jump={jump}
+      onLine={props.onLine}
       readOnly
     />
   );

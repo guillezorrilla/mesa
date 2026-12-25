@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Kbd } from '@/components/text/Kbd';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+
+/**
+ * Where a note on lines of a diff is written: Cmd-Enter saves, Esc closes; a blank one cannot be
+ * saved. Its words stay as they are while it is `busy`, and after a save that `failed`.
+ */
+export function NoteField(props: {
+  /** Names it for readers: `Note on line 3`. */
+  name: string;
+  /** What it is on, at its top: `Line 3`, `Lines 3-5`, `File`. */
+  label: string;
+  placeholder: string;
+  initial?: string;
+  /** What its button says. */
+  save?: string;
+  /** At the start of its last line. */
+  hint?: string;
+  busy: boolean;
+  /** Why the last save did not go through. */
+  failed?: string;
+  /** Takes the keyboard as it shows; it does unless told not to. */
+  focus?: boolean;
+  /** Told of each change of the words. */
+  onText?: (text: string) => void;
+  onSave: (text: string) => void;
+  onCancel: () => void;
+  /** Esc, where that is not the same as Cancel. */
+  onClose?: () => void;
+}) {
+  const { busy, focus = true, onClose = props.onCancel } = props;
+  const [text, setText] = useState(props.initial ?? '');
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!focus || !box.current) return;
+    box.current.focus();
+    // After the words it already has.
+    box.current.setSelectionRange(box.current.value.length, box.current.value.length);
+  }, [focus]);
+  const save = () => {
+    if (text.trim() && !busy) props.onSave(text);
+  };
+  return (
+    <div className="my-1.5 grid max-w-3xl gap-2 rounded-md border border-state-waiting/60 bg-background p-2.5 font-sans">
+      <p className="font-medium text-[13px]">{props.label}</p>
+      <Textarea
+        ref={box}
+        aria-label={props.name}
+        placeholder={props.placeholder}
+        value={text}
+        readOnly={busy}
+        className="max-h-60 min-h-16 text-sm"
+        onChange={(event) => {
+          setText(event.target.value);
+          props.onText?.(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          // The diff's own keys (j, k, Escape) stay out of a note being written.
+          event.stopPropagation();
+          if (event.key === 'Enter' && event.metaKey) save();
+          if (event.key === 'Escape') onClose();
+        }}
+      />
+      <ErrorLine>{props.failed}</ErrorLine>
+      <div className="flex items-center gap-2">
+        <span className="mr-auto min-w-0 text-muted-foreground text-xs">{props.hint}</span>
+        <Button size="xs" variant="ghost" disabled={busy} onClick={props.onCancel}>
+          Cancel
+        </Button>
+        <Button size="xs" disabled={busy || !text.trim()} onClick={save}>
+          {props.save ?? 'Save'} <Kbd>⌘↵</Kbd>
+        </Button>
+      </div>
+    </div>
+  );
+}

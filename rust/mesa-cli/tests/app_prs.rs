@@ -508,10 +508,24 @@ fn prs_show_reads_one_pr_in_full() {
     );
     assert_eq!(data["files"][0]["path"], "src/tide.rs");
     assert_eq!(data["drafts"], serde_json::json!([]));
+    assert_eq!(data["verdict"], Value::Null);
     assert_eq!(
         live.read("gh-asked"),
         "show owner=acme name=lantern-cove number=12 \n"
     );
+}
+
+/// `prs show` says my last verdict, by the list's rule: a comment after an approval keeps it.
+#[test]
+fn prs_show_says_my_verdict() {
+    let live = on_github();
+    let mut show: Value = serde_json::from_str(&live.read("gh/show.json")).unwrap();
+    let said = |state: &str, at: &str| json!({"author": {"login": "me"}, "state": state, "submittedAt": at});
+    show["data"]["repository"]["pullRequest"]["reviews"] = json!({"nodes": [
+        said("APPROVED", "2026-01-02T10:00:00Z"), said("COMMENTED", "2026-01-02T11:00:00Z")]});
+    live.write("gh/show.json", &show.to_string());
+    let shown = live.json(&["prs", "show", "lantern-cove", "12", "--json"], &[]);
+    assert_eq!(shown["data"]["verdict"], "approved", "{shown}");
 }
 
 /// `prs merge`: the PR's state read, then `gh pr merge` at the head it read, with a receipt.

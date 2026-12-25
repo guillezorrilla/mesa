@@ -12,9 +12,9 @@ export type Place = Parameters<typeof commentPlace>[0];
 const rowOf = (place: Place, rows: readonly DiffRow[]) =>
   rows.findIndex((row) => row.kind !== 'meta' && isAt(row, { line: place.line, side: place.side }));
 
-/** Whether a thread shows under its line: an outdated one is about code that is gone. */
-export const sits = (thread: Thread, rows: readonly DiffRow[]) =>
-  !thread.outdated && rowOf(thread, rows) >= 0;
+/** Whether a comment shows under its line: an outdated one is about code that is gone. */
+export const sits = (place: Place & { outdated?: boolean }, rows: readonly DiffRow[]) =>
+  !place.outdated && rowOf(place, rows) >= 0;
 
 /** The line to go to for a comment, when the file's diff shows it. */
 export const lineIn = (place: Place, rows: readonly DiffRow[]) =>
