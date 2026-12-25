@@ -2,7 +2,9 @@
 //! through gh or twg.
 
 pub mod bitbucket;
+mod changed;
 pub mod github;
+pub(in crate::prs) mod kept;
 pub mod pr;
 mod text;
 
@@ -12,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
-use crate::prs::list::pr::{Listed, Read};
+use crate::prs::list::pr::{Listed, Pr, Read};
 use crate::prs::reach::failure::brief;
 use crate::prs::reach::projects::providers;
 use crate::prs::reach::provider::{cli_of, probe};
@@ -30,6 +32,15 @@ pub fn read(provider: &str, repo: &str, done: bool) -> Option<Read> {
 /// The buckets, most urgent first.
 const BUCKETS: [&str; 5] = ["need", "updated", "waiting", "other", "done"];
 
+/// What a person reads when Bitbucket answers that Mesa asked too much.
+const WAIT: &str = "Bitbucket asks Mesa to wait. Try again in a minute.";
+
+/// `pr`'s bucket for `me` and its evidence.
+fn standing(pr: &Pr, me: &str) -> (&'static str, Value) {
+    // A time Date.parse reads apart from the ISO form counts as no evidence.
+    crate::prs::queue::bucket::bucket(pr, me).unwrap_or(("other", Value::Null))
+}
+
 /// `list`: each project's PRs that need me, most urgent first, with `--done` also the ones I am through
 /// with; a CLI not ready is blocked, a read that fails a problem, and one PR that does not read is missing.
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -38,6 +49,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     let (all, done) = (call.values.given("all"), call.values.given("done"));
+    let shows = |pr: &Pr, me: &str| {
+        // A closed one is mine to see when I reviewed it, and one not for me when I left drafts on it.
+        let reviewed = pr.state == "open" || pr.reviews.iter().any(|r| r.0 == me);
+        let drafted = pr.facts.unsent.is_some_and(|n| n > 0);
+        let shown = match standing(pr, me).0 {
+            "done" => done && reviewed,
+            "other" => all || (done && drafted),
+            _ => true,
+        };
+        pr.author != me && shown
+    };
+    // Bitbucket's limit is the account's, so once it is met no other project asks.
+    let mut waits = false;
     let mut probes: Vec<(&str, Value)> = Vec::new();
     let (mut prs, mut blocked, mut problems) = (Vec::new(), Vec::new(), Vec::new());
     let (mut missing, mut quiet) = (Vec::new(), Vec::new());
@@ -57,14 +81,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             blocked.push(setup_row(name, Some((provider, state))));
             continue;
         }
-        let read = read(provider, repo, done);
+        let read = match *provider {
+            "bitbucket" => changed::read(&changed::Look {
+                call,
+                repo,
+                done,
+                fresh: call.values.given("fresh"),
+                waits,
+                shows: &shows,
+            }),
+            _ => github::read(repo, done).map(|read| read.map(|listed| (listed, false))),
+        };
         // A CLI that does not answer in time is a timeout problem.
         let read = read.unwrap_or(Err(("timeout", None)));
-        let Listed {
-            me,
-            prs: read,
-            missing: left_out,
-        } = match read {
+        let (listed, waited) = match read {
             Ok(read) => read,
             Err((reason, detail)) => {
                 let cli = cli_of(provider).0;
@@ -76,31 +106,25 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 continue;
             }
         };
+        let Listed {
+            me,
+            prs: read,
+            missing: left_out,
+        } = listed;
+        waits |= waited;
+        if waited {
+            problems.push(json!({"project": name, "reason": WAIT}));
+        }
         let mut listed = Vec::new();
         for pr in read {
-            // A time Date.parse reads apart from the ISO form counts as no evidence.
-            let (bucket, since) =
-                crate::prs::queue::bucket::bucket(&pr, &me).unwrap_or(("other", Value::Null));
-            let mine = pr.author == me;
-            // A closed one is mine to see when I reviewed it, and one not for me when I left drafts on it.
-            let reviewed = pr.state == "open" || pr.reviews.iter().any(|r| r.0 == me);
-            let drafted = pr.facts.unsent.is_some_and(|n| n > 0);
-            let shown = match bucket {
-                "done" => done && reviewed,
-                "other" => all || (done && drafted),
-                _ => true,
-            };
-            if mine || !shown {
-                continue;
+            if shows(&pr, &me) {
+                let (bucket, since) = standing(&pr, &me);
+                listed.push((pr, bucket, since));
             }
-            listed.push((pr, bucket, since));
-        }
-        if *provider == "bitbucket" {
-            crate::prs::queue::bitbucket::read_each(repo, listed.iter_mut().map(|l| &mut l.0));
         }
         if !left_out.is_empty() {
             missing.push(json!({"project": name, "reason": text::could_not_read(&left_out)}));
-        } else if listed.is_empty() {
+        } else if listed.is_empty() && !waited {
             quiet.push(name.clone());
         }
         for (pr, bucket, since) in &listed {

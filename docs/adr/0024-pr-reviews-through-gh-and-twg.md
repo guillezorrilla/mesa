@@ -246,3 +246,19 @@ Read on public Bitbucket repositories with `twg` 1.6.0, read only.
 - **A log that is gone** is `not_found` with `details` `{reason: "log-gone", url}`, told by the words of `twg` (`HTTP 404: Log in step`) and `gh` (`log not found`, `HTTP 410`), as neither gives a code.
 
 Evidence: `rust/mesa-cli/tests/app_prs.rs` (`*_hides_no_other`, `a_bitbucket_file_with_no_counts_*`, `what_twg_prints_*`), `app_pr_checks.rs` (`a_log_that_is_gone_*`), `app_automations.rs` (`a_bitbucket_read_that_misses_a_part_*`), and `changes.test.tsx`, `Reviews.test.tsx` and `ChecksPanel.test.tsx` in the app. The words of `gh` for a log that is gone are from its code, not from a real one.
+
+## Amended 2026-12-25: the list asks Bitbucket only for what changed (#1723)
+
+Bitbucket answered 429 after a few reads of a repository with 49 open pull requests, as each read asked for every one of them again.
+
+- **What moved.** The one `pull-requests query` gives `updated_on` and `comment_count` of each. A push, an approval or a change request moves the first, a comment or a reply the second. One with neither moved is not read again. What was read is kept per repository in `~/.mesa/<profile>/prs/.bitbucket/<workspace>/<name>.json`, with its title and nobody's other words.
+- **What does not move them** (resolve, reopen, a pending draft, the base, builds) is bounded by age: 10 minutes for an open row that shows, 6 hours for the rest. `mesa prs --fresh`, the app's Refresh, reads the rows that show again whatever their age, and an act in Mesa (draft, edit, discard, keep, finish, publish, resolve, merge) drops what is kept of its pull request. The size is asked again only when the head moved.
+- **My own** are not read for the list. Automations and the advisor read everything as before and keep nothing.
+- **A 429** has a failure reason of its own, `limited`. The read stops there, also for the profile's other Bitbucket projects, as the limit is the account's; the rows stay as they were kept, and `problems` says "Bitbucket asks Mesa to wait. Try again in a minute."
+- **GitHub** stays as it is: its list is one GraphQL call per project.
+
+Counted on a public repository with 50 open pull requests, none of them for me, on 2026-12-25, with `twg` 1.6.0: every read was 3 `twg` calls and 238 Bitbucket requests; now the first is that, and the next is 1 call and 1 request. A row that shows adds 2 calls and 4 requests to the first read and none to the next, and any row that shows adds 1 of each to every read, for whether I may merge. `--done` adds 3 of each to every read.
+
+Left open: a row that changed without moving either number is up to 10 minutes old, or 15 when only the app's own timer reads. No real 429 was provoked: its words are the ones the owner saw, and `twg`'s code.
+
+Evidence: `rust/mesa-cli/tests/app_pr_list.rs` (a fake `twg` that counts its calls) and `Reviews.test.tsx`.

@@ -3,6 +3,14 @@ import { PR_CLIS } from '@mesa/core/browser';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 
+/** The projects of each `reason`, so that Bitbucket's limit, which is the account's, is one line. */
+function byReason(problems: PrList['problems']) {
+  const projects = new Map<string, string[]>();
+  for (const { project, reason } of problems)
+    projects.set(reason, [...(projects.get(reason) ?? []), project]);
+  return [...projects];
+}
+
 /**
  * What the list could not show, by project: one whose CLI is not ready, with Set up, one that
  * failed to read, one with some pull requests that did not, and the ones with nothing for me.
@@ -33,9 +41,9 @@ export function ProjectNotices(props: {
           </Button>
         </div>
       ))}
-      {problems.map(({ project, reason }) => (
-        <p key={project} data-testid="pr-problem" className="text-[13px]">
-          <span className="font-medium">{project}</span>{' '}
+      {byReason(problems).map(([reason, projects]) => (
+        <p key={reason} data-testid="pr-problem" className="text-[13px]">
+          <span className="font-medium">{projects.join(', ')}</span>{' '}
           <span className="text-state-failed">{reason}</span>
         </p>
       ))}

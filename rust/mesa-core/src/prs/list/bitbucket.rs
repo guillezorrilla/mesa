@@ -6,14 +6,17 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use crate::prs::list::pr::{DONE_DAYS, Listed, Pr, Read, Thread};
-use crate::prs::reach::bitbucket::{BATCH, batch, me, number_of, open_ids, run};
+use crate::prs::reach::bitbucket::{BATCH, batch, me, number_of, run};
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::fields::{int, nullish, obj, optional, person, text, user};
 use crate::prs::show::bitbucket_comments::root_of;
 use crate::shared::at_once::at_once;
 
-/// The numbers of `repo`'s pull requests in `state`, 50 at most, closed ones of the last days alone.
-fn numbers(repo: &str, state: &str) -> Option<Result<Vec<String>, ReadFailure>> {
+/// The states a list with the closed ones asks for, in twg's words, the open ones first.
+pub(super) const STATES: [&str; 4] = ["OPEN", "MERGED", "DECLINED", "SUPERSEDED"];
+
+/// `repo`'s pull requests in `state` as one query says them, 50 at most, closed ones of the last days alone.
+pub(super) fn found(repo: &str, state: &str) -> Option<Result<Vec<Value>, ReadFailure>> {
     let mut query = vec!["bitbucket", "pull-requests", "query", "--repo", repo];
     query.extend(["--state", state, "--limit", "50"]);
     let days = format!("{DONE_DAYS}d");
@@ -25,7 +28,11 @@ fn numbers(repo: &str, state: &str) -> Option<Result<Vec<String>, ReadFailure>> 
         _ => query.extend(["--updated-since", &days]),
     }
     let found = run(&query)?;
-    Some(found.and_then(|raw| open_ids(&raw).ok_or(("invalid-data", None))))
+    Some(found.and_then(|raw| match raw {
+        // Each has its number.
+        Value::Array(all) if all.iter().all(|pr| number_of(pr).is_some()) => Ok(all),
+        _ => Err(("invalid-data", None)),
+    }))
 }
 
 /// `readBitbucket`: who I am and the repo's open PRs (50 at most), with `done` also the ones closed in
@@ -33,22 +40,20 @@ fn numbers(repo: &str, state: &str) -> Option<Result<Vec<String>, ReadFailure>> 
 pub fn read(repo: &str, done: bool) -> Option<Read> {
     // Both run before either is judged.
     let who = me(repo);
-    let states: &[&str] = match done {
-        true => &["OPEN", "MERGED", "DECLINED", "SUPERSEDED"],
-        false => &["OPEN"],
-    };
-    let found = at_once(states.iter(), |state| numbers(repo, state));
+    let states = if done { &STATES[..] } else { &STATES[..1] };
+    let lists = at_once(states.iter(), |state| found(repo, state));
     let me = match who {
         Ok(me) => me,
         Err(("timeout", _)) => return None,
         Err(failure) => return Some(Err(failure)),
     };
     let mut ids: Vec<String> = Vec::new();
-    for (state, some) in states.iter().zip(found) {
+    for (state, some) in states.iter().zip(lists) {
         match some {
             // One that closed between two of the reads is in both.
             Some(Ok(some)) => {
-                let new: Vec<_> = some.into_iter().filter(|id| !ids.contains(id)).collect();
+                let some = some.iter().filter_map(number_of);
+                let new: Vec<_> = some.filter(|id| !ids.contains(id)).collect();
                 ids.extend(new);
             }
             // The open ones are worth having without the closed ones.

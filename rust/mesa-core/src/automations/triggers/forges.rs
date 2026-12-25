@@ -271,7 +271,7 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
     let mut pulls = Pulls::default();
     for some in ids.chunks(BATCH) {
         let read = batch(repo, some).ok_or("timeout")?;
-        let Batch { prs, missing } = read.map_err(|(reason, _)| reason)?;
+        let Batch { prs, missing, .. } = read.map_err(|(reason, _)| reason)?;
         // Events that are missing now would be new again at the next tick, so the baseline is kept.
         // shortcut: one that never reads keeps its project's rules quiet; keep a baseline for each
         // pull request when that happens.

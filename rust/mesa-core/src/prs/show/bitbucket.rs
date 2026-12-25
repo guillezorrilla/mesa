@@ -26,7 +26,7 @@ pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
     let files = diffstat(&stat?).ok_or(("invalid-data", None))?;
     let mut read = bitbucket_read(&raw, &me, files).ok_or(("invalid-data", None))?;
     if read.pr.state == "open" {
-        read.pr.facts.conflict = conflict(repo, &n);
+        read.pr.facts.conflict = conflict(repo, &n).ok();
     }
     Ok(read)
 }

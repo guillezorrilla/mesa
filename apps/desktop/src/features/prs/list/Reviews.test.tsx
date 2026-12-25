@@ -263,12 +263,38 @@ test('the tabs and the filter narrow the rows, and no match says so with a way b
   expect(byTestId('queue-row')).toHaveLength(ROWS.length);
 });
 
-test('with nothing for me the list says so, and names the projects it read', async () => {
+const refresh = () =>
+  click(document.querySelector<HTMLElement>('[aria-label="Refresh"]') ?? undefined);
+
+test('an empty list says so once, and still names a project that could not be read', async () => {
+  const reason = 'Bitbucket asks Mesa to wait. Try again in a minute.';
+  let problems: PrList['problems'] = [];
   const { byTestId } = await reviews({
-    prs: () => envelope({ ...LIST, prs: [], blocked: [] } satisfies PrList),
+    prs: () => envelope({ ...LIST, prs: [], blocked: [], problems } satisfies PrList),
   });
-  expect(byTestId('queue-empty')[0]?.textContent).toContain('No pull requests need you.');
-  expect(document.body.textContent).toContain('No open pull requests for you in kiosk');
+  const said = () => byTestId('queue-empty')[0]?.textContent;
+  expect(said()).toBe('Nothing to reviewNew review requests show up here.');
+  expect(document.body.textContent).not.toContain('No open pull requests');
+  await click(tab('Waiting'));
+  expect(said()).toBe('You are not waiting on anyonePull requests you answered show up here.');
+  await click(tab('All'));
+
+  // Bitbucket's limit is the account's: one line, whatever the number of projects.
+  problems = ['atlas-api', 'pos-bridge'].map((project) => ({ project, reason }));
+  await refresh();
+  expect(said()).toContain('Nothing to review in what could be read');
+  expect(byTestId('pr-problem').map((el) => el.textContent)).toEqual([
+    `atlas-api, pos-bridge ${reason}`,
+  ]);
+});
+
+test('Refresh reads the rows that show again, and the list shows what it says', async () => {
+  let prs = ROWS;
+  const { byTestId, lists } = await reviews({ prs: () => envelope({ ...LIST, prs }) });
+  prs = ROWS.slice(0, 1);
+  await refresh();
+  expect(lists().slice(1)).toEqual([['--json', 'prs', '--done', '--fresh']]);
+  expect(byTestId('queue-row')).toHaveLength(1);
 });
 
 test('J and K move between rows, slash goes to the filter, and typing there moves nothing', async () => {
@@ -423,7 +449,7 @@ test('with none to show, the ones that did not read are not said to need nothing
       envelope({ prs: [], blocked: [], problems: [], quiet: [], missing } satisfies PrList),
   });
   expect(byTestId('queue-empty')[0]?.textContent).toBe(
-    'No pull request that could be read needs you. Below is what could not.',
+    'Nothing to review in what could be readBelow is what could not.',
   );
 });
 

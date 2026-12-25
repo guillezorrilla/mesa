@@ -1,0 +1,194 @@
+//! A Bitbucket repository's pull requests for the Reviews list, asking again only for what changed: one
+//! query says of each when it moved and how many comments it has, and the rest is as it was kept.
+
+use serde_json::{Value, json};
+
+use crate::cli::dispatch::Call;
+use crate::prs::list::bitbucket::{STATES, found};
+use crate::prs::list::kept::Kept;
+use crate::prs::list::pr::{Listed, Pr};
+use crate::prs::queue::bitbucket::{Own, may_merge, read_each};
+use crate::prs::reach::bitbucket::{BATCH, LIMITED, batch, me, number_of, unread};
+use crate::prs::reach::failure::ReadFailure;
+use crate::prs::reach::fields::user;
+use crate::shared::at_once::at_once;
+
+/// How old an open row that shows may be: its checks, conflicts and resolved threads move unseen.
+const SHOWN_MS: i64 = 10 * 60_000;
+/// How old any other may be.
+const KEPT_MS: i64 = 6 * 3_600_000;
+
+/// One look at a repository's list.
+pub(super) struct Look<'a> {
+    pub call: &'a Call,
+    pub repo: &'a str,
+    /// The ones that closed lately too.
+    pub done: bool,
+    /// The rows that show are read again, whatever is kept of them.
+    pub fresh: bool,
+    /// Bitbucket asked Mesa to wait, so nothing is asked.
+    pub waits: bool,
+    /// Whether a pull request of someone else shows for me.
+    pub shows: &'a dyn Fn(&Pr, &str) -> bool,
+}
+
+/// The pull requests others wrote, and whether Bitbucket asked Mesa to wait: then they are as they were
+/// kept, as far as they could not be read. `None` for a twg that does not answer in time.
+pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
+    let repo = look.repo;
+    let mut waits = look.waits;
+    let mut kept = Kept::open(look.call, repo);
+    let states = if look.done { &STATES[..] } else { &STATES[..1] };
+    let (who, lists) = match waits {
+        true => {
+            let none = states.iter().map(|_| Some(Err((LIMITED, None))));
+            (Err((LIMITED, None)), none.collect())
+        }
+        // Both run before either is judged.
+        false => (me(repo), at_once(states.iter(), |state| found(repo, state))),
+    };
+    match who {
+        Ok(me) => kept.read_as(&me),
+        Err(("timeout", _)) => return None,
+        Err((LIMITED, _)) => waits = true,
+        Err(failure) => return Some(Err(failure)),
+    }
+
+    // Each number with what the list says of it.
+    let mut rows: Vec<(String, Value)> = Vec::new();
+    for (state, list) in states.iter().zip(lists) {
+        let some = match list {
+            Some(Ok(list)) => {
+                let theirs = list
+                    .iter()
+                    .filter(|pr| user(&pr["author"]).as_ref() != Some(&kept.me));
+                let seen = |pr: &Value| json!([pr["updated_on"], pr["comment_count"]]);
+                theirs
+                    .filter_map(|pr| Some((number_of(pr)?, seen(pr))))
+                    .collect()
+            }
+            Some(Err((LIMITED, _))) => {
+                waits = true;
+                let numbers = kept.numbers(state).into_iter();
+                numbers.map(|n| (n, Value::Null)).collect()
+            }
+            // The open ones are worth having without the closed ones.
+            _ if *state != "OPEN" => Vec::new(),
+            Some(Err(failure)) => return Some(Err(failure)),
+            None => return None,
+        };
+        for row in some {
+            // One that closed between two of the reads is in both.
+            if !rows.iter().any(|(n, _)| *n == row.0) {
+                rows.push(row);
+            }
+        }
+    }
+
+    if !waits {
+        kept.retain(|n, state| rows.iter().any(|r| r.0 == n) || (!look.done && state != "OPEN"));
+        let moved = rows
+            .iter()
+            .filter(|(n, seen)| !still_good(look, &kept, n, seen));
+        let moved: Vec<(String, Value)> = moved.cloned().collect();
+        for some in moved.chunks(BATCH) {
+            match read_again(repo, some, &mut kept)? {
+                Ok(()) => kept.save(),
+                Err((LIMITED, _)) => {
+                    waits = true;
+                    break;
+                }
+                Err(failure) => return Some(Err(failure)),
+            }
+        }
+    }
+    let shown = |kept: &Kept, n: &str| kept.pr(n).filter(|pr| (look.shows)(pr, &kept.me));
+    if !waits && rows.iter().any(|(n, _)| shown(&kept, n).is_some()) {
+        let mut own = Vec::new();
+        for (n, _) in &rows {
+            let Some(pr) = shown(&kept, n) else { continue };
+            let (size, conflict) = kept.lacks(n);
+            let conflict = conflict && pr.state == "open";
+            if size || conflict {
+                own.push(Own::new(n, size, conflict));
+            }
+        }
+        waits = std::thread::scope(|s| {
+            let may = s.spawn(|| may_merge(repo));
+            let limited = read_each(repo, &mut own);
+            match may.join() {
+                Ok(Err((LIMITED, _))) => return true,
+                Ok(may) => kept.may_merge = may.unwrap_or_default(),
+                Err(_) => kept.may_merge = None,
+            }
+            limited
+        });
+        for one in own {
+            let size = one.size.and_then(Result::ok);
+            let conflict = one.conflict.and_then(Result::ok);
+            kept.put_own(one.number, size, conflict, one.answered);
+        }
+    }
+    kept.save();
+
+    let (mut prs, mut missing) = (Vec::new(), Vec::new());
+    for (n, _) in rows {
+        match kept.pr(&n) {
+            Some(pr) => prs.push(pr),
+            None if waits => {}
+            None => missing.push(Some(n)),
+        }
+    }
+    let me = kept.me;
+    Some(Ok((Listed { me, prs, missing }, waits)))
+}
+
+/// Whether what is kept of `n` is still good, as the list says `seen` of it.
+fn still_good(look: &Look, kept: &Kept, n: &str, seen: &Value) -> bool {
+    let (Some(age), Some(pr)) = (kept.age(n, seen), kept.pr(n)) else {
+        return false;
+    };
+    let shows = (look.shows)(&pr, &kept.me);
+    let limit = match pr.state {
+        _ if shows && look.fresh => 0,
+        "open" if shows || pr.facts.no_commits => SHOWN_MS,
+        _ => KEPT_MS,
+    };
+    age < limit
+}
+
+/// Reads `some` into `kept`, and lets go of each that did not read.
+fn read_again(
+    repo: &str,
+    some: &[(String, Value)],
+    kept: &mut Kept,
+) -> Option<Result<(), ReadFailure>> {
+    let numbers: Vec<String> = some.iter().map(|(n, _)| n.clone()).collect();
+    let found = match batch(repo, &numbers)? {
+        Ok(found) => found,
+        Err(failure) => return Some(Err(failure)),
+    };
+    for (n, seen) in some {
+        let raw = found
+            .prs
+            .iter()
+            .find(|pr| number_of(pr).as_ref() == Some(n));
+        let raw = raw.filter(|raw| crate::prs::list::bitbucket::facts(raw, &kept.me).is_some());
+        match raw {
+            Some(raw) => {
+                let parts = ["pull request comments", "pull request statuses"];
+                let whole = !parts.iter().any(|part| unread(raw, part));
+                // Cut short by the limit, it is worth less than what was kept.
+                if whole || !found.limited || !kept.has(n) {
+                    kept.put(n, seen, raw, whole);
+                }
+            }
+            None if found.limited => {}
+            None => kept.retain(|other, _| other != n),
+        }
+    }
+    Some(match found.limited {
+        true => Err((LIMITED, None)),
+        false => Ok(()),
+    })
+}

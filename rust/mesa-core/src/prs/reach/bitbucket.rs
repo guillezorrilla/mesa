@@ -18,7 +18,29 @@ pub fn run(args: &[&str]) -> Option<Result<Value, ReadFailure>> {
 }
 
 pub(crate) fn run_within(args: &[&str], seconds: u64) -> Option<Result<Value, ReadFailure>> {
-    ran(args, seconds).map(json_of)
+    ran(args, seconds).map(answer_of)
+}
+
+/// The reason of a read that Bitbucket refused as Mesa asked too much (429).
+pub(crate) const LIMITED: &str = "limited";
+
+/// One call's JSON, its failure told apart when it is the limit.
+fn answer_of(ran: Ran) -> Result<Value, ReadFailure> {
+    json_of(ran).map_err(|(reason, why)| match why {
+        Some(why) if is_limit(&why) => (LIMITED, Some(why)),
+        why => (reason, why),
+    })
+}
+
+fn is_limit(why: &str) -> bool {
+    let why = why.to_lowercase();
+    let words = ["error: 429", "status: 429", "rate_limited", "rate limit"];
+    words.iter().any(|w| why.contains(w))
+}
+
+/// Whether `failure`, of one item or of a part of one, is the limit.
+fn is_limited(failure: &Value) -> bool {
+    failure["statusCode"] == 429 || failure["message"].as_str().is_some_and(is_limit)
 }
 
 fn ran(args: &[&str], seconds: u64) -> Option<Ran> {
@@ -30,6 +52,8 @@ fn ran(args: &[&str], seconds: u64) -> Option<Ran> {
 pub(crate) struct Batch {
     pub prs: Vec<Value>,
     pub missing: Vec<String>,
+    /// Bitbucket asked Mesa to wait before all of it was read.
+    pub limited: bool,
 }
 
 /// The pull requests `ids` of `repo`, BATCH at most, with their comments and build statuses. twg fails the
@@ -44,14 +68,19 @@ pub(crate) fn batch(repo: &str, ids: &[String]) -> Option<Result<Batch, ReadFail
         Value::Array(items) => Some(items),
         _ => None,
     });
+    let mut limited = false;
     let prs = match several {
         // `{ok, data}` each.
         Some(items) => {
+            limited = items.iter().any(|i| {
+                let parts = i["data"]["_failures"].as_array().into_iter().flatten();
+                is_limited(&i["error"]) || parts.into_iter().any(is_limited)
+            });
             let read = items.into_iter().filter(|i| i["ok"] == true);
             read.map(|mut i| i["data"].take()).collect()
         }
         // One alone is itself, or fails as a call does.
-        None => match json_of(ran) {
+        None => match answer_of(ran) {
             Ok(raw) => vec![raw],
             Err(("failed", why)) if ids.len() == 1 && !is_refused(why.as_deref()) => Vec::new(),
             Err(failure) => return Some(Err(failure)),
@@ -62,7 +91,11 @@ pub(crate) fn batch(repo: &str, ids: &[String]) -> Option<Result<Batch, ReadFail
         !prs.iter().any(is)
     });
     let missing = missing.cloned().collect();
-    Some(Ok(Batch { prs, missing }))
+    Some(Ok(Batch {
+        prs,
+        missing,
+        limited,
+    }))
 }
 
 /// Whether twg's words are that the account may not read, which is no matter of one pull request.

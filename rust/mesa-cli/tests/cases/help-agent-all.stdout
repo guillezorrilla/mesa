@@ -2693,13 +2693,14 @@ Example: `mesa gates resolve g-1a2b3c4d metres`
 
 ## prs
 
-### `mesa prs [--project <string>] [--all] [--done]`
+### `mesa prs [--project <string>] [--all] [--done] [--fresh]`
 
 List the open pull requests that need you across projects (GitHub through gh, Bitbucket through twg), most urgent first
 
 - `--project <string>`: Only this project
 - `--all`: Also list open PRs that are not for you
 - `--done`: Also list the ones you approved or left drafts on, and the ones you reviewed that closed in the last 7 days
+- `--fresh`: Read each listed Bitbucket pull request again, not only the ones that changed
 
 Example: `mesa prs --project lantern-cove`
 

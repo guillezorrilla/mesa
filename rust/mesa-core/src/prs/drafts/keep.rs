@@ -22,6 +22,7 @@ fn kept(call: &Call) -> Result<ExitCode, Failure> {
     let number = crate::prs::reach::number(call.arg("number"));
     let n = crate::shared::formats::js_json::number_text(number);
     let at = crate::prs::reach::reached(call, project)?;
+    crate::prs::list::kept::forget(call, &at, number);
     let mut findings = Findings::open(call, project, number)?;
     let now = match findings.stand(&at, number, id)? {
         Stand::Mine => {

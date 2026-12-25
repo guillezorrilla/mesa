@@ -97,7 +97,7 @@ export function ReviewsQueue(
           <QueueEmpty
             tab={look.tab}
             unread={!data.prs.length && !data.quiet.length && !data.missing && notRead(data) > 0}
-            missing={data.missing !== undefined}
+            missing={data.missing !== undefined || data.problems.length > 0}
             query={look.query}
             onClear={() => onLook({ ...look, query: '' })}
           />
@@ -130,7 +130,13 @@ export function ReviewsQueue(
             }
           </QueueTable>
         )}
-        {data && <ProjectNotices list={data} onSetup={props.onSetup} />}
+        {data && (
+          <ProjectNotices
+            // An empty list says so once: the projects with nothing would say it again.
+            list={groups.length > 0 ? data : { ...data, quiet: [] }}
+            onSetup={props.onSetup}
+          />
+        )}
       </div>
     </div>
   );

@@ -4947,6 +4947,10 @@
         "done": {
           "type": "boolean",
           "description": "Also list the ones you approved or left drafts on, and the ones you reviewed that closed in the last 7 days"
+        },
+        "fresh": {
+          "type": "boolean",
+          "description": "Read each listed Bitbucket pull request again, not only the ones that changed"
         }
       },
       "example": "mesa prs --project lantern-cove"

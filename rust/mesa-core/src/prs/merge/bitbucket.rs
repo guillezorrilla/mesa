@@ -24,7 +24,7 @@ pub(super) fn state(repo: &str, n: &str) -> Result<State, ReadFailure> {
     let base = text(&pr["destination"]["branch"]["name"])?;
     let (rules, conflicts) = match state {
         "open" => std::thread::scope(|s| {
-            let conflicts = s.spawn(|| conflict(repo, n));
+            let conflicts = s.spawn(|| conflict(repo, n).ok());
             let rules = rules(repo, n, &base, pr["draft"] == true);
             (rules, conflicts.join().unwrap_or_default())
         }),

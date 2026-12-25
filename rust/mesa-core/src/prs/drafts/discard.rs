@@ -23,6 +23,7 @@ fn discarded(call: &Call) -> Result<ExitCode, Failure> {
     let (project, id) = (call.arg("project"), call.arg("id"));
     let number = crate::prs::reach::number(call.arg("number"));
     let at = crate::prs::reach::reached(call, project)?;
+    crate::prs::list::kept::forget(call, &at, number);
     let mut findings = Findings::open(call, project, number)?;
     let take_back = |left: &str| unwrap(at.cli(), take_back(&at, number, id, left));
     match findings.stand(&at, number, id)? {

@@ -54,6 +54,7 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
         Ok(at) => at,
         Err(failure) => return Some(failure.answer(json)),
     };
+    crate::prs::list::kept::forget(call, &at, number);
     // Locked for me too, as a finish writes my summary from what it read.
     let left = Findings::open(call, &project, number).and_then(|mut findings| {
         let write = || leave(&at, number, &input);

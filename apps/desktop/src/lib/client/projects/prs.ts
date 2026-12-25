@@ -66,14 +66,16 @@ const linesFlags = ({ path, line, from, side }: LinesPlace) => [
 export const prsCommands = {
   /**
    * The open PRs that need me, every project's or `project`'s; `all` adds the ones not for me, and
-   * `done` the ones I approved, have unsent drafts on, or reviewed and that closed this week.
+   * `done` the ones I approved, have unsent drafts on, or reviewed and that closed this week. `fresh`
+   * reads each listed Bitbucket one again, not only what changed.
    */
-  prs: commandWith<{ project?: string; all?: boolean; done?: boolean }, PrList>(
-    ({ project, all, done }) => [
+  prs: commandWith<{ project?: string; all?: boolean; done?: boolean; fresh?: boolean }, PrList>(
+    ({ project, all, done, fresh }) => [
       'prs',
       ...(project ? ['--project', project] : []),
       ...(all ? ['--all'] : []),
       ...(done ? ['--done'] : []),
+      ...(fresh ? ['--fresh'] : []),
     ],
   ),
   /** Each project's (or `project`'s) PR provider and whether its CLI (gh, twg) is installed and signed in. */
