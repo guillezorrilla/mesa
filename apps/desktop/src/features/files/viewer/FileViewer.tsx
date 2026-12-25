@@ -31,11 +31,11 @@ export function FileViewer(props: {
 }) {
   const { checkout, path, kind, type, size, bytes } = props.file;
   const where = { project: checkout.project, checkout: checkout.path, path };
-  const { away, launch } = useViewerActions(where);
+  const { away, launch } = useViewerActions();
   const name = nameOf(path);
   const kept = { file: keptAs(where), place: props.place };
   const launcher = (
-    <Button size="sm" variant="outline" disabled={away} onClick={() => void launch()}>
+    <Button size="sm" variant="outline" disabled={away} onClick={() => void launch(where)}>
       <ExternalLink aria-hidden /> Open in default app
     </Button>
   );

@@ -1,15 +1,20 @@
 import type { Config } from '@mesa/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
-import { useLatest } from '@/lib/useLatest';
+
+/** The backup before Mesa quits: under way, or failed or slow, so Mesa may quit without it. */
+export type QuitBackup = 'running' | 'missing';
+/** A backup that takes longer no longer keeps the person in the app. */
+const SLOW_MS = 15_000;
 
 /**
- * Guards closing the window once the config has loaded: asks first when the profile warns before
- * quitting, and takes a backup first when it backs up on close. `quitOpen` shows the question;
- * `confirmQuit` and `cancelQuit` answer it.
+ * Guards closing the window, which Quit in the app menu does too, once the config has loaded: asks
+ * about unsaved files, then when the profile warns before quitting, then takes a backup when it
+ * backs up on close. `quitOpen` shows the question, which stays over the app while the backup runs,
+ * so nothing is typed that the close would lose; `confirmQuit` and `cancelQuit` answer it.
  */
 export function useCloseGuard(
   config: Config | undefined,
@@ -21,17 +26,14 @@ export function useCloseGuard(
   const toast = useToast();
   const { live } = usePlace();
   const [quitOpen, setQuitOpen] = useState(false);
-  const closing = useRef(false);
+  const [backup, setBackup] = useState<QuitBackup>();
   const approvedClose = useRef(false);
-  const cancelClose = useRef(false);
-  const finishQuit = useCallback(async () => {
-    if (closing.current) return;
-    closing.current = true;
+  /** Counts the answers, so a backup that ends after a Cancel closes nothing. */
+  const answer = useRef(0);
+  const taking = useRef<Promise<unknown>>(undefined);
+  const close = async () => {
+    approvedClose.current = true;
     try {
-      // A machine that is away cannot be asked, and closing the window ends nothing there.
-      if (live && config?.application?.backupOnClose && !(await run('backup.create'))) return;
-      if (cancelClose.current) return;
-      approvedClose.current = true;
       await lifecycle.close();
       setQuitOpen(false);
     } catch (error) {
@@ -39,25 +41,52 @@ export function useCloseGuard(
         `Could not close Mesa: ${error instanceof Error ? error.message : String(error)}`,
         'alert',
       );
-    } finally {
-      approvedClose.current = false;
-      closing.current = false;
     }
-  }, [config?.application?.backupOnClose, lifecycle, live, run, toast]);
-  const latestAsk = useLatest(askFirst);
+    approvedClose.current = false;
+    setBackup(undefined);
+  };
+  const finishQuit = async () => {
+    const mine = ++answer.current;
+    // A machine that is away cannot be asked, and closing the window ends nothing there.
+    if (live && config?.application?.backupOnClose && backup !== 'missing') {
+      setQuitOpen(true);
+      setBackup('running');
+      const slow = window.setTimeout(() => {
+        if (answer.current === mine) setBackup('missing');
+      }, SLOW_MS);
+      // One cancelled and asked for again is still the same backup.
+      taking.current ??= run('backup.create').finally(() => {
+        taking.current = undefined;
+      });
+      const made = await taking.current;
+      window.clearTimeout(slow);
+      if (answer.current !== mine) return;
+      if (!made) {
+        setBackup('missing');
+        return;
+      }
+    }
+    await close();
+  };
+  const asked = useEffectEvent((event: { preventDefault: () => void }) => {
+    if (approvedClose.current) return;
+    event.preventDefault();
+    // The question is on the screen already.
+    if (quitOpen) return;
+    const go = () => {
+      if (config?.application?.warnBeforeQuit ?? true) setQuitOpen(true);
+      else void finishQuit();
+    };
+    if (askFirst) askFirst(go);
+    else go();
+  });
+  const ready = Boolean(config);
   useEffect(() => {
-    if (!config) return;
+    if (!ready) return;
     let active = true;
     let stop: (() => void) | undefined;
     void lifecycle
-      .onCloseRequested((event) => {
-        if (approvedClose.current) return;
-        event.preventDefault();
-        cancelClose.current = false;
-        if (latestAsk.current) latestAsk.current(() => void finishQuit());
-        else if (config?.application?.warnBeforeQuit ?? true) setQuitOpen(true);
-        else void finishQuit();
-      })
+      .onCloseRequested((event) => asked(event))
       .then((unlisten) => {
         if (active) stop = unlisten;
         else unlisten();
@@ -66,17 +95,14 @@ export function useCloseGuard(
       active = false;
       stop?.();
     };
-  }, [config?.application?.warnBeforeQuit, config, lifecycle, finishQuit, latestAsk]);
+  }, [ready, lifecycle]);
   return {
     quitOpen,
-    /** True while a close is under way. */
-    closing: closing.current,
-    confirmQuit: () => {
-      cancelClose.current = false;
-      void finishQuit();
-    },
+    backup,
+    confirmQuit: () => void finishQuit(),
     cancelQuit: () => {
-      cancelClose.current = true;
+      answer.current++;
+      setBackup(undefined);
       setQuitOpen(false);
     },
   };

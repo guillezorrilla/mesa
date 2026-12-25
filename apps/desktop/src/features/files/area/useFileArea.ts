@@ -12,6 +12,7 @@ import { firstView } from '../tabs/firstView';
 import { type AnyTab, type FileTab, type FileView, isFile } from '../tabs/tab';
 import { useTabsState } from '../tabs/useFileTabs';
 import { useOpenFile } from '../useOpenFile';
+import { useViewerActions } from '../viewer/useViewerActions';
 import { tabActions } from './tabActions';
 import { useAreaKeys } from './useAreaKeys';
 
@@ -30,6 +31,8 @@ export function useFileArea(props: {
   area: RefObject<HTMLElement | null>;
   /** Its keys work wherever the keyboard is. */
   wholeScreen?: boolean;
+  /** The last tab was closed. */
+  onEmptied?: () => void;
 }) {
   const { tabs, project } = props;
   const state = useTabsState(tabs);
@@ -37,6 +40,7 @@ export function useFileArea(props: {
   const [asked, setAsked] = useState<AreaAsked>();
   const copy = useCopyText();
   const openFile = useOpenFile();
+  const { away, launch, reveal } = useViewerActions();
   const shown = state.tabs.find((tab) => tab.id === state.active);
   const file = isFile(shown) ? shown : undefined;
   const [outline, keepOutline] = useKept('mesa.files.outline');
@@ -55,14 +59,22 @@ export function useFileArea(props: {
     flushSync(change);
     focusPanelBody(props.area.current?.parentElement);
   };
+  const emptied = () => {
+    if (!tabs.state().tabs.length) props.onEmptied?.();
+  };
   const close = async (ids: readonly string[]) => {
     const unsaved = await tabs.unsaved(ids);
-    if (unsaved.length) setAsked({ kind: 'close', ids });
-    else move(() => tabs.close(ids));
+    if (unsaved.length) {
+      setAsked({ kind: 'close', ids });
+      return;
+    }
+    move(() => tabs.close(ids));
+    emptied();
   };
   const copyPath = (path: string) => copy(path, 'the path');
-  const menuOf = (tab: AnyTab) =>
-    tabActions(tab, state.tabs, settings, {
+  const menuOf = (tab: AnyTab) => {
+    const at = isFile(tab) && { project, checkout: tab.checkout, path: tab.path };
+    return tabActions(tab, state.tabs, settings, {
       close: (ids) => void close(ids),
       showChanges: (on) => {
         tabs.show(tab.id);
@@ -78,22 +90,25 @@ export function useFileArea(props: {
         const line = view?.cursorState[0]?.position.lineNumber;
         void openFile(project, { checkout, path, line }, { in: 'external' }, () => undefined);
       },
+      mac: {
+        away,
+        launch: () => at && void launch(at),
+        reveal: () => at && void reveal(at),
+      },
       reload: () =>
         isFile(tab) && tab.dirty
           ? setAsked({ kind: 'reload', id: tab.id })
           : void tabs.reload(tab.id),
       copyPath: () => isFile(tab) && void copyPath(tab.path),
       history:
-        showGit && isFile(tab)
-          ? {
-              of: { project, checkout: tab.checkout, path: tab.path },
-              show: () => showGit({ checkout: tab.checkout, path: tab.path }),
-            }
+        showGit && at
+          ? { of: at, show: () => showGit({ checkout: at.checkout, path: at.path }) }
           : undefined,
       rename: () => setAsked({ kind: 'rename', id: tab.id }),
       remove: () => setAsked({ kind: 'delete', id: tab.id }),
       save: (key, on) => !saving && void save(key, on),
     });
+  };
   useAreaKeys({
     area: props.area,
     always: props.wholeScreen,
@@ -122,7 +137,10 @@ export function useFileArea(props: {
     file,
     settings,
     asked,
-    setAsked,
+    answered: () => {
+      setAsked(undefined);
+      emptied();
+    },
     close,
     copy,
     copyPath,

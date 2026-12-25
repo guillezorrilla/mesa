@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import type { BrowserBounds } from '@/lib/bridge/platform';
+import { useModalOpen } from '@/lib/window/useModalOpen';
 
 /** Where the native view goes: the surface's box in the window. */
 function surfaceRect(element: HTMLElement | null): BrowserBounds | undefined {
@@ -11,8 +12,8 @@ function surfaceRect(element: HTMLElement | null): BrowserBounds | undefined {
 /**
  * The surface a session's native view is laid over, kept to its bounds once `opened`. The view sits
  * over the window, so while the panel is hidden (SidePane hides it when another panel or session is
- * shown) or `covered` by a menu the view is hidden too, and shown again as it was: same page,
- * history and scroll. The pane closes it when the panel goes (sidePanels.tsx).
+ * shown), `covered` by a menu or under a dialog (Quit asks in one) the view is hidden too, and shown
+ * again as it was: same page, history and scroll. The pane closes it when the panel goes (sidePanels.tsx).
  */
 export function useNativeView(props: {
   sessionId: string;
@@ -20,8 +21,10 @@ export function useNativeView(props: {
   covered?: boolean;
   setError: (error: string) => void;
 }) {
-  const { sessionId, opened, covered, setError } = props;
+  const { sessionId, opened, setError } = props;
   const { browser } = usePlatform();
+  const modal = useModalOpen();
+  const covered = props.covered || modal;
   const surface = useRef<HTMLElement>(null);
   useEffect(() => {
     const element = surface.current;

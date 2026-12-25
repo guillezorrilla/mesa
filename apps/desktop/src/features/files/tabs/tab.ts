@@ -12,6 +12,8 @@ export type FileTarget = {
   length?: number;
   /** Puts the keyboard in the file, with no line to go to. */
   focus?: boolean;
+  /** Shows what changed in it, whatever its tab showed; `line` is then for an editor outside Mesa. */
+  view?: 'changes';
 };
 /** Where the editor goes once: without a line it only takes the keyboard. */
 export type Jump = Pick<FileTarget, 'line' | 'column' | 'length'>;
@@ -55,14 +57,15 @@ export type TabsState = {
 };
 
 export const isFile = (tab: AnyTab | undefined): tab is FileTab => Boolean(tab && 'path' in tab);
-export const idOf = ({ checkout, path }: FileTarget) => `file:${checkout ?? ''}:${path}`;
+export const idOf = ({ checkout, path }: Pick<FileTarget, 'checkout' | 'path'>) =>
+  `file:${checkout ?? ''}:${path}`;
 
 /** The tab of a file not read yet. */
-export const newTab = ({ checkout, path }: FileTarget): FileTab => ({
+export const newTab = ({ checkout, path, view }: FileTarget): FileTab => ({
   id: idOf({ checkout, path }),
   path,
   checkout,
-  view: 'edit',
+  view: view ?? 'edit',
   ready: false,
   dirty: false,
   saving: false,

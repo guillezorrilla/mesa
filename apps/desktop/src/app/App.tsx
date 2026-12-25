@@ -216,7 +216,7 @@ function AppShell() {
               )}
               {quit.quitOpen && (
                 <QuitDialog
-                  closing={quit.closing}
+                  backup={quit.backup}
                   onQuit={quit.confirmQuit}
                   onCancel={quit.cancelQuit}
                 />

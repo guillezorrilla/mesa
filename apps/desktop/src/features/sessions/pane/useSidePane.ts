@@ -136,7 +136,6 @@ export function useSidePane(props: {
     /** The column's panel. */
     open,
     area,
-    shown,
     listed,
     alerts,
     /** The branch its checkout is on, and that branch's open pull request. */

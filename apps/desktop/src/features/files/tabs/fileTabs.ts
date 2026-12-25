@@ -187,12 +187,13 @@ export function createFileTabs(deps: {
   const open = async (target: FileTarget) => {
     const open = list.at(target);
     let id = open?.id ?? idOf(target);
-    const { line, column, length } = target;
-    const jump = line || target.focus ? { line, column, length } : undefined;
+    const { line, column, length, view } = target;
+    const jump = !view && (line || target.focus) ? { line, column, length } : undefined;
     if (open) {
+      if (view && !open.viewed) patch(id, { view, jump });
       if (jump) patch(id, line ? { jump, view: 'edit' } : { jump });
       // Unsaved edits are where they were typed.
-      if (!line && open.dirty && open.view === 'rendered') patch(id, { view: 'edit' });
+      if (!view && !line && open.dirty && open.view === 'rendered') patch(id, { view: 'edit' });
       list.show(id);
       void check(id);
     } else {

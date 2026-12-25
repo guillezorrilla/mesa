@@ -59,8 +59,8 @@ const inProject =
   };
 
 /**
- * Every panel the side pane can show beside a session, in the order of the column's icons
- * (CONTEXT.md, Side pane). A new panel is one entry here: the pane, its switch, its menu, its keys
+ * Every panel the side pane can show beside a session, in the order of the column's icons, the
+ * column's own before those that open as a tab (CONTEXT.md, Side pane). A new panel is one entry here: the pane, its switch, its menu, its keys
  * and the shortcuts list read this.
  */
 export const SIDE_PANELS: readonly SidePanel[] = [
@@ -140,27 +140,6 @@ export const SIDE_PANELS: readonly SidePanel[] = [
     )),
   },
   {
-    id: 'diff',
-    label: 'Diff',
-    place: 'area',
-    tab: 'All changes',
-    icon: GitCompareArrows,
-    shortcut: 'Mod+Shift+D',
-    available: ({ row }) => diffable(row) && hasProject({ row }),
-    render: inProject(
-      ({ session, ...at }, { row, full }) =>
-        diffable(row) && (
-          <DiffPanel
-            sessionId={session}
-            {...at}
-            branch={branchOf(row)}
-            state={row.lastState.state}
-            full={full}
-          />
-        ),
-    ),
-  },
-  {
     id: 'checks',
     label: 'Checks',
     place: 'column',
@@ -188,6 +167,36 @@ export const SIDE_PANELS: readonly SidePanel[] = [
     ),
   },
   {
+    id: 'logs',
+    label: 'Logs',
+    place: 'column',
+    icon: ScrollText,
+    shortcut: 'Mod+Shift+L',
+    available: ({ logs }) => Boolean(logs),
+    alert: ({ logs }) => (logs?.watch.dot ? 'a new error' : undefined),
+    render: ({ logs }) => <KeptLogs logs={logs} />,
+  },
+  {
+    id: 'diff',
+    label: 'All changes',
+    place: 'area',
+    icon: GitCompareArrows,
+    shortcut: 'Mod+Shift+D',
+    available: ({ row }) => diffable(row) && hasProject({ row }),
+    render: inProject(
+      ({ session, ...at }, { row, full }) =>
+        diffable(row) && (
+          <DiffPanel
+            sessionId={session}
+            {...at}
+            branch={branchOf(row)}
+            state={row.lastState.state}
+            full={full}
+          />
+        ),
+    ),
+  },
+  {
     id: 'browser',
     label: 'Browser',
     place: 'area',
@@ -198,16 +207,6 @@ export const SIDE_PANELS: readonly SidePanel[] = [
       <BrowserPanel sessionId={row.id} target={target.browserTarget} covered={covered} />
     ),
     closed: (session, platform) => void platform.browser.close(session).catch(() => undefined),
-  },
-  {
-    id: 'logs',
-    label: 'Logs',
-    place: 'column',
-    icon: ScrollText,
-    shortcut: 'Mod+Shift+L',
-    available: ({ logs }) => Boolean(logs),
-    alert: ({ logs }) => (logs?.watch.dot ? 'a new error' : undefined),
-    render: ({ logs }) => <KeptLogs logs={logs} />,
   },
 ];
 export const panelOf = (id: SidePanelId) =>

@@ -72,9 +72,8 @@ export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
 export type SidePanel = {
   id: SidePanelId;
   label: string;
-  /** Where it shows: in the column, or as a tab of the file area under the name `tab`. */
+  /** Where it shows: in the column, or as a tab of the file area. */
   place: 'column' | 'area';
-  tab?: string;
   icon: LucideIcon;
   shortcut: string;
   /** Its name and picture when they are the session's own. */

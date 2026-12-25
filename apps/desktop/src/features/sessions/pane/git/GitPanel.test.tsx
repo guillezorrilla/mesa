@@ -109,14 +109,14 @@ beforeEach(() => {
   onChecks.mockClear();
 });
 
-test('the branch, what is staged and what is not; a file opens beside the session', async () => {
+test('the branch, what is staged and what is not; a file opens beside the session on its changes', async () => {
   const { ran } = await show({});
   expect(text()).toContain('feat/tide');
   expect(text()).toContain('2 ahead of main, 2 files changed');
   expect(named('Staged1')).toBeDefined();
   expect(named('Changes1')).toBeDefined();
   await click(document.querySelector<HTMLElement>('[title="src/gull.ts"]') ?? undefined);
-  expect(open).toHaveBeenCalledWith('aaaaaaaa', { path: 'src/gull.ts', line: 3 });
+  expect(open).toHaveBeenCalledWith('aaaaaaaa', { path: 'src/gull.ts', line: 3, view: 'changes' });
   await click(field('Stage src/gull.ts') ?? undefined);
   expect(ran('git', 'stage')).toHaveLength(1);
 });

@@ -34,7 +34,12 @@ function withBrowserLifecycle<T>(sessionId: string, task: () => Promise<T>): Pro
  */
 export const tauriPlatform = (machine?: string): Platform => ({
   lifecycle: {
-    onCloseRequested: (handler) => getCurrentWindow().onCloseRequested(handler),
+    onCloseRequested: (handler) =>
+      getCurrentWindow().onCloseRequested((event) => {
+        handler(event);
+        // Unheard, Rust asks by itself, so a page that hangs keeps nobody in the app (quit.rs).
+        void invoke('close_heard');
+      }),
     close: () => getCurrentWindow().close(),
   },
   deepLinks: { current: getCurrent, onOpen: onOpenUrl },

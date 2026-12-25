@@ -24,10 +24,11 @@ export function GitPanel(props: {
         shown={props.shown}
         all={all}
         onChecks={props.onChecks}
-        onOpenFile={({ path, status, firstLine: line }) => {
+        onOpenFile={({ path, status, firstLine: line }, committed) => {
           // A deleted file is only in the diff.
           if (status === 'D') all?.show();
-          else files?.open(session, { path, line });
+          // Against the last commit a committed file has no changes to show.
+          else files?.open(session, { path, line, view: committed ? undefined : 'changes' });
         }}
       />
     </PanelBody>
