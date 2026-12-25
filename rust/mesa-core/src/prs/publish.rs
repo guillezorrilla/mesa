@@ -235,8 +235,13 @@ pub(crate) fn publish_bitbucket(
         let made = crate::prs::drafts::create_comment(repo, number, &input, false)
             .map_err(|f| stopped(posted_as.len(), format!("posting draft {id}"), f))?;
         posted_as.insert(id.to_owned(), made["id"].clone());
-        crate::prs::drafts::discard::delete_comment(repo, number, id)
-            .map_err(|f| stopped(posted_as.len(), format!("deleting the pending copy of {id}"), f))?;
+        crate::prs::drafts::discard::delete_comment(repo, number, id).map_err(|f| {
+            stopped(
+                posted_as.len(),
+                format!("deleting the pending copy of {id}"),
+                f,
+            )
+        })?;
     }
     Ok(posted_as)
 }
