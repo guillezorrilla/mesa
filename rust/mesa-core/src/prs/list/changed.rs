@@ -35,8 +35,8 @@ pub(super) struct Look<'a> {
     pub shows: &'a dyn Fn(&Pr, &str) -> bool,
 }
 
-/// The pull requests others wrote and my own open ones, and whether Bitbucket asked Mesa to wait: then they are as they were
-/// kept, as far as they could not be read. `None` for a twg that does not answer in time.
+/// The pull requests others wrote and my own open ones, and whether Bitbucket asked Mesa to wait: then they
+/// are as they were kept, as far as they could not be read. `None` for a twg that does not answer in time.
 pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
     let repo = look.repo;
     let mut waits = look.waits;
@@ -99,8 +99,8 @@ pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
 /// A pull request's number, and what the list says of it: when it moved and its comments.
 type Row = (String, Value);
 
-/// The pull requests in `lists`, one for each of `states`, without my own closed ones; of a list the limit cut short, the
-/// ones that were kept.
+/// The pull requests in `lists`, one for each of `states`, without my own closed ones; of a list the limit
+/// cut short, the ones that were kept.
 fn rows(
     states: &[&str],
     lists: Vec<Option<Result<Vec<Value>, ReadFailure>>>,

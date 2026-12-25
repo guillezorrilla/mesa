@@ -42,7 +42,8 @@ fn standing(pr: &Pr, me: &str) -> (&'static str, Value) {
 }
 
 /// `list`: each project's PRs that need me, most urgent first, and my own open ones, with `--done` also the
-/// ones I am through with and with `--mine` my own alone; a CLI not ready is blocked, a read that fails a problem, and one PR that does not read is missing.
+/// ones I am through with and with `--mine` my own alone; a CLI not ready is blocked, a read that fails a
+/// problem, and one PR that does not read is missing.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let rows = match providers(call, call.values.value("project")) {
         Ok(rows) => rows,

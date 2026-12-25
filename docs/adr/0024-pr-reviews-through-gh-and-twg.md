@@ -262,3 +262,9 @@ Counted on a public repository with 50 open pull requests, none of them for me, 
 Left open: the app's timer, every 15 minutes, still reads the open rows that show again, for their checks and conflicts. One that does not show, such as one with a draft left on Bitbucket's own page, can be an hour late, also after Refresh; whether adding a reviewer moves `updated_on` was not checked. No real 429 was provoked: its words are the ones the owner saw, and `twg`'s code.
 
 Evidence: `rust/mesa-cli/tests/app_pr_list.rs` (a fake `twg` that counts its calls) and `Reviews.test.tsx`.
+
+## Amended 2026-12-25: my own are in the list (#1726)
+
+The owner wants to open, from Reviews, the pull requests agents opened in their name. My own open ones are now read for the list, on Bitbucket kept and read again as the others that show (#1723), so a second read with nothing changed is still one query per project. Their `turn` is `mine`, which no count of what waits on me has, and their bucket `other`, so no automation or review round takes them for a review. The app's Yours tab has them, and Everyone, of one project, has what its All open PRs switch showed.
+
+Evidence: `app_pr_list.rs`, `a_github_row_says_whose_turn_it_is_and_why` in `app_prs.rs`, and `Reviews.test.tsx`. Fakes only: no real pull request was read.

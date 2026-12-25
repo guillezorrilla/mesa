@@ -28,6 +28,8 @@ export function ReviewsScreen(props: {
   const prs = useSharedPrs();
   const list = prs?.list.data;
   const [look, setLook] = useState<QueueLook>({ tab: 'all', query: '' });
+  // Every project's list has no Everyone, and the next project's is read only when it is opened.
+  if (!project && look.tab === 'everyone') setLook({ ...look, tab: 'all' });
   const queue: QueueProps = {
     look,
     onLook: setLook,
