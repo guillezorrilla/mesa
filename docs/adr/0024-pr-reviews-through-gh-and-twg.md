@@ -93,6 +93,14 @@ A comment or a log goes to an agent only when the person asks: `mesa prs send <s
 
 Evidence: `rust/mesa-cli/tests/app_pr_checks.rs` (GitHub checks and log, no pull request, a Bitbucket pull request with a failing pipeline and its step's log, a comment and a log sent fenced), `rust/mesa-cli/tests/app_pr_create.rs` (made on each provider, and the refusals), `apps/desktop/src/features/sessions/pane/checks/ChecksColumn.test.tsx` and `pane/git/GitPanel.test.tsx`. Fakes only: neither the Bitbucket step log nor its bot accounts were read from a real pipeline.
 
+## Amended 2026-12-25: the list is a queue (#1693)
+
+A row of `mesa prs` also says whose turn it is and why, decided in `rust/mesa-core/src/prs/queue/` from the bucket (CONTEXT.md, Review bucket), with its threads, checks, reviewers, size, conflict and my unsent drafts. A fact the provider did not give is null and never fails the list, and a pull request is `ready` only on facts that are known.
+
+GitHub stays one GraphQL call per repository: checks are counts by state rather than each check, and `--done` adds a search (`is:closed reviewed-by:@me`, 30 at most) to the same call. A call may give at most 500,000 nodes, which 50 open pull requests half use. An answer in which GitHub holds back only some fields is read, not refused. On Bitbucket the batch that has the comments has the build statuses and my pending comments too; the size (`diffstat`) and conflicts (`conflicts`) are a call each per listed pull request, 8 side by side, 20 s each, for the first 25 of a repository. `--done` is one query per closed state; one that fails leaves the closed pull requests out, not the open ones. A team asked for a review is not among the reviewers, as reading its name needs a scope (`read:org`) a token may not have, and GitHub then refuses the whole call.
+
+Evidence: `rust/mesa-cli/tests/app_prs.rs` (each turn and reason on GitHub in one call, a Bitbucket row, one whose own reads fail). The GraphQL query ran read-only on a public repository on 2026-12-25; the shape of `twg`'s `conflicts` answer comes from its code, not from a real pull request.
+
 ## Amended 2026-12-25: a usual choice per project (#1695)
 
 Post now was a yes for one start, behind the arrow of Start review. The owner wants both (2026-12-25): a choice per project, which a review bot will follow later, and a choice per pull request for the person. So a project has a Usual review choice (CONTEXT.md), drafts or post, drafts until the person changes it: `mesa prs defaults <project> [--review drafts|post]`, or the tick in the menu of Start review. `mesa prs start` follows it; `--drafts` and `--post` are the choice for one start, and its answer says which mode ran.

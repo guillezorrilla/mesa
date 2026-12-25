@@ -7,6 +7,7 @@ import type {
   ManagedRow,
   NativeResponse,
   ProjectRow,
+  PrRow,
 } from '@mesa/core';
 import { envelope } from './replies';
 
@@ -46,6 +47,32 @@ export const PROJECTS: ProjectRow[] = [
     sessionOrder: [],
   },
 ];
+/** An invented PR that asks for my review: small, its checks passing, nobody else on it. */
+export const prRow = (over: Partial<PrRow> = {}): PrRow => ({
+  project: 'storefront',
+  provider: 'github',
+  number: 12,
+  title: 'Trim the harbour map tiles',
+  url: 'https://example.test/storefront/pull/12',
+  branch: 'feat/tiles',
+  author: 'Dana Ruiz',
+  updatedAt: new Date().toISOString(),
+  bucket: 'need',
+  since: { lastWord: null, commits: 0, replies: 0, resolved: 0, threads: 0 },
+  turn: 'you',
+  reason: 'asked',
+  threads: { open: 0, total: 0, replied: 0 },
+  checks: { state: 'passing', failing: 0 },
+  reviewers: [],
+  additions: 4,
+  deletions: 1,
+  files: 1,
+  draft: false,
+  conflict: false,
+  verdict: null,
+  unsent: 0,
+  ...over,
+});
 /** A doctor report as core sends one, healthy unless told: the screens only show its verdict. */
 export const report = (
   checks: Check[],

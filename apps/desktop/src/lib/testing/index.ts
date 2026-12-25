@@ -45,6 +45,7 @@ export {
   managedRow,
   nativeResponse,
   PROJECTS,
+  prRow,
   report,
   sessionDiff,
   TWO_FILE_DIFF,

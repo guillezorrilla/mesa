@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Bot, PrList, ProjectRow, PrRow, SessionState, TreeRow } from '@mesa/core';
+import type { Bot, PrList, ProjectRow, SessionState, TreeRow } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
 import {
   click,
@@ -12,6 +12,7 @@ import {
   menuItems,
   openMore,
   PROJECTS,
+  prRow,
   renderWithMesa,
   testBot,
 } from '@/lib/testing';
@@ -35,18 +36,7 @@ const inState = (id: string, name: string, state: SessionState, extra: Partial<T
 
 async function sidebar(sessions: TreeRow[], bots: Bot[] = [], names = NAMES, pinned?: string) {
   // An invented PR on an invented project, which asks for my review.
-  const pr: PrRow = {
-    project: 'amber',
-    provider: 'github',
-    number: 12,
-    title: 'Trim the harbour map tiles',
-    url: 'https://example.test/amber/pull/12',
-    branch: 'feat/tiles',
-    author: 'Dana Ruiz',
-    updatedAt: new Date().toISOString(),
-    bucket: 'need',
-    since: { lastWord: null, commits: 0, replies: 0, resolved: 0, threads: 0 },
-  };
+  const pr = prRow({ project: 'amber' });
   const { bridge } = fakeBridge({
     projects: () => envelope(names.map((name) => ({ ...project(name), pinned: name === pinned }))),
     sessions: () => envelope(sessions),

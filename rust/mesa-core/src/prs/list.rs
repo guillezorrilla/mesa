@@ -3,18 +3,39 @@
 //! them), and each one's Review bucket for me (prs/buckets.ts `bucketOf`).
 //! The readers of a CLI's answer and of GitHub's JSON that the other `mesa prs` reads share are here too.
 
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 
-/// github.ts's QUERY with github-pr.ts's PR_FACTS, as core sends them.
-pub const QUERY: &str = "query($owner: String!, $name: String!) {
-  viewer { login }
-  repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) {
-      nodes { ...PrFacts }
-    }
-  }
+use crate::prs::queue::Facts;
+use crate::prs::queue::github::{LIST_FACTS, facts};
+
+/// The open pull requests, and with `done` the closed ones that search finds, in one call.
+/// shortcut: the newest 30 closed ones, as GitHub refuses a call that may give 500,000 nodes.
+fn query(done: bool) -> String {
+    let (given, search) = if done {
+        (
+            ", $done: String!",
+            "  done: search(query: $done, type: ISSUE, first: 30) { nodes { ...PrFacts ...ListFacts } }\n",
+        )
+    } else {
+        ("", "")
+    };
+    format!(
+        "query($owner: String!, $name: String!{given}) {{
+  viewer {{ login }}
+  repository(owner: $owner, name: $name) {{
+    pullRequests(states: OPEN, first: 50, orderBy: {{field: UPDATED_AT, direction: DESC}}) {{
+      nodes {{ ...PrFacts ...ListFacts }}
+    }}
+  }}
+{search}}}
+{LIST_FACTS}{PR_FACTS}"
+    )
 }
-fragment PrFacts on PullRequest {
+
+/// github-pr.ts's PR_FACTS, as core sends them.
+pub const PR_FACTS: &str = "fragment PrFacts on PullRequest {
   number title url headRefName updatedAt state
   author { login }
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
@@ -38,33 +59,60 @@ pub struct Pr {
     pub author_name: String,
     pub state: &'static str,
     pub requested: bool,
+    /// Everyone asked for a review.
+    pub reviewers: Vec<String>,
+    /// People as they are read, by id; on GitHub the login is both.
+    pub names: HashMap<String, String>,
     /// Author, `approved` | `changes` | `commented`, time.
     pub reviews: Vec<(String, &'static str, String)>,
     pub comments: Vec<(String, String)>,
     pub commits: Vec<String>,
-    /// Who opened each thread, and whether it is resolved.
-    pub threads: Vec<(String, bool)>,
+    pub threads: Vec<Thread>,
+    pub facts: Facts,
 }
+
+/// An inline thread: who opened it, whether it is resolved, and who answered when.
+pub struct Thread {
+    pub by: String,
+    pub resolved: bool,
+    pub replies: Vec<(String, String)>,
+}
+
+/// How long a merged or closed pull request stays in `mesa prs --done`.
+pub const DONE_DAYS: i64 = 7;
 
 /// Who I am and the PRs, or why the read failed and what the CLI said.
 pub type Read = Result<(String, Vec<Pr>), Failure>;
 
-/// `readGithub`: who I am and the repo's PRs, or the failed read's `reason` and `detail`;
-/// `None` for a gh that does not answer in time or writes what is not UTF-8.
-pub fn read(repo: &str) -> Option<Read> {
+/// `readGithub`: who I am and the repo's open PRs, with `done` also the ones I reviewed that closed in
+/// the last days, or the failed read's `reason` and `detail`; `None` for a gh that does not answer
+/// in time or writes what is not UTF-8.
+pub fn read(repo: &str, done: bool) -> Option<Read> {
     let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
     let name = name.split('/').next().unwrap_or_default();
-    let (query, owner, name) = (
-        format!("query={QUERY}"),
+    let mut fields = vec![
+        format!("query={}", query(done)),
         format!("owner={owner}"),
         format!("name={name}"),
-    );
-    let args = ["api", "graphql", "-f", &query, "-f", &owner, "-f", &name];
-    let raw = match json_of(crate::code::programs::gh(repo, &args, 30)?) {
-        Ok(raw) => raw,
-        Err(failure) => return Some(Err(failure)),
-    };
-    Some(response(&raw).ok_or(("invalid-data", None)))
+    ];
+    if done {
+        let since = crate::shared::state::now_ms() - DONE_DAYS * 86_400_000;
+        let since = crate::shared::state::iso(since);
+        fields.push(format!(
+            "done=repo:{repo} is:pr is:closed reviewed-by:@me closed:>={since} sort:updated-desc"
+        ));
+    }
+    let mut args = vec!["api", "graphql"];
+    args.extend(fields.iter().flat_map(|f| ["-f", f.as_str()]));
+    let ran = crate::code::programs::gh(repo, &args, 30)?;
+    // gh fails an answer that holds back one field, such as checks its token may not read.
+    if !ran.ok
+        && let Some(Some(raw)) = crate::shared::formats::js_json::parse(&ran.stdout)
+        && let Some(read) = response(&raw, done)
+    {
+        return Some(Ok(read));
+    }
+    Some(json_of(ran).and_then(|raw| response(&raw, done).ok_or(("invalid-data", None))))
 }
 
 /// `runJson`'s read of one CLI: its stdout as JSON, else `failed` with what it said (execFile's
@@ -89,14 +137,28 @@ pub fn stdout_of(ran: crate::shared::process::Ran) -> Result<String, Failure> {
 pub type Failure = (&'static str, Option<String>);
 
 /// Response's schema: the viewer's login and the PR nodes.
-fn response(raw: &Value) -> Option<(String, Vec<Pr>)> {
+fn response(raw: &Value, done: bool) -> Option<(String, Vec<Pr>)> {
     let data = raw.get("data")?;
     let me = data.get("viewer")?.get("login")?.as_str()?.to_owned();
-    let nodes = nodes(data.get("repository")?.get("pullRequests")?)?;
-    let prs = nodes
+    let mut found: Vec<&Value> = nodes(data.get("repository")?.get("pullRequests")?)?
         .iter()
+        .collect();
+    // The open ones are worth having without the closed ones.
+    if done {
+        found.extend(data.get("done").and_then(nodes).into_iter().flatten());
+    }
+    let mut prs = found
+        .into_iter()
         .map(|n| to_pr(n, &me))
         .collect::<Option<Vec<_>>>()?;
+    // With an error in the answer, no checks may be checks that were held back.
+    if raw.get("errors").is_some() {
+        for pr in &mut prs {
+            if pr.facts.checks["state"] == "none" {
+                pr.facts.checks = Value::Null;
+            }
+        }
+    }
     Some((me, prs))
 }
 
@@ -158,13 +220,13 @@ pub fn to_pr(n: &Value, me: &str) -> Option<Pr> {
         "CLOSED" => "closed",
         _ => return None,
     };
-    let mut requested = false;
+    let mut reviewers = Vec::new();
     for r in nodes(n.get("reviewRequests")?)? {
         match r.as_object()?.get("requestedReviewer")? {
             Value::Null => {}
             Value::Object(who) => match who.get("login") {
                 None => {}
-                Some(Value::String(l)) => requested |= l == me,
+                Some(Value::String(l)) => reviewers.push(l.clone()),
                 Some(_) => return None,
             },
             _ => return None,
@@ -212,9 +274,13 @@ pub fn to_pr(n: &Value, me: &str) -> Option<Pr> {
                 said.push((author, at));
             }
         }
-        if let Some((first, _)) = said.first() {
-            threads.push((first.clone(), resolved));
-            comments.extend(std::mem::take(&mut said));
+        if let Some(((by, _), replies)) = said.split_first() {
+            threads.push(Thread {
+                by: by.clone(),
+                resolved,
+                replies: replies.to_vec(),
+            });
+            comments.extend(said);
         }
     }
     // Conversation comments first, then each thread's, as toPr spreads them.
@@ -227,12 +293,24 @@ pub fn to_pr(n: &Value, me: &str) -> Option<Pr> {
         author_name: login(n, "author")?,
         author: login(n, "author")?,
         state,
-        requested,
+        requested: reviewers.iter().any(|r| r == me),
+        reviewers,
+        names: HashMap::new(),
         reviews,
         comments,
         commits,
         threads,
+        facts: facts(n),
     })
+}
+
+/// When I last reviewed or commented.
+pub fn last_word(pr: &Pr, me: &str) -> Option<i64> {
+    let mine_said = pr.reviews.iter().filter(|r| r.0 == me).map(|r| &r.2);
+    let mine_said = mine_said.chain(pr.comments.iter().filter(|c| c.0 == me).map(|c| &c.1));
+    mine_said
+        .filter_map(|t| crate::shared::formats::schema::iso_offset_ms(t))
+        .max()
 }
 
 /// `bucketOf`: the PR's bucket for `me` and the evidence (`since`); `None` for a time
@@ -246,10 +324,8 @@ pub fn bucket(pr: &Pr, me: &str) -> Option<(&'static str, Value)> {
     for t in times {
         ms(t)?;
     }
-    let mine_said = pr.reviews.iter().filter(|r| r.0 == me).map(|r| &r.2);
-    let mine_said = mine_said.chain(pr.comments.iter().filter(|c| c.0 == me).map(|c| &c.1));
     // `latest`: none is -Infinity, before every time.
-    let last = mine_said.filter_map(|t| ms(t)).max();
+    let last = last_word(pr, me);
     let after = |t: &str| ms(t).is_some_and(|m| last.is_none_or(|l| m > l));
     let commits = pr.commits.iter().filter(|c| after(c)).count();
     let replies = pr
@@ -257,12 +333,12 @@ pub fn bucket(pr: &Pr, me: &str) -> Option<(&'static str, Value)> {
         .iter()
         .filter(|(who, at)| who == &pr.author && after(at))
         .count();
-    let mine: Vec<_> = pr.threads.iter().filter(|t| t.0 == me).collect();
+    let mine: Vec<_> = pr.threads.iter().filter(|t| t.by == me).collect();
     let since = json!({
         "lastWord": last.map(crate::shared::state::iso),
         "commits": commits,
         "replies": replies,
-        "resolved": mine.iter().filter(|t| t.1).count(),
+        "resolved": mine.iter().filter(|t| t.resolved).count(),
         "threads": mine.len(),
     });
     if pr.state != "open" {

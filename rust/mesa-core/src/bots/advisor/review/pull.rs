@@ -182,8 +182,8 @@ pub(crate) fn linked(at: &Reached, text: &str) -> Option<f64> {
 /// The open pull request of `at` on `branch`; none also when the forge does not answer.
 pub(crate) fn open_on(at: &Reached, branch: &str) -> Option<f64> {
     let read = match at.provider {
-        "github" => crate::prs::list::read(&at.repo),
-        _ => crate::prs::bitbucket::read(&at.repo),
+        "github" => crate::prs::list::read(&at.repo, false),
+        _ => crate::prs::bitbucket::read(&at.repo, false),
     };
     let (_, prs) = read?.ok()?;
     prs.iter().find(|pr| pr.branch == branch)?.number.as_f64()
