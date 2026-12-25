@@ -15,6 +15,7 @@ const NEVER: &[&str] = &[
     "merge",
     "prs create",
     "prs defaults",
+    "prs finish",
     "prs merge",
     "prs publish",
     "prs start",

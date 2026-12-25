@@ -87,6 +87,16 @@ fn prs_edit_draft_help() {
 }
 
 #[test]
+fn prs_finish_help() {
+    case("prs-finish-help", &["prs", "finish", "--help"], 0);
+}
+
+#[test]
+fn prs_keep_help() {
+    case("prs-keep-help", &["prs", "keep", "--help"], 0);
+}
+
+#[test]
 fn prs_help() {
     case("prs-help", &["prs", "--help"], 0);
 }
@@ -374,10 +384,11 @@ const GH: &str = r#"case "$1 $2" in
   *) echo "fake gh: refused $1 $2" >&2; exit 97 ;;
 esac
 case "$*" in
-  *submitPullRequestReview*) asked=submit ;;
+  *submitPullRequestReview*) asked=submit; printf '%s\n' "$*" > "$HOME/gh-sent" ;;
   *'addPullRequestReviewThread('*) asked=inline ;;
   *'addPullRequestReview('*) asked=start ;;
   *'deletePullRequestReview('*) asked=drop ;;
+  *'deletePullRequestReviewComment('*) asked=discard ;;
   *'updatePullRequestReviewComment('*) asked=edit ;;
   *'updatePullRequestReview('*) asked=summary ;;
   *'after: $after'*) asked=page ;;
@@ -387,7 +398,8 @@ case "$*" in
   *'pending: reviews'*) asked=pending ;;
   *) echo 'fake gh: a query it does not know' >&2; exit 97 ;;
 esac
-printf '%s %s\n' "$asked" "$(printf '%s\n' "$@" | grep -E '^(owner|name|number|review|after|pr|id|path|line|side|startLine|startSide|body)=' | tr '\n' ' ')" >> "$HOME/gh-asked"
+printf '%s %s\n' "$asked" "$(printf '%s\n' "$@" | grep -E '^(owner|name|number|review|after|pr|id|path|line|side|startLine|startSide|event|body)=' | tr '\n' ' ')" >> "$HOME/gh-asked"
+[ ! -e "$HOME/gh/$asked.refused" ] || { cat "$HOME/gh/$asked.refused" >&2; exit 1; }
 cat "$HOME/gh/$asked.json"
 # What the next read finds once a review is started.
 [ "$asked" != start ] || cp "$HOME/gh/started.json" "$HOME/gh/pending.json"
@@ -764,6 +776,9 @@ fn on_bitbucket() -> Live {
   'bitbucket pull-requests diffstat 31 '*) echo '[]' ;;
   'bitbucket pull-requests comment create '*'--line=900 '*) echo 'inline.to: not in the diff' >&2; exit 1 ;;
   'bitbucket pull-requests comment create '*'--line=901 '*) echo 'Not signed in: run twg login' >&2; exit 1 ;;
+  'bitbucket pull-requests comment get 31 '*) echo '{"pending": true}' ;;
+  'bitbucket pull-requests approve 31 '*) [ ! -e "$HOME/no-approval" ] || { echo 'You cannot approve' >&2; exit 1; }; echo "$*" >> "$HOME/twg-wrote"; echo '{"ok": true}' ;;
+  'bitbucket pull-requests request-changes 31 '*) echo "$*" >> "$HOME/twg-wrote"; echo '{"ok": true}' ;;
   'bitbucket pull-requests comment create '*) echo "$*" >> "$HOME/twg-wrote"; cat "$HOME/made.json" ;;
   'bitbucket pull-requests comment delete '*) echo "$*" >> "$HOME/twg-wrote"; echo '{"deleted": true}' ;;
   *) echo "fake twg: refused $*" >&2; exit 97 ;;
@@ -929,6 +944,361 @@ fn prs_edit_draft_replaces_only_my_pending_drafts_on_bitbucket() {
         assert!(message(&refused).contains(why), "{refused}");
     }
     assert_eq!(live.read("twg-wrote").lines().count(), 2);
+}
+
+/// The session that leaves findings.
+const REVIEWER: [(&str, &str); 1] = [("MESA_SESSION_ID", "fe000008")];
+
+/// `prs finish` on lantern-cove's `number`, a refusal too.
+fn finish(live: &Live, number: &str, more: &[&str], extra: &[(&str, &str)]) -> Value {
+    let args = ["prs", "finish", "lantern-cove", number, "--json"];
+    live.said(&[&args[..], more].concat(), "", extra)
+}
+
+/// The answers of gh to one write, each `{"data": {<key>: <answer>}}`.
+fn answers(live: &Live, name: &str, key: &str, answer: Value) {
+    let said = json!({"data": {key: answer}}).to_string();
+    live.write(&format!("gh/{name}.json"), &said);
+}
+
+/// What gh was asked since the last look, by the fake's own names.
+fn asked(live: &Live) -> Vec<String> {
+    let asked = live.read("gh-asked");
+    live.write("gh-asked", "");
+    let first = |l: &str| l.split(' ').next().unwrap().to_owned();
+    asked.lines().map(first).collect()
+}
+
+/// PR #12 with my pending review of `body` and `comments` (id, line, body), as GitHub gives it.
+fn pending_review(live: &Live, body: &str, comments: &[(&str, u32, &str)]) {
+    let nodes = |full: bool| -> Vec<Value> {
+        let one = |(id, line, body): &(&str, u32, &str)| match full {
+            true => {
+                json!({"id": id, "path": "src/tide.rs", "line": line, "body": body, "replyTo": null})
+            }
+            false => json!({"id": id}),
+        };
+        comments.iter().map(one).collect()
+    };
+    let review = |full| json!({"nodes": [{"id": "PRR_9", "body": body, "comments": {"nodes": nodes(full)}}]});
+    let mut shown: Value = serde_json::from_str(&live.read("gh/show.json")).unwrap();
+    shown["data"]["repository"]["pullRequest"]["pending"] = review(true);
+    live.write("gh/show.json", &shown.to_string());
+    let pr = json!({"pullRequest": {"id": "PR_12", "pending": review(false)}});
+    answers(live, "pending", "repository", pr);
+}
+
+/// `on_github` with my draft c1, and c2 a review session left with a score of 8.
+fn with_a_finding() -> Live {
+    let live = on_github();
+    live.session(
+        REVIEWER[0].1,
+        json!({"review": {"pr": 12, "round": 1, "mode": "drafts", "head": HEAD}}),
+    );
+    let c2 = json!({"id": "c2", "path": "src/tide.rs", "line": 9, "body": "Round once"});
+    let thread = json!({"thread": {"comments": {"nodes": [c2]}}});
+    answers(&live, "inline", "addPullRequestReviewThread", thread);
+    answers(
+        &live,
+        "discard",
+        "deletePullRequestReviewComment",
+        json!({"clientMutationId": null}),
+    );
+    let at = ["--path=src/tide.rs", "--line=9", "--score=8"];
+    live.json(&[&DRAFT[..], &at].concat(), &REVIEWER);
+    pending_review(
+        &live,
+        "",
+        &[("c1", 4, "Why four?"), ("c2", 9, "Round once")],
+    );
+    asked(&live);
+    live
+}
+
+const SHOW: [&str; 5] = ["prs", "show", "lantern-cove", "12", "--json"];
+
+/// `prs finish`: my drafts and words in one submit, the finding nobody decided on taken back first
+/// and kept in Mesa, and left again once it is kept.
+#[test]
+fn prs_finish_holds_back_a_finding_on_github() {
+    let live = with_a_finding();
+    let drafts = live.json(&SHOW, &[])["data"]["drafts"].clone();
+    assert_eq!(drafts[0].get("finding"), None, "{drafts}");
+    assert_eq!(drafts[1]["finding"]["session"], REVIEWER[0].1, "{drafts}");
+    assert_eq!(drafts[1]["finding"]["score"], 8);
+    asked(&live);
+
+    let words = "Good work on the bells";
+    let done = finish(&live, "12", &["--as=approve", "--text", words], &[]);
+    let data = &done["data"];
+    assert_eq!(
+        (&data["verdict"], &data["comments"], &data["heldBack"]),
+        (&json!("approve"), &json!(1), &json!(1)),
+        "{done}"
+    );
+    let calls = live.read("gh-asked");
+    assert!(calls.contains("discard id=c2 \n"), "{calls}");
+    assert!(!calls.contains("id=c1"), "{calls}");
+    assert_eq!(
+        asked(&live),
+        ["show", "pending", "discard", "pending", "submit"]
+    );
+    let sent = live.read("gh-sent");
+    assert!(
+        sent.contains("event=APPROVE") && sent.contains("body=Good work on the bells"),
+        "{sent}"
+    );
+    let receipt = live.read(&format!(
+        "vault/{}",
+        data["receipt"]["path"].as_str().unwrap()
+    ));
+    assert!(
+        receipt.contains("Finished the review of lantern-cove #12 (approve)"),
+        "{receipt}"
+    );
+    assert!(!receipt.contains("Good work"), "{receipt}");
+
+    pending_review(&live, "", &[]);
+    let shown = live.json(&SHOW, &[])["data"].clone();
+    let held = &shown["heldBack"][0];
+    assert_eq!(shown["drafts"], json!([]));
+    assert_eq!(
+        (
+            &held["id"],
+            &held["line"],
+            &held["body"],
+            &held["finding"]["score"]
+        ),
+        (&json!("c2"), &json!(9), &json!("Round once"), &json!(8)),
+        "{shown}"
+    );
+    let keep = ["prs", "keep", "lantern-cove", "12", "c2", "--json"];
+    asked(&live);
+    assert_eq!(live.json(&keep, &[])["data"]["id"], "c2");
+    assert!(asked(&live).contains(&"inline".to_owned()));
+    assert_eq!(live.json(&SHOW, &[])["data"]["heldBack"], json!([]));
+    assert_eq!(live.said(&keep, "", &[])["error"]["code"], "not_found");
+}
+
+/// A finding I keep, edit or discard is one no more; an agent's own words stay one.
+#[test]
+fn prs_finish_sends_a_finding_once_i_decide_on_it() {
+    let decided = |args: &[&str]| {
+        let live = with_a_finding();
+        answers(
+            &live,
+            "edit",
+            "updatePullRequestReviewComment",
+            json!({"pullRequestReviewComment": {"id": "c2"}}),
+        );
+        let all = [&["prs"], args, &["--json"]].concat();
+        let said = live.said(&all, "", &[]);
+        assert_eq!(said["ok"], true, "{said}");
+        live
+    };
+    let marked = |live: &Live| live.json(&SHOW, &[])["data"]["drafts"][1]["finding"].is_object();
+    let to = ["lantern-cove", "12"];
+    let edit = ["edit-draft", to[0], to[1], "c2", "--text=Kinder"];
+    for args in [
+        &["keep", to[0], to[1], "c2"][..],
+        &edit,
+        &["discard", to[0], to[1], "c2"],
+    ] {
+        assert!(!marked(&decided(args)), "{args:?}");
+    }
+    let live = decided(&["keep", to[0], to[1], "c2"]);
+    let done = finish(&live, "12", &["--as=changes"], &[]);
+    assert_eq!(
+        (&done["data"]["comments"], &done["data"]["heldBack"]),
+        (&json!(2), &json!(0)),
+        "{done}"
+    );
+    assert!(live.read("gh-sent").contains("event=REQUEST_CHANGES"));
+
+    // An agent that edits my draft puts its words in it.
+    let live = with_a_finding();
+    answers(
+        &live,
+        "edit",
+        "updatePullRequestReviewComment",
+        json!({"pullRequestReviewComment": {"id": "c1"}}),
+    );
+    let edit = ["prs", "edit-draft", "lantern-cove", "12", "c1", "--text=Hm"];
+    live.json(&[&edit[..], &["--json"]].concat(), &REVIEWER);
+    let drafts = live.json(&SHOW, &[])["data"]["drafts"].clone();
+    assert!(drafts[0]["finding"].is_object(), "{drafts}");
+}
+
+/// Refused to any agent before gh is asked anything.
+#[test]
+fn prs_finish_is_for_a_person_alone() {
+    let live = with_a_finding();
+    live.session("fe000009", json!({}));
+    let plain = [("MESA_SESSION_ID", "fe000009")];
+    let outside = [("CLAUDECODE", "1")];
+    for agent in [&REVIEWER, &plain, &outside] {
+        let refused = finish(&live, "12", &["--as=approve"], agent);
+        assert_eq!(refused["error"]["code"], "usage", "{refused}");
+        assert_eq!(
+            message(&refused),
+            "an agent's session cannot finish a review; a person does"
+        );
+        let keep = ["prs", "keep", "lantern-cove", "12", "c2", "--json"];
+        let refused = live.said(&keep, "", agent);
+        assert!(message(&refused).contains("cannot keep a finding"));
+    }
+    assert_eq!(live.read("gh-asked"), "");
+}
+
+/// A submit GitHub refuses: my drafts still pending, the finding still in Mesa.
+#[test]
+fn prs_finish_loses_nothing_when_the_submit_fails() {
+    let live = with_a_finding();
+    live.write("gh/submit.refused", "Review cannot be submitted now");
+    let failed = finish(&live, "12", &["--as=comment"], &[]);
+    let said = message(&failed);
+    assert!(
+        said.starts_with("The review was not sent, and your drafts are still pending: Review cannot be submitted now"),
+        "{failed}"
+    );
+    assert!(
+        said.contains("1 finding you have not decided on was not sent"),
+        "{said}"
+    );
+    pending_review(&live, "", &[("c1", 4, "Why four?")]);
+    let shown = live.json(&SHOW, &[])["data"].clone();
+    assert_eq!(shown["drafts"][0]["id"], "c1");
+    assert_eq!(shown["heldBack"][0]["body"], "Round once", "{shown}");
+}
+
+/// GitHub has one summary for a review: an agent's words come out of it and mine stay.
+#[test]
+fn prs_finish_takes_an_agents_words_out_of_my_summary() {
+    let live = with_a_finding();
+    pending_review(&live, "Mine first.", &[]);
+    let whole = "Mine first.\n\nThe agent's part.";
+    let cut =
+        json!({"pullRequestReview": {"id": "PRR_9", "body": whole, "comments": {"totalCount": 1}}});
+    answers(&live, "summary", "updatePullRequestReview", cut);
+    let draft = ["prs", "draft", "lantern-cove", "12", "--json"];
+    live.json(
+        &[&draft[..], &["--text=The agent's part."]].concat(),
+        &REVIEWER,
+    );
+    pending_review(&live, whole, &[]);
+    live.write("gh-asked", "");
+    let done = finish(&live, "12", &["--as=comment"], &[]);
+    assert_eq!(
+        (&done["data"]["comments"], &done["data"]["heldBack"]),
+        (&json!(1), &json!(1)),
+        "{done}"
+    );
+    let calls = live.read("gh-asked");
+    assert!(
+        calls.contains("summary review=PRR_9 body=Mine first. \n"),
+        "{calls}"
+    );
+    pending_review(&live, "Mine first.", &[]);
+    let shown = live.json(&SHOW, &[])["data"].clone();
+    assert_eq!(shown["drafts"][0].get("finding"), None, "{shown}");
+    assert_eq!(shown["heldBack"][0]["body"], "The agent's part.");
+}
+
+/// What a review cannot be is said before anything is written.
+#[test]
+fn prs_finish_says_what_it_cannot_send() {
+    let live = with_a_finding();
+    let refused = |more: &[&str], why: &str| {
+        let said = finish(&live, "12", more, &[]);
+        assert_eq!(said["error"]["code"], "usage", "{said}");
+        assert!(message(&said).contains(why), "{said}");
+    };
+    refused(&["--as=merge"], "--as is comment, approve or changes");
+    pending_review(&live, "", &[("c2", 9, "Round once")]);
+    refused(&["--as=changes"], "there is nothing to send");
+    refused(&["--as=comment"], "1 finding waits for you to decide");
+    let mine = live
+        .read("gh/show.json")
+        .replace(r#""author":{"login":"rosa"}"#, r#""author":{"login":"me"}"#);
+    live.write("gh/show.json", &mine);
+    refused(&["--as=approve"], "#12 is your own pull request");
+    let asked = live.read("gh-asked");
+    assert!(asked.lines().all(|l| l.starts_with("show ")), "{asked}");
+}
+
+/// Bitbucket's own calls: my text, each draft posted and its pending copy deleted, then the verdict.
+#[test]
+fn prs_finish_holds_back_a_finding_on_bitbucket() {
+    let live = on_bitbucket();
+    live.session(REVIEWER[0].1, json!({}));
+    // Draft 20, whose words the session wrote.
+    let made = live.read("made.json").replace("\"id\":40", "\"id\":20");
+    let mine = live.read("made.json");
+    live.write("made.json", &made);
+    let draft = ["prs", "draft", "lantern-cove", "31", "--text=words 20"];
+    live.json(&[&draft[..], &["--json"]].concat(), &REVIEWER);
+    live.write("made.json", &mine);
+    live.write("twg-wrote", "");
+
+    live.write("no-approval", "");
+    let words = "Good work on the bells";
+    let approve = ["--as=approve", "--text", words];
+    let failed = finish(&live, "31", &approve, &[]);
+    let said = message(&failed);
+    assert!(
+        said.contains("Your text was sent, so leave it out when you finish again. 2 drafts were sent, and the approval was not sent: You cannot approve"),
+        "{said}"
+    );
+    let wrote = live.read("twg-wrote");
+    let wrote: Vec<&str> = wrote.lines().collect();
+    let steps = [
+        "comment delete --pull-request=31 --comment=20 ",
+        "--text=Good work on the bells ",
+        "--text=words 21 ",
+        "--comment=21 ",
+        "--text=words 22 --reply-to=40 ",
+        "--comment=22 ",
+    ];
+    assert_eq!(wrote.len(), steps.len(), "{wrote:?}");
+    for (call, step) in wrote.iter().zip(steps) {
+        assert!(call.contains(step) && !call.contains("--pending"), "{call}");
+    }
+
+    let mut pr: Value = serde_json::from_str(&live.read("pr.json")).unwrap();
+    pr["_comments"] = json!([]);
+    live.write("pr.json", &pr.to_string());
+    let show = ["prs", "show", "lantern-cove", "31", "--json"];
+    let held = live.json(&show, &[])["data"]["heldBack"].clone();
+    assert_eq!(
+        (&held[0]["body"], &held[0]["from"], &held[0]["side"]),
+        (&json!("words 20"), &json!(7), &json!("old")),
+        "{held}"
+    );
+    let done = finish(&live, "31", &["--as=changes", "--text=Two things"], &[]);
+    assert_eq!(done["data"]["verdict"], "changes", "{done}");
+    let last = live.read("twg-wrote");
+    assert!(
+        last.lines().last().unwrap().contains("request-changes 31"),
+        "{last}"
+    );
+}
+
+/// My draft that answers a finding would lose what it answers.
+#[test]
+fn prs_finish_asks_for_a_finding_my_draft_answers() {
+    let live = on_bitbucket();
+    live.session(REVIEWER[0].1, json!({}));
+    let made = live.read("made.json").replace("\"id\":40", "\"id\":21");
+    live.write("made.json", &made);
+    let draft = ["prs", "draft", "lantern-cove", "31", "--text=words 21"];
+    live.json(&[&draft[..], &["--json"]].concat(), &REVIEWER);
+    live.write("twg-wrote", "");
+    let refused = finish(&live, "31", &["--as=approve"], &[]);
+    assert!(
+        message(&refused).contains("your draft 22 answers the finding 21"),
+        "{refused}"
+    );
+    assert_eq!(live.read("twg-wrote"), "");
 }
 
 const START: [&str; 5] = ["prs", "start", "lantern-cove", "12", "--json"];

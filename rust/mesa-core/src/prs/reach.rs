@@ -74,6 +74,12 @@ pub fn reach(call: &Call, project: &str) -> Option<Result<Reached, Failure>> {
     }))
 }
 
+/// `reach`, a project whose remote does not read told as a failure too.
+pub fn reached(call: &Call, project: &str) -> Result<Reached, Failure> {
+    reach(call, project)
+        .unwrap_or_else(|| Err(Failure::internal("the project's remote does not read")))
+}
+
 /// `unwrap`: a read's value, or its failure naming the CLI and where to fix it. `refused` is what
 /// was asked, not the CLI: its detail is the whole message.
 pub fn unwrap<T>(cli: &str, read: Result<T, ReadFailure>) -> Result<T, Failure> {
@@ -152,6 +158,19 @@ pub fn not_in_a_review(call: &Call, cannot: &str) -> Result<(), Failure> {
             )))
         }
     }
+}
+
+/// Refuses what only a person does (`cannot`, after "cannot") when an agent asks: in a Mesa
+/// session of any kind, a bot's too, or in Claude Code's own shell outside Mesa.
+pub fn by_a_person(cannot: &str) -> Result<(), Failure> {
+    let agent = crate::profile::context::window_id().is_some()
+        || std::env::var_os("CLAUDECODE").is_some_and(|v| !v.is_empty());
+    if agent {
+        return Err(Failure::usage(format!(
+            "an agent's session cannot {cannot}; a person does"
+        )));
+    }
+    Ok(())
 }
 
 /// A PR number the CLI checked (`wholeNumber`).

@@ -96,18 +96,23 @@ pub fn receipt_text(text: &str, secrets: &[String]) -> Option<(String, Vec<Strin
         .chars()
         .take(80)
         .collect();
-    let argv = crate::cli::dispatch::argv()?
-        .into_iter()
-        .map(|word| {
-            if !text.is_empty() && (word == text || word.ends_with(&format!("={text}"))) {
-                format!("{}{short}", &word[..word.len() - text.len()])
-            } else {
-                word
-            }
-        })
-        .map(|word| crate::shared::text::redact::text(&word, secrets))
+    let argv = argv_saying(text, &short)?
+        .iter()
+        .map(|word| crate::shared::text::redact::text(word, secrets))
         .collect();
     Some((short, argv))
+}
+
+/// The command line with `instead` where it gives `text`, alone or as `--flag=text`.
+pub fn argv_saying(text: &str, instead: &str) -> Option<Vec<String>> {
+    let argv = crate::cli::dispatch::argv()?.into_iter().map(|word| {
+        if !text.is_empty() && (word == text || word.ends_with(&format!("={text}"))) {
+            format!("{}{instead}", &word[..word.len() - text.len()])
+        } else {
+            word
+        }
+    });
+    Some(argv.collect())
 }
 
 /// `acceptsMesaWrites`: a vault folder Obsidian opened, or one `mesa vault init` made.
@@ -364,7 +369,25 @@ pub(crate) fn record_or_warn(
     call: &crate::cli::dispatch::Call,
     action: Action,
 ) -> (Value, Option<String>) {
-    record(call, action).unwrap_or_else(|| {
+    or_warn(record(call, action))
+}
+
+/// `record_or_warn`, with `***` for `text` in the command line the receipt keeps.
+pub(crate) fn record_hiding(
+    call: &crate::cli::dispatch::Call,
+    text: &str,
+    action: Action,
+) -> (Value, Option<String>) {
+    let written = || {
+        let vault = vault_for(call)?;
+        let profile = crate::profile::context::current(call);
+        Some(kept(vault, &profile, &argv_saying(text, "***")?, action))
+    };
+    or_warn(written())
+}
+
+fn or_warn(written: Option<(Value, Option<String>)>) -> (Value, Option<String>) {
+    written.unwrap_or_else(|| {
         let warning = "no receipt: the receipt could not be written";
         (Value::Null, Some(warning.to_owned()))
     })

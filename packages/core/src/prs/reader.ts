@@ -52,7 +52,12 @@ export type PrDraft = {
   body: string;
   /** The thread it answers, when it is a reply. */
   replyTo?: string;
+  /** An agent's session wrote it and I have not decided on it (CONTEXT.md, Finding). */
+  finding?: PrFinding;
 } & PrLines;
+
+/** Which session wrote a finding, how it scored it (1 to 10), and when. */
+type PrFinding = { session: string; score: number | null; at: string };
 
 export type PrFile = { path: string; additions: number; deletions: number };
 
