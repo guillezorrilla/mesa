@@ -143,8 +143,9 @@ fn response(raw: &Value, done: bool) -> Option<(String, Vec<Pr>)> {
     let mut found: Vec<&Value> = nodes(data.get("repository")?.get("pullRequests")?)?
         .iter()
         .collect();
+    // The open ones are worth having without the closed ones.
     if done {
-        found.extend(nodes(data.get("done")?)?);
+        found.extend(data.get("done").and_then(nodes).into_iter().flatten());
     }
     let mut prs = found
         .into_iter()

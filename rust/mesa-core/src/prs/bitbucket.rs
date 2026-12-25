@@ -42,7 +42,8 @@ fn numbers(repo: &str, state: &str) -> Option<Result<Vec<String>, Failure>> {
     let mut query = vec!["bitbucket", "pull-requests", "query", "--repo", repo];
     query.extend(["--state", state, "--limit", "50"]);
     let days = format!("{DONE_DAYS}d");
-    // shortcut: Bitbucket does not say when one was declined, so a later comment lists it again.
+    // shortcut: Bitbucket does not say when one was declined, so a later comment lists it again. The 50 are
+    // everyone's; ask by reviewer when a repository closes more in that time.
     match state {
         "OPEN" => {}
         "MERGED" => query.extend(["--merged-since", &days]),
@@ -62,21 +63,23 @@ pub fn read(repo: &str, done: bool) -> Option<Read> {
         false => &["OPEN"],
     };
     let found = at_once(states.iter(), |state| numbers(repo, state));
-    let found: Vec<_> = found.into_iter().collect::<Option<_>>()?;
     let me = match who {
         Ok(me) => me,
         Err(("timeout", _)) => return None,
         Err(failure) => return Some(Err(failure)),
     };
     let mut ids: Vec<String> = Vec::new();
-    for some in found {
+    for (state, some) in states.iter().zip(found) {
         match some {
             // One that closed between two of the reads is in both.
-            Ok(some) => {
+            Some(Ok(some)) => {
                 let new: Vec<_> = some.into_iter().filter(|id| !ids.contains(id)).collect();
                 ids.extend(new);
             }
-            Err(failure) => return Some(Err(failure)),
+            // The open ones are worth having without the closed ones.
+            _ if *state != "OPEN" => {}
+            Some(Err(failure)) => return Some(Err(failure)),
+            None => return None,
         }
     }
     let mut reads = Vec::new();
@@ -116,6 +119,13 @@ pub(super) fn posted(all: &[Value]) -> Vec<&Value> {
     all.iter()
         .filter(|c| c["deleted"] != true && c["pending"] != true)
         .collect()
+}
+
+/// My Pending drafts among `all`.
+pub(super) fn my_drafts<'a>(all: &'a [Value], me: &str) -> impl Iterator<Item = &'a Value> {
+    all.iter().filter(move |c| {
+        c["pending"] == true && c["deleted"] != true && user(&c["user"]).as_deref() == Some(me)
+    })
 }
 
 /// The comment at the top of the Bitbucket thread that holds comment `id` of `all`.

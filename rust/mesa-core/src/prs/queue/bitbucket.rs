@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use super::Facts;
-use crate::prs::bitbucket::{BATCH, twg_within, user};
+use crate::prs::bitbucket::{BATCH, my_drafts, twg_within};
 use crate::prs::checks::row::{bitbucket_check, rolled_up};
 use crate::prs::list::Pr;
 use crate::prs::show::diffstat;
@@ -32,14 +32,12 @@ pub(in crate::prs) fn facts(pr: &Value, me: &str) -> Facts {
         json!({"state": rolled_up(&all).as_str().unwrap_or("none"), "failing": failing})
     });
     let comments = pr["_comments"].as_array().filter(|_| !no_comments);
-    let mine = |c: &&Value| {
-        c["pending"] == true && c["deleted"] != true && user(&c["user"]).as_deref() == Some(me)
-    };
     Facts {
         draft: pr["draft"].as_bool(),
         checks: checks.unwrap_or_default(),
-        unsent: comments.map(|all| all.iter().filter(mine).count() as u64),
+        unsent: comments.map(|all| my_drafts(all, me).count() as u64),
         no_comments,
+        no_commits: failed("pull request commits"),
         ..Facts::default()
     }
 }
@@ -56,6 +54,10 @@ pub(in crate::prs) fn read_each<'a>(repo: &str, prs: impl Iterator<Item = &'a mu
                 pr.facts.conflict = conflict(repo, &n);
             }
         });
+        // Bitbucket that answers for none of them would keep the list waiting for the rest.
+        if some.iter().all(|pr| pr.facts.size.is_none()) {
+            break;
+        }
     }
 }
 

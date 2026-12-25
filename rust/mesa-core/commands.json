@@ -4946,7 +4946,7 @@
         },
         "done": {
           "type": "boolean",
-          "description": "Also list the PRs you approved, and the ones you reviewed that were merged or closed in the last 7 days"
+          "description": "Also list the ones you approved or left drafts on, and the ones you reviewed that closed in the last 7 days"
         }
       },
       "example": "mesa prs --project lantern-cove"

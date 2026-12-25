@@ -292,9 +292,15 @@ pub fn list(call: &Call) -> Option<ExitCode> {
             let (bucket, since) =
                 crate::prs::list::bucket(&pr, &me).unwrap_or(("other", Value::Null));
             let mine = pr.author == me;
-            // One that is closed is mine to see when I reviewed it.
-            let through = done && (pr.state == "open" || pr.reviews.iter().any(|r| r.0 == me));
-            if mine || (bucket == "done" && !through) || (bucket == "other" && !all) {
+            // A closed one is mine to see when I reviewed it, and one not for me when I left drafts on it.
+            let reviewed = pr.state == "open" || pr.reviews.iter().any(|r| r.0 == me);
+            let drafted = pr.facts.unsent.is_some_and(|n| n > 0);
+            let shown = match bucket {
+                "done" => done && reviewed,
+                "other" => all || (done && drafted),
+                _ => true,
+            };
+            if mine || !shown {
                 continue;
             }
             listed.push((pr, bucket, since));
@@ -307,7 +313,10 @@ pub fn list(call: &Call) -> Option<ExitCode> {
         }
         for (pr, bucket, since) in &listed {
             let mut row = json!({"project": name, "provider": provider, "number": pr.number, "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at, "author": pr.author_name, "bucket": bucket, "since": since});
-            crate::prs::queue::place(&mut row, pr, &me);
+            let place = crate::prs::queue::place(pr, &me, bucket, since);
+            if let (Some(row), Value::Object(place)) = (row.as_object_mut(), place) {
+                row.extend(place);
+            }
             prs.push(row);
         }
     }

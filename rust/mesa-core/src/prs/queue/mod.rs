@@ -23,38 +23,43 @@ pub struct Facts {
     pub unsent: Option<u64>,
     /// The comments did not read, so what the threads say is not known.
     pub no_comments: bool,
+    /// The commits did not read, so news since my last word may be missing.
+    pub no_commits: bool,
 }
 
-/// The queue's keys of `pr`'s row, whose `bucket` and `since` are for `me`.
-pub fn place(row: &mut Value, pr: &Pr, me: &str) {
+/// The queue's keys of `pr`'s row, in `bucket` for `me` with `since` as its evidence.
+pub fn place(pr: &Pr, me: &str, bucket: &str, since: &Value) -> Value {
     let verdict = verdict(pr, me);
-    let (turn, reason) = turn(row, pr, verdict);
+    let (turn, reason) = turn(pr, bucket, since, verdict);
     let size = |at: usize| pr.facts.size.map(|s| s[at]);
-    let more = json!({"turn": turn, "reason": reason, "threads": threads(pr, me),
+    json!({"turn": turn, "reason": reason, "threads": threads(pr, me),
         "checks": pr.facts.checks, "reviewers": reviewers(pr, me), "additions": size(0),
         "deletions": size(1), "files": size(2), "draft": pr.facts.draft,
-        "conflict": pr.facts.conflict, "verdict": verdict, "unsent": pr.facts.unsent});
-    if let (Some(row), Value::Object(more)) = (row.as_object_mut(), more) {
-        row.extend(more);
-    }
+        "conflict": pr.facts.conflict, "verdict": verdict, "unsent": pr.facts.unsent})
 }
 
 /// Whose turn it is, and the code of why. Never `ready` on a fact that is not known.
-fn turn(row: &Value, pr: &Pr, verdict: Option<&'static str>) -> (&'static str, &'static str) {
+fn turn(
+    pr: &Pr,
+    bucket: &str,
+    since: &Value,
+    verdict: Option<&'static str>,
+) -> (&'static str, &'static str) {
     if pr.state != "open" {
         return ("done", pr.state);
     }
     let facts = &pr.facts;
     let (draft, conflict) = (facts.draft == Some(true), facts.conflict == Some(true));
+    let known = facts.draft.is_some() && facts.conflict.is_some() && facts.unsent.is_some();
+    let known = known && !facts.no_comments && !facts.no_commits;
     let passing = matches!(facts.checks["state"].as_str(), Some("passing" | "none"));
-    match row["bucket"].as_str().unwrap_or_default() {
+    let ready = verdict == Some("approved") && known && passing && !draft && !conflict;
+    match bucket {
         _ if facts.unsent.is_some_and(|n| n > 0) => ("you", "unsent"),
-        "updated" if row["since"]["replies"] != 0 => ("you", "replies"),
+        "updated" if since["replies"] != 0 => ("you", "replies"),
         "updated" => ("you", "updated"),
         "need" if !draft => ("you", "asked"),
-        _ if verdict == Some("approved") && passing && facts.conflict == Some(false) && !draft => {
-            ("ready", "approved")
-        }
+        _ if ready => ("ready", "approved"),
         _ if conflict => ("waiting", "conflict"),
         _ if draft => ("waiting", "draft"),
         "other" => ("waiting", "other"),

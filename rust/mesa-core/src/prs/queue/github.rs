@@ -35,7 +35,7 @@ pub(in crate::prs) fn facts(n: &Value) -> Facts {
         checks: checks(n).unwrap_or_default(),
         size: size(),
         unsent: unsent(n),
-        no_comments: false,
+        ..Facts::default()
     }
 }
 
@@ -44,6 +44,9 @@ fn checks(n: &Value) -> Option<Value> {
         Some(head) => head.get("commit")?.get("statusCheckRollup")?,
         None => &Value::Null,
     };
+    if !rollup.is_null() && !rollup["contexts"].is_object() {
+        return None;
+    }
     let counts = ["checkRunCountsByState", "statusContextCountsByState"];
     let counts = counts
         .iter()

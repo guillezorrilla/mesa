@@ -628,6 +628,10 @@ fn a_queue_on_github() -> Live {
         pr(12, json!({})),
         // Mine is never listed.
         pr(13, json!({"author": {"login": "me"}})),
+        pr(
+            15,
+            json!({"unsent": {"nodes": [{"body": "", "comments": {"totalCount": 1}}]}})
+        ),
         // No checks at all is nothing that fails.
         pr(14, approved(json!({"head": head(Value::Null)}))),
     ]);
@@ -664,6 +668,7 @@ fn a_github_row_says_whose_turn_it_is_and_why() {
             (11, "waiting", "commented"),
             (12, "waiting", "other"),
             (14, "ready", "approved"),
+            (15, "you", "unsent"),
             (20, "done", "merged"),
             (21, "done", "closed"),
         ],
@@ -720,11 +725,14 @@ fn prs_lists_what_is_done_only_when_asked() {
     assert_eq!(numbers, [1, 2, 3, 4, 8, 9, 10, 11], "{listed}");
     let (code, out, _) = live.run(&["prs", "--done"], "", &[]);
     assert_eq!(code, Some(0));
+    assert!(!out.contains("Tide change 12"), "{out}");
     for words in [
         "Your turn: the author replied",
         "Ready to merge: you approved",
         "Waiting: conflicts with its base",
         "Done: merged",
+        // Not for me, but with drafts of mine.
+        "Tide change 15",
     ] {
         assert!(out.contains(words), "{words} in {out}");
     }
@@ -750,7 +758,8 @@ fn a_github_fact_held_back_does_not_fail_the_list() {
     assert_eq!(row(&listed, 5)["checks"], Value::Null);
 }
 
-/// lantern-cove on Bitbucket: 31 answered, 32 whose own reads fail, 33 approved, 40 merged.
+/// lantern-cove on Bitbucket: 31 answered, 32 whose own reads fail, 33 approved, 34 approved with its
+/// commits unread, 40 merged; the query for superseded ones fails.
 fn a_queue_on_bitbucket() -> Live {
     let live = Live::new();
     let origin = "https://bitbucket.org/kelp/lantern-cove.git";
@@ -763,15 +772,15 @@ fn a_queue_on_bitbucket() -> Live {
         r#"case "$*" in
   '--version'*) echo '1.0.0' ;;
   'whoami'*) echo '{"data": {"accountId": "me1"}}' ;;
-  *'query --repo kelp/lantern-cove --state OPEN --limit 50 --output'*) echo '[{"id": 31}, {"id": 32}, {"id": 33}]' ;;
+  *'query --repo kelp/lantern-cove --state OPEN --limit 50 --output'*) echo '[{"id": 31}, {"id": 32}, {"id": 33}, {"id": 34}]' ;;
   *'query --repo kelp/lantern-cove --state MERGED --limit 50 --merged-since 7d'*) echo '[{"id": 40}, {"id": 33}]' ;;
-  *'query --repo kelp/lantern-cove --state '*' --limit 50 --updated-since 7d'*) echo '[]' ;;
-  *'get 31 32 33 --comments --statuses'*) cat "$HOME/open.json" ;;
-  *'get 31 32 33 40 --comments --statuses'*) cat "$HOME/all.json" ;;
+  *'query --repo kelp/lantern-cove --state DECLINED --limit 50 --updated-since 7d'*) echo '[]' ;;
+  *'get 31 32 33 34 --comments --statuses'*) cat "$HOME/open.json" ;;
+  *'get 31 32 33 34 40 --comments --statuses'*) cat "$HOME/all.json" ;;
   *'pull-requests diffstat 32 '*|*'pull-requests conflicts 32 '*) echo 'twg: 500' >&2; exit 1 ;;
   *'pull-requests diffstat '*) echo '[{"new": {"path": "src/tide.rs"}, "lines_added": 9, "lines_removed": 1}]' ;;
   *'pull-requests conflicts 31 '*) echo '[{"path": "src/tide.rs"}]' ;;
-  *'pull-requests conflicts 33 '*) echo '[]' ;;
+  *'pull-requests conflicts 33 '*|*'pull-requests conflicts 34 '*) echo '[]' ;;
   *) echo "fake twg: refused $*" >&2; exit 97 ;;
 esac
 "#,
@@ -818,6 +827,14 @@ esac
                 {"source": "bitbucket", "operation": "pull request statuses", "message": "500"}]}),
         ),
         pr(33, i_approved.clone()),
+        pr(
+            34,
+            with(
+                i_approved.clone(),
+                json!({"_commits": [], "_failures": [
+                    {"source": "bitbucket", "operation": "pull request commits", "message": "500"}]}),
+            ),
+        ),
     ];
     let merged = pr(40, with(i_approved, json!({"state": "MERGED"})));
     live.write("open.json", &json!({"items": open}).to_string());
@@ -836,6 +853,7 @@ fn a_bitbucket_row_has_its_place_and_what_its_own_reads_say() {
             (31, "you", "replies"),
             (32, "you", "asked"),
             (33, "ready", "approved"),
+            (34, "waiting", "approved"),
             (40, "done", "merged"),
         ],
         "{listed}"

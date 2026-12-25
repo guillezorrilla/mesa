@@ -2699,7 +2699,7 @@ List the open pull requests that need you across projects (GitHub through gh, Bi
 
 - `--project <string>`: Only this project
 - `--all`: Also list open PRs that are not for you
-- `--done`: Also list the PRs you approved, and the ones you reviewed that were merged or closed in the last 7 days
+- `--done`: Also list the ones you approved or left drafts on, and the ones you reviewed that closed in the last 7 days
 
 Example: `mesa prs --project lantern-cove`
 

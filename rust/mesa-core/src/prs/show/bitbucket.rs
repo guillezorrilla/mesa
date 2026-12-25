@@ -4,7 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use super::PrRead;
-use crate::prs::bitbucket::{posted, root_of, whole};
+use crate::prs::bitbucket::{my_drafts, posted, root_of, whole};
 use crate::prs::checks::row::{bitbucket_check, order_checks, rolled_up};
 use crate::prs::list::{Failure as ReadFailure, text};
 use crate::prs::reach::twg;
@@ -78,11 +78,7 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
         }
         threads.push(row);
     }
-    let drafts: Vec<Value> = all
-        .iter()
-        .filter(|c| c["pending"] == true && c["deleted"] != true && user(c).as_deref() == Some(me))
-        .map(draft_of)
-        .collect::<Option<_>>()?;
+    let drafts: Vec<Value> = my_drafts(all, me).map(draft_of).collect::<Option<_>>()?;
     let check_list: Vec<Value> = raw["_statuses"]
         .as_array()
         .into_iter()
