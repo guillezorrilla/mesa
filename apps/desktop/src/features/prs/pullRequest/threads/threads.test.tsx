@@ -2,7 +2,7 @@
 import type { PrDetail } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
 import { button, click, envelope, failure, hoursAgo, prDetail, tab } from '@/lib/testing';
-import { cards, pressKey, search, section, showPr, side, status } from '@/lib/testing/showPr';
+import { card, cards, pressKey, search, section, showPr, side, status } from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
 
@@ -20,7 +20,7 @@ test('each thread is under its line of its side, the resolved and outdated ones 
     'Someone else asks',
     'let hits',
     'key(item, width)',
-    'Cache key',
+    'Your comment',
   ];
   expect(
     order.map((words) => text.indexOf(words)).every((at, i, all) => at > (all[i - 1] ?? 0)),
@@ -47,20 +47,24 @@ test('N and P step through every thread, opening it, and typing N in the search 
 test('the column lists every comment, and pressing one opens it on its line', async () => {
   await showPr(() =>
     prDetail({
-      conversation: [{ author: 'kim-o', at: hoursAgo(8), body: 'Nice work on the edge rules' }],
+      conversation: [
+        { author: 'kim-o', mine: false, at: hoursAgo(8), body: 'Nice work on the edge rules' },
+        { author: 'ana-r', mine: true, at: hoursAgo(7), body: 'Two notes', verdict: 'changes' },
+      ],
     }),
   );
-  expect(tab('Comments')?.textContent).toBe('Comments 4');
+  expect(tab('Comments')?.textContent).toBe('Comments 5');
   for (const words of [
     'cache.ts:40 (old)',
-    'cache.test.tsOutdated',
-    'Missing test for the 304 path',
+    'cache.test.tsMissing test for the 304 pathOutdated',
     'Nice work on the edge rules',
+    'YouAsked for changes',
   ])
     expect(side()).toContain(words);
-  expect(side()).not.toContain('Cache key ignores');
+  expect(side()).not.toContain('Width is part of the key now.');
   await click(document.querySelector<HTMLElement>('[data-group="Resolved"] button') ?? undefined);
-  expect(side()).toContain('1 reply, new since you wrote');
+  // The newest answer, and that I have not seen it.
+  expect(side()).toContain('lee-parkcache.ts:42Width is part of the key now.New');
   await click(
     document.querySelector<HTMLElement>('[data-group="Resolved"] li button') ?? undefined,
   );
@@ -103,7 +107,7 @@ test('a thread that could not be opened again stays as it was', async () => {
     { at: 'answers' },
   );
   await pressKey('Shift');
-  await click(button('Reopen'));
+  await click(button('Open again'));
   expect(cards()).toContainEqual(['Comment by You, cache.ts:42', true, true]);
 });
 
@@ -114,7 +118,7 @@ test('opened for the answers, it lands on the first new one', async () => {
 });
 
 test.each(['github', 'bitbucket'] as const)(
-  'Resolve and Reopen on %s ask core and read the PR again',
+  'Resolve and Open again on %s ask core and read the PR again',
   async (provider) => {
     const { calls } = await showPr(() => prDetail({ provider }), {
       'prs resolve': (args) =>
@@ -127,7 +131,7 @@ test.each(['github', 'bitbucket'] as const)(
       '477',
       'T3',
     ]);
-    await click(button('Reopen'));
+    await click(button('Open again'));
     expect(calls.filter((c) => c[2] === 'resolve').at(-1)).toContain('--reopen');
     expect(calls.filter((c) => c[2] === 'show')).toHaveLength(3);
   },
@@ -157,4 +161,44 @@ test("a re-review's verdicts label my threads and count; without them, resolved 
 
   await showPr(prDetail);
   expect(status()).toContain('1 of your 2 comments resolved');
+});
+
+test('a card says its state and line, who is who, what is new, and ends with the review of the new code', async () => {
+  const [thread] = prDetail().threads;
+  if (!thread) throw new Error('no thread');
+  const { comments } = thread;
+  const said = {
+    ...comments[1],
+    body: 'Use `width` and <b>see</b> [this](https://example.test/a)\n\n<!-- bot --><p>Or rename it</p>',
+  };
+  await showPr(
+    () =>
+      prDetail({
+        threads: [
+          {
+            ...thread,
+            resolved: false,
+            comments: [comments[0], said] as typeof comments,
+            verdict: { state: 'addressed', round: 2, agent: 'codex', note: 'The key has `width`.' },
+          },
+        ],
+      }),
+    {},
+    { agent: 'claude' },
+  );
+  const shown = card('Comment by You, cache.ts:42');
+  expect(shown?.querySelector('header')?.textContent).toBe('AddressedLine 42Resolve');
+  const said_ = [...(shown?.querySelectorAll('li') ?? [])];
+  expect(said_.map((each) => each.textContent)).toEqual([
+    'You9hCache key ignores the image width',
+    'LPlee-parkAuthor2hNewUse width and see this\nOr rename it',
+    'Codex checked the new codeThe key has width.',
+  ]);
+  expect(said_[1]?.querySelector('code')?.textContent).toBe('width');
+  expect(said_[1]?.querySelector('b')).toBeNull();
+  expect(said_[1]?.querySelector('a')?.getAttribute('target')).toBe('_blank');
+  // The row draws it too, and is one button, so with no link inside.
+  const row = document.querySelector('[data-group="Open"] li');
+  expect(row?.querySelector('code')?.textContent).toBe('width');
+  expect(row?.querySelector('a')).toBeNull();
 });

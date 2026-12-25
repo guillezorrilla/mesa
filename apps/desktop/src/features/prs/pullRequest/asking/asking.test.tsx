@@ -47,7 +47,7 @@ test('an answer sits on its line for me alone, becomes a comment, and closes', a
     ],
   ]);
   const answer = () => card('Answer, cache.ts:42');
-  expect(answer()?.textContent).toContain('Only you see this');
+  expect(answer()?.textContent).toContain('Only you see it');
   expect(answer()?.textContent).toContain('Why the width?');
   expect(answer()?.querySelector('strong')?.textContent).toBe('per size');
   expect(box('Ask about line 42')).toBeNull();
@@ -158,8 +158,39 @@ test('Finish review has its words written from my drafts, after mine, and sends 
   expect(box('Your words')?.readOnly).toBe(true);
   await act(async () => reply.resolve(answered('Two things on the key.')));
   expect(box('Your words')?.value).toBe('Nice.\n\nTwo things on the key.');
-  expect(asked('ask')[0]).toEqual(['--summary', '--', 'storefront', '477']);
+  expect(asked('ask')[0]).toEqual([
+    '--summary',
+    expect.stringMatching(/^--id=/),
+    '--',
+    'storefront',
+    '477',
+  ]);
   expect(asked('finish')).toEqual([]);
   await fill(box('Your words'), 'Two things.');
   expect(box('Your words')?.value).toBe('Two things.');
+});
+
+test('the words being written for me can be cancelled, and mine stay', async () => {
+  const reply = deferred();
+  const { asked, byTestId } = await showPr(
+    () => prDetail({ drafts: PR_DRAFTS }),
+    {
+      'prs ask': (args) =>
+        args.some((arg) => arg.startsWith('--cancel='))
+          ? envelope({ cancelled: true })
+          : reply.promise,
+    },
+    { agent, at: 'finish' },
+  );
+  const dialog = () => byTestId('finish-review-dialog')[0];
+  await fill(box('Your words'), 'Nice.');
+  await click(inside(dialog(), 'Write it from my comments'));
+  const id = asked('ask')[0]?.find((arg) => arg.startsWith('--id=')) ?? '';
+  await click(inside(dialog(), 'Cancel'));
+  expect(asked('ask')[1]).toEqual([id.replace('--id', '--cancel'), '--', 'storefront', '477']);
+  // Its answer came all the same.
+  await act(async () => reply.resolve(answered('Two things.')));
+  expect(box('Your words')?.value).toBe('Nice.');
+  expect(box('Your words')?.readOnly).toBe(false);
+  expect(inside(dialog(), 'Write it from my comments')).toBeDefined();
 });

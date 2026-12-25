@@ -214,3 +214,12 @@ Left open:
 - After a push, See what is new shows what came since the person's last review. On a first review there is none to compare with, so the link says Read the changes again and shows all of them.
 
 Evidence: `rust/mesa-cli/tests/app_pr_merge.rs` (each method and default, one not allowed, no permission and permission unread, what blocks it, a moved head before and during, resolve and reopen, an agent refused on both providers) and `app_prs.rs` (`a_row_is_ready_only_for_who_may_merge`), `merge.test.tsx`, `Reviews.test.tsx`, `threads.test.tsx` and `writing.test.tsx` in the app. The shapes of the answers read were checked on public repositories on 2026-12-25. Fakes only for each write: nothing was merged or resolved on a real pull request, and the answers of `twg`'s `merge`, `resolve` and `reopen` come from its 1.6.0 code.
+
+## Amended 2026-12-25: whose words, and a cancelled summary (#1716)
+
+- **Whose words.** `mesa prs show --json` says of each comment whether it is `mine`, by the provider's id and not by a name two people can share. In `conversation` the words of a review have its `verdict`. GitHub ties the two together. Bitbucket ties no comment to an approval or a change request, so Mesa takes the date of each from the pull request's activity (the call it already makes for the commit I last reviewed) and that person's comment nearest to it, within two minutes: `mesa prs finish` sends the verdict and then the words. A participant's `participated_on` was not used: it names one verdict, and for a change request it can be the date of a later comment.
+- **What is new, and who checked.** An answer in a thread of mine after my last word is `new`, by the rule that makes the thread `answered`. A comment verdict keeps the `agent` of the session that gave it, as a finding does; one kept before this says "The agent".
+- **Cancel the summary.** Write it from my comments has Cancel now, the same way as a question: `mesa prs ask ... --summary --id <name>`, ended by `--cancel <name>`. What I wrote stays, and an answer that came all the same is not put in.
+- **The arrows of the bar** go through the threads, the findings to decide on and my drafts. One that answers a thread is in that thread's card, so it is no stop of its own.
+
+Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_show_lists_every_*`, `prs_show_says_the_verdict_beside_its_words_on_bitbucket`, `prs_ask_ends_when_it_is_cancelled`), and `threads`, `findings` and `asking` in `apps/desktop/src/features/prs/pullRequest/`. Fakes only: no real pull request was read.

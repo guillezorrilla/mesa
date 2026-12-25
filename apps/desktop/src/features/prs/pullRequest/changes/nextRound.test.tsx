@@ -2,7 +2,16 @@
 import type { DiffRow, PrDetail, PrSince } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
 import { button, click, diffMeta, envelope, PR_ROWS, prDetail } from '@/lib/testing';
-import { cards, files, pressKey, showPr, side, sinceDiff, status } from '@/lib/testing/showPr';
+import {
+  cards,
+  commentRow,
+  files,
+  pressKey,
+  showPr,
+  side,
+  sinceDiff,
+  status,
+} from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
 
@@ -58,10 +67,7 @@ test('a next round opens on what came since my review, and has all the changes t
 test('a comment the shorter diff does not have is in the column, and goes to it in all', async () => {
   await nextRound();
   expect(side()).toContain('Missing test for the 304 path');
-  const row = [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] li button')].find((b) =>
-    b.textContent?.includes('Someone else asks'),
-  );
-  await click(row);
+  await click(commentRow('Someone else asks'));
   await pressKey('Shift');
   expect(which()[1]).toEqual(['All changes', true]);
   expect(cards()[0]).toEqual(['Comment by kim-o, cache.ts:40 (old)', true, true]);
@@ -77,9 +83,7 @@ test('a comment pressed while the changes are read waits for them, and stays on 
     'prs diff': () => read.then(() => envelope({ rows: NEW_ROWS, since })),
   });
   await click(document.querySelector<HTMLElement>('[data-group="Resolved"] button') ?? undefined);
-  const mine = [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] li button')].find(
-    (row) => row.textContent?.includes('cache.ts:42'),
-  );
+  const mine = commentRow('cache.ts:42');
   expect(mine).toBeDefined();
   await click(mine);
   expect(cards()).toEqual([]);

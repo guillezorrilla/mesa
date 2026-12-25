@@ -1,4 +1,6 @@
 import type { PrDetail, PrDraft } from '@mesa/core';
+import { Bot } from 'lucide-react';
+import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
 import { type Finding, threadOf, writerOf } from '../drafts';
@@ -49,17 +51,24 @@ export function FindingsGroup(props: {
           if (!threadOf(props.pr, finding) && !props.canGoTo(finding))
             return <li key={finding.id}>{notes.findingCard(finding, true)}</li>;
           return (
-            <li key={finding.id} className="pb-1.5">
+            <li key={finding.id}>
               <CommentRow
                 place={finding}
+                face={<PersonAvatar icon={Bot} size="md" />}
+                who={writerOf(finding, props.who)}
                 body={finding.body}
-                note={finding.outdated && 'The branch changed since, so look at its lines first'}
+                state={
+                  finding.outdated && (
+                    <span className="text-muted-foreground">
+                      The branch changed since, so look at its lines first
+                    </span>
+                  )
+                }
                 selected={props.selected === finding.id}
                 onGo={() => props.onGo(finding)}
-              />
-              <div className="flex gap-1.5 px-2.5">
+              >
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="outline"
                   disabled={acts.keeping}
                   onClick={() => acts.keep([finding])}
@@ -67,7 +76,7 @@ export function FindingsGroup(props: {
                   Keep
                 </Button>
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="ghost"
                   className="text-muted-foreground"
                   disabled={acts.keeping}
@@ -75,7 +84,7 @@ export function FindingsGroup(props: {
                 >
                   Discard
                 </Button>
-              </div>
+              </CommentRow>
             </li>
           );
         })}

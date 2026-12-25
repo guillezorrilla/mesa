@@ -6,12 +6,13 @@ use serde_json::{Map, Value, json};
 use super::PrRead;
 use crate::prs::checks::row::{bitbucket_check, order_checks, rolled_up};
 use crate::prs::list::pr::{Pr, last_word};
-use crate::prs::queue::{answered, bitbucket::conflict};
+use crate::prs::queue::bitbucket::conflict;
 use crate::prs::reach::bitbucket::twg;
 use crate::prs::reach::bitbucket::whole;
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::github::text;
 use crate::prs::show::bitbucket_comments::{my_drafts, posted, root_of};
+use crate::prs::show::mark_new;
 
 /// `showBitbucket`: who I am and the PR with its comments, and its diffstat, through `twg`.
 pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
@@ -128,7 +129,10 @@ fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
             .as_str()
             .and_then(crate::shared::formats::schema::iso_offset_ms)
     };
-    let comment = |c: &&Value| json!({"author": c["user"]["display_name"], "at": c["created_on"], "body": c["content"]["raw"]});
+    let comment = |c: &&Value| {
+        json!({"author": c["user"]["display_name"], "mine": user(c).as_deref() == Some(me),
+        "at": c["created_on"], "body": c["content"]["raw"]})
+    };
     let (mut threads, mut conversation) = (Vec::new(), Vec::new());
     for (id, mut group) in groups {
         group.sort_by_key(|c| ms(c));
@@ -141,15 +145,12 @@ fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
         }
         let (line, from, side) = lines(&root["inline"]);
         let mine = first["id"] == id && user(first)? == me;
-        let replies: Vec<_> = group[1..]
-            .iter()
-            .filter_map(|c| Some((user(c)?, c["created_on"].as_str()?)))
-            .collect();
-        let replies = replies.iter().map(|(who, at)| (who.as_str(), *at));
+        let mut comments: Vec<Value> = group.iter().map(comment).collect();
+        let answered = mine && mark_new(&mut comments, last);
         // Bitbucket's API sends `outdated` without documenting it: a missing one is not outdated.
         let mut row = json!({"id": id.as_f64().map(crate::shared::formats::js_json::number_text)?,
             "author": first["user"]["display_name"], "mine": mine,
-            "answered": mine && answered(replies, me, last),
+            "answered": answered,
             "path": root["inline"]["path"], "line": line, "from": from, "side": side,
             "body": first["content"]["raw"], "resolved": !root["resolution"].is_null(),
             "outdated": root["inline"]["outdated"] == true});
@@ -160,7 +161,7 @@ fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
             row["lastReply"] =
                 json!({"author": reply["user"]["display_name"], "body": reply["content"]["raw"]});
         }
-        row["comments"] = json!(group.iter().map(comment).collect::<Vec<_>>());
+        row["comments"] = json!(comments);
         threads.push(row);
     }
     conversation.sort_by_key(|c| ms(c));

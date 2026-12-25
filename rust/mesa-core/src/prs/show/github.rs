@@ -153,7 +153,7 @@ fn github_read(raw: &Value, threads: &[Value]) -> Option<PrRead> {
     );
     detail.insert(
         "conversation".into(),
-        json!(github_threads::conversation(node)?),
+        json!(github_threads::conversation(node, &me)?),
     );
     detail.insert("drafts".into(), json!(drafts));
     detail.insert("files".into(), json!(files));

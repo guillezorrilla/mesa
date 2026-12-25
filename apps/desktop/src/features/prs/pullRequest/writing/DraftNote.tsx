@@ -1,8 +1,8 @@
 import type { PrDetail, PrDraft } from '@mesa/core';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { PlaceTag } from '../threads/PlaceTag';
-import { shortPlace } from '../threads/threadPlace';
+import { Pencil, SquarePen, Trash2 } from 'lucide-react';
+import { IconButton } from '@/components/controls/IconButton';
+import { NoteCard } from '../cards/NoteCard';
+import { SaidText } from '../cards/SaidText';
 import type { PrActs } from '../usePrActs';
 import { EditField } from './EditField';
 import { editId, type PrWriting } from './usePrWriting';
@@ -13,8 +13,10 @@ export function DraftNote(props: {
   acts: Pick<PrActs, 'editDraft'>;
   writing: PrWriting;
   draft: PrDraft;
-  /** On its own, rather than in its thread's card. */
-  card?: boolean;
+  /** In its thread's card, rather than on its own. */
+  inThread?: boolean;
+  /** The one last gone to. */
+  selected?: boolean;
   /** Where it is, when nothing around it says so. */
   placed?: boolean;
   onDiscard: (draft: PrDraft) => void;
@@ -23,28 +25,24 @@ export function DraftNote(props: {
   const id = editId(draft.id);
   if (writing.isOpen(id)) return <EditField {...props} />;
   return (
-    <article
-      aria-label={`Your draft, ${shortPlace(draft)}`}
-      className={cn(
-        props.card && 'my-1.5 max-w-3xl rounded-md border bg-background px-3 pt-1.5 pb-3 font-sans',
-      )}
+    <NoteCard
+      name="Your draft"
+      place={draft}
+      placed={props.placed}
+      selected={props.selected}
+      look="draft"
+      icon={SquarePen}
+      title="Your draft"
+      end={
+        <>
+          <span className="mr-1">Only you see it</span>
+          <IconButton label="Edit draft" icon={Pencil} onClick={() => writing.open(id)} />
+          <IconButton label="Discard draft" icon={Trash2} onClick={() => props.onDiscard(draft)} />
+        </>
+      }
+      inThread={props.inThread}
     >
-      <div className="flex items-center gap-2">
-        {props.placed && <PlaceTag place={draft} />}
-        <span className="shrink-0 font-medium text-[13px]">You</span>
-        <span className="min-w-0 flex-1 truncate text-state-idle text-xs">
-          Draft, only you see it
-        </span>
-        <span className="-mr-1.5 flex shrink-0 text-muted-foreground">
-          <Button variant="ghost" size="xs" onClick={() => writing.open(id)}>
-            Edit
-          </Button>
-          <Button variant="ghost" size="xs" onClick={() => props.onDiscard(draft)}>
-            Discard
-          </Button>
-        </span>
-      </div>
-      <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed">{draft.body}</p>
-    </article>
+      <SaidText text={draft.body} />
+    </NoteCard>
   );
 }

@@ -2,10 +2,10 @@ import type { PrDetail, PrDraft } from '@mesa/core';
 import { Bot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { lineLabel } from '@/features/git/diff/notes/lineLabel';
-import { cn } from '@/lib/utils';
+import { NoteButtons } from '../cards/NoteButtons';
+import { NoteCard } from '../cards/NoteCard';
+import { SaidText } from '../cards/SaidText';
 import type { Finding } from '../drafts';
-import { PlaceTag } from '../threads/PlaceTag';
-import { shortPlace } from '../threads/threadPlace';
 import type { PrActs } from '../usePrActs';
 import { EditField } from '../writing/EditField';
 import { editId, type PrWriting } from '../writing/usePrWriting';
@@ -26,8 +26,8 @@ export function FindingCard(props: {
   who: string;
   /** The one last gone to. */
   selected?: boolean;
-  /** On its own, rather than in the card of the thread it answers. */
-  card?: boolean;
+  /** In the card of the thread it answers, rather than on its own. */
+  inThread?: boolean;
   /** Where it is, when nothing around it says so. */
   placed?: boolean;
   onDiscard: (draft: PrDraft) => void;
@@ -37,41 +37,30 @@ export function FindingCard(props: {
   const id = editId(finding.id);
   if (writing.isOpen(id)) return <EditField {...props} draft={finding} />;
   return (
-    <article
-      aria-label={`Finding, ${shortPlace(finding)}`}
-      aria-current={props.selected || undefined}
-      className={cn(
-        'font-sans',
-        props.card &&
-          'my-1.5 max-w-3xl rounded-md border border-primary/40 bg-primary/5 px-3 py-2.5',
-        props.card && props.selected && 'border-ring',
-      )}
+    <NoteCard
+      name="Finding"
+      place={finding}
+      placed={props.placed}
+      look="agent"
+      icon={Bot}
+      title={`${props.who} found this`}
+      end={score !== null && <span className="pr-2 tabular-nums">sure {score} of 10</span>}
+      selected={props.selected}
+      inThread={props.inThread}
     >
-      <div className="flex flex-wrap items-center gap-x-2">
-        <Bot aria-hidden className="size-4 shrink-0 text-primary" />
-        {props.placed && <PlaceTag place={finding} />}
-        <span className="font-medium text-[13px] first-letter:uppercase">
-          {props.who} found this
-        </span>
-        {score !== null && (
-          <span className="ml-auto text-muted-foreground text-xs tabular-nums">
-            sure {score} of 10
-          </span>
-        )}
-      </div>
-      <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{finding.body}</p>
+      <SaidText text={finding.body} />
       {finding.held && (
-        <p className="mt-1 text-muted-foreground text-xs">
+        <p className="mt-2 text-muted-foreground text-xs">
           Not sent with your last review, so it is only in Mesa.{' '}
           {finding.outdated && movedWords(finding)}
         </p>
       )}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <Button size="xs" disabled={acts.keeping} onClick={() => acts.keep([finding])}>
+      <NoteButtons>
+        <Button size="sm" disabled={acts.keeping} onClick={() => acts.keep([finding])}>
           Keep as my comment
         </Button>
         <Button
-          size="xs"
+          size="sm"
           variant="outline"
           disabled={acts.keeping}
           onClick={() => writing.open(id)}
@@ -79,7 +68,7 @@ export function FindingCard(props: {
           Edit
         </Button>
         <Button
-          size="xs"
+          size="sm"
           variant="ghost"
           className="text-muted-foreground"
           disabled={acts.keeping}
@@ -87,7 +76,7 @@ export function FindingCard(props: {
         >
           Discard
         </Button>
-      </div>
-    </article>
+      </NoteButtons>
+    </NoteCard>
   );
 }

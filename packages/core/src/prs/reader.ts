@@ -1,5 +1,6 @@
 import type { PrFacts } from './buckets.js';
 import type { MergeMethod } from './merge-methods.js';
+import type { Verdict } from './queue.js';
 
 /** What a list row names about a PR, besides its bucket. */
 export type PrHead = {
@@ -12,8 +13,24 @@ export type PrHead = {
   authorName: string;
 };
 
-/** One comment as others see it: provider text, untrusted, shown plain. */
-export type ThreadComment = { author: string; at: string; body: string };
+/** One comment as others see it: provider text, untrusted. */
+export type ThreadComment = {
+  author: string;
+  /** I wrote it. */
+  mine: boolean;
+  /** In a thread of mine: said after my last word on the pull request. */
+  new?: boolean;
+  at: string;
+  body: string;
+};
+
+/**
+ * What was said on no line. The words of a review say its verdict; on Bitbucket only an approval's or a
+ * change request's do, found by its time.
+ */
+export type ConversationComment = ThreadComment & {
+  verdict?: Verdict;
+};
 
 /** The lines a comment sits on; no line when the diff no longer shows it, or it is on the file. */
 type PrLines = {
@@ -109,7 +126,7 @@ export type PrRead = {
   /** Every inline thread, mine and others'. */
   threads: PrThread[];
   /** What was said on no line, reviews' own words included, oldest first. */
-  conversation: ThreadComment[];
+  conversation: ConversationComment[];
   drafts: PrDraft[];
   files: PrFile[];
 };

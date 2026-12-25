@@ -30,6 +30,12 @@ export function usePrAsks(
   const call = useCall();
   const run = useRun();
   const [answers, change] = useProfileKeptLive('pr-asks', prKey(pr), NONE);
+  /** Puts a question, or asks for the summary; `cancel` ends it, with its agent. */
+  const put = (cancel: AbortSignal, about?: { place: LinesPlace; text: string }) => {
+    const id = crypto.randomUUID();
+    cancel.addEventListener('abort', () => run('prs.cancelAsk', { project, number, id }));
+    return call('prs.ask', { project, number, id, about });
+  };
   return {
     answers: answers.map((each) =>
       hasMoved(each.head, headSha) ? { ...each, place: { ...each.place, outdated: true } } : each,
@@ -41,9 +47,7 @@ export function usePrAsks(
      * more to say.
      */
     ask: async (place: LinesPlace, text: string, cancel: AbortSignal) => {
-      const id = crypto.randomUUID();
-      cancel.addEventListener('abort', () => run('prs.cancelAsk', { project, number, id }));
-      const said = await call('prs.ask', { project, number, about: { place, text, id } });
+      const said = await put(cancel, { place, text });
       if (!said.ok) return cancel.aborted ? '' : said.error.message;
       const { answer, agent, head } = said.data;
       if (hasMoved(head, headSha)) {
@@ -54,9 +58,13 @@ export function usePrAsks(
       change((last) => [...last, kept]);
       return undefined;
     },
-    /** Has my review's summary written from my drafts for `fill`, or resolves to why not. */
-    summary: async (fill: (words: string) => void) => {
-      const said = await call('prs.ask', { project, number });
+    /**
+     * Has my review's summary written from my drafts for `fill`, or resolves to why not; `cancel` ends
+     * it, and nothing is filled in.
+     */
+    summary: async (fill: (words: string) => void, cancel: AbortSignal) => {
+      const said = await put(cancel);
+      if (cancel.aborted) return '';
       if (!said.ok) return said.error.message;
       fill(said.data.answer);
       return undefined;

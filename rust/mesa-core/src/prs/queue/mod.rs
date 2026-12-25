@@ -101,14 +101,9 @@ pub fn words(row: &Value) -> String {
     format!("{turn}: {reason}")
 }
 
-/// Whether `replies` (who, and when) to a thread of mine have someone else's after `last`, my last word.
-pub fn answered<'a>(
-    mut replies: impl Iterator<Item = (&'a str, &'a str)>,
-    me: &str,
-    last: Option<i64>,
-) -> bool {
-    let new = |at: &str| iso_offset_ms(at).is_some_and(|at| last.is_none_or(|last| at > last));
-    replies.any(|(who, at)| who != me && new(at))
+/// Whether something said `at` a time came after `last`, my last word.
+pub fn after(at: &str, last: Option<i64>) -> bool {
+    iso_offset_ms(at).is_some_and(|at| last.is_none_or(|last| at > last))
 }
 
 /// Every thread, open and in all, and mine with someone's reply after my last word.
@@ -118,11 +113,8 @@ fn threads(pr: &Pr, me: &str) -> Value {
     }
     let last = last_word(pr, me);
     let answered = pr.threads.iter().filter(|t| {
-        let replies = t
-            .replies
-            .iter()
-            .map(|(who, at)| (who.as_str(), at.as_str()));
-        t.by == me && answered(replies, me, last)
+        let new = |(who, at): &(String, String)| who != me && after(at, last);
+        t.by == me && t.replies.iter().any(new)
     });
     json!({"open": pr.threads.iter().filter(|t| !t.resolved).count(), "total": pr.threads.len(),
         "replied": answered.count()})

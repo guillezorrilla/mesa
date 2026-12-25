@@ -63,7 +63,7 @@ test('a plus on a new or an old line writes a draft there, and Shift takes sever
     ],
   ]);
   expect(boxes()).toEqual([]);
-  expect(card('Your draft, cache.ts:41-42')?.textContent).toContain('Draft, only you see it');
+  expect(card('Your draft, cache.ts:41-42')?.textContent).toContain('Only you see it');
 
   await click(labelled('Comment on line 40 (old)'));
   await fill(box('Comment on line 40 (old)'), 'Why 30?');
@@ -120,13 +120,13 @@ test('a reply is a draft in its thread', async () => {
     },
   });
   const thread = () => card('Comment by kim-o, cache.ts:40 (old)');
-  await click(inside(thread(), 'Reply'));
+  await click(inside(thread(), 'Reply to kim-o'));
   await fill(box('Reply on cache.ts:40 (old)'), 'A minute.');
   await save('Reply on cache.ts:40 (old)');
   expect(asked('draft')).toEqual([
     ['--text=A minute.', '--reply-to=T3', '--', 'storefront', '477'],
   ]);
-  expect(thread()?.textContent).toContain('Draft, only you see it');
+  expect(thread()?.textContent).toContain('Only you see it');
   expect(thread()?.textContent).toContain('A minute.');
   expect(thread()?.contains(card('Your draft, cache.ts:40 (old)'))).toBe(true);
 });
@@ -146,13 +146,13 @@ test('a draft is edited where it is, a finding is not a draft of mine, and Disca
   });
   const mine = () => card('Your draft, cache.ts:42');
   expect(card('Your draft, cache.ts:41')).toBeNull();
-  await click(inside(mine(), 'Edit'));
+  await click(labelled('Edit draft'));
   expect(box('Edit draft on cache.ts:42')?.value).toBe('Key on the item id instead?');
   await fill(box('Edit draft on cache.ts:42'), 'Key on the id?');
   await save('Edit draft on cache.ts:42');
   expect(asked('edit-draft')).toEqual([['--text=Key on the id?', '--', 'storefront', '477', 'D1']]);
   expect(mine()?.textContent).toContain('Key on the id?');
-  await click(inside(mine(), 'Discard'));
+  await click(labelled('Discard draft'));
   expect(byTestId('discard-draft-dialog')).toHaveLength(1);
 });
 

@@ -15,7 +15,7 @@ export function ChangesBar(props: {
   /** Shows the changes since my review, or all; none when there is no choice. */
   onView?: (view: ChangesView) => void;
   stack: DiffStackState;
-  threads: Pick<PrThreads, 'shown' | 'index'>;
+  threads: Pick<PrThreads, 'stops' | 'index'>;
   /** To the next or previous comment. */
   onStep: (by: 1 | -1) => void;
   look: ReturnType<typeof useDiffLook>;
@@ -25,7 +25,7 @@ export function ChangesBar(props: {
 }) {
   const { stack, threads } = props;
   const viewed = stack.files.filter(stack.isViewed).length;
-  const comments = counted(threads.shown.length, 'comment');
+  const comments = counted(threads.stops.length, 'comment');
   return (
     <div className="flex h-10 shrink-0 items-center gap-1 border-b bg-card px-1.5">
       {props.onFiles && <IconButton label="Show files" icon={PanelLeft} onClick={props.onFiles} />}
@@ -54,14 +54,14 @@ export function ChangesBar(props: {
             label="Previous comment"
             title="Previous comment (P)"
             icon={ChevronUp}
-            disabled={!threads.shown.length}
+            disabled={!threads.stops.length}
             onClick={() => props.onStep(-1)}
           />
           <IconButton
             label="Next comment"
             title="Next comment (N)"
             icon={ChevronDown}
-            disabled={!threads.shown.length}
+            disabled={!threads.stops.length}
             onClick={() => props.onStep(1)}
           />
         </div>
