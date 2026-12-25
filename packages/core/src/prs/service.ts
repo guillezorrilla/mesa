@@ -44,12 +44,12 @@ export type PrList = {
   quiet: string[];
 };
 
-/** One PR in full (mesa prs show): its row, the detail, my threads, my Pending drafts, its files. */
+/** One PR in full (mesa prs show): its row, the detail, every thread, my Pending drafts, its files. */
 export type PrDetail = Omit<PrRow, 'bucket'> &
   Omit<PrRead, 'me' | 'pr' | 'threads'> & {
     bucket: Bucket;
     state: PrFacts['state'];
-    /** My threads, each with the latest verdict a review round gave it (CONTEXT.md, Comment verdict). */
+    /** Every thread, mine with the latest verdict a review round gave it (CONTEXT.md, Comment verdict). */
     threads: (PrThread & { verdict?: ThreadVerdict })[];
   };
 

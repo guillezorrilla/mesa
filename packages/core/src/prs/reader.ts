@@ -12,27 +12,47 @@ export type PrHead = {
   authorName: string;
 };
 
-/** An inline thread on a PR: who opened it (an id, as in PrFacts), where, and its last reply. */
+/** One comment as others see it: provider text, untrusted, shown plain. */
+export type PrComment = { author: string; at: string; body: string };
+
+/** The lines a comment sits on; no line when the diff no longer shows it, or it is on the file. */
+type PrLines = {
+  /** The line, or the last one of a range. */
+  line: number | null;
+  /** The first line of a range; null on one line. */
+  from: number | null;
+};
+
+/** An inline thread on a PR: who opened it (an id, as in PrFacts), where, and all that was said. */
 export type PrThread = {
   id: string;
   author: string;
+  /** I opened it: my progress and verdicts are about these alone. */
+  mine: boolean;
   path: string;
-  line: number | null;
+  /** The version its lines are of. */
+  side: 'new' | 'old';
+  /** The first comment's text. */
   body: string;
   resolved: boolean;
-  /** The newest comment after the first, if any. */
+  /** The code it was about has changed since. */
+  outdated: boolean;
+  /** Every comment, the first one included, oldest first. */
+  comments: PrComment[];
+  /** The PR author's newest answer, if any. */
   lastReply?: { author: string; body: string };
-};
+} & PrLines;
 
 /** A Pending draft (CONTEXT.md): mine, on the provider, seen by no one else. No path is a summary. */
 export type PrDraft = {
   id: string;
   path: string | null;
-  line: number | null;
+  /** The version its lines are of; null for a summary. */
+  side: 'new' | 'old' | null;
   body: string;
   /** The thread it answers, when it is a reply. */
   replyTo?: string;
-};
+} & PrLines;
 
 export type PrFile = { path: string; additions: number; deletions: number };
 
@@ -60,7 +80,10 @@ export type PrRead = {
   checkList: PrCheck[];
   /** GitHub auto-merge's method while it is on, else null (always null on Bitbucket). */
   autoMerge: MergeMethod | null;
+  /** Every inline thread, mine and others'. */
   threads: PrThread[];
+  /** What was said on no line, reviews' own words included, oldest first. */
+  conversation: PrComment[];
   drafts: PrDraft[];
   files: PrFile[];
 };

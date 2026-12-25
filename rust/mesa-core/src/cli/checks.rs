@@ -204,12 +204,11 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
             };
             format!("{name} must be a whole number, not {v}")
         }
-        "prs show" | "prs drafts" | "prs discard" | "prs resolve" | "prs start" => {
-            match not_whole(call.arg("number")) {
-                Some(message) => message,
-                None => return Ok(None),
-            }
-        }
+        "prs show" | "prs drafts" | "prs edit-draft" | "prs discard" | "prs resolve"
+        | "prs start" => match not_whole(call.arg("number")) {
+            Some(message) => message,
+            None => return Ok(None),
+        },
         "prs checks" => match call.one("number") {
             None if !truthy_flag(call, "branch") => {
                 "pass the pull request's number or --branch <branch>".into()

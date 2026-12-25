@@ -3,7 +3,8 @@
 
 mod common;
 
-use common::{Live, case};
+use common::{Live, case, message};
+use serde_json::{Value, json};
 
 #[test]
 fn prs_all_json() {
@@ -73,6 +74,11 @@ fn prs_drafts_json() {
         &["prs", "drafts", "lantern-cove", "x", "--json"],
         2,
     );
+}
+
+#[test]
+fn prs_edit_draft_help() {
+    case("prs-edit-draft-help", &["prs", "edit-draft", "--help"], 0);
 }
 
 #[test]
@@ -364,14 +370,22 @@ const GH: &str = r#"case "$1 $2" in
 esac
 case "$*" in
   *submitPullRequestReview*) asked=submit ;;
+  *'addPullRequestReviewThread('*) asked=inline ;;
+  *'addPullRequestReview('*) asked=start ;;
+  *'deletePullRequestReview('*) asked=drop ;;
+  *'updatePullRequestReviewComment('*) asked=edit ;;
+  *'updatePullRequestReview('*) asked=summary ;;
+  *'after: $after'*) asked=page ;;
   *'state mergeable headRefOid'*) asked=merge ;;
   *autoMergeRequest*) asked=show ;;
   *'pullRequests(states: OPEN'*) asked=list ;;
   *'pending: reviews'*) asked=pending ;;
   *) echo 'fake gh: a query it does not know' >&2; exit 97 ;;
 esac
-printf '%s %s\n' "$asked" "$(printf '%s\n' "$@" | grep -E '^(owner|name|number|review)=' | tr '\n' ' ')" >> "$HOME/gh-asked"
+printf '%s %s\n' "$asked" "$(printf '%s\n' "$@" | grep -E '^(owner|name|number|review|after|pr|id|path|line|side|startLine|startSide|body)=' | tr '\n' ' ')" >> "$HOME/gh-asked"
 cat "$HOME/gh/$asked.json"
+# What the next read finds once a review is started.
+[ "$asked" != start ] || cp "$HOME/gh/started.json" "$HOME/gh/pending.json"
 "#;
 
 const HEAD: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -397,6 +411,8 @@ fn on_github() -> Live {
         "reviews": {"nodes": []}, "comments": {"nodes": []},
         "commits": {"nodes": [{"commit": {"committedDate": "2026-01-02T08:00:00Z"}}]},
         "reviewThreads": {"nodes": []},
+        "threads": {"pageInfo": {"hasNextPage": false}, "nodes": []},
+        "conversation": {"nodes": []}, "summaries": {"nodes": []},
         "body": "Rings at high tide.", "baseRefName": "main", "additions": 40, "deletions": 2,
         "autoMergeRequest": null,
         "files": {"nodes": [{"path": "src/tide.rs", "additions": 40, "deletions": 2}]},
@@ -516,4 +532,388 @@ fn prs_publish_submits_my_pending_review() {
     let (status, _, _) = live.run(&["prs", "publish", "lantern-cove", "12", "--json"], "", &[]);
     assert_eq!(status, Some(2));
     assert_eq!(live.read("gh-asked").lines().count(), 2);
+}
+
+/// A thread as GitHub gives it: its id, its lines, and who said what in it.
+fn github_thread(id: &str, more: Value, said: &[(&str, &str, &str)]) -> Value {
+    let said: Vec<Value> = said
+        .iter()
+        .enumerate()
+        .map(|(i, (who, body, state))| {
+            json!({"id": format!("{id}_{i}"), "body": body, "state": state, "author": {"login": who},
+                "createdAt": format!("2026-01-02T10:0{i}:00Z")})
+        })
+        .collect();
+    let mut thread = json!({"id": id, "path": "src/tide.rs", "line": 7, "startLine": null, "diffSide": "RIGHT",
+        "isResolved": false, "isOutdated": false, "comments": {"nodes": said}});
+    let more = more.as_object().unwrap().clone();
+    thread.as_object_mut().unwrap().extend(more);
+    thread
+}
+
+/// `prs show`: every inline thread of each page with all its answers, mine with their verdict, and
+/// apart from them what sits on no line.
+#[test]
+fn prs_show_lists_every_github_thread_in_full() {
+    let live = on_github();
+    let mut show: Value = serde_json::from_str(&live.read("gh/show.json")).unwrap();
+    let pr = &mut show["data"]["repository"]["pullRequest"];
+    let said = "SUBMITTED";
+    pr["threads"] = json!({"pageInfo": {"hasNextPage": true, "endCursor": "P1"}, "nodes": [
+        github_thread("T1", json!({"line": 9, "startLine": 7}),
+            &[("me", "Off by one", said), ("ann", "Agreed", said), ("rosa", "Fixed", said), ("me", "not sent", "PENDING")]),
+        github_thread("T2", json!({}), &[("me", "only mine", "PENDING")])]});
+    let old = json!({"diffSide": "LEFT", "line": null, "isResolved": true, "isOutdated": true});
+    let more = json!({"pageInfo": {"hasNextPage": false}, "nodes": [github_thread("T3", old, &[("ann", "Why drop it?", said)])]});
+    let page = json!({"data": {"repository": {"pullRequest": {"threads": more}}}});
+    pr["conversation"] = json!({"nodes": [{"body": "Nice work", "createdAt": "2026-01-02T12:00:00Z", "author": {"login": "ann"}}]});
+    pr["summaries"] = json!({"nodes": [
+        {"body": "Two notes.", "createdAt": "2026-01-02T11:00:00Z", "state": "COMMENTED", "author": {"login": "me"}},
+        {"body": "", "createdAt": "2026-01-02T11:30:00Z", "state": "APPROVED", "author": {"login": "ann"}},
+        {"body": "not sent", "createdAt": "2026-01-02T11:40:00Z", "state": "PENDING", "author": {"login": "me"}}]});
+    live.write("gh/show.json", &show.to_string());
+    live.write("gh/page.json", &page.to_string());
+    let reviewer = "fe000006";
+    live.session(
+        reviewer,
+        json!({"review": {"pr": 12, "round": 2, "mode": "drafts", "head": HEAD}}),
+    );
+    for thread in ["T1", "T3"] {
+        let judge = ["prs", "verdict", "lantern-cove", "12", "--thread", thread];
+        let judge = [&judge[..], &["--state", "partly", "--json"]].concat();
+        live.json(&judge, &[("MESA_SESSION_ID", reviewer)]);
+    }
+    let shown = live.json(&["prs", "show", "lantern-cove", "12", "--json"], &[]);
+    let data = &shown["data"];
+    assert_eq!(
+        data["threads"],
+        json!([
+            {"id": "T1", "author": "me", "mine": true, "path": "src/tide.rs", "line": 9, "from": 7, "side": "new",
+                "body": "Off by one", "resolved": false, "outdated": false,
+                "lastReply": {"author": "rosa", "body": "Fixed"},
+                "comments": [{"author": "me", "at": "2026-01-02T10:00:00Z", "body": "Off by one"},
+                    {"author": "ann", "at": "2026-01-02T10:01:00Z", "body": "Agreed"},
+                    {"author": "rosa", "at": "2026-01-02T10:02:00Z", "body": "Fixed"}],
+                "verdict": {"state": "partly", "round": 2}},
+            {"id": "T3", "author": "ann", "mine": false, "path": "src/tide.rs", "line": null, "from": null, "side": "old",
+                "body": "Why drop it?", "resolved": true, "outdated": true,
+                "comments": [{"author": "ann", "at": "2026-01-02T10:00:00Z", "body": "Why drop it?"}]}]),
+        "{shown}"
+    );
+    assert_eq!(
+        data["conversation"],
+        json!([{"author": "me", "at": "2026-01-02T11:00:00Z", "body": "Two notes."},
+            {"author": "ann", "at": "2026-01-02T12:00:00Z", "body": "Nice work"}])
+    );
+    assert!(
+        live.read("gh-asked")
+            .contains("page owner=acme name=lantern-cove after=P1 number=12")
+    );
+    let (_, text, _) = live.run(&["prs", "show", "lantern-cove", "12"], "", &[]);
+    assert!(text.contains("src/tide.rs:7-9  Off by one"), "{text}");
+    assert!(!text.contains("Why drop it?"), "{text}");
+}
+
+const DRAFT: [&str; 6] = [
+    "prs",
+    "draft",
+    "lantern-cove",
+    "12",
+    "--text=Round once",
+    "--json",
+];
+
+/// `prs draft`: lines of the old version, as a range, in my pending review.
+#[test]
+fn prs_draft_takes_a_range_and_the_old_side_on_github() {
+    let live = on_github();
+    let made = json!({"id": "c3", "path": "src/tide.rs", "line": 9, "body": "Round once"});
+    let made = json!({"data": {"addPullRequestReviewThread": {"thread": {"comments": {"nodes": [made]}}}}});
+    live.write("gh/inline.json", &made.to_string());
+    let at = ["--path=src/tide.rs", "--from=7", "--line=9", "--side=old"];
+    let left = live.json(&[&DRAFT[..], &at].concat(), &[]);
+    assert_eq!(
+        (&left["data"]["from"], &left["data"]["side"]),
+        (&json!(7), &json!("old")),
+        "{left}"
+    );
+    let asked = live.read("gh-asked");
+    let inline = asked.lines().last().unwrap();
+    assert_eq!(
+        inline,
+        "inline review=PRR_9 path=src/tide.rs side=LEFT body=Round once startSide=LEFT line=9 startLine=7 "
+    );
+    let receipt = left["data"]["receipt"]["path"].as_str().unwrap();
+    let receipt = live.read(&format!("vault/{receipt}"));
+    assert!(receipt.contains("src/tide.rs:7-9 (old)"), "{receipt}");
+}
+
+/// A place GitHub does not take is said as one, and the review started for it does not stay.
+#[test]
+fn prs_draft_says_a_place_github_does_not_take() {
+    let live = on_github();
+    let empty = json!({"id": "PRR_10", "body": "", "comments": {"nodes": []}});
+    let pending = |nodes: Value| {
+        json!({"data": {"repository": {"pullRequest": {"id": "PR_12", "pending": {"nodes": nodes}}}}}).to_string()
+    };
+    live.write("gh/pending.json", &pending(json!([])));
+    live.write("gh/started.json", &pending(json!([empty])));
+    let dropped = json!({"data": {"deletePullRequestReview": {"pullRequestReview": empty}}});
+    live.write("gh/drop.json", &dropped.to_string());
+    live.write(
+        "gh/start.json",
+        &json!({"data": {"addPullRequestReview": {"pullRequestReview": empty}}}).to_string(),
+    );
+    live.write(
+        "gh/inline.json",
+        r#"{"data": {"addPullRequestReviewThread": {"thread": null}}}"#,
+    );
+    let at = ["--path=src/tide.rs", "--line=900"];
+    let refused = live.said(&[&DRAFT[..], &at].concat(), "", &[]);
+    assert_eq!(refused["error"]["code"], "usage", "{refused}");
+    let why = message(&refused);
+    assert!(
+        why.starts_with("GitHub did not take a comment on src/tide.rs:900"),
+        "{why}"
+    );
+    // The review is read again before it goes, as another draft can be in it by then.
+    let asked: Vec<String> = live
+        .read("gh-asked")
+        .lines()
+        .map(|l| l.split(' ').next().unwrap().to_owned())
+        .collect();
+    assert_eq!(asked, ["pending", "start", "inline", "pending", "drop"]);
+}
+
+#[test]
+fn prs_draft_refuses_lines_that_make_no_range_before_any_call() {
+    let live = on_github();
+    let refused = |more: &[&str]| {
+        let said = live.said(&[&DRAFT[..], more].concat(), "", &[]);
+        assert_eq!(said["error"]["code"], "usage", "{said}");
+        message(&said).to_owned()
+    };
+    let on = ["--path=src/tide.rs", "--line=9"];
+    assert!(refused(&["--from=3"]).contains("--from and --side go with"));
+    assert!(refused(&["--side=old"]).contains("--from and --side go with"));
+    assert!(refused(&[&on[..], &["--from=9"]].concat()).contains("before --line"));
+    assert!(refused(&[&on[..], &["--from=0"]].concat()).contains("positive whole number"));
+    assert!(refused(&[&on[..], &["--side=left"]].concat()).contains("new or old"));
+    assert!(!live.home.join("gh-asked").exists());
+}
+
+fn edit_draft(live: &Live, number: &str, id: &str) -> Value {
+    let args = ["prs", "edit-draft", "lantern-cove", number, id];
+    live.said(&[&args[..], &["--text=Kinder", "--json"]].concat(), "", &[])
+}
+
+/// `prs edit-draft`: a comment or the summary of my pending review, and nothing else.
+#[test]
+fn prs_edit_draft_changes_only_my_pending_drafts_on_github() {
+    let live = on_github();
+    let edited = json!({"data": {"updatePullRequestReviewComment": {"pullRequestReviewComment": {"id": "c1"}}}});
+    live.write("gh/edit.json", &edited.to_string());
+    let summary =
+        json!({"data": {"updatePullRequestReview": {"pullRequestReview": {"id": "PRR_9"}}}});
+    live.write("gh/summary.json", &summary.to_string());
+    let said = edit_draft(&live, "12", "c1");
+    assert_eq!(
+        (&said["data"]["id"], &said["data"]["body"]),
+        (&json!("c1"), &json!("Kinder")),
+        "{said}"
+    );
+    let receipt = said["data"]["receipt"]["path"].as_str().unwrap();
+    assert!(
+        live.read(&format!("vault/{receipt}"))
+            .contains("Edited a pending comment on lantern-cove #12")
+    );
+    assert_eq!(
+        edit_draft(&live, "12", "review:PRR_9")["data"]["id"],
+        "review:PRR_9"
+    );
+    let posted = edit_draft(&live, "12", "c9");
+    assert_eq!(posted["error"]["code"], "usage", "{posted}");
+    assert!(message(&posted).contains("c9 is not a pending draft of yours on #12"));
+    let asked = live.read("gh-asked");
+    let writes: Vec<&str> = asked.lines().filter(|l| l.contains("body=")).collect();
+    assert_eq!(
+        writes,
+        [
+            "edit id=c1 body=Kinder ",
+            "summary review=PRR_9 body=Kinder "
+        ]
+    );
+}
+
+/// lantern-cove on Bitbucket, its pull request 31 with threads, a conversation and my drafts.
+fn on_bitbucket() -> Live {
+    let live = Live::new();
+    let project = live.home.join("code/lantern-cove");
+    let origin = "https://bitbucket.org/kelp/lantern-cove.git";
+    live.git(&project, &["remote", "add", "origin", origin]);
+    live.tool(
+        "twg",
+        r#"case "$*" in
+  'whoami '*) echo '{"data": {"accountId": "m1"}}' ;;
+  'bitbucket pull-requests get 31 --comments --statuses --repo kelp/lantern-cove '*) cat "$HOME/pr.json" ;;
+  'bitbucket pull-requests diffstat 31 '*) echo '[]' ;;
+  'bitbucket pull-requests comment create '*'--line=900 '*) echo 'inline.to: not in the diff' >&2; exit 1 ;;
+  'bitbucket pull-requests comment create '*) echo "$*" >> "$HOME/twg-wrote"; cat "$HOME/made.json" ;;
+  'bitbucket pull-requests comment delete '*) echo "$*" >> "$HOME/twg-wrote"; echo '{"deleted": true}' ;;
+  *) echo "fake twg: refused $*" >&2; exit 97 ;;
+esac
+"#,
+    );
+    let who = |id: &str, name: &str| json!({"uuid": format!("{{{id}}}"), "account_id": id, "display_name": name});
+    let (me, rosa, ann) = (
+        who("m1", "Me Kelp"),
+        who("r1", "Rosa Tide"),
+        who("a1", "Ann Reef"),
+    );
+    let comment = |id: u32, user: &Value, more: Value| {
+        let mut c = json!({"id": id, "user": user, "content": {"raw": format!("words {id}")},
+            "created_on": format!("2026-01-02T09:{id:02}:00Z"), "deleted": false, "pending": false});
+        let more = more.as_object().unwrap().clone();
+        c.as_object_mut().unwrap().extend(more);
+        c
+    };
+    let tide = |lines: Value| {
+        let mut inline = json!({"path": "src/tide.rs"});
+        let lines = lines.as_object().unwrap().clone();
+        inline.as_object_mut().unwrap().extend(lines);
+        inline
+    };
+    let removed = tide(json!({"from": 9, "to": null, "start_from": 7, "outdated": true}));
+    let pr = json!({
+        "id": 31, "title": "Tide alarms", "state": "OPEN", "updated_on": "2026-01-02T09:00:00Z",
+        "links": {"html": {"href": "https://bitbucket.org/kelp/lantern-cove/pull-requests/31"}},
+        "source": {"branch": {"name": "feat/tide"}}, "destination": {"branch": {"name": "main"}},
+        "author": rosa, "reviewers": [me], "participants": [], "_commits": [], "_statuses": [],
+        "_comments": [
+            comment(1, &me, json!({"inline": tide(json!({"to": 7}))})),
+            comment(2, &ann, json!({"parent": {"id": 1}})),
+            comment(3, &rosa, json!({"parent": {"id": 2}})),
+            comment(4, &ann, json!({"inline": removed, "resolution": {"type": "comment_resolution"}})),
+            comment(5, &ann, json!({"inline": tide(json!({"to": 3})), "deleted": true})),
+            comment(6, &me, json!({"parent": {"id": 5}})),
+            comment(7, &ann, json!({})),
+            comment(8, &rosa, json!({"parent": {"id": 7}})),
+            comment(20, &me, json!({"pending": true, "inline": tide(json!({"from": 9, "to": null, "start_from": 7}))})),
+            comment(21, &me, json!({"pending": true, "inline": tide(json!({"to": 5}))})),
+            comment(22, &me, json!({"pending": true, "parent": {"id": 21}, "inline": tide(json!({"to": 5}))})),
+            comment(23, &ann, json!({"pending": true, "inline": tide(json!({"to": 5}))}))],
+    });
+    live.write("pr.json", &pr.to_string());
+    let made = comment(
+        40,
+        &me,
+        json!({"pending": true, "inline": tide(json!({"to": 5}))}),
+    );
+    live.write("made.json", &made.to_string());
+    live
+}
+
+#[test]
+fn prs_show_lists_every_bitbucket_thread_in_full() {
+    let live = on_bitbucket();
+    let shown = live.json(&["prs", "show", "lantern-cove", "31", "--json"], &[]);
+    let said = |name: &str, id: u32| json!({"author": name, "at": format!("2026-01-02T09:{id:02}:00Z"), "body": format!("words {id}")});
+    let (me, rosa, ann) = ("Me Kelp", "Rosa Tide", "Ann Reef");
+    let data = &shown["data"];
+    assert_eq!(
+        data["threads"],
+        json!([
+            {"id": "1", "author": "m1", "mine": true, "path": "src/tide.rs", "line": 7, "from": null, "side": "new",
+                "body": "words 1", "resolved": false, "outdated": false,
+                "lastReply": {"author": rosa, "body": "words 3"},
+                "comments": [said(me, 1), said(ann, 2), said(rosa, 3)]},
+            {"id": "4", "author": "a1", "mine": false, "path": "src/tide.rs", "line": 9, "from": 7, "side": "old",
+                "body": "words 4", "resolved": true, "outdated": true, "comments": [said(ann, 4)]},
+            // Its first comment is deleted: my answer stays, in a thread that is not mine.
+            {"id": "5", "author": "m1", "mine": false, "path": "src/tide.rs", "line": 3, "from": null, "side": "new",
+                "body": "words 6", "resolved": false, "outdated": false, "comments": [said(me, 6)]}]),
+        "{shown}"
+    );
+    assert_eq!(data["conversation"], json!([said(ann, 7), said(rosa, 8)]));
+    let drafts = data["drafts"].as_array().unwrap();
+    let ids: Vec<_> = drafts.iter().map(|d| d["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["20", "21", "22"]);
+    assert_eq!(
+        (&drafts[0]["from"], &drafts[0]["line"], &drafts[0]["side"]),
+        (&json!(7), &json!(9), &json!("old"))
+    );
+}
+
+#[test]
+fn prs_draft_takes_a_range_and_the_old_side_on_bitbucket() {
+    let live = on_bitbucket();
+    let draft = |more: &[&str]| {
+        let args = [
+            "prs",
+            "draft",
+            "lantern-cove",
+            "31",
+            "--text=Round once",
+            "--path=src/tide.rs",
+            "--json",
+        ];
+        live.said(&[&args[..], more].concat(), "", &[])
+    };
+    for (more, sent) in [
+        (&["--line=9"][..], " --line=9 "),
+        (&["--line=9", "--from=7"], " --start-line=7 --end-line=9 "),
+        (&["--line=9", "--side=old"], " --from-line=9 "),
+        (
+            &["--line=9", "--from=7", "--side=old"],
+            " --start-from-line=7 --end-from-line=9 ",
+        ),
+    ] {
+        let left = draft(more);
+        assert_eq!(left["ok"], true, "{left}");
+        let wrote = live.read("twg-wrote");
+        let last = wrote.lines().last().unwrap();
+        assert!(
+            last.contains(" --pending --path=src/tide.rs") && last.contains(sent),
+            "{last}"
+        );
+    }
+    let refused = draft(&["--line=900"]);
+    assert_eq!(refused["error"]["code"], "usage", "{refused}");
+    let why = message(&refused);
+    assert!(
+        why.starts_with("Bitbucket did not take a comment on src/tide.rs:900: inline.to"),
+        "{why}"
+    );
+}
+
+/// The copy with the new words is there before the old one goes, on the same lines.
+#[test]
+fn prs_edit_draft_replaces_only_my_pending_drafts_on_bitbucket() {
+    let live = on_bitbucket();
+    let said = edit_draft(&live, "31", "20");
+    assert_eq!(said["data"]["id"], "40", "{said}");
+    let wrote = live.read("twg-wrote");
+    let wrote: Vec<&str> = wrote.lines().collect();
+    assert_eq!(wrote.len(), 2, "{wrote:?}");
+    assert!(
+        wrote[0].contains(
+            " --text=Kinder --pending --path=src/tide.rs --start-from-line=7 --end-from-line=9 "
+        ),
+        "{wrote:?}"
+    );
+    assert!(
+        wrote[1].contains("comment delete --pull-request=31 --comment=20 "),
+        "{wrote:?}"
+    );
+    // A posted comment of mine, another person's draft, and one my own draft answers.
+    for (id, why) in [
+        ("1", "1 is not a pending draft of yours on #31"),
+        ("23", "23 is not a pending draft of yours on #31"),
+        ("21", "your draft 22 answers 21"),
+    ] {
+        let refused = edit_draft(&live, "31", id);
+        assert_eq!(refused["error"]["code"], "usage", "{refused}");
+        assert!(message(&refused).contains(why), "{refused}");
+    }
+    assert_eq!(live.read("twg-wrote").lines().count(), 2);
 }

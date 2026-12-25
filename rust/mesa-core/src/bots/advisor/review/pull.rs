@@ -130,9 +130,7 @@ impl Pull {
         if self.at.provider != "github" {
             let input = crate::prs::drafts::DraftInput {
                 text,
-                path: None,
-                line: None,
-                reply_to: None,
+                ..Default::default()
             };
             let made =
                 crate::prs::drafts::create_comment(&self.at.repo, self.number, &input, false);

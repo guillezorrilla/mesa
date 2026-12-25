@@ -45,8 +45,13 @@ const detail = (over: Partial<PrDetail> = {}): PrDetail => ({
     {
       id: 'T1',
       author: 'ana-r',
+      mine: true,
       path: 'src/edge/cache.ts',
       line: 42,
+      from: null,
+      side: 'new',
+      outdated: false,
+      comments: [],
       body: 'Cache key ignores the image width',
       resolved: true,
       lastReply: { author: 'lee-park', body: 'Width is part of the key now.' },
@@ -54,12 +59,31 @@ const detail = (over: Partial<PrDetail> = {}): PrDetail => ({
     {
       id: 'T2',
       author: 'ana-r',
+      mine: true,
       path: 'test/edge/cache.test.ts',
       line: null,
+      from: null,
+      side: 'new',
+      outdated: true,
+      comments: [],
       body: 'Missing test for the 304 path',
       resolved: false,
     },
+    {
+      id: 'T3',
+      author: 'kim-o',
+      mine: false,
+      path: 'src/edge/cache.ts',
+      line: 50,
+      from: 48,
+      side: 'new',
+      outdated: false,
+      comments: [],
+      body: 'Someone else asks about the TTL',
+      resolved: false,
+    },
   ],
+  conversation: [],
   drafts: [],
   files: [
     { path: 'src/edge/cache.ts', additions: 141, deletions: 38 },
@@ -68,8 +92,22 @@ const detail = (over: Partial<PrDetail> = {}): PrDetail => ({
   ...over,
 });
 const DRAFTS: PrDetail['drafts'] = [
-  { id: 'D1', path: 'src/edge/cache.ts', line: 91, body: 'Key on the item id instead?' },
-  { id: 'D2', path: null, line: null, body: 'Two correctness issues; the rest are nits.' },
+  {
+    id: 'D1',
+    path: 'src/edge/cache.ts',
+    line: 91,
+    from: null,
+    side: 'new',
+    body: 'Key on the item id instead?',
+  },
+  {
+    id: 'D2',
+    path: null,
+    line: null,
+    from: null,
+    side: null,
+    body: 'Two correctness issues; the rest are nits.',
+  },
 ];
 
 const status = () => document.querySelector('[data-testid="pr-status"]')?.textContent ?? '';

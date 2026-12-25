@@ -6,6 +6,7 @@ pub mod checks;
 pub mod create;
 pub mod diff;
 pub mod drafts;
+pub mod edit_draft;
 pub mod list;
 pub mod merge;
 pub mod publish;

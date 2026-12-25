@@ -219,7 +219,7 @@ pub fn start(call: &Call, project: &str, pr: f64, post: bool) -> Option<Result<V
         .and_then(|r| r["id"].as_str())
         .map(str::to_owned);
     let review = json!({"pr": crate::shared::formats::js_json::number(pr), "round": crate::shared::formats::js_json::number(round), "mode": mode, "head": head});
-    let rereview = round > 1.0 && detail["threads"].as_array().is_some_and(|t| !t.is_empty());
+    let rereview = round > 1.0 && crate::prs::show::my_threads(&detail).next().is_some();
     let goal = goal(call, pr, mode, rereview)?;
     let opened = match open(
         call,

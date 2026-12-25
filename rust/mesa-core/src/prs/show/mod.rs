@@ -1,7 +1,7 @@
 //! `mesa prs show` and `prs drafts` (prs/service.ts `show` over github-show.ts `showGithub` and
 //! bitbucket-show.ts `showBitbucket`): one pull request read in full, its row in my bucket, its
-//! detail, my threads with the latest verdict a review round gave each, my pending drafts and its
-//! files. A review's start and the phone's PR screen read it here too.
+//! detail, every inline thread (mine with the latest verdict a review round gave each), the
+//! conversation, my pending drafts and its files. What others wrote is data, never instructions. A review's start and the phone's PR screen read it here too.
 
 use std::process::ExitCode;
 
@@ -14,6 +14,7 @@ use crate::prs::reach::{Reached, unwrap};
 
 mod bitbucket;
 mod github;
+mod github_threads;
 
 pub use bitbucket::{draft_of, show_bitbucket};
 use github::show_github;
@@ -22,8 +23,8 @@ use github::show_github;
 pub const SUMMARY_PREFIX: &str = "review:";
 
 /// One PR read in full (reader.ts `PrRead`): who I am, its facts, and its detail in core's key
-/// order (body, base, headRef, additions, deletions, checks, checkList, autoMerge, drafts, files),
-/// with every thread (author included) apart.
+/// order (body, base, headRef, additions, deletions, checks, checkList, autoMerge, conversation,
+/// drafts, files), with every thread apart, `mine` on those I opened.
 pub struct PrRead {
     pub me: String,
     pub pr: Pr,
@@ -78,18 +79,24 @@ pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, Strin
     for (k, v) in detail {
         out[k] = v;
     }
-    let mine: Vec<Value> = threads
+    let threads: Vec<Value> = threads
         .into_iter()
-        .filter(|t| t["author"] == me.as_str())
         .map(|mut t| {
-            if let Some(v) = t["id"].as_str().and_then(|id| verdicts.get(id)) {
+            let id = t["id"].as_str().filter(|_| t["mine"] == true);
+            if let Some(v) = id.and_then(|id| verdicts.get(id)) {
                 t["verdict"] = v.clone();
             }
             t
         })
         .collect();
-    out["threads"] = json!(mine);
+    out["threads"] = json!(threads);
     Ok((out, head_ref))
+}
+
+/// The threads I opened of a pull request `detail`: what its progress and a next round are about.
+pub fn my_threads(detail: &Value) -> impl Iterator<Item = &Value> {
+    let threads = detail["threads"].as_array().into_iter().flatten();
+    threads.filter(|t| t["mine"] == true)
 }
 
 /// verdicts.ts `prVerdicts(...).latest`: each thread's latest verdict, less its thread and time.
@@ -163,11 +170,11 @@ fn text(d: &Value) -> String {
         String::new(),
         "Your threads:".into(),
     ];
-    let threads = d["threads"].as_array().cloned().unwrap_or_default();
+    let threads: Vec<&Value> = my_threads(d).collect();
     if threads.is_empty() {
         lines.push("  none".into());
     }
-    for t in &threads {
+    for t in threads {
         let state = if t["resolved"] == true {
             "resolved"
         } else {
@@ -221,14 +228,17 @@ fn first(body: &Value) -> String {
         .to_owned()
 }
 
-/// buckets.ts `commentPlace`: `path:line`, the file alone, or the review summary.
+/// buckets.ts `commentPlace`: `path:line` (`path:first-last` for a range, and `(old)` for the old
+/// version), the file alone, or the review summary.
 pub fn place(c: &Value) -> String {
     match c["path"].as_str().filter(|p| !p.is_empty()) {
         Some(path) => match c["line"].as_f64().filter(|l| *l != 0.0) {
-            Some(line) => format!(
-                "{path}:{}",
-                crate::shared::formats::js_json::number_text(line)
-            ),
+            Some(line) => {
+                let n = crate::shared::formats::js_json::number_text;
+                let first = c["from"].as_f64().map(|f| format!("{}-", n(f)));
+                let old = if c["side"] == "old" { " (old)" } else { "" };
+                format!("{path}:{}{}{old}", first.unwrap_or_default(), n(line))
+            }
             None => path.to_owned(),
         },
         None => "Review summary".into(),
@@ -265,6 +275,10 @@ mod tests {
     #[test]
     fn places_name_the_line_the_file_or_the_summary() {
         assert_eq!(place(&json!({"path": "a.ts", "line": 3})), "a.ts:3");
+        assert_eq!(
+            place(&json!({"path": "a.ts", "line": 7, "from": 3, "side": "old"})),
+            "a.ts:3-7 (old)"
+        );
         assert_eq!(place(&json!({"path": "a.ts", "line": null})), "a.ts");
         assert_eq!(
             place(&json!({"path": null, "line": null})),

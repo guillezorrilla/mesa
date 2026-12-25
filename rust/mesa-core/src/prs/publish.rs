@@ -204,14 +204,7 @@ fn publish_github(repo: &str, number: f64) -> Result<f64, ReadFailure> {
 /// `publishBitbucket`: each pending comment of mine posted again (summary, inline, then replies,
 /// each after the draft it answers), and its pending copy deleted.
 fn publish_bitbucket(repo: &str, number: f64) -> Result<f64, ReadFailure> {
-    let read = crate::prs::show::show_bitbucket(repo, number)?;
-    let drafts: Vec<Value> = read
-        .detail
-        .get("drafts")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let drafts = posting_order(drafts);
+    let drafts = posting_order(crate::prs::drafts::drafts_bitbucket(repo, number)?);
     let mut posted_as: Map<String, Value> = Map::new();
     let mut published = 0usize;
     let total = drafts.len();
@@ -233,20 +226,8 @@ fn publish_bitbucket(repo: &str, number: f64) -> Result<f64, ReadFailure> {
                 .unwrap_or(r)
                 .to_owned()
         });
-        let input = DraftInput {
-            text: d["body"].as_str().unwrap_or_default(),
-            path: if reply.is_some() {
-                None
-            } else {
-                d["path"].as_str()
-            },
-            line: if reply.is_some() {
-                None
-            } else {
-                d["line"].as_f64()
-            },
-            reply_to: reply.as_deref(),
-        };
+        let text = d["body"].as_str().unwrap_or_default();
+        let input = DraftInput::again(d, text, reply.as_deref());
         let made = crate::prs::drafts::create_comment(repo, number, &input, false)
             .map_err(|f| stopped(published, format!("posting draft {id}"), f))?;
         published += 1;
