@@ -1,4 +1,4 @@
-import { useCall } from '@/lib/calls/useCommand';
+import { useCall, useRun } from '@/lib/calls/useCommand';
 import type { LinesPlace, PrRef } from '@/lib/client/projects/prs';
 import { useProfileKeptLive } from '@/lib/profileKept';
 import { prKey } from '../../prKey';
@@ -28,6 +28,7 @@ export function usePrAsks(
 ) {
   const { project, number, headSha } = pr;
   const call = useCall();
+  const run = useRun();
   const [answers, change] = useProfileKeptLive('pr-asks', prKey(pr), NONE);
   return {
     answers: answers.map((each) =>
@@ -35,10 +36,15 @@ export function usePrAsks(
     ),
     /** Who is asked, once that is read; core says so when that agent cannot be. */
     who: agent ? agentWord(agent) : undefined,
-    /** Resolves to why there is no answer, or nothing once it is on its lines. */
-    ask: async (place: LinesPlace, text: string) => {
-      const said = await call('prs.ask', { project, number, about: { place, text } });
-      if (!said.ok) return said.error.message;
+    /**
+     * Resolves to why there is no answer, or nothing once it is on its lines; `cancel` ends it, with no
+     * more to say.
+     */
+    ask: async (place: LinesPlace, text: string, cancel: AbortSignal) => {
+      const id = crypto.randomUUID();
+      cancel.addEventListener('abort', () => run('prs.cancelAsk', { project, number, id }));
+      const said = await call('prs.ask', { project, number, about: { place, text, id } });
+      if (!said.ok) return cancel.aborted ? '' : said.error.message;
       const { answer, agent, head } = said.data;
       if (hasMoved(head, headSha)) {
         await read();

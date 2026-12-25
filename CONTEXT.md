@@ -733,7 +733,7 @@ Not: workflow status, session state.
 
 ## Reviewed commit
 
-The head of a pull request when the person last reviewed it, `reviewed` in `mesa prs show --json`, with whether the head of an open one `moved` since. It comes from the provider's own review (on Bitbucket, whose reviews name no commit, from what the pull request's activity says its head was then), else from what `mesa prs finish` recorded, else from the last review session that is through. An answer in a thread, or a comment in the conversation, is not a review. `mesa prs diff <project> <number> --since-review` gives what the author changed from it to the head now, without what a merge or a rebase brought in from the base; when a force push took that commit away it says so (`gone`) and gives every change.
+The head of a pull request when the person last reviewed it, `reviewed` in `mesa prs show --json`, with whether the head of an open one `moved` since. It comes from the provider's own review (on Bitbucket, whose reviews name no commit, from what the pull request's activity says its head was then), else from what `mesa prs finish` recorded, else from the last review session that is through. On Bitbucket a finish later than the provider's own review comes first, as it may have left only a comment. An answer in a thread, or a comment in the conversation, is not a review. `mesa prs diff <project> <number> --since-review` gives what the author changed from it to the head now, without what a merge or a rebase brought in from the base; when a force push took that commit away it says so (`gone`) and gives every change.
 Not: `since` in the Review bucket, which counts what came after the person's last word by its time.
 
 ## Pending draft
@@ -743,12 +743,12 @@ Not: a posted comment, a vault draft.
 
 ## Finding
 
-A Pending draft whose words an agent wrote, a review session's above all, and which the person has not decided on. Mesa records its session, score and words in the profile (`prs/<project>/<number>.findings.json`), and `mesa prs show --json` marks the draft with `finding`. The person decides: `mesa prs keep` makes it theirs, `mesa prs edit-draft` does with their words in it, and `mesa prs discard` deletes it. An agent cannot decide, and its own edit of any draft makes that draft a finding. `mesa prs finish` never sends one: it is **held back**, which means its words and place are kept in Mesa, its pending copy is deleted, and `mesa prs show` lists it in `heldBack`, with the `head` its lines are of, until the person keeps it (it becomes a Pending draft again), edits or discards it. The PR screen shows both kinds on their lines, and groups them in its column as From the project's agent, for you to decide. `mesa prs publish`, from a review the person started to post, sends findings as before.
+A Pending draft whose words an agent wrote, a review session's above all, and which the person has not decided on. Mesa records its session, that session's agent, its score and words in the profile (`prs/<project>/<number>.findings.json`), and `mesa prs show --json` marks the draft with `finding`. The person decides: `mesa prs keep` makes it theirs, `mesa prs edit-draft` does with their words in it, and `mesa prs discard` deletes it. An agent cannot decide, and its own edit of any draft makes that draft a finding. `mesa prs finish` never sends one: it is **held back**, which means its words and place are kept in Mesa, its pending copy is deleted, and `mesa prs show` lists it in `heldBack`, with the `head` its lines are of, until the person keeps it (it becomes a Pending draft again), edits or discards it. The PR screen shows both kinds on their lines, and groups them in its column as from the agent that wrote them, for you to decide (the project's agent, for one from before Mesa recorded that). `mesa prs publish`, from a review the person started to post, sends findings as before.
 Not: a review note, a Comment verdict, a finding of `/code-review` outside a pull request.
 
 ## Ask (pull request)
 
-A question the person puts to the project's agent about lines of a pull request, answered for them alone: `mesa prs ask <project> <number> --path <path> --line <n> [--from <n>] [--side old|new] --text <question>`, and Ask Claude beside Comment on the PR screen (`prs/ask.rs`, ADR-0024). With `--summary` alone it writes the review's summary from the person's own Pending drafts, for Finish review. The agent can only answer: it is started without tools, or in a sandbox without files and network, and it is no session, so nothing of it is on the board. Claude Code and Codex can be asked, Antigravity cannot.
+A question the person puts to the project's agent about lines of a pull request, answered for them alone: `mesa prs ask <project> <number> --path <path> --line <n> [--from <n>] [--side old|new] --text <question>`, and Ask Claude beside Comment on the PR screen (`prs/ask.rs`, ADR-0024). With `--summary` alone it writes the review's summary from the person's own Pending drafts, in the Review voice, for Finish review. One asked with `--id <name>` ends with `mesa prs ask <project> <number> --cancel <name>`, its agent with it, which is Cancel in the app. The agent can only answer: it is started without tools, or in a sandbox without files and network, and it is no session, so nothing of it is on the board. Claude Code and Codex can be asked, Antigravity cannot.
 Not: Ask, Ask (logs), a Finding.
 
 ## Review thread
@@ -758,7 +758,7 @@ Not: a session's chat, a Slack thread.
 
 ## Review voice
 
-How the person writes review comments (tone, length, how a suggestion is phrased, what is never said), kept as their own text in the profile at `prs/voice.md`, never in a repo. When it exists, a review session's goal carries it and the session writes every draft that way; `mesa prs voice` and Settings > Sessions > PR reviews show the file and whether it is set. Mesa ships none.
+How the person writes review comments (tone, length, how a suggestion is phrased, what is never said), kept as their own text in the profile at `prs/voice.md`, never in a repo. When it exists, a review session's goal carries it and the session writes every draft that way, and so does an agent asked for the review's summary; `mesa prs voice` and Settings > Sessions > PR reviews show the file and whether it is set. Mesa ships none.
 Not: a product's brand voice, the agent's own style.
 
 ## Usual review choice

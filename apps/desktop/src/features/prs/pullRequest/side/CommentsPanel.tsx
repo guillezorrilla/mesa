@@ -20,7 +20,7 @@ import { CommentRow } from './CommentRow';
 export function CommentsPanel(props: {
   pr: PrDetail;
   acts: PrActs;
-  /** Who the findings are from. */
+  /** The project's agent, for a finding that does not say who it is from. */
   who: string;
   /** The ways to go to a comment, and which there are a line for. */
   review: Pick<

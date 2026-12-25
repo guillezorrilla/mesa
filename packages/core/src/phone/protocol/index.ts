@@ -10,6 +10,7 @@ export { excludedNote, money } from '../../lib/format.js';
 export { type TerminalColors, terminalPalette } from '../../profile/terminal-palettes.js';
 export { BUCKET_LABELS, commentPlace } from '../../prs/buckets.js';
 export { CHECK_STATES } from '../../prs/check-list.js';
+export { REVIEW_WAYS } from '../../prs/defaults.js';
 export { MERGE_LABELS, MERGE_METHODS, type MergeMethod } from '../../prs/merge-methods.js';
 export { promptTitle, typedAnswerHint } from '../../sessions/answer/title.js';
 export { BUSY_STATES, FINAL_STATES, WAITING_STATES } from '../../sessions/record/states.js';

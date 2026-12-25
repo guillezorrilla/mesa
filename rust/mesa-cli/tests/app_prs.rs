@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Live, bots, case, files, message};
+use common::{Live, bots, case, files, message, until};
 use serde_json::{Value, json};
 
 #[test]
@@ -1204,6 +1204,9 @@ fn prs_finish_loses_nothing_when_the_submit_fails() {
         said.contains("1 finding you have not decided on was not sent"),
         "{said}"
     );
+    // Nothing went out, so nothing says I reviewed this head.
+    let kept = ".mesa/default/prs/lantern-cove/12.reviewed.json";
+    assert!(!live.home.join(kept).exists());
     pending_review(&live, "", &[("c1", 4, "Why four?")]);
     let shown = live.json(&SHOW, &[])["data"].clone();
     assert_eq!(shown["drafts"][0]["id"], "c1");
@@ -1428,6 +1431,13 @@ fn prs_ask_reads_old_lines_and_my_drafts() {
     let asked_it = live.read("ask");
     assert!(asked_it.contains("src/tide.rs:4\nWhy four?"), "{asked_it}");
     assert!(!asked_it.contains("Round once"), "{asked_it}");
+    assert!(!asked_it.contains("my voice"), "{asked_it}");
+    // As a review session is told it.
+    live.write(".mesa/default/prs/voice.md", "Short, and never a joke.\n");
+    live.json(&[&ASK[..], &["--summary"]].concat(), &[]);
+    let asked_it = live.read("ask");
+    let voice = "Write it in my voice, as described here:\nShort, and never a joke.\n";
+    assert!(asked_it.contains(voice), "{asked_it}");
     pending_review(&live, "", &[("c2", 9, "Round once")]);
     let none = live.said(&[&ASK[..], &["--summary"]].concat(), "", &[]);
     assert!(message(&none).starts_with("you have no comments of your own on #12"));
@@ -1489,6 +1499,75 @@ fn prs_ask_says_why_there_is_no_answer() {
     ] {
         assert!(args.contains(held), "{args}");
     }
+}
+
+/// `--cancel` ends a question by its `--id`: its agent goes, and nothing of it is left.
+#[test]
+fn prs_ask_ends_when_it_is_cancelled() {
+    let live = askable();
+    live.tool(
+        "claude",
+        "cat > /dev/null\necho $$ > \"$HOME/ask-pid\"\nexec sleep 60\n",
+    );
+    let before = files(&live.home.join(".mesa"));
+    let ask = |more: &[&str]| live.said(&[&ASK[..], more].concat(), "", &[]);
+    let line = [
+        "--path=src/tide.rs",
+        "--line=2",
+        "--text=Why?",
+        "--id=tide-1",
+    ];
+    std::thread::scope(|s| {
+        let asking = s.spawn(|| ask(&line));
+        until("the agent runs", || {
+            std::fs::read_to_string(live.home.join("ask-pid")).is_ok_and(|pid| pid.ends_with('\n'))
+        });
+        let twice = ask(&line);
+        assert_eq!(message(&twice), "a question named tide-1 already runs");
+        assert_eq!(
+            ask(&["--cancel=tide-1"])["data"],
+            json!({"cancelled": true})
+        );
+        assert_eq!(
+            message(&asking.join().unwrap()),
+            "the question was cancelled"
+        );
+    });
+    let pid = live.read("ask-pid");
+    let there = std::process::Command::new("/bin/kill")
+        .args(["-0", pid.trim()])
+        .output()
+        .unwrap();
+    assert!(!there.status.success(), "{pid} still runs");
+    assert_eq!(files(&live.home.join(".mesa")), before);
+
+    let out = ask(&["--cancel=../config.yaml"]);
+    assert_eq!(out["error"]["code"], "usage", "{out}");
+    let more = ask(&["--cancel=tide-1", "--text=Why?"]);
+    assert_eq!(more["error"]["code"], "usage", "{more}");
+}
+
+/// A finding keeps the agent that wrote it, held back too, whatever the project uses by then.
+#[test]
+fn a_finding_names_the_agent_that_wrote_it() {
+    let live = with_a_finding();
+    live.write(
+        "code/lantern-cove/mesa.yaml",
+        "name: lantern-cove\nagent: codex\n",
+    );
+    let shown = live.json(&SHOW, &[])["data"].clone();
+    assert_eq!(shown["drafts"][1]["finding"]["agent"], "claude", "{shown}");
+    finish(&live, "12", &["--as=approve"], &[]);
+    pending_review(&live, "", &[]);
+    let held = live.json(&SHOW, &[])["data"]["heldBack"].clone();
+    assert_eq!(held[0]["finding"]["agent"], "claude", "{held}");
+    // One from before this says nothing of it.
+    let kept = ".mesa/default/prs/lantern-cove/12.findings.json";
+    let mut old: Value = serde_json::from_str(&live.read(kept)).unwrap();
+    old["findings"][0].as_object_mut().unwrap().remove("agent");
+    live.write(kept, &old.to_string());
+    let held = live.json(&SHOW, &[])["data"]["heldBack"].clone();
+    assert_eq!(held[0]["finding"]["agent"], Value::Null, "{held}");
 }
 
 /// A finding whose lines are gone is not kept as a comment on none, and its words stay.
@@ -2440,4 +2519,33 @@ fn prs_diff_since_review_on_bitbucket() {
     let shown = live.json(&show, &[]);
     let expected = json!({"commit": head[..12], "moved": false});
     assert_eq!(shown["data"]["reviewed"], expected);
+
+    // An approval from an earlier round, which is all that Bitbucket knows, is not my last review.
+    let earlier = json!([events[3], events[4]]);
+    live.write("activity.json", &earlier.to_string());
+    let shown = live.json(&show, &[]);
+    assert_eq!(shown["data"]["reviewed"], expected);
+
+    // Nor is a round Mesa ran, of which I may have sent nothing.
+    live.write("activity.json", "[]");
+    let review = json!({"pr": 31, "round": 1, "mode": "drafts", "head": reviewed});
+    live.session("fe000007", json!({"review": review}));
+    let shown = live.json(&show, &[]);
+    assert_eq!(shown["data"]["reviewed"], expected);
+}
+
+/// Answers in threads are no review, however they are sent.
+#[test]
+fn prs_finish_with_answers_alone_records_no_review() {
+    let live = on_bitbucket();
+    let mut pr: Value = serde_json::from_str(&live.read("pr.json")).unwrap();
+    let all = pr["_comments"].as_array_mut().unwrap();
+    all.retain(|c| c["id"] != 20 && c["id"] != 21);
+    let answer = all.iter_mut().find(|c| c["id"] == 22).unwrap();
+    answer["parent"] = json!({"id": 1});
+    live.write("pr.json", &pr.to_string());
+    let sent = finish(&live, "31", &["--as=comment"], &[]);
+    assert_eq!(sent["data"]["comments"], 1, "{sent}");
+    let kept = ".mesa/default/prs/lantern-cove/31.reviewed.json";
+    assert!(!live.home.join(kept).exists());
 }

@@ -22,17 +22,9 @@ pub fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
         "pr" => pr(call, &target),
         "prChanges" => changes(call, project, &asked["number"]),
         "prDiff" => diff(call, project, asked),
-        "prStart" => {
-            // The phone asks which each time, so the project's usual choice never stands in.
-            let mode = if asked["post"] == true {
-                "--post"
-            } else {
-                "--drafts"
-            };
-            command(call, &["prs", "start", mode], &target).map(
-                |s| json!({"session": s["session"], "existing": s["existing"], "mode": s["mode"]}),
-            )
-        }
+        "prStart" => command(call, &["prs", "start", start_mode(asked)], &target).map(
+            |s| json!({"session": s["session"], "existing": s["existing"], "mode": s["mode"]}),
+        ),
         "prDiscard" => command(
             call,
             &["prs", "discard"],
@@ -63,6 +55,14 @@ pub fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
         "prSend" => send(call, &target),
         _ => return None,
     })
+}
+
+/// The phone asks which each time, so the project's usual choice never stands in.
+fn start_mode(asked: &Value) -> &'static str {
+    match asked["post"] == true {
+        true => "--post",
+        false => "--drafts",
+    }
 }
 
 /// The board's rows, as the phone's PR screen reads them.
@@ -283,5 +283,19 @@ fn merge(call: &Call, asked: &Value) -> Result<Value, String> {
             Ok(json!({"refused": e["details"]["refused"]}))
         }
         Err(e) => Err(crate::sessions::host::client::js_string(&e["message"])),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_start_says_how_the_review_is_left() {
+        let mode = |post: Value| start_mode(&json!({"method": "prStart", "post": post}));
+        assert_eq!(mode(json!(false)), "--drafts");
+        assert_eq!(mode(json!(true)), "--post");
+        // Posting is only ever asked for.
+        assert_eq!(mode(Value::Null), "--drafts");
     }
 }

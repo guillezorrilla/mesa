@@ -109,6 +109,15 @@ test('the column groups them, one held back too, and Keep all says which was not
   expect(toastTexts(byTestId)).toContain('1 of 3 findings were not kept: GitHub did not take it');
 });
 
+test('a finding names the agent that wrote it, also when the project has another now', async () => {
+  const codex = found('F6', { line: 42, finding: { ...by, agent: 'codex' } });
+  await showPr(() => prDetail({ drafts: [F1, codex] }), {}, { agent });
+  expect(card('Finding, cache.ts:42')?.textContent).toContain('Codex found this');
+  // From before Mesa kept who wrote it.
+  expect(card('Finding, cache.ts:41')?.textContent).toContain('Claude found this');
+  expect(group()).toContain('From Claude and Codex, for you to decide');
+});
+
 test('a finding that answers a thread is decided on in it', async () => {
   await showPr(() => prDetail({ drafts: [found('F4', { line: 42, replyTo: 'T1' })] }));
   const thread = card('Comment by You, cache.ts:42');

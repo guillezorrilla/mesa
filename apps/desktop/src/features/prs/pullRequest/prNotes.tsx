@@ -2,7 +2,7 @@ import type { PrDetail, PrDraft } from '@mesa/core';
 import { endsOf } from '@/features/git/diff/notes/useLinePick';
 import { AnswerCard } from './asking/AnswerCard';
 import type { Answer, PrAsks } from './asking/usePrAsks';
-import { type Finding, myDrafts, undecided } from './drafts';
+import { type Finding, myDrafts, undecided, writerOf } from './drafts';
 import { FindingCard } from './findings/FindingCard';
 import type { OnLine } from './threads/onLine';
 import { ThreadCard } from './threads/ThreadCard';
@@ -21,7 +21,7 @@ export function prNotes(props: {
   threads: PrThreads;
   writing: PrWriting;
   asks: PrAsks;
-  /** Who the findings are from. */
+  /** The project's agent, for a finding that does not say who it is from. */
   who: string;
   /** Whether the diff has a place for a comment there. */
   shows: (place: Place) => boolean;
@@ -44,7 +44,7 @@ export function prNotes(props: {
       key={finding.id}
       {...on}
       finding={finding}
-      who={props.who}
+      who={writerOf(finding, props.who)}
       card
       selected={threads.selected === finding.id}
       placed={placed}
@@ -98,7 +98,7 @@ export function prNotes(props: {
             key={finding.id}
             {...on}
             finding={finding}
-            who={props.who}
+            who={writerOf(finding, props.who)}
             onDiscard={onDiscard}
           />
         ))}

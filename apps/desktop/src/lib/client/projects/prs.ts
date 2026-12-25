@@ -191,17 +191,24 @@ export const prsCommands = {
   ),
   /**
    * Asks the project's agent about lines of the PR or, with no question, for my review's summary from my
-   * drafts. It can only answer, and nothing is kept or sent.
+   * drafts. It can only answer, and nothing is kept or sent. `id` names the question for prs.cancelAsk.
    */
-  'prs.ask': commandWith<PrRef & { about?: { place: LinesPlace; text: string } }, PrAnswer>(
-    ({ project, number, about }) => [
-      'prs',
-      'ask',
-      ...(about ? [`--text=${about.text}`, ...linesFlags(about.place)] : ['--summary']),
-      '--',
-      project,
-      String(number),
-    ],
+  'prs.ask': commandWith<
+    PrRef & { about?: { place: LinesPlace; text: string; id: string } },
+    PrAnswer
+  >(({ project, number, about }) => [
+    'prs',
+    'ask',
+    ...(about
+      ? [`--text=${about.text}`, ...linesFlags(about.place), `--id=${about.id}`]
+      : ['--summary']),
+    '--',
+    project,
+    String(number),
+  ]),
+  /** Ends a question that runs, and its agent with it; not `cancelled` when none does. */
+  'prs.cancelAsk': commandWith<PrRef & { id: string }, { cancelled: boolean }>(
+    ({ project, number, id }) => ['prs', 'ask', `--cancel=${id}`, '--', project, String(number)],
   ),
   /** Makes an agent's finding my own draft; one held back gets a new id. */
   'prs.keep': commandWith<PrRef & { id: string }, { id: string } & Kept>(

@@ -50,10 +50,24 @@ pub(crate) struct Sorted {
 /// An agent's words, about to be left as a draft.
 pub(crate) struct Words<'a> {
     pub session: &'a str,
+    /// The program that session runs, as the project's agent can change.
+    pub agent: Value,
     pub text: &'a str,
     pub score: Value,
     /// Whether it is on no line and in no thread, when that is known.
     pub general: Option<bool>,
+}
+
+/// The agent of `session`, null when its record does not say; Claude Code outside Mesa is `claude`.
+pub(crate) fn writer(call: &Call, session: &str) -> Value {
+    if session == "claude" {
+        return json!("claude");
+    }
+    let sessions = crate::profile::context::path_of(call, "sessions");
+    let record = crate::sessions::record::store::get(Path::new(&sessions), session);
+    record
+        .and_then(|r| r.get("agent").cloned())
+        .unwrap_or_default()
 }
 
 fn file_of(call: &Call, project: &str, number: f64) -> PathBuf {
@@ -113,7 +127,7 @@ impl Findings {
         id_of: impl Fn(&T) -> Value,
     ) -> Result<T, Failure> {
         self.rows.push(
-            json!({"id": null, "session": words.session, "score": words.score, "at": state::now_iso(),
+            json!({"id": null, "session": words.session, "agent": words.agent, "score": words.score, "at": state::now_iso(),
                 "body": words.text, "general": words.general}),
         );
         self.save()?;
@@ -362,7 +376,7 @@ fn paragraphs(said: &str, words: &str) -> Option<usize> {
 /// The draft `d`, held back with `body` of it, as the finding `row` is.
 fn held_row(d: &Value, row: &Value, body: &Value) -> Value {
     let mut held = d.clone();
-    for key in ["session", "score", "at"] {
+    for key in ["session", "agent", "score", "at"] {
         held[key] = row[key].clone();
     }
     held["body"] = body.clone();
@@ -382,7 +396,7 @@ fn plain(body: &Value) -> String {
 }
 
 fn about(row: &Value) -> Value {
-    let mut about = json!({"session": row["session"], "score": row["score"], "at": row["at"]});
+    let mut about = json!({"session": row["session"], "agent": row["agent"], "score": row["score"], "at": row["at"]});
     if let Some(head) = row.get("head").filter(|_| row["held"] == true) {
         about["head"] = head.clone();
     }

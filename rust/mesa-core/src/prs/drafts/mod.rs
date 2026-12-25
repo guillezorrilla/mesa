@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::prs::drafts::findings::{Findings, Words};
+use crate::prs::drafts::findings::{Findings, Words, writer};
 use crate::prs::list::Failure as ReadFailure;
 use crate::prs::reach::{Reached, gh_graphql, repo_vars, twg, unwrap};
 use crate::prs::show::{SUMMARY_PREFIX, place};
@@ -126,6 +126,7 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
         };
         let words = Words {
             session: &session,
+            agent: writer(call, &session),
             text: input.text,
             score: score.map_or(Value::Null, |s| json!(s as i64)),
             general: Some(input.path.is_none() && input.reply_to.is_none()),

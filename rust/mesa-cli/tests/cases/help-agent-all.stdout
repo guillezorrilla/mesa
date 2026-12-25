@@ -2805,7 +2805,7 @@ Delete one of your pending draft comments on a pull request, or an agent's findi
 
 Example: `mesa prs discard lantern-cove 482 PRRC_kwDOA1`
 
-### `mesa prs ask <project> <number> [--text <string>] [--path <string>] [--line <string>] [--from <string>] [--side <string>] [--summary]`
+### `mesa prs ask <project> <number> [--text <string>] [--path <string>] [--line <string>] [--from <string>] [--side <string>] [--summary] [--id <string>] [--cancel <string>]`
 
 Ask the project's agent about lines of a pull request, or for your review's summary from your own drafts; it can only answer: it writes no file or comment and leaves no session, and only you see it
 
@@ -2815,6 +2815,8 @@ Ask the project's agent about lines of a pull request, or for your review's summ
 - `--from <string>`: The first line of a range that ends at --line
 - `--side <string>`: The version the lines are of, new (default) or old, for a removed line
 - `--summary`: Write the review's summary from your drafts instead
+- `--id <string>`: A name of yours for the question, for --cancel
+- `--cancel <string>`: End the question asked with this --id, and its agent with it
 
 Example: `mesa prs ask lantern-cove 482 --path src/cart.ts --line 57 --text "Can this be null?"`
 

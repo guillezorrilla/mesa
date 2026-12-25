@@ -3,14 +3,15 @@
 //! conversation. It runs in a folder of its own, so no project's instructions reach it, and Claude's
 //! list of running sessions, which has it for as long as it runs, is read without it (`is_ask`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use crate::agents::command::label;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::process::Outcome;
 
-/// Under the profile's folder; nothing is written there.
+/// Under the profile's folder; only the names of the asks that run are written there.
 const FOLDER: &str = "asks";
 
 /// Settings, hooks, MCP servers and tools off, and no transcript.
@@ -89,23 +90,90 @@ pub(crate) fn allowed(agent: &str) -> Result<(), Failure> {
     }
 }
 
-/// What `agent` answers to `prompt` within `seconds`. `model` is one of Claude's; Codex uses its own
-/// default.
+/// How long a cancel waits for an ask that is only starting.
+const STARTS: Duration = Duration::from_secs(10);
+
+/// An ask that `cancel` can end by its name: a file in the asks' folder until this drops, and one
+/// that is gone before then was cancelled.
+pub(crate) struct Named(PathBuf);
+
+impl Named {
+    pub(crate) fn begin(call: &Call, name: &str) -> Result<Self, Failure> {
+        let file = named(call, name)?;
+        match std::fs::File::create_new(&file) {
+            Ok(_) => Ok(Self(file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(Failure::usage(
+                format!("a question named {name} already runs"),
+            )),
+            Err(e) => Err(Failure::internal(format!("{}: {e}", file.display()))),
+        }
+    }
+
+    fn cancelled(&self) -> bool {
+        !self.0.exists()
+    }
+}
+
+impl Drop for Named {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Ends the ask `name`, and its agent with it: whether there was one to end.
+pub(crate) fn cancel(call: &Call, name: &str) -> Result<bool, Failure> {
+    let file = named(call, name)?;
+    let since = Instant::now();
+    loop {
+        match std::fs::remove_file(&file) {
+            Ok(()) => return Ok(true),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(Failure::internal(format!("{}: {e}", file.display())));
+            }
+            Err(_) if since.elapsed() > STARTS => return Ok(false),
+            Err(_) => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+}
+
+/// The file of the ask `name`, which never leads out of the folder.
+fn named(call: &Call, name: &str) -> Result<PathBuf, Failure> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    if name.is_empty() || name.len() > 64 || !name.chars().all(plain) {
+        return Err(Failure::usage(
+            "a question's name is 1 to 64 letters, digits or hyphens",
+        ));
+    }
+    Ok(folder(call)?.join(name))
+}
+
+fn folder(call: &Call) -> Result<PathBuf, Failure> {
+    let folder = Path::new(&crate::profile::context::path_of(call, "root")).join(FOLDER);
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| Failure::internal(format!("{}: {e}", folder.display())))?;
+    Ok(folder)
+}
+
+/// What `agent` answers to `prompt` within `seconds`, unless `name` is cancelled. `model` is one of
+/// Claude's; Codex uses its own default.
 pub(crate) fn ask(
     call: &Call,
     agent: &str,
     model: &str,
     prompt: &str,
     seconds: u64,
+    name: Option<&Named>,
 ) -> Result<String, Failure> {
     allowed(agent)?;
     let Some((program, args)) = command(agent, model) else {
         return Err(Failure::internal("this agent cannot be asked"));
     };
-    let root = crate::profile::context::path_of(call, "root");
-    let folder = Path::new(&root).join(FOLDER);
-    std::fs::create_dir_all(&folder)
-        .map_err(|e| Failure::internal(format!("{}: {e}", folder.display())))?;
+    let folder = folder(call)?;
+    let stopped = || name.is_some_and(Named::cancelled);
+    let cancelled = || Err(Failure::usage("the question was cancelled"));
+    if stopped() {
+        return cancelled();
+    }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let folder = folder.to_string_lossy();
     // Its hooks, were any to run, are no session's.
@@ -117,7 +185,11 @@ pub(crate) fn ask(
         Some(prompt),
         Some(&folder),
         &env,
+        &stopped,
     );
+    if stopped() {
+        return cancelled();
+    }
     answered(label(agent), seconds, ran)
 }
 

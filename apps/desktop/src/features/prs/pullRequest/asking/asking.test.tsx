@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import {
+  button,
   click,
   deferred,
   envelope,
@@ -39,6 +40,7 @@ test('an answer sits on its line for me alone, becomes a comment, and closes', a
       '--path=src/edge/cache.ts',
       '--line=42',
       '--side=new',
+      expect.stringMatching(/^--id=[\w-]+$/),
       '--',
       'storefront',
       '477',
@@ -72,6 +74,30 @@ test('an ask that fails says so and keeps the question', async () => {
   await click(radio('Comment'));
   expect(box('Comment on line 42')?.value).toBe('Why the width?');
   expect(document.body.textContent).not.toContain('did not answer within 120 seconds');
+});
+
+test('Cancel ends an ask that runs, and its question stays in the field', async () => {
+  const reply = deferred();
+  const { asked } = await showPr(
+    prDetail,
+    {
+      'prs ask': (args) =>
+        args[3]?.startsWith('--cancel=') ? envelope({ cancelled: true }) : reply.promise,
+    },
+    { agent },
+  );
+  await ask('line 42', 'Why the width?');
+  const id = asked('ask')[0]?.find((arg) => arg.startsWith('--id=')) ?? '';
+  expect(document.body.textContent).toContain('Claude is reading the code');
+  await click(button('Cancel'));
+  expect(asked('ask')[1]).toEqual([id.replace('--id', '--cancel'), '--', 'storefront', '477']);
+  // How the question itself ends, once its agent has.
+  await act(async () => reply.resolve(failure('the question was cancelled', 'usage')));
+  expect(box('Ask about line 42')?.value).toBe('Why the width?');
+  expect(box('Ask about line 42')?.readOnly).toBe(false);
+  expect(document.body.textContent).not.toContain('the question was cancelled');
+  await click(button('Cancel'));
+  expect(box('Ask about line 42')).toBeNull();
 });
 
 test('Esc puts a question, and an answer made a comment, away for their line to bring back', async () => {
