@@ -1,18 +1,17 @@
 import type { ProjectRow } from '@mesa/core';
-import { actionable } from '@mesa/core/browser';
 import { Folder, Library, MoreHorizontal } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { CountPill } from '@/components/figures/CountPill';
 import { Button } from '@/components/ui/button';
-import { useSharedPrs } from '@/features/prs/usePrs';
+import { myTurn, useSharedPrs } from '@/features/prs/usePrs';
 import { COMMAND_ICONS } from '@/features/search/hitIcon';
 import type { useAct } from '@/lib/calls/useAct';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { ProjectActionsMenu } from './actions/ProjectActionsMenu';
 
 /**
- * The project page's name, the way to its reviews, with how many ask something of the person, and
- * to its part of the vault, and its actions menu.
+ * The project page's name, the way to its reviews, with how many are the person's turn, and to its
+ * part of the vault, and its actions menu.
  */
 export function ProjectHeader(props: {
   project: ProjectRow;
@@ -24,10 +23,9 @@ export function ProjectHeader(props: {
   const { project } = props;
   const navigate = useNavigate();
   // The count comes from the app's one read of every project.
-  const reviews =
-    useSharedPrs()?.list.data?.prs.filter(
-      (pr) => pr.project === project.name && actionable(pr.bucket),
-    ).length ?? 0;
+  const reviews = myTurn(
+    useSharedPrs()?.list.data?.prs.filter((pr) => pr.project === project.name),
+  );
   const Reviews = COMMAND_ICONS.reviews;
   return (
     <div className="flex items-center gap-2">

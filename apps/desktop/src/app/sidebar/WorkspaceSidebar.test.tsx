@@ -99,9 +99,9 @@ test('Reviews opened from a project stays on it past a pull request, until the s
   expect(narrowed()).toBe('amber');
   await click(byTestId('pr-row')[0]);
   await click(byTestId('nav-tasks')[0]);
-  // Back on the pull request, its list as it was.
+  // Back on the pull request, and from it on its list as it was.
   await click(byTestId('nav-reviews')[0]);
-  expect(byTestId('pr-row')[0]?.getAttribute('aria-current')).toBe('page');
+  await click(byTestId('back-to-reviews')[0]);
   expect(narrowed()).toBe('amber');
   await click(byTestId('nav-reviews')[0]);
   expect(narrowed()).toBe('');

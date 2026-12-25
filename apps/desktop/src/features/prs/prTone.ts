@@ -1,6 +1,6 @@
 import type { Bucket } from '@mesa/core';
 
-/** How a PR's state is coloured, one place for the row's tag and the detail's callout. */
+/** How the callout of a PR's detail is coloured by where the PR stands. */
 export type PrTone = { box: string; text: string };
 
 const QUIET: PrTone = { box: 'bg-muted', text: 'text-muted-foreground' };

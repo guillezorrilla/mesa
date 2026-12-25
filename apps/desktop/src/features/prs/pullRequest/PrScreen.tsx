@@ -1,6 +1,5 @@
 import type { PrDetail, PrDraft, TreeRow } from '@mesa/core';
 import {
-  canPost,
   counted,
   PR_CLIS,
   PROMPT_ONLY,
@@ -20,8 +19,10 @@ import type { PrRef } from '@/lib/client/projects/prs';
 import { cn } from '@/lib/utils';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { reviewSessionsOf } from '../reviewSessions';
+import { useSharedPrs } from '../usePrs';
 import { AutoMergeLine } from './AutoMergeLine';
 import { MergeButton } from './MergeButton';
+import { noPost } from './noPost';
 import { PrDetailPanel } from './PrDetailPanel';
 import { PrStatusPanel } from './PrStatusPanel';
 import { ReviewStartButton } from './ReviewStartButton';
@@ -58,16 +59,21 @@ export function PrScreen(
   const show = useCommand('prs.show', { project: props.project, number: props.number });
   const run = useRun();
   const navigate = useNavigate();
+  const listed = useSharedPrs();
   const pr = show.data;
   const review = useStartReview({ project: props.project, number: props.number });
   // The draft a Discard click asks about: it is deleted on the provider, with no undo.
   const [discarding, setDiscarding] = useState<PrDraft>();
   if (!pr) return <Muted>{show.error ? show.error.message : 'Reading the pull request...'}</Muted>;
-  // A draft never changes the Reviews list, so only this PR is read again.
+  // My drafts and a merge change whose turn it is, so the Reviews list is read again too.
+  const changed = async () => {
+    void listed?.list.refresh();
+    await show.refresh();
+  };
   const discard = async (draft: PrDraft) => {
     setDiscarding(undefined);
     if (await run('prs.discard', { project: pr.project, number: pr.number, id: draft.id }))
-      await show.refresh();
+      await changed();
   };
   const resolve = async (thread: string, resolved: boolean) => {
     const ref = { project: pr.project, number: pr.number, thread };
@@ -92,13 +98,7 @@ export function PrScreen(
       live={opened?.id}
       usual={review.usual}
       host={PR_CLIS[pr.provider].name}
-      noPost={
-        canPost(props.agent)
-          ? undefined
-          : props.agent === undefined
-            ? 'Loading project'
-            : `Posting needs Claude; ${pr.project} reviews with ${props.agent ?? 'no agent'}.`
-      }
+      noPost={noPost(pr.project, props.agent)}
       onStart={(mode, always) => void review.start(mode, always, step)}
       onOpen={open}
     />
@@ -126,7 +126,7 @@ export function PrScreen(
             method,
             ...(auto ? { auto: 'on' as const } : {}),
           };
-          if (await run('prs.merge', yes ? { ...ref, yes } : ref)) await show.refresh();
+          if (await run('prs.merge', yes ? { ...ref, yes } : ref)) await changed();
         }}
       />
     ));

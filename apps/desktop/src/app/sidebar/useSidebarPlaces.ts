@@ -24,7 +24,7 @@ export type SidebarPlace = {
 export function useSidebarPlaces(props: {
   view: WorkspaceView;
   onView: (view: WorkspaceView) => void;
-  /** The pull request last shown: Reviews goes back to it while it is still listed. */
+  /** The pull request last shown: Reviews goes back to it while it is still open and listed. */
   lastPr?: PrRef;
 }): { main: SidebarPlace[]; more: SidebarPlace[] } {
   const { view, onView, lastPr } = props;
@@ -40,7 +40,7 @@ export function useSidebarPlaces(props: {
   });
   const openReviews = () => {
     const listed = prs?.list.data?.prs.some(
-      (pr) => pr.project === lastPr?.project && pr.number === lastPr?.number,
+      (pr) => pr.turn !== 'done' && pr.project === lastPr?.project && pr.number === lastPr?.number,
     );
     onView(lastPr && listed && !isReviews(view) ? { kind: 'pr', ...lastPr } : { kind: 'reviews' });
   };
