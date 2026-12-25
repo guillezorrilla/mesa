@@ -1,20 +1,25 @@
 import type { PrRow } from '@mesa/core';
 import { Check, Clock, type LucideIcon, MessageSquare, X } from 'lucide-react';
 import { PersonAvatar } from '@/components/figures/PersonAvatar';
+import { VERDICT_SAID } from '../../verdictWords';
 
 type Reviewer = PrRow['reviewers'][number];
 
-const VERDICT: Record<Reviewer['verdict'], { icon: LucideIcon; tone: string; said: string }> = {
-  approved: { icon: Check, tone: 'text-state-idle', said: 'approved' },
-  changes: { icon: X, tone: 'text-state-failed', said: 'asked for changes' },
-  commented: { icon: MessageSquare, tone: 'text-muted-foreground', said: 'commented' },
-  unanswered: { icon: Clock, tone: 'text-muted-foreground', said: 'has not answered' },
+const ICONS: Record<Reviewer['verdict'], LucideIcon> = {
+  approved: Check,
+  changes: X,
+  commented: MessageSquare,
+  unanswered: Clock,
+};
+const SAID = {
+  ...VERDICT_SAID,
+  unanswered: { text: 'Has not answered', tone: 'text-muted-foreground' },
 };
 
 /** How many fit; the rest are a number that names them. */
 const SHOWN = 2;
 
-const says = ({ name, verdict }: Reviewer) => `${name} ${VERDICT[verdict].said}`;
+const says = ({ name, verdict }: Reviewer) => `${name} ${SAID[verdict].text.toLowerCase()}`;
 
 /** The reviewers besides me, each with their last verdict. */
 export function ReviewersFact({ pr }: { pr: Pick<PrRow, 'reviewers' | 'reason'> }) {
@@ -27,14 +32,14 @@ export function ReviewersFact({ pr }: { pr: Pick<PrRow, 'reviewers' | 'reason'> 
   return (
     <span className="flex items-center gap-2">
       {reviewers.slice(0, SHOWN).map((reviewer) => {
-        const { icon: Icon, tone } = VERDICT[reviewer.verdict];
+        const Icon = ICONS[reviewer.verdict];
         return (
           <span key={reviewer.name} title={says(reviewer)} className="relative">
             <span aria-hidden className="pointer-events-none">
               <PersonAvatar name={reviewer.name} className="size-6" />
             </span>
             <span
-              className={`absolute -right-1.5 -bottom-1 grid size-3.5 place-items-center rounded-full bg-background ${tone}`}
+              className={`absolute -right-1.5 -bottom-1 grid size-3.5 place-items-center rounded-full bg-background ${SAID[reviewer.verdict].tone}`}
             >
               <Icon aria-hidden className="size-2.5" strokeWidth={3} />
             </span>

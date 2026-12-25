@@ -11,6 +11,7 @@ import {
   NativeSelectOption,
 } from '@/components/ui/native-select';
 import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { CompanyNoteView } from '../company/CompanyNoteView';
 import { isCompanyPath } from '../company/companyPath';
 import { VaultReader } from './VaultReader';
@@ -129,6 +130,7 @@ export function VaultBrowser({
         <label className="flex min-w-48 max-w-md flex-1 items-center gap-2 rounded-lg bg-background px-2.5 py-1.5">
           <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <input
+            {...AS_TYPED}
             id="vault-search"
             data-testid="vault-search"
             type="search"

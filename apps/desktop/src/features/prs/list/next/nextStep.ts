@@ -21,8 +21,8 @@ type NextStep = PrStep | 'start' | 'merge';
 /** The next step of `pr`, from whose turn core says it is and why. */
 export function nextStep(pr: PrRow, review?: RowReview): NextStep {
   if (review?.running) return 'open';
-  // Mesa merges through gh, so a pull request on Bitbucket is only opened.
-  if (pr.turn === 'ready') return pr.provider === 'github' ? 'merge' : 'open';
+  // Core calls it ready only for one who may merge, or whose permission did not read.
+  if (pr.turn === 'ready') return 'merge';
   if (pr.turn !== 'you') return 'open';
   switch (pr.reason) {
     case 'replies':

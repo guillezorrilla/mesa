@@ -37,7 +37,6 @@ export function StartPage({ onView }: PageProps) {
             placeholder="user@address"
             autoFocus
             autoComplete="off"
-            autoCapitalize="off"
             spellCheck={false}
             aria-invalid={error ? true : undefined}
             aria-describedby="machine-to-line"

@@ -3,6 +3,7 @@ import remarkGfm from 'remark-gfm';
 import { callouts } from './markdown/callouts';
 import { ELEMENTS } from './markdown/elements';
 import { FrontMatter } from './markdown/FrontMatter';
+import { htmlWords } from './markdown/htmlWords';
 import { type MarkdownParts, MarkdownPartsContext, sourced } from './markdown/markdownParts';
 import { readFrontMatter } from './markdown/readFrontMatter';
 
@@ -43,20 +44,22 @@ const ALLOWED = [
 /**
  * GitHub's Markdown as inert React elements, its callouts as boxes and its front matter as a folded
  * table. A link or an image is underlined text unless the caller draws it. With `sourced`, each
- * element says where in the text it comes from (`data-from`, `data-to`).
+ * element says where in the text it comes from (`data-from`, `data-to`). With `words`, what HTML says is
+ * kept as plain words.
  */
 export function MarkdownView({
   text,
   sourced: says,
+  words,
   ...parts
-}: MarkdownParts & { text: string; sourced?: boolean }) {
+}: MarkdownParts & { text: string; sourced?: boolean; words?: boolean }) {
   const { rows, body } = readFrontMatter(text);
   return (
     <MarkdownPartsContext value={parts}>
       {rows.length > 0 && <FrontMatter rows={rows} />}
       <Markdown
         skipHtml
-        remarkPlugins={[remarkGfm, callouts]}
+        remarkPlugins={[remarkGfm, callouts, ...(words ? [htmlWords] : [])]}
         rehypePlugins={says ? [sourced] : []}
         allowedElements={ALLOWED}
         unwrapDisallowed

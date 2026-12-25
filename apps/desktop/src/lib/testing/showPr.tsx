@@ -1,7 +1,7 @@
 import type { DiffRow, PrDetail, PrSince } from '@mesa/core';
 import { act } from 'react';
 import { PrScreen } from '@/features/prs/pullRequest/PrScreen';
-import { press } from './dom';
+import { click, press } from './dom';
 import { fakeBridge } from './fakeBridge';
 import { PR_ROWS } from './prs';
 import { renderWithMesa } from './renderWithMesa';
@@ -45,7 +45,20 @@ export const pressKey = async (key: string, on: Element = document.body) => {
   await frame();
 };
 
-/** The lines under the head. */
+const changesMenu = () =>
+  document.querySelector<HTMLElement>('[data-testid="which-changes"]') ?? undefined;
+/** What the button of the changes says, the ones the diff has and how many files; none with no choice. */
+export const which = () => changesMenu()?.textContent;
+/** Opens the menu of the changes; its choices. */
+export async function changesChoices() {
+  await click(changesMenu());
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+}
+/** Has the diff show the changes of that name. */
+export const showChanges = async (name: 'All changes' | 'New since your review') =>
+  click((await changesChoices()).find((choice) => choice.textContent?.startsWith(name)));
+
+/** The line over the diff. */
 export const status = () => document.querySelector('[data-testid="pr-status"]')?.textContent ?? '';
 /** The column of the comments and details. */
 export const side = () => document.querySelector('[role="tabpanel"]')?.textContent ?? '';
@@ -76,4 +89,13 @@ export const card = (name: string) =>
 export const inside = (element: Element | null | undefined, words: string) =>
   [...(element?.querySelectorAll<HTMLElement>('button') ?? [])].find(
     (each) => each.textContent?.trim() === words,
+  );
+
+/** The button of the row in the column that says `text`, which is named by the row's words. */
+export const commentRow = (text: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] li button[aria-labelledby]')].find(
+    (row) =>
+      document
+        .getElementById(row.getAttribute('aria-labelledby') ?? '')
+        ?.textContent?.includes(text),
   );

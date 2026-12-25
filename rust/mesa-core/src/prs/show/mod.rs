@@ -6,6 +6,7 @@
 //! instructions. A review's start and the phone's PR screen read it here too.
 
 pub(super) mod bitbucket;
+mod bitbucket_activity;
 pub(super) mod bitbucket_comments;
 mod github;
 mod github_threads;
@@ -19,6 +20,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::prs::changes::since::reviewed::{self, Reviewed};
 use crate::prs::list::pr::Pr;
+use crate::prs::queue::after;
 use crate::prs::reach::Reached;
 use crate::prs::reach::failure::unwrap;
 use crate::prs::show::text::{draft_lines, text};
@@ -26,8 +28,8 @@ use bitbucket::show_bitbucket;
 use github::show_github;
 
 /// One PR read in full (reader.ts `PrRead`): who I am, its facts, and its detail in core's key
-/// order (body, base, headRef, additions, deletions, checks, checkList, autoMerge, conversation,
-/// drafts, files), with every thread apart, `mine` on those I opened.
+/// order (body, base, headRef, additions, deletions, checks, checkList, autoMerge, merge,
+/// conversation, drafts, files), with every thread apart, `mine` on those I opened.
 pub struct PrRead {
     pub me: String,
     pub pr: Pr,
@@ -55,13 +57,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(at) => at,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let data = match read(call, &at, number) {
+    let mut data = match read(call, &at, number) {
         Ok(data) => data,
         Err(failure) => return Some(failure.answer(json)),
     };
     if call.name == "prs drafts" {
         let drafts = data["drafts"].clone();
         return Some(say_data(json, &drafts, &draft_lines(&drafts).join("\n")));
+    }
+    if at.provider == "bitbucket" && data["state"] == "open" {
+        bitbucket::with_rules(&at.repo, &mut data);
     }
     Some(say_data(json, &data, &text(&data)))
 }
@@ -83,8 +88,15 @@ pub(crate) fn fetch(at: &Reached, number: f64) -> Result<PrRead, Failure> {
 
 /// `read`, and the ref on origin a review fetches its head from.
 pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, String), Failure> {
-    let read = fetch(at, number)?;
-    let reviewed = reviewed::last(call, at, number, &read);
+    let mut read = fetch(at, number)?;
+    let events = match at.provider {
+        "github" => Vec::new(),
+        _ => bitbucket_activity::activity(&at.repo, number, &read),
+    };
+    if let Some(said) = read.detail["conversation"].as_array_mut() {
+        bitbucket_activity::put_verdicts(said, &events, &read.me);
+    }
+    let reviewed = reviewed::last(call, at, number, &read, &events);
     let PrRead {
         me,
         pr,
@@ -98,7 +110,7 @@ pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, Strin
     let mut out = json!({"project": at.project, "provider": at.provider, "number": pr.number,
         "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at,
         "author": pr.author_name, "bucket": bucket, "since": since, "state": pr.state,
-        "draft": pr.facts.draft, "conflict": pr.facts.conflict,
+        "draft": pr.facts.draft, "conflict": pr.facts.conflict, "mayMerge": pr.facts.may_merge,
         "verdict": crate::prs::queue::verdict(&pr, &me)});
     let head_ref = detail["headRef"].as_str().unwrap_or_default().to_owned();
     for (k, v) in detail {
@@ -125,6 +137,22 @@ pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, Strin
     let head = head.map(str::to_owned);
     out["reviewed"] = json!(reviewed.map(|r| r.json(head.as_deref())));
     Ok((out, head_ref))
+}
+
+/// Marks as `new` what others answered in a thread of mine, `said`, after `last`, my last word; whether
+/// there is any.
+fn mark_new(said: &mut [Value], last: Option<i64>) -> bool {
+    if said.first().is_none_or(|first| first["mine"] != true) {
+        return false;
+    }
+    let mut any = false;
+    for c in said {
+        if c["mine"] != true && after(c["at"].as_str().unwrap_or_default(), last) {
+            c["new"] = json!(true);
+            any = true;
+        }
+    }
+    any
 }
 
 /// The threads I opened of a pull request `detail`: what its progress and a next round are about.

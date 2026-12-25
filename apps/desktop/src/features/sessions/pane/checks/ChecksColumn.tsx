@@ -32,7 +32,7 @@ export function ChecksColumn(props: Of) {
 
 function BranchChecks({ session, project, checkout, branch }: Of) {
   const [form, setForm] = useState(false);
-  const { data, error, busy, refresh } = useChecks(project, branch);
+  const { data, error, busy, refresh } = useChecks(project, { branch });
   const files = use(SessionFilesContext);
   const navigate = useNavigate();
   if (!data)

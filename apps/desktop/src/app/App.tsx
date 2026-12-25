@@ -114,7 +114,7 @@ function AppShell() {
                           onReorderSessions={shell.reorderSessions}
                           onProjectUnregistered={shell.projectUnregistered}
                           starting={shell.starting}
-                          lastPr={workspace.lastPr}
+                          reviews={workspace.reviews}
                           onNewSession={shell.newSessionIn}
                           onArchiveSession={requests.archiveSession}
                           onRestoreAll={restore.restoreAll}
@@ -142,6 +142,7 @@ function AppShell() {
                           onRowsChange={shell.setSessions}
                           onSessionsLoaded={shell.onSessionsLoaded}
                           onFilesDirtyChange={workspace.setFilesDirty}
+                          reviews={workspace.reviews}
                           reviewsProject={workspace.reviewsProject}
                           onReviewsProject={workspace.setReviewsProject}
                           onNewSession={requestNewSession}

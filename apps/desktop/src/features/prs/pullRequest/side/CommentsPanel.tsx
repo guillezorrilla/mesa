@@ -1,4 +1,5 @@
 import type { PrDetail, PrDraft } from '@mesa/core';
+import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { AnswersGroup } from '../asking/AnswersGroup';
@@ -7,7 +8,8 @@ import { myDrafts } from '../drafts';
 import { FindingsGroup } from '../findings/FindingsGroup';
 import type { PrNotes } from '../prNotes';
 import type { PrReviewState } from '../reading/usePrReview';
-import { CommentText } from '../threads/CommentText';
+import { NewTag } from '../threads/NewTag';
+import { SaidComment } from '../threads/SaidComment';
 import { ThreadState } from '../threads/ThreadState';
 import type { Thread } from '../threads/threadPlace';
 import type { PrActs } from '../usePrActs';
@@ -41,23 +43,21 @@ export function CommentsPanel(props: {
   const resolved = threads.all.filter((thread) => thread.resolved);
   const row = (thread: Thread) => {
     const selected = thread.id === threads.selected;
-    const replies = thread.comments.length - 1;
-    const answered = threads.answers.includes(thread);
+    const last = thread.comments.at(-1);
+    if (!last) return null;
     return (
       <li key={thread.id}>
         <CommentRow
           place={thread}
-          who={thread.mine ? 'You' : thread.author}
-          body={thread.body}
+          face={<PersonAvatar name={last.author} me={last.mine} size="md" />}
+          who={last.mine ? 'You' : last.author}
+          body={last.body}
           selected={selected}
-          state={<ThreadState thread={thread} />}
-          note={
-            replies > 0 && (
-              <>
-                {replies === 1 ? '1 reply' : `${replies} replies`}
-                {answered && <span className="text-state-waiting">, new since you wrote</span>}
-              </>
-            )
+          state={
+            <>
+              <ThreadState thread={thread} grouped />
+              {last.new && <NewTag />}
+            </>
           }
           onGo={() => review.goToThread(thread)}
         />
@@ -111,11 +111,11 @@ export function CommentsPanel(props: {
       )}
       {conversation.length > 0 && (
         <FoldGroup name="Conversation" count={conversation.length}>
-          <ol className="grid gap-4 px-2.5 py-2">
+          <ol className="grid grid-cols-[minmax(0,1fr)] gap-5 px-2 py-2">
             {conversation.map((comment, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: a conversation only grows at its end.
-              <li key={i}>
-                <CommentText comment={comment} />
+              <li key={i} className="group/said">
+                <SaidComment pr={pr} comment={comment} />
               </li>
             ))}
           </ol>

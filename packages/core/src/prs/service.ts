@@ -1,6 +1,7 @@
 import type { DiffRow } from '../git/diff.js';
 import type { CliState } from '../lib/cli-state.js';
 import type { Bucket, PrFacts, Since } from './buckets.js';
+import type { PrMergeRules } from './merge-methods.js';
 import type { PrProvider } from './provider.js';
 import type { PrQueue } from './queue.js';
 import type { PrDraft, PrHead, PrRead, PrThread } from './reader.js';
@@ -51,9 +52,11 @@ export type PrList = {
 
 /** One PR in full (mesa prs show): its row, the detail, every thread, my Pending drafts, its files. */
 export type PrDetail = PrStanding &
-  Pick<PrQueue, 'draft' | 'conflict' | 'verdict'> &
+  Pick<PrQueue, 'draft' | 'conflict' | 'verdict' | 'mayMerge'> &
   Omit<PrRead, 'me' | 'pr' | 'threads'> & {
     state: PrFacts['state'];
+    /** How it is merged; null once it is merged or closed. */
+    merge: PrMergeRules | null;
     /**
      * The commit I last reviewed (null in it when the provider no longer has it) and whether the head
      * moved since; null when I never did.

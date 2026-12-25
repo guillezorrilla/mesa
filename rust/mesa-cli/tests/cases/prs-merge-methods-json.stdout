@@ -1,1 +1,1 @@
-{"ok":false,"error":{"code":"usage","message":"pass one of --squash, --merge and --rebase"}}
+{"ok":false,"error":{"code":"usage","message":"pass one of --squash, --merge, --rebase and --fast-forward"}}

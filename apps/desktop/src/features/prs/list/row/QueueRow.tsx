@@ -16,6 +16,7 @@ export function QueueRow(props: {
   pr: PrRow;
   review?: RowReview;
   onOpen: () => void;
+  onChecks: () => void;
   /** Its one button. */
   children: ReactNode;
 }) {
@@ -29,7 +30,7 @@ export function QueueRow(props: {
         <CommentsFact threads={pr.threads} />
       </TableCell>
       <TableCell className={cn('text-[13px]', NARROW.fact)}>
-        <ChecksFact checks={pr.checks} />
+        <ChecksFact checks={pr.checks} onOpen={props.onChecks} />
       </TableCell>
       <TableCell className={cn('text-[13px]', NARROW.fact)}>
         <ReviewersFact pr={pr} />

@@ -7,6 +7,7 @@ pub mod checks;
 pub mod create;
 pub mod drafts;
 pub mod finish;
+mod head;
 mod kept_file;
 pub mod list;
 pub mod merge;

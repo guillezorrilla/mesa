@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { cn } from '@/lib/utils';
 
 /** A search field that fits the head of a list. */
@@ -23,6 +24,7 @@ export function FilterField(props: {
     >
       <Search aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <input
+        {...AS_TYPED}
         ref={props.ref}
         type="search"
         aria-label={props.label}

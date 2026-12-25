@@ -14,7 +14,7 @@ use crate::prs::reach::Reached;
 use crate::prs::reach::fields::user;
 use crate::prs::reach::github::{login, nodes};
 use crate::prs::show::PrRead;
-use crate::shared::formats::js_json::{number_text, pretty};
+use crate::shared::formats::js_json::pretty;
 use crate::shared::formats::schema::{iso_offset_ms, js_trim};
 use crate::shared::state;
 
@@ -26,24 +26,29 @@ pub struct Reviewed {
 
 impl Reviewed {
     /// As `mesa prs show` gives it, with whether the `head` of an open one is another commit: a next
-    /// round. Bitbucket shortens its hashes.
+    /// round.
     pub fn json(&self, head: Option<&str>) -> Value {
-        let same = |head: &str| {
-            let commit = self.commit.as_deref();
-            commit.is_some_and(|c| c.starts_with(head) || head.starts_with(c))
-        };
+        let commit = self.commit.as_deref();
+        let same = |head: &str| commit.is_some_and(|c| crate::prs::head::same(c, head));
         json!({"commit": self.commit, "moved": head.is_some_and(|head| !same(head))})
     }
 }
 
-/// The one of `read`: the provider's when it still names a commit, else Mesa's.
-pub fn last(call: &Call, at: &Reached, number: f64, read: &PrRead) -> Option<Reviewed> {
+/// The one of `read`: the provider's when it still names a commit, else Mesa's. `events`: Bitbucket's
+/// activity on it.
+pub fn last(
+    call: &Call,
+    at: &Reached,
+    number: f64,
+    read: &PrRead,
+    events: &[Value],
+) -> Option<Reviewed> {
     let finish = by_finish(call, &at.project, number);
     let sent = finish.as_ref().map_or(i64::MIN, |(sent, _)| *sent);
     let provided = match at.provider {
         "github" => read.reviewed.clone(),
         // A later finish of text alone is no review there, so an older one is not the last.
-        _ => on_bitbucket(&at.repo, number, read)
+        _ => on_bitbucket(events, read)
             .filter(|(reviewed, _)| *reviewed >= sent)
             .map(|(_, reviewed)| reviewed),
     };
@@ -96,21 +101,9 @@ fn only_answers(review: &Value) -> bool {
 /// On Bitbucket no review names its commit, but the pull request's activity says which one was its
 /// head at the time: my approval, change request or comment in the changes, as one in the conversation
 /// ("will look tomorrow") is no review. None when I wrote nothing on it, or the activity does not say.
-/// shortcut: the newest 100 events; page through them when a review is further back.
-fn on_bitbucket(repo: &str, number: f64, read: &PrRead) -> Option<(i64, Reviewed)> {
+fn on_bitbucket(events: &[Value], read: &PrRead) -> Option<(i64, Reviewed)> {
     last_word(&read.pr, &read.me)?;
-    let n = number_text(number);
-    let activity = [
-        "bitbucket",
-        "pull-requests",
-        "activity",
-        &n,
-        "--limit",
-        "100",
-    ];
-    let events =
-        crate::prs::reach::bitbucket::twg(&[&activity[..], &["--repo", repo]].concat()).ok()?;
-    head_at_review(events.as_array()?, &read.me)
+    head_at_review(events, &read.me)
 }
 
 fn head_at_review(events: &[Value], me: &str) -> Option<(i64, Reviewed)> {

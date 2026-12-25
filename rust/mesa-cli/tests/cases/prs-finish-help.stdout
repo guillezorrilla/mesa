@@ -5,6 +5,7 @@ Finish your review of a pull request: send your pending drafts with a comment, a
 Flags:
   --as <string>    comment, approve or changes; on your own pull request, only comment
   --text <string>  The review's words; comment and changes need them or a draft
+  --head <string>  The head commit you read: nothing is sent when the branch has moved since
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

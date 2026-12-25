@@ -10,12 +10,13 @@ import type { SendToAgent } from './useSendToAgent';
 /** How much of a log shows at first: its end, where a failure is. */
 const TAIL = 40;
 
-/** What one check printed, read as it opens; a failing one can go to the session's agent. */
+/** What one check printed, read as it opens; a failing one can go to the session's agent, if any. */
 export function CheckLog(props: {
   project: string;
   log: string;
   failing: boolean;
-  agent: SendToAgent;
+  /** With none, there is no one to fix it. */
+  agent?: SendToAgent;
 }) {
   const { log, agent } = props;
   const { data, error } = useOptional('prs.log', { project: props.project, log });
@@ -45,6 +46,7 @@ export function CheckLog(props: {
         </>
       )}
       {props.failing &&
+        agent &&
         (agent.sent({ log }) ? (
           <Muted size="xs" className="flex items-center gap-1.5">
             <Check aria-hidden className="size-3.5" /> The agent has it

@@ -1,9 +1,10 @@
-import type { MergeMethod, Result } from '@mesa/core';
+import type { Result } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { useTransition } from 'react';
 import { said, useToast, warningOf } from '@/components/status/Toast';
 import { useCall, useRun } from '@/lib/calls/useCommand';
 import type { DraftPlace, FinishAs, PrRef } from '@/lib/client/projects/prs';
+import { useMerge } from '../merge/useMerge';
 import { useSharedPrs } from '../usePrs';
 import { type Finding, keepingOrder } from './drafts';
 
@@ -25,6 +26,7 @@ export function usePrActs({ project, number }: PrRef, read: () => Promise<void>)
     void listed?.list.refresh();
     await read();
   };
+  const merge = useMerge({ project, number }, changed);
   /**
    * A write that a field waits on: why it failed, for the field to say, or nothing. The pull
    * request is read again either way, as one whose answer was lost may have gone through.
@@ -59,9 +61,9 @@ export function usePrActs({ project, number }: PrRef, read: () => Promise<void>)
         const some = `${failed.length} of ${findings.length} findings were not kept: ${why}`;
         toast(findings.length > 1 ? some : why);
       }),
-    /** Sends my review, and says so; resolves to why not when it did not go. */
-    finish: async (as: FinishAs, text: string) => {
-      const result = await call('prs.finish', { project, number, as, text });
+    /** Sends my review of `head`, and says so; resolves to why not when it did not go. */
+    finish: async (as: FinishAs, text: string, head?: string) => {
+      const result = await call('prs.finish', { project, number, as, text, head });
       await changed();
       if (!result.ok) return result.error.message;
       const { comments, heldBack } = result.data;
@@ -82,10 +84,7 @@ export function usePrActs({ project, number }: PrRef, read: () => Promise<void>)
       return Boolean(done);
     },
     /** Merges now, or with `auto` once GitHub finds it ready. */
-    merge: async (method: MergeMethod, yes: boolean, auto: boolean) => {
-      const ref = { project, number, method, ...(auto ? { auto: 'on' as const } : {}) };
-      if (await run('prs.merge', yes ? { ...ref, yes } : ref)) await changed();
-    },
+    merge,
     cancelAutoMerge: async () => {
       if (await run('prs.merge', { project, number, auto: 'off' })) await read();
     },

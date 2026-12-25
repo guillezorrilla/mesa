@@ -12,6 +12,7 @@ import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { LiveActions } from '@/lib/place/LiveActions';
 import { usePlace } from '@/lib/place/usePlace';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { cn } from '@/lib/utils';
 import { AgentSettingsPanel } from './agents/AgentSettingsPanel';
 import { CATEGORIES, type SettingsCategory } from './categories';
@@ -187,6 +188,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
             <label className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2">
               <Search aria-hidden className="size-4 text-muted-foreground" />
               <input
+                {...AS_TYPED}
                 aria-label="Search settings"
                 className="min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
                 placeholder="Search settings"

@@ -83,8 +83,7 @@ fn on_bitbucket(repo: &str, n: &str, path: &str) -> Result<String, ReadFailure> 
     }
     let pr = twg(&["bitbucket", "pull-requests", "get", n, "--repo", repo])?;
     let source = &pr["source"];
-    let head = source["commit"]["hash"].as_str();
-    let head = head.ok_or(("invalid-data", None))?;
+    let head = crate::prs::reach::bitbucket::head_of(&pr).ok_or(("invalid-data", None))?;
     // A fork has its own commits.
     let Some(from) = source["repository"]["full_name"].as_str() else {
         return Err(refused(format!(

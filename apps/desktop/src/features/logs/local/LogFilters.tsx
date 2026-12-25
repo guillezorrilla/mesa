@@ -38,7 +38,7 @@ export function LogFilters(props: {
         label="Level"
         value={props.level}
         onChange={props.onLevel}
-        className="h-7 [&>button]:px-2"
+        className="h-7 [&>button]:px-2 [&>button]:text-xs"
         options={[
           ['all', levelLabel('All', props.counts.all)],
           ['error', levelLabel('Errors', props.counts.error, 'bg-state-failed')],

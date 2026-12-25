@@ -37,6 +37,9 @@ fn finished(call: &Call) -> Result<ExitCode, Failure> {
     let at = crate::prs::reach::reached(call, project)?;
     let mut findings = Findings::open(call, project, number)?;
     let read = crate::prs::show::fetch(&at, number)?;
+    let head = read.detail.get("headSha").cloned().unwrap_or_default();
+    let name = format!("{project} #{n}");
+    crate::prs::head::as_shown(call, head.as_str(), &name, "nothing was sent")?;
     let drafts = read.drafts();
     if at.provider == "github" && findings.any() && drafts.len() >= READ {
         return Err(Failure::usage(format!(
@@ -46,11 +49,10 @@ fn finished(call: &Call) -> Result<ExitCode, Failure> {
     let sorted = findings.sort(&drafts);
     allowed(&at, &read, &n, verdict, text, &sorted)?;
 
-    let head = read.detail.get("headSha").cloned().unwrap_or_default();
     findings.hold(&sorted, &head)?;
     let held = sorted.undecided.len();
     let sent = clear(&at, number, &sorted).and_then(|()| match at.provider {
-        "github" => send_github(&at.repo, number, verdict, text, &sorted.mine),
+        "github" => send_github(&at.repo, number, verdict, text, &sorted.mine, head.as_str()),
         _ => send_bitbucket(&at.repo, number, verdict, text, &sorted.mine),
     });
     let posted = sent.map_err(|why| {
@@ -81,7 +83,7 @@ fn finished(call: &Call) -> Result<ExitCode, Failure> {
     let action = receipt(
         project,
         number,
-        format!("Finished the review of {project} #{n} ({})", verdict.name()),
+        format!("Finished the review of {name} ({})", verdict.name()),
         json!({"as": verdict.name()}),
         outputs,
     );

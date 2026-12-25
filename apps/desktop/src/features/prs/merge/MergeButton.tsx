@@ -1,68 +1,88 @@
-import type { MergeMethod, PrDetail } from '@mesa/core';
-import { MERGE_LABELS, MERGE_METHODS } from '@mesa/core/browser';
+import type { PrMergeMethod } from '@mesa/core';
+import { MERGE_LABELS, MERGE_WAYS } from '@mesa/core/browser';
 import { Clock, GitMerge } from 'lucide-react';
 import { useState } from 'react';
 import { SplitButton } from '@/components/controls/SplitButton';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { MergeDialog, WHEN_READY } from './MergeDialog';
+import type { Mergeable } from './mergeWords';
+import type { Merging } from './useMerge';
 
 /**
- * Merges the PR through gh with the method picked in its menu, squash by default, once MergeDialog
- * is confirmed. Its menu's Merge when checks pass turns on GitHub auto-merge with that method
- * instead of merging now.
+ * Merges the pull request, once MergeDialog is confirmed, the way its repository does by default or one
+ * its menu offers of those that are allowed, or of each there is when that did not read. Where the repository allows it, the menu's Merge when
+ * checks pass turns on GitHub auto-merge instead of merging now.
  */
-export function MergeButton(props: {
-  pr: Pick<PrDetail, 'number' | 'checks'>;
-  onMerge: (method: MergeMethod, yes: boolean, auto: boolean) => Promise<void>;
-}) {
-  const [method, setMethod] = useState<MergeMethod>('squash');
-  const [auto, setAuto] = useState(false);
+export function MergeButton(props: { pr: Mergeable; onMerge: (how: Merging) => Promise<void> }) {
+  const { pr } = props;
+  const [picked, pick] = useState<PrMergeMethod>();
+  const [wantsAuto, setAuto] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const methods = pr.merge?.methods ?? MERGE_WAYS[pr.provider];
+  const method = picked ?? pr.merge?.method ?? undefined;
+  const auto = wantsAuto && pr.merge?.auto === true;
+  const label = (
+    <>
+      {auto ? <Clock aria-hidden /> : <GitMerge aria-hidden />}
+      {auto ? WHEN_READY : 'Merge'}
+    </>
+  );
+  const look = { variant: 'outline', onClick: () => setConfirming(true) } as const;
+  const hasChoice = pr.merge?.auto || methods.some((each) => each !== method);
   return (
     <>
-      <SplitButton
-        testId="merge-pr"
-        menuTestId="merge-method"
-        menuLabel="How to merge"
-        variant="outline"
-        onClick={() => setConfirming(true)}
-        menu={
-          <>
-            <DropdownMenuLabel>Merge method</DropdownMenuLabel>
-            {MERGE_METHODS.map((m) => (
-              <DropdownMenuCheckboxItem
-                key={m}
-                data-testid={`merge-method-${m}`}
-                checked={method === m}
-                onCheckedChange={() => setMethod(m)}
-              >
-                {MERGE_LABELS[m]}
-              </DropdownMenuCheckboxItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem
-              data-testid="merge-when-ready"
-              checked={auto}
-              onCheckedChange={(on) => setAuto(on === true)}
-            >
-              {WHEN_READY}
-            </DropdownMenuCheckboxItem>
-          </>
-        }
-      >
-        {auto ? <Clock aria-hidden /> : <GitMerge aria-hidden />}
-        {auto ? WHEN_READY : MERGE_LABELS[method]}
-      </SplitButton>
+      {hasChoice ? (
+        <SplitButton
+          {...look}
+          testId="merge-pr"
+          menuTestId="merge-method"
+          menuLabel="How to merge"
+          menu={
+            <>
+              <DropdownMenuLabel>Merge method</DropdownMenuLabel>
+              {methods.map((m) => (
+                <DropdownMenuCheckboxItem
+                  key={m}
+                  data-testid={`merge-method-${m}`}
+                  checked={method === m}
+                  onCheckedChange={() => pick(m)}
+                >
+                  {MERGE_LABELS[m]}
+                </DropdownMenuCheckboxItem>
+              ))}
+              {pr.merge?.auto && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuCheckboxItem
+                    data-testid="merge-when-ready"
+                    checked={auto}
+                    onCheckedChange={(on) => setAuto(on === true)}
+                  >
+                    {WHEN_READY}
+                  </DropdownMenuCheckboxItem>
+                </>
+              )}
+            </>
+          }
+        >
+          {label}
+        </SplitButton>
+      ) : (
+        <Button {...look} size="sm" data-testid="merge-pr">
+          {label}
+        </Button>
+      )}
       {confirming && (
         <MergeDialog
-          pr={props.pr}
+          pr={pr}
           method={method}
           auto={auto}
-          onMerge={(yes) => props.onMerge(method, yes, auto)}
+          onMerge={(confirmed) => props.onMerge({ ...confirmed, method, auto })}
           onClose={() => setConfirming(false)}
         />
       )}

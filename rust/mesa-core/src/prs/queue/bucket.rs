@@ -17,8 +17,9 @@ pub fn bucket(pr: &Pr, me: &str) -> Option<(&'static str, Value)> {
     }
     // `latest`: none is -Infinity, before every time.
     let last = last_word(pr, me);
-    let after = |t: &str| ms(t).is_some_and(|m| last.is_none_or(|l| m > l));
-    let commits = pr.commits.iter().filter(|c| after(c)).count();
+    let after = |t: &str| super::after(t, last);
+    let pushed: Vec<_> = pr.commits.iter().filter(|c| after(c)).collect();
+    let commits = pushed.len();
     let replies = pr
         .comments
         .iter()
@@ -28,6 +29,7 @@ pub fn bucket(pr: &Pr, me: &str) -> Option<(&'static str, Value)> {
     let since = json!({
         "lastWord": last.map(crate::shared::state::iso),
         "commits": commits,
+        "pushed": pushed.into_iter().max_by_key(|c| ms(c)),
         "replies": replies,
         "resolved": mine.iter().filter(|t| t.resolved).count(),
         "threads": mine.len(),
@@ -59,11 +61,14 @@ mod tests {
     fn buckets_follow_my_last_word() {
         let node = json!({"number": 1, "title": "t", "url": "https://x/1", "headRefName": "b", "updatedAt": "2026-01-01T00:00:00Z", "state": "OPEN", "author": {"login": "a"},
             "reviewRequests": {"nodes": []}, "reviews": {"nodes": [{"author": {"login": "me"}, "state": "APPROVED", "submittedAt": "2026-01-02T00:00:00Z"}]},
-            "comments": {"nodes": [{"author": {"login": "a"}, "createdAt": "2026-01-03T00:00:00Z"}]}, "commits": {"nodes": []}, "reviewThreads": {"nodes": []}});
+            "comments": {"nodes": [{"author": {"login": "a"}, "createdAt": "2026-01-03T00:00:00Z"}]},
+            "commits": {"nodes": [{"commit": {"committedDate": "2026-01-04T00:00:00Z"}}, {"commit": {"committedDate": "2026-01-01T00:00:00Z"}}]}, "reviewThreads": {"nodes": []}});
         let pr = crate::prs::list::github::to_pr(&node, "me").unwrap();
         let (bucket, since) = bucket(&pr, "me").unwrap();
         assert_eq!(bucket, "updated");
         assert_eq!(since["replies"], 1);
+        assert_eq!(since["commits"], 1);
+        assert_eq!(since["pushed"], "2026-01-04T00:00:00Z");
         assert_eq!(since["lastWord"], "2026-01-02T00:00:00.000Z");
     }
 }

@@ -1,4 +1,6 @@
 import type { PrDetail, PrDraft } from '@mesa/core';
+import { SquarePen } from 'lucide-react';
+import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
 import { threadOf } from '../drafts';
@@ -25,16 +27,23 @@ export function DraftsGroup(props: {
             return <li key={draft.id}>{notes.draftCard(draft, true)}</li>;
           const go = () => (thread ? review.goToThread(thread) : review.goToPlace(draft));
           return (
-            <li key={draft.id} className="grid justify-items-start">
-              <CommentRow place={draft} who="You" body={draft.body} onGo={go} />
-              <Button
-                variant="ghost"
-                size="xs"
-                className="ml-0.5 text-muted-foreground"
-                onClick={() => props.onDiscard(draft)}
+            <li key={draft.id}>
+              <CommentRow
+                place={draft}
+                face={<PersonAvatar icon={SquarePen} size="md" />}
+                who="Your draft"
+                body={draft.body}
+                onGo={go}
               >
-                Discard
-              </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-3 text-muted-foreground"
+                  onClick={() => props.onDiscard(draft)}
+                >
+                  Discard
+                </Button>
+              </CommentRow>
             </li>
           );
         })}

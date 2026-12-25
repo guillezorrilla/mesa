@@ -6,12 +6,13 @@ use serde_json::{Map, Value, json};
 use super::PrRead;
 use crate::prs::checks::row::{bitbucket_check, order_checks, rolled_up};
 use crate::prs::list::pr::{Pr, last_word};
-use crate::prs::queue::{answered, bitbucket::conflict};
+use crate::prs::queue::bitbucket::conflict;
 use crate::prs::reach::bitbucket::twg;
 use crate::prs::reach::bitbucket::whole;
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::github::text;
 use crate::prs::show::bitbucket_comments::{my_drafts, posted, root_of};
+use crate::prs::show::mark_new;
 
 /// `showBitbucket`: who I am and the PR with its comments, and its diffstat, through `twg`.
 pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
@@ -28,6 +29,18 @@ pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
         read.pr.facts.conflict = conflict(repo, &n);
     }
     Ok(read)
+}
+
+/// Adds to `data`, an open pull request as `prs show` gives it, how its target branch is merged and what
+/// blocks that.
+pub(super) fn with_rules(repo: &str, data: &mut Value) {
+    let n = data["number"].as_f64().unwrap_or_default();
+    let n = crate::shared::formats::js_json::number_text(n);
+    let base = data["base"].as_str().unwrap_or_default();
+    let draft = data["draft"] == true;
+    let rules = crate::prs::merge::bitbucket::rules(repo, &n, base, draft);
+    data["mayMerge"] = json!(rules.may);
+    data["merge"] = rules.json();
 }
 
 /// Diffstat: each file's path (an added one has no `old`, a deleted one no `new`) and counts.
@@ -66,7 +79,7 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     );
     detail.insert("base".into(), raw["destination"]["branch"]["name"].clone());
     detail.insert("headRef".into(), raw["source"]["branch"]["name"].clone());
-    if let Some(sha) = raw["source"]["commit"]["hash"].as_str() {
+    if let Some(sha) = crate::prs::reach::bitbucket::head_of(raw) {
         detail.insert("headSha".into(), json!(sha));
     }
     if let Some(sha) = raw["destination"]["commit"]["hash"].as_str() {
@@ -81,6 +94,8 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     detail.insert("checks".into(), checks);
     detail.insert("checkList".into(), json!(check_list));
     detail.insert("autoMerge".into(), Value::Null);
+    // Two reads of their own, which only `prs show` makes (`with_rules`).
+    detail.insert("merge".into(), Value::Null);
     detail.insert("conversation".into(), json!(conversation));
     detail.insert("drafts".into(), json!(drafts));
     detail.insert("files".into(), json!(files));
@@ -114,7 +129,10 @@ fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
             .as_str()
             .and_then(crate::shared::formats::schema::iso_offset_ms)
     };
-    let comment = |c: &&Value| json!({"author": c["user"]["display_name"], "at": c["created_on"], "body": c["content"]["raw"]});
+    let comment = |c: &&Value| {
+        json!({"author": c["user"]["display_name"], "mine": user(c).as_deref() == Some(me),
+        "at": c["created_on"], "body": c["content"]["raw"]})
+    };
     let (mut threads, mut conversation) = (Vec::new(), Vec::new());
     for (id, mut group) in groups {
         group.sort_by_key(|c| ms(c));
@@ -127,15 +145,12 @@ fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
         }
         let (line, from, side) = lines(&root["inline"]);
         let mine = first["id"] == id && user(first)? == me;
-        let replies: Vec<_> = group[1..]
-            .iter()
-            .filter_map(|c| Some((user(c)?, c["created_on"].as_str()?)))
-            .collect();
-        let replies = replies.iter().map(|(who, at)| (who.as_str(), *at));
+        let mut comments: Vec<Value> = group.iter().map(comment).collect();
+        let answered = mine && mark_new(&mut comments, last);
         // Bitbucket's API sends `outdated` without documenting it: a missing one is not outdated.
         let mut row = json!({"id": id.as_f64().map(crate::shared::formats::js_json::number_text)?,
             "author": first["user"]["display_name"], "mine": mine,
-            "answered": mine && answered(replies, me, last),
+            "answered": answered,
             "path": root["inline"]["path"], "line": line, "from": from, "side": side,
             "body": first["content"]["raw"], "resolved": !root["resolution"].is_null(),
             "outdated": root["inline"]["outdated"] == true});
@@ -146,7 +161,7 @@ fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
             row["lastReply"] =
                 json!({"author": reply["user"]["display_name"], "body": reply["content"]["raw"]});
         }
-        row["comments"] = json!(group.iter().map(comment).collect::<Vec<_>>());
+        row["comments"] = json!(comments);
         threads.push(row);
     }
     conversation.sort_by_key(|c| ms(c));

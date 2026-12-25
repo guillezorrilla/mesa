@@ -39,6 +39,8 @@ pub mod machines;
 #[allow(dead_code)]
 pub mod moves;
 #[allow(dead_code)]
+pub mod prs;
+#[allow(dead_code)]
 pub mod share;
 #[allow(dead_code)]
 pub mod slack;

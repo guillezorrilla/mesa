@@ -1,4 +1,5 @@
 import type { PrDetail } from '@mesa/core';
+import { MessageSquare, Sparkles } from 'lucide-react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { lineLabel } from '@/features/git/diff/notes/lineLabel';
@@ -42,8 +43,20 @@ export function CommentField(props: {
       <SegmentedControl
         label="What this is"
         options={[
-          ['comment', 'Comment'],
-          ['ask', `Ask ${asks.who}`],
+          [
+            'comment',
+            <>
+              <MessageSquare aria-hidden />
+              Comment
+            </>,
+          ],
+          [
+            'ask',
+            <>
+              <Sparkles aria-hidden />
+              {`Ask ${asks.who}`}
+            </>,
+          ],
         ]}
         value={who ? 'ask' : 'comment'}
         disabled={busy}

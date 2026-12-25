@@ -18,6 +18,7 @@ export function DiffFileRow(props: {
   current: boolean;
   indent?: number;
   notes?: number;
+  isNew?: boolean;
   onShow: (key: string) => void;
 }) {
   const { file, current } = props;
@@ -34,7 +35,12 @@ export function DiffFileRow(props: {
       onClick={() => props.onShow(file.key)}
       {...treeRow(file.key)}
     >
-      <ChangedFileFace file={file} withFolder={props.indent === undefined} notes={props.notes} />
+      <ChangedFileFace
+        file={file}
+        withFolder={props.indent === undefined}
+        notes={props.notes}
+        isNew={props.isNew}
+      />
     </button>
   );
 }

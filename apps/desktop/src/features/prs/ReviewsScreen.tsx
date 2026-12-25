@@ -1,6 +1,7 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
 import { ArrowLeft } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { KeptScreen } from '@/components/layout/KeptScreen';
 import { Button } from '@/components/ui/button';
 import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
 import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
@@ -27,28 +28,6 @@ export function ReviewsScreen(props: {
   const prs = useSharedPrs();
   const list = prs?.list.data;
   const [look, setLook] = useState<QueueLook>({ tab: 'all', query: '' });
-  // A pull request has the whole screen, and its own way back in its head.
-  if (view.kind === 'pr')
-    return (
-      <div data-testid="reviews-screen" className="h-full">
-        {props.children}
-      </div>
-    );
-  if (view.kind !== 'reviews')
-    return (
-      <div data-testid="reviews-screen" className="h-full overflow-auto px-6 pt-3 pb-5">
-        <Button
-          variant="ghost"
-          size="sm"
-          data-testid="back-to-reviews"
-          className="-ml-2 mb-2 text-muted-foreground"
-          onClick={() => onView({ kind: 'reviews', ...(project ? { project } : {}) })}
-        >
-          <ArrowLeft aria-hidden /> Reviews
-        </Button>
-        {props.children}
-      </div>
-    );
   const queue: QueueProps = {
     look,
     onLook: setLook,
@@ -72,16 +51,35 @@ export function ReviewsScreen(props: {
         kind: 'pr',
         project: pr.project,
         number: pr.number,
-        ...(step === 'answers' || step === 'decide' || step === 'finish' ? { at: step } : {}),
+        ...(step === 'open' ? {} : { at: step }),
       }),
     onSetup: (row) => onView({ kind: 'prs-setup', project: row.project }),
   };
   return (
     <div data-testid="reviews-screen" className="h-full">
-      {project ? (
-        <ProjectQueue key={project} project={project} {...queue} />
-      ) : (
-        prs && <ReviewsQueue prs={prs} {...queue} />
+      {/* The list stays as it is under what was opened from it. */}
+      <KeptScreen shown={view.kind === 'reviews'}>
+        {project ? (
+          <ProjectQueue key={project} project={project} {...queue} />
+        ) : (
+          prs && <ReviewsQueue prs={prs} {...queue} />
+        )}
+      </KeptScreen>
+      {/* A pull request has the whole screen, and its own way back in its head. */}
+      {view.kind === 'pr' && props.children}
+      {view.kind === 'prs-setup' && (
+        <div className="h-full overflow-auto px-6 pt-3 pb-5">
+          <Button
+            variant="ghost"
+            size="sm"
+            data-testid="back-to-reviews"
+            className="-ml-2 mb-2 text-muted-foreground"
+            onClick={() => onView({ kind: 'reviews', ...(project ? { project } : {}) })}
+          >
+            <ArrowLeft aria-hidden /> Reviews
+          </Button>
+          {props.children}
+        </div>
       )}
     </div>
   );

@@ -47,7 +47,7 @@ export function useGoTo(props: {
   };
   /** Whether `to` waits for changes to be read: the shorter ones, or all when those do not have it. */
   const waits = (to: Next, place: Place) => {
-    if (changes.view === 'all' || (isRead && isInSince(place, stack.files))) return false;
+    if (isRead && (changes.view === 'all' || isInSince(place, stack.files))) return false;
     if (isRead) showView('all');
     else uncover();
     setNext(to);

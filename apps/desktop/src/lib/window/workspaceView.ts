@@ -10,9 +10,9 @@ export type GitPlace = { checkout?: string; path?: string; commit?: GitGraphComm
 
 /**
  * Where on a pull request to land: the first new answer to my comments, the first finding to decide
- * on, or Finish review; else its changes.
+ * on, what changed since my review, its checks, or Finish review; else all its changes.
  */
-export type PrLanding = 'answers' | 'decide' | 'finish';
+export type PrLanding = 'answers' | 'decide' | 'changed' | 'checks' | 'finish';
 
 /** A project page's tabs; `import` is the one named Context. */
 export type ProjectTab = 'overview' | 'import' | 'git' | 'files' | 'settings';

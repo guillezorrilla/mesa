@@ -21,7 +21,7 @@ type Reason =
   | 'closed'
   | 'other';
 
-type Verdict = 'approved' | 'changes' | 'commented';
+export type Verdict = 'approved' | 'changes' | 'commented';
 
 /** What a list row shows beside its bucket. A null is a fact the provider did not say. */
 export type PrQueue = {
@@ -43,6 +43,10 @@ export type PrQueue = {
   verdict: Verdict | null;
   /** My Pending drafts. */
   unsent: number | null;
+  /** Whether I may merge in its repository; null when that did not read. */
+  mayMerge: boolean | null;
+  /** Its head commit. */
+  headSha: string | null;
   /** The findings on it I have not decided on, the ones held back too. */
   undecided: number;
 };

@@ -1,17 +1,12 @@
-import type { PrDraft, TreeRow } from '@mesa/core';
-import { useState } from 'react';
+import type { TreeRow } from '@mesa/core';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/calls/useCommand';
 import type { PrRef } from '@/lib/client/projects/prs';
 import type { PrLanding } from '@/lib/window/workspaceView';
-import { AutoMergeLine } from '../merge/AutoMergeLine';
 import { useLiveFindings } from './findings/useLiveFindings';
-import { PrActions } from './PrActions';
-import { PrHead } from './PrHead';
-import { PrReview } from './PrReview';
+import { PrPage } from './PrPage';
 import { usePrActs } from './usePrActs';
-import { DiscardDialog } from './writing/DiscardDialog';
 
 /**
  * One pull request, opened from the Reviews list: what it is and what to do with it, then its files,
@@ -32,9 +27,6 @@ export function PrScreen(
   const { sessions = [] } = props;
   const show = useCommand('prs.show', { project: props.project, number: props.number });
   const acts = usePrActs(props, show.refresh);
-  // The draft a Discard click asks about: it is deleted on the provider, with no undo.
-  const [discarding, setDiscarding] = useState<PrDraft>();
-  const [finishing, setFinishing] = useState(props.at === 'finish');
   useLiveFindings(props, sessions, show.refresh);
   const pr = show.data;
   if (!pr)
@@ -57,40 +49,13 @@ export function PrScreen(
       />
     );
   return (
-    <div data-testid="pr-screen" className="flex h-full min-h-0 flex-col">
-      <PrHead pr={pr} onBack={props.onBack}>
-        <PrActions
-          pr={pr}
-          acts={acts}
-          sessions={sessions}
-          agent={props.agent}
-          onFinish={() => setFinishing(true)}
-        />
-      </PrHead>
-      {pr.state === 'open' && pr.autoMerge && (
-        <AutoMergeLine method={pr.autoMerge} onCancel={acts.cancelAutoMerge} />
-      )}
-      <PrReview
-        pr={pr}
-        at={props.at === 'finish' ? undefined : props.at}
-        acts={acts}
-        sessions={sessions}
-        agent={props.agent}
-        onDiscard={setDiscarding}
-        finishing={finishing}
-        onFinishing={setFinishing}
-      />
-      {discarding && (
-        <DiscardDialog
-          pr={pr}
-          draft={discarding}
-          onDiscard={() => {
-            setDiscarding(undefined);
-            void acts.discard(discarding.id);
-          }}
-          onCancel={() => setDiscarding(undefined)}
-        />
-      )}
-    </div>
+    <PrPage
+      pr={pr}
+      acts={acts}
+      at={props.at}
+      onBack={props.onBack}
+      sessions={sessions}
+      agent={props.agent}
+    />
   );
 }

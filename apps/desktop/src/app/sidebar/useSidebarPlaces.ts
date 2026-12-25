@@ -1,10 +1,10 @@
 import type { LucideIcon } from 'lucide-react';
 import { Clock3, Library, ListChecks, Map as MapIcon } from 'lucide-react';
 import { usePendingRuns } from '@/features/automations/runs/usePendingRuns';
+import { useHasGone } from '@/features/prs/useHasGone';
 import { useSharedPrs } from '@/features/prs/usePrs';
 import { COMMAND_ICONS } from '@/features/search/hitIcon';
-import type { PrRef } from '@/lib/client/projects/prs';
-import { isReviews, type WorkspaceView } from '@/lib/window/workspaceView';
+import { isReviews, type ReviewsView, type WorkspaceView } from '@/lib/window/workspaceView';
 
 /** A destination of the sidebar, as a row, a rail icon or a More item. */
 export type SidebarPlace = {
@@ -24,12 +24,13 @@ export type SidebarPlace = {
 export function useSidebarPlaces(props: {
   view: WorkspaceView;
   onView: (view: WorkspaceView) => void;
-  /** The pull request last shown: Reviews goes back to it while it is still open and listed. */
-  lastPr?: PrRef;
+  /** Where Reviews was left: its row goes back there, or to the list from Reviews itself. */
+  reviews?: ReviewsView;
 }): { main: SidebarPlace[]; more: SidebarPlace[] } {
-  const { view, onView, lastPr } = props;
+  const { view, onView, reviews } = props;
   // The app's one read of every project's PRs, so the row can count them before it opens.
   const prs = useSharedPrs();
+  const hasGone = useHasGone(reviews, prs);
   const pendingRuns = usePendingRuns();
   const place = (id: string, label: string, icon: LucideIcon, target: WorkspaceView) => ({
     id,
@@ -38,12 +39,8 @@ export function useSidebarPlaces(props: {
     current: view.kind === target.kind,
     open: () => onView(target),
   });
-  const openReviews = () => {
-    const listed = prs?.list.data?.prs.some(
-      (pr) => pr.turn !== 'done' && pr.project === lastPr?.project && pr.number === lastPr?.number,
-    );
-    onView(lastPr && listed && !isReviews(view) ? { kind: 'pr', ...lastPr } : { kind: 'reviews' });
-  };
+  const openReviews = () =>
+    onView(reviews && !hasGone && !isReviews(view) ? reviews : { kind: 'reviews' });
   return {
     main: [
       place('tasks', 'Tasks', ListChecks, { kind: 'tasks' }),

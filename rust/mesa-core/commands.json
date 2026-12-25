@@ -5233,13 +5233,17 @@
         "text": {
           "type": "string",
           "description": "The review's words; comment and changes need them or a draft"
+        },
+        "head": {
+          "type": "string",
+          "description": "The head commit you read: nothing is sent when the branch has moved since"
         }
       },
       "example": "mesa prs finish lantern-cove 482 --as approve --text \"Reads well\""
     },
     {
       "name": "prs resolve",
-      "summary": "Resolve a review thread on a GitHub pull request, or open it again with --reopen; a person does this, never a review session",
+      "summary": "Resolve a review thread on a pull request, or open it again with --reopen; a person does this, never an agent",
       "args": [
         "project",
         "number",
@@ -5297,7 +5301,7 @@
     },
     {
       "name": "prs merge",
-      "summary": "Merge a pull request through gh, squash by default, never with --admin; refused when it conflicts or a check fails unless --yes; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is a GitHub URL, <project> <number>, or in a session the number alone",
+      "summary": "Merge a pull request on GitHub or Bitbucket, the way its repository does by default, never past its rules; refused when you may not merge there, and unless --yes when it conflicts, a check fails or a rule holds it back; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is its URL or <project> <number>; a person does this, never an agent",
       "args": [
         "pr",
         "number?"
@@ -5305,7 +5309,7 @@
       "flags": {
         "squash": {
           "type": "boolean",
-          "description": "Squash its commits into one (the default)"
+          "description": "Squash its commits into one"
         },
         "merge": {
           "type": "boolean",
@@ -5313,11 +5317,19 @@
         },
         "rebase": {
           "type": "boolean",
-          "description": "Rebase its commits onto the base"
+          "description": "Rebase its commits onto the base; GitHub only"
+        },
+        "fast-forward": {
+          "type": "boolean",
+          "description": "Move the base to its head, with no merge commit; Bitbucket only"
+        },
+        "head": {
+          "type": "string",
+          "description": "The head commit you read: refused when the branch has moved since"
         },
         "yes": {
           "type": "boolean",
-          "description": "Merge even when it conflicts or a check fails"
+          "description": "Merge even when it conflicts, a check fails or a rule holds it back; the provider still decides"
         },
         "auto": {
           "type": "boolean",
@@ -5329,7 +5341,7 @@
         },
         "caller": {
           "type": "string",
-          "description": "Who asked, as the receipt names them outside a session: cli, app, phone (default cli)"
+          "description": "Who asked, as the receipt names them: cli, app, phone (default cli)"
         }
       },
       "example": "mesa prs merge lantern-cove 482 --rebase"

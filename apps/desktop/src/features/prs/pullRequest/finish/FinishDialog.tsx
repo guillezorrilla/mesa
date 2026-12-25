@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { FinishAs } from '@/lib/client/projects/prs';
 import type { PrAsks } from '../asking/usePrAsks';
 import { myDrafts } from '../drafts';
+import { hasMoved } from '../threads/threadPlace';
 import { useKeptText } from '../writing/useKeptText';
 import { useSave } from '../writing/useSave';
 import { FinishWarnings } from './FinishWarnings';
@@ -33,8 +34,10 @@ const SEND: Record<FinishAs, string> = {
 export function FinishDialog(props: {
   pr: PrDetail;
   asks: Pick<PrAsks, 'who' | 'summary'>;
-  /** Resolves to why it did not go, or nothing once it did. */
-  onFinish: (as: FinishAs, text: string) => Promise<string | undefined>;
+  /** Sends it for the `head` that was read; resolves to why it did not go, or nothing once it did. */
+  onFinish: (as: FinishAs, text: string, head?: string) => Promise<string | undefined>;
+  /** Closes it for what is new, when the branch moved while it was open. */
+  onNew: () => void;
   /** Closes it for the first finding to decide on. */
   onDecide: () => void;
   onClose: () => void;
@@ -43,7 +46,10 @@ export function FinishDialog(props: {
   // Never kept: an approval is picked each time.
   const [as, setAs] = useState<FinishAs>('comment');
   const [text, keep] = useKeptText(pr, 'finish');
-  const { busy, failed, run } = useSave(pr, 'finish');
+  const { busy, failed, run, clear } = useSave(pr, 'finish');
+  // The one that was read when this opened: a review is of that, not of what was pushed since.
+  const [head] = useState(pr.headSha);
+  const moved = hasMoved(head, pr.headSha);
   // Written for me into the same words, which I can change; nothing is sent by it.
   const writing = useSave(pr, 'summary');
   const mine = myDrafts(pr).length;
@@ -51,7 +57,7 @@ export function FinishDialog(props: {
   const host = PR_CLIS[pr.provider].name;
   const send = () =>
     run(
-      () => props.onFinish(as, text),
+      () => props.onFinish(as, text, head),
       () => {
         keep(undefined);
         onClose();
@@ -60,7 +66,8 @@ export function FinishDialog(props: {
   const write = () =>
     writing.run(
       // After what I wrote already.
-      () => asks.summary((words) => keep(text.trim() ? `${text.trim()}\n\n${words}` : words)),
+      (stopped) =>
+        asks.summary((words) => keep(text.trim() ? `${text.trim()}\n\n${words}` : words), stopped),
       () => undefined,
     );
   return (
@@ -78,7 +85,7 @@ export function FinishDialog(props: {
       submit={{
         label: busy ? 'Sending' : SEND[as],
         testId: 'confirm-finish-review',
-        disabled: busy || empty || writing.busy,
+        disabled: busy || empty || writing.busy || moved,
       }}
       onSubmit={() => void send()}
       // While it is sent there is an answer to wait for.
@@ -95,21 +102,46 @@ export function FinishDialog(props: {
       />
       {asks.who && mine > 0 && (
         <div className="-mt-2 grid justify-items-start gap-1">
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            disabled={busy || writing.busy}
-            onClick={() => void write()}
-          >
-            <Sparkles aria-hidden />
-            {writing.busy ? `${asks.who} is writing it` : 'Write it from my comments'}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={busy || writing.busy}
+              onClick={() => void write()}
+            >
+              <Sparkles aria-hidden />
+              {writing.busy ? `${asks.who} is writing it` : 'Write it from my comments'}
+            </Button>
+            {writing.busy && (
+              <Button type="button" size="xs" variant="outline" onClick={writing.stop}>
+                Cancel
+              </Button>
+            )}
+          </div>
           <ErrorLine>{writing.failed}</ErrorLine>
         </div>
       )}
       <FinishWarnings pr={pr} approving={as === 'approve'} onDecide={props.onDecide} />
-      <ErrorLine className="whitespace-pre-wrap [overflow-wrap:anywhere]">{failed}</ErrorLine>
+      {moved && !busy ? (
+        <ErrorLine className="[overflow-wrap:anywhere]">
+          {failed ?? 'The branch has new commits since you opened this, so nothing was sent'}.{' '}
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto p-0 align-baseline"
+            onClick={() => {
+              clear();
+              props.onNew();
+            }}
+          >
+            {/* What came since a review shows only after one; before that it is all the changes. */}
+            {pr.reviewed ? 'See what is new' : 'Read the changes again'}
+          </Button>
+        </ErrorLine>
+      ) : (
+        <ErrorLine className="whitespace-pre-wrap [overflow-wrap:anywhere]">{failed}</ErrorLine>
+      )}
     </ActionDialog>
   );
 }

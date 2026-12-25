@@ -193,3 +193,44 @@ Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_ask_*`: the arguments each agen
 - **The phone** offers a review's two ways in the desktop's words (`REVIEW_WAYS`), and a woken review stays in the mode it was started in, as before: a wake is the same run, a resume is not.
 
 Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_ask_ends_when_it_is_cancelled`, `a_finding_names_the_agent_that_wrote_it`, `prs_finish_with_answers_alone_records_no_review`, `prs_diff_since_review_on_bitbucket`), `rust/mesa-cli/tests/app_wake.rs`, `asking.test.tsx`, `findings.test.tsx` and `apps/mobile/src/features/prs/reviewText.test.ts`. Fakes only: no real agent was cancelled.
+
+## Amended 2026-12-25: merging and resolving on Bitbucket too, the repository's way (#1715)
+
+Merging (#1071) and resolving a thread (#1064) were GitHub only, squash was Mesa's default whatever the repository's, and Merge was offered to a person GitHub then refused. Both now work on either provider, and only a person does them.
+
+- **On Bitbucket** a merge is `twg bitbucket pull-requests merge --merge-strategy <strategy> --wait`, and a thread is `comment resolve` or `comment reopen` on its first comment, once `comment get` found that comment on that pull request.
+- **The way it goes in** is the default the provider names: `viewerDefaultMergeMethod` on GitHub, `default_merge_strategy` of the target branch on Bitbucket. A method not allowed is refused with the allowed ones named. `twg` 1.6.0 merges with a merge commit, a squash or a fast-forward only, so a branch whose default is another strategy sends the person to Bitbucket; Mesa does not pick a different one for them.
+- **Who may merge** is `viewerPermission` on GitHub. On Bitbucket the pull request's own merge checks say it (`mergeability`, `current_user_permission_check`), and for the list one `repo query --role contributor` per repository, so the list has no call more per pull request. A person who may not sees no Merge and no Ready to merge. When it did not read, the button stays and the provider decides.
+- **What blocks it** is said before the person confirms, and `mesa prs merge` refuses with it until `--yes` (`refused: "blocked"`). GitHub's reasons are put together from `mergeStateStatus`, the review decision, the required checks and the open conversations; where none of these explains a blocked pull request, Mesa says the rules are not met and that GitHub's page has which. Bitbucket's are its merge checks that say `blocking`. A yes adds no power: there is still no `--admin`.
+- **The head.** The app passes the head the person was shown (`--head`), to a merge and to a finish; when the branch moved nothing is done and Mesa says so (`refused: "moved"`). A merge on GitHub is held to it with `--match-head-commit`, and a review with nothing pending with `commitOID`.
+- **Only a person.** Merge and resolve have the guard of a finish now: refused wherever `MESA_SESSION_ID` is set and in Claude Code's own shell, on either provider, before a provider call. Before, a plain session could merge, with the number alone; that form is gone. `Bash(mesa prs merge:*)`, `Bash(mesa prs resolve:*)` and `twg`'s `comment resolve` and `comment reopen` join the deny rules.
+
+Left open:
+
+- `twg` cannot hold a merge to a head. Mesa reads the head again right before it asks, so a push in the moment between that read and Bitbucket's merge can still go in unseen. Bitbucket's approval and comments, and a pending review submitted on GitHub, are not held to a head either.
+- A Bitbucket merge that takes over 90 seconds goes on without Mesa, which says to look at the pull request and keeps no receipt for it.
+- The target branch is found by part of its name among 500, as `twg` has no read of one branch. Not found, a merge asks for its method, and the app offers each one `twg` has.
+- The Bitbucket list knows only that a person may write to the repository. One whom a branch restriction keeps from merging still sees Ready to merge there, and is told as the merge is opened.
+- After a push, See what is new shows what came since the person's last review. On a first review there is none to compare with, so the link says Read the changes again and shows all of them.
+
+Evidence: `rust/mesa-cli/tests/app_pr_merge.rs` (each method and default, one not allowed, no permission and permission unread, what blocks it, a moved head before and during, resolve and reopen, an agent refused on both providers) and `app_prs.rs` (`a_row_is_ready_only_for_who_may_merge`), `merge.test.tsx`, `Reviews.test.tsx`, `threads.test.tsx` and `writing.test.tsx` in the app. The shapes of the answers read were checked on public repositories on 2026-12-25. Fakes only for each write: nothing was merged or resolved on a real pull request, and the answers of `twg`'s `merge`, `resolve` and `reopen` come from its 1.6.0 code.
+
+## Amended 2026-12-25: whose words, and a cancelled summary (#1716)
+
+- **Whose words.** `mesa prs show --json` says of each comment whether it is `mine`, by the provider's id and not by a name two people can share. In `conversation` the words of a review have its `verdict`. GitHub ties the two together. Bitbucket ties no comment to an approval or a change request, so Mesa takes the date of each from the pull request's activity (the call it already makes for the commit I last reviewed) and that person's comment nearest to it, within two minutes: `mesa prs finish` sends the verdict and then the words. A participant's `participated_on` was not used: it names one verdict, and for a change request it can be the date of a later comment.
+- **What is new, and who checked.** An answer in a thread of mine after my last word is `new`, by the rule that makes the thread `answered`. A comment verdict keeps the `agent` of the session that gave it, as a finding does; one kept before this says "The agent".
+- **Cancel the summary.** Write it from my comments has Cancel now, the same way as a question: `mesa prs ask ... --summary --id <name>`, ended by `--cancel <name>`. What I wrote stays, and an answer that came all the same is not put in.
+- **The arrows of the bar** go through the threads, the findings to decide on and my drafts. One that answers a thread is in that thread's card, so it is no stop of its own.
+
+Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_show_lists_every_*`, `prs_show_says_the_verdict_beside_its_words_on_bitbucket`, `prs_ask_ends_when_it_is_cancelled`), and `threads`, `findings` and `asking` in `apps/desktop/src/features/prs/pullRequest/`. Fakes only: no real pull request was read.
+
+## Amended 2026-12-25: all the changes first, my answer, and the checks (#1718)
+
+The owner tried a next round and did not see that only a part of the changes showed. This changes how #1701 and #1698 opened a pull request; what is compared, and with which commit, is as before.
+
+- **All changes first.** A pull request opens on all its changes. One menu says which ones show and what each choice holds: files, the author's commits, and when the newest was made (`since.pushed` in `mesa prs --json` and `show`, by the commit's own date, as neither provider gives the time of a push in these reads). A next round reads both diffs, one call more than before, for the marks and the counts. Only See what changed, in the list, and See what is new, after a push, open on the new ones.
+- **One line.** The lines under the head were up to five. Now one shows over the diff, the first that applies: only the new changes show, answers to my comments I have not gone to, findings to decide on, why the new ones could not be told, a conflict. What it leaves out is said where it belongs: my drafts on Finish review, the findings in the column, a conflict, a draft or an end beside the title, the rest in About. Which answers were gone to is kept while the pull request is open in the app, and is no record.
+- **My answer** is beside the title. On GitHub a comment alone is no review and has no verdict, so You commented is read from my last word. Finish review is the quiet Change my answer while that answer stands and I have nothing to send; with commits or replies after it a new answer is due, so it is Finish review again.
+- **Checks** are read by number (`mesa prs checks <project> <number>`) in a tab of the column, from the pieces of a Session's Checks panel. A log needs no agent; asking one to fix it does, so that is only in a Session.
+
+Evidence: `changes/nextRound.test.tsx`, `PrScreen.test.tsx` and `side/ChecksPanel.test.tsx` in `apps/desktop/src/features/prs/pullRequest/` (both providers), `Reviews.test.tsx`, `keptReviews.test.tsx`, and `buckets_follow_my_last_word` in `rust/mesa-core`. Fakes only: no real pull request was read.

@@ -1,51 +1,68 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { cn } from '@/lib/utils';
+import { SaidText } from '../cards/SaidText';
 import { type Place, shortPlace } from '../threads/threadPlace';
 
-/** One comment in the column: where it is and how it starts; pressing it goes there. */
+/** One comment in the column: who, where it is and how it starts; pressing it goes there. */
 export function CommentRow(props: {
   place: Place;
-  /** Who said it, when its group does not. */
-  who?: string;
+  face: ReactNode;
+  who: string;
   body: string;
   /** The one last gone to, kept in sight. */
   selected?: boolean;
-  /** At the end of its first line: how it stands. */
+  /** Under its text: how it stands. */
   state?: ReactNode;
-  /** Under its text. */
-  note?: ReactNode;
-  /** None when there is nowhere to go, as for a review's summary. */
-  onGo?: () => void;
+  onGo: () => void;
+  /** Its own buttons. */
+  children?: ReactNode;
 }) {
   const { place, selected } = props;
-  const row = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const row = useRef<HTMLDivElement>(null);
+  // Once each time it is picked, not again when the kept screen is shown again.
+  const sought = useRef(false);
   useEffect(() => {
-    if (selected) row.current?.scrollIntoView?.({ block: 'nearest' });
+    if (selected && !sought.current) row.current?.scrollIntoView?.({ block: 'nearest' });
+    sought.current = Boolean(selected);
   }, [selected]);
   return (
-    <button
+    <div
       ref={row}
-      type="button"
-      aria-current={selected || undefined}
-      disabled={!props.onGo}
       title={place.path ?? undefined}
       className={cn(
-        'grid w-full gap-1 rounded-md px-2.5 py-2 text-left outline-none enabled:hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2.5 rounded-md px-2 py-2.5 hover:bg-accent/50',
         selected && 'bg-accent',
       )}
-      onClick={props.onGo}
     >
-      <span className="flex min-w-0 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground text-xs">
-          {shortPlace(place)}
-        </span>
-        {props.state}
-      </span>
-      <span className="line-clamp-3 break-words text-[13px] leading-snug">
-        {props.who && <span className="font-medium">{props.who} </span>}
-        {props.body}
-      </span>
-      {props.note && <span className="text-muted-foreground text-xs">{props.note}</span>}
-    </button>
+      {props.face}
+      <div id={id} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
+        <div className="flex min-w-0 items-baseline justify-between gap-2">
+          <span className="min-w-0 truncate font-semibold text-[13px] first-letter:uppercase">
+            {props.who}
+          </span>
+          <span className="max-w-3/5 shrink-0 truncate font-mono text-muted-foreground text-xs">
+            {shortPlace(place)}
+          </span>
+        </div>
+        <SaidText text={props.body} row />
+        <div className="flex flex-wrap items-center gap-x-2 text-xs empty:hidden">
+          {props.state}
+        </div>
+      </div>
+      {/* Over the row and not around it, as its text has blocks of its own. */}
+      <button
+        type="button"
+        aria-labelledby={id}
+        aria-current={selected || undefined}
+        className="absolute inset-0 rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        onClick={props.onGo}
+      />
+      {props.children && (
+        <div className="relative col-start-2 mt-1 flex flex-wrap gap-2 justify-self-start">
+          {props.children}
+        </div>
+      )}
+    </div>
   );
 }

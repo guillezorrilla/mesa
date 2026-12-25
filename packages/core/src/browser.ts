@@ -119,7 +119,7 @@ export { repositoryUrl } from './projects/project-url.js';
 export { moveSession, orderSessions, withSessionOrder } from './projects/session-order.js';
 export { commentPlace, threadProgress } from './prs/buckets.js';
 export { REVIEW_WAYS } from './prs/defaults.js';
-export { MERGE_LABELS, MERGE_METHODS } from './prs/merge-methods.js';
+export { MERGE_LABELS, MERGE_METHODS, MERGE_WAYS } from './prs/merge-methods.js';
 export { PR_CLIS } from './prs/provider.js';
 export { PROMPT_ONLY, promptGuarded } from './prs/review-guard.js';
 export { canPost, reviewing, reviewsOf } from './prs/review-sessions.js';

@@ -8,6 +8,7 @@ import { OpenReviewButton } from '../start/OpenReviewButton';
 import type { ReviewRound } from '../start/ReviewStartButton';
 import { StartReview } from '../start/StartReview';
 import { myDrafts } from './drafts';
+import { answerStands } from './myAnswer';
 import type { PrActs } from './usePrActs';
 
 // The states a review session can be started from.
@@ -30,6 +31,8 @@ export function PrActions(props: {
   const { pr, acts } = props;
   const navigate = useNavigate();
   const mine = myDrafts(pr).length;
+  // With nothing new from the author and nothing of mine to send, no answer is due.
+  const settled = mine === 0 && answerStands(pr);
   const { live } = reviewSessionsOf(props.sessions, pr);
   const round = ROUND[pr.bucket];
   // An idle round the author has news since is not opened as is: Re-review asks prs start, which
@@ -47,13 +50,18 @@ export function PrActions(props: {
           />
         )
       )}
-      {/* Merging goes through gh; while auto-merge is on, its line has Cancel instead. */}
-      {pr.state === 'open' && pr.provider === 'github' && !pr.autoMerge && (
+      {/* Where the permission did not read the provider decides; while auto-merge is on, its line has Cancel. */}
+      {pr.state === 'open' && pr.mayMerge !== false && !pr.autoMerge && (
         <MergeButton pr={pr} onMerge={acts.merge} />
       )}
       {(pr.state === 'open' || pr.drafts.length > 0) && (
-        <Button size="sm" data-testid="finish-review" onClick={props.onFinish}>
-          Finish review
+        <Button
+          size="sm"
+          variant={settled ? 'outline' : 'default'}
+          data-testid="finish-review"
+          onClick={props.onFinish}
+        >
+          {settled ? 'Change my answer' : 'Finish review'}
           {mine > 0 && (
             <span className="rounded-full bg-primary-foreground/15 px-1.5 text-xs tabular-nums">
               {mine}

@@ -29,6 +29,8 @@
   --secondary: oklch(0.95 0.005 250);
   --secondary-foreground: oklch(0.25 0.02 250);
   --muted: oklch(0.95 0.005 250);
+  /* What a switch's picked option is raised off: seen on the background and on a card. */
+  --track: oklch(0.95 0.005 250);
   --muted-foreground: oklch(0.5 0.015 250);
   --accent: oklch(0.94 0.008 250);
   --accent-foreground: oklch(0.25 0.02 250);
@@ -76,6 +78,7 @@
   --secondary: oklch(0.21 0.008 250);
   --secondary-foreground: oklch(0.93 0.005 250);
   --muted: oklch(0.19 0.008 250);
+  --track: oklch(0.137 0.006 250);
   --muted-foreground: oklch(0.68 0.012 250);
   --accent: oklch(0.22 0.01 250);
   --accent-foreground: oklch(0.93 0.005 250);
@@ -158,6 +161,7 @@
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
+  --color-track: var(--track);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);

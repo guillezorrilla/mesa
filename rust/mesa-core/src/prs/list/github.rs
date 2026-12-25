@@ -26,6 +26,7 @@ fn query(done: bool) -> String {
         "query($owner: String!, $name: String!{given}) {{
   viewer {{ login }}
   repository(owner: $owner, name: $name) {{
+    viewerPermission
     pullRequests(states: OPEN, first: 50, orderBy: {{field: UPDATED_AT, direction: DESC}}) {{
       nodes {{ ...PrFacts ...ListFacts }}
     }}
@@ -82,9 +83,9 @@ pub fn read(repo: &str, done: bool) -> Option<Read> {
 fn response(raw: &Value, done: bool) -> Option<(String, Vec<Pr>)> {
     let data = raw.get("data")?;
     let me = data.get("viewer")?.get("login")?.as_str()?.to_owned();
-    let mut found: Vec<&Value> = nodes(data.get("repository")?.get("pullRequests")?)?
-        .iter()
-        .collect();
+    let repository = data.get("repository")?;
+    let may_merge = crate::prs::merge::github::may_merge(repository);
+    let mut found: Vec<&Value> = nodes(repository.get("pullRequests")?)?.iter().collect();
     // The open ones are worth having without the closed ones.
     if done {
         found.extend(data.get("done").and_then(nodes).into_iter().flatten());
@@ -93,6 +94,9 @@ fn response(raw: &Value, done: bool) -> Option<(String, Vec<Pr>)> {
         .into_iter()
         .map(|n| to_pr(n, &me))
         .collect::<Option<Vec<_>>>()?;
+    for pr in &mut prs {
+        pr.facts.may_merge = may_merge;
+    }
     // With an error in the answer, no checks may be checks that were held back.
     if raw.get("errors").is_some() {
         for pr in &mut prs {
@@ -102,6 +106,16 @@ fn response(raw: &Value, done: bool) -> Option<(String, Vec<Pr>)> {
         }
     }
     Some((me, prs))
+}
+
+/// The verdict of a review in GitHub's `state`; none of one not sent yet, or dismissed.
+pub(crate) fn verdict_of(state: &str) -> Option<&'static str> {
+    match state {
+        "PENDING" | "DISMISSED" => None,
+        "APPROVED" => Some("approved"),
+        "CHANGES_REQUESTED" => Some("changes"),
+        _ => Some("commented"),
+    }
 }
 
 /// `PrNode` checked, then `toPr`.
@@ -140,14 +154,8 @@ pub fn to_pr(n: &Value, me: &str) -> Option<Pr> {
             v => Some(v.as_str()?.to_owned()),
         };
         if let Some(at) = at.filter(|a| !a.is_empty())
-            && word != "PENDING"
-            && word != "DISMISSED"
+            && let Some(state) = verdict_of(&word)
         {
-            let state = match word.as_str() {
-                "APPROVED" => "approved",
-                "CHANGES_REQUESTED" => "changes",
-                _ => "commented",
-            };
             reviews.push((author, state, at));
         }
     }

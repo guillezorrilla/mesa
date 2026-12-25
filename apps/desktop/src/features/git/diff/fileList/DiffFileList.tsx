@@ -3,6 +3,7 @@ import { type KeyboardEvent, useRef } from 'react';
 import type { DiffFile } from '../diffFiles';
 import { DiffFileRow } from './DiffFileRow';
 import type { DiffTreeNode } from './diffTree';
+import { NewMark } from './NewMark';
 import { NoteCount } from './NoteCount';
 import { PathTree } from './PathTree';
 import { treeKeys } from './treeKeys';
@@ -16,6 +17,8 @@ export function DiffFileList(props: {
   /** The file in view. */
   current?: DiffFile;
   notesOn?: (path: string) => number;
+  /** The paths to mark as new to the person. */
+  fresh?: ReadonlySet<string>;
   /** The files are what a search found, so no folder hides one. */
   found?: boolean;
   onShow: (key: string) => void;
@@ -31,6 +34,7 @@ export function DiffFileList(props: {
       current={file.key === current?.key}
       indent={indent}
       notes={notesOn?.(file.path)}
+      isNew={props.fresh?.has(file.path)}
       onShow={onShow}
     />
   );
@@ -38,6 +42,7 @@ export function DiffFileList(props: {
     const notes = closed.reduce((sum, file) => sum + (notesOn?.(file.path) ?? 0), 0);
     return (
       <span className="flex items-center gap-2">
+        {closed.some(({ path }) => props.fresh?.has(path)) && <NewMark />}
         {notes > 0 && <NoteCount count={notes} />}
         {counted(closed.length, 'file')}
       </span>
@@ -47,7 +52,7 @@ export function DiffFileList(props: {
     <ul
       ref={list}
       aria-label="Changed files"
-      className="min-h-0 flex-1 overflow-y-auto py-1 text-sm"
+      className="@container min-h-0 flex-1 overflow-y-auto py-1 text-sm"
       onKeyDown={(event) =>
         treeKeys(
           event,

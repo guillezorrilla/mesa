@@ -20,6 +20,8 @@ export function WritingField(props: {
   initial?: string;
   save: string;
   hint?: string;
+  /** In a card already. */
+  bare?: boolean;
   focus: boolean;
   /** Not to be saved yet. */
   waits?: boolean;
@@ -48,6 +50,7 @@ export function WritingField(props: {
       placeholder={props.placeholder}
       save={props.save}
       hint={props.hint}
+      bare={props.bare}
       focus={props.focus}
       initial={text}
       onText={keep}

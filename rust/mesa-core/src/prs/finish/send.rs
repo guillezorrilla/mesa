@@ -20,9 +20,9 @@ const SUBMIT: &str = "mutation($review: ID!, $event: PullRequestReviewEvent!, $b
   }
 }";
 
-/// A review sent at once, for a pull request I have no pending one on.
-const REVIEW: &str = "mutation($pr: ID!, $event: PullRequestReviewEvent!, $body: String) {
-  addPullRequestReview(input: {pullRequestId: $pr, event: $event, body: $body}) {
+/// A review sent at once, of the commit that was read, for a pull request I have no pending one on.
+const REVIEW: &str = "mutation($pr: ID!, $event: PullRequestReviewEvent!, $body: String, $commit: GitObjectID) {
+  addPullRequestReview(input: {pullRequestId: $pr, event: $event, body: $body, commitOID: $commit}) {
     pullRequestReview { id }
   }
 }";
@@ -53,6 +53,7 @@ pub(crate) fn send_github(
     verdict: Verdict,
     text: Option<&str>,
     mine: &[Value],
+    head: Option<&str>,
 ) -> Result<Map<String, Value>, String> {
     let unsent = |failure| not_sent("The review was not sent", "gh", failure);
     let (pr, pending) = pending_of(repo, number)
@@ -78,6 +79,7 @@ pub(crate) fn send_github(
         }
         None => {
             vars.push(("pr", &pr));
+            vars.extend(head.map(|head| ("commit", head)));
             (REVIEW, "addPullRequestReview")
         }
     };

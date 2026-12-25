@@ -1,6 +1,8 @@
 import type { PrList, PrRow, PrSetupRow, TreeRow } from '@mesa/core';
 import { type ReactNode, useRef } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
+import type { Place } from '@/features/files/tabs/places';
+import { useScrollPlace } from '@/features/files/viewer/scrollPlace';
 import { prKey } from '../prKey';
 import { rowReview } from '../reviewSessions';
 import { type Prs, useSharedPrs } from '../usePrs';
@@ -28,8 +30,8 @@ export type QueueProps = {
   sessions: readonly TreeRow[];
   /** The agent a project reviews with; undefined until it is read. */
   agentOf: (project: string) => string | null | undefined;
-  /** Opens `pr` to do `step` there. */
-  onOpen: (pr: PrRow, step: PrStep) => void;
+  /** Opens `pr` to do `step` there, or on its checks. */
+  onOpen: (pr: PrRow, step: PrStep | 'checks') => void;
   onSetup: (row: PrSetupRow) => void;
 };
 
@@ -50,7 +52,9 @@ export function ReviewsQueue(
   const { prs, look, onLook } = props;
   const { data, error, refresh } = prs.list;
   const filter = useRef<HTMLInputElement>(null);
-  const list = useQueueKeys(filter);
+  // Put back by hand: the app's web view forgets the scroll of a hidden container-query box.
+  const { scroller, keep } = useScrollPlace(useRef<Place | null>(null));
+  useQueueKeys(scroller, filter);
   const shared = useSharedPrs();
   /** After a step here, for the counts and the list of every project too when this is one's. */
   const changed = async () => {
@@ -73,7 +77,8 @@ export function ReviewsQueue(
         />
       </div>
       <div
-        ref={list}
+        ref={scroller}
+        onScroll={keep}
         role="tabpanel"
         aria-label="Pull requests"
         data-testid="reviews-list"
@@ -101,9 +106,15 @@ export function ReviewsQueue(
             {({ turn, prs: rows }) =>
               rows.map((pr, at) => {
                 const review = rowReview(props.sessions, pr);
-                const open = (step: PrStep) => props.onOpen(pr, step);
+                const open = (step: PrStep | 'checks') => props.onOpen(pr, step);
                 return (
-                  <QueueRow key={prKey(pr)} pr={pr} review={review} onOpen={() => open('open')}>
+                  <QueueRow
+                    key={prKey(pr)}
+                    pr={pr}
+                    review={review}
+                    onOpen={() => open('open')}
+                    onChecks={() => open('checks')}
+                  >
                     <NextStepButton
                       pr={pr}
                       review={review}
