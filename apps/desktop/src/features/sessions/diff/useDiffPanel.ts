@@ -62,7 +62,7 @@ export function useDiffPanel(props: {
   const jumpTo = (note: ListedNote) => {
     // A note on a file this diff no longer has stays in the list only.
     if (!files.some((file) => file.path === note.path)) return;
-    stack.show(note.path, note.end);
+    stack.show(note.path, { line: note.end });
     document.getElementById(`note-${note.id}`)?.scrollIntoView({ block: 'center' });
   };
   const copyAll = async () => {

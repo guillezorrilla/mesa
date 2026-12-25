@@ -5,6 +5,7 @@ import type {
   PrCreated,
   PrDefaults,
   PrDetail,
+  PrFileText,
   PrList,
   PrPatch,
   PrSetupRow,
@@ -63,10 +64,19 @@ export const prsCommands = {
     project,
     String(number),
   ]),
-  /** The PR's changes as diff rows, read when its Files tab opens (mesa prs diff leaves the patch out). */
+  /** The PR's changes as diff rows, read when it opens (mesa prs diff leaves the patch out). */
   'prs.diff': commandWith<PrRef, Omit<PrPatch, 'patch'>>(({ project, number }) => [
     'prs',
     'diff',
+    '--',
+    project,
+    String(number),
+  ]),
+  /** One of its files whole, as it is at the PR's head; a usage error when it is too large or no text. */
+  'prs.file': commandWith<PrRef & { path: string }, PrFileText>(({ project, number, path }) => [
+    'prs',
+    'file',
+    `--path=${path}`,
     '--',
     project,
     String(number),
@@ -130,7 +140,7 @@ export const prsCommands = {
     ({ project, number, mode }) => ['prs', 'start', `--${mode}`, '--', project, String(number)],
   ),
   /** What the project's reviews usually do with their comments; `review` changes it. */
-  'prs.defaults': commandWith<{ project: string } & Partial<PrDefaults>, PrDefaults>(
+  'prs.defaults': commandWith<{ project: string; review?: ReviewMode }, PrDefaults>(
     ({ project, review }) => [
       'prs',
       'defaults',

@@ -318,7 +318,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
     } satisfies PrEventList),
   prs: () => envelope({ prs: [], blocked: [], problems: [], quiet: [] } satisfies PrList),
   'prs setup': () => envelope([]),
-  'prs defaults': () => envelope({ review: 'drafts' } satisfies PrDefaults),
+  'prs defaults': () => envelope({ review: 'drafts', bar: 7 } satisfies PrDefaults),
   'hooks status': () =>
     envelope({
       path: '/h/.claude/settings.json',

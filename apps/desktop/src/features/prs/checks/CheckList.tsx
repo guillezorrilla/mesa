@@ -7,7 +7,8 @@ import type { SendToAgent } from './useSendToAgent';
 /** A pull request's checks: what fails, then what runs, and the rest folded under its count. */
 export function CheckList(props: {
   read: Pick<PrChecks, 'project' | 'provider' | 'checks'>;
-  agent: SendToAgent;
+  /** The session's agent, which reads a check's log and fixes it; with none a log is on its page. */
+  agent?: SendToAgent;
 }) {
   const { project, provider, checks } = props.read;
   const of = (...states: string[]) => checks.filter(({ state }) => states.includes(state));

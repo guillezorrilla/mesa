@@ -1,9 +1,9 @@
-import { CountPill } from '@/components/figures/CountPill';
 import { Stat } from '@/components/figures/Stat';
 import { fileIcon } from '@/features/files/tree/fileIcon';
 import { nameOf, parentOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
 import type { DiffFile } from '../diffFiles';
+import { NoteCount } from './NoteCount';
 
 const STATUS_TONE: Record<DiffFile['status'], string> = {
   M: 'text-state-waiting',
@@ -35,7 +35,7 @@ export function ChangedFileFace(props: {
         <span className="min-w-0 shrink-[4] truncate text-xs text-muted-foreground">{folder}</span>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
-        {props.notes ? <CountPill count={props.notes} /> : null}
+        {props.notes ? <NoteCount count={props.notes} /> : null}
         {file.added + file.removed > 0 && <Stat added={file.added} removed={file.removed} />}
         <span className={cn('w-[1ch] text-center font-mono text-xs font-semibold', tone)}>
           {file.status === '?' ? 'U' : file.status === 'U' ? '!' : file.status}

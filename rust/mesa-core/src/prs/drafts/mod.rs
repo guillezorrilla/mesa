@@ -20,7 +20,7 @@ use crate::prs::reach::{Reached, gh_graphql, repo_vars, twg, unwrap};
 use crate::prs::show::{SUMMARY_PREFIX, place};
 
 /// DRAFT_BAR: the least score a ranked finding needs to become a draft.
-const DRAFT_BAR: f64 = 7.0;
+pub const DRAFT_BAR: f64 = 7.0;
 
 const PENDING: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {

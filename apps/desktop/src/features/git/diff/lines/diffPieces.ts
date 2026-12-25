@@ -1,5 +1,6 @@
 import type { DiffRow, HunkPick } from '@mesa/core';
 import { hunkStarts } from './hunkStarts';
+import type { LineNumbers } from './lineRef';
 
 /** Unchanged lines kept open on each side of a change; longer runs fold. */
 const CONTEXT = 3;
@@ -17,8 +18,7 @@ type LinePiece = {
 export type Piece = LinePiece | { fold: Line[]; at: string } | { gap: number; at: string };
 
 /** Each side's line number appears once per file, so the pair keys a row. */
-export const keyOf = (line: Pick<DiffRow, 'oldLine' | 'newLine'>) =>
-  `${line.oldLine ?? ''}:${line.newLine ?? ''}`;
+export const keyOf = (line: LineNumbers) => `${line.oldLine ?? ''}:${line.newLine ?? ''}`;
 
 const linesOf = (rows: readonly DiffRow[]) =>
   rows.filter((row): row is Line => row.kind !== 'meta');
@@ -61,8 +61,8 @@ function unified(lines: Line[]): Line[] {
 }
 
 /** Which lines are within CONTEXT of a change, or held open. */
-function nearChange(lines: Line[], held?: ReadonlySet<number>) {
-  const near = lines.map((line) => line.newLine !== undefined && Boolean(held?.has(line.newLine)));
+function nearChange(lines: Line[], held?: (line: LineNumbers) => boolean) {
+  const near = lines.map((line) => Boolean(held?.(line)));
   lines.forEach((line, i) => {
     if (line.kind !== 'change') return;
     for (let at = Math.max(0, i - CONTEXT); at <= i + CONTEXT && at < near.length; at++)
@@ -75,7 +75,7 @@ function nearChange(lines: Line[], held?: ReadonlySet<number>) {
  * Lines near a change, with each longer unchanged run as one fold, and a gap where the patch
  * skips lines between its hunks (a diff without `--full` holds only the lines near each change).
  */
-function folded(lines: Line[], held?: ReadonlySet<number>): Piece[] {
+function folded(lines: Line[], held?: (line: LineNumbers) => boolean): Piece[] {
   const near = nearChange(lines, held);
   const out: Piece[] = [];
   let changes = 0;
@@ -111,7 +111,7 @@ export function diffPieces(
   options: {
     side: boolean;
     open: ReadonlySet<string> | 'all';
-    held?: ReadonlySet<number>;
+    held?: (line: LineNumbers) => boolean;
     hunks: boolean;
   },
 ): Piece[] {

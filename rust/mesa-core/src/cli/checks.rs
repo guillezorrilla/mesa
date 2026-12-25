@@ -293,7 +293,7 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
                 call.arg("name")
             )
         }
-        "prs diff" => {
+        "prs diff" | "prs file" => {
             let number = call.arg("number");
             if whole_number(number) {
                 return Ok(None);

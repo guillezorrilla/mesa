@@ -1,7 +1,9 @@
+import { counted } from '@mesa/core/browser';
 import { type KeyboardEvent, useRef } from 'react';
 import type { DiffFile } from '../diffFiles';
 import { DiffFileRow } from './DiffFileRow';
 import type { DiffTreeNode } from './diffTree';
+import { NoteCount } from './NoteCount';
 import { PathTree } from './PathTree';
 import { treeKeys } from './treeKeys';
 import { useShownRow } from './useShownRow';
@@ -14,6 +16,8 @@ export function DiffFileList(props: {
   /** The file in view. */
   current?: DiffFile;
   notesOn?: (path: string) => number;
+  /** The files are what a search found, so no folder hides one. */
+  found?: boolean;
   onShow: (key: string) => void;
   /** Enter on a file. */
   onOpenFile?: (file: DiffFile, event: KeyboardEvent) => void;
@@ -30,6 +34,15 @@ export function DiffFileList(props: {
       onShow={onShow}
     />
   );
+  const inside = (closed: DiffFile[]) => {
+    const notes = closed.reduce((sum, file) => sum + (notesOn?.(file.path) ?? 0), 0);
+    return (
+      <span className="flex items-center gap-2">
+        {notes > 0 && <NoteCount count={notes} />}
+        {counted(closed.length, 'file')}
+      </span>
+    );
+  };
   return (
     <ul
       ref={list}
@@ -47,7 +60,13 @@ export function DiffFileList(props: {
       }
     >
       {tree ? (
-        <PathTree tree={tree} current={current?.path} renderFile={row} />
+        <PathTree
+          tree={tree}
+          current={current?.path}
+          renderFile={row}
+          allOpen={props.found}
+          closedNote={inside}
+        />
       ) : (
         files.map((file) => <li key={file.key}>{row(file)}</li>)
       )}

@@ -7,6 +7,7 @@ pub mod create;
 pub mod defaults;
 pub mod diff;
 pub mod drafts;
+pub mod file;
 pub mod finish;
 pub mod list;
 pub mod merge;

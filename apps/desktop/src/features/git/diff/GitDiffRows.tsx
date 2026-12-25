@@ -6,6 +6,7 @@ import { DiffChunk } from './lines/DiffChunk';
 import type { LineLook } from './lines/DiffLine';
 import { diffPieces, type Piece } from './lines/diffPieces';
 import type { HunkAction } from './lines/HunkBar';
+import { isAt, type LineNumbers, type LineRef } from './lines/lineRef';
 import { SideScroll } from './lines/SideScroll';
 import { tooLong, useDiffColours } from './lines/useDiffColours';
 import { DEFAULT_LOOK, type DiffLook } from './look/diffLook';
@@ -14,17 +15,17 @@ import { DEFAULT_LOOK, type DiffLook } from './look/diffLook';
 export type DiffLayout = 'inline' | 'side-by-side';
 
 /**
- * What a caller adds to each line on the new side: a control in its number gutter, shown on
- * hover, and what shows under it. Lines in `held` never fold.
+ * What a caller adds to each line, named by its numbers: a control in its number gutter, shown on
+ * hover, and what shows under it. A line that is `held` never folds.
  */
 export type LineSlots = {
-  gutter: (newLine: number) => ReactNode;
-  below: (newLine: number) => ReactNode;
-  held: ReadonlySet<number>;
+  gutter?: (line: LineNumbers) => ReactNode;
+  below: (line: LineNumbers) => ReactNode;
+  held: (line: LineNumbers) => boolean;
 };
 
-/** A line to have drawn now, however far off it is: a change by its place, or a new-side line. */
-export type Wanted = { change?: number; line?: number };
+/** A line to have drawn now, however far off it is: a change by its place, or a line by its number. */
+export type Wanted = { change?: number; line?: LineRef };
 
 /** Lines drawn as one block, which the browser skips while it is off screen. */
 const CHUNK = 10;
@@ -37,7 +38,7 @@ const has = (pieces: readonly Piece[], wanted: Wanted | undefined) =>
     (piece) =>
       'line' in piece &&
       (wanted.change === undefined
-        ? piece.line.newLine === wanted.line && wanted.line !== undefined
+        ? wanted.line !== undefined && isAt(piece.line, wanted.line)
         : piece.change === wanted.change),
   );
 

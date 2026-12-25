@@ -144,8 +144,6 @@ function AppShell() {
                           onFilesDirtyChange={workspace.setFilesDirty}
                           reviewsProject={workspace.reviewsProject}
                           onReviewsProject={workspace.setReviewsProject}
-                          prTabs={workspace.prTabs}
-                          onPrTab={workspace.setPrTab}
                           onNewSession={requestNewSession}
                           onAddProject={dialogs.addProject}
                           onProjectUnregistered={shell.projectUnregistered}

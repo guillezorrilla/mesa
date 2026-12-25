@@ -16,7 +16,7 @@ const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       ...PrFacts
-      body baseRefName headRefOid additions deletions
+      isDraft mergeable body baseRefName headRefOid additions deletions
       autoMergeRequest { mergeMethod }
       files(first: 100) { nodes { path additions deletions } }
       head: commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 50) { nodes {
@@ -134,7 +134,7 @@ fn github_read(raw: &Value, threads: &[Value]) -> Option<PrRead> {
     );
     detail.insert("drafts".into(), json!(drafts));
     detail.insert("files".into(), json!(files));
-    let threads = github_threads::rows(threads, &me, &pr.author)?;
+    let threads = github_threads::rows(threads, &me, &pr)?;
     Some(PrRead {
         me,
         pr,

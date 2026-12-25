@@ -121,7 +121,17 @@ Post now was a yes for one start, behind the arrow of Start review. The owner wa
 - The app passes the mode its button names, and the phone the one the person picked, so a new review runs as it was pressed even when the project's choice changed meanwhile. One already running the other way is opened as it is, and the PR screen says so.
 - A resumed or forked review still drops back to drafts, and a publish is still a comment, never an approval or a merge.
 
-Evidence: `rust/mesa-cli/tests/app_prs.rs` (the choice read, set and refused to a review session, apart from the ticket defaults; a start with nothing set, with a usual post, and with `--drafts` over it; `--drafts` with `--post` refused; a usual post refused over a pending draft and for Codex, with no session made), `apps/desktop/src/features/prs/pullRequest/ReviewStartButton.test.tsx` and `PrScreen.test.tsx`. Fakes only: no review was posted to a real pull request.
+Evidence: `rust/mesa-cli/tests/app_prs.rs` (the choice read, set and refused to a review session, apart from the ticket defaults; a start with nothing set, with a usual post, and with `--drafts` over it; `--drafts` with `--post` refused; a usual post refused over a pending draft and for Codex, with no session made), `apps/desktop/src/features/prs/pullRequest/start/ReviewStartButton.test.tsx` and `PrScreen.test.tsx`. Fakes only: no review was posted to a real pull request.
+
+## Amended 2026-12-25: one file at the head, and the review screen (#1698)
+
+`mesa prs file <project> <number> --path <path>` gives one file's text as it is at the pull request's head, so a reader sees what a diff leaves out without a checkout. GitHub answers it in one GraphQL call on `refs/pull/<n>/head`; on Bitbucket `twg` reads the pull request for its head commit and the repository it comes from, a fork's too, then `repo file` at that commit. A file over 512 KiB, or not text, is a usage error the screen says in the file's place. The text is untrusted, and is shown plain in the read-only editor.
+
+`mesa prs show --json` also says `draft` and `conflict` (null when the provider did not say; one more call on an open Bitbucket pull request), and `mesa prs defaults --json` the draft bar, for the screen to show.
+
+The screen draws the threads with the shared diff's line slots, which now take a line of either side. It decides nothing about a pull request itself: `mesa prs show` marks each thread `answered` by the rule the list counts replies with.
+
+Evidence: `rust/mesa-cli/tests/app_prs.rs` (a file on each provider, a fork's head, one too large, not text and missing), `apps/desktop/src/features/prs/pullRequest/PrScreen.test.tsx`. The answer of `twg bitbucket repo file` was checked read-only on a public repository on 2026-12-25; the rest runs on fakes.
 
 ## Amended 2026-12-25: a person finishes a review from Mesa (#1696)
 

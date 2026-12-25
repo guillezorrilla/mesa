@@ -710,6 +710,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "prs merge" => crate::prs::merge::answer(call),
         "prs show" | "prs drafts" => crate::prs::show::answer(call),
         "prs diff" => crate::prs::diff::answer(call),
+        "prs file" => crate::prs::file::answer(call),
         "prs checks" => crate::prs::checks::answer(call),
         "prs log" => crate::prs::checks::log::answer(call),
         "prs send" => crate::prs::checks::send::answer(call),

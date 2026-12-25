@@ -4,7 +4,8 @@
 
 use serde_json::{Value, json};
 
-use crate::prs::list::{Failure as ReadFailure, line_of, login, nodes, text};
+use crate::prs::list::{Failure as ReadFailure, Pr, last_word, line_of, login, nodes, text};
+use crate::prs::queue::answered;
 use crate::prs::reach::{gh_graphql, repo_vars};
 
 /// One page of threads.
@@ -12,7 +13,7 @@ use crate::prs::reach::{gh_graphql, repo_vars};
 pub(super) const THREADS: &str = "fragment Threads on PullRequestReviewThreadConnection {
   pageInfo { hasNextPage endCursor }
   nodes {
-    id path line startLine diffSide isResolved isOutdated
+    id path line startLine originalLine originalStartLine diffSide isResolved isOutdated
     comments(first: 100) { nodes { id body createdAt state author { login } } }
   }
 }
@@ -47,8 +48,9 @@ pub(super) fn every(repo: &str, number: f64, first: &Value) -> Result<Vec<Value>
     Ok(found)
 }
 
-/// The threads others see too, as `mesa prs show` gives them; `author` wrote the pull request.
-pub(super) fn rows(threads: &[Value], me: &str, author: &str) -> Option<Vec<Value>> {
+/// The threads others see too on `pr`, as `mesa prs show` gives them.
+pub(super) fn rows(threads: &[Value], me: &str, pr: &Pr) -> Option<Vec<Value>> {
+    let last = last_word(pr, me);
     let mut rows = Vec::new();
     for t in threads {
         let mut said = Vec::new();
@@ -60,12 +62,23 @@ pub(super) fn rows(threads: &[Value], me: &str, author: &str) -> Option<Vec<Valu
         let Some((first, replies)) = said.split_first() else {
             continue;
         };
-        let mut row = json!({"id": text(t, "id")?, "author": first["author"],
-            "mine": first["author"] == me, "path": text(t, "path")?,
-            "line": line_of(t.get("line")?)?, "from": from(t), "side": side(t),
+        let outdated = t.get("isOutdated")?.as_bool()?;
+        let (mut line, mut from) = (line_of(t.get("line")?)?, from(t));
+        // Its line is gone from the diff: where it was written.
+        if outdated && line.is_null() {
+            line = line_of(&t["originalLine"]).unwrap_or_default();
+            from = line_of(&t["originalStartLine"]).unwrap_or_default();
+        }
+        let mine = first["author"] == me;
+        let when = replies
+            .iter()
+            .filter_map(|r| Some((r["author"].as_str()?, r["at"].as_str()?)));
+        let mut row = json!({"id": text(t, "id")?, "author": first["author"], "mine": mine,
+            "answered": mine && answered(when, me, last),
+            "path": text(t, "path")?, "line": line, "from": from, "side": side(t),
             "body": first["body"], "resolved": t.get("isResolved")?.as_bool()?,
-            "outdated": t.get("isOutdated")?.as_bool()?});
-        if let Some(last) = replies.iter().rfind(|r| r["author"] == author) {
+            "outdated": outdated});
+        if let Some(last) = replies.iter().rfind(|r| r["author"] == pr.author) {
             row["lastReply"] = json!({"author": last["author"], "body": last["body"]});
         }
         row["comments"] = json!(said);

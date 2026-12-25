@@ -1,18 +1,11 @@
 import type { PrChecks } from '@mesa/core';
 import { PR_CLIS } from '@mesa/core/browser';
-import { GitMerge, GitPullRequest, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
-import { Badge } from '@/components/ui/badge';
+import { PrStateBadge } from '../PrStateBadge';
 import { PageLink } from './PageLink';
 
 type Pr = NonNullable<PrChecks['pr']>;
-
-const STATE: Record<Pr['state'], { label: string; tone: string }> = {
-  open: { label: 'Open', tone: 'bg-state-idle/15 text-state-idle' },
-  draft: { label: 'Draft', tone: 'bg-muted text-muted-foreground' },
-  merged: { label: 'Merged', tone: 'bg-state-working/15 text-state-working' },
-  closed: { label: 'Closed', tone: 'bg-state-failed/15 text-state-failed' },
-};
 
 /** What runs each provider's checks. */
 const RUNS_ON: Record<PrChecks['provider'], string> = {
@@ -28,16 +21,11 @@ export function ChecksHead(props: {
   onRefresh: () => void;
 }) {
   const { pr } = props;
-  const state = STATE[pr.state];
-  const Icon = pr.state === 'merged' ? GitMerge : GitPullRequest;
   return (
     <header className="grid gap-1 px-3 pt-3 pb-2">
       <div className="flex min-w-0 items-center gap-2">
         <span className="font-semibold text-sm tabular-nums">#{pr.number}</span>
-        <Badge className={state.tone}>
-          <Icon aria-hidden />
-          {state.label}
-        </Badge>
+        <PrStateBadge state={pr.state} />
         <span className="min-w-0 truncate text-muted-foreground text-xs">
           {RUNS_ON[props.provider]}
         </span>

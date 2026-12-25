@@ -26,10 +26,6 @@ export const BUCKET_LABELS = {
   other: 'Not for you',
 } as const satisfies Record<Exclude<Bucket, 'done'>, string>;
 
-/** Where one PR stands for me: my pending drafts waiting to be submitted first, else its bucket. */
-export const prStatus = (pr: { bucket: Bucket; drafts: readonly unknown[] }): 'drafts' | Bucket =>
-  pr.drafts.length ? 'drafts' : pr.bucket;
-
 /**
  * How far the author got with my threads: with verdicts from a re-review (CONTEXT.md, Comment
  * verdict), the ones addressed or partly addressed; else the ones resolved on the provider.
