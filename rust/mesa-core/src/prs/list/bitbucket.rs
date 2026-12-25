@@ -57,22 +57,22 @@ pub fn read(repo: &str, done: bool) -> Option<Read> {
             None => return None,
         }
     }
-    let (mut prs, mut unread) = (Vec::new(), Vec::new());
+    let (mut prs, mut missing) = (Vec::new(), Vec::new());
     for some in ids.chunks(BATCH) {
         let found = match batch(repo, some)? {
             Ok(found) => found,
             Err(failure) => return Some(Err(failure)),
         };
-        unread.extend(found.unread.into_iter().map(Some));
+        missing.extend(found.missing.into_iter().map(Some));
         for raw in &found.prs {
             match facts(raw, &me) {
                 Some(pr) => prs.push(pr),
-                // One with no number is among the unread already.
-                None => unread.extend(number_of(raw).map(Some)),
+                // One with no number is among the missing already.
+                None => missing.extend(number_of(raw).map(Some)),
             }
         }
     }
-    Some(Ok(Listed { me, prs, unread }))
+    Some(Ok(Listed { me, prs, missing }))
 }
 
 /// `Pr` checked, then `facts`: approvals and change requests are reviews, and a reviewer's

@@ -42,7 +42,8 @@ const MOST: usize = 200;
 
 /// What a CLI said, short enough to show a person: one line, without the codes twg puts under it. None
 /// when it said nothing, as execFile then names the whole command.
-pub(crate) fn brief(said: &str) -> Option<String> {
+pub(crate) fn brief(detail: Option<String>) -> Option<String> {
+    let said = detail?;
     let lines = said.lines().filter(|line| !line.starts_with("  "));
     let said = lines.collect::<Vec<_>>().join(" ");
     let said = crate::shared::text::untrusted::short(&said, MOST)?;
@@ -56,7 +57,7 @@ pub fn unwrap<T>(cli: &str, read: Result<T, ReadFailure>) -> Result<T, Failure> 
         if reason == "refused" {
             return Failure::usage(detail.unwrap_or_default());
         }
-        let detail = detail.and_then(|d| brief(&d)).map(|d| format!(": {d}"));
+        let detail = brief(detail).map(|d| format!(": {d}"));
         let detail = detail.unwrap_or_default();
         Failure::internal(format!("{cli} {reason}{detail}; see mesa prs setup"))
     })
@@ -68,7 +69,7 @@ mod tests {
 
     #[test]
     fn a_reason_is_one_short_line_and_never_json() {
-        let shown = |said: &str| words(said).and_then(|said| brief(&said));
+        let shown = |said: &str| brief(words(said));
         let said = "Error: Resource not found.\n  Code:        TWG_TOOL\n  HTTP status: 404";
         assert_eq!(shown(said).as_deref(), Some("Error: Resource not found."));
         let json = "{\n  \"ok\": false,\n  \"error\": {\"message\": \"Resource not found.\"}\n}";

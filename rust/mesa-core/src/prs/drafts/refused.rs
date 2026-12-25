@@ -32,7 +32,7 @@ pub(crate) fn not_taken(
         return (reason, detail);
     }
     let place = input.place();
-    let why = detail.and_then(|d| brief(&d)).map(|d| format!(": {d}"));
+    let why = brief(detail).map(|d| format!(": {d}"));
     let why = why.unwrap_or_default();
     (
         "refused",

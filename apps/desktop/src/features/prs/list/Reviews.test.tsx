@@ -406,14 +406,25 @@ test('pull requests that did not read are named under those that did', async () 
         ...LIST,
         prs: [lock],
         blocked: [],
-        unread: [{ project: 'atlas-api', reason }],
+        missing: [{ project: 'atlas-api', reason }],
       } satisfies PrList),
   });
-  expect(byTestId('pr-unread')[0]?.textContent).toBe(`atlas-api ${reason}`);
+  expect(byTestId('pr-missing')[0]?.textContent).toBe(`atlas-api ${reason}`);
   expect(byTestId('pr-problem')).toHaveLength(0);
   // The size is of the lines that are counted, and here none are.
   expect(row(40)?.textContent).toContain('1 file');
   expect(row(40)?.textContent).not.toContain('+0');
+});
+
+test('with none to show, the ones that did not read are not said to need nothing', async () => {
+  const missing = [{ project: 'atlas-api', reason: 'Could not read #31.' }];
+  const { byTestId } = await reviews({
+    prs: () =>
+      envelope({ prs: [], blocked: [], problems: [], quiet: [], missing } satisfies PrList),
+  });
+  expect(byTestId('queue-empty')[0]?.textContent).toBe(
+    'No pull request that could be read needs you. Below is what could not.',
+  );
 });
 
 test('a list still being read and one that failed each say so, and Retry reads it again', async () => {

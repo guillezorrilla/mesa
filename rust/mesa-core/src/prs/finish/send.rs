@@ -137,7 +137,7 @@ fn not_sent(what: &str, cli: &str, failure: ReadFailure) -> String {
 
 /// A provider's failure in words.
 fn why(cli: &str, (reason, detail): ReadFailure) -> String {
-    match (reason, detail.and_then(|d| brief(&d))) {
+    match (reason, brief(detail)) {
         (_, Some(detail)) => detail,
         ("timeout", None) => format!("{cli} did not answer in time"),
         (_, None) => format!("{cli} gave an answer Mesa does not read"),

@@ -31,7 +31,7 @@ pub fn read(provider: &str, repo: &str, done: bool) -> Option<Read> {
 const BUCKETS: [&str; 5] = ["need", "updated", "waiting", "other", "done"];
 
 /// `list`: each project's PRs that need me, most urgent first, with `--done` also the ones I am through
-/// with; a CLI not ready is blocked, a read that fails a problem, and one PR that does not read is unread.
+/// with; a CLI not ready is blocked, a read that fails a problem, and one PR that does not read is missing.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let rows = match providers(call, call.values.value("project")) {
         Ok(rows) => rows,
@@ -40,7 +40,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let (all, done) = (call.values.given("all"), call.values.given("done"));
     let mut probes: Vec<(&str, Value)> = Vec::new();
     let (mut prs, mut blocked, mut problems) = (Vec::new(), Vec::new(), Vec::new());
-    let (mut unread, mut quiet) = (Vec::new(), Vec::new());
+    let (mut missing, mut quiet) = (Vec::new(), Vec::new());
     for (name, found, _) in &rows {
         let Some((provider, repo)) = found else {
             continue;
@@ -63,12 +63,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let Listed {
             me,
             prs: read,
-            unread: missing,
+            missing: left_out,
         } = match read {
             Ok(read) => read,
             Err((reason, detail)) => {
                 let cli = cli_of(provider).0;
-                let reason = match detail.and_then(|d| brief(&d)) {
+                let reason = match brief(detail) {
                     Some(d) => format!("{cli} {reason}: {d}"),
                     None => format!("{cli} {reason}"),
                 };
@@ -98,8 +98,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if *provider == "bitbucket" {
             crate::prs::queue::bitbucket::read_each(repo, listed.iter_mut().map(|l| &mut l.0));
         }
-        if !missing.is_empty() {
-            unread.push(json!({"project": name, "reason": text::unread(&missing)}));
+        if !left_out.is_empty() {
+            missing.push(json!({"project": name, "reason": text::could_not_read(&left_out)}));
         } else if listed.is_empty() {
             quiet.push(name.clone());
         }
@@ -121,10 +121,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             crate::shared::text::collate::locale_cmp(x.unwrap_or_default(), y.unwrap_or_default())
         })
     });
-    let text = text::text(&prs, &blocked, &[&problems[..], &unread].concat());
+    let text = text::text(&prs, &blocked, &[&problems[..], &missing].concat());
     let mut data = json!({"prs": prs, "blocked": blocked, "problems": problems, "quiet": quiet});
-    if !unread.is_empty() {
-        data["unread"] = json!(unread);
+    if !missing.is_empty() {
+        data["missing"] = json!(missing);
     }
     Some(say_data(call.json, &data, &text))
 }

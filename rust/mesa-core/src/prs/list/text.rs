@@ -4,9 +4,18 @@ use serde_json::Value;
 
 use crate::impact::report::counted;
 
+/// The most of them that one line names.
+const NAMED: usize = 10;
+
 /// What is said of the pull requests of a project that did not read, by their numbers.
-pub(super) fn unread(missing: &[Option<String>]) -> String {
-    let mut names: Vec<String> = missing.iter().flatten().map(|n| format!("#{n}")).collect();
+pub(super) fn could_not_read(missing: &[Option<String>]) -> String {
+    let mut numbers: Vec<&String> = missing.iter().flatten().collect();
+    numbers.sort_by_key(|n| n.parse::<u64>().ok());
+    let mut names: Vec<String> = numbers
+        .iter()
+        .take(NAMED)
+        .map(|n| format!("#{n}"))
+        .collect();
     match missing.len() - names.len() {
         0 => {}
         rest if names.is_empty() => names.push(counted(rest, "pull request")),

@@ -8,11 +8,11 @@ import { Button } from '@/components/ui/button';
  * failed to read, one with some pull requests that did not, and the ones with nothing for me.
  */
 export function ProjectNotices(props: {
-  list: Pick<PrList, 'blocked' | 'problems' | 'quiet' | 'unread'>;
+  list: Pick<PrList, 'blocked' | 'problems' | 'quiet' | 'missing'>;
   onSetup: (row: PrSetupRow) => void;
 }) {
-  const { blocked, problems, quiet, unread = [] } = props.list;
-  if (blocked.length + problems.length + quiet.length + unread.length === 0) return null;
+  const { blocked, problems, quiet, missing = [] } = props.list;
+  if (blocked.length + problems.length + quiet.length + missing.length === 0) return null;
   return (
     <div className="grid gap-2 px-2 pt-6 pb-2">
       {blocked.map((row) => (
@@ -39,8 +39,8 @@ export function ProjectNotices(props: {
           <span className="text-state-failed">{reason}</span>
         </p>
       ))}
-      {unread.map(({ project, reason }) => (
-        <p key={project} data-testid="pr-unread" className="text-[13px]">
+      {missing.map(({ project, reason }) => (
+        <p key={project} data-testid="pr-missing" className="text-[13px]">
           <span className="font-medium">{project}</span>{' '}
           <span className="text-muted-foreground">{reason}</span>
         </p>

@@ -29,7 +29,7 @@ fn ran(args: &[&str], seconds: u64) -> Option<Ran> {
 /// The pull requests one `get` gave, and the numbers of those that did not read.
 pub(crate) struct Batch {
     pub prs: Vec<Value>,
-    pub unread: Vec<String>,
+    pub missing: Vec<String>,
 }
 
 /// The pull requests `ids` of `repo`, BATCH at most, with their comments and build statuses. twg fails the
@@ -53,16 +53,22 @@ pub(crate) fn batch(repo: &str, ids: &[String]) -> Option<Result<Batch, ReadFail
         // One alone is itself, or fails as a call does.
         None => match json_of(ran) {
             Ok(raw) => vec![raw],
-            Err(("failed", _)) if ids.len() == 1 => Vec::new(),
+            Err(("failed", why)) if ids.len() == 1 && !is_refused(why.as_deref()) => Vec::new(),
             Err(failure) => return Some(Err(failure)),
         },
     };
-    let unread = ids.iter().filter(|id| {
+    let missing = ids.iter().filter(|id| {
         let is = |pr: &Value| number_of(pr).as_ref() == Some(id);
         !prs.iter().any(is)
     });
-    let unread = unread.cloned().collect();
-    Some(Ok(Batch { prs, unread }))
+    let missing = missing.cloned().collect();
+    Some(Ok(Batch { prs, missing }))
+}
+
+/// Whether twg's words are that the account may not read, which is no matter of one pull request.
+fn is_refused(why: Option<&str>) -> bool {
+    let refusals = ["HTTP status: 401", "HTTP status: 403", "twg login"];
+    why.is_some_and(|why| refusals.iter().any(|words| why.contains(words)))
 }
 
 /// The number of the pull request `pr`, as String() writes it.

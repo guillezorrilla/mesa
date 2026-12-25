@@ -67,12 +67,12 @@ fn is_gone(why: &str) -> bool {
 
 /// The refusal of a log that is not kept any more, with the check's page.
 fn gone(at: &Reached, log: &str) -> Failure {
-    let (host, page) = match log.split_once('/') {
-        Some((pipeline, step)) => ("Bitbucket", step_page(&at.repo, pipeline, step)),
-        None => (
-            "GitHub",
-            format!("https://github.com/{}/runs/{log}", at.repo),
-        ),
+    let (host, page) = if at.provider == "github" {
+        let page = format!("https://github.com/{}/runs/{log}", at.repo);
+        ("GitHub", page)
+    } else {
+        let (pipeline, step) = log.split_once('/').unwrap_or((log, ""));
+        ("Bitbucket", step_page(&at.repo, pipeline, step))
     };
     let message = format!("{host} no longer keeps this log. Its page: {page}");
     Failure::new("not_found", message).with(json!({"reason": "log-gone", "url": page}))

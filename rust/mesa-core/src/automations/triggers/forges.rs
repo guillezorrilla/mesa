@@ -11,7 +11,7 @@ use crate::automations::triggers::project_read::ProjectRead;
 use crate::cli::dispatch::Call;
 use crate::pr_events::scan::{Check, FAILED, authored, link_or, view_of};
 use crate::prs::list::pr::Listed;
-use crate::prs::reach::bitbucket::{BATCH, Batch, batch, open_ids, twg, unread as is_unread};
+use crate::prs::reach::bitbucket::{BATCH, Batch, batch, open_ids, twg, unread};
 use crate::tickets::remarks::{Comment, Person, ms, person};
 
 /// One project's forge for this tick: its state, as `automations status` reports it under
@@ -109,9 +109,9 @@ fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(Strin
 /// Each pull request of `opened` that waits for my first review, as `mesa prs` puts it in need.
 fn review_asked(provider: &str, repo: &str, opened: &[Value]) -> Result<Vec<Value>, &'static str> {
     let read = crate::prs::list::read(provider, repo, false);
-    let Listed { me, prs, unread } = read.ok_or("timeout")?.map_err(|(reason, _)| reason)?;
+    let Listed { me, prs, missing } = read.ok_or("timeout")?.map_err(|(reason, _)| reason)?;
     // One that is missing, or whose comments are, would be new again at the next tick.
-    if !unread.is_empty() || prs.iter().any(|pr| pr.facts.no_comments) {
+    if !missing.is_empty() || prs.iter().any(|pr| pr.facts.no_comments) {
         return Err("failed");
     }
     let waits = |n: &Value| {
@@ -271,11 +271,11 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
     let mut pulls = Pulls::default();
     for some in ids.chunks(BATCH) {
         let read = batch(repo, some).ok_or("timeout")?;
-        let Batch { prs, unread } = read.map_err(|(reason, _)| reason)?;
+        let Batch { prs, missing } = read.map_err(|(reason, _)| reason)?;
         // Events that are missing now would be new again at the next tick, so the baseline is kept.
         // shortcut: one that never reads keeps its project's rules quiet; keep a baseline for each
         // pull request when that happens.
-        if !unread.is_empty() || prs.iter().any(is_part) {
+        if !missing.is_empty() || prs.iter().any(misses_a_part) {
             return Err("failed");
         }
         for pr in &prs {
@@ -295,9 +295,9 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
 }
 
 /// Whether `twg` could not read what the events of `pr` are made of.
-fn is_part(pr: &Value) -> bool {
+fn misses_a_part(pr: &Value) -> bool {
     let parts = ["pull request comments", "pull request statuses"];
-    parts.iter().any(|part| is_unread(pr, part))
+    parts.iter().any(|part| unread(pr, part))
 }
 
 /// A comment as twg gives it, of the signed-in account `me` or another.

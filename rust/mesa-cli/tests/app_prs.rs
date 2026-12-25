@@ -2093,7 +2093,7 @@ fn a_bitbucket_pull_request_that_does_not_read_hides_no_other() {
     assert_eq!(places(&listed), [(32, "you", "asked")], "{listed}");
     let why = "Could not read #31, #33. Mesa tries again at the next read.";
     assert_eq!(
-        listed["data"]["unread"],
+        listed["data"]["missing"],
         json!([{"project": "lantern-cove", "reason": why}])
     );
     assert_eq!(listed["data"]["problems"], json!([]));
@@ -2110,7 +2110,7 @@ fn a_bitbucket_pull_request_that_does_not_read_hides_no_other() {
     live.write("open.json", &whole);
     let listed = live.json(&["prs", "--json"], &[]);
     assert_eq!(listed["data"]["prs"].as_array().map(Vec::len), Some(2));
-    assert_eq!(listed["data"].get("unread"), None, "{listed}");
+    assert_eq!(listed["data"].get("missing"), None, "{listed}");
 }
 
 /// The only one there is fails as a call does, with JSON for its words.
@@ -2126,7 +2126,21 @@ fn what_twg_prints_of_a_failure_is_never_shown_as_json() {
     let listed = live.json(&["prs", "--json"], &[]);
     assert_eq!(listed["data"]["problems"], json!([]), "{listed}");
     let why = "Could not read #31. Mesa tries again at the next read.";
-    assert_eq!(listed["data"]["unread"][0]["reason"], why);
+    assert_eq!(listed["data"]["missing"][0]["reason"], why);
+
+    // An account that may not read is the project's problem, whichever pull request it was.
+    let live = a_queue_on_bitbucket();
+    let refused = "printf 'Error: Forbidden.\\n  HTTP status: 403\\n' >&2; exit 1 ;;";
+    also(
+        &live,
+        "twg",
+        &format!(
+            "  *'query --repo'*) echo '[{{\"id\": 31}}]'; exit 0 ;;\n  *'get 31 '*) {refused}"
+        ),
+    );
+    let listed = live.json(&["prs", "--json"], &[]);
+    let why = "twg failed: Error: Forbidden.";
+    assert_eq!(listed["data"]["problems"][0]["reason"], why, "{listed}");
 
     let live = a_queue_on_bitbucket();
     also(&live, "twg", &format!("  *'query --repo'*) {failed}"));
@@ -2155,7 +2169,7 @@ fn a_github_pull_request_that_does_not_read_hides_no_other() {
     assert_eq!(places(&listed), [(5, "you", "asked")], "{listed}");
     assert_eq!(listed["data"]["problems"], json!([]));
     let why = "Could not read #6, 1 more. Mesa tries again at the next read.";
-    assert_eq!(listed["data"]["unread"][0]["reason"], why);
+    assert_eq!(listed["data"]["missing"][0]["reason"], why);
 }
 
 /// Bitbucket does not count the lines of a file such as a lock file: null, which is no zero.

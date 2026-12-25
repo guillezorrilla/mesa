@@ -187,7 +187,7 @@ fn on_github(at: &Reached, asked: &Asked) -> Result<(u64, String), Failure> {
         ));
     };
     if !ran.ok {
-        let detail = ran.detail().and_then(brief);
+        let detail = brief(ran.detail().map(str::to_owned));
         let detail = detail.unwrap_or_else(|| "it said nothing".into());
         return Err(Failure::internal(format!("gh failed: {detail}")));
     }

@@ -47,7 +47,7 @@ pub struct Listed {
     pub me: String,
     pub prs: Vec<Pr>,
     /// The numbers of those that did not read, none for one whose number is not known either.
-    pub unread: Vec<Option<String>>,
+    pub missing: Vec<Option<String>>,
 }
 
 /// The PRs, or why the read failed and what the CLI said.

@@ -91,12 +91,12 @@ fn response(raw: &Value, done: bool) -> Option<Listed> {
     if done {
         found.extend(data.get("done").and_then(nodes).into_iter().flatten());
     }
-    let (mut prs, mut unread) = (Vec::new(), Vec::new());
+    let (mut prs, mut missing) = (Vec::new(), Vec::new());
     for node in found {
         match to_pr(node, &me) {
             Some(pr) => prs.push(pr),
             // GitHub gives null for one it could not read.
-            None => unread.push(node["number"].as_f64().map(number_text)),
+            None => missing.push(node["number"].as_f64().map(number_text)),
         }
     }
     for pr in &mut prs {
@@ -110,7 +110,7 @@ fn response(raw: &Value, done: bool) -> Option<Listed> {
             }
         }
     }
-    Some(Listed { me, prs, unread })
+    Some(Listed { me, prs, missing })
 }
 
 /// The verdict of a review in GitHub's `state`; none of one not sent yet, or dismissed.

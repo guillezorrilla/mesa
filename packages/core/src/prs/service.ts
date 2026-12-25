@@ -49,7 +49,7 @@ export type PrList = {
   problems: { project: string; reason: string }[];
   quiet: string[];
   /** Absent when every PR read. */
-  unread?: { project: string; reason: string }[];
+  missing?: { project: string; reason: string }[];
 };
 
 /** One PR in full (mesa prs show): its row, the detail, every thread, my Pending drafts, its files. */

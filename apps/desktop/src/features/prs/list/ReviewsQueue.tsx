@@ -35,9 +35,8 @@ export type QueueProps = {
   onSetup: (row: PrSetupRow) => void;
 };
 
-/** How many projects have no whole answer, as their CLI is not ready or failed, or left some out. */
-const notRead = ({ blocked, problems, unread = [] }: PrList) =>
-  blocked.length + problems.length + unread.length;
+/** How many projects have no answer, as their CLI is not ready or failed. */
+const notRead = ({ blocked, problems }: PrList) => blocked.length + problems.length;
 
 /**
  * The Reviews list as a queue: the pull requests by whose turn it is, each with why it is there and
@@ -97,7 +96,8 @@ export function ReviewsQueue(
         {data && groups.length === 0 && (
           <QueueEmpty
             tab={look.tab}
-            unread={!data.prs.length && !data.quiet.length && notRead(data) > 0}
+            unread={!data.prs.length && !data.quiet.length && !data.missing && notRead(data) > 0}
+            missing={data.missing !== undefined}
             query={look.query}
             onClear={() => onLook({ ...look, query: '' })}
           />

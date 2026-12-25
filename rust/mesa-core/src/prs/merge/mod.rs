@@ -239,7 +239,7 @@ fn not_sent(cli: &str, (reason, detail): ReadFailure) -> Failure {
             "{cli} did not say in time that it is done, so look at the pull request before you try again"
         ));
     }
-    Failure::internal(match brief(detail) {
+    Failure::internal(match brief(Some(detail.to_owned())) {
         None => format!("{cli} failed"),
         Some(said) => format!("{cli} failed: {said}"),
     })
