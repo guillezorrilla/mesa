@@ -77,3 +77,12 @@ export const inside = (element: Element | null | undefined, words: string) =>
   [...(element?.querySelectorAll<HTMLElement>('button') ?? [])].find(
     (each) => each.textContent?.trim() === words,
   );
+
+/** The button of the row in the column that says `text`, which is named by the row's words. */
+export const commentRow = (text: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] li button[aria-labelledby]')].find(
+    (row) =>
+      document
+        .getElementById(row.getAttribute('aria-labelledby') ?? '')
+        ?.textContent?.includes(text),
+  );

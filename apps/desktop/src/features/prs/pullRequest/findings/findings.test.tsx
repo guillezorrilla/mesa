@@ -17,7 +17,17 @@ import {
   radio,
   toastTexts,
 } from '@/lib/testing';
-import { box, card, frame, inside, pressKey, showPr, side, sinceDiff } from '@/lib/testing/showPr';
+import {
+  box,
+  card,
+  commentRow,
+  frame,
+  inside,
+  pressKey,
+  showPr,
+  side,
+  sinceDiff,
+} from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.useRealTimers());
@@ -167,7 +177,7 @@ test('Decide lands on the first in the diff, and Finish review leads there too',
   await frame();
   expect(current()).toBe('Finding, cache.ts:41');
   // On to another, for the dialog to come back from.
-  await click(document.querySelectorAll<HTMLElement>('[role="tabpanel"] li [aria-labelledby]')[1]);
+  await click(commentRow('cache.test.ts:1No 200 case'));
   expect(current()).toBe('Finding, cache.test.ts:1');
   await click(byTestId('finish-review')[0]);
   const dialog = () => byTestId('finish-review-dialog')[0];
