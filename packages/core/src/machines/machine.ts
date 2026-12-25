@@ -25,6 +25,8 @@ export type CloudMade = {
   project: string;
   zone: string;
   at?: CloudPart;
+  /** What the cloud does now, while Mesa makes or deletes it. */
+  now?: string;
 };
 
 type Named = { id: string; name: string };
@@ -101,6 +103,8 @@ export type SetupStepId =
   | 'claude'
   | 'antigravity'
   | 'codex'
+  /** Whether agents may run in the projects' folders without asking first. */
+  | 'trust'
   | 'project'
   | 'copy'
   | 'phone';
@@ -116,6 +120,8 @@ export type SetupStep = {
   canSkip: boolean;
   /** Whether the machine is not ready without it: not the phone, nor an agent beside a signed-in one. */
   needed: boolean;
+  /** An agent that is signed in, and still has questions of its own for the person. */
+  asks: boolean;
 };
 
 /** What a machine still needs (`mesa machines setup`). */
@@ -131,7 +137,7 @@ export type MachineSetup = {
 /** One line of a sign-in on a machine, an agent's or a code host's (`mesa machines sign-in|code --json`). */
 export type SignInLine =
   | { type: 'installing' | 'checking' }
-  /** The answer is not taken; a token lacks the permission `lacks`, where it is that. */
+  /** The answer is not taken; a token lacks the permission `lacks`, or all of them (`scopes`), where it is that. */
   | { type: 'again'; lacks?: string | null }
   /** The page this Mac opened; its `code` is typed there, and with none the page gives one to paste. */
   | { type: 'page'; url: string; code: string | null }
@@ -155,8 +161,6 @@ export type CodeProject = {
     | 'not-signed-in'
     | 'ended'
     | 'no-access'
-    /** More than one account can read it, and the person is to say which. */
-    | 'choose'
     /** Git has a key, an address or a rule of its own for it, which does not work. */
     | 'own-way'
     | 'alias'
@@ -167,7 +171,7 @@ export type CodeProject = {
   aliasOf?: string | null;
 };
 
-/** A GitHub account on a machine; gh typed there uses the `active` one, and Mesa signs out one it `made`. */
+/** A GitHub account on a machine; gh uses the `active` one outside a project's folder, and Mesa signs out one it `made`. */
 export type CodeAccount = { name: string; active: boolean; ended: boolean; made: boolean };
 
 /** Where a machine's projects have their code; one with no `id` has no sign-in in Mesa. */

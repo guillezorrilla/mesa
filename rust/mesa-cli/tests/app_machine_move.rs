@@ -265,7 +265,16 @@ fn a_copy_that_was_cut_off_goes_on_and_nothing_goes_twice() {
             ["machine_lost", "machine_away", "machine_refused"].contains(&code),
             "{said}"
         );
-        cuts.push(row(&two)["state"].as_str().unwrap_or_default().to_owned());
+        let cut = row(&two);
+        cuts.push(cut["state"].as_str().unwrap_or_default().to_owned());
+        if cut["state"] == "copying" {
+            // What ended stays so, one step stopped, and the rest is to come.
+            let states = steps(&cut);
+            let at = states.iter().position(|(_, state)| state != "done");
+            let at = at.unwrap_or_else(|| panic!("{cut}"));
+            assert_eq!(states[at].1, "stopped", "{cut}");
+            assert!(states[at + 1..].iter().all(|(_, s)| s == "todo"), "{cut}");
+        }
         let now = std::fs::metadata(&place).ok().map(|m| m.ino());
         assert!(
             inode.is_none() || inode == now,
@@ -281,6 +290,17 @@ fn a_copy_that_was_cut_off_goes_on_and_nothing_goes_twice() {
     go(&two, &[]);
     assert_eq!(inode, Some(std::fs::metadata(&place).unwrap().ino()));
     assert_eq!(shown(&whole), shown(&two));
+    let all = ["vault", "session", "project", "settings", "compare"];
+    let done = all.map(|step| (step.to_owned(), "done".to_owned()));
+    assert_eq!(steps(&row(&two)), done);
+}
+
+/// The steps of a move, each with its state.
+fn steps(row: &Value) -> Vec<(String, String)> {
+    let all = row["steps"].as_array().unwrap().iter();
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    all.map(|one| (text(&one["step"]), text(&one["state"])))
+        .collect()
 }
 
 #[test]

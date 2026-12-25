@@ -180,11 +180,14 @@ fn mesa_on_path(ctx: &Ctx) -> Option<String> {
         crate::shared::state::write_atomic(&file, script.as_bytes(), 0o755)?;
     }
     let path = std::env::var("PATH").unwrap_or_default();
-    Some(if path.is_empty() {
-        ctx.bin.clone()
-    } else {
-        format!("{}:{path}", ctx.bin)
-    })
+    // The gh that knows the accounts of a machine with several.
+    let gh = crate::code::github::typed::folder();
+    let gh = gh.join("gh").exists().then(|| gh.display().to_string());
+    let all = [Some(ctx.bin.clone()), gh, Some(path)]
+        .into_iter()
+        .flatten();
+    let all: Vec<String> = all.filter(|part| !part.is_empty()).collect();
+    Some(all.join(":"))
 }
 
 /// What a start made: its own worktree, and how many additional projects' worktrees.
@@ -422,6 +425,14 @@ fn start_session(
         && linker.with(record.get("skills")).link(&cwd).is_none()
     {
         warnings.push(format!("skills not synced into {cwd}"));
+    }
+    if let (Some(agent), Some(project)) = (text("agent"), start.project) {
+        crate::agents::first_run::trust::before_start(
+            agent,
+            project,
+            &cwd,
+            &Path::new(&ctx.sessions).with_file_name("worktrees"),
+        );
     }
     if kind != "terminal"
         && let Some(root) = Path::new(&ctx.sessions).parent()

@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MachinePage } from '../dialog/MachinePage';
-import { InstallTerminal } from './InstallTerminal';
+import { MachineTerminal } from '../dialog/MachineTerminal';
+import { useHold } from '../dialog/useHold';
 import { Code, Trust } from './Trust';
 import { useConnect } from './useConnect';
 
@@ -26,6 +27,7 @@ export function ConnectPage(props: {
   const [install, setInstall] = useState({ run: 0, open: false });
   const [typed, setTyped] = useState(false);
   const works = busy || install.open;
+  useHold(install.open && 'asks');
   const to = stand?.to ?? props.to;
   // A name of the SSH config has its own trust and sign-in.
   const own = to.includes('@');
@@ -100,9 +102,9 @@ export function ConnectPage(props: {
                   onRun={() => setInstall({ run: install.run + 1, open: true })}
                 >
                   {install.run > 0 && (
-                    <InstallTerminal
+                    <MachineTerminal
                       key={install.run}
-                      machine={stand.name}
+                      open={(machines, cols, rows) => machines.install(stand.name, cols, rows)}
                       onExit={() => {
                         setInstall({ ...install, open: false });
                         go();

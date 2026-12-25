@@ -29,9 +29,6 @@ fn project(project: &Value, host: &Value) -> String {
             format!("no account here can read it at {at}: add another account")
         }
         "no-access" => format!("{at} has none, or not for this account"),
-        "choose" => format!(
-            "more than one account can read it: choose one with --use {name} --account <name>"
-        ),
         "alias" => {
             let of = match text(project, "aliasOf") {
                 "" => String::new(),
@@ -70,14 +67,6 @@ pub fn lines(state: &Value) -> String {
             _ => "not signed in".to_owned(),
         };
         lines.push(format!("{}: {standing}", text(&host, "name")));
-        if let Some(active) = all.iter().find(|one| one["active"] == true)
-            && all.len() > 1
-        {
-            lines.push(format!(
-                "  gh typed there uses {}. For another account, put this before it: GH_TOKEN=$(gh auth token --user <name>)",
-                text(active, "name")
-            ));
-        }
         if host["extra"] == false {
             lines.push(
                 "  --atlassian adds Jira, Confluence, and twg typed by you or an agent".to_owned(),

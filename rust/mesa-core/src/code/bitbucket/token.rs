@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use super::trial::{self, Wrong};
 use crate::agents::sign_in::hidden_terminal::{HiddenTerminal, shown};
 use crate::agents::sign_in::run::PERSON;
-use crate::agents::sign_in::talk::{Said, Talk, Why};
+use crate::agents::sign_in::talk::{NO_SCOPES, Said, Talk, Why};
 use crate::agents::sign_in::ways::Way;
 use crate::code::hosts::Host;
 use crate::code::projects::{READ, Tried, reads};
@@ -48,6 +48,24 @@ pub fn page(host: &Host) -> Option<Said> {
     })
 }
 
+/// `page` for this Mac's browser, with the program and what the token is to allow chosen there already. Atlassian does
+/// not write these words of its address down, so the page works without them too.
+pub fn page_here(host: &Host) -> Option<Said> {
+    let Said::Token { url, scopes, uses } = page(host)? else {
+        return None;
+    };
+    let mut to = url::Url::parse(&url).ok()?;
+    to.query_pairs_mut()
+        .append_pair("autofillToken", "Mesa")
+        .append_pair("appId", host.id)
+        .append_pair("selectedScopes", &serde_json::json!(scopes).to_string());
+    Some(Said::Token {
+        url: to.into(),
+        scopes,
+        uses,
+    })
+}
+
 /// Asks for an email and a token until they are taken, and keeps them.
 pub fn ask(host: &Host, repo: Option<&str>, talk: &Talk) -> Result<(), Why> {
     if let Some(page) = page(host) {
@@ -82,6 +100,7 @@ pub fn ask(host: &Host, repo: Option<&str>, talk: &Talk) -> Result<(), Why> {
                 .ok_or(Why::Settings);
             }
             Err(Wrong::Refused) => talk.say(&Said::Again(None)),
+            Err(Wrong::NoScopes) => talk.say(&Said::Again(Some(NO_SCOPES.to_owned()))),
             Err(Wrong::Lacks(scope)) => talk.say(&Said::Again(Some(scope.to_owned()))),
         }
     }

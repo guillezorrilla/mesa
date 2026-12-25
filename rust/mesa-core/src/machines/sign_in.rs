@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use super::link::{Link, Turn};
 use super::store::{self, Machine};
 use crate::agents::sign_in::command::named;
-use crate::agents::sign_in::talk::{Said, Talk, Why};
+use crate::agents::sign_in::talk::{NO_SCOPES, Said, Talk, Why};
 use crate::agents::sign_in::ways::{Way, is_page_code};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -22,6 +22,17 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         by_hand(&machine, &way.command_there());
     }
     Ok(ExitCode::from(u8::from(end.is_err())))
+}
+
+/// `mesa machines welcome`: an agent's own first pages there, in this terminal. It takes no command: the app runs
+/// it in a window after a press.
+pub fn welcome(call: &Call) -> Result<ExitCode, Failure> {
+    crate::profile::context::person_only("Answering an agent's first questions")?;
+    let machine = store::find(call.arg("name"))?;
+    let way = named(call.arg("agent"))?;
+    let words = ["mesa", "agents", "welcome", way.agent].map(str::to_owned);
+    let line = super::ssh::terminal(&machine, &words);
+    Ok(crate::shared::process::become_argv(&line))
 }
 
 /// Says how the person runs `command` in a terminal instead.
@@ -102,7 +113,9 @@ pub(super) fn followed(
                 talk.say(&Said::Choose(names));
             }
             Some(Said::Again(lacks)) => {
-                talk.say(&Said::Again(lacks.filter(|lacks| allowed.contains(lacks))));
+                talk.say(&Said::Again(lacks.filter(|lacks| {
+                    allowed.contains(lacks) || (asked && lacks == NO_SCOPES)
+                })));
             }
             Some(said) => talk.say(&said),
         }

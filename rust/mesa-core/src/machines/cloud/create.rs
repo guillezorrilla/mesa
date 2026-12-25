@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use serde_json::json;
 
 use super::made::{At, Made};
+use super::now::{self, Now};
 use super::reach;
 use super::refused::Refused;
 use super::stand::Stand;
@@ -147,6 +148,9 @@ fn said(call: &Call, stand: &Stand) -> ExitCode {
 }
 
 fn step(call: &Call, cloud: &'static dyn Cloud, given: &Given) -> Result<Stand, Failure> {
+    if let Some(name) = given.name.as_deref().filter(|_| given.yes) {
+        now::over(name);
+    }
     let known = store::list()?;
     let there = given
         .name
@@ -172,6 +176,11 @@ fn step(call: &Call, cloud: &'static dyn Cloud, given: &Given) -> Result<Stand, 
         .filter(|made| made.cloud == cloud.words().id)
         .and_then(|made| made.at.map(|at| (made, at)));
     let Some((made, at)) = making else {
+        // The window that was closed finished it meanwhile.
+        let its = machine.made.as_ref().map(|made| made.cloud);
+        if call.values.given("go-on") && its == Some(cloud.words().id) {
+            return Ok(done(&machine.name));
+        }
         return Err(Failure::usage(format!(
             "there is a machine {} already",
             machine.name
@@ -228,8 +237,17 @@ fn go_on(
     at: At,
 ) -> Result<Stand, Failure> {
     let name = machine.name.as_str();
-    let done = part(call, given, machine, &mut made, at);
-    Ok(match done {
+    let _now = Now::of(name);
+    now::says(
+        name,
+        match at {
+            At::Network => "Making its network, closed to all but you",
+            At::Create => "Making the machine",
+            At::Connect => "Waiting for the machine to start",
+            At::Install => "Installing Mesa and what it needs",
+        },
+    );
+    Ok(match part(call, given, machine, &mut made, at) {
         Ok(stand) => stand,
         Err(mut refused) => {
             let (id, words) = exists(name, &made, at);
@@ -300,12 +318,13 @@ fn part(
     store::keep_made(name, made)?;
     Ok(match next {
         Some(next) => Stand::part(name, next, words),
-        None => {
-            let message =
-                format!("{name} is connected: mesa --machine {name} runs a command there");
-            Stand::new("done", message, json!({"name": name}))
-        }
+        None => done(name),
     })
+}
+
+fn done(name: &str) -> Stand {
+    let message = format!("{name} is connected: mesa --machine {name} runs a command there");
+    Stand::new("done", message, json!({"name": name}))
 }
 
 /// Whether something that costs is there after the part `at` was refused.

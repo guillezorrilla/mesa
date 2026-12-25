@@ -4,3 +4,4 @@ pub mod accounts;
 pub mod another;
 pub mod choice;
 pub mod tries;
+pub mod typed;

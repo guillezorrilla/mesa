@@ -100,6 +100,7 @@ case "$1 $2" in
     if [ -n "$TWG_BBC_TOKEN" ]; then
       status=invalid-or-expired; [ "$TWG_BBC_USER" = ada@example.com ] && [ "$TWG_BBC_TOKEN" = "$(cat "$good")" ] && status=valid && fine=true
     elif [ -f "$key" ]; then status=invalid-or-expired; cmp -s "$key" "$good" && status=valid && fine=true; fi
+    [ ! -f "$HOME/scopeless" ] || { status='API token without scopes'; fine=false; }
     echo '{"data":{"auth":{"resolved":{"user":'$user',"tokenPresent":'$there'}},"connectivity":{"ok":'$ok',"statusCode":'$code'},"bitbucket":{"status":"'$status'","ok":'$fine'}}}' ;;
   'login ')
     rm -f "$HOME/twg.ended"

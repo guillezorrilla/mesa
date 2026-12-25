@@ -201,6 +201,10 @@ export function fakeMachines(first: MachineStatus = { state: 'connecting', versi
       calls.push(`install on ${machine}`);
       return 'install';
     },
+    welcome: async (machine, agent) => {
+      calls.push(`questions of ${agent} on ${machine}`);
+      return 'welcome';
+    },
     onStatus: async (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -20,7 +20,12 @@ fn a_machine_is_a_name_an_alias_and_a_profile() {
     let live = Live::new();
     live.write(
         ".ssh/config",
-        "Host tide-pool\n  HostName tide.example\nHost *\n",
+        "Host tide-pool\n  HostName tide.example\nHost github.com\nHost work-gh\n  HostName github.com\nHost *\n",
+    );
+    // Those that lead to where code is are no machines.
+    live.tool(
+        "ssh",
+        "[ \"$1\" = -G ] || exit 9\ncase \"$3\" in work-gh) echo 'hostname github.com' ;; *) echo \"hostname $3\" ;; esac\n",
     );
     let before = live.read(".ssh/config");
     let hosts = live.json(&["machines", "hosts", "--json"], &[]);

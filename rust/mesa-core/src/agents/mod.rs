@@ -7,6 +7,7 @@ pub mod claude_rules;
 pub(crate) mod codex;
 pub mod command;
 pub mod commands;
+pub mod first_run;
 pub mod instructions;
 pub mod models;
 pub(crate) mod one_by_one;

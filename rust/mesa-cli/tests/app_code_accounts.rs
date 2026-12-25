@@ -193,7 +193,8 @@ fn the_hosts_own_name_in_capitals_stands_for_no_account() {
         "git@GitHub.com:reef/kelp.git",
     );
     both(&hosts);
-    assert_eq!(hosts.project("lantern-cove")["why"], "choose");
+    // No peer decides, so it is gh's active one, as for any that both read.
+    assert_eq!(hosts.project("lantern-cove")["account"], "pebble");
 }
 
 #[test]
@@ -208,7 +209,7 @@ fn letters_of_another_size_in_an_address_are_the_same_host() {
 }
 
 #[test]
-fn one_that_both_read_is_the_persons_to_choose() {
+fn one_that_both_read_uses_the_active_one_until_the_person_says_another() {
     let hosts = hosts(
         "https://github.com/tide/shared.git",
         "https://github.com/reef/kelp.git",
@@ -217,7 +218,7 @@ fn one_that_both_read_is_the_persons_to_choose() {
     let shared = hosts.project("lantern-cove");
     assert_eq!(
         (&shared["ok"], &shared["why"], &shared["account"]),
-        (&json!(false), &json!("choose"), &Value::Null)
+        (&json!(true), &Value::Null, &json!("pebble"))
     );
     let said = hosts.code(&["--use", "my-app", "--account", "pebble"]);
     assert!(message(&said).contains("cannot read reef/kelp"), "{said}");
@@ -499,4 +500,75 @@ fn a_helper_of_the_machines_own_stays_the_one_for_what_it_reads() {
         "{rules}"
     );
     assert!(there.read(".gitconfig").starts_with(own));
+}
+
+#[test]
+fn gh_in_a_projects_folder_uses_its_account_and_the_active_one_stays() {
+    let hosts = two();
+    let home = &hosts.there().home;
+    let first = home.join(".mesa/git/bin");
+    let gh = |project: &str, before: &str| {
+        let line = format!(
+            "{before} PATH='{}':\"$PATH\" gh api graphql",
+            first.display()
+        );
+        hosts.shell("-c", project, &line)
+    };
+    let last = || {
+        let log = hosts.there().read("gh.api");
+        log.lines().last().unwrap_or_default().to_owned()
+    };
+    let log = hosts.there().read("gh.log");
+    for (project, account) in [("lantern-cove", "pebble"), ("my-app", "kelp")] {
+        let ran = gh(project, "");
+        assert!(ran.status.success(), "{project}: {ran:?}");
+        assert!(
+            last().starts_with(&format!("api {account} by token")),
+            "{}",
+            last()
+        );
+    }
+    // A token the person gave goes before.
+    gh("my-app", "GH_TOKEN=g00d-secret");
+    assert!(last().starts_with("api pebble by token"), "{}", last());
+    // No account is switched to, and no token is kept or shown.
+    assert_eq!(hosts.there().read("gh.active").trim(), "pebble");
+    assert_eq!(hosts.there().read("gh.log"), log);
+    assert_eq!(holding(&home.join(".mesa"), KELP), Vec::<PathBuf>::new());
+    // One that no account reads is said, and gh is its own there: much of it is not about the folder.
+    let hidden = "https://github.com/tide/hidden.git";
+    hosts.there().git(
+        &hosts.folder("my-app"),
+        &["remote", "set-url", "origin", hidden],
+    );
+    let ran = gh("my-app", "");
+    let why = String::from_utf8_lossy(&ran.stderr).into_owned();
+    assert!(
+        ran.status.success() && why.contains("tide/hidden"),
+        "{ran:?}"
+    );
+    assert!(!last().contains("by token"), "{}", last());
+    // With another HOME it still finds the real one, not itself.
+    let ran = gh("my-app", "timeout 20 env HOME=/nowhere");
+    let why = String::from_utf8_lossy(&ran.stderr).into_owned();
+    assert!(
+        ran.status.code() != Some(124) && !why.contains("not installed"),
+        "{ran:?}"
+    );
+    // With one account gh is its own again.
+    hosts.code(&["--sign-out", "github", "--account", "kelp"]);
+    assert!(!first.join("gh").exists());
+}
+
+#[test]
+fn a_gh_of_the_persons_own_is_never_replaced() {
+    let hosts = hosts(
+        "https://github.com/tide/cove.git",
+        "git@github.com:reef/kelp.git",
+    );
+    hosts
+        .there()
+        .write(".local/bin/gh", "#!/bin/sh\necho mine\n");
+    both(&hosts);
+    assert!(hosts.there().read(".local/bin/gh").contains("mine"));
 }

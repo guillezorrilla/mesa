@@ -11,6 +11,7 @@ export function SignOut({ of, onOut }: { of: string; onOut: () => Promise<string
         type="submit"
         size="sm"
         variant="ghost"
+        className="-mr-3"
         disabled={leaving}
         aria-label={`Sign out of ${of}`}
       >

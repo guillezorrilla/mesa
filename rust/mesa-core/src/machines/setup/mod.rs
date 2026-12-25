@@ -32,6 +32,10 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
         machine = store::skip(&machine.name, id, out)?;
     }
+    if let Some(answer) = call.values.value("trust") {
+        crate::profile::context::person_only("Trusting folders")?;
+        crate::machines::link::data(&machine, &["agents", "trust", "--", answer])?;
+    }
     let here = &crate::cli::table::table().version;
     let seen = match Link::open(&machine) {
         Ok(mut link) if link.version == *here => Some(Seen::read(&mut link)?),
@@ -58,7 +62,14 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         if step.state == "todo" {
             text.push(format!("        {}", step.line));
             text.extend(step.commands.iter().map(|c| format!("          {c}")));
-            text.extend(ours(step.id, &machine.name).map(|c| format!("        On this Mac: {c}")));
+            let ours = match step.asks {
+                true => Some(format!(
+                    "mesa machines welcome {} {}",
+                    machine.name, step.id
+                )),
+                false => ours(step.id, &machine.name),
+            };
+            text.extend(ours.map(|c| format!("        On this Mac: {c}")));
         }
     }
     if all.iter().any(|step| !step.commands.is_empty()) {
@@ -76,6 +87,9 @@ fn ours(id: &str, name: &str) -> Option<String> {
         "restart" => format!("mesa --machine {name} automations install"),
         "project" => format!("mesa --machine {name} projects clone <address>"),
         "copy" => format!("mesa machines vault sync {name}"),
+        "trust" => {
+            format!("mesa machines setup {name} --trust projects, or ask to be asked for each")
+        }
         _ if way(id).is_some() => format!("mesa machines sign-in {name} {id}"),
         _ => return None,
     })

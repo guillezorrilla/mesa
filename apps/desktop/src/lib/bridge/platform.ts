@@ -143,6 +143,8 @@ export type MachineHost = {
   signInCode: (machine: string, host: string, agree: boolean, more: boolean) => Promise<string>;
   /** Starts what is left to install there; what it shows and what is typed go as a `terminal` of this id. */
   install: (machine: string, cols: number, rows: number) => Promise<string>;
+  /** The same for the first questions of an agent there, such as its terms, which the person answers. */
+  welcome: (machine: string, agent: string, cols: number, rows: number) => Promise<string>;
 };
 
 /** What a clicked notification opens, on a machine when it came from one. */

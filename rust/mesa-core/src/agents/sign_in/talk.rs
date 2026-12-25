@@ -9,6 +9,9 @@ use std::sync::mpsc::{Receiver, channel};
 
 use serde_json::{Value, json};
 
+/// What a token lacks that was made without scopes, in `Said::Again`.
+pub const NO_SCOPES: &str = "scopes";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Said {
     /// The agent was not there.
@@ -166,7 +169,7 @@ impl Said {
                     .map(|(scope, what)| format!("\n  {scope} {what}"))
                     .collect();
                 format!(
-                    "Make a token at {url}\nthat may:{each}\nType your Atlassian email, a space, and paste the token (it is not shown), then Enter:"
+                    "Make a token at {url}\nPress \"Create API token with scopes\" and choose Bitbucket. It may:{each}\nType your Atlassian email, a space, and paste the token (it is not shown), then Enter:"
                 )
             }
             Said::Choose(names) => format!(
@@ -175,6 +178,9 @@ impl Said {
             ),
             Said::Again(None) => {
                 "That was not accepted. Copy all of it and paste it again:".to_owned()
+            }
+            Said::Again(Some(lacks)) if lacks == NO_SCOPES => {
+                "That token was made without scopes. Make one with \"Create API token with scopes\", and paste it:".to_owned()
             }
             Said::Again(Some(lacks)) => {
                 format!("That token may not {lacks}. Make another that may, and paste it:")

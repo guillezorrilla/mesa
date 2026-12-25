@@ -136,6 +136,7 @@ pub fn run() {
             profile::profile_switch,
             terminal::term_open,
             terminal::install_open,
+            terminal::welcome_open,
             terminal::term_write,
             terminal::term_resize,
             terminal::term_ready,

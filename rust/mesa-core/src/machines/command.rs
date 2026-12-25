@@ -28,6 +28,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "machines terminal" => terminal(call),
         "machines setup" => super::setup::answer(call),
         "machines sign-in" => super::sign_in::answer(call),
+        "machines welcome" => super::sign_in::welcome(call),
         "machines code" => super::code::answer(call),
         "machines vault new"
         | "machines vault send"
@@ -71,6 +72,9 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
             let mut row = noticed(m.json(), company.as_deref());
             if let Some(copy) = Copy::read(&m.name) {
                 row["copy"] = copy.json();
+            }
+            if let Some(now) = m.made.as_ref().and_then(|_| super::cloud::now(&m.name)) {
+                row["cloud"]["now"] = json!(now);
             }
             row
         })

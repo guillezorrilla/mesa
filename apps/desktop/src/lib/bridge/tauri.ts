@@ -75,6 +75,8 @@ export const tauriPlatform = (machine?: string): Platform => ({
     signInCode: (name, host, agree, more) =>
       invoke('code_sign_in_open', { machine: name, host, agree, more }),
     install: (name, cols, rows) => invoke('install_open', { machine: name, cols, rows }),
+    welcome: (name, agent, cols, rows) =>
+      invoke('welcome_open', { machine: name, agent, cols, rows }),
   },
   // An undefined count removes the badge.
   dock: { badge: (count) => getCurrentWindow().setBadgeCount(count || undefined) },

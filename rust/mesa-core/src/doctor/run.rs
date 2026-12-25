@@ -1,9 +1,7 @@
 //! `mesa doctor` (doctor/doctor.ts `runDoctor`, doctor/service.ts, the CLI's commands/doctor.ts): every
 //! check in core's order, its text and JSON, exit 3 when Mesa cannot run, and the findings
-//! recorded in the inbox (notifications/doctor.rs), `--fix` first stopping leftover servers (sessions/window/leftovers.rs). A probe
-//! that times out, and every check this port
-//! does not read as core would (hooks/file.rs, hooks/codex.rs, agents/antigravity/{hooks,mounts}.rs, sessions/record/store.rs) go to the
-//! original.
+//! recorded in the inbox (notifications/doctor.rs), `--fix` first stopping leftover servers (sessions/window/leftovers.rs). A program
+//! that does not answer in time, and a check that cannot be read, is a line of its own: the rest still answers.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -176,7 +174,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
             )?)
         });
         let binaries: Option<Vec<Map<String, Value>>> =
-            probes.into_iter().map(|p| p.join().ok()?).collect();
+            probes.into_iter().map(|p| p.join().ok()).collect();
         (
             binaries,
             obsidian.join().ok().flatten(),
@@ -200,7 +198,11 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
         let ok = check["ok"] == true;
         let blocking = b.2 == "required" || (b.2 == "agent" && !agent_ok);
         check.insert("status".into(), json!(status_of(ok, blocking)));
-        if !ok && how(b.0).starts_with("brew ") {
+        // One that is there and slow is not installed again.
+        let absent = check["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains(how(b.0)));
+        if !ok && absent && how(b.0).starts_with("brew ") {
             check.insert("install".into(), json!(how(b.0)));
         }
         checks.push(Value::Object(check));
@@ -398,11 +400,24 @@ pub fn first_version(text: &str) -> Option<&str> {
     })
 }
 
-/// `probe`: the binary's version, or why it is missing and how to install it; a run that times out
-/// or prints no reason goes to the original.
-fn probe(name: &str, arg: &str, install: &str) -> Option<Map<String, Value>> {
+/// How long a program has to say its version: a small machine takes seconds to start one.
+pub(crate) const ANSWERS_IN: u64 = 10;
+
+/// `probe`: the binary's version, or why there is none and, unless it is only slow, how to install it.
+fn probe(name: &str, arg: &str, install: &str) -> Map<String, Value> {
+    let row = |hint: String| {
+        let mut check = Map::new();
+        check.insert("name".into(), json!(name));
+        check.insert("ok".into(), json!(false));
+        check.insert("hint".into(), json!(hint));
+        check
+    };
     let why = if crate::shared::programs::which::on_path(name) {
-        let ran = crate::shared::process::run(name, &[arg], 2)?;
+        let Some(ran) = crate::shared::process::run(name, &[arg], ANSWERS_IN) else {
+            return row(format!(
+                "`{name} {arg}` did not answer within {ANSWERS_IN} s"
+            ));
+        };
         if ran.ok {
             let mut check = Map::new();
             check.insert("name".into(), json!(name));
@@ -411,9 +426,12 @@ fn probe(name: &str, arg: &str, install: &str) -> Option<Map<String, Value>> {
                 check.insert("version".into(), json!(version));
             }
             check.insert("hint".into(), json!(""));
-            return Some(check);
+            return check;
         }
-        format!("`{name} {arg}` failed: {}", ran.detail()?)
+        format!(
+            "`{name} {arg}` failed: {}",
+            ran.detail().unwrap_or_default()
+        )
     } else {
         "not found on PATH".to_string()
     };
@@ -422,8 +440,7 @@ fn probe(name: &str, arg: &str, install: &str) -> Option<Map<String, Value>> {
     } else {
         format!("install with `{install}`")
     };
-    let check = json!({"name": name, "ok": false, "hint": format!("{why}; {how}")});
-    check.as_object().cloned()
+    row(format!("{why}; {how}"))
 }
 
 /// `obsidianCheck` over macObsidianPaths: the CLI, registered or in the app, and the app's version.

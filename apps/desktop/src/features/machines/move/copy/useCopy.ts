@@ -2,7 +2,7 @@ import type { MachineMovePlan } from '@mesa/core';
 import { useRef, useState } from 'react';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { usePlace } from '@/lib/place/usePlace';
-import { askMac } from '../askMac';
+import { askMac } from '../../askMac';
 
 /** Where a copy stands before and after its files go; the files themselves are `useMachineMove`'s. */
 export type CopyState =
@@ -16,10 +16,9 @@ export type CopyState =
 /** Checks what goes, asks what only the person decides, and copies: one press for all of it. */
 export function useCopy(props: {
   name: string;
-  copy: (choice: MachineMoveChoice) => Promise<boolean>;
-  onCopied: () => void;
+  copy: (choice: MachineMoveChoice) => Promise<void>;
 }) {
-  const { name, copy, onCopied } = props;
+  const { name, copy } = props;
   const { mac } = usePlace();
   const [state, setState] = useState<CopyState>();
   /** The choice it copies. */
@@ -28,7 +27,7 @@ export function useCopy(props: {
   const turn = useRef(0);
   const send = async (whole: MachineMoveChoice, plan: MachineMovePlan, take: string[]) => {
     setState({ at: 'copy', plan, take });
-    if (await copy({ ...whole, take })) onCopied();
+    await copy({ ...whole, take });
   };
   const start = async (whole: MachineMoveChoice) => {
     turn.current += 1;

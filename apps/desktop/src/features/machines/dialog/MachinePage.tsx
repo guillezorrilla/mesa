@@ -1,7 +1,8 @@
 import { ArrowLeft } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, use } from 'react';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { HoldContext } from './useHold';
 
 /** One page of the machine window: a title that stays, what scrolls, and its buttons at the end. */
 export function MachinePage(props: {
@@ -11,16 +12,18 @@ export function MachinePage(props: {
   foot?: ReactNode;
   children: ReactNode;
 }) {
+  const { onBack } = props;
+  const { first } = use(HoldContext);
   return (
     <>
       <div className="flex items-start gap-2 border-b py-4 pr-12 pl-6">
-        {props.onBack && (
+        {onBack && (
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label="Back"
             className="-mt-1.5 -ml-2"
-            onClick={props.onBack}
+            onClick={() => first(onBack)}
           >
             <ArrowLeft aria-hidden />
           </Button>

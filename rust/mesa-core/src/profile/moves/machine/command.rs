@@ -67,7 +67,7 @@ fn list(call: &Call) -> Result<(Value, String), Failure> {
             row["used"] = json!(own.used);
             row["undoing"] = json!(own.undoing);
         }
-        row["progress"] = progress::progress(&side, &journal.id);
+        progress::into(&mut row, &side, journal);
         row
     });
     let data: Value = rows.collect();

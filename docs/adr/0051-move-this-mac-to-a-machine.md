@@ -1,6 +1,6 @@
 # ADR-0051: This Mac is copied to a machine by the move engine, and goes over only when the person says so
 
-Status: accepted, extends ADR-0047 (the engine) and ADR-0048 (what crosses SSH)
+Status: accepted, amended 2026-12-24, extends ADR-0047 (the engine) and ADR-0048 (what crosses SSH)
 Date: 2026-12-23
 
 ## Context
@@ -41,3 +41,7 @@ A machine (ADR-0048) starts empty. A person who wants to go on there has project
 ## Evidence
 
 The resumed chats: docs/spikes/move-sessions-to-a-machine.md. The two homes before and after a move, a copy cut at each request and at each answer, and a clash: `rust/mesa-cli/tests/app_machine_move.rs`. Going over: `app_machine_use.rs`. An undo: `app_machine_move_undo.rs`. A machine that was used between two copies: `app_machine_move_again.rs`. Where keys hide: `app_machine_move_keys.rs`.
+
+## Amended 2026-12-24: the journal says each step (#1687)
+
+The app guessed the steps of a copy from the bytes that had gone, so a short step never showed and the comparison looked like nothing. Each row of `mesa machines moves --json` has `steps` now, in the order in which they run, the comparison included: `done`, `now`, `stopped` or `todo`. The page draws those, and before the first of them is known the steps of what was chosen; it shows one that ended between two looks for a moment, and at the end waits for the person.

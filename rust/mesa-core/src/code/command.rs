@@ -16,6 +16,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "code sign-out" => sign_out(call),
         "code identity" => identity(call),
         "code use" => use_account(call),
+        "code gh" => Ok(super::github::typed::run(call.rest("words"))),
         "code credential" => {
             super::credential::answer(call.arg("operation"));
             Ok(ExitCode::SUCCESS)

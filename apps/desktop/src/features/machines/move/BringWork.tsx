@@ -71,6 +71,8 @@ export function BringWork(props: { name: string; choice: ReturnType<typeof useCh
       </div>
       <Muted size="xs">
         These are copies. This Mac keeps everything. Keys and sign-ins never go by themselves.
+        {!without.includes('settings') &&
+          ' The skills of this Mac go too, as all its profiles share them.'}
       </Muted>
       {/* What was read is of one choice: another choice is read again. */}
       {ready && <StaysNotes key={JSON.stringify(choice)} name={props.name} choice={choice} />}

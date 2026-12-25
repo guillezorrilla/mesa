@@ -47,7 +47,10 @@ pub(in crate::profile::moves::machine) fn answer(call: &Call) -> Result<ExitCode
         Ask::Part { name, first, data } => part(&side()?, &name, first, &data)?,
         Ask::Held { name } => json!(held(&side()?, &name)?),
         Ask::Place { items } => place(&side()?, items)?,
-        Ask::Settle { projects } => settle(&side()?, &projects),
+        Ask::Settle { projects } => {
+            crate::agents::sign_in::default_agent::settle(call);
+            settle(&side()?, &projects)
+        }
         Ask::Remove(gone) => json!(remove(&side()?, &gone)?),
     };
     Ok(say_data(call.json, &done, "done"))

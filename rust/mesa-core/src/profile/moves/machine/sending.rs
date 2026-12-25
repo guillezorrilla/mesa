@@ -38,7 +38,7 @@ pub(super) struct Sending<'a> {
     line: Vec<Sent>,
     /// The bytes in `line`.
     full: usize,
-    pub progress: Progress,
+    pub progress: &'a mut Progress,
 }
 
 impl<'a> Sending<'a> {
@@ -46,7 +46,7 @@ impl<'a> Sending<'a> {
         from: &'a Side,
         there: &'a mut There,
         journal: &'a mut Journal,
-        progress: Progress,
+        progress: &'a mut Progress,
     ) -> Sending<'a> {
         Sending {
             from,

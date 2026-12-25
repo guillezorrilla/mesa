@@ -3,6 +3,9 @@ import type { MoveEnd, MoveReason, MoveUnit } from '../profile/move.js';
 /** What a person can leave out of a move to a machine as a whole. */
 export type MachineMovePart = 'vault' | 'settings' | 'sessions';
 
+/** One thing a move to a machine does. */
+export type MachineMoveStep = 'vault' | 'session' | 'project' | 'settings' | 'compare';
+
 /** What `mesa machines move` does or did (ADR-0051); with `--dry-run` nothing is copied. */
 export type MachineMovePlan = {
   machine: string;
@@ -46,7 +49,9 @@ export type MachineMove = {
   used: boolean;
   /** Taking it back was cut off, and is to be done again before anything else. */
   undoing?: boolean;
-  /** Set while a process copies: the part on its way (`vault`, `session`, `project:<name>`, `settings`) and the bytes. */
+  /** What it does, in the order in which it does it, and how far each is; `stopped` is where it was cut off. */
+  steps: { step: MachineMoveStep; state: 'todo' | 'now' | 'done' | 'stopped' }[];
+  /** Set while a process copies: the part on its way (a step, or `project:<name>`) and the bytes. */
   progress: { at: string; done: number; all: number } | null;
 };
 

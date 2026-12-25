@@ -4,7 +4,8 @@ import { act } from 'react';
 import { expect, test, vi } from 'vitest';
 import { createClient } from '@/lib/client';
 import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
-import { button, click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { button, click, envelope, failure, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { codeOf, github, project } from './code/codeFixture';
 import { MachinesSettingsPanel } from './MachinesSettingsPanel';
 
 const SILENT = 'Mesa on this Mac did not answer.';
@@ -84,4 +85,49 @@ test('the undo and the work of a machine open their own pages', async () => {
   expect(place.undo).toHaveBeenCalledWith('tide');
   await item('Agents and your work');
   expect(place.work).toHaveBeenCalledWith('tide');
+});
+
+test('the account of a project is changed in Settings, and a refused one is said', async () => {
+  const account = (name: string) => ({ name, active: name === 'otter', ended: false, made: true });
+  const reef = { ...project('reef', 'github.com'), account: 'otter' };
+  const host = github({
+    state: 'signed-in',
+    accounts: [account('otter'), account('heron')],
+    projects: [reef],
+  });
+  const { mac, text, item } = await open(TIDE, {
+    'machines code': (args) =>
+      args.includes('--use=reef')
+        ? failure('heron cannot read reef')
+        : envelope(codeOf({ hosts: [host] })),
+  });
+  await item('Accounts of its projects');
+  const select = document.querySelector<HTMLSelectElement>('[aria-label="Account for reef"]');
+  expect(select?.value).toBe('otter');
+  await act(async () => {
+    if (select) select.value = 'heron';
+    select?.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(mac.calls).toContainEqual([
+    '--json',
+    'machines',
+    'code',
+    '--use=reef',
+    '--account=heron',
+    '--',
+    'tide',
+  ]);
+  expect(text()).toContain('heron cannot read reef');
+});
+
+test('a machine that is still being made says what its cloud does now', async () => {
+  const cloud = {
+    id: 'google',
+    account: 'otter',
+    project: 'reef-1',
+    zone: 'a',
+    at: 'create',
+  } as const;
+  const { text } = await open({ ...OWN, cloud: { ...cloud, now: 'Making the machine' } });
+  expect(text()).toContain('Making the machine. It may cost money until you delete it.');
 });

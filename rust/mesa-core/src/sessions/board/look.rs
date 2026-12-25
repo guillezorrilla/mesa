@@ -1279,6 +1279,12 @@ fn signals_for<'a>(
     placed: Option<(String, f64, String)>,
     priority: f64,
 ) -> Signals<'a> {
+    let live = window.is_some() && !dead;
+    // No hook runs before the agent's first pages are answered, and its listing calls them idle.
+    let first = live
+        && event.is_none()
+        && tail.is_some_and(|tail| crate::agents::reading::first_page::shows(agent, tail));
+    let listed = listed.filter(|_| !first);
     Signals {
         now_ms,
         now: now.to_owned(),
@@ -1294,7 +1300,7 @@ fn signals_for<'a>(
             dead_signal: window.and_then(|w| w["deadSignal"].as_str().map(str::to_owned)),
         },
         // The screen speaks for state only from a live pane no hook speaks for.
-        tail: tail.filter(|_| window.is_some() && !dead && event.is_none() && listed.is_none()),
+        tail: tail.filter(|_| live && event.is_none() && listed.is_none()),
         listed,
         moved_on,
         placed,

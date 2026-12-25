@@ -12,6 +12,7 @@ use crate::agents::command::{self as agents, Launch};
 use crate::agents::permission_modes;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data};
+use crate::doctor::run::ANSWERS_IN;
 use crate::sessions::start::launch::{Ctx, GENERAL};
 
 /// What `open` takes (OpenInput), as the CLI and workerOpen give it.
@@ -469,7 +470,7 @@ pub fn worker_brief(parent: &str) -> String {
 }
 
 /// Why `agent` cannot start: the Managed config's refusal, else `readyAgent`'s probe,
-/// `<binary> --version` within 2 s. Asked before anything is stopped or written.
+/// `<binary> --version` within ANSWERS_IN. Asked before anything is stopped or written.
 pub(crate) fn probe(agent: &str) -> Option<crate::cli::output::Failure> {
     if let Err(refused) = crate::profile::managed::agents::starts(agent) {
         return Some(refused);
@@ -483,13 +484,13 @@ pub(crate) fn probe(agent: &str) -> Option<crate::cli::output::Failure> {
     let why = if !crate::shared::programs::which::on_path(binary) {
         "not found on PATH".to_owned()
     } else {
-        match crate::shared::process::run(binary, &["--version"], 2) {
+        match crate::shared::process::run(binary, &["--version"], ANSWERS_IN) {
             Some(ran) if ran.ok => return None,
             Some(ran) => format!(
                 "`{binary} --version` failed: {}",
                 ran.detail().unwrap_or_default()
             ),
-            None => format!("`{binary} --version` did not answer within 2 s"),
+            None => format!("`{binary} --version` did not answer within {ANSWERS_IN} s"),
         }
     };
     let message = format!("{agent} {why}; {install}");

@@ -4,7 +4,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 
 - about: licenses
 - adopt
-- agents: models, accounts, sign-in
+- agents: models, accounts, sign-in, trust, welcome
 - archive
 - attach
 - awake
@@ -15,7 +15,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - advisor: log, ask, plan, answer, go, correct, check, record
 - browser: annotate-preview, annotate-send, select, clear, external
 - chat
-- code: sign-in, sign-out, use, identity, credential
+- code: sign-in, sign-out, use, identity, credential, gh
 - commands
 - config: set
 - dependency
@@ -84,7 +84,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - run
 - search
 - send
-- machines: list, add, connect, install, create, delete, let-in, test, remove, hosts, terminal, setup, sign-in, code, vault new, vault send, vault sync, vault open, move, moves, moves undo, moves use, arrive
+- machines: list, add, connect, install, create, delete, let-in, test, remove, hosts, terminal, setup, sign-in, welcome, code, vault new, vault send, vault sync, vault open, move, moves, moves undo, moves use, arrive
 - serve
 - type
 - keys

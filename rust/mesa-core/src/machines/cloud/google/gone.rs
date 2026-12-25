@@ -3,6 +3,7 @@
 use super::gcloud::Gcloud;
 use super::{network, vm};
 use crate::machines::cloud::made::{At, Made};
+use crate::machines::cloud::now::says;
 use crate::machines::cloud::pause;
 use crate::machines::cloud::refused::Refused;
 use crate::machines::store;
@@ -36,6 +37,7 @@ pub fn gone(name: &str, mut made: Made) -> Result<Option<String>, Refused> {
             }
         }
         vm::delete(&google, name, &made, &found)?;
+        says(name, "Deleting its network");
         // Without its network a machine that was asked for and is not seen yet cannot be made any more.
         left = network::open_up(&google, &made).err();
         if more == 0 || left.as_ref().is_none_or(|refused| refused.why != "busy") {
@@ -44,6 +46,7 @@ pub fn gone(name: &str, mut made: Made) -> Result<Option<String>, Refused> {
         pause();
         found = vm::find(&google, name, &made)?;
     }
+    says(name, "Checking that it is gone");
     let still = vm::find(&google, name, &made)?;
     if still.vm.is_some() || still.disk.is_some() || left.is_some() && !seen {
         return Err(Refused::still_there("Google"));

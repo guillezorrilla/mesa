@@ -8,6 +8,8 @@ Commands:
   agents models                                   List the models Claude Code, Codex and an installed Antigravity CLI offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
   agents accounts                                 Say which agents are on this computer and signed in, as each says itself; no sign-in is read
   agents sign-in <agent>                          Sign an agent in on this Linux machine, installing it when it is not there: it prints the page to open, and reads the code the page gives from stdin (mesa machines sign-in runs it from a Mac)
+  agents trust <answer>                           Answer once for all agents on this computer whether they run in your projects' folders without asking first: projects, or ask to be asked for each folder (mesa machines setup --trust runs it from a Mac)
+  agents welcome <agent>                          Show an agent's own first questions, such as its terms, in this terminal until you answered them (mesa machines welcome runs it from a Mac)
   archive <session> [more...]                     End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
   attach <session>                                Attach to a session's tmux window here, or in your terminal app with --app
   awake [mode]                                    Print when the app keeps the Mac awake (sessions.keepAwake), whether it wants to now, and how many sessions are working; off, on or working sets it
@@ -130,6 +132,7 @@ Commands:
   code use <project> <account>                    Choose the GitHub account that a project, or a repository as owner/name, uses on this machine; it is kept when the account can read it
   code identity                                   Set the name and email git on this machine puts on commits; a project's own stay
   code credential <operation>                     Answer git, which asks it on stdin, for GitHub and Bitbucket over https alone; git runs it, not a person
+  code gh [words...]                              Run gh as the account the repository of this folder uses, on a machine with more than one GitHub account; the gh that Mesa puts on the PATH there runs it, not a person
   commands <target>                               List the slash commands an agent offers a session or project, as the chat's menu does
   config                                          Print the profile config, key values redacted
   config set <path> <value>                       Set one config field; the value is read as YAML
@@ -387,9 +390,10 @@ Commands:
   machines remove <name>                          Take a machine off this Mac, with the key Mesa made for it; the machine itself and what is on it stay
   machines hosts                                  List the names in your SSH config a machine can be added by
   machines terminal <name> [words...]             Run a command in a terminal on a machine (the app runs a session's attach argv through it)
-  machines setup <name>                           List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; it changes nothing on the machine
+  machines setup <name>                           List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; without --trust it changes nothing on the machine
   machines sign-in <name> <agent>                 Sign an agent in on a machine: its page opens in this Mac's browser, and the code you paste goes to the machine and is kept nowhere
-  machines code <name>                            Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own
+  machines welcome <name> <agent>                 Show the first questions of an agent that is signed in on a machine, such as its terms, in this terminal, where you answer them yourself
+  machines code <name>                            Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own. Git there gets this Mac's name and email for commits when it has none
   machines vault new <name>                       Make a new vault on a machine that has none
   machines vault send <name>                      Copy this Mac's vault to a machine that has none; the one on this Mac is not changed
   machines vault sync <name>                      Bring the copy of a machine's vault on this Mac in step, making it the first time; a file changed in the copy stops it and nothing is written over

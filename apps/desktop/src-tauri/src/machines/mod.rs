@@ -76,6 +76,14 @@ pub fn install(machine: &str) -> Result<Vec<String>, String> {
     Ok(argv)
 }
 
+/// The words that show `agent`'s own first questions on `machine`.
+pub fn welcome(machine: &str, agent: &str) -> Result<Vec<String>, String> {
+    let mesa = crate::bridge::mesa()?;
+    let mut argv = vec![mesa.get_program().to_string_lossy().into_owned()];
+    argv.extend(["machines", "welcome", "--", machine, agent].map(String::from));
+    Ok(argv)
+}
+
 /// Before a copy that failed is tried again.
 const AGAIN: Duration = Duration::from_secs(5);
 

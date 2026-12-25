@@ -1,15 +1,45 @@
-//! The names in the person's SSH config, for the dialog that adds a machine to offer. Read, never
-//! written.
+//! The names in the person's SSH config, for the dialog that adds a machine to offer: not those that lead to
+//! where code is. Read, never written.
 
 use std::path::{Path, PathBuf};
 
-/// The aliases of `~/.ssh/config` and the files it includes, in order: patterns and names Mesa
-/// would refuse left out.
+use crate::git::remote::{one_name, ssh_host};
+
+/// The aliases of `~/.ssh/config` and the files it includes, in order: patterns, code hosts and names
+/// Mesa would refuse left out.
 pub fn list() -> Vec<String> {
     let home = PathBuf::from(crate::profile::context::home());
     let mut found = Vec::new();
     read(&home, &home.join(".ssh/config"), 0, &mut found);
+    // Each asks `ssh`, which connects to nothing for it.
+    let code: Vec<bool> = std::thread::scope(|s| {
+        let asked: Vec<_> = found
+            .iter()
+            .map(|name| s.spawn(|| code_host(name)))
+            .collect();
+        let asked = asked.into_iter();
+        asked.map(|one| one.join().unwrap_or(false)).collect()
+    });
+    let mut code = code.into_iter();
+    found.retain(|_| !code.next().unwrap_or(false));
     found
+}
+
+/// Where else code is, beside the hosts Mesa has a sign-in for: nobody makes a machine of these.
+const OTHERS: [&str; 6] = [
+    "gitlab.com",
+    "altssh.gitlab.com",
+    "codeberg.org",
+    "git.sr.ht",
+    "ssh.dev.azure.com",
+    "vs-ssh.visualstudio.com",
+];
+
+/// Whether `name` is where code is, or leads there.
+fn code_host(name: &str) -> bool {
+    let is =
+        |host: &str| OTHERS.contains(&host) || crate::code::hosts::of(one_name(host)).is_some();
+    is(name) || ssh_host(name).is_some_and(|host| is(&host))
 }
 
 fn read(home: &Path, file: &Path, depth: u8, found: &mut Vec<String>) {

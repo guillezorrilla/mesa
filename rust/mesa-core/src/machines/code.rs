@@ -1,6 +1,6 @@
 //! `mesa machines code`: the hosts a machine's projects have their code at, asked of it and signed in to
 //! from here (ADR-0057). This Mac tells it one thing: which names of its own SSH config lead to GitHub or
-//! Bitbucket, where a project there has such a name in its address. The name and email its git has are only shown.
+//! Bitbucket, where a project there has such a name in its address. And it gives it the name and email for commits, where its git has none.
 
 use std::process::ExitCode;
 
@@ -76,7 +76,7 @@ fn sign_in(call: &Call, machine: &Machine, host: &str) -> Result<ExitCode, Failu
     let mut command = vec!["code", "sign-in", host.id];
     command.extend(call.values.given("agree").then_some("--agree"));
     command.extend(more(call, host)?);
-    let token = crate::code::bitbucket::token::page(host);
+    let token = crate::code::bitbucket::token::page_here(host);
     let end = super::sign_in::followed(call, machine, &command, &host.login, token)?;
     match end {
         Err(Why::Terms) if !call.json => {
@@ -119,8 +119,30 @@ fn state(call: &Call, machine: &Machine) -> Result<ExitCode, Failure> {
     state["machine"] = json!(machine.name);
     state["terminal"] = json!(machine.terminal_by_hand());
     state["identityHere"] = crate::code::identity::read();
+    give_name(machine, &mut state);
     let text = link::plain(&words::lines(&state));
     Ok(say_data(call.json, &state, &text))
+}
+
+/// Gives the machine this Mac's name and email for commits, what git there has none of. What it does not take stays
+/// missing, and the page asks for it. A look by an agent changes nothing there.
+fn give_name(machine: &Machine, state: &mut Value) {
+    if crate::profile::context::window_id().is_some() {
+        return;
+    }
+    let lacks = ["name", "email"].into_iter().filter_map(|key| {
+        let own = state["identityHere"][key].as_str()?;
+        (!state["identity"][key].is_string()).then(|| format!("--{key}={own}"))
+    });
+    let lacks: Vec<String> = lacks.collect();
+    if lacks.is_empty() {
+        return;
+    }
+    let args = ["code", "identity"].into_iter();
+    let args: Vec<&str> = args.chain(lacks.iter().map(String::as_str)).collect();
+    if let Ok(now) = link::data(machine, &args) {
+        state["identity"] = now;
+    }
 }
 
 /// The names of this Mac's SSH config that the machine has no host for and that lead to one with a sign-in, as it

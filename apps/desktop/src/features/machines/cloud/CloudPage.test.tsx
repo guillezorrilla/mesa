@@ -203,18 +203,19 @@ test('after a Stop that could not delete, the button deletes again and makes not
   expect(text()).toContain('Add a machine');
 });
 
-test('Close deletes nothing, and says where to go on', async () => {
+test('Close deletes nothing, and Mesa goes on making it', async () => {
   const making = deferred();
   const { calls, text } = await open({ view: 'cloud', cloud: 'google', name: 'harbor-box' }, [
     part('create'),
     making.promise,
+    part('done'),
   ]);
-  expect(text()).toContain('go on later in Settings, Machines');
+  expect(text()).toContain('It goes on when you close this. Settings, Machines shows it.');
   await click(button('Close'));
   await act(async () => making.resolve(envelope(part('connect'))));
   expect(text()).not.toContain('Creating harbor-box');
   expect(calls('delete')).toEqual([]);
-  expect(calls('create')).toHaveLength(2);
+  expect(calls('create')).toHaveLength(3);
 });
 
 test('Amazon and Microsoft take the same steps, with no project to choose', async () => {

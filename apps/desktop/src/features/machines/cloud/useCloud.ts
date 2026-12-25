@@ -3,10 +3,15 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import type { CloudCreate } from '@/lib/client/mesa/machines';
 import { usePlace } from '@/lib/place/usePlace';
+import { useEvery } from '@/lib/time/useEvery';
 import { askMac } from '../askMac';
+import { useHold } from '../dialog/useHold';
 import type { Cloud } from './clouds';
 
 export const PARTS = ['network', 'create', 'connect', 'install'] as const satisfies CloudPart[];
+
+/** How often the page that waits asks what the cloud does now. */
+export const NOW_MS = 2000;
 
 type Given = Omit<CloudCreate, 'cloud'>;
 
@@ -31,6 +36,8 @@ export function useCloud(
   /** The one being made. */
   const [name, setName] = useState(first);
   const [stopping, setStopping] = useState(false);
+  /** The person signs in to the cloud in the browser. */
+  const [signing, setSigning] = useState(false);
   /** A stop could not delete what was made: nothing goes on before that is done. */
   const [undeleted, setUndeleted] = useState(false);
   const stop = useRef(false);
@@ -43,8 +50,6 @@ export function useCloud(
   const ask = async (given: Given) => {
     setError(undefined);
     const answer = await askMac(mac, 'machines.create', { ...given, cloud: cloud.id });
-    // The window was closed meanwhile.
-    if (left.current) return undefined;
     if (!answer.ok) setError({ message: answer.error.message });
     return answer.ok ? answer.data : undefined;
   };
@@ -77,11 +82,11 @@ export function useCloud(
       const said = await ask({ ...next, yes: true });
       await refreshKnown();
       if (stop.current) continue;
-      if (left.current) return;
       if (said) show(said);
       const goesOn = isPart(said?.at);
       if (goesOn) setName(given.name);
-      if (said?.at === 'done') return on.done(given.name);
+      // Also when the window was closed meanwhile: then it only ends.
+      if (said?.at === 'done') return left.current ? undefined : on.done(given.name);
       if (!goesOn || said?.why || said?.needs) return;
       next = { name: given.name, goOn: true };
     }
@@ -93,7 +98,9 @@ export function useCloud(
     });
   const look = (given: { signIn?: boolean } = {}) =>
     run(async () => {
+      setSigning(Boolean(given.signIn));
       const said = await ask(given);
+      setSigning(false);
       if (said) show(said);
     });
 
@@ -108,7 +115,15 @@ export function useCloud(
     };
   }, []);
 
-  const kept = known?.machines.find((machine) => machine.name === name)?.cloud?.at;
+  // What the cloud does is said in the list, by whichever process has it do that.
+  useEvery(refreshKnown, acting && name ? NOW_MS : undefined);
+  useHold(
+    name ? acting && 'goes-on' : signing && 'asks',
+    stopping
+      ? `Mesa ends and deletes what was made of ${name}. Settings, Machines shows it until then.`
+      : `Mesa goes on making ${name}. Settings, Machines shows it.`,
+  );
+  const kept = known?.machines.find((machine) => machine.name === name)?.cloud;
   return {
     cloud,
     stand,
@@ -119,7 +134,9 @@ export function useCloud(
     stopping,
     undeleted,
     /** The part it is at. */
-    part: isPart(stand?.at) ? stand.at : (kept ?? 'network'),
+    part: isPart(stand?.at) ? stand.at : (kept?.at ?? 'network'),
+    /** What the cloud does now. */
+    now: kept?.now,
     look,
     create: (given: Given & { name: string }) => run(() => make(given)),
     /** Goes on with the one being made, with what the person gave. */

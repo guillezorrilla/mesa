@@ -11,6 +11,7 @@ mod let_in;
 mod lost;
 pub(super) mod made;
 mod microsoft;
+mod now;
 mod reach;
 mod refused;
 mod stand;
@@ -28,6 +29,7 @@ use crate::cli::output::Failure;
 pub(super) use self::create::answer as create;
 pub(super) use self::delete::{answer as delete, sign_out};
 pub(super) use self::let_in::answer as let_in;
+pub(super) use self::now::read as now;
 pub(super) use self::stand::link_json;
 
 /// The user Mesa signs in as. The cloud's own program on the machine makes it, with `sudo`.

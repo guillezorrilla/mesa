@@ -7,6 +7,7 @@ use super::gcloud::Gcloud;
 use super::places::region;
 use super::refused;
 use crate::machines::cloud::made::Made;
+use crate::machines::cloud::now::says;
 use crate::machines::cloud::pause;
 use crate::machines::cloud::refused::Refused;
 use crate::machines::store::keep_made;
@@ -36,6 +37,7 @@ fn project(google: &Gcloud, name: &str, made: &mut Made) -> Result<(), Refused> 
     let of = format!("--project={id}");
     if let Some(billing) = &made.billing {
         if !made.project_made {
+            says(name, "Making a project for it");
             done(
                 google,
                 &[
@@ -49,6 +51,7 @@ fn project(google: &Gcloud, name: &str, made: &mut Made) -> Result<(), Refused> 
             made.project_made = true;
             keep_made(name, made)?;
         }
+        says(name, "Setting who pays for the project");
         let billing = format!("--billing-account={billing}");
         let linked = google.run(&["billing", "projects", "link", &id, &billing]);
         linked.map_err(|refused| match refused.why {
@@ -68,6 +71,7 @@ fn project(google: &Gcloud, name: &str, made: &mut Made) -> Result<(), Refused> 
         );
         return Err(Refused::new("billing", message).with(super::refused::BILLING));
     }
+    says(name, "Turning the project's services on");
     google.run(&[
         "services",
         "enable",
@@ -80,6 +84,7 @@ fn project(google: &Gcloud, name: &str, made: &mut Made) -> Result<(), Refused> 
 /// Makes it, and gives the rules of others that let SSH in there: an organization's reach every network.
 pub fn close(google: &Gcloud, name: &str, made: &mut Made) -> Result<Vec<String>, Refused> {
     project(google, name, made)?;
+    says(name, "Making its network, closed to all but you");
     let ours = made.named();
     let of = format!("--project={}", made.project);
     let on = format!("--network={ours}");
@@ -128,6 +133,7 @@ pub fn close(google: &Gcloud, name: &str, made: &mut Made) -> Result<Vec<String>
             &of,
         ],
     )?;
+    says(name, "Checking that the network is closed");
     for _ in 0..TRIES {
         let rules = google.json(&["compute", "networks", "get-effective-firewalls", &ours, &of])?;
         if let Some(others) = others(&rules, &ours) {

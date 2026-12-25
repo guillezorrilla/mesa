@@ -102,10 +102,24 @@ fn bitbucket_takes_an_email_and_a_token_that_are_tried_first() {
     );
     let mut sign_in = start(&hosts, "bitbucket");
     let token = sign_in.next();
-    assert_eq!(
-        (&token["type"], &token["url"]),
-        (&json!("token"), &json!(TOKENS))
-    );
+    assert_eq!(token["type"], "token");
+    // What the token is to be is chosen on the page, from the same list that is shown.
+    let page = token["url"].as_str().unwrap().to_owned();
+    assert!(page.starts_with(&format!("{TOKENS}?")), "{page}");
+    assert!(page.contains("appId=bitbucket"), "{page}");
+    let chosen = page.split_once("selectedScopes=").unwrap().1;
+    let scopes = token["scopes"].to_string();
+    let plain = [
+        ("%5B", "["),
+        ("%22", "\""),
+        ("%3A", ":"),
+        ("%2C", ","),
+        ("%5D", "]"),
+    ];
+    let chosen = plain
+        .iter()
+        .fold(chosen.to_owned(), |all, (from, to)| all.replace(from, to));
+    assert_eq!(chosen, scopes);
     assert_eq!(token["scopes"][1], "read:workspace:bitbucket");
     assert_eq!(token["uses"][1], "to know which pull requests are yours");
     // Of another person, wrong, alone, and one that may not do all of it.
@@ -126,6 +140,11 @@ fn bitbucket_takes_an_email_and_a_token_that_are_tried_first() {
         let scope = format!("read:{lacks}:bitbucket");
         assert_eq!(sign_in.next()["lacks"], scope);
     }
+    hosts.there().write("scopeless", "");
+    sign_in.code(TOKEN);
+    assert_eq!(sign_in.next()["type"], "checking");
+    assert_eq!(sign_in.next()["lacks"], "scopes");
+    std::fs::remove_file(hosts.there().home.join("scopeless")).unwrap();
     for secret in ["wr0ng-secret", "g00d-secret"] {
         let there = holding(&hosts.there().home.join(".mesa"), secret);
         assert_eq!(there, Vec::<PathBuf>::new());
@@ -134,7 +153,7 @@ fn bitbucket_takes_an_email_and_a_token_that_are_tried_first() {
     sign_in.code(TOKEN);
     assert_eq!(sign_in.next()["type"], "checking");
     assert_eq!(sign_in.next(), end(true, Value::Null));
-    assert_eq!(hosts.two.mac.read("opened"), format!("{TOKENS}\n"));
+    assert_eq!(hosts.two.mac.read("opened"), format!("{page}\n"));
     // Pull requests are read with no Atlassian login.
     let prs = hosts.there().json(&["prs", "--json"], &[]);
     assert_eq!(prs["data"]["problems"], json!([]), "{prs}");

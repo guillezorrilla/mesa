@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import type { MachineHost } from '@/lib/bridge/platform';
 import { useLatest } from '@/lib/useLatest';
+import { useHold } from '../dialog/useHold';
 
 /** How a sign-in stands: what the machine said last, or that nothing was asked of it. */
 export type SignInState =
@@ -32,6 +33,7 @@ export function useSignIn(
   const [state, setState] = useState<SignInState>({ at: 'idle' });
   const open = useRef<{ id?: string; stop?: () => void; over: boolean }>(undefined);
   const done = useLatest(onDone);
+  useHold(state.at !== 'idle' && state.at !== 'failed' && 'asks');
 
   const end = useCallback(() => {
     const running = open.current;

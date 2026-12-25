@@ -219,6 +219,21 @@ pub async fn install_open(
     open(app, &terms, &machines::install(&machine)?, cols, rows)
 }
 
+/// Opens a terminal on the first questions of `agent` on `machine` (`mesa machines welcome`), such as its terms.
+/// As for the install, the page names no command and nothing here reads what is typed.
+#[tauri::command]
+pub async fn welcome_open(
+    app: AppHandle,
+    terms: State<'_, Terms>,
+    machine: String,
+    agent: String,
+    cols: u16,
+    rows: u16,
+) -> Result<String, String> {
+    let argv = machines::welcome(&machine, &agent)?;
+    open(app, &terms, &argv, cols, rows)
+}
+
 /// Runs `argv` in a new terminal, whose id is given back.
 fn open(
     app: AppHandle,
