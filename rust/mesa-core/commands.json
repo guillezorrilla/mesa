@@ -4981,6 +4981,22 @@
       "example": "mesa prs diff lantern-cove 482"
     },
     {
+      "name": "prs file",
+      "summary": "Print one file whole, as a pull request's head has it; refused when it is too large or not text",
+      "args": [
+        "project",
+        "number"
+      ],
+      "flags": {
+        "path": {
+          "type": "string",
+          "required": true,
+          "description": "The file, from the repository's root"
+        }
+      },
+      "example": "mesa prs file lantern-cove 482 --path src/tide.rs"
+    },
+    {
       "name": "prs checks",
       "summary": "Show a branch's pull request, or one by its number: its state, each check with where its log is, and every comment on it",
       "args": [

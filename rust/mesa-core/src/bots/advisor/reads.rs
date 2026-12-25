@@ -51,6 +51,7 @@ const MESA: &[&str] = &[
     "help",
     "progress",
     "prs diff",
+    "prs file",
     "prs show",
     "report",
     "reports",

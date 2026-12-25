@@ -2723,6 +2723,14 @@ Show a pull request's changes, base to head, as one patch
 
 Example: `mesa prs diff lantern-cove 482`
 
+### `mesa prs file <project> <number> --path <string>`
+
+Print one file whole, as a pull request's head has it; refused when it is too large or not text
+
+- `--path <string>` (required): The file, from the repository's root
+
+Example: `mesa prs file lantern-cove 482 --path src/tide.rs`
+
 ### `mesa prs checks <project> [number] [--branch <string>]`
 
 Show a branch's pull request, or one by its number: its state, each check with where its log is, and every comment on it

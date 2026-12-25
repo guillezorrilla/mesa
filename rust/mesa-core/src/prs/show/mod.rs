@@ -74,7 +74,8 @@ pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, Strin
     let verdicts = verdicts(call, &at.project, number);
     let mut out = json!({"project": at.project, "provider": at.provider, "number": pr.number,
         "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at,
-        "author": pr.author_name, "bucket": bucket, "since": since, "state": pr.state});
+        "author": pr.author_name, "bucket": bucket, "since": since, "state": pr.state,
+        "draft": pr.facts.draft, "conflict": pr.facts.conflict});
     let head_ref = detail["headRef"].as_str().unwrap_or_default().to_owned();
     for (k, v) in detail {
         out[k] = v;

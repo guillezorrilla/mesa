@@ -16,7 +16,7 @@ const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       ...PrFacts
-      body baseRefName headRefOid additions deletions
+      isDraft mergeable body baseRefName headRefOid additions deletions
       autoMergeRequest { mergeMethod }
       files(first: 100) { nodes { path additions deletions } }
       head: commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 50) { nodes {

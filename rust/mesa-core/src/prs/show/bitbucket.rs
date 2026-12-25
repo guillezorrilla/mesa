@@ -7,6 +7,7 @@ use super::PrRead;
 use crate::prs::bitbucket::{my_drafts, posted, root_of, whole};
 use crate::prs::checks::row::{bitbucket_check, order_checks, rolled_up};
 use crate::prs::list::{Failure as ReadFailure, text};
+use crate::prs::queue::bitbucket::conflict;
 use crate::prs::reach::twg;
 
 /// `showBitbucket`: who I am and the PR with its comments, and its diffstat, through `twg`.
@@ -19,7 +20,11 @@ pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
     let me = who?;
     let raw = got?;
     let files = diffstat(&stat?).ok_or(("invalid-data", None))?;
-    bitbucket_read(&raw, &me, files).ok_or(("invalid-data", None))
+    let mut read = bitbucket_read(&raw, &me, files).ok_or(("invalid-data", None))?;
+    if read.pr.state == "open" {
+        read.pr.facts.conflict = conflict(repo, &n);
+    }
+    Ok(read)
 }
 
 /// Diffstat: each file's path (an added one has no `old`, a deleted one no `new`) and counts.

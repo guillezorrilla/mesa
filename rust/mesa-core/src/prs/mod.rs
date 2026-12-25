@@ -8,6 +8,7 @@ pub mod defaults;
 pub mod diff;
 pub mod drafts;
 pub mod edit_draft;
+pub mod file;
 pub mod list;
 pub mod merge;
 pub mod publish;
