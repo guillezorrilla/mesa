@@ -1,4 +1,4 @@
-import type { PrDetail, TreeRow } from '@mesa/core';
+import type { PrDetail, PrSince, TreeRow } from '@mesa/core';
 import {
   PROMPT_ONLY,
   promptGuarded,
@@ -20,7 +20,11 @@ import { progressWords } from '../notices';
 import { standing } from '../standing';
 
 /** What the pull request is: its description, where it stands, its checks, and how it is reviewed. */
-export function AboutPanel(props: { pr: PrDetail; sessions: readonly TreeRow[] }) {
+export function AboutPanel(props: {
+  pr: PrDetail;
+  since?: PrSince | null;
+  sessions: readonly TreeRow[];
+}) {
   const { pr } = props;
   const now = useNow();
   const [all, setAll] = useState(false);
@@ -35,7 +39,7 @@ export function AboutPanel(props: { pr: PrDetail; sessions: readonly TreeRow[] }
         )}
       </Part>
       <Part name="Where it stands">
-        <p>{standing(pr, now)}</p>
+        <p>{standing(pr, now, props.since)}</p>
         <CommentProgress pr={pr} />
         <FactList
           facts={[

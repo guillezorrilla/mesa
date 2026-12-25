@@ -2,12 +2,15 @@ import type { PrDetail } from '@mesa/core';
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { type DiffFile, diffFiles } from '@/features/git/diff/diffFiles';
 import { useDiffStack } from '@/features/git/diff/stack/useDiffStack';
-import { useCommand } from '@/lib/calls/useCommand';
 import { useScreenKeys } from '@/lib/keyboard/useScreenKeys';
+import { type ChangesView, usePrChanges } from './changes/usePrChanges';
 import type { SideTab } from './side/SideColumn';
-import type { Place, Thread } from './threads/threadPlace';
+import { isInSince, type Place, type Thread } from './threads/threadPlace';
 import { usePrThreads } from './threads/usePrThreads';
 import { usePrColumns } from './usePrColumns';
+
+/** A thread, or the place of a draft of mine, to go to. */
+type Next = { thread: Thread } | { place: Place };
 
 /**
  * Where the reader is in a pull request: its diff and threads, the file open whole, the columns
@@ -23,18 +26,25 @@ export function usePrReview(
   const columns = usePrColumns(row);
   const [tab, setTab] = useState<SideTab>('comments');
   const [whole, setWhole] = useState<DiffFile>();
-  const diff = useCommand('prs.diff', { project: pr.project, number: pr.number });
-  const stack = useDiffStack(diffFiles(diff.data?.rows ?? []), `pr:${pr.project}:${pr.number}`);
-  const threads = usePrThreads(pr, stack, () => {
+  const changes = usePrChanges(pr);
+  const { diff, view } = changes;
+  // Viewed on its own in each: the same file is another change in the other.
+  const place = `pr:${pr.project}:${pr.number}${view === 'since' ? ':since' : ''}`;
+  const stack = useDiffStack(diffFiles(diff.data?.rows ?? []), place);
+  const threads = usePrThreads(pr, stack, view, () => {
     setTab('comments');
     columns.showSide(true);
   });
   const inDiff = (path: string | null) => stack.files.some((file) => file.path === path);
   // Whether the reader is somewhere already, by the landing or on their own.
   const landed = useRef(false);
+  // Where to go once the changes are read: they still are, or all of them are for a comment the
+  // shorter diff does not have.
+  const [next, setNext] = useState<Next>();
   /** Before going to a place in the diff: nothing stays over it. */
   const uncover = () => {
     landed.current = true;
+    setNext(undefined);
     setWhole(undefined);
     if (columns.sideOver) columns.showSide(false);
   };
@@ -42,11 +52,44 @@ export function usePrReview(
     uncover();
     threads.step(by);
   };
+  const showView = (to: ChangesView) => {
+    uncover();
+    changes.pick?.(to);
+  };
+  const isRead = Boolean(diff.data ?? diff.error);
+  /** Whether `to` waits for changes to be read: the shorter ones, or all when those do not have it. */
+  const waits = (to: Next, place: Place) => {
+    if (view === 'all' || (isRead && isInSince(place, stack.files))) return false;
+    if (isRead) showView('all');
+    else uncover();
+    setNext(to);
+    return true;
+  };
+  const goToThread = (thread: Thread) => {
+    if (waits({ thread }, thread)) return;
+    if (inDiff(thread.path)) uncover();
+    threads.go(thread);
+  };
+  const goToPlace = (place: Place) => {
+    if (waits({ place }, place)) return;
+    uncover();
+    threads.goTo(place);
+  };
+  const arrive = useEffectEvent(() => {
+    if (!next) return;
+    // First, as going there may set where to go next.
+    setNext(undefined);
+    if ('thread' in next) goToThread(next.thread);
+    else goToPlace(next.place);
+  });
+  useEffect(() => {
+    if (!next || !isRead) return;
+    const frame = requestAnimationFrame(() => arrive());
+    return () => cancelAnimationFrame(frame);
+  }, [next, isRead]);
   const answers = () => {
     const [first] = threads.answers;
-    if (!first) return;
-    uncover();
-    threads.go(first);
+    if (first) goToThread(first);
   };
   useScreenKeys({
     n: () => step(1),
@@ -59,26 +102,22 @@ export function usePrReview(
   });
   // The opener's place, once: where the changes stop being read, whether they came or not, and an
   // answer is there, as the copy kept from an earlier visit may not have it yet.
-  const ready = at === 'answers' && threads.answers.length > 0 && Boolean(diff.data ?? diff.error);
+  const ready = at === 'answers' && threads.answers.length > 0 && isRead;
   const land = useEffectEvent(() => !landed.current && answers());
   useEffect(() => {
     if (!ready) return;
     const frame = requestAnimationFrame(() => land());
     return () => cancelAnimationFrame(frame);
   }, [ready]);
-  // A push while it is open: the threads' new lines are of the new diff.
-  const head = useRef(pr.headSha);
-  const moved = useEffectEvent(() => void diff.refresh());
-  useEffect(() => {
-    if (head.current === pr.headSha) return;
-    head.current = pr.headSha;
-    moved();
-  }, [pr.headSha]);
   return {
     columns,
     tab,
     setTab,
     diff,
+    view,
+    /** Shows the changes since my review or all of them; none when there is no choice. */
+    showView: changes.pick && showView,
+    since: changes.since,
     stack,
     threads,
     inDiff,
@@ -93,13 +132,9 @@ export function usePrReview(
       uncover();
       stack.show(key);
     },
-    goToThread: (thread: Thread) => {
-      if (inDiff(thread.path)) uncover();
-      threads.go(thread);
-    },
-    goToPlace: (place: Place) => {
-      uncover();
-      threads.goTo(place);
-    },
+    goToThread,
+    goToPlace,
+    /** Whether a draft has a line, or a file's top, to go to. */
+    canGoTo: (draft: Place) => draft.path !== null && (view === 'since' || inDiff(draft.path)),
   };
 }

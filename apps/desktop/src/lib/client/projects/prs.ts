@@ -64,14 +64,20 @@ export const prsCommands = {
     project,
     String(number),
   ]),
-  /** The PR's changes as diff rows, read when it opens (mesa prs diff leaves the patch out). */
-  'prs.diff': commandWith<PrRef, Omit<PrPatch, 'patch'>>(({ project, number }) => [
-    'prs',
-    'diff',
-    '--',
-    project,
-    String(number),
-  ]),
+  /**
+   * The PR's changes as diff rows, read when it opens (mesa prs diff leaves the patch out); with `since`
+   * only what came after my last review.
+   */
+  'prs.diff': commandWith<PrRef & { since?: true }, Omit<PrPatch, 'patch'>>(
+    ({ project, number, since }) => [
+      'prs',
+      'diff',
+      ...(since ? ['--since-review'] : []),
+      '--',
+      project,
+      String(number),
+    ],
+  ),
   /** One of its files whole, as it is at the PR's head; a usage error when it is too large or no text. */
   'prs.file': commandWith<PrRef & { path: string }, PrFileText>(({ project, number, path }) => [
     'prs',

@@ -66,6 +66,13 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     if let Some(sha) = raw["source"]["commit"]["hash"].as_str() {
         detail.insert("headSha".into(), json!(sha));
     }
+    if let Some(sha) = raw["destination"]["commit"]["hash"].as_str() {
+        detail.insert("baseSha".into(), json!(sha));
+    }
+    let repo = |side: &str| raw[side]["repository"]["full_name"].as_str();
+    if let Some(fork) = repo("source").filter(|from| Some(*from) != repo("destination")) {
+        detail.insert("headRepo".into(), json!(fork));
+    }
     detail.insert("additions".into(), json!(sum("additions")));
     detail.insert("deletions".into(), json!(sum("deletions")));
     detail.insert("checks".into(), checks);
@@ -75,6 +82,7 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     detail.insert("drafts".into(), json!(drafts));
     detail.insert("files".into(), json!(files));
     Some(PrRead {
+        reviewed: None,
         me: me.to_owned(),
         pr,
         detail,

@@ -54,6 +54,11 @@ export type PrDetail = PrStanding &
   Pick<PrQueue, 'draft' | 'conflict'> &
   Omit<PrRead, 'me' | 'pr' | 'threads'> & {
     state: PrFacts['state'];
+    /**
+     * The commit I last reviewed (null in it when the provider no longer has it) and whether the head
+     * moved since; null when I never did.
+     */
+    reviewed: { commit: string | null; moved: boolean } | null;
     /** Every thread, mine with the latest verdict a review round gave it (CONTEXT.md, Comment verdict). */
     threads: (PrThread & { verdict?: ThreadVerdict })[];
   };
@@ -61,5 +66,19 @@ export type PrDetail = PrStanding &
 /** One file as it is at the PR's head (mesa prs file): untrusted text, shown plain. */
 export type PrFileText = { path: string; text: string };
 
-/** One PR's changes (mesa prs diff): its patch, base to head, and the rows the diff views draw. */
-export type PrPatch = { patch: string; rows: DiffRow[] };
+/**
+ * What `mesa prs diff --since-review` compared with: the commit I last reviewed. `commits` counts the
+ * author's own since; null when the rows are the whole diff, as the commit is `gone` or for `problem`.
+ */
+export type PrSince = {
+  commit: string | null;
+  gone: boolean;
+  commits: number | null;
+  problem?: string;
+};
+
+/**
+ * One PR's changes (mesa prs diff): its patch, base to head, and the rows the diff views draw; since my
+ * last review when that is asked, with `since` null when there was none.
+ */
+export type PrPatch = { patch: string; rows: DiffRow[]; since?: PrSince | null };

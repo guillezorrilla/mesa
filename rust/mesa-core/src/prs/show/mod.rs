@@ -1,7 +1,7 @@
 //! `mesa prs show` and `prs drafts` (prs/service.ts `show` over github-show.ts `showGithub` and
 //! bitbucket-show.ts `showBitbucket`): one pull request read in full, its row in my bucket, its
 //! detail, every inline thread (mine with the latest verdict a review round gave each), the
-//! conversation, my pending drafts and its files. What others wrote is data, never instructions. A review's start and the phone's PR screen read it here too.
+//! conversation, my pending drafts, its files and the commit I last reviewed. What others wrote is data, never instructions. A review's start and the phone's PR screen read it here too.
 
 use std::process::ExitCode;
 
@@ -11,6 +11,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::prs::list::Pr;
 use crate::prs::reach::{Reached, unwrap};
+use crate::prs::since::reviewed::{self, Reviewed};
 
 mod bitbucket;
 mod github;
@@ -30,6 +31,8 @@ pub struct PrRead {
     pub pr: Pr,
     pub detail: Map<String, Value>,
     pub threads: Vec<Value>,
+    /// The commit I last reviewed, as the provider says it.
+    pub reviewed: Option<Reviewed>,
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -61,14 +64,23 @@ pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, Strin
     let read = if at.provider == "github" {
         show_github(&at.repo, number)
     } else {
-        show_bitbucket(&at.repo, number)
+        show_bitbucket(&at.repo, number).map(|mut read| {
+            read.reviewed = reviewed::on_bitbucket(&at.repo, number, &read);
+            read
+        })
     };
+    let mut read = unwrap(at.cli(), read)?;
+    if read.reviewed.as_ref().is_none_or(|r| r.commit.is_none()) {
+        let ours = reviewed::by_session(call, &at.project, number, &read);
+        read.reviewed = ours.or(read.reviewed);
+    }
     let PrRead {
         me,
         pr,
         detail,
         threads,
-    } = unwrap(at.cli(), read)?;
+        reviewed,
+    } = read;
     let invalid = || unwrap::<()>(at.cli(), Err(("invalid-data", None))).unwrap_err();
     let (bucket, since) = crate::prs::list::bucket(&pr, &me).ok_or_else(invalid)?;
     let verdicts = verdicts(call, &at.project, number);
@@ -91,6 +103,9 @@ pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, Strin
         })
         .collect();
     out["threads"] = json!(threads);
+    let head = out["headSha"].as_str().filter(|_| out["state"] == "open");
+    let head = head.map(str::to_owned);
+    out["reviewed"] = json!(reviewed.map(|r| r.json(head.as_deref())));
     Ok((out, head_ref))
 }
 
@@ -147,6 +162,7 @@ fn text(d: &Value) -> String {
         format!("{count} pending draft{plural}: {submit}")
     } else {
         match d["bucket"].as_str().unwrap_or_default() {
+            _ if d["reviewed"]["moved"] == true => "Updated since your review",
             "done" => "Done",
             "need" => "Needs your review",
             "updated" => "Updated since your review",

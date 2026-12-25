@@ -3,7 +3,7 @@ Usage: mesa prs diff <project> <number> [flags]
 Show a pull request's changes, base to head, as one patch
 
 Flags:
-  (none)
+  --since-review  Only what its author changed since your last review, without what the base brought in; every change, saying so, when the commit you reviewed is gone
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
