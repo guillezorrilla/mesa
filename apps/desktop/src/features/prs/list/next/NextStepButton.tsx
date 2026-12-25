@@ -30,7 +30,7 @@ export function NextStepButton(props: {
         noIcon
       />
     );
-  if (step === 'merge') return <MergeStep pr={pr} variant={variant} onMerged={props.onChanged} />;
+  if (step === 'merge') return <MergeStep pr={pr} variant={variant} onChanged={props.onChanged} />;
   return (
     <Button
       size="sm"

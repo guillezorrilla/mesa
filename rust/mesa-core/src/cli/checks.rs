@@ -234,10 +234,8 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
             None => return Ok(None),
         },
         "prs merge" => {
-            let methods = ["squash", "merge", "rebase", "fast-forward"]
-                .iter()
-                .filter(|m| given(m))
-                .count();
+            let methods = crate::prs::merge::method::Method::ALL;
+            let methods = methods.iter().filter(|m| given(m.name())).count();
             let caller = call.values.value("caller").unwrap_or_default();
             if methods > 1 {
                 "pass one of --squash, --merge, --rebase and --fast-forward".into()

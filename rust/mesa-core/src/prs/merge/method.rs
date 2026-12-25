@@ -28,6 +28,17 @@ impl Method {
         }
     }
 
+    /// Those Mesa can do on `provider`, whatever a repository there allows.
+    pub(super) fn on(provider: &str) -> Vec<Method> {
+        let bitbucket = provider == "bitbucket";
+        let mut all = Vec::from(Method::ALL);
+        all.retain(|m| match bitbucket {
+            true => m.strategy().is_some(),
+            false => *m != Method::FastForward,
+        });
+        all
+    }
+
     /// The one whose flag was given; the CLI's checks let one through.
     pub(super) fn asked(call: &Call) -> Option<Method> {
         let mut all = Method::ALL.into_iter();

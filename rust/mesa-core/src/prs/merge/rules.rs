@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::method::Method;
 use crate::cli::output::Failure;
+use crate::prs::reach::Reached;
 
 /// A pull request as a merge reads it.
 pub(super) struct State {
@@ -43,23 +44,26 @@ impl Rules {
             "elsewhere": self.elsewhere, "auto": self.auto, "blocked": self.blocked})
     }
 
-    /// The way `pr` is merged: the one `asked` for when it is allowed, else the default.
+    /// The way `pr` is merged: the one `asked` for when it is allowed, else the default. Where what is
+    /// allowed did not read, the provider decides on those Mesa can do there.
     pub(super) fn choose(
         &self,
         asked: Option<Method>,
         pr: &str,
-        repo: &str,
+        at: &Reached,
         url: &str,
     ) -> Result<Method, Failure> {
-        let allowed = self.methods.as_deref().unwrap_or_default();
+        let can = Method::on(at.provider);
+        let allowed = self.methods.as_ref().unwrap_or(&can);
         if let Some(asked) = asked {
-            return match &self.methods {
-                Some(all) if !all.contains(&asked) => Err(Failure::usage(format!(
-                    "{pr} cannot be merged with --{}: {repo} allows {}",
+            return match allowed.contains(&asked) {
+                true => Ok(asked),
+                false => Err(Failure::usage(format!(
+                    "{pr} cannot be merged with --{}: {} allows {}",
                     asked.name(),
+                    at.repo,
                     flags(allowed, "and")
                 ))),
-                _ => Ok(asked),
             };
         }
         if let Some(method) = self.method {
@@ -68,10 +72,10 @@ impl Rules {
         let Some(elsewhere) = &self.elsewhere else {
             return Err(Failure::internal(format!(
                 "how {pr} is merged could not be read; pass {}",
-                flags(&Method::ALL, "or")
+                flags(allowed, "or")
             )));
         };
-        let or = match allowed {
+        let or = match allowed.as_slice() {
             [] => String::new(),
             some => format!(", or pass {}", flags(some, "or")),
         };

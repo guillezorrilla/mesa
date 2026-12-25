@@ -270,7 +270,8 @@ export const prsCommands = {
   /**
    * Merges the PR with `method` (its repository's default when not said), never past its rules, and
    * only at `head`, the one that was read; `yes` is the person's confirm to try when a check fails, it
-   * conflicts or a rule holds it back, which core refuses otherwise. `auto` turns GitHub auto-merge on (with `method`) or off instead of merging now.
+   * conflicts or a rule holds it back, which core refuses otherwise. `auto` turns GitHub auto-merge on
+   * (with `method`) or off instead of merging now.
    */
   'prs.merge': commandWith<
     PrRef & { method?: PrMergeMethod; yes?: boolean; head?: string; auto?: 'on' | 'off' },

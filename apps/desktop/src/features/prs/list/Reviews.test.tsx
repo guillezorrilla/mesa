@@ -334,6 +334,37 @@ test('Merge is not offered once it turns out I may not', async () => {
   expect(asked('merge')).toEqual([]);
 });
 
+test('Merge waits when the branch moved after the list was read, and the list is read again', async () => {
+  const approved = { reason: 'approved', headSha: 'aaaaaaaaaaaa' } as const;
+  const prs = [
+    pr(55, 'Ring the bell', { ...approved, turn: 'ready' }),
+    pr(57, 'Oil the lamp', { ...approved, turn: 'waiting', mayMerge: false }),
+  ];
+  const { byTestId, asked, lists, reason, step } = await reviews({
+    ...ready(),
+    prs: () => envelope({ prs, blocked: [], problems: [], quiet: [] } satisfies PrList),
+  });
+  expect(reason(57)).toBe('You approved it, and you may not merge it');
+  expect(step(57)).toBe('Open');
+  await click(byTestId('step-merge')[0]);
+  expect(byTestId('merge-pr-dialog')[0]?.textContent).toContain('new commits since this list');
+  expect((byTestId('confirm-merge-pr')[0] as HTMLButtonElement).disabled).toBe(true);
+  const before = lists().length;
+  await click(button('Cancel'));
+  expect(asked('merge')).toEqual([]);
+  expect(lists()).toHaveLength(before + 1);
+});
+
+test('a merge that is refused reads the list again too', async () => {
+  const { byTestId, lists } = await reviews({
+    ...ready(),
+    'prs merge': () => failure('it has new commits, so it was not merged', 'usage'),
+  });
+  await click(byTestId('step-merge')[0]);
+  await click(byTestId('confirm-merge-pr')[0]);
+  expect(lists()).toHaveLength(2);
+});
+
 test('a merge in one project reads the list of every project again too', async () => {
   const { byTestId, lists } = await reviews(ready(), { project: 'storefront' });
   const every = () => lists().filter((c) => !c.includes('--project')).length;

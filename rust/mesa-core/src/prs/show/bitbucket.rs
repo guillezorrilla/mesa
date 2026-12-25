@@ -78,7 +78,7 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     );
     detail.insert("base".into(), raw["destination"]["branch"]["name"].clone());
     detail.insert("headRef".into(), raw["source"]["branch"]["name"].clone());
-    if let Some(sha) = raw["source"]["commit"]["hash"].as_str() {
+    if let Some(sha) = crate::prs::reach::bitbucket::head_of(raw) {
         detail.insert("headSha".into(), json!(sha));
     }
     if let Some(sha) = raw["destination"]["commit"]["hash"].as_str() {

@@ -181,24 +181,29 @@ fn required(pr: &Value, state: &str, (one, many): (&str, &str)) -> Option<String
     }
 }
 
-/// `gh pr merge` at `head`, which GitHub refuses once the branch has moved; or auto-merge turned
-/// `on` with the same, or `off`.
+/// `gh pr merge` at `head`, which GitHub refuses once the branch has moved; with `auto`, GitHub does it
+/// once the checks pass.
 pub(super) fn merge(
     repo: &str,
     n: &str,
-    method: Option<Method>,
+    method: Method,
     head: &str,
-    auto: Option<&str>,
+    auto: bool,
 ) -> Result<(), ReadFailure> {
-    let flag = method
-        .map(|m| format!("--{}", m.name()))
-        .unwrap_or_default();
-    let mut args = vec!["pr", "merge", n, "--repo", repo];
-    match auto {
-        Some("off") => args.push("--disable-auto"),
-        Some(_) => args.extend(["--auto", &flag, "--match-head-commit", head]),
-        None => args.extend([flag.as_str(), "--match-head-commit", head]),
+    let flag = format!("--{}", method.name());
+    let mut args = vec![flag.as_str(), "--match-head-commit", head];
+    if auto {
+        args.insert(0, "--auto");
     }
+    gh_merge(repo, n, &args)
+}
+
+pub(super) fn auto_off(repo: &str, n: &str) -> Result<(), ReadFailure> {
+    gh_merge(repo, n, &["--disable-auto"])
+}
+
+fn gh_merge(repo: &str, n: &str, how: &[&str]) -> Result<(), ReadFailure> {
+    let args = [&["pr", "merge", n, "--repo", repo], how].concat();
     let ran = crate::code::programs::gh(repo, &args, 60).ok_or(("timeout", None))?;
     stdout_of(ran).map(|_| ())
 }

@@ -4,7 +4,7 @@ import { useTransition } from 'react';
 import { said, useToast, warningOf } from '@/components/status/Toast';
 import { useCall, useRun } from '@/lib/calls/useCommand';
 import type { DraftPlace, FinishAs, PrRef } from '@/lib/client/projects/prs';
-import type { Merging } from '../merge/MergeButton';
+import { useMerge } from '../merge/useMerge';
 import { useSharedPrs } from '../usePrs';
 import { type Finding, keepingOrder } from './drafts';
 
@@ -26,6 +26,7 @@ export function usePrActs({ project, number }: PrRef, read: () => Promise<void>)
     void listed?.list.refresh();
     await read();
   };
+  const merge = useMerge({ project, number }, changed);
   /**
    * A write that a field waits on: why it failed, for the field to say, or nothing. The pull
    * request is read again either way, as one whose answer was lost may have gone through.
@@ -83,12 +84,7 @@ export function usePrActs({ project, number }: PrRef, read: () => Promise<void>)
       return Boolean(done);
     },
     /** Merges now, or with `auto` once GitHub finds it ready. */
-    merge: async ({ method, yes, head, auto }: Merging) => {
-      const ref = { project, number, method, head, ...(auto ? { auto: 'on' as const } : {}) };
-      await run('prs.merge', yes ? { ...ref, yes } : ref);
-      // One refused may have moved, or stand otherwise than it showed.
-      await changed();
-    },
+    merge,
     cancelAutoMerge: async () => {
       if (await run('prs.merge', { project, number, auto: 'off' })) await read();
     },

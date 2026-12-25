@@ -209,6 +209,8 @@ Left open:
 
 - `twg` cannot hold a merge to a head. Mesa reads the head again right before it asks, so a push in the moment between that read and Bitbucket's merge can still go in unseen. Bitbucket's approval and comments, and a pending review submitted on GitHub, are not held to a head either.
 - A Bitbucket merge that takes over 90 seconds goes on without Mesa, which says to look at the pull request and keeps no receipt for it.
-- The target branch is found by part of its name among 500, as `twg` has no read of one branch. Not found, a merge asks for its method.
+- The target branch is found by part of its name among 500, as `twg` has no read of one branch. Not found, a merge asks for its method, and the app offers each one `twg` has.
+- The Bitbucket list knows only that a person may write to the repository. One whom a branch restriction keeps from merging still sees Ready to merge there, and is told as the merge is opened.
+- After a push, See what is new shows what came since the person's last review. On a first review there is none to compare with, so the link says Read the changes again and shows all of them.
 
 Evidence: `rust/mesa-cli/tests/app_pr_merge.rs` (each method and default, one not allowed, no permission and permission unread, what blocks it, a moved head before and during, resolve and reopen, an agent refused on both providers) and `app_prs.rs` (`a_row_is_ready_only_for_who_may_merge`), `merge.test.tsx`, `Reviews.test.tsx`, `threads.test.tsx` and `writing.test.tsx` in the app. The shapes of the answers read were checked on public repositories on 2026-12-25. Fakes only for each write: nothing was merged or resolved on a real pull request, and the answers of `twg`'s `merge`, `resolve` and `reopen` come from its 1.6.0 code.

@@ -157,6 +157,12 @@ test('who may not merge sees no Merge; when that did not read, the provider deci
   expect(asked('merge')).toEqual([
     ['--caller', 'app', `--head=${HEAD}`, '--', 'storefront', '477'],
   ]);
+  // Each way there is on GitHub is still there to pick.
+  await click(at('merge-method'));
+  await click(at('merge-method-merge'));
+  await click(at('merge-pr'));
+  await click(at('confirm-merge-pr'));
+  expect(asked('merge')[1]).toContain('--merge');
 });
 
 test('a merge refused as the branch moved reads the pull request again', async () => {

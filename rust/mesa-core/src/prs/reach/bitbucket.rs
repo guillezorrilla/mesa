@@ -49,6 +49,27 @@ pub(crate) fn whole(repo: &str, n: &str) -> Result<Value, ReadFailure> {
     ])
 }
 
+/// Whether `twg` could not read `what` of `pr`: it gives an empty list then, and names it here.
+pub(crate) fn unread(pr: &Value, what: &str) -> bool {
+    let mut failures = pr["_failures"].as_array().into_iter().flatten();
+    failures.any(|f| f["operation"] == what)
+}
+
+/// A pull request's state in Mesa's words: `open`, `merged` or `closed`.
+pub(crate) fn state_of(state: &str) -> Option<&'static str> {
+    match state {
+        "OPEN" => Some("open"),
+        "MERGED" => Some("merged"),
+        "DECLINED" | "SUPERSEDED" => Some("closed"),
+        _ => None,
+    }
+}
+
+/// The head commit of `pr`, its hash shortened by Bitbucket.
+pub(crate) fn head_of(pr: &Value) -> Option<&str> {
+    pr["source"]["commit"]["hash"].as_str()
+}
+
 /// OpenPrs: `[{id}]`, each id as String() writes it.
 pub fn open_ids(raw: &Value) -> Option<Vec<String>> {
     let rows = raw.as_array()?;

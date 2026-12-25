@@ -21,14 +21,12 @@ export function MergeDialog(props: {
   /** The way to merge it; none when the provider did not say or Mesa cannot do its default. */
   method?: PrMergeMethod;
   auto?: boolean;
-  /** The head the person was shown, when that is not the one `pr` has. */
-  head?: string;
   onMerge: (confirmed: Confirmed) => Promise<void>;
   onClose: () => void;
 }) {
   const { pr, method, auto = false } = props;
   // As it was when this opened: a push while it is open is not what the person says yes to.
-  const [head] = useState(props.head ?? pr.headSha);
+  const [head] = useState(pr.headSha);
   const [merging, startMerge] = useTransition();
   const elsewhere = !method && pr.merge?.elsewhere;
   if (elsewhere) return <MergeElsewhere pr={pr} way={elsewhere} onClose={props.onClose} />;

@@ -127,7 +127,8 @@ export function FinishDialog(props: {
               props.onNew();
             }}
           >
-            See what is new
+            {/* What came since a review shows only after one; before that it is all the changes. */}
+            {pr.reviewed ? 'See what is new' : 'Read the changes again'}
           </Button>
         </ErrorLine>
       ) : (

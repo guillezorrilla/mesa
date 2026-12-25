@@ -8,7 +8,7 @@ use super::rules::{Rules, State};
 use crate::impact::report::counted;
 use crate::prs::checks::row::{bitbucket_check, rolled_up};
 use crate::prs::queue::bitbucket::conflict;
-use crate::prs::reach::bitbucket::{run_within, twg};
+use crate::prs::reach::bitbucket::{head_of, run_within, state_of, twg, unread};
 use crate::prs::reach::failure::ReadFailure;
 
 const SECONDS: u64 = 20;
@@ -19,12 +19,8 @@ pub(super) fn state(repo: &str, n: &str) -> Result<State, ReadFailure> {
     let args = ["bitbucket", "pull-requests", "get", n, "--statuses"];
     let pr = twg(&[&args[..], &["--repo", repo]].concat())?;
     let text = |v: &Value| v.as_str().map(str::to_owned).ok_or(("invalid-data", None));
-    let state = match pr["state"].as_str() {
-        Some("OPEN") => "open",
-        Some("MERGED") => "merged",
-        Some("DECLINED" | "SUPERSEDED") => "closed",
-        _ => return Err(("invalid-data", None)),
-    };
+    let state = pr["state"].as_str().and_then(state_of);
+    let state = state.ok_or(("invalid-data", None))?;
     let base = text(&pr["destination"]["branch"]["name"])?;
     let (rules, conflicts) = match state {
         "open" => std::thread::scope(|s| {
@@ -34,12 +30,10 @@ pub(super) fn state(repo: &str, n: &str) -> Result<State, ReadFailure> {
         }),
         _ => (Rules::default(), None),
     };
-    // twg gives an empty list for what it could not read, and names it here.
-    let mut failures = pr["_failures"].as_array().into_iter().flatten();
-    let checks = match failures.any(|f| f["operation"] == "pull request statuses") {
-        true => return Err(("failed", Some("its checks could not be read".into()))),
-        false => pr["_statuses"].as_array().into_iter().flatten(),
-    };
+    if unread(&pr, "pull request statuses") {
+        return Err(("failed", Some("its checks could not be read".into())));
+    }
+    let checks = pr["_statuses"].as_array().into_iter().flatten();
     let checks: Vec<Value> = checks.map(bitbucket_check).collect();
     Ok(State {
         state: state.into(),
@@ -50,27 +44,18 @@ pub(super) fn state(repo: &str, n: &str) -> Result<State, ReadFailure> {
         }
         .into(),
         checks: rolled_up(&checks),
-        head: head_of(&pr)?,
+        head: head_of(&pr).ok_or(("invalid-data", None))?.to_owned(),
         url: text(&pr["links"]["html"]["href"])?,
         rules,
     })
 }
 
-fn head_of(pr: &Value) -> Result<String, ReadFailure> {
-    let hash = pr["source"]["commit"]["hash"].as_str();
-    hash.map(str::to_owned).ok_or(("invalid-data", None))
-}
-
 /// The head pull request `n` has now.
 pub(super) fn head(repo: &str, n: &str) -> Result<String, ReadFailure> {
-    head_of(&twg(&[
-        "bitbucket",
-        "pull-requests",
-        "get",
-        n,
-        "--repo",
-        repo,
-    ])?)
+    let args = ["bitbucket", "pull-requests", "get", n, "--repo", repo];
+    let pr = twg(&args)?;
+    let head = head_of(&pr).ok_or(("invalid-data", None))?;
+    Ok(head.to_owned())
 }
 
 /// What the target branch `base` allows, and what the merge checks of pull request `n` say.

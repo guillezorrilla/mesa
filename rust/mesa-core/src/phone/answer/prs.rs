@@ -2,7 +2,7 @@
 //! changes and a file's patch, a review started, a draft discarded, a reply drafted, a thread
 //! resolved, a merge, and the PR's news sent to its session; through the owners `mesa prs`, `prs
 //! show|diff|start|discard|draft|resolve|merge` and `pr-events --deliver` use (prs/list/, prs/show/,
-//! prs/changes/diff.rs, prs/review/start.rs, prs/drafts/, prs/resolve.rs, prs/merge.rs, pr_events/delivery.rs).
+//! prs/changes/diff.rs, prs/review/start.rs, prs/drafts/, prs/resolve.rs, prs/merge/, pr_events/delivery.rs).
 
 use serde_json::{Value, json};
 
@@ -282,13 +282,30 @@ fn merge(call: &Call, asked: &Value) -> Result<Value, String> {
         {
             Ok(json!({"refused": e["details"]["refused"]}))
         }
+        Err(e) if e["details"]["refused"] == "blocked" => Err(held(&e["details"]["blocked"])),
         Err(e) => Err(crate::sessions::host::client::js_string(&e["message"])),
     }
+}
+
+/// Why the repository's rules hold a merge back; the phone has no yes to give for it.
+fn held(blocked: &Value) -> String {
+    let why = blocked.as_array().into_iter().flatten();
+    let why: Vec<&str> = why.filter_map(Value::as_str).collect();
+    format!("It cannot be merged yet. {}", why.join(" "))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_merge_held_back_says_why_without_the_clis_words() {
+        let why = json!(["It needs an approving review.", "It is still a draft."]);
+        assert_eq!(
+            held(&why),
+            "It cannot be merged yet. It needs an approving review. It is still a draft."
+        );
+    }
 
     #[test]
     fn a_start_says_how_the_review_is_left() {

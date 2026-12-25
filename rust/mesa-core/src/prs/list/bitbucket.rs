@@ -98,12 +98,7 @@ pub fn facts(v: &Value, me: &str) -> Option<Pr> {
     let number = int(pr.get("id")?)?;
     let title = text(pr, "title")?;
     nullish(pr, "description", Value::as_str)?;
-    let state = match text(pr, "state")? {
-        "OPEN" => "open",
-        "MERGED" => "merged",
-        "DECLINED" | "SUPERSEDED" => "closed",
-        _ => return None,
-    };
+    let state = crate::prs::reach::bitbucket::state_of(text(pr, "state")?)?;
     let updated = text(pr, "updated_on")?;
     let url = text(obj(obj(pr, "links")?, "html")?, "href")?;
     if !crate::shared::formats::https_url::https_url(url) {

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::Facts;
 use crate::prs::checks::row::{bitbucket_check, rolled_up};
 use crate::prs::list::pr::Pr;
-use crate::prs::reach::bitbucket::{BATCH, run_within};
+use crate::prs::reach::bitbucket::{BATCH, head_of, run_within, unread};
 use crate::prs::show::bitbucket::diffstat;
 use crate::prs::show::bitbucket_comments::my_drafts;
 use crate::shared::at_once::at_once;
@@ -18,15 +18,10 @@ const SECONDS: u64 = 20;
 
 /// What the batch says of one pull request.
 pub(in crate::prs) fn facts(pr: &Value, me: &str) -> Facts {
-    // twg gives an empty list for what it could not read, and names it here.
-    let failed = |what: &str| {
-        let mut failures = pr["_failures"].as_array().into_iter().flatten();
-        failures.any(|f| f["operation"] == what)
-    };
-    let no_comments = failed("pull request comments");
+    let no_comments = unread(pr, "pull request comments");
     let statuses = pr["_statuses"]
         .as_array()
-        .filter(|_| !failed("pull request statuses"));
+        .filter(|_| !unread(pr, "pull request statuses"));
     let checks = statuses.map(|all| {
         let all: Vec<Value> = all.iter().map(bitbucket_check).collect();
         let failing = all.iter().filter(|c| c["state"] == "failing").count();
@@ -38,8 +33,8 @@ pub(in crate::prs) fn facts(pr: &Value, me: &str) -> Facts {
         checks: checks.unwrap_or_default(),
         unsent: comments.map(|all| my_drafts(all, me).count() as u64),
         no_comments,
-        no_commits: failed("pull request commits"),
-        head: pr["source"]["commit"]["hash"].as_str().map(str::to_owned),
+        no_commits: unread(pr, "pull request commits"),
+        head: head_of(pr).map(str::to_owned),
         ..Facts::default()
     }
 }
