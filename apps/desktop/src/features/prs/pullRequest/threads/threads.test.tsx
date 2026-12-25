@@ -120,7 +120,7 @@ test('opened for the answers, it lands on the first new one', async () => {
 test.each(['github', 'bitbucket'] as const)(
   'Resolve and Open again on %s ask core and read the PR again',
   async (provider) => {
-    const { calls } = await showPr(() => prDetail({ provider }), {
+    const { calls, asked } = await showPr(() => prDetail({ provider }), {
       'prs resolve': (args) =>
         envelope({ thread: args.at(-1), resolved: !args.includes('--reopen'), receipt: null }),
     });
@@ -133,7 +133,7 @@ test.each(['github', 'bitbucket'] as const)(
     ]);
     await click(button('Open again'));
     expect(calls.filter((c) => c[2] === 'resolve').at(-1)).toContain('--reopen');
-    expect(calls.filter((c) => c[2] === 'show')).toHaveLength(3);
+    expect(asked('show')).toHaveLength(3);
   },
 );
 

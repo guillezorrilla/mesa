@@ -18,7 +18,11 @@ import type { Merging } from './useMerge';
  * its menu offers of those that are allowed, or of each there is when that did not read. Where the repository allows it, the menu's Merge when
  * checks pass turns on GitHub auto-merge instead of merging now.
  */
-export function MergeButton(props: { pr: Mergeable; onMerge: (how: Merging) => Promise<void> }) {
+export function MergeButton(props: {
+  pr: Mergeable;
+  disabled?: boolean;
+  onMerge: (how: Merging) => Promise<void>;
+}) {
   const { pr } = props;
   const [picked, pick] = useState<PrMergeMethod>();
   const [wantsAuto, setAuto] = useState(false);
@@ -32,7 +36,11 @@ export function MergeButton(props: { pr: Mergeable; onMerge: (how: Merging) => P
       {auto ? WHEN_READY : 'Merge'}
     </>
   );
-  const look = { variant: 'outline', onClick: () => setConfirming(true) } as const;
+  const look = {
+    variant: 'outline',
+    disabled: props.disabled,
+    onClick: () => setConfirming(true),
+  } as const;
   const hasChoice = pr.merge?.auto || methods.some((each) => each !== method);
   return (
     <>

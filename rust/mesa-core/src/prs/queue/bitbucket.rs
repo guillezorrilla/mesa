@@ -11,8 +11,9 @@ use crate::prs::show::bitbucket::{diffstat, known_sum};
 use crate::prs::show::bitbucket_comments::my_drafts;
 use crate::shared::at_once::at_once;
 
-/// How many pull requests are read side by side.
-const TOGETHER: usize = 8;
+/// How many pull requests of one repository are read side by side: half of what `twg` may run at once, so a
+/// slow one leaves room for the others.
+const TOGETHER: usize = 4;
 const SECONDS: u64 = 20;
 
 /// What the batch says of one pull request.
@@ -63,20 +64,29 @@ impl<'a> Own<'a> {
 /// The most repositories one look at those I may write to gives.
 const MINE: usize = 100;
 
-/// Whether `repo` is among those its workspace lets me write to; not known when there are more than one
-/// look gives.
-pub(in crate::prs) fn may_merge(repo: &str) -> Result<Option<bool>, ReadFailure> {
-    let workspace = format!("--workspace={}", repo.split('/').next().unwrap_or(repo));
+/// The repositories of a workspace that I may write to, as one look gives them.
+#[derive(Clone)]
+pub(in crate::prs) struct Writable(Vec<String>);
+
+impl Writable {
+    /// Whether `repo` is among them; not known when there are more than one look gives.
+    pub fn has(&self, repo: &str) -> Option<bool> {
+        match self.0.iter().any(|name| name.eq_ignore_ascii_case(repo)) {
+            true => Some(true),
+            false => (self.0.len() < MINE).then_some(false),
+        }
+    }
+}
+
+pub(in crate::prs) fn writable(workspace: &str) -> Result<Writable, ReadFailure> {
+    let workspace = format!("--workspace={workspace}");
     let limit = MINE.to_string();
     let args = ["bitbucket", "repo", "query", "--role", "contributor"];
     let rest = ["--limit", &limit, &workspace];
     let found = asked(&[&args[..], &rest].concat())?;
     let found = found.as_array().ok_or(("invalid-data", None))?;
-    let named = |r: &Value| Some(r["full_name"].as_str()?.eq_ignore_ascii_case(repo));
-    Ok(match found.iter().any(|r| named(r) == Some(true)) {
-        true => Some(true),
-        false => (found.len() < MINE).then_some(false),
-    })
+    let name = |r: &Value| r["full_name"].as_str().unwrap_or_default().to_owned();
+    Ok(Writable(found.iter().map(name).collect()))
 }
 
 /// Asks what each of `all` asks for; whether Bitbucket asked Mesa to wait, which ends it.

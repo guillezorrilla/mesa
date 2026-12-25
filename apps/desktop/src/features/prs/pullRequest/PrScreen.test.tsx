@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import type { PrList } from '@mesa/core';
+import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import { App } from '@/app/App';
 import {
   button,
   click,
+  deferred,
   envelope,
   fakeBridge,
   goToSessions,
@@ -99,7 +101,7 @@ test('beside the title is what I last answered, and what is not plain open', asy
 
 test('Discard asks first, then deletes the draft by its id and reads the PR again', async () => {
   let drafts = PR_DRAFTS;
-  const { byTestId, calls } = await showPr(() => prDetail({ drafts }), {
+  const { byTestId, calls, asked } = await showPr(() => prDetail({ drafts }), {
     'prs discard': (args) => {
       drafts = drafts.filter((d) => d.id !== args.at(-1));
       return envelope({ id: args.at(-1), receipt: null });
@@ -119,8 +121,61 @@ test('Discard asks first, then deletes the draft by its id and reads the PR agai
   await click(button('Discard'));
   await click(confirm());
   expect(calls.find((c) => c[2] === 'discard')?.slice(-3)).toEqual(['storefront', '477', 'D1']);
-  expect(calls.filter((c) => c[2] === 'show')).toHaveLength(2);
+  expect(asked('show')).toHaveLength(2);
   expect(side()).not.toContain('Key on the item id');
+});
+
+test('the kept page shows at once and merges nothing until the pull request is read again', async () => {
+  const fresh = deferred();
+  const old = prDetail({ title: 'As it was', headSha: 'aaaa111' });
+  const now = prDetail({ title: 'As it is', headSha: 'bbbb222' });
+  const { byTestId, asked } = await showPr(() => now, {
+    'prs show': () => fresh.promise,
+    'prs show --kept': () => envelope(old),
+    'prs merge': () => envelope({ receipt: null }),
+  });
+  const page = () => byTestId('pr-screen')[0]?.textContent;
+  const off = (id: string) => (byTestId(id)[0] as HTMLButtonElement | undefined)?.disabled;
+  expect(page()).toContain('As it was');
+  expect(page()).toContain('Refreshing...');
+  expect([off('merge-pr'), off('finish-review')]).toEqual([true, true]);
+  // Its changes did not wait for it.
+  expect(asked('diff')).toHaveLength(1);
+
+  await act(async () => fresh.resolve(envelope(now)));
+  expect(page()).toContain('As it is');
+  expect(page()).not.toContain('Refreshing...');
+  expect([off('merge-pr'), off('finish-review')]).toEqual([false, false]);
+  // They were read after the page was opened, so the head that moved before it asks for nothing.
+  expect(asked('diff')).toHaveLength(1);
+  await click(byTestId('merge-pr')[0]);
+  await click(byTestId('confirm-merge-pr')[0]);
+  expect(asked('merge')[0]?.join(' ')).toContain('bbbb222');
+});
+
+test('opened for the first time, it shows what the list knows and reads the changes beside it', async () => {
+  const calls: string[] = [];
+  const { bridge } = fakeBridge({
+    prs: () =>
+      envelope({
+        prs: [prRow({ number: 477, title: 'Cache menu images at the edge' })],
+        blocked: [],
+        problems: [],
+        quiet: [],
+      } satisfies PrList),
+    'prs show': () => new Promise(() => undefined),
+    'prs diff': () => {
+      calls.push('diff');
+      return envelope({ rows: PR_ROWS });
+    },
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await click(byTestId('nav-reviews')[0]);
+  await click(byTestId('pr-row')[0]);
+  const head = byTestId('back-to-reviews')[0]?.parentElement?.querySelector('h1')?.textContent;
+  expect(head).toBe('Cache menu images at the edge#477');
+  expect(document.body.textContent).toContain('Reading the pull request...');
+  expect(calls).toEqual(['diff']);
 });
 
 test('a PR row opens its screen, which goes back to the list and is there again after', async () => {

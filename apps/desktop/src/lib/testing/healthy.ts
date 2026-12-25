@@ -4,6 +4,7 @@ import type {
   DecisionStatus,
   DoctorReport,
   HooksStatus,
+  KeptPrList,
   PrDefaults,
   PrEventList,
   PrList,
@@ -317,6 +318,15 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
       problems: [],
     } satisfies PrEventList),
   prs: () => envelope({ prs: [], blocked: [], problems: [], quiet: [] } satisfies PrList),
+  'prs --kept': () =>
+    envelope({
+      prs: [],
+      blocked: [],
+      problems: [],
+      quiet: [],
+      readAt: null,
+    } satisfies KeptPrList),
+  'prs show --kept': () => envelope(null),
   'prs setup': () => envelope([]),
   'prs defaults': () => envelope({ review: 'drafts', bar: 7 } satisfies PrDefaults),
   'hooks status': () =>
