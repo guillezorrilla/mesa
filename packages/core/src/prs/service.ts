@@ -30,7 +30,8 @@ type PrStanding = Omit<PrHead, 'authorName'> & {
   project: string;
   provider: PrProvider;
   author: string;
-  bucket: Exclude<Bucket, 'done'>;
+  /** `done` in the list only with `--done`. */
+  bucket: Bucket;
   since: Since;
 };
 
@@ -49,9 +50,8 @@ export type PrList = {
 };
 
 /** One PR in full (mesa prs show): its row, the detail, my threads, my Pending drafts, its files. */
-export type PrDetail = Omit<PrStanding, 'bucket'> &
+export type PrDetail = PrStanding &
   Omit<PrRead, 'me' | 'pr' | 'threads'> & {
-    bucket: Bucket;
     state: PrFacts['state'];
     /** My threads, each with the latest verdict a review round gave it (CONTEXT.md, Comment verdict). */
     threads: (PrThread & { verdict?: ThreadVerdict })[];

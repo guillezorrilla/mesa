@@ -48,11 +48,11 @@ export type WorkspaceView =
       git?: GitPlace;
     }
   | { kind: 'session'; id: string }
-  /** Connecting a project's PR provider (gh or twg), beside the Reviews list. */
+  /** Connecting a project's PR provider (gh or twg), in the place of the Reviews list. */
   | { kind: 'prs-setup'; project: string }
   /** Cloud Logs in a mode, picked by `query`; Ask showing conversation `ask` when given. */
   | { kind: 'logs'; mode?: CloudMode; query?: CloudFilters; ask?: string; prompt?: string }
-  /** One pull request's detail, beside the Reviews list. */
+  /** One pull request's detail, in the place of the Reviews list. */
   | ({ kind: 'pr' } & PrRef);
 
 /** The views Reviews shows: its list alone, one pull request, or a provider's setup. */

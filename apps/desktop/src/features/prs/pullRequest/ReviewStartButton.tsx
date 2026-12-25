@@ -27,11 +27,20 @@ export function ReviewStartButton(props: {
   /** `always` also keeps `mode` as the project's usual one. */
   onStart: (mode: ReviewMode, always: boolean) => void;
   onOpen: (session: string) => void;
+  /** Quieter where it is not the first thing to do, as in a list's rows. */
+  variant?: 'default' | 'outline';
+  /** Its words alone, where every row has a button. */
+  noIcon?: boolean;
 }) {
-  const { live, usual } = props;
+  const { live, usual, variant } = props;
   if (live)
     return (
-      <Button size="sm" data-testid="open-review" onClick={() => props.onOpen(live)}>
+      <Button
+        size="sm"
+        variant={variant}
+        data-testid="open-review"
+        onClick={() => props.onOpen(live)}
+      >
         Open review
       </Button>
     );
@@ -40,6 +49,7 @@ export function ReviewStartButton(props: {
       testId="start-review"
       menuTestId="review-mode"
       menuLabel="How to leave the review's comments"
+      variant={variant}
       blocked={!usual}
       onClick={() => usual && props.onStart(usual, false)}
       menu={
@@ -51,7 +61,7 @@ export function ReviewStartButton(props: {
         />
       }
     >
-      <Play aria-hidden />
+      {!props.noIcon && <Play aria-hidden />}
       {FACE[props.round][usual ?? 'drafts']}
     </SplitButton>
   );

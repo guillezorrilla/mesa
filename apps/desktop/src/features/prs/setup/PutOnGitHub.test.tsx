@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { choose, click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
 import { NavigateContext } from '@/lib/window/useNavigate';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
-import { ProjectReviews } from '../list/ProjectReviews';
+import { ReviewsScreen } from '../ReviewsScreen';
 import { PrSetupScreen } from './PrSetupScreen';
 
 // Invented accounts and a project only on this Mac.
@@ -13,6 +13,18 @@ const accounts = [
   { login: 'pebble', active: true, create: create('pebble') },
   { login: 'kelp-works', active: false, create: create('kelp-works') },
 ];
+/** The pull requests of the one project. */
+const Reviews = () => (
+  <ReviewsScreen
+    view={{ kind: 'reviews' }}
+    onView={() => undefined}
+    project="pos-bridge"
+    onProject={() => undefined}
+    sessions={[]}
+  >
+    {null}
+  </ReviewsScreen>
+);
 const button = (name: string) =>
   [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === name);
 
@@ -38,7 +50,7 @@ test('a project with no origin is offered GitHub in its reviews, opening its set
   });
   const byTestId = await renderWithMesa(
     <NavigateContext value={(view) => views.push(view)}>
-      <ProjectReviews project="pos-bridge" onSetup={() => undefined} onOpen={() => undefined} />
+      <Reviews />
     </NavigateContext>,
     bridge,
   );
@@ -58,7 +70,7 @@ test('a project with an origin, or one elsewhere, is offered nothing', async () 
     });
     const byTestId = await renderWithMesa(
       <NavigateContext value={() => undefined}>
-        <ProjectReviews project="pos-bridge" onSetup={() => undefined} onOpen={() => undefined} />
+        <Reviews />
       </NavigateContext>,
       bridge,
     );

@@ -174,6 +174,7 @@ export function WorkspaceMain(props: {
           project={props.reviewsProject}
           onProject={props.onReviewsProject}
           sessions={props.sessions}
+          projects={projects.data}
         >
           {view.kind === 'prs-setup' && (
             <PrSetupScreen

@@ -1,6 +1,5 @@
 import type { PrDetail, PrDraft, TreeRow } from '@mesa/core';
 import {
-  canPost,
   counted,
   PR_CLIS,
   PROMPT_ONLY,
@@ -22,6 +21,7 @@ import { useNavigate } from '@/lib/window/useNavigate';
 import { reviewSessionsOf } from '../reviewSessions';
 import { AutoMergeLine } from './AutoMergeLine';
 import { MergeButton } from './MergeButton';
+import { noPost } from './noPost';
 import { PrDetailPanel } from './PrDetailPanel';
 import { PrStatusPanel } from './PrStatusPanel';
 import { ReviewStartButton } from './ReviewStartButton';
@@ -92,13 +92,7 @@ export function PrScreen(
       live={opened?.id}
       usual={review.usual}
       host={PR_CLIS[pr.provider].name}
-      noPost={
-        canPost(props.agent)
-          ? undefined
-          : props.agent === undefined
-            ? 'Loading project'
-            : `Posting needs Claude; ${pr.project} reviews with ${props.agent ?? 'no agent'}.`
-      }
+      noPost={noPost(pr.project, props.agent)}
       onStart={(mode, always) => void review.start(mode, always, step)}
       onOpen={open}
     />

@@ -1,344 +1,393 @@
 // @vitest-environment happy-dom
-import type { PrList, PrRow, PrSetupRow } from '@mesa/core';
+import type { PrList, PrRow, PrSetupRow, TreeRow } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
   button,
+  choose,
   click,
   envelope,
+  failure,
   fakeBridge,
-  fakePlatform,
+  fill,
   managedRow,
+  press,
   prRow,
   renderWithMesa,
 } from '@/lib/testing';
-import { liveReviews } from '../reviewSessions';
-import { PrSetupScreen } from '../setup/PrSetupScreen';
-import { PRS_EVERY_MS, PRS_STALE_MS, usePrs } from '../usePrs';
-import { ProjectReviews } from './ProjectReviews';
-import { ReviewsSection } from './ReviewsSection';
+import { NavigateContext } from '@/lib/window/useNavigate';
+import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
+import { ReviewsScreen } from '../ReviewsScreen';
+import { PRS_EVERY_MS, PRS_STALE_MS, PrsContext, usePrs } from '../usePrs';
 
 // Invented projects and people: storefront on GitHub, atlas-api on Bitbucket, pos-bridge without twg.
 
 const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
-const pr = (
-  project: string,
-  number: number,
-  bucket: PrRow['bucket'],
-  over: Partial<PrRow> = {},
-): PrRow =>
-  prRow({
-    project,
-    provider: project === 'atlas-api' ? 'bitbucket' : 'github',
-    number,
-    title: `Change ${number}`,
-    url: `https://example.test/${project}/pull/${number}`,
-    branch: `feat/${number}`,
-    updatedAt: ago(30),
-    bucket,
-    ...over,
-  });
+const since = { lastWord: ago(600), commits: 0, replies: 0, resolved: 0, threads: 0 };
+const pr = (number: number, title: string, over: Partial<PrRow> = {}): PrRow =>
+  prRow({ number, title, branch: `feat/${number}`, updatedAt: ago(30), ...over });
+const bitbucket = { project: 'atlas-api', provider: 'bitbucket' } as const;
 const blocked: PrSetupRow = {
   project: 'pos-bridge',
   provider: 'bitbucket',
   cli: 'twg',
-  state: 'missing',
-  next: 'brew install atlassian/twg/twg',
+  state: 'unauthenticated',
+  next: 'twg login',
 };
-const LIST: PrList = {
-  // In core's order: most urgent first, then most recent.
-  prs: [
-    pr('storefront', 482, 'need'),
-    pr('atlas-api', 91, 'need'),
-    pr('storefront', 477, 'updated'),
-    pr('atlas-api', 88, 'waiting'),
-  ],
-  blocked: [blocked],
-  problems: [],
-  quiet: ['kiosk'],
-};
-const texts = (els: HTMLElement[]) => els.map((el) => el.textContent?.trim());
-const groupTitles = () =>
-  [...document.querySelectorAll<HTMLElement>('[data-testid="pr-group"] > button')].map(
-    (b) => b.querySelector('span')?.textContent,
-  );
-const radio = (name: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
-    (b) => b.textContent === name,
-  );
+/** A pull request of every reason `mesa prs` gives, as core orders them. */
+const ROWS: PrRow[] = [
+  pr(47, 'Show tide times', { author: 'Ann Moor' }),
+  pr(31, 'Try a gauge three times', { ...bitbucket, author: 'Kit Vale' }),
+  pr(39, 'Keep the night watch log', {
+    author: 'Kit Vale',
+    reason: 'replies',
+    since: { ...since, replies: 2 },
+    threads: { open: 2, total: 3, replied: 2 },
+    reviewers: [
+      { name: 'Sam Reyes', verdict: 'approved' },
+      { name: 'Ann Moor', verdict: 'changes' },
+      { name: 'Rui Tan', verdict: 'unanswered' },
+    ],
+  }),
+  pr(52, 'Refuse a long boat', {
+    author: 'Sam Reyes',
+    reason: 'updated',
+    since: { ...since, commits: 2, resolved: 2, threads: 3 },
+    checks: { state: 'failing', failing: 1 },
+    additions: 18,
+    deletions: 3,
+    files: 3,
+  }),
+  pr(49, 'Show the depth in feet', { reason: 'unsent', unsent: 2 }),
+  pr(36, 'Move the timetable', {
+    turn: 'waiting',
+    reason: 'conflict',
+    verdict: 'changes',
+    conflict: true,
+  }),
+  pr(35, 'Paint the jetty', { turn: 'waiting', reason: 'draft', draft: true, author: 'Rui Tan' }),
+  pr(34, 'Count the ropes', {
+    turn: 'waiting',
+    reason: 'approved',
+    verdict: 'approved',
+    checks: { state: 'pending', failing: 0 },
+  }),
+  pr(33, 'Oil the winch', { turn: 'waiting', reason: 'changes', verdict: 'changes' }),
+  pr(32, 'Log the fog', { turn: 'waiting', reason: 'commented', verdict: 'commented' }),
+  pr(30, 'Rename a buoy', {
+    turn: 'waiting',
+    reason: 'other',
+    threads: null,
+    checks: null,
+    additions: null,
+    deletions: null,
+    files: null,
+  }),
+  pr(55, 'Cache the berth map', {
+    turn: 'ready',
+    reason: 'approved',
+    verdict: 'approved',
+    bucket: 'done',
+    threads: { open: 0, total: 2, replied: 0 },
+  }),
+  pr(56, 'Sort the berths', {
+    ...bitbucket,
+    turn: 'ready',
+    reason: 'approved',
+    verdict: 'approved',
+    bucket: 'done',
+    checks: { state: 'none', failing: 0 },
+  }),
+  pr(20, 'Ring the bell', {
+    turn: 'done',
+    reason: 'merged',
+    verdict: 'approved',
+    bucket: 'done',
+  }),
+  pr(21, 'Fly a flag', { turn: 'done', reason: 'closed', bucket: 'done' }),
+];
+const LIST: PrList = { prs: ROWS, blocked: [blocked], problems: [], quiet: ['kiosk'] };
 
 beforeEach(() => localStorage.clear());
 
-function Section(props: {
-  onSetup?: (row: PrSetupRow) => void;
-  onOpen?: (pr: PrRow) => void;
-  current?: { project: string; number: number };
-  sessions?: Parameters<typeof liveReviews>[0];
-}) {
-  const prs = usePrs();
-  return (
-    <ReviewsSection
-      prs={prs}
-      onSetup={props.onSetup ?? (() => undefined)}
-      onOpen={props.onOpen ?? (() => undefined)}
-      current={props.current}
-      reviewing={liveReviews(props.sessions ?? [])}
-    />
-  );
-}
+const review = (id: string, number: number, state: 'working' | 'idle') =>
+  managedRow(id, {
+    project: 'storefront',
+    review: { pr: number, round: 1, mode: 'drafts', head: 'abc' },
+    lastState: { state, confidence: 0.95, at: ago(5), source: 'hook' },
+  } as Partial<ReturnType<typeof managedRow>>);
 
-test('the sidebar list groups by project, most urgent first, with a Set up row and the quiet projects', async () => {
-  const setups: string[] = [];
-  const opened: string[] = [];
-  const { bridge, calls } = fakeBridge({ prs: () => envelope(LIST) });
-  const byTestId = await renderWithMesa(
-    <Section
-      onSetup={(row) => setups.push(row.project)}
-      onOpen={(row) => opened.push(`${row.project}#${row.number}`)}
-      current={{ project: 'storefront', number: 477 }}
-    />,
-    bridge,
-  );
-  expect(groupTitles()).toEqual(['atlas-api', 'storefront', 'pos-bridge']);
-  const rows = texts(byTestId('pr-row'));
-  // Each project's PRs most urgent first; a tag only when a PR asks something of me.
-  expect(rows[0]).toMatch(/^Change 91Review#91 · Dana Ruiz · 30m$/);
-  expect(rows[1]).toMatch(/^Change 88#88/);
-  expect(rows.slice(2).map((r) => r?.slice(0, 18))).toEqual([
-    'Change 482Review#4',
-    'Change 477Updated#',
-  ]);
-  // A row opens the PR's detail, and the one shown is marked.
-  await click(byTestId('pr-row')[0]);
-  expect(opened).toEqual(['atlas-api#91']);
-  expect(byTestId('pr-row').map((row) => row.getAttribute('aria-current'))).toEqual([
-    null,
-    null,
-    null,
-    'page',
-  ]);
-  expect(document.body.textContent).toContain('No open PRs for you in kiosk');
-
-  await click(byTestId('pr-setup-row')[0]);
-  expect(setups).toEqual(['pos-bridge']);
-
-  // Collapsing a project hides its rows.
-  await click(
-    document.querySelector<HTMLButtonElement>('[data-testid="pr-group"] > button') ?? undefined,
-  );
-  expect(byTestId('pr-row')).toHaveLength(2);
-
-  await click(button('Refresh'));
-  expect(calls.filter((c) => c[1] === 'prs')).toHaveLength(2);
-
-  // The folded project stays folded on the next visit.
-  const again = await renderWithMesa(<Section />, bridge);
-  expect(again('pr-row')).toHaveLength(2);
-});
-
-test('a PR is tagged Reviewing while its review agent works, not once it is idle', async () => {
-  const review = (id: string, pr: number, state: 'working' | 'idle') =>
-    managedRow(id, {
-      project: 'storefront',
-      review: { pr, round: 1, mode: 'drafts', head: 'abc' },
-      lastState: { state, confidence: 0.95, at: ago(5), source: 'hook' },
-      depth: 0,
-    } as Partial<ReturnType<typeof managedRow>>);
-  const { bridge } = fakeBridge({ prs: () => envelope(LIST) });
-  const byTestId = await renderWithMesa(
-    <Section sessions={[review('dddddddd', 482, 'working'), review('eeeeeeee', 477, 'idle')]} />,
-    bridge,
-  );
-  // The idle round is through: the author's news shows as Updated again.
-  expect(
-    texts(byTestId('pr-row'))
-      .slice(2)
-      .map((r) => r?.slice(0, 21)),
-  ).toEqual(['Change 482Reviewing#4', 'Change 477Updated#477']);
-});
-
-test("By status groups the buckets, names each row's project, and is kept for the next visit", async () => {
-  const { bridge } = fakeBridge({ prs: () => envelope(LIST) });
-  const byTestId = await renderWithMesa(<Section />, bridge);
-  await click(radio('By status'));
-  expect(groupTitles()).toEqual([
-    'Needs your review',
-    'Updated since your review',
-    'Waiting on the author',
-    'pos-bridge',
-  ]);
-  expect(texts(byTestId('pr-row'))[0]).toContain('storefront · #482');
-  // A blocked project is a project row with its fix, never a "0" status heading.
-  const heads = [...document.querySelectorAll<HTMLElement>('[data-testid="pr-group"] > button')];
-  expect(heads.at(-1)?.textContent).toBe('pos-bridgeBB');
-  expect(texts(byTestId('pr-setup-row'))).toEqual(['Connect Bitbucket to see PRsSet up']);
-  expect(document.body.textContent).toContain('No open PRs for you in kiosk');
-
-  await renderWithMesa(<Section />, bridge);
-  expect(radio('By status')?.getAttribute('aria-checked')).toBe('true');
-});
-
-const Storefront = () => (
-  <ProjectReviews project="storefront" onSetup={() => undefined} onOpen={() => undefined} />
-);
-
-test("Reviews on one project reads that project's PRs; All open PRs adds the ones not for me", async () => {
+/** The Reviews screen on `answers`, and the views it opened. */
+async function reviews(
+  answers: Parameters<typeof fakeBridge>[0] = {},
+  opts: { sessions?: TreeRow[]; project?: string; view?: ReviewsView } = {},
+) {
+  const views: WorkspaceView[] = [];
   const { bridge, calls } = fakeBridge({
-    prs: (args: string[]) =>
+    prs: () => envelope(LIST),
+    'prs setup': () => envelope([]),
+    'prs defaults': () => envelope({ review: 'drafts' }),
+    ...answers,
+  });
+  function Screen() {
+    const prs = usePrs();
+    return (
+      <NavigateContext value={(view) => views.push(view)}>
+        <PrsContext value={prs}>
+          <ReviewsScreen
+            view={opts.view ?? { kind: 'reviews' }}
+            onView={(view) => views.push(view)}
+            project={opts.project ?? ''}
+            onProject={(project) => views.push({ kind: 'reviews', project })}
+            sessions={opts.sessions ?? []}
+          >
+            The pull request
+          </ReviewsScreen>
+        </PrsContext>
+      </NavigateContext>
+    );
+  }
+  const byTestId = await renderWithMesa(<Screen />, bridge);
+  const row = (number: number) =>
+    byTestId('queue-row').find((el) => el.textContent?.includes(` #${number}`));
+  return {
+    byTestId,
+    views,
+    row,
+    reason: (number: number) =>
+      row(number)?.querySelector('[data-testid="pr-reason"]')?.textContent,
+    step: (number: number) => row(number)?.querySelector('td:last-child button')?.textContent,
+    titles: () => byTestId('queue-group').map((el) => el.querySelector('th')?.textContent),
+    tabs: () => [...document.querySelectorAll('[role="tab"]')].map((el) => el.textContent),
+    lists: () => calls.filter((c) => c[1] === 'prs' && (!c[2] || c[2].startsWith('--'))),
+    asked: (command: string) =>
+      calls.filter((c) => c[1] === 'prs' && c[2] === command).map((c) => c.slice(1).join(' ')),
+  };
+}
+const tab = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) =>
+    el.textContent?.startsWith(name),
+  );
+const filter = () =>
+  document.querySelector<HTMLInputElement>('[aria-label="Filter pull requests"]') ?? undefined;
+
+test('each row says whose turn it is, why, and its one next step', async () => {
+  const { titles, tabs, reason, step, row, lists } = await reviews();
+  expect(lists()).toEqual([['--json', 'prs', '--done']]);
+  expect(titles()).toEqual([
+    'Your turn5',
+    'Ready to merge2',
+    'Waiting on others6',
+    'Done this week2',
+  ]);
+  expect(tabs()).toEqual(['All15', 'Your turn5', 'Waiting8', 'Done2']);
+  const said = (number: number) => [reason(number), step(number)];
+  expect(said(47)).toEqual(['Ann Moor asked for your review', 'Start review']);
+  expect(said(39)).toEqual(['Kit Vale answered 2 of your comments', 'Read the answers']);
+  expect(said(52)).toEqual([
+    'Sam Reyes pushed 2 commits, 2 of your 3 comments resolved',
+    'See what changed',
+  ]);
+  expect(said(49)).toEqual(['2 drafts you have not sent', 'Finish review']);
+  expect(said(55)).toEqual(['You approved it and every check passes', 'Merge']);
+  // Mesa merges through gh alone.
+  expect(said(56)).toEqual(['You approved it and it has no checks', 'Open']);
+  expect(said(36)).toEqual(['You asked for changes, and it conflicts with its base', 'Open']);
+  expect(said(35)).toEqual(['Rui Tan still has it as a draft', 'Open']);
+  expect(said(34)).toEqual(['You approved it, and its checks are running', 'Open']);
+  expect(said(33)).toEqual(['You asked for changes, nothing new since', 'Open']);
+  expect(said(32)).toEqual(['You commented, nothing new since', 'Open']);
+  expect(said(30)).toEqual(['Your review is not asked for', 'Open']);
+  expect(said(20)).toEqual(['You approved it', 'Open']);
+  expect(said(21)).toEqual(['Closed without a merge', 'Open']);
+  // Only the first of Your turn has the filled button.
+  expect(
+    [...document.querySelectorAll('td:last-child button[data-variant="default"]')].map(
+      (el) => el.closest('tr') === row(47),
+    ),
+  ).toEqual([true, true]);
+});
+
+test('a row has its comments, checks, other reviewers, size and badges, and Unknown for one not given', async () => {
+  const { row } = await reviews();
+  const cells = (number: number) =>
+    [...(row(number)?.querySelectorAll('td') ?? [])].slice(1, 5).map((el) => el.textContent);
+  expect(cells(39).slice(0, 2)).toEqual(['2 open2 new', 'Pass']);
+  expect(cells(39)[2]).toContain('Sam Reyes approved');
+  expect(cells(39)[2]).toContain('Ann Moor asked for changes');
+  expect(cells(39)[2]).toContain('+1Rui Tan has not answered');
+  expect(cells(52)).toEqual(['None', '1 failing', 'Only you', '+18 -33 files']);
+  expect(cells(55)[0]).toBe('All resolved');
+  expect(cells(30)).toEqual(['Unknown', 'Unknown', 'Only you', 'Unknown']);
+  const badge = (number: number) => row(number)?.querySelector('[data-slot="badge"]')?.textContent;
+  expect([36, 35, 20, 21, 47].map(badge)).toEqual([
+    'Conflicts',
+    'Draft',
+    'Merged',
+    'Closed',
+    undefined,
+  ]);
+});
+
+test('a review session says what it does, then leaves its drafts to decide on', async () => {
+  const { reason, step } = await reviews(
+    {},
+    { sessions: [review('aaaaaaaa', 47, 'working'), review('bbbbbbbb', 49, 'idle')] },
+  );
+  expect([reason(47), step(47)]).toEqual(['Claude Code is reading the changes', 'Open']);
+  expect([reason(49), step(49)]).toEqual([
+    'Claude Code reviewed it, 2 drafts to decide on',
+    'Decide',
+  ]);
+});
+
+test('the tabs and the filter narrow the rows, and no match says so with a way back', async () => {
+  const { byTestId, titles, tabs, row } = await reviews();
+  await click(tab('Waiting'));
+  expect(titles()).toEqual(['Ready to merge2', 'Waiting on others6']);
+  await click(tab('All'));
+  for (const [query, number] of [
+    ['night WATCH', 39],
+    ['sam reyes', 52],
+    ['feat/49', 49],
+    ['#55', 55],
+  ] as const) {
+    await fill(filter(), query);
+    expect(byTestId('queue-row')).toHaveLength(1);
+    expect(row(number)).toBeDefined();
+  }
+  await fill(filter(), 'lighthouse');
+  expect(byTestId('queue-empty')[0]?.textContent).toContain('matches "lighthouse"');
+  expect(tabs()).toEqual(['All0', 'Your turn0', 'Waiting0', 'Done0']);
+  await click(button('Clear the filter'));
+  expect(byTestId('queue-row')).toHaveLength(ROWS.length);
+});
+
+test('J and K move between rows, slash goes to the filter, and typing there moves nothing', async () => {
+  const { byTestId, views } = await reviews();
+  const rows = byTestId('pr-row');
+  await press(document.body, 'j');
+  expect(document.activeElement).toBe(rows[0]);
+  await press(document.activeElement, 'j');
+  await press(document.activeElement, 'j');
+  await press(document.activeElement, 'k');
+  expect(document.activeElement).toBe(rows[1]);
+  // Enter is the button's own click.
+  await click(document.activeElement as HTMLElement);
+  expect(views).toEqual([{ kind: 'pr', project: 'atlas-api', number: 31 }]);
+  await press(document.activeElement, '/');
+  expect(document.activeElement).toBe(filter());
+  await press(document.activeElement, 'j');
+  expect(document.activeElement).toBe(filter());
+});
+
+test('Start review starts it the way the project does and opens its session', async () => {
+  const { row, views, asked } = await reviews({
+    'prs defaults': () => envelope({ review: 'post' }),
+    'prs start': () =>
       envelope({
-        prs: args.includes('--all')
-          ? [pr('storefront', 482, 'need'), pr('storefront', 466, 'other')]
-          : [pr('storefront', 482, 'need'), pr('storefront', 470, 'waiting')],
-        blocked: [],
-        problems: [],
-        quiet: [],
+        session: 'rev00001',
+        round: 1,
+        mode: 'post',
+        worktree: '/wt/review/47',
+        head: 'abc1234',
+        existing: false,
+      }),
+  });
+  const start = row(47)?.querySelector<HTMLElement>('[data-testid="start-review"]');
+  expect(start?.textContent).toBe('Review and post');
+  await click(start ?? undefined);
+  expect(asked('start')).toEqual(['prs start --post -- storefront 47']);
+  expect(views).toEqual([{ kind: 'session', id: 'rev00001' }]);
+});
+
+test('Merge asks first, squashes, and reads the list again', async () => {
+  const { byTestId, asked, lists } = await reviews({
+    'prs merge': () => envelope({ number: 55, receipt: null }),
+  });
+  await click(byTestId('step-merge')[0]);
+  expect(asked('merge')).toEqual([]);
+  expect(byTestId('merge-pr-dialog')[0]?.textContent).toContain('Squash and merge #55?');
+  await click(byTestId('confirm-merge-pr')[0]);
+  expect(asked('merge')).toEqual(['prs merge --caller app --squash -- storefront 55']);
+  expect(lists()).toHaveLength(2);
+  expect(byTestId('merge-pr-dialog')).toHaveLength(0);
+});
+
+test('a signed out CLI keeps its set up line, also with nothing else to show', async () => {
+  const { byTestId, views } = await reviews({
+    prs: () =>
+      envelope({
+        prs: [],
+        blocked: [blocked],
+        problems: [{ project: 'atlas-api', reason: 'twg timeout' }],
+        quiet: ['kiosk'],
       } satisfies PrList),
   });
-  const byTestId = await renderWithMesa(<Storefront />, bridge);
-  expect(calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup')).toEqual([
-    ['--json', 'prs', '--project', 'storefront'],
-  ]);
-  expect(groupTitles()).toEqual(['Needs your review', 'Waiting on the author']);
-  expect(byTestId('project-reviews')[0]?.textContent).toContain('All open PRs');
+  expect(byTestId('queue-empty')[0]?.textContent).toContain('No pull requests need you.');
+  expect(byTestId('pr-setup-row')[0]?.textContent).toContain('pos-bridge Connect Bitbucket');
+  expect(byTestId('pr-problem')[0]?.textContent).toBe('atlas-api twg timeout');
+  expect(document.body.textContent).toContain('No open pull requests for you in kiosk');
+  await click(button('Set up'));
+  expect(views).toEqual([{ kind: 'prs-setup', project: 'pos-bridge' }]);
+});
 
-  await click(document.querySelector<HTMLButtonElement>('#reviews-all') ?? undefined);
-  expect(calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup').at(-1)).toEqual([
-    '--json',
-    'prs',
-    '--project',
-    'storefront',
-    '--all',
-  ]);
-  expect(groupTitles()).toEqual(['Needs your review', 'Not for you']);
+test('a list still being read and one that failed each say so, and Retry reads it again', async () => {
+  const waiting = await reviews({ prs: () => new Promise(() => undefined) });
+  expect(waiting.byTestId('queue-loading')).toHaveLength(1);
 
-  // Kept for the next visit, and across a restart.
-  await renderWithMesa(<Storefront />, bridge);
-  expect(calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup').at(-1)).toContain('--all');
+  let fails = true;
+  const { byTestId } = await reviews({
+    prs: () => (fails ? failure('the vault is locked', 'locked') : envelope(LIST)),
+  });
+  expect(byTestId('reviews-list')[0]?.textContent).toContain('the vault is locked');
+  fails = false;
+  await click(button('Retry'));
+  expect(byTestId('queue-row')).toHaveLength(ROWS.length);
+});
+
+test('a pull request shows in place of the list, with the way back to its project', async () => {
+  const { byTestId, views } = await reviews(
+    {},
+    { view: { kind: 'pr', project: 'storefront', number: 47 }, project: 'storefront' },
+  );
+  expect(byTestId('reviews-screen')[0]?.textContent).toContain('The pull request');
+  expect(byTestId('queue-row')).toHaveLength(0);
+  await click(byTestId('back-to-reviews')[0]);
+  expect(views).toEqual([{ kind: 'reviews', project: 'storefront' }]);
+});
+
+test('one project has the same rows, and All open PRs adds the ones not for me, kept', async () => {
+  const project = { project: 'storefront' };
+  const { byTestId, lists, views } = await reviews({}, project);
+  expect(byTestId('queue-row')).toHaveLength(ROWS.length);
+  expect(lists()).toContainEqual(['--json', 'prs', '--project', 'storefront', '--done']);
+  await click(document.querySelector<HTMLElement>('#reviews-all') ?? undefined);
+  expect(lists().at(-1)).toEqual(['--json', 'prs', '--project', 'storefront', '--all', '--done']);
+  await choose(document.querySelector<HTMLElement>('#reviews-project') ?? undefined, 'atlas-api');
+  expect(views).toEqual([{ kind: 'reviews', project: 'atlas-api' }]);
+  await reviews({}, project);
   expect(document.querySelector('#reviews-all')?.getAttribute('aria-checked')).toBe('true');
 });
 
 test('the list reads itself every 15 minutes, and on coming back once it is 2 minutes old', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: NOW });
   try {
-    const { bridge, calls } = fakeBridge({ prs: () => envelope(LIST) });
-    await renderWithMesa(<Storefront />, bridge);
-    const reads = () => calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup').length;
-    expect(reads()).toBe(1);
+    const { lists } = await reviews();
+    expect(lists()).toHaveLength(1);
     const focus = () => act(async () => void window.dispatchEvent(new Event('focus')));
 
     // Back to the window at once: the list is fresh, so no read.
     await focus();
-    expect(reads()).toBe(1);
+    expect(lists()).toHaveLength(1);
     await act(async () => void vi.advanceTimersByTime(PRS_STALE_MS));
     await focus();
-    expect(reads()).toBe(2);
+    expect(lists()).toHaveLength(2);
 
     await act(async () => void vi.advanceTimersByTime(PRS_EVERY_MS));
-    expect(reads()).toBe(3);
+    expect(lists()).toHaveLength(3);
   } finally {
     vi.useRealTimers();
   }
-});
-
-test('setup walks Install, Sign in, Connect Bitbucket and Check, resuming from what is done', async () => {
-  let state: PrSetupRow['state'] = 'missing';
-  const opened: string[] = [];
-  const platform = fakePlatform();
-  const { bridge, calls } = fakeBridge({
-    'prs setup': () => envelope([{ ...blocked, state }]),
-    'doctor install': () => {
-      state = 'unauthenticated';
-      return envelope({ name: 'twg', installed: true });
-    },
-    open: () => envelope({ id: 'termterm', receipt: null }),
-    prs: () =>
-      envelope({ prs: [pr('pos-bridge', 7, 'need')], blocked: [], problems: [], quiet: [] }),
-  });
-  const byTestId = await renderWithMesa(
-    <PrSetupScreen project="pos-bridge" onSession={(id) => opened.push(id)} />,
-    bridge,
-    platform,
-  );
-  const states = () => byTestId('pr-setup-step').map((s) => s.dataset.state);
-  expect(document.body.textContent).toContain('Connect Bitbucket');
-  expect(states()).toEqual(['current', 'later', 'later', 'later']);
-
-  await click(button('Install'));
-  expect(calls.some((c) => c.join(' ') === '--json doctor install twg')).toBe(true);
-  expect(states()).toEqual(['done', 'current', 'later', 'later']);
-
-  await click(button('Open terminal'));
-  expect(
-    calls.some(
-      (c) => c.includes('--terminal') && c.includes('--run=twg login') && c.at(-1) === 'pos-bridge',
-    ),
-  ).toBe(true);
-  expect(platform.pasteboard).toEqual([]);
-  expect(opened).toEqual(['termterm']);
-
-  state = 'ready';
-  await click(button('Check'));
-  expect(states()).toEqual(['done', 'done', 'current', 'later']);
-
-  await click(button('Open terminal'));
-  expect(calls.some((c) => c.includes('--run=twg setup bitbucket'))).toBe(true);
-  expect(states()).toEqual(['done', 'done', 'done', 'current']);
-  expect(localStorage.length).toBe(0);
-
-  const setupReads = calls.filter((c) => c[1] === 'prs' && c[2] === 'setup').length;
-  await click(button('Check'));
-  expect(states()).toEqual(['done', 'done', 'done', 'done']);
-  // The proof is listing the project; setup is not read again for it.
-  expect(calls.at(-1)).toEqual(['--json', 'prs', '--project', 'pos-bridge']);
-  expect(calls.filter((c) => c[1] === 'prs' && c[2] === 'setup')).toHaveLength(setupReads);
-  expect(document.body.textContent).toContain('Bitbucket is connected.');
-});
-
-test('without Homebrew, Install shows the official installer to copy, then Check again leads', async () => {
-  const { bridge, calls } = fakeBridge({
-    'prs setup': () => envelope([blocked]),
-    'doctor install': () => ({
-      ok: false,
-      error: { code: 'not_found', message: 'Homebrew is not installed' },
-    }),
-  });
-  await renderWithMesa(<PrSetupScreen project="pos-bridge" onSession={() => undefined} />, bridge);
-  await click(button('Install'));
-  expect(document.body.textContent).toContain(
-    'bash <(curl -fsSL https://teamwork-graph.atlassian.com/cli/install)',
-  );
-  // Install would only fail again: it gives way to Check again, which reads the setup.
-  expect(button('Install')).toBeUndefined();
-  const reads = calls.filter((c) => c[1] === 'prs' && c[2] === 'setup').length;
-  await click(button('Check again'));
-  expect(calls.filter((c) => c[1] === 'prs' && c[2] === 'setup').length).toBeGreaterThan(reads);
-});
-
-test('a project that is not on GitHub or Bitbucket gets a way to put it there', async () => {
-  const opened: string[] = [];
-  const { bridge, calls } = fakeBridge({
-    'prs setup': () =>
-      envelope([{ project: 'pos-bridge', create: 'gh auth login --web && gh repo create' }]),
-    open: () => envelope({ id: 'termterm', receipt: null }),
-  });
-  await renderWithMesa(
-    <PrSetupScreen project="pos-bridge" onSession={(id) => opened.push(id)} />,
-    bridge,
-  );
-  await click(button('Put it on GitHub'));
-  expect(calls.some((c) => c.some((arg) => /^--run=.*&& gh repo create$/.test(arg)))).toBe(true);
-  expect(opened).toEqual(['termterm']);
-});
-
-test('a project whose origin is on another host is not offered GitHub', async () => {
-  const { bridge } = fakeBridge({
-    'prs setup': () => envelope([{ project: 'pos-bridge', elsewhere: true }]),
-  });
-  const byTestId = await renderWithMesa(
-    <PrSetupScreen project="pos-bridge" onSession={() => undefined} />,
-    bridge,
-  );
-  expect(byTestId('pr-setup-elsewhere')).toHaveLength(1);
-  expect(button('Put it on GitHub')).toBeUndefined();
 });
