@@ -1,10 +1,10 @@
 import type { ProjectSort } from '@mesa/core';
-import { ArrowUpDown, Check } from 'lucide-react';
+import { ArrowUpDown } from 'lucide-react';
+import { ChoiceMenuItem } from '@/components/controls/ChoiceMenuItem';
 import { IconButton } from '@/components/controls/IconButton';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
@@ -30,15 +30,13 @@ export function ProjectSortMenu(props: { sort: ProjectSort; onSort: (sort: Proje
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {OPTIONS.map(([value, label]) => (
-          <DropdownMenuItem
+          <ChoiceMenuItem
             key={value}
-            role="menuitemradio"
-            aria-checked={props.sort === value}
+            checked={props.sort === value}
             onSelect={() => props.onSort(value)}
           >
-            <Check aria-hidden className={props.sort === value ? 'size-4' : 'size-4 invisible'} />{' '}
             {label}
-          </DropdownMenuItem>
+          </ChoiceMenuItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

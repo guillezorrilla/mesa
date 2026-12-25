@@ -3,6 +3,7 @@ import { checkText, sessionFolder } from '@mesa/core/browser';
 import { Copy } from 'lucide-react';
 import { useState } from 'react';
 import { useToast } from '@/components/status/Toast';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useRun } from '@/lib/calls/useCommand';
 
 /**
@@ -12,6 +13,7 @@ import { useRun } from '@/lib/calls/useCommand';
 export function useRunCheck() {
   const run = useRun();
   const toast = useToast();
+  const { clipboard } = usePlatform();
   const [checking, setChecking] = useState(false);
   const check = async (row: TreeRow & { project: string }) => {
     const folder = sessionFolder(row);
@@ -27,7 +29,7 @@ export function useRunCheck() {
     toast([first, ...errors.slice(0, 3)].join('\n'), 'alert', {
       label: 'Copy log path',
       icon: Copy,
-      onFollow: () => void navigator.clipboard.writeText(result.log),
+      onFollow: () => void clipboard.write(result.log),
     });
   };
   return { check, checking };

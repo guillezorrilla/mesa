@@ -1,4 +1,5 @@
 import { sessionLabel } from '@mesa/core/browser';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useCommand } from '@/lib/calls/useCommand';
 
 /** All sessions, one live session, or a past session whose usage is still retained. */
@@ -11,25 +12,27 @@ export function UsageScope(props: {
   const sessions = useCommand('sessions.all');
   const live = sessions.data?.filter((row) => row.managed && row.agent !== 'terminal') ?? [];
   return (
-    <select
-      aria-label="Usage scope"
-      className="h-7 max-w-56 rounded-md border border-input bg-card px-2 text-xs text-foreground"
-      value={props.value}
-      onChange={(event) => props.onChange(event.target.value)}
-    >
-      <option value="">All sessions</option>
-      {live.map((row) => (
-        <option key={row.id} value={row.id}>
-          {sessionLabel(row)} ({row.id})
-        </option>
-      ))}
-      {props.retained
-        .filter((id) => !live.some((row) => row.id === id))
-        .map((id) => (
-          <option key={id} value={id}>
-            {id} (retained usage)
-          </option>
+    <div className="w-56">
+      <NativeSelect
+        size="sm"
+        aria-label="Usage scope"
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      >
+        <NativeSelectOption value="">All sessions</NativeSelectOption>
+        {live.map((row) => (
+          <NativeSelectOption key={row.id} value={row.id}>
+            {sessionLabel(row)} ({row.id})
+          </NativeSelectOption>
         ))}
-    </select>
+        {props.retained
+          .filter((id) => !live.some((row) => row.id === id))
+          .map((id) => (
+            <NativeSelectOption key={id} value={id}>
+              {id} (retained usage)
+            </NativeSelectOption>
+          ))}
+      </NativeSelect>
+    </div>
   );
 }

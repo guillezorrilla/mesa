@@ -1,6 +1,7 @@
 import type { Machine, MachineRemoved } from '@mesa/core';
 import { MoreHorizontal, Server } from 'lucide-react';
 import { useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
@@ -110,15 +111,7 @@ export function MachineRow(props: {
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                disabled={acting}
-                aria-label={`${name} actions`}
-                title={`${name} actions`}
-              >
-                <MoreHorizontal aria-hidden />
-              </Button>
+              <IconButton disabled={acting} icon={MoreHorizontal} label={`${name} actions`} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {!unfinished && (

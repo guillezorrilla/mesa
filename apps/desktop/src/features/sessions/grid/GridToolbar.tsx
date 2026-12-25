@@ -2,8 +2,10 @@ import type { GridGroup, ManagedRow } from '@mesa/core';
 import { projectLabel, sessionLabel } from '@mesa/core/browser';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 export function GridToolbar(props: {
   live: ManagedRow[];
@@ -54,20 +56,21 @@ export function GridToolbar(props: {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          data-testid="grid-session-picker"
-          aria-label="Live session to add"
-          className="h-9 min-w-40 rounded-md border border-input bg-background px-2 text-sm"
-          value={selected}
-          onChange={(event) => setPicked(event.target.value)}
-        >
-          <option value="">Choose live session</option>
-          {available.map((row) => (
-            <option key={row.id} value={row.id}>
-              {sessionLabel(row)} ({projectLabel(row.project)})
-            </option>
-          ))}
-        </select>
+        <div className="w-56">
+          <NativeSelect
+            data-testid="grid-session-picker"
+            aria-label="Live session to add"
+            value={selected}
+            onChange={(event) => setPicked(event.target.value)}
+          >
+            <NativeSelectOption value="">Choose live session</NativeSelectOption>
+            {available.map((row) => (
+              <NativeSelectOption key={row.id} value={row.id}>
+                {sessionLabel(row)} ({projectLabel(row.project)})
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
         <Button
           variant="outline"
           size="sm"
@@ -116,10 +119,9 @@ export function GridToolbar(props: {
             <Button variant="ghost" size="sm" onClick={() => props.onOpenGroup(group)}>
               {group.name} ({group.sessions.length})
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={
+            <IconButton
+              icon={Trash2}
+              label={
                 removing === group.name ? `Confirm remove ${group.name}` : `Remove ${group.name}`
               }
               onClick={() => {
@@ -129,9 +131,7 @@ export function GridToolbar(props: {
                 } else setRemoving(group.name);
               }}
               disabled={props.busy}
-            >
-              <Trash2 aria-hidden />
-            </Button>
+            />
           </div>
         ))}
         {props.groups.length === 0 && (

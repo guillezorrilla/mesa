@@ -1,6 +1,7 @@
 import type { SessionControls } from '@mesa/core';
 import { Gauge, Loader2 } from 'lucide-react';
 import { useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { resetText } from '@/features/usage/limits/limitText';
@@ -22,9 +23,7 @@ export function UsagePopover(props: { controls: SessionControls; onCheck: () => 
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Usage" className="size-7">
-          <Gauge aria-hidden />
-        </Button>
+        <IconButton icon={Gauge} label="Usage" className="size-7" />
       </PopoverTrigger>
       <PopoverContent data-testid="usage-card" align="end" className="w-96 text-xs">
         {limits?.length ? (

@@ -1,6 +1,7 @@
 import type { DoctorReport } from '@mesa/core';
-import { ChevronDown, ChevronRight, CircleCheck, Search, Settings, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleCheck, Settings, X } from 'lucide-react';
 import { useState } from 'react';
+import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { type Message, warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
@@ -12,7 +13,6 @@ import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { LiveActions } from '@/lib/place/LiveActions';
 import { usePlace } from '@/lib/place/usePlace';
-import { AS_TYPED } from '@/lib/text/asTyped';
 import { cn } from '@/lib/utils';
 import { AgentSettingsPanel } from './agents/AgentSettingsPanel';
 import { CATEGORIES, type SettingsCategory } from './categories';
@@ -185,17 +185,13 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
             </Muted>
           </div>
           <div className="p-3">
-            <label className="flex items-center gap-2 rounded-lg border border-input bg-background px-3 py-2">
-              <Search aria-hidden className="size-4 text-muted-foreground" />
-              <input
-                {...AS_TYPED}
-                aria-label="Search settings"
-                className="min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
-                placeholder="Search settings"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
+            <FilterField
+              label="Search settings"
+              placeholder="Search settings"
+              value={query}
+              onChange={setQuery}
+              className="py-2"
+            />
           </div>
           <nav aria-label="Settings categories" className="min-h-0 flex-1 overflow-y-auto px-3">
             {categories.map((entry) => {

@@ -1,5 +1,6 @@
 import type { Config } from '@mesa/core';
 import { ExternalLink, Maximize2, Minimize2, X } from 'lucide-react';
+import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import type { OpenWay } from '@/features/files/useOpenFile';
@@ -55,14 +56,11 @@ export function TerminalPanel(props: {
           <CardTitle className="min-w-0 truncate font-mono text-sm">{props.sessionId}</CardTitle>
           <div className="flex shrink-0 gap-1">
             {props.grid && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={props.zoomed ? `Unzoom ${props.sessionId}` : `Zoom ${props.sessionId}`}
+              <IconButton
+                icon={props.zoomed ? Minimize2 : Maximize2}
+                label={props.zoomed ? `Unzoom ${props.sessionId}` : `Zoom ${props.sessionId}`}
                 onClick={props.onZoom}
-              >
-                {props.zoomed ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
-              </Button>
+              />
             )}
             <Button
               variant="ghost"

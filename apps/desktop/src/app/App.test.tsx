@@ -2659,7 +2659,9 @@ test('Search Mesa offers Search vault for typed text, which opens the Vault scre
   expect(byTestId('palette-hit').map((hit) => hit.dataset.value)).toEqual(['vault:harbour lights']);
   await press(input, 'Enter');
   expect(byTestId('vault-panel')).toHaveLength(1);
-  expect(document.querySelector<HTMLInputElement>('#vault-search')?.value).toBe('harbour lights');
+  expect(
+    document.querySelector<HTMLInputElement>('[aria-label="Vault browser"] [type="search"]')?.value,
+  ).toBe('harbour lights');
   expect(calls).toContainEqual(['--json', 'vault', 'search', '--', 'harbour lights']);
   expect(byTestId('vault-results-said')[0]?.textContent).toBe('No items match "harbour lights".');
 });

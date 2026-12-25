@@ -1,6 +1,7 @@
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ChoiceMenuItem } from '@/components/controls/ChoiceMenuItem';
+import { FilterField } from '@/components/controls/FilterField';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import {
@@ -8,7 +9,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { AS_TYPED } from '@/lib/text/asTyped';
 import { GROUPINGS, type Grouping } from './list/groupTickets';
 import { LAYOUTS, type Layout } from './scope/useTasksFilter';
 
@@ -100,22 +100,13 @@ export function TasksBar(props: {
       >
         {props.count}
       </span>
-      <label
-        htmlFor="tasks-search"
-        className="mr-2 ml-auto flex h-8 min-w-48 max-w-72 flex-1 items-center gap-2 rounded-md border border-input bg-background px-2.5 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/80"
-      >
-        <Search aria-hidden className="size-3.5 text-muted-foreground" />
-        <input
-          {...AS_TYPED}
-          id="tasks-search"
-          type="search"
-          aria-label="Search tickets"
-          placeholder="Search by title or key"
-          value={props.query}
-          onChange={(event) => props.onQuery(event.currentTarget.value)}
-          className="w-full bg-transparent text-[13px] outline-none"
-        />
-      </label>
+      <FilterField
+        label="Search tickets"
+        placeholder="Search by title or key"
+        value={props.query}
+        onChange={props.onQuery}
+        className="mr-2 ml-auto h-8 min-w-48 max-w-72"
+      />
     </div>
   );
 }
