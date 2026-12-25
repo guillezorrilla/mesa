@@ -20,8 +20,11 @@ export function CommentRow(props: {
   const { place, selected } = props;
   const id = useId();
   const row = useRef<HTMLDivElement>(null);
+  // Once each time it is picked, not again when the kept screen is shown again.
+  const sought = useRef(false);
   useEffect(() => {
-    if (selected) row.current?.scrollIntoView?.({ block: 'nearest' });
+    if (selected && !sought.current) row.current?.scrollIntoView?.({ block: 'nearest' });
+    sought.current = Boolean(selected);
   }, [selected]);
   return (
     <div

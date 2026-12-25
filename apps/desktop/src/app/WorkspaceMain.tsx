@@ -1,5 +1,6 @@
 import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
 import { useState } from 'react';
+import { KeptScreen } from '@/components/layout/KeptScreen';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
 import { AboutScreen } from '@/features/about/AboutScreen';
@@ -34,7 +35,12 @@ import { VaultScreen } from '@/features/vault/VaultScreen';
 import type { CommandState } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
-import { isReviews, type ProjectTab, type WorkspaceView } from '@/lib/window/workspaceView';
+import {
+  isReviews,
+  type ProjectTab,
+  type ReviewsView,
+  type WorkspaceView,
+} from '@/lib/window/workspaceView';
 
 /** A sidebar request the Sessions screen acts on once per new `count`. */
 export type SessionRequest = { count: number; ids: string[] };
@@ -55,6 +61,8 @@ export function WorkspaceMain(props: {
   onRowsChange: (rows: TreeRow[]) => void;
   onSessionsLoaded: () => void;
   onFilesDirtyChange: (dirty: boolean) => void;
+  /** Where Reviews is or was left; none before its first visit. */
+  reviews?: ReviewsView;
   /** The project Reviews is narrowed to, empty for all. */
   reviewsProject: string;
   onReviewsProject: (project: string) => void;
@@ -69,7 +77,7 @@ export function WorkspaceMain(props: {
   promptInsertRequest?: { session: string; text: string };
   fileRequest?: FileRequest;
 }) {
-  const { view, project, navigate, config, projects, prompts, needsProfileSetup } = props;
+  const { view, reviews, project, navigate, config, projects, prompts, needsProfileSetup } = props;
   // Each project's tab, so going back to one keeps it.
   const [projectTabs, setProjectTabs] = useState<Record<string, ProjectTab>>({});
   const { machine } = usePlace();
@@ -164,39 +172,41 @@ export function WorkspaceMain(props: {
           onSession={(id) => navigate({ kind: 'session', id })}
         />
       </div>
-      {isReviews(view) && (
-        <ReviewsScreen
-          view={view}
-          onView={navigate}
-          project={props.reviewsProject}
-          onProject={props.onReviewsProject}
-          sessions={props.sessions}
-          projects={projects.data}
-        >
-          {view.kind === 'prs-setup' && (
-            <PrSetupScreen
-              key={view.project}
-              project={view.project}
-              onSession={(id) => navigate({ kind: 'session', id })}
-            />
-          )}
-          {view.kind === 'pr' && (
-            <PrScreen
-              key={prKey(view)}
-              project={view.project}
-              number={view.number}
-              sessions={props.sessions}
-              agent={projects.data?.find((p) => p.name === view.project)?.agent}
-              at={view.at}
-              onBack={() =>
-                navigate({
-                  kind: 'reviews',
-                  ...(props.reviewsProject ? { project: props.reviewsProject } : {}),
-                })
-              }
-            />
-          )}
-        </ReviewsScreen>
+      {reviews && (
+        <KeptScreen shown={isReviews(view)}>
+          <ReviewsScreen
+            view={reviews}
+            onView={navigate}
+            project={props.reviewsProject}
+            onProject={props.onReviewsProject}
+            sessions={props.sessions}
+            projects={projects.data}
+          >
+            {reviews.kind === 'prs-setup' && (
+              <PrSetupScreen
+                key={reviews.project}
+                project={reviews.project}
+                onSession={(id) => navigate({ kind: 'session', id })}
+              />
+            )}
+            {reviews.kind === 'pr' && (
+              <PrScreen
+                key={prKey(reviews)}
+                project={reviews.project}
+                number={reviews.number}
+                sessions={props.sessions}
+                agent={projects.data?.find((p) => p.name === reviews.project)?.agent}
+                at={reviews.at}
+                onBack={() =>
+                  navigate({
+                    kind: 'reviews',
+                    ...(props.reviewsProject ? { project: props.reviewsProject } : {}),
+                  })
+                }
+              />
+            )}
+          </ReviewsScreen>
+        </KeptScreen>
       )}
       {view.kind === 'tasks' && (
         <TasksScreen

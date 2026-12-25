@@ -1,12 +1,13 @@
 import type { PrDetail } from '@mesa/core';
 import { MessageSquarePlus, X } from 'lucide-react';
-import { Children, type ReactNode, useState } from 'react';
+import { Children, type ReactNode, useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { CenteredState } from '@/components/status/CenteredState';
 import { RetryState } from '@/components/status/RetryState';
 import { Button } from '@/components/ui/button';
 import { CodeEditor } from '@/features/files/editor/CodeEditor';
+import type { ViewState } from '@/features/files/editor/monaco/loadMonaco';
 import { useEditorSettings } from '@/features/files/editor/useEditorSettings';
 import { useTextBuffer } from '@/features/files/editor/useTextBuffer';
 import type { DiffFile } from '@/features/git/diff/diffFiles';
@@ -86,8 +87,9 @@ function ReadOnlyText(props: {
 }) {
   const { settings } = useEditorSettings();
   const buffer = useTextBuffer({ path: props.path, value: props.text, onChange: () => {} });
-  // One object, as the editor goes there once for each new one.
-  const [jump] = useState({ line: props.line });
+  // Once: the editor made again when the screen is shown again starts where it was left.
+  const [jump, setJump] = useState<{ line?: number } | undefined>({ line: props.line });
+  const view = useRef<ViewState>(null);
   if (!buffer) return <CenteredState message="Opening the editor..." />;
   return (
     <CodeEditor
@@ -95,7 +97,9 @@ function ReadOnlyText(props: {
       model={buffer.model}
       label={`${props.path}, read only`}
       settings={settings}
+      view={view}
       jump={jump}
+      onJumped={() => setJump(undefined)}
       onLine={props.onLine}
       readOnly
     />

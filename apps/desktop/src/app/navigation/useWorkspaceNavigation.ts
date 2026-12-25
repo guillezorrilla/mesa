@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
 import type { SettingsCategory } from '@/features/settings/categories';
-import type { PrRef } from '@/lib/client/projects/prs';
 import { usePlace } from '@/lib/place/usePlace';
 import { useLatest } from '@/lib/useLatest';
-import type { WorkspaceView } from '@/lib/window/workspaceView';
+import { isReviews, type ReviewsView, type WorkspaceView } from '@/lib/window/workspaceView';
 import type { Overlay } from './navigation';
 
 /**
@@ -29,10 +28,13 @@ export function useWorkspaceNavigation() {
       }),
     [],
   );
-  // The pull request last shown, so going back to Reviews keeps it.
-  const [lastPr, setLastPr] = useState<PrRef>();
-  if (view.kind === 'pr' && (view.project !== lastPr?.project || view.number !== lastPr.number))
-    setLastPr({ project: view.project, number: view.number });
+  // Where Reviews is, or was left: its screen is kept there while another shows.
+  const [reviews, setReviews] = useState<ReviewsView>();
+  if (isReviews(view)) {
+    if (view !== reviews) setReviews(view);
+  } else if (reviews?.kind === 'pr' && reviews.at)
+    // Landed there once: coming back stays where the person went from there.
+    setReviews({ kind: 'pr', project: reviews.project, number: reviews.number });
   // The project Reviews is narrowed to, kept while a pull request or another screen shows.
   const [reviewsProject, setReviewsProject] = useProjectFilter(
     view.kind === 'reviews' ? view : undefined,
@@ -115,7 +117,7 @@ export function useWorkspaceNavigation() {
     discardPending,
     /** Stays on the project, keeping its unsaved file edits. */
     cancelPending: () => setLeave(undefined),
-    lastPr,
+    reviews,
     reviewsProject,
     setReviewsProject,
   };

@@ -8,6 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { GROUPINGS, type Grouping } from './list/groupTickets';
 import { LAYOUTS, type Layout } from './scope/useTasksFilter';
 
@@ -109,6 +110,7 @@ export function TasksBar(props: {
       >
         <Search aria-hidden className="size-3.5 text-muted-foreground" />
         <input
+          {...AS_TYPED}
           id="tasks-search"
           type="search"
           aria-label="Search tickets"
