@@ -1,7 +1,8 @@
 import type { VaultInventory, VaultItem } from '@mesa/core';
 import { matchesVaultFilter, VAULT_CATEGORIES, VAULT_KINDS } from '@mesa/core/browser';
-import { FileText, Link2Off, Search } from 'lucide-react';
+import { FileText, Link2Off } from 'lucide-react';
 import { useState } from 'react';
+import { FilterField } from '@/components/controls/FilterField';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -11,7 +12,6 @@ import {
   NativeSelectOption,
 } from '@/components/ui/native-select';
 import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
-import { AS_TYPED } from '@/lib/text/asTyped';
 import { CompanyNoteView } from '../company/CompanyNoteView';
 import { isCompanyPath } from '../company/companyPath';
 import { VaultReader } from './VaultReader';
@@ -127,25 +127,17 @@ export function VaultBrowser({
           setQuery(draft.trim());
         }}
       >
-        <label className="flex min-w-48 max-w-md flex-1 items-center gap-2 rounded-lg bg-background px-2.5 py-1.5">
-          <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <input
-            {...AS_TYPED}
-            id="vault-search"
-            data-testid="vault-search"
-            type="search"
-            aria-label="Search"
-            className="min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
-            value={draft}
-            onInput={(event) => {
-              const text = event.currentTarget.value;
-              setDraft(text);
-              // Emptied, the tree comes back without waiting for Enter.
-              if (!text.trim()) setQuery('');
-            }}
-            placeholder="Search the vault, then Enter"
-          />
-        </label>
+        <FilterField
+          label="Search"
+          placeholder="Search the vault, then Enter"
+          value={draft}
+          onChange={(text) => {
+            setDraft(text);
+            // Emptied, the tree comes back without waiting for Enter.
+            if (!text.trim()) setQuery('');
+          }}
+          className="min-w-48 max-w-md"
+        />
         <div className="max-w-full">
           <ProjectFilterField
             id="vault-project"

@@ -1,4 +1,5 @@
 import { Plus, X } from 'lucide-react';
+import { IconButton } from '@/components/controls/IconButton';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -83,14 +84,11 @@ export function CloudEnvPicker(props: {
             value={row.filter}
             onChange={(event) => change(i, { filter: event.currentTarget.value })}
           />
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Remove env"
+          <IconButton
+            icon={X}
+            label="Remove env"
             onClick={() => props.onRows(rows.filter((_, j) => j !== i))}
-          >
-            <X aria-hidden />
-          </Button>
+          />
         </div>
       ))}
       <Button

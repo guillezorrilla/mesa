@@ -1,6 +1,7 @@
 import type { KeyRow } from '@mesa/core';
 import type { SystemOneProvider } from '@mesa/core/browser';
 import { ChevronRight, MoreHorizontal } from 'lucide-react';
+import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -81,15 +82,11 @@ export function DecisionModelRow(props: {
             {connected && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={`${label} actions`}
-                    title={`${label} actions`}
+                  <IconButton
+                    icon={MoreHorizontal}
+                    label={`${label} actions`}
                     disabled={props.acting}
-                  >
-                    <MoreHorizontal aria-hidden />
-                  </Button>
+                  />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onSelect={props.onConnect}>Replace {secret}</DropdownMenuItem>

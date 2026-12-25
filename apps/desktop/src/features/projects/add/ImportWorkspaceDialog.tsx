@@ -1,6 +1,7 @@
 import type { DiscoveredProject } from '@mesa/core';
 import { FolderOpen, FolderSearch } from 'lucide-react';
 import { useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -78,11 +79,10 @@ export function ImportWorkspaceDialog(props: {
               disabled={acting}
               onChange={(event) => changePath(event.target.value)}
             />
-            <Button
-              type="button"
-              variant="ghost"
+            <IconButton
               size="icon"
-              aria-label="Choose workspace folder"
+              icon={FolderOpen}
+              label="Choose workspace folder"
               disabled={acting}
               onClick={() =>
                 void act(async () => {
@@ -91,9 +91,7 @@ export function ImportWorkspaceDialog(props: {
                   return undefined;
                 })
               }
-            >
-              <FolderOpen aria-hidden />
-            </Button>
+            />
             <Button type="submit" data-testid="discover-projects" disabled={acting || !path.trim()}>
               {acting ? 'Working...' : 'Scan'}
             </Button>

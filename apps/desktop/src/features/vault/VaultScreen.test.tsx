@@ -19,6 +19,7 @@ import {
   failure,
   fakeBridge,
   fakePlatform,
+  fill,
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
@@ -520,11 +521,10 @@ const FOUND: VaultSearch = {
 
 /** Types `text` in the Vault screen's search box and presses Enter, as a person does. */
 async function search(text: string) {
-  const input = document.querySelector<HTMLInputElement>('#vault-search') as HTMLInputElement;
-  await act(async () => {
-    input.value = text;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const input = document.querySelector<HTMLInputElement>(
+    '[aria-label="Vault browser"] [type="search"]',
+  ) as HTMLInputElement;
+  await fill(input, text);
   await act(async () => input.form?.requestSubmit());
 }
 const results = (byTestId: (id: string) => HTMLElement[]) =>
@@ -627,7 +627,9 @@ test('a replaced decision says so and leads to the one that replaced it', async 
 test('a query given to the screen, as Search Mesa gives it, searches at once', async () => {
   const { bridge, calls } = readerBridge({ 'vault search': () => envelope(FOUND) });
   const byTestId = await renderWithMesa(<VaultScreen query="tide" />, bridge);
-  expect(document.querySelector<HTMLInputElement>('#vault-search')?.value).toBe('tide');
+  expect(
+    document.querySelector<HTMLInputElement>('[aria-label="Vault browser"] [type="search"]')?.value,
+  ).toBe('tide');
   expect(calls).toContainEqual(['--json', 'vault', 'search', '--', 'tide']);
   expect(results(byTestId)).toHaveLength(2);
 });
@@ -859,7 +861,7 @@ test('a missing folder, a vault that does not open, an empty one, and one not la
       'Your knowledge starts hereNotes, decisions, and session summaries will collect here as you work./h/vault Set up vault',
     ],
   ]);
-  expect(byTestId('vault-search')).toEqual([]);
+  expect(document.querySelector('[aria-label="Vault browser"] [type="search"]')).toBeNull();
 
   byTestId = await renderWithMesa(
     <VaultScreen />,
@@ -957,7 +959,9 @@ test("the profile's vault moved: its filters, search, and selection start over o
   listed = OTHER; // `mesa config set vault` pointed the profile elsewhere
   await focus();
   expect(showsFirst()).toEqual([]);
-  expect(document.querySelector<HTMLInputElement>('#vault-search')?.value).toBe('');
+  expect(
+    document.querySelector<HTMLInputElement>('[aria-label="Vault browser"] [type="search"]')?.value,
+  ).toBe('');
   expect(document.querySelector<HTMLSelectElement>('#vault-project')?.value).toBe('');
   expect(byTestId('vault-item')[0]?.textContent).toContain('Select an item');
   expect(labels(byTestId)).toEqual(['wiki, 1 item']);

@@ -2,7 +2,7 @@ import type { ClickupWorkspace } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { ChevronRight, Folder, List } from 'lucide-react';
 import { useState } from 'react';
-import { Input } from '@/components/ui/input';
+import { FilterField } from '@/components/controls/FilterField';
 import { useToggleSet } from '@/lib/useToggleSet';
 import { cn } from '@/lib/utils';
 import { clickupHex } from '../../clickup/clickupHex';
@@ -101,12 +101,11 @@ export function ClickupLocationTree(props: {
   const shown = trees.map((t) => ({ ...t, nodes: matching(t.nodes, words) }));
   return (
     <div className="grid gap-1.5">
-      <Input
-        type="search"
+      <FilterField
+        label="Search Spaces, Folders and Lists"
         placeholder="Search Spaces, Folders and Lists"
-        aria-label="Search Spaces, Folders and Lists"
         value={search}
-        onChange={(event) => setSearch(event.target.value)}
+        onChange={setSearch}
       />
       <div
         role="tree"

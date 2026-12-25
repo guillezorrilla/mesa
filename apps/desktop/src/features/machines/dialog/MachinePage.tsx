@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import { type ReactNode, use } from 'react';
-import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/controls/IconButton';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { HoldContext } from './useHold';
 
@@ -18,15 +18,12 @@ export function MachinePage(props: {
     <>
       <div className="flex items-start gap-2 border-b py-4 pr-12 pl-6">
         {onBack && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Back"
+          <IconButton
+            icon={ArrowLeft}
+            label="Back"
             className="-mt-1.5 -ml-2"
             onClick={() => first(onBack)}
-          >
-            <ArrowLeft aria-hidden />
-          </Button>
+          />
         )}
         <div className="min-w-0 space-y-1">
           <DialogTitle>{props.title}</DialogTitle>

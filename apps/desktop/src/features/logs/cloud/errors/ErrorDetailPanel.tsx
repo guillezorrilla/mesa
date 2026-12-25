@@ -14,6 +14,7 @@ import { ExternalLink, MessageSquareText, Rocket, Wrench } from 'lucide-react';
 import { ExternalLink as Link } from '@/components/controls/ExternalLink';
 import { CountPill } from '@/components/figures/CountPill';
 import { Sparkline } from '@/components/figures/Sparkline';
+import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import type { CloudFilters } from '@/lib/client/projects/logs';
@@ -32,9 +33,7 @@ import { ErrorOccurrencesPanel } from './ErrorOccurrencesPanel';
 function Section(props: { title: string; children: React.ReactNode }) {
   return (
     <section aria-label={props.title} className="grid gap-1.5">
-      <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-        {props.title}
-      </h3>
+      <SectionLabel>{props.title}</SectionLabel>
       {props.children}
     </section>
   );

@@ -105,13 +105,16 @@ test('the scope narrows to a project, then in one pick to a team board, and both
 
 test('search, Has a session and Assigned to me narrow the list, and a saved view stands in for the scope', async () => {
   const { byTestId, rows, listed } = await tasks();
-  await fill('tasks-search', 'frn');
+  await fill(document.querySelector<HTMLInputElement>('[aria-label="Search tickets"]'), 'frn');
   expect(rows()).toEqual(['linear:FRN-27']);
-  await fill('tasks-search', 'no such words');
+  await fill(
+    document.querySelector<HTMLInputElement>('[aria-label="Search tickets"]'),
+    'no such words',
+  );
   expect(byTestId('tasks-screen')[0]?.textContent).toContain(
     'No ticket matches among those read so far.',
   );
-  await fill('tasks-search', '');
+  await fill(document.querySelector<HTMLInputElement>('[aria-label="Search tickets"]'), '');
   await click(button('Has a session'));
   expect(listed()).toBe('tickets --with-session');
   await click(button('Assigned to me'));

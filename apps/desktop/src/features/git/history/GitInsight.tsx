@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react';
+import { ExternalLink } from '@/components/controls/ExternalLink';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -72,14 +73,9 @@ export function GitInsight(props: { project: string; checkout?: string }) {
                 {pr.branch} - sessions {pr.sessionIds.join(', ')}
               </Muted>
               <Muted size="xs">Updated {pr.updatedAt}</Muted>
-              <a
-                className="break-all text-xs text-primary underline"
-                href={pr.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <ExternalLink href={pr.url} className="break-all text-xs text-primary underline">
                 {pr.url}
-              </a>
+              </ExternalLink>
             </div>
           ))}
           {prs.limited && <Muted size="xs">Only the latest 100 PRs were checked.</Muted>}

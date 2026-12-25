@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight, ExternalLink, RotateCcw, Search } from 'lucide-react';
+import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -24,26 +25,13 @@ export function BrowserToolbar(props: {
         props.onNavigate();
       }}
     >
-      <Button
-        type="button"
-        size="icon-sm"
-        variant="ghost"
+      <IconButton disabled={!props.current} icon={ArrowLeft} label="Back" onClick={props.onBack} />
+      <IconButton
         disabled={!props.current}
-        aria-label="Back"
-        onClick={props.onBack}
-      >
-        <ArrowLeft aria-hidden />
-      </Button>
-      <Button
-        type="button"
-        size="icon-sm"
-        variant="ghost"
-        disabled={!props.current}
-        aria-label="Forward"
+        icon={ArrowRight}
+        label="Forward"
         onClick={props.onForward}
-      >
-        <ArrowRight aria-hidden />
-      </Button>
+      />
       <Input
         aria-label="Browser address"
         value={props.address}
@@ -53,26 +41,18 @@ export function BrowserToolbar(props: {
       <Button type="submit" size="icon-sm" disabled={props.busy} aria-label="Go to address">
         <Search aria-hidden />
       </Button>
-      <Button
-        type="button"
-        size="icon-sm"
-        variant="ghost"
+      <IconButton
         disabled={!props.current || props.busy}
-        aria-label="Reload page"
+        icon={RotateCcw}
+        label="Reload page"
         onClick={props.onReload}
-      >
-        <RotateCcw aria-hidden />
-      </Button>
-      <Button
-        type="button"
-        size="icon-sm"
-        variant="ghost"
+      />
+      <IconButton
         disabled={!props.current || props.acting}
-        aria-label="Open in default browser"
+        icon={ExternalLink}
+        label="Open in default browser"
         onClick={props.onOpenExternal}
-      >
-        <ExternalLink aria-hidden />
-      </Button>
+      />
     </form>
   );
 }

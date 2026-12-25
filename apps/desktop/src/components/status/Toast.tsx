@@ -1,5 +1,6 @@
 import { ArrowRight, CircleCheck, type LucideIcon, TriangleAlert, X } from 'lucide-react';
 import { createContext, type ReactNode, use, useCallback, useRef, useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { usePlace } from '@/lib/place/usePlace';
 import { useWords } from '@/lib/place/words';
 import { Alert } from '../ui/alert';
@@ -126,15 +127,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   </Button>
                 )}
               </div>
-              <Button
-                variant="ghost"
+              <IconButton
                 size="icon"
                 className="size-6 shrink-0"
-                aria-label="Dismiss"
+                icon={X}
+                label="Dismiss"
                 onClick={() => dismiss(m.id)}
-              >
-                <X />
-              </Button>
+              />
             </div>
           </Alert>
         ))}
