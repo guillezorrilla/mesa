@@ -3,11 +3,16 @@
 
 mod common;
 
-use common::{Live, case};
+use common::{Live, bots, case, message};
 
 #[test]
 fn prs_all_json() {
     case("prs-all-json", &["prs", "--all", "--json"], 0);
+}
+
+#[test]
+fn prs_defaults_help() {
+    case("prs-defaults-help", &["prs", "defaults", "--help"], 0);
 }
 
 #[test]
@@ -516,4 +521,136 @@ fn prs_publish_submits_my_pending_review() {
     let (status, _, _) = live.run(&["prs", "publish", "lantern-cove", "12", "--json"], "", &[]);
     assert_eq!(status, Some(2));
     assert_eq!(live.read("gh-asked").lines().count(), 2);
+}
+
+const START: [&str; 5] = ["prs", "start", "lantern-cove", "12", "--json"];
+const DEFAULTS: [&str; 4] = ["prs", "defaults", "lantern-cove", "--json"];
+
+/// `on_github` with origin's pull request head to fetch: an ssh remote whose ssh is a script that
+/// serves the bare `home/origin.git`, and a claude to review it.
+fn reviewable() -> Live {
+    let live = on_github();
+    let project = live.home.join("code/lantern-cove");
+    let bare = live.home.join("origin.git");
+    let git = |args: &[&str]| live.git(&project, args);
+    live.git(
+        &live.home,
+        &["init", "-q", "--bare", bare.to_str().unwrap()],
+    );
+    git(&[
+        "push",
+        "-q",
+        bare.to_str().unwrap(),
+        "HEAD:refs/pull/12/head",
+    ]);
+    live.tool(
+        "fake-ssh",
+        &format!("exec git-upload-pack '{}'\n", bare.display()),
+    );
+    let ssh = live.bin.join("fake-ssh");
+    git(&["config", "core.sshCommand", ssh.to_str().unwrap()]);
+    git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "git@github.com:acme/lantern-cove.git",
+    ]);
+    live.tool("claude", bots::CLAUDE);
+    live
+}
+
+/// `prs start` with `more`: the mode it says ran, the same as the session's own.
+fn started(live: &Live, more: &[&str]) -> String {
+    let said = live.json(&[&START[..], more].concat(), &[]);
+    let id = said["data"]["session"].as_str().unwrap();
+    assert_eq!(
+        bots::record(live, id)["review"]["mode"],
+        said["data"]["mode"]
+    );
+    said["data"]["mode"].as_str().unwrap().to_owned()
+}
+
+/// `prs defaults`: drafts until changed, kept beside the ticket defaults without showing there, and
+/// never changed by a review session.
+#[test]
+fn prs_defaults_keep_how_reviews_are_left() {
+    let live = Live::new();
+    let drafts = serde_json::json!({"review": "drafts"});
+    let post = serde_json::json!({"review": "post"});
+    assert_eq!(live.json(&DEFAULTS, &[])["data"], drafts);
+
+    let tickets = ["tickets", "defaults", "lantern-cove", "--json"];
+    live.json(&[&tickets[..], &["--as", "goal"]].concat(), &[]);
+    let set = live.json(&[&DEFAULTS[..], &["--review", "post"]].concat(), &[]);
+    assert_eq!(set["data"], post);
+    let ticket = live.json(&[&tickets[..], &["--notes", "on"]].concat(), &[]);
+    assert_eq!(ticket["data"]["kind"], "goal");
+    assert_eq!(ticket["data"].get("review"), None, "{ticket}");
+    assert_eq!(live.json(&DEFAULTS, &[])["data"], post);
+    let other = live.json(&["prs", "defaults", "my-app", "--json"], &[]);
+    assert_eq!(other["data"], drafts);
+
+    let bad = live.said(&[&DEFAULTS[..], &["--review", "approve"]].concat(), "", &[]);
+    assert_eq!(message(&bad), "--review is drafts or post");
+    live.session(
+        "fe000007",
+        serde_json::json!({"review": {"pr": 12, "round": 1, "mode": "drafts", "head": HEAD}}),
+    );
+    let inside = [("MESA_SESSION_ID", "fe000007")];
+    let back = [&DEFAULTS[..], &["--review", "drafts"]].concat();
+    let refused = live.said(&back, "", &inside);
+    assert_eq!(
+        message(&refused),
+        "review session fe000007 cannot choose how reviews are left; a person does"
+    );
+    assert_eq!(live.json(&DEFAULTS, &inside)["data"], post);
+}
+
+/// `prs start`: drafts with nothing set, then as the project usually does, or as the one start says.
+#[test]
+fn prs_start_follows_the_projects_usual_choice() {
+    let live = reviewable();
+    assert_eq!(started(&live, &[]), "drafts");
+
+    let usual = reviewable();
+    usual.json(&[&DEFAULTS[..], &["--review", "post"]].concat(), &[]);
+    assert_eq!(started(&usual, &[]), "post");
+
+    let once = reviewable();
+    once.json(&[&DEFAULTS[..], &["--review", "post"]].concat(), &[]);
+    assert_eq!(started(&once, &["--drafts"]), "drafts");
+
+    let (code, out, _) = once.run(&[&START[..], &["--drafts", "--post"]].concat(), "", &[]);
+    assert_eq!(code, Some(2), "{out}");
+    assert!(out.contains("pass one of --drafts and --post"), "{out}");
+}
+
+/// A project that usually posts: refused over my unsent drafts, and for an agent that cannot post,
+/// never left as drafts instead.
+#[test]
+fn prs_start_refuses_a_usual_post_it_cannot_make() {
+    let live = reviewable();
+    live.json(&[&DEFAULTS[..], &["--review", "post"]].concat(), &[]);
+    let shown = live.read("gh/show.json").replace(
+        r#""pending":{"nodes":[]}"#,
+        r#""pending":{"nodes":[{"id":"PRR_9","body":"Close.","comments":{"nodes":[]}}]}"#,
+    );
+    live.write("gh/show.json", &shown);
+    let refused = message(&live.said(&START, "", &[])).to_owned();
+    assert!(
+        refused.starts_with("you have 1 pending drafts on #12"),
+        "{refused}"
+    );
+
+    live.write(
+        "code/lantern-cove/mesa.yaml",
+        "name: lantern-cove\nagent: codex\n",
+    );
+    let refused = message(&live.said(&START, "", &[])).to_owned();
+    assert!(
+        refused.contains("posting a review needs Claude"),
+        "{refused}"
+    );
+    let sessions = live.json(&["sessions", "--json"], &[]);
+    assert_eq!(sessions["data"], serde_json::json!([]));
 }

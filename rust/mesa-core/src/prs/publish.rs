@@ -37,7 +37,7 @@ fn published(call: &Call) -> Result<ExitCode, Failure> {
         number,
         Some("post"),
         &format!(
-            "publishing #{n} needs a live review session of it in {project} started with Post now; submit drafts on the provider instead"
+            "publishing #{n} needs a live review session of it in {project} started to post its comments; submit drafts on the provider instead"
         ),
     )?;
     let at = crate::prs::reach::reach(call, &project)

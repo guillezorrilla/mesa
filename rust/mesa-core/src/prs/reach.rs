@@ -128,6 +128,27 @@ pub fn twg(args: &[&str]) -> Result<Value, ReadFailure> {
     crate::prs::bitbucket::twg(args).unwrap_or(Err(("timeout", None)))
 }
 
+/// Refuses what only a person does (`cannot`, after "cannot") when a review session asks: it reads
+/// untrusted pull request text (ADR-0024).
+pub fn not_in_a_review(call: &Call, cannot: &str) -> Result<(), Failure> {
+    let dir = crate::profile::context::path_of(call, "sessions");
+    let dir = Path::new(&dir);
+    let profile = crate::profile::context::current(call);
+    let Some((session, _)) = crate::sessions::record::store::caller(&profile, dir) else {
+        let id = crate::profile::context::window_id().unwrap_or_default();
+        return Err(crate::cli::commands::unreadable(dir, &id));
+    };
+    match session.filter(|s| s.get("review").is_some_and(Value::is_object)) {
+        None => Ok(()),
+        Some(s) => {
+            let id = s.get("id").and_then(Value::as_str).unwrap_or_default();
+            Err(Failure::usage(format!(
+                "review session {id} cannot {cannot}"
+            )))
+        }
+    }
+}
+
 /// A PR number the CLI checked (`wholeNumber`).
 pub fn number(text: &str) -> f64 {
     crate::shared::formats::schema::js_trim(text)

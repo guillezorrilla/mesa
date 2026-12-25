@@ -1,6 +1,6 @@
 Usage: mesa prs publish <project> [number] [flags]
 
-Post your pending drafts on a pull request as comments; only from a review session started with --post, never an approval; in a session, the number alone
+Post your pending drafts on a pull request as comments; only from a review session started to post, never an approval; in a session, the number alone
 
 Flags:
   (none)

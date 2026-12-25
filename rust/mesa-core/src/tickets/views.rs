@@ -217,6 +217,7 @@ fn tickets_schema() -> S {
             ("progress", opt(Bool)),
             ("start", opt(Enum(&["worktree", "checkout"]))),
             ("kind", opt(Enum(&TICKET_STARTS))),
+            ("review", opt(Enum(&crate::prs::defaults::MODES))),
             ("untilDone", opt(Bool)),
         ])),
         |mut set| {
@@ -566,11 +567,30 @@ pub(super) fn project<'a>(call: &Call, name: &'a str) -> Result<&'a str, ExitCod
     crate::projects::registry::registered(call, name).map(|()| name)
 }
 
-/// `defaults`: the project's own over DEFAULTS.
+/// `defaults`: the project's own over DEFAULTS, those of a ticket session alone.
 pub fn defaults_of(tickets: &Value, key: &str) -> Value {
     let mut data = defaults_base();
-    for (k, v) in tickets["defaults"][key].as_object().into_iter().flatten() {
-        data[k] = v.clone();
+    for (k, v) in data.as_object_mut().into_iter().flatten() {
+        if let Some(own) = tickets["defaults"][key].get(k) {
+            *v = own.clone();
+        }
     }
     data
+}
+
+/// Changes `key`'s defaults by `change`, the rest of them kept; all of its own after it.
+pub(crate) fn set_defaults(
+    call: &Call,
+    key: &str,
+    change: &Map<String, Value>,
+) -> Result<Value, ExitCode> {
+    update(call, |tickets| {
+        let defaults = record_mut(&mut tickets["defaults"]);
+        let mut next = defaults.get(key).cloned().unwrap_or(json!({}));
+        for (k, v) in change {
+            next[k] = v.clone();
+        }
+        defaults.insert(key.to_owned(), next.clone());
+        Ok(next)
+    })
 }

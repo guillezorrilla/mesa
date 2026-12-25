@@ -14,6 +14,7 @@ const NEVER: &[&str] = &[
     "git push",
     "merge",
     "prs create",
+    "prs defaults",
     "prs merge",
     "prs publish",
     "prs start",

@@ -23,12 +23,13 @@ pub fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
         "prChanges" => changes(call, project, &asked["number"]),
         "prDiff" => diff(call, project, asked),
         "prStart" => {
-            let words: &[&str] = if asked["post"] == true {
-                &["prs", "start", "--post"]
+            // The phone asks which each time, so the project's usual choice never stands in.
+            let mode = if asked["post"] == true {
+                "--post"
             } else {
-                &["prs", "start"]
+                "--drafts"
             };
-            command(call, words, &target).map(
+            command(call, &["prs", "start", mode], &target).map(
                 |s| json!({"session": s["session"], "existing": s["existing"], "mode": s["mode"]}),
             )
         }
