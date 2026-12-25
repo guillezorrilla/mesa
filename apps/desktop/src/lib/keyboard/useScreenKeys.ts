@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent } from 'react';
-import { typing } from '@/lib/keyboard/typing';
-import { useModalOpen } from '@/lib/window/useModalOpen';
+import { useModalOpen } from '../window/useModalOpen';
+import { typing } from './typing';
 
-/** Runs `keys` (each by its lower case letter) while nothing is typed or open over the screen. */
-export function useReviewKeys(keys: Readonly<Record<string, () => void>>) {
+/** Runs `keys` (each by its character, a letter in lower case) while nothing is typed or open over the screen. */
+export function useScreenKeys(keys: Readonly<Record<string, () => void>>) {
   const modal = useModalOpen();
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (modal || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;

@@ -6,8 +6,8 @@ use serde_json::{Map, Value, json};
 use super::PrRead;
 use crate::prs::bitbucket::{my_drafts, posted, root_of, whole};
 use crate::prs::checks::row::{bitbucket_check, order_checks, rolled_up};
-use crate::prs::list::{Failure as ReadFailure, text};
-use crate::prs::queue::bitbucket::conflict;
+use crate::prs::list::{Failure as ReadFailure, Pr, last_word, text};
+use crate::prs::queue::{answered, bitbucket::conflict};
 use crate::prs::reach::twg;
 
 /// `showBitbucket`: who I am and the PR with its comments, and its diffstat, through `twg`.
@@ -45,7 +45,7 @@ pub fn diffstat(raw: &Value) -> Option<Vec<Value>> {
 fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     let pr = crate::prs::bitbucket::facts(raw, me)?;
     let all = raw.get("_comments")?.as_array()?;
-    let (threads, conversation) = said(all, me, &pr.author)?;
+    let (threads, conversation) = said(all, me, &pr)?;
     let drafts: Vec<Value> = my_drafts(all, me).map(draft_of).collect::<Option<_>>()?;
     let check_list: Vec<Value> = raw["_statuses"]
         .as_array()
@@ -87,8 +87,9 @@ fn user(comment: &Value) -> Option<String> {
 }
 
 /// What others see of `all` the comments: every inline thread with all its answers, and what sits on
-/// no line. `author` wrote the pull request.
-fn said(all: &[Value], me: &str, author: &str) -> Option<(Vec<Value>, Vec<Value>)> {
+/// no line of `pr`.
+fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
+    let last = last_word(pr, me);
     let mut groups: Vec<(Value, Vec<&Value>)> = Vec::new();
     for c in posted(all) {
         let root = root_of(all, &c["id"]);
@@ -114,15 +115,22 @@ fn said(all: &[Value], me: &str, author: &str) -> Option<(Vec<Value>, Vec<Value>
             continue;
         }
         let (line, from, side) = lines(&root["inline"]);
+        let mine = first["id"] == id && user(first)? == me;
+        let replies: Vec<_> = group[1..]
+            .iter()
+            .filter_map(|c| Some((user(c)?, c["created_on"].as_str()?)))
+            .collect();
+        let replies = replies.iter().map(|(who, at)| (who.as_str(), *at));
         // Bitbucket's API sends `outdated` without documenting it: a missing one is not outdated.
         let mut row = json!({"id": id.as_f64().map(crate::shared::formats::js_json::number_text)?,
-            "author": user(first)?, "mine": first["id"] == id && user(first)? == me,
+            "author": first["user"]["display_name"], "mine": mine,
+            "answered": mine && answered(replies, me, last),
             "path": root["inline"]["path"], "line": line, "from": from, "side": side,
             "body": first["content"]["raw"], "resolved": !root["resolution"].is_null(),
             "outdated": root["inline"]["outdated"] == true});
         let reply = group[1..]
             .iter()
-            .rfind(|c| user(c).as_deref() == Some(author));
+            .rfind(|c| user(c).as_deref() == Some(pr.author.as_str()));
         if let Some(reply) = reply {
             row["lastReply"] =
                 json!({"author": reply["user"]["display_name"], "body": reply["content"]["raw"]});

@@ -37,14 +37,6 @@ export function threadOrder(threads: readonly Thread[], files: readonly DiffFile
   return [...inFiles, ...threads.filter((thread) => !inFiles.includes(thread))];
 }
 
-/** Whether someone answered a thread of mine after `lastWord`, the time of my last one. */
-export const answeredSince = (thread: Thread, lastWord: string | null) =>
-  thread.mine &&
-  thread.comments.some(
-    ({ author, at }) =>
-      author !== thread.author && (!lastWord || Date.parse(at) > Date.parse(lastWord)),
-  );
-
 /** Where a comment is, by its file's name: `cache.ts:42`. */
 export const shortPlace = (place: Place) =>
   commentPlace({ ...place, path: place.path && nameOf(place.path) });

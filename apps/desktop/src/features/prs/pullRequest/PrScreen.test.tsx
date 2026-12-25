@@ -52,6 +52,7 @@ const detail = (over: Partial<PrDetail> = {}): PrDetail => ({
       id: 'T1',
       author: 'ana-r',
       mine: true,
+      answered: true,
       path: 'src/edge/cache.ts',
       line: 42,
       from: null,
@@ -69,6 +70,7 @@ const detail = (over: Partial<PrDetail> = {}): PrDetail => ({
       id: 'T2',
       author: 'ana-r',
       mine: true,
+      answered: false,
       path: 'test/edge/cache.test.ts',
       line: null,
       from: null,
@@ -82,6 +84,7 @@ const detail = (over: Partial<PrDetail> = {}): PrDetail => ({
       id: 'T3',
       author: 'kim-o',
       mine: false,
+      answered: false,
       path: 'src/edge/cache.ts',
       line: 40,
       from: null,
@@ -377,6 +380,35 @@ test('the lines under the head say what is new, a draft, a conflict, and how it 
   expect(status()).toBe('It is merged.');
   await show(detail({ bucket: 'done', state: 'closed' }));
   expect(status()).toBe('It was closed without a merge.');
+});
+
+test('an answer that a later read brings is landed on, over the diff of the new head', async () => {
+  // The copy kept from an earlier visit, then what the provider says now.
+  const old = detail({ headSha: 'a' });
+  old.threads = old.threads.map((thread) => ({ ...thread, answered: false }));
+  let pr = old;
+  const { calls } = await show(old, { 'prs show': () => envelope(pr) }, { at: 'answers' });
+  expect(cards().some(([, , current]) => current)).toBe(false);
+  const diffs = () => calls.filter((c) => c[2] === 'diff').length;
+  const before = diffs();
+  pr = detail({ headSha: 'b' });
+  await click(button('Resolve'));
+  await press('Shift');
+  expect(cards().filter(([, , current]) => current)).toEqual([
+    ['Comment by You, cache.ts:42', true, true],
+  ]);
+  expect(diffs()).toBe(before + 1);
+});
+
+test('a thread that could not be opened again stays as it was', async () => {
+  await show(
+    detail(),
+    { 'prs resolve': () => failure('gh timed out', 'unavailable') },
+    { at: 'answers' },
+  );
+  await press('Shift');
+  await click(button('Reopen'));
+  expect(cards()).toContainEqual(['Comment by You, cache.ts:42', true, true]);
 });
 
 test('opened for the answers, it lands on the first new one', async () => {

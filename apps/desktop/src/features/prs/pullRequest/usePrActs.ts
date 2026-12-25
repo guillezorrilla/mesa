@@ -16,9 +16,12 @@ export function usePrActs({ project, number }: PrRef, read: () => Promise<void>)
     discard: async (id: string) => {
       if (await run('prs.discard', { project, number, id })) await changed();
     },
+    /** Whether it was. */
     resolve: async (thread: string, resolved: boolean) => {
       const ref = { project, number, thread };
-      if (await run('prs.resolve', resolved ? ref : { ...ref, reopen: true })) await read();
+      const done = await run('prs.resolve', resolved ? ref : { ...ref, reopen: true });
+      if (done) await read();
+      return Boolean(done);
     },
     /** Merges now, or with `auto` once GitHub finds it ready. */
     merge: async (method: MergeMethod, yes: boolean, auto: boolean) => {

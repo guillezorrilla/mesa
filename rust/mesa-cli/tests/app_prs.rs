@@ -578,7 +578,7 @@ fn prs_show_lists_every_github_thread_in_full() {
         github_thread("T1", json!({"line": 9, "startLine": 7}),
             &[("me", "Off by one", said), ("ann", "Agreed", said), ("rosa", "Fixed", said), ("me", "not sent", "PENDING")]),
         github_thread("T2", json!({}), &[("me", "only mine", "PENDING")])]});
-    let old = json!({"diffSide": "LEFT", "line": null, "isResolved": true, "isOutdated": true});
+    let old = json!({"diffSide": "LEFT", "line": null, "originalLine": 4, "originalStartLine": 3, "isResolved": true, "isOutdated": true});
     let more = json!({"pageInfo": {"hasNextPage": false}, "nodes": [github_thread("T3", old, &[("ann", "Why drop it?", said)])]});
     let page = json!({"data": {"repository": {"pullRequest": {"threads": more}}}});
     pr["conversation"] = json!({"nodes": [{"body": "Nice work", "createdAt": "2026-01-02T12:00:00Z", "author": {"login": "ann"}}]});
@@ -603,14 +603,14 @@ fn prs_show_lists_every_github_thread_in_full() {
     assert_eq!(
         data["threads"],
         json!([
-            {"id": "T1", "author": "me", "mine": true, "path": "src/tide.rs", "line": 9, "from": 7, "side": "new",
+            {"id": "T1", "author": "me", "mine": true, "answered": true, "path": "src/tide.rs", "line": 9, "from": 7, "side": "new",
                 "body": "Off by one", "resolved": false, "outdated": false,
                 "lastReply": {"author": "rosa", "body": "Fixed"},
                 "comments": [{"author": "me", "at": "2026-01-02T10:00:00Z", "body": "Off by one"},
                     {"author": "ann", "at": "2026-01-02T10:01:00Z", "body": "Agreed"},
                     {"author": "rosa", "at": "2026-01-02T10:02:00Z", "body": "Fixed"}],
                 "verdict": {"state": "partly", "round": 2}},
-            {"id": "T3", "author": "ann", "mine": false, "path": "src/tide.rs", "line": null, "from": null, "side": "old",
+            {"id": "T3", "author": "ann", "mine": false, "answered": false, "path": "src/tide.rs", "line": 4, "from": 3, "side": "old",
                 "body": "Why drop it?", "resolved": true, "outdated": true,
                 "comments": [{"author": "ann", "at": "2026-01-02T10:00:00Z", "body": "Why drop it?"}]}]),
         "{shown}"
@@ -774,6 +774,7 @@ fn on_bitbucket() -> Live {
   'bitbucket pull-requests diffstat 31 '*) echo '[]' ;;
   'bitbucket pull-requests conflicts 31 '*) echo '[{"path": "src/tide.rs"}]' ;;
   'bitbucket pull-requests get 31 --repo kelp/lantern-cove '*) echo '{"source": {"commit": {"hash": "4b825dc"}, "repository": {"full_name": "rosa/lantern-cove"}}}' ;;
+  'bitbucket pull-requests get 32 --repo kelp/lantern-cove '*) echo '{"source": {"commit": {"hash": "4b825dc"}, "repository": null}}' ;;
   'bitbucket repo file src/tide.rs --ref 4b825dc --repo rosa/lantern-cove '*) echo '{"content": "ring();"}' ;;
   'bitbucket repo file logo.png '*) printf '{"content": "PNG\\u%04d"}' 0 ;;
   'bitbucket repo file gone.rs '*) echo 'Error: Resource not found. Check that the resource exists.' >&2; exit 1 ;;
@@ -844,14 +845,15 @@ fn prs_show_lists_every_bitbucket_thread_in_full() {
     assert_eq!(
         data["threads"],
         json!([
-            {"id": "1", "author": "m1", "mine": true, "path": "src/tide.rs", "line": 7, "from": null, "side": "new",
+            // Answered, but I wrote again since, in the last one.
+            {"id": "1", "author": me, "mine": true, "answered": false, "path": "src/tide.rs", "line": 7, "from": null, "side": "new",
                 "body": "words 1", "resolved": false, "outdated": false,
                 "lastReply": {"author": rosa, "body": "words 3"},
                 "comments": [said(me, 1), said(ann, 2), said(rosa, 3)]},
-            {"id": "4", "author": "a1", "mine": false, "path": "src/tide.rs", "line": 9, "from": 7, "side": "old",
+            {"id": "4", "author": ann, "mine": false, "answered": false, "path": "src/tide.rs", "line": 9, "from": 7, "side": "old",
                 "body": "words 4", "resolved": true, "outdated": true, "comments": [said(ann, 4)]},
             // Its first comment is deleted: my answer stays, in a thread that is not mine.
-            {"id": "5", "author": "m1", "mine": false, "path": "src/tide.rs", "line": 3, "from": null, "side": "new",
+            {"id": "5", "author": me, "mine": false, "answered": false, "path": "src/tide.rs", "line": 3, "from": null, "side": "new",
                 "body": "words 6", "resolved": false, "outdated": false, "comments": [said(me, 6)]}]),
         "{shown}"
     );
@@ -1012,6 +1014,9 @@ fn prs_file_reads_one_file_at_the_head_on_bitbucket() {
     ] {
         assert_eq!(file_at(&live, "31", path), Err(why.to_owned()));
     }
+    // Its fork was deleted.
+    let gone = "the repository #32 comes from is gone, so its files cannot be read";
+    assert_eq!(file_at(&live, "32", "src/tide.rs"), Err(gone.to_owned()));
 }
 
 const START: [&str; 5] = ["prs", "start", "lantern-cove", "12", "--json"];

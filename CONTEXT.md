@@ -753,7 +753,7 @@ Not: a Comment verdict, the Review voice, a session's own mode (which its record
 
 ## Comment verdict
 
-Whether a re-review found one of my earlier threads on a PR addressed, partly addressed, or not: recorded by the review session with `mesa prs verdict`, with a note and the agent's confidence, and kept by Mesa in the profile (`prs/<project>/<number>.json`), the latest per thread winning. Your comments shows it in place of the provider's resolved flag, and the updated callout's bar counts addressed and partly. The agent only replies on partly and not addressed threads and never resolves one.
+Whether a re-review found one of my earlier threads on a PR addressed, partly addressed, or not: recorded by the review session with `mesa prs verdict`, with a note and the agent's confidence, and kept by Mesa in the profile (`prs/<project>/<number>.json`), the latest per thread winning. The PR screen shows it on the thread in place of the provider's resolved flag, and the bar in its About column counts addressed and partly. The agent only replies on partly and not addressed threads and never resolves one.
 Not: resolving a thread, a review state.
 
 ## Weekly Rewind

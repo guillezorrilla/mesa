@@ -134,7 +134,7 @@ fn github_read(raw: &Value, threads: &[Value]) -> Option<PrRead> {
     );
     detail.insert("drafts".into(), json!(drafts));
     detail.insert("files".into(), json!(files));
-    let threads = github_threads::rows(threads, &me, &pr.author)?;
+    let threads = github_threads::rows(threads, &me, &pr)?;
     Some(PrRead {
         me,
         pr,

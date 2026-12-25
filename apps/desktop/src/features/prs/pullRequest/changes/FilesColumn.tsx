@@ -26,7 +26,7 @@ export function FilesColumn(props: {
   onShow: (key: string) => void;
   onOpenFile: (file: DiffFile) => void;
 }) {
-  const { files, stack } = props;
+  const { files, stack, search } = props;
   const [query, setQuery] = useState('');
   const asked = query.trim().toLowerCase();
   const has = ({ path }: { path: string }) => path.toLowerCase().includes(asked);
@@ -38,14 +38,16 @@ export function FilesColumn(props: {
       <div className="flex h-10 shrink-0 items-center border-b pr-1.5 pl-3">
         <h2 className="mr-auto font-medium text-[13px]">
           Files{' '}
-          <span className="font-normal text-muted-foreground tabular-nums">{files.length}</span>
+          <span className="font-normal text-muted-foreground tabular-nums">
+            {read ? stack.files.length : files.length}
+          </span>
         </h2>
         <TreeToggle tree={Boolean(stack.tree)} onToggle={stack.toggleTree} />
         <IconButton label="Hide files" icon={PanelLeft} size="icon-xs" onClick={props.onHide} />
       </div>
       <div className="flex shrink-0 p-2 pb-1">
         <FilterField
-          ref={props.search}
+          ref={search}
           label="Search files"
           placeholder="Search files"
           value={query}

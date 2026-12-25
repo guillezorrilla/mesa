@@ -23,12 +23,14 @@ type PrLines = {
   from: number | null;
 };
 
-/** An inline thread on a PR: who opened it (an id, as in PrFacts), where, and all that was said. */
+/** An inline thread on a PR: who opened it (their name), where, and all that was said. */
 export type PrThread = {
   id: string;
   author: string;
   /** I opened it: my progress and verdicts are about these alone. */
   mine: boolean;
+  /** Mine, and someone answered it after my last word on the PR. */
+  answered: boolean;
   path: string;
   /** The version its lines are of. */
   side: 'new' | 'old';
@@ -72,6 +74,8 @@ export type PrRead = {
   base: string;
   /** The ref on origin a review fetches its head from: GitHub's pull/<n>/head, Bitbucket's source branch. */
   headRef: string;
+  /** The head commit, when the provider said it. */
+  headSha?: string;
   additions: number;
   deletions: number;
   /** The head commit's checks rolled up; null when it has none. */

@@ -129,6 +129,6 @@ Evidence: `rust/mesa-cli/tests/app_prs.rs` (the choice read, set and refused to 
 
 `mesa prs show --json` also says `draft` and `conflict` (null when the provider did not say; one more call on an open Bitbucket pull request), and `mesa prs defaults --json` the draft bar, for the screen to show.
 
-The screen draws the threads with the shared diff's line slots, which now take a line of either side. It decides nothing about a pull request itself: which threads have a new answer is read from the times core gives.
+The screen draws the threads with the shared diff's line slots, which now take a line of either side. It decides nothing about a pull request itself: `mesa prs show` marks each thread `answered` by the rule the list counts replies with.
 
 Evidence: `rust/mesa-cli/tests/app_prs.rs` (a file on each provider, a fork's head, one too large, not text and missing), `apps/desktop/src/features/prs/pullRequest/PrScreen.test.tsx`. The answer of `twg bitbucket repo file` was checked read-only on a public repository on 2026-12-25; the rest runs on fakes.

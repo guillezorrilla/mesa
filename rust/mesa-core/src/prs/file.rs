@@ -84,7 +84,11 @@ fn on_bitbucket(repo: &str, n: &str, path: &str) -> Result<String, ReadFailure> 
     let head = source["commit"]["hash"].as_str();
     let head = head.ok_or(("invalid-data", None))?;
     // A fork has its own commits.
-    let from = source["repository"]["full_name"].as_str().unwrap_or(repo);
+    let Some(from) = source["repository"]["full_name"].as_str() else {
+        return Err(refused(format!(
+            "the repository #{n} comes from is gone, so its files cannot be read"
+        )));
+    };
     let args = [
         "bitbucket",
         "repo",

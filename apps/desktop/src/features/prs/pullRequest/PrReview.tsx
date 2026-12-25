@@ -1,23 +1,18 @@
 import type { PrDetail, PrDraft, TreeRow } from '@mesa/core';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { KeptColumn } from '@/components/layout/KeptColumn';
-import { type DiffFile, diffFiles } from '@/features/git/diff/diffFiles';
 import { useDiffLook } from '@/features/git/diff/look/useDiffLook';
-import { useDiffStack } from '@/features/git/diff/stack/useDiffStack';
-import { useCommand } from '@/lib/calls/useCommand';
 import { ChangesBar } from './changes/ChangesBar';
 import { ChangesPane } from './changes/ChangesPane';
 import { FilesColumn } from './changes/FilesColumn';
 import { PrNotices } from './PrNotices';
 import { AboutPanel } from './side/AboutPanel';
 import { CommentsPanel } from './side/CommentsPanel';
-import { SideColumn, type SideTab } from './side/SideColumn';
+import { SideColumn } from './side/SideColumn';
 import { ThreadCard } from './threads/ThreadCard';
 import type { Thread } from './threads/threadPlace';
-import { usePrThreads } from './threads/usePrThreads';
 import type { PrActs } from './usePrActs';
-import { usePrColumns } from './usePrColumns';
-import { useReviewKeys } from './useReviewKeys';
+import { usePrReview } from './usePrReview';
 
 const FILES = { min: 180, max: 560, initial: 264, step: 32 };
 const SIDE = { min: 240, max: 640, initial: 320, step: 32 };
@@ -38,49 +33,10 @@ export function PrReview(props: {
   const { pr, acts } = props;
   const row = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const columns = usePrColumns(row);
-  const [tab, setTab] = useState<SideTab>('comments');
-  const [whole, setWhole] = useState<DiffFile>();
-  const diff = useCommand('prs.diff', { project: pr.project, number: pr.number });
-  const stack = useDiffStack(diffFiles(diff.data?.rows ?? []), `pr:${pr.project}:${pr.number}`);
   const look = useDiffLook();
-  const threads = usePrThreads(pr, stack, () => {
-    setTab('comments');
-    columns.showSide(true);
-  });
-  const inDiff = (path: string | null) => stack.files.some((file) => file.path === path);
-  /** Before going to a place in the diff: nothing stays over it. */
-  const uncover = () => {
-    setWhole(undefined);
-    if (columns.sideOver) columns.showSide(false);
-  };
-  const step = (by: 1 | -1) => {
-    uncover();
-    threads.step(by);
-  };
-  const answers = () => {
-    const [first] = threads.answers;
-    if (!first) return;
-    uncover();
-    threads.go(first);
-  };
-  useReviewKeys({
-    n: () => step(1),
-    p: () => step(-1),
-    t: () => {
-      columns.showFiles(true);
-      // Once the column is there.
-      requestAnimationFrame(() => search.current?.focus());
-    },
-  });
-  // The opener's place, once: where the changes stop being read, whether they came or not.
-  const ready = Boolean(diff.data ?? diff.error);
-  const land = useEffectEvent(() => props.at === 'answers' && answers());
-  useEffect(() => {
-    if (!ready) return;
-    const frame = requestAnimationFrame(() => land());
-    return () => cancelAnimationFrame(frame);
-  }, [ready]);
+  const review = usePrReview(pr, props.at, row, search);
+  const { columns, stack, threads, tab } = review;
+  const { room } = stack;
   const card = (thread: Thread, placed: boolean) => (
     <ThreadCard
       key={thread.id}
@@ -93,8 +49,7 @@ export function PrReview(props: {
         // Only GitHub's threads can be resolved from here.
         pr.provider === 'github'
           ? async (resolved) => {
-              await acts.resolve(thread.id, resolved);
-              threads.settle(thread.id);
+              if (await acts.resolve(thread.id, resolved)) threads.settle(thread.id);
             }
           : undefined
       }
@@ -102,7 +57,7 @@ export function PrReview(props: {
   );
   return (
     <>
-      <PrNotices pr={pr} onAnswers={threads.answers.length ? answers : undefined} />
+      <PrNotices pr={pr} onAnswers={review.answers} />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
       <div ref={row} onKeyDown={stack.onKeyDown} className="relative flex min-h-0 flex-1">
         {columns.files && (
@@ -119,37 +74,35 @@ export function PrReview(props: {
               search={search}
               notesOn={(path) => pr.threads.filter((thread) => thread.path === path).length}
               onHide={() => columns.showFiles(false)}
-              current={whole ?? stack.current}
-              onShow={(key) => {
-                uncover();
-                stack.show(key);
-              }}
-              onOpenFile={setWhole}
+              current={review.current}
+              onShow={review.showFile}
+              // A deleted one is not at the head.
+              onOpenFile={(file) => file.status !== 'D' && review.setWhole(file)}
             />
           </KeptColumn>
         )}
         <div
-          ref={stack.room}
+          ref={room}
           style={{ minWidth: DIFF_MIN }}
           className="flex min-h-0 flex-1 basis-0 flex-col"
         >
           <ChangesBar
             stack={stack}
             threads={threads}
-            onStep={step}
+            onStep={review.step}
             look={look}
             onFiles={columns.files ? undefined : () => columns.showFiles(true)}
             onSide={columns.side ? undefined : () => columns.showSide(true)}
           />
           <ChangesPane
             pr={pr}
-            diff={diff}
+            diff={review.diff}
             stack={stack}
             threads={threads}
             look={look.look}
             renderThread={card}
-            whole={whole}
-            onWhole={setWhole}
+            whole={review.whole}
+            onWhole={review.setWhole}
           />
         </div>
         {columns.side && (
@@ -163,7 +116,7 @@ export function PrReview(props: {
           >
             <SideColumn
               tab={tab}
-              onTab={setTab}
+              onTab={review.setTab}
               comments={pr.threads.length + pr.drafts.length + pr.conversation.length}
               onHide={() => columns.showSide(false)}
             >
@@ -171,15 +124,9 @@ export function PrReview(props: {
                 <CommentsPanel
                   pr={pr}
                   threads={threads}
-                  inDiff={inDiff}
-                  onGo={(thread) => {
-                    if (inDiff(thread.path)) uncover();
-                    threads.go(thread);
-                  }}
-                  onGoToDraft={(draft) => {
-                    uncover();
-                    threads.goTo(draft);
-                  }}
+                  inDiff={review.inDiff}
+                  onGo={review.goToThread}
+                  onGoToDraft={review.goToPlace}
                   onDiscard={props.onDiscard}
                   renderThread={(thread) => card(thread, false)}
                 />

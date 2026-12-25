@@ -1,3 +1,4 @@
+import { counted } from '@mesa/core/browser';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -44,7 +45,7 @@ export function ThreadCard(props: {
           )}
           {open ? (
             <span className="truncate text-muted-foreground text-xs">
-              {thread.comments.length === 1 ? '1 comment' : `${thread.comments.length} comments`}
+              {counted(thread.comments.length, 'comment')}
             </span>
           ) : (
             <>
