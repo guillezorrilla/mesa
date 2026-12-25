@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::json;
 
+use super::bitbucket::step_page;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::prs::reach::Reached;
@@ -51,7 +52,30 @@ pub(crate) fn read(at: &Reached, log: &str) -> Result<Log, Failure> {
         };
         bitbucket(&at.repo, pipeline, step)
     };
-    unwrap(at.cli(), read)
+    match read {
+        Err(("failed", Some(why))) if is_gone(&why) => Err(gone(at, log)),
+        read => unwrap(at.cli(), read),
+    }
+}
+
+/// Whether a provider's words, gh's or twg's, are that it has the check and no longer its log.
+fn is_gone(why: &str) -> bool {
+    ["log not found", "HTTP 410", "HTTP 404: Log in step"]
+        .iter()
+        .any(|words| why.contains(words))
+}
+
+/// The refusal of a log that is not kept any more, with the check's page.
+fn gone(at: &Reached, log: &str) -> Failure {
+    let (host, page) = if at.provider == "github" {
+        let page = format!("https://github.com/{}/runs/{log}", at.repo);
+        ("GitHub", page)
+    } else {
+        let (pipeline, step) = log.split_once('/').unwrap_or((log, ""));
+        ("Bitbucket", step_page(&at.repo, pipeline, step))
+    };
+    let message = format!("{host} no longer keeps this log. Its page: {page}");
+    Failure::new("not_found", message).with(json!({"reason": "log-gone", "url": page}))
 }
 
 fn unknown(log: &str) -> Failure {

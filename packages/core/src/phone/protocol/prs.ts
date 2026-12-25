@@ -55,8 +55,9 @@ export const phonePrDetail = phonePr.extend({
   state: z.string(),
   body: z.string(),
   base: z.string(),
-  additions: z.number(),
-  deletions: z.number(),
+  /** Null when the lines of no file are counted. */
+  additions: z.number().nullable(),
+  deletions: z.number().nullable(),
   /** How many files it changes; absent from a Mac before #1134. */
   files: z.number().int().nonnegative().optional(),
   checks: z.enum(['passing', 'failing', 'pending']).nullable(),

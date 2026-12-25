@@ -119,6 +119,13 @@ pub(crate) fn reasons(
             "it changes {lines} lines, over the limit of {limit}"
         ));
     }
+    let uncounted = |f: &&Value| f.get("additions") == Some(&Value::Null);
+    if let Some(file) = files.iter().find(uncounted) {
+        let path = file["path"].as_str().unwrap_or_default();
+        reasons.push(format!(
+            "it changes a file whose lines are not counted ({path})"
+        ));
+    }
     if files.len() >= FILES {
         reasons.push(format!(
             "it changes {FILES} files or more, and Mesa reads no more of them"
@@ -161,5 +168,12 @@ mod tests {
         }
         assert!(of(&["src/tide.rs"], 401)[0].contains("401 lines"));
         assert!(of(&["a"; 100], 1)[0].contains("100 files"));
+        let uncounted =
+            json!({"files": [{"path": "tides.json", "additions": null}], "additions": null});
+        let reasons = reasons(&uncounted, &[], &[], 400);
+        assert!(
+            reasons[0].contains("not counted (tides.json)"),
+            "{reasons:?}"
+        );
     }
 }

@@ -68,6 +68,27 @@ test.each([
   },
 );
 
+test('a log that is no longer kept says so with the way to its page, and in no other words', async () => {
+  const url = 'https://bitbucket.org/kelp/storefront/pipelines/results/8/steps/b';
+  await showPr(
+    () => pr({ provider: 'bitbucket' }),
+    {
+      'prs checks': () => read('bitbucket'),
+      'prs log': () =>
+        failure(`Bitbucket no longer keeps this log. Its page: ${url}`, 'not_found', {
+          reason: 'log-gone',
+          url,
+        }),
+    },
+    { at: 'checks' },
+  );
+  expect(side()).toContain('This log is no longer kept. Open its page');
+  expect(side()).not.toContain(url);
+  expect(document.querySelector(`[role="tabpanel"] a[href="${url}"]`)?.textContent).toBe(
+    'Open its page',
+  );
+});
+
 test('checks that ended since are read with the pull request once, so its head says the same', async () => {
   let checks: PrDetail['checks'] = 'pending';
   const { asked } = await showPr(

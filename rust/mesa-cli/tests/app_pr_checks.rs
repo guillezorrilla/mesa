@@ -45,6 +45,7 @@ fn on_github(prs: &[Value]) -> Live {
   'run view --repo acme/lantern-cove --job 90210 --log-failed') cat "$HOME/job.log" ;;
   'run view --repo acme/lantern-cove --job 90211 --log-failed') ;;
   'run view --repo acme/lantern-cove --job 90211 --log') printf 'lint\tLint\t2026-01-02T08:00:01Z clean\n' ;;
+  'run view --repo acme/lantern-cove --job 90212 '*) echo 'failed to get run log: log not found' >&2; exit 1 ;;
   *) echo "fake gh: refused $*" >&2; exit 97 ;;
 esac
 "#,
@@ -241,6 +242,42 @@ fn a_bitbucket_pull_request_shows_its_failing_pipeline_step_by_step() {
         read["data"]["lines"],
         json!(["+ cargo test", "tide_rings ... FAILED"])
     );
+}
+
+/// The build is still there when its log is not.
+#[test]
+fn a_log_that_is_gone_says_so_with_its_page() {
+    let bitbucket = on_bitbucket();
+    let mut logged: Value = serde_json::from_str(&bitbucket.read("log.json")).unwrap();
+    logged["steps"][1]["log"] = Value::Null;
+    logged["steps"][1]["log_error"] =
+        json!(format!("HTTP 404: Log in step {STEP} does not exist."));
+    bitbucket.write("log.json", &logged.to_string());
+    let (github, step) = (on_github(&[github_pr()]), format!("8/{STEP}"));
+    for (live, host, log, page) in [
+        (
+            &bitbucket,
+            "Bitbucket",
+            step.as_str(),
+            "https://bitbucket.org/kelp/lantern-cove/pipelines/results/8/steps/%7B0a1b2c3d-0000-4000-8000-00000000000b%7D",
+        ),
+        (
+            &github,
+            "GitHub",
+            "90212",
+            "https://github.com/acme/lantern-cove/runs/90212",
+        ),
+    ] {
+        let said = live.said(&["prs", "log", "lantern-cove", log, "--json"], "", &[]);
+        assert_eq!(
+            message(&said),
+            format!("{host} no longer keeps this log. Its page: {page}")
+        );
+        assert_eq!(
+            said["error"]["details"],
+            json!({"reason": "log-gone", "url": page})
+        );
+    }
 }
 
 /// An idle session on lantern-cove whose agent is a window that keeps what is typed into it.

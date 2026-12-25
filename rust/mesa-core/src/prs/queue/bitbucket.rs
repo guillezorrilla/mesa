@@ -7,7 +7,7 @@ use super::Facts;
 use crate::prs::checks::row::{bitbucket_check, rolled_up};
 use crate::prs::list::pr::Pr;
 use crate::prs::reach::bitbucket::{BATCH, head_of, run_within, unread};
-use crate::prs::show::bitbucket::diffstat;
+use crate::prs::show::bitbucket::{diffstat, known_sum};
 use crate::prs::show::bitbucket_comments::my_drafts;
 use crate::shared::at_once::at_once;
 use crate::shared::formats::js_json::number_text;
@@ -81,13 +81,13 @@ fn read_first(repo: &str, prs: &mut [&mut Pr]) {
     for some in prs.chunks_mut(TOGETHER) {
         at_once(some.iter_mut(), |pr| {
             let n = number_text(pr.number.as_f64().unwrap_or_default());
-            pr.facts.size = size(repo, &n);
+            pr.facts.size = size(repo, &n).unwrap_or_default();
             if pr.state == "open" {
                 pr.facts.conflict = conflict(repo, &n);
             }
         });
         // Bitbucket that answers for none of them would keep the list waiting for the rest.
-        if some.iter().all(|pr| pr.facts.size.is_none()) {
+        if some.iter().all(|pr| pr.facts.size == [None; 3]) {
             break;
         }
     }
@@ -98,10 +98,10 @@ fn read(repo: &str, what: &str, n: &str) -> Option<Value> {
     run_within(&args, SECONDS)?.ok()
 }
 
-fn size(repo: &str, n: &str) -> Option<[u64; 3]> {
+fn size(repo: &str, n: &str) -> Option<[Option<u64>; 3]> {
     let files = diffstat(&read(repo, "diffstat", n)?)?;
-    let sum = |k: &str| files.iter().filter_map(|f| f[k].as_u64()).sum();
-    Some([sum("additions"), sum("deletions"), files.len() as u64])
+    let [added, deleted] = ["additions", "deletions"].map(|k| known_sum(&files, k));
+    Some([added, deleted, Some(files.len() as u64)])
 }
 
 /// Whether any file conflicts.

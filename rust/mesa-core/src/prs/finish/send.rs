@@ -11,7 +11,7 @@ use crate::prs::drafts::place::is_summary;
 use crate::prs::finish::verdict::Verdict;
 use crate::prs::reach::Reached;
 use crate::prs::reach::bitbucket::twg;
-use crate::prs::reach::failure::ReadFailure;
+use crate::prs::reach::failure::{ReadFailure, brief};
 use crate::prs::reach::github::gh_graphql;
 
 const SUBMIT: &str = "mutation($review: ID!, $event: PullRequestReviewEvent!, $body: String) {
@@ -137,7 +137,7 @@ fn not_sent(what: &str, cli: &str, failure: ReadFailure) -> String {
 
 /// A provider's failure in words.
 fn why(cli: &str, (reason, detail): ReadFailure) -> String {
-    match (reason, detail.filter(|d| !d.is_empty())) {
+    match (reason, brief(detail)) {
         (_, Some(detail)) => detail,
         ("timeout", None) => format!("{cli} did not answer in time"),
         (_, None) => format!("{cli} gave an answer Mesa does not read"),

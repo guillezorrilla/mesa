@@ -1,14 +1,21 @@
 import { Check, Send } from 'lucide-react';
 import { useState } from 'react';
+import { ExternalLink } from '@/components/controls/ExternalLink';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { AnsiLines } from '@/components/text/AnsiLines';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useOptional } from '@/lib/calls/useCommand';
+import { type CommandError, useOptional } from '@/lib/calls/useCommand';
 import type { SendToAgent } from './useSendToAgent';
 
 /** How much of a log shows at first: its end, where a failure is. */
 const TAIL = 40;
+
+/** The check's page, when `error` is that its log is no longer kept. */
+function goneAt({ details }: CommandError) {
+  const { reason, url } = (details ?? {}) as { reason?: string; url?: string };
+  return reason === 'log-gone' ? url : undefined;
+}
 
 /** What one check printed, read as it opens; a failing one can go to the session's agent, if any. */
 export function CheckLog(props: {
@@ -21,10 +28,17 @@ export function CheckLog(props: {
   const { log, agent } = props;
   const { data, error } = useOptional('prs.log', { project: props.project, log });
   const [all, setAll] = useState(false);
+  const page = error && goneAt(error);
   const lines = all ? data?.lines : data?.lines.slice(-TAIL);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-2 px-3 pt-1 pb-3">
-      {error && <ErrorLine className="break-words text-xs">{error.message}</ErrorLine>}
+      {page ? (
+        <Muted size="xs">
+          This log is no longer kept. <ExternalLink href={page}>Open its page</ExternalLink>
+        </Muted>
+      ) : (
+        error && <ErrorLine className="break-words text-xs">{error.message}</ErrorLine>
+      )}
       {!data && !error && <Muted size="xs">Reading the log...</Muted>}
       {data && lines && (
         <>
@@ -46,6 +60,7 @@ export function CheckLog(props: {
         </>
       )}
       {props.failing &&
+        !page &&
         agent &&
         (agent.sent({ log }) ? (
           <Muted size="xs" className="flex items-center gap-1.5">

@@ -19,7 +19,7 @@ pub struct Facts {
     /// `{state, failing}` of the head's checks; the state is `none` when it has no checks.
     pub checks: Value,
     /// Lines added, lines deleted, files.
-    pub size: Option<[u64; 3]>,
+    pub size: [Option<u64>; 3],
     /// My Pending drafts.
     pub unsent: Option<u64>,
     /// Whether I may merge in its repository.
@@ -36,10 +36,10 @@ pub struct Facts {
 pub fn place(pr: &Pr, me: &str, bucket: &str, since: &Value) -> Value {
     let verdict = verdict(pr, me);
     let (turn, reason) = turn(pr, bucket, since, verdict);
-    let size = |at: usize| pr.facts.size.map(|s| s[at]);
+    let [added, deleted, files] = pr.facts.size;
     json!({"turn": turn, "reason": reason, "threads": threads(pr, me),
-        "checks": pr.facts.checks, "reviewers": reviewers(pr, me), "additions": size(0),
-        "deletions": size(1), "files": size(2), "draft": pr.facts.draft,
+        "checks": pr.facts.checks, "reviewers": reviewers(pr, me), "additions": added,
+        "deletions": deleted, "files": files, "draft": pr.facts.draft,
         "conflict": pr.facts.conflict, "verdict": verdict, "unsent": pr.facts.unsent,
         "mayMerge": pr.facts.may_merge, "headSha": pr.facts.head})
 }

@@ -18,13 +18,6 @@ pub(in crate::prs) const LIST_FACTS: &str = "fragment ListFacts on PullRequest {
 
 pub(in crate::prs) fn facts(n: &Value) -> Facts {
     let count = |k: &str| n[k].as_u64();
-    let size = || {
-        Some([
-            count("additions")?,
-            count("deletions")?,
-            count("changedFiles")?,
-        ])
-    };
     Facts {
         draft: n["isDraft"].as_bool(),
         conflict: match n["mergeable"].as_str() {
@@ -33,7 +26,7 @@ pub(in crate::prs) fn facts(n: &Value) -> Facts {
             _ => None,
         },
         checks: checks(n).unwrap_or_default(),
-        size: size(),
+        size: ["additions", "deletions", "changedFiles"].map(count),
         unsent: unsent(n),
         head: n["headRefOid"].as_str().map(str::to_owned),
         ..Facts::default()

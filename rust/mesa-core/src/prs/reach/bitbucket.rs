@@ -2,8 +2,9 @@
 
 use serde_json::Value;
 
-use crate::prs::reach::failure::ReadFailure;
+use crate::prs::reach::failure::{ReadFailure, json_of};
 use crate::prs::reach::fields::int;
+use crate::shared::process::Ran;
 
 /// JSON_OUT: twg's JSON alone on stdout, also under an agent.
 const JSON_OUT: [&str; 4] = ["--output", "json", "--output-summary", "none"];
@@ -17,8 +18,62 @@ pub fn run(args: &[&str]) -> Option<Result<Value, ReadFailure>> {
 }
 
 pub(crate) fn run_within(args: &[&str], seconds: u64) -> Option<Result<Value, ReadFailure>> {
+    ran(args, seconds).map(json_of)
+}
+
+fn ran(args: &[&str], seconds: u64) -> Option<Ran> {
     let all: Vec<&str> = args.iter().chain(&JSON_OUT).copied().collect();
-    crate::code::programs::twg(&all, seconds).map(crate::prs::reach::failure::json_of)
+    crate::code::programs::twg(&all, seconds)
+}
+
+/// The pull requests one `get` gave, and the numbers of those that did not read.
+pub(crate) struct Batch {
+    pub prs: Vec<Value>,
+    pub missing: Vec<String>,
+}
+
+/// The pull requests `ids` of `repo`, BATCH at most, with their comments and build statuses. twg fails the
+/// whole call when it could not read one of them, or a part of one, and gives the rest all the same.
+pub(crate) fn batch(repo: &str, ids: &[String]) -> Option<Result<Batch, ReadFailure>> {
+    let mut args = vec!["bitbucket", "pull-requests", "get"];
+    args.extend(ids.iter().map(String::as_str));
+    args.extend(["--comments", "--statuses", "--repo", repo]);
+    let ran = ran(&args, 60)?;
+    let several = crate::shared::formats::js_json::parse(&ran.stdout).flatten();
+    let several = several.and_then(|mut raw| match raw.get_mut("items")?.take() {
+        Value::Array(items) => Some(items),
+        _ => None,
+    });
+    let prs = match several {
+        // `{ok, data}` each.
+        Some(items) => {
+            let read = items.into_iter().filter(|i| i["ok"] == true);
+            read.map(|mut i| i["data"].take()).collect()
+        }
+        // One alone is itself, or fails as a call does.
+        None => match json_of(ran) {
+            Ok(raw) => vec![raw],
+            Err(("failed", why)) if ids.len() == 1 && !is_refused(why.as_deref()) => Vec::new(),
+            Err(failure) => return Some(Err(failure)),
+        },
+    };
+    let missing = ids.iter().filter(|id| {
+        let is = |pr: &Value| number_of(pr).as_ref() == Some(id);
+        !prs.iter().any(is)
+    });
+    let missing = missing.cloned().collect();
+    Some(Ok(Batch { prs, missing }))
+}
+
+/// Whether twg's words are that the account may not read, which is no matter of one pull request.
+fn is_refused(why: Option<&str>) -> bool {
+    let refusals = ["HTTP status: 401", "HTTP status: 403", "twg login"];
+    why.is_some_and(|why| refusals.iter().any(|words| why.contains(words)))
+}
+
+/// The number of the pull request `pr`, as String() writes it.
+pub(crate) fn number_of(pr: &Value) -> Option<String> {
+    int(pr.get("id")?).map(crate::shared::formats::js_json::number_text)
 }
 
 /// Who I am in `repo`: the account of the token Mesa keeps on a machine, else the one twg is signed in to.
@@ -72,10 +127,7 @@ pub(crate) fn head_of(pr: &Value) -> Option<&str> {
 
 /// OpenPrs: `[{id}]`, each id as String() writes it.
 pub fn open_ids(raw: &Value) -> Option<Vec<String>> {
-    let rows = raw.as_array()?;
-    rows.iter()
-        .map(|r| int(r.as_object()?.get("id")?).map(crate::shared::formats::js_json::number_text))
-        .collect()
+    raw.as_array()?.iter().map(number_of).collect()
 }
 
 /// bitbucket-pr.ts `twg`: one call with its JSON alone on stdout, 60 s; past it, `timeout`.

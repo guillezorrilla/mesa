@@ -14,6 +14,8 @@ export function QueueEmpty(props: {
   tab: QueueTab;
   /** No project gave an answer, so nothing is known to be empty. */
   unread: boolean;
+  /** Some of a project's pull requests did not read, so one of those may need me. */
+  missing: boolean;
   query: string;
   onClear: () => void;
 }) {
@@ -32,7 +34,13 @@ export function QueueEmpty(props: {
           }
         />
       ) : (
-        <CenteredState message={NOTHING[props.tab]} />
+        <CenteredState
+          message={
+            props.missing && props.tab === 'all'
+              ? 'No pull request that could be read needs you. Below is what could not.'
+              : NOTHING[props.tab]
+          }
+        />
       )}
     </div>
   );

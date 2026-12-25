@@ -43,7 +43,8 @@ pub(super) fn with_rules(repo: &str, data: &mut Value) {
     data["merge"] = rules.json();
 }
 
-/// Diffstat: each file's path (an added one has no `old`, a deleted one no `new`) and counts.
+/// Diffstat: each file's path (an added one has no `old`, a deleted one no `new`) and counts, null for one
+/// whose lines Bitbucket does not count, such as a lock file.
 pub fn diffstat(raw: &Value) -> Option<Vec<Value>> {
     raw.as_array()?
         .iter()
@@ -53,9 +54,15 @@ pub fn diffstat(raw: &Value) -> Option<Vec<Value>> {
                 Some(s) => Some(Some(text(s, "path")?)),
             };
             let path = side("new")?.or(side("old")?).unwrap_or_default();
-            Some(json!({"path": path, "additions": f.get("lines_added")?.as_i64()?, "deletions": f.get("lines_removed")?.as_i64()?}))
+            Some(json!({"path": path, "additions": f["lines_added"].as_u64(), "deletions": f["lines_removed"].as_u64()}))
         })
         .collect()
+}
+
+/// The sum of `key` over the `files` that have it; none when no file does.
+pub(in crate::prs) fn known_sum(files: &[Value], key: &str) -> Option<u64> {
+    let known: Vec<u64> = files.iter().filter_map(|f| f[key].as_u64()).collect();
+    (files.is_empty() || !known.is_empty()).then(|| known.iter().sum())
 }
 
 fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
@@ -71,7 +78,6 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
         .collect();
     let check_list = order_checks(check_list);
     let checks = rolled_up(&check_list);
-    let sum = |k: &str| files.iter().filter_map(|f| f[k].as_i64()).sum::<i64>();
     let mut detail = Map::new();
     detail.insert(
         "body".into(),
@@ -89,8 +95,8 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     if let Some(fork) = repo("source").filter(|from| Some(*from) != repo("destination")) {
         detail.insert("headRepo".into(), json!(fork));
     }
-    detail.insert("additions".into(), json!(sum("additions")));
-    detail.insert("deletions".into(), json!(sum("deletions")));
+    detail.insert("additions".into(), json!(known_sum(&files, "additions")));
+    detail.insert("deletions".into(), json!(known_sum(&files, "deletions")));
     detail.insert("checks".into(), checks);
     detail.insert("checkList".into(), json!(check_list));
     detail.insert("autoMerge".into(), Value::Null);

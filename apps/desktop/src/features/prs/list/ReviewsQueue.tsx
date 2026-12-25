@@ -96,7 +96,8 @@ export function ReviewsQueue(
         {data && groups.length === 0 && (
           <QueueEmpty
             tab={look.tab}
-            unread={!data.prs.length && !data.quiet.length && notRead(data) > 0}
+            unread={!data.prs.length && !data.quiet.length && !data.missing && notRead(data) > 0}
+            missing={data.missing !== undefined}
             query={look.query}
             onClear={() => onLook({ ...look, query: '' })}
           />

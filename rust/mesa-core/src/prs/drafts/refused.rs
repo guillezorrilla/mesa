@@ -1,7 +1,7 @@
 //! A provider's refusal of a draft, in words that say what to do.
 
 use crate::prs::drafts::input::DraftInput;
-use crate::prs::reach::failure::ReadFailure;
+use crate::prs::reach::failure::{ReadFailure, brief};
 
 /// Whether a CLI's failure is about the place: the provider judged the request, or names it. A
 /// sign-in or network failure is not, nor is a run that said nothing (its text is the command).
@@ -32,7 +32,7 @@ pub(crate) fn not_taken(
         return (reason, detail);
     }
     let place = input.place();
-    let why = detail.filter(|d| !d.is_empty()).map(|d| format!(": {d}"));
+    let why = brief(detail).map(|d| format!(": {d}"));
     let why = why.unwrap_or_default();
     (
         "refused",

@@ -12,7 +12,7 @@ use crate::decisions::guardrail::gate::{Gate, pass};
 use crate::git::command::{checked_branch, command, current_branch};
 use crate::prs::reach::Reached;
 use crate::prs::reach::bitbucket::twg;
-use crate::prs::reach::failure::unwrap;
+use crate::prs::reach::failure::{brief, unwrap};
 use crate::receipts::write::{Action, kept, recorded, vault_for};
 use crate::shared::formats::https_url::https_url;
 use crate::shared::formats::schema::js_trim;
@@ -187,7 +187,8 @@ fn on_github(at: &Reached, asked: &Asked) -> Result<(u64, String), Failure> {
         ));
     };
     if !ran.ok {
-        let detail = ran.detail().unwrap_or("it said nothing");
+        let detail = brief(ran.detail().map(str::to_owned));
+        let detail = detail.unwrap_or_else(|| "it said nothing".into());
         return Err(Failure::internal(format!("gh failed: {detail}")));
     }
     let url = ran.stdout.lines().map(js_trim).rfind(|l| https_url(l));

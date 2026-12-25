@@ -38,6 +38,7 @@ export function ReviewsScreen(props: {
           ...(list?.prs ?? []).map((pr) => pr.project),
           ...(list?.blocked ?? []).map((row) => row.project),
           ...(list?.problems ?? []).map((row) => row.project),
+          ...(list?.missing ?? []).map((row) => row.project),
           ...(list?.quiet ?? []),
         ]}
         value={project}
