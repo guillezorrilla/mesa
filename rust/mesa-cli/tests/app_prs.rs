@@ -638,9 +638,9 @@ fn prs_show_lists_every_github_thread_in_full() {
                 "body": "Off by one", "resolved": false, "outdated": false,
                 "lastReply": {"author": "rosa", "body": "Fixed"},
                 "comments": [{"author": "me", "mine": true, "at": "2026-01-02T10:00:00Z", "body": "Off by one"},
-                    {"author": "ann", "mine": false, "at": "2026-01-02T10:01:00Z", "body": "Agreed"},
-                    {"author": "rosa", "mine": false, "at": "2026-01-02T10:02:00Z", "body": "Fixed"}],
-                "verdict": {"state": "partly", "round": 2}},
+                    {"author": "ann", "mine": false, "new": true, "at": "2026-01-02T10:01:00Z", "body": "Agreed"},
+                    {"author": "rosa", "mine": false, "new": true, "at": "2026-01-02T10:02:00Z", "body": "Fixed"}],
+                "verdict": {"state": "partly", "round": 2, "agent": "claude"}},
             {"id": "T3", "author": "ann", "mine": false, "answered": false, "path": "src/tide.rs", "line": 4, "from": 3, "side": "old",
                 "body": "Why drop it?", "resolved": true, "outdated": true,
                 "comments": [{"author": "ann", "mine": false, "at": "2026-01-02T10:00:00Z", "body": "Why drop it?"}]}]),
@@ -876,8 +876,6 @@ fn prs_show_says_the_verdict_beside_its_words_on_bitbucket() {
     let live = on_bitbucket();
     let mut pr: Value = serde_json::from_str(&live.read("pr.json")).unwrap();
     let me = pr["reviewers"][0].clone();
-    pr["participants"] = json!([{"user": me, "approved": true, "state": "approved",
-        "participated_on": "2026-01-02T09:29:50Z"}]);
     let said = |id: u32, at: &str, parent: Value| {
         let mut said = json!({"id": id, "user": me, "content": {"raw": format!("words {id}")},
             "created_on": at, "deleted": false, "pending": false});
@@ -892,6 +890,14 @@ fn prs_show_says_the_verdict_beside_its_words_on_bitbucket() {
         said(32, "2026-01-03T09:30:00Z", Value::Null),
     ]);
     live.write("pr.json", &pr.to_string());
+    // Every verdict I gave, by when I gave it, newest first.
+    let events = json!([
+        {"approval": {"date": "2026-01-03T09:29:55+00:00", "user": me}},
+        {"comment": {"created_on": "2026-01-02T09:29:51+00:00", "user": me, "parent": {"id": 7}}},
+        {"changes_requested": {"date": "2026-01-02T09:29:50+00:00", "user": me}},
+    ]);
+    live.write("activity.json", &events.to_string());
+    also(&live, "twg", ACTIVITY);
     let shown = live.json(&["prs", "show", "lantern-cove", "31", "--json"], &[]);
     let conversation = shown["data"]["conversation"].as_array().unwrap();
     let verdicts: Vec<_> = conversation
@@ -899,7 +905,11 @@ fn prs_show_says_the_verdict_beside_its_words_on_bitbucket() {
         .filter(|c| c.get("verdict").is_some())
         .map(|c| (c["body"].as_str().unwrap(), &c["verdict"]))
         .collect();
-    assert_eq!(verdicts, [("words 30", &json!("approved"))], "{shown}");
+    let expected = [
+        ("words 30", &json!("changes")),
+        ("words 32", &json!("approved")),
+    ];
+    assert_eq!(verdicts, expected, "{shown}");
 }
 
 #[test]
@@ -2249,6 +2259,10 @@ fn a_bitbucket_row_has_its_place_and_what_its_own_reads_say() {
     assert_eq!(numbers, [31, 32], "{listed}");
 }
 
+/// What happened on the Bitbucket one is `$HOME/activity.json`.
+const ACTIVITY: &str =
+    "  'bitbucket pull-requests activity 31 '*) cat \"$HOME/activity.json\"; exit 0 ;;";
+
 /// Puts `cases` of a shell `case "$*"` before those of the fake `tool`.
 fn also(live: &Live, tool: &str, cases: &str) {
     let real = live.bin.join(format!("{tool}-rest"));
@@ -2536,9 +2550,7 @@ fn prs_diff_since_review_on_bitbucket() {
         update("2026-01-02T09:00:00+00:00", &reviewed),
     ]);
     live.write("activity.json", &events.to_string());
-    let activity =
-        "  'bitbucket pull-requests activity 31 '*) cat \"$HOME/activity.json\"; exit 0 ;;";
-    also(&live, "twg", activity);
+    also(&live, "twg", ACTIVITY);
     let (since, changed) = since_review(&live, "31");
     let commit = &reviewed[..12];
     assert_eq!(

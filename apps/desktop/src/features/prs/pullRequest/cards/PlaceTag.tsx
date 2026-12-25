@@ -1,5 +1,5 @@
 import { lineLabel } from '@/features/git/diff/notes/lineLabel';
-import { type Place, shortPlace } from './threadPlace';
+import { type Place, shortPlace } from '../threads/threadPlace';
 
 /** Where a card is: its lines, or with `placed` the file too, as nothing around it says so. */
 export function PlaceTag({ place, placed }: { place: Place; placed?: boolean }) {

@@ -117,24 +117,41 @@ test('a finding names the agent that wrote it, also when the project has another
 
 test('the bar counts the findings with the comments, and its arrows go through them', async () => {
   const inThread = found('F4', { line: 42, replyTo: 'T1' });
-  await showPr(() => prDetail({ drafts: [F2, F1, inThread] }));
-  expect(document.body.textContent).toContain('5 comments');
+  const mine = { ...DRAFT, line: 41 };
+  let drafts = [F2, F1, inThread, mine];
+  const { byTestId } = await showPr(() => prDetail({ drafts }), {
+    'prs discard': () => {
+      drafts = drafts.filter((draft) => draft !== F1);
+      return envelope({ id: 'F1' });
+    },
+  });
+  expect(document.body.textContent).toContain('6 comments');
   const at = () => document.querySelector('article[aria-current]')?.getAttribute('aria-label');
   const seen = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     await pressKey('n');
     seen.push(at());
   }
   expect(seen).toEqual([
     'Comment by kim-o, cache.ts:40 (old)',
     'Finding, cache.ts:41',
+    'Your draft, cache.ts:41',
     'Comment by You, cache.ts:42',
     'Comment by You, cache.test.ts',
     'Finding, cache.test.ts:1',
   ]);
-  expect(document.body.textContent).toContain('5 of 5 comments');
+  expect(document.body.textContent).toContain('6 of 6 comments');
   await pressKey('p');
   expect(at()).toBe('Comment by You, cache.test.ts');
+
+  // One discarded is gone, and the next is the one that was after it.
+  for (let i = 0; i < 3; i++) await pressKey('p');
+  expect(at()).toBe('Finding, cache.ts:41');
+  await click(inside(card('Finding, cache.ts:41'), 'Discard'));
+  await click(byTestId('confirm-discard-draft')[0]);
+  expect(card('Finding, cache.ts:41')).toBeNull();
+  await pressKey('n');
+  expect(at()).toBe('Your draft, cache.ts:41');
 });
 
 test('a finding that answers a thread is decided on in it', async () => {

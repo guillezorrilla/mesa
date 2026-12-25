@@ -19,8 +19,6 @@ export type CardsOf = {
   asks: PrAsks;
   /** The project's agent, for a finding that does not say who it is from. */
   who: string;
-  /** The agent of the review session that ran a round. */
-  checkedBy: (round: number) => string;
   onDiscard: (draft: PrDraft) => void;
 };
 
@@ -30,7 +28,14 @@ export function prCards(props: CardsOf) {
   const on = { pr, acts, writing };
   const findings = undecided(pr);
   const draftCard = (draft: PrDraft, placed: boolean) => (
-    <DraftNote key={draft.id} {...on} draft={draft} placed={placed} onDiscard={onDiscard} />
+    <DraftNote
+      key={draft.id}
+      {...on}
+      draft={draft}
+      selected={threads.selected === draft.id}
+      placed={placed}
+      onDiscard={onDiscard}
+    />
   );
   const findingCard = (finding: Finding, placed: boolean) => (
     <FindingCard
@@ -76,7 +81,6 @@ export function prCards(props: CardsOf) {
         open={threads.isOpen(thread, mine)}
         selected={thread.id === threads.selected}
         placed={placed}
-        checkedBy={props.checkedBy}
         onOpen={(open) => threads.setOpen(thread.id, open)}
         onResolve={
           // Only GitHub's threads can be resolved from here.

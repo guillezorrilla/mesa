@@ -6,12 +6,13 @@ use serde_json::{Map, Value, json};
 use super::PrRead;
 use crate::prs::checks::row::{bitbucket_check, order_checks, rolled_up};
 use crate::prs::list::pr::{Pr, last_word};
-use crate::prs::queue::{answered, bitbucket::conflict};
+use crate::prs::queue::bitbucket::conflict;
 use crate::prs::reach::bitbucket::twg;
 use crate::prs::reach::bitbucket::whole;
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::github::text;
 use crate::prs::show::bitbucket_comments::{my_drafts, posted, root_of};
+use crate::prs::show::mark_new;
 
 /// `showBitbucket`: who I am and the PR with its comments, and its diffstat, through `twg`.
 pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
@@ -93,11 +94,6 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     })
 }
 
-/// How far apart a verdict and the words sent with it are at most.
-/// shortcut: Bitbucket ties no comment to an approval, so the time says which one came with it; words
-/// written by hand within these two minutes count too.
-const SAME_REVIEW_MS: i64 = 120_000;
-
 fn user(comment: &Value) -> Option<String> {
     crate::prs::reach::fields::user(comment.get("user")?)
 }
@@ -135,15 +131,12 @@ fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
         }
         let (line, from, side) = lines(&root["inline"]);
         let mine = first["id"] == id && user(first)? == me;
-        let replies: Vec<_> = group[1..]
-            .iter()
-            .filter_map(|c| Some((user(c)?, c["created_on"].as_str()?)))
-            .collect();
-        let replies = replies.iter().map(|(who, at)| (who.as_str(), *at));
+        let mut comments: Vec<Value> = group.iter().map(comment).collect();
+        let answered = mine && mark_new(&mut comments, last);
         // Bitbucket's API sends `outdated` without documenting it: a missing one is not outdated.
         let mut row = json!({"id": id.as_f64().map(crate::shared::formats::js_json::number_text)?,
             "author": first["user"]["display_name"], "mine": mine,
-            "answered": mine && answered(replies, me, last),
+            "answered": answered,
             "path": root["inline"]["path"], "line": line, "from": from, "side": side,
             "body": first["content"]["raw"], "resolved": !root["resolution"].is_null(),
             "outdated": root["inline"]["outdated"] == true});
@@ -154,24 +147,11 @@ fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
             row["lastReply"] =
                 json!({"author": reply["user"]["display_name"], "body": reply["content"]["raw"]});
         }
-        row["comments"] = json!(group.iter().map(comment).collect::<Vec<_>>());
+        row["comments"] = json!(comments);
         threads.push(row);
     }
     conversation.sort_by_key(|c| ms(c));
-    let mut said: Vec<Value> = conversation.iter().map(comment).collect();
-    for (who, verdict, at) in pr.reviews.iter().filter(|review| review.1 != "commented") {
-        let decided = crate::shared::formats::schema::iso_offset_ms(at);
-        let apart = |c: &Value| Some((ms(c)? - decided?).abs());
-        let words = (0..said.len())
-            .filter(|&i| conversation[i]["parent"].is_null())
-            .filter(|&i| user(conversation[i]).as_ref() == Some(who))
-            .filter_map(|i| Some((apart(conversation[i])?, i)))
-            .min();
-        if let Some((_, i)) = words.filter(|(apart, _)| *apart <= SAME_REVIEW_MS) {
-            said[i]["verdict"] = json!(verdict);
-        }
-    }
-    Some((threads, said))
+    Some((threads, conversation.iter().map(comment).collect()))
 }
 
 /// A comment's line, the first line of its range (null on one line), and the version they are of:

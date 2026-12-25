@@ -20,7 +20,7 @@ pub fn verdict(call: &Call) -> Option<ExitCode> {
 fn verdicted(call: &Call) -> Result<ExitCode, Failure> {
     let (project, number) = target(call)?;
     let n = crate::shared::formats::js_json::number_text(number);
-    let review = review_caller(
+    let caller = review_caller(
         call,
         &project,
         number,
@@ -68,7 +68,12 @@ fn verdicted(call: &Call) -> Result<ExitCode, Failure> {
             crate::shared::formats::js_json::number(c),
         );
     }
-    verdict.insert("round".into(), review["round"].clone());
+    let round = caller["review"]["round"].clone();
+    verdict.insert("round".into(), round.clone());
+    // Which program it was, as the project's agent can change.
+    if let Some(agent) = caller.get("agent") {
+        verdict.insert("agent".into(), agent.clone());
+    }
     verdict.insert("at".into(), json!(crate::shared::state::now_iso()));
     let file = kept_file(call, &project, number, "json");
     let kept = Value::Object(verdict.clone());
@@ -87,7 +92,7 @@ fn verdicted(call: &Call) -> Result<ExitCode, Failure> {
     }
     let text = format!(
         "{thread}: {state} (round {})",
-        crate::shared::formats::js_json::number_text(review["round"].as_f64().unwrap_or_default())
+        crate::shared::formats::js_json::number_text(round.as_f64().unwrap_or_default())
     );
     Ok(say_data(call.json, &Value::Object(verdict), &text))
 }

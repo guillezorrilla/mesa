@@ -6,6 +6,7 @@
 //! instructions. A review's start and the phone's PR screen read it here too.
 
 pub(super) mod bitbucket;
+mod bitbucket_activity;
 pub(super) mod bitbucket_comments;
 mod github;
 mod github_threads;
@@ -19,6 +20,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::prs::changes::since::reviewed::{self, Reviewed};
 use crate::prs::list::pr::Pr;
+use crate::prs::queue::after;
 use crate::prs::reach::Reached;
 use crate::prs::reach::failure::unwrap;
 use crate::prs::show::text::{draft_lines, text};
@@ -83,8 +85,15 @@ pub(crate) fn fetch(at: &Reached, number: f64) -> Result<PrRead, Failure> {
 
 /// `read`, and the ref on origin a review fetches its head from.
 pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, String), Failure> {
-    let read = fetch(at, number)?;
-    let reviewed = reviewed::last(call, at, number, &read);
+    let mut read = fetch(at, number)?;
+    let events = match at.provider {
+        "github" => Vec::new(),
+        _ => bitbucket_activity::activity(&at.repo, number, &read),
+    };
+    if let Some(said) = read.detail["conversation"].as_array_mut() {
+        bitbucket_activity::put_verdicts(said, &events, &read.me);
+    }
+    let reviewed = reviewed::last(call, at, number, &read, &events);
     let PrRead {
         me,
         pr,
@@ -125,6 +134,22 @@ pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, Strin
     let head = head.map(str::to_owned);
     out["reviewed"] = json!(reviewed.map(|r| r.json(head.as_deref())));
     Ok((out, head_ref))
+}
+
+/// Marks as `new` what others answered in a thread of mine, `said`, after `last`, my last word; whether
+/// there is any.
+fn mark_new(said: &mut [Value], last: Option<i64>) -> bool {
+    if said.first().is_none_or(|first| first["mine"] != true) {
+        return false;
+    }
+    let mut any = false;
+    for c in said {
+        if c["mine"] != true && after(c["at"].as_str().unwrap_or_default(), last) {
+            c["new"] = json!(true);
+            any = true;
+        }
+    }
+    any
 }
 
 /// The threads I opened of a pull request `detail`: what its progress and a next round are about.

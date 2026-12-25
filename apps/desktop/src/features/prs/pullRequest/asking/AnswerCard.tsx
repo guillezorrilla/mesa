@@ -1,8 +1,8 @@
 import { Bot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { NoteButtons } from '../threads/NoteButtons';
-import { NoteCard } from '../threads/NoteCard';
-import { SaidText } from '../threads/SaidText';
+import { NoteButtons } from '../cards/NoteButtons';
+import { NoteCard } from '../cards/NoteCard';
+import { SaidText } from '../cards/SaidText';
 import { agentWord } from './agentWord';
 import type { Answer } from './usePrAsks';
 

@@ -43,7 +43,13 @@ export const prDetail = (over: Partial<PrDetail> = {}): PrDetail => ({
       outdated: false,
       comments: [
         { author: 'ana-r', mine: true, at: hoursAgo(9), body: 'Cache key ignores the image width' },
-        { author: 'lee-park', mine: false, at: hoursAgo(2), body: 'Width is part of the key now.' },
+        {
+          author: 'lee-park',
+          mine: false,
+          new: true,
+          at: hoursAgo(2),
+          body: 'Width is part of the key now.',
+        },
       ],
       body: 'Cache key ignores the image width',
       resolved: true,

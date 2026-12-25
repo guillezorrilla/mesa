@@ -1,8 +1,8 @@
 import type { PrDetail, PrDraft } from '@mesa/core';
 import { Pencil, SquarePen, Trash2 } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
-import { NoteCard } from '../threads/NoteCard';
-import { SaidText } from '../threads/SaidText';
+import { NoteCard } from '../cards/NoteCard';
+import { SaidText } from '../cards/SaidText';
 import type { PrActs } from '../usePrActs';
 import { EditField } from './EditField';
 import { editId, type PrWriting } from './usePrWriting';
@@ -15,6 +15,8 @@ export function DraftNote(props: {
   draft: PrDraft;
   /** In its thread's card, rather than on its own. */
   inThread?: boolean;
+  /** The one last gone to. */
+  selected?: boolean;
   /** Where it is, when nothing around it says so. */
   placed?: boolean;
   onDiscard: (draft: PrDraft) => void;
@@ -27,6 +29,7 @@ export function DraftNote(props: {
       name="Your draft"
       place={draft}
       placed={props.placed}
+      selected={props.selected}
       look="draft"
       icon={SquarePen}
       title="Your draft"

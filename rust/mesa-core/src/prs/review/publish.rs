@@ -27,7 +27,7 @@ pub fn publish(call: &Call) -> Option<ExitCode> {
 fn published(call: &Call) -> Result<ExitCode, Failure> {
     let (project, number) = target(call)?;
     let n = crate::shared::formats::js_json::number_text(number);
-    let review = review_caller(
+    let caller = review_caller(
         call,
         &project,
         number,
@@ -36,6 +36,7 @@ fn published(call: &Call) -> Result<ExitCode, Failure> {
             "publishing #{n} needs a live review session of it in {project} started to post its comments; submit drafts on the provider instead"
         ),
     )?;
+    let review = &caller["review"];
     let at = crate::prs::reach::reached(call, &project)?;
     let read = if at.provider == "github" {
         publish_github(&at.repo, number)

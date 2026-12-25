@@ -3,16 +3,14 @@ import { AgoTime } from '@/components/figures/AgoTime';
 import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { Badge } from '@/components/ui/badge';
 import { VERDICT_SAID } from '../../verdictWords';
-import { Entry } from './Entry';
+import { Entry } from '../cards/Entry';
+import { SaidText } from '../cards/SaidText';
 import { NewTag } from './NewTag';
-import { SaidText } from './SaidText';
 
 /** One comment: who, whether they are the pull request's author, their verdict, when, and its words. */
 export function SaidComment(props: {
   pr: Pick<PrDetail, 'author'>;
   comment: PrDetail['conversation'][number];
-  /** I have not seen it. */
-  isNew?: boolean;
 }) {
   const { author, mine, at, body, verdict } = props.comment;
   return (
@@ -30,7 +28,7 @@ export function SaidComment(props: {
             <span className={VERDICT_SAID[verdict].tone}>{VERDICT_SAID[verdict].text}</span>
           )}
           <AgoTime at={at} />
-          {props.isNew && <NewTag />}
+          {props.comment.new && <NewTag />}
         </>
       }
     >

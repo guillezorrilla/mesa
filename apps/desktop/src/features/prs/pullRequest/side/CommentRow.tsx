@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { cn } from '@/lib/utils';
-import { SaidText } from '../threads/SaidText';
+import { SaidText } from '../cards/SaidText';
 import { type Place, shortPlace } from '../threads/threadPlace';
 
 /** One comment in the column: who, where it is and how it starts; pressing it goes there. */

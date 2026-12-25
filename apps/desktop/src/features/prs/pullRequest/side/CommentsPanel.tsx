@@ -9,7 +9,6 @@ import { FindingsGroup } from '../findings/FindingsGroup';
 import type { PrNotes } from '../prNotes';
 import type { PrReviewState } from '../reading/usePrReview';
 import { NewTag } from '../threads/NewTag';
-import { isNewAnswer } from '../threads/newAnswer';
 import { SaidComment } from '../threads/SaidComment';
 import { ThreadState } from '../threads/ThreadState';
 import type { Thread } from '../threads/threadPlace';
@@ -57,7 +56,7 @@ export function CommentsPanel(props: {
           state={
             <>
               <ThreadState thread={thread} grouped />
-              {isNewAnswer(pr, thread, last) && <NewTag />}
+              {last.new && <NewTag />}
             </>
           }
           onGo={() => review.goToThread(thread)}

@@ -1,5 +1,6 @@
 import type { PrFacts } from './buckets.js';
 import type { MergeMethod } from './merge-methods.js';
+import type { Verdict } from './queue.js';
 
 /** What a list row names about a PR, besides its bucket. */
 export type PrHead = {
@@ -12,11 +13,13 @@ export type PrHead = {
   authorName: string;
 };
 
-/** One comment as others see it: provider text, untrusted, shown plain. */
+/** One comment as others see it: provider text, untrusted. */
 export type ThreadComment = {
   author: string;
   /** I wrote it. */
   mine: boolean;
+  /** In a thread of mine: said after my last word on the pull request. */
+  new?: boolean;
   at: string;
   body: string;
 };
@@ -26,7 +29,7 @@ export type ThreadComment = {
  * change request's do, found by its time.
  */
 export type ConversationComment = ThreadComment & {
-  verdict?: 'approved' | 'changes' | 'commented';
+  verdict?: Verdict;
 };
 
 /** The lines a comment sits on; no line when the diff no longer shows it, or it is on the file. */

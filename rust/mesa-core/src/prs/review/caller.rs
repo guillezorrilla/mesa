@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -17,7 +17,7 @@ pub(crate) fn target(call: &Call) -> Result<(String, f64), Failure> {
     })
 }
 
-/// `reviewCaller`: the calling session's review when it is a live review of this PR in this
+/// `reviewCaller`: the calling session's record when it is a live review of this PR in this
 /// project (and, with `mode`, started that way); refused with `why` otherwise.
 pub(crate) fn review_caller(
     call: &Call,
@@ -25,7 +25,7 @@ pub(crate) fn review_caller(
     number: f64,
     mode: Option<&str>,
     why: &str,
-) -> Result<Value, Failure> {
+) -> Result<Map<String, Value>, Failure> {
     let refused = || Failure::new("usage", why);
     let dir = crate::profile::context::path_of(call, "sessions");
     let profile = crate::profile::context::name(call).ok_or_else(refused)?;
@@ -41,5 +41,5 @@ pub(crate) fn review_caller(
     {
         return Err(refused());
     }
-    Ok(review)
+    Ok(caller)
 }

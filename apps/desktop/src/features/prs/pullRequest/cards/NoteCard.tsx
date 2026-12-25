@@ -2,10 +2,10 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { cn } from '@/lib/utils';
+import { type Place, shortPlace } from '../threads/threadPlace';
 import { Entry } from './Entry';
 import { LineCard } from './LineCard';
 import { PlaceTag } from './PlaceTag';
-import { type Place, shortPlace } from './threadPlace';
 
 /** Its border as a card, and its icon's colour. */
 const LOOKS = {

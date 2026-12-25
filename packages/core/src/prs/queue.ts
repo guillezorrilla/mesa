@@ -21,7 +21,7 @@ type Reason =
   | 'closed'
   | 'other';
 
-type Verdict = 'approved' | 'changes' | 'commented';
+export type Verdict = 'approved' | 'changes' | 'commented';
 
 /** What a list row shows beside its bucket. A null is a fact the provider did not say. */
 export type PrQueue = {

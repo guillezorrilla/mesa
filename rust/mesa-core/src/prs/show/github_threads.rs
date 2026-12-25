@@ -6,9 +6,9 @@ use serde_json::{Value, json};
 
 use crate::prs::list::github::verdict_of;
 use crate::prs::list::pr::{Pr, last_word};
-use crate::prs::queue::answered;
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::github::{gh_graphql, line_of, login, nodes, repo_vars, text};
+use crate::prs::show::mark_new;
 
 /// One page of threads.
 /// shortcut: a thread's first 100 comments; page through them when a longer one is met.
@@ -61,6 +61,7 @@ pub(super) fn rows(threads: &[Value], me: &str, pr: &Pr) -> Option<Vec<Value>> {
                 said.push(comment(c, me)?);
             }
         }
+        let answered = mark_new(&mut said, last);
         let Some((first, replies)) = said.split_first() else {
             continue;
         };
@@ -71,12 +72,8 @@ pub(super) fn rows(threads: &[Value], me: &str, pr: &Pr) -> Option<Vec<Value>> {
             line = line_of(&t["originalLine"]).unwrap_or_default();
             from = line_of(&t["originalStartLine"]).unwrap_or_default();
         }
-        let mine = first["author"] == me;
-        let when = replies
-            .iter()
-            .filter_map(|r| Some((r["author"].as_str()?, r["at"].as_str()?)));
-        let mut row = json!({"id": text(t, "id")?, "author": first["author"], "mine": mine,
-            "answered": mine && answered(when, me, last),
+        let mut row = json!({"id": text(t, "id")?, "author": first["author"], "mine": first["mine"],
+            "answered": answered,
             "path": text(t, "path")?, "line": line, "from": from, "side": side(t),
             "body": first["body"], "resolved": t.get("isResolved")?.as_bool()?,
             "outdated": outdated});

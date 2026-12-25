@@ -1,16 +1,7 @@
 // @vitest-environment happy-dom
 import type { PrDetail } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
-import {
-  button,
-  click,
-  envelope,
-  failure,
-  hoursAgo,
-  managedRow,
-  prDetail,
-  tab,
-} from '@/lib/testing';
+import { button, click, envelope, failure, hoursAgo, prDetail, tab } from '@/lib/testing';
 import { card, cards, pressKey, search, section, showPr, side, status } from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
@@ -177,11 +168,9 @@ test('a card says its state and line, who is who, what is new, and ends with the
   const [thread] = prDetail().threads;
   if (!thread) throw new Error('no thread');
   const { comments } = thread;
-  const review = { pr: 477, round: 2, mode: 'drafts' } as never;
-  const sessions = [managedRow('rev00002', { project: 'storefront', agent: 'codex', review })];
   const said = {
     ...comments[1],
-    body: 'Use `width` and <b>see</b> [this](https://example.test/a)',
+    body: 'Use `width` and <b>see</b> [this](https://example.test/a)\n\n<!-- bot --><p>Or rename it</p>',
   };
   await showPr(
     () =>
@@ -191,19 +180,19 @@ test('a card says its state and line, who is who, what is new, and ends with the
             ...thread,
             resolved: false,
             comments: [comments[0], said] as typeof comments,
-            verdict: { state: 'addressed', round: 2, note: 'The key has `width`.' },
+            verdict: { state: 'addressed', round: 2, agent: 'codex', note: 'The key has `width`.' },
           },
         ],
       }),
     {},
-    { sessions, agent: 'claude' },
+    { agent: 'claude' },
   );
   const shown = card('Comment by You, cache.ts:42');
   expect(shown?.querySelector('header')?.textContent).toBe('AddressedLine 42Resolve');
   const said_ = [...(shown?.querySelectorAll('li') ?? [])];
   expect(said_.map((each) => each.textContent)).toEqual([
     'You9hCache key ignores the image width',
-    'LPlee-parkAuthor2hNewUse width and see this',
+    'LPlee-parkAuthor2hNewUse width and see this\nOr rename it',
     'Codex checked the new codeThe key has width.',
   ]);
   expect(said_[1]?.querySelector('code')?.textContent).toBe('width');

@@ -12,13 +12,13 @@ export function SaidText({ text, row }: { text: string; row?: boolean }) {
     <div
       className={cn(
         READING,
-        'text-foreground [&>:first-child]:mt-0 [&_br]:hidden [&_p]:whitespace-pre-line',
+        'text-foreground [&>:first-child]:mt-0 [&_br]:hidden [&_:is(p,li:not(:has(>:is(p,ul,ol,pre,input))))]:whitespace-pre-line',
         // The height too, as a code block has lines that the clamp does not count.
         row &&
           'line-clamp-3 max-h-[3lh] space-y-0 text-[13px] leading-5 [&_:not(pre)>code]:py-0 [&_:not(pre)>code]:text-xs [&_:is(h1,h2,h3)]:mt-0 [&_:is(h1,h2,h3)]:text-[13px] [&_pre]:p-1',
       )}
     >
-      <MarkdownView text={text} link={row ? undefined : externalLink} />
+      <MarkdownView words text={text} link={row ? undefined : externalLink} />
     </div>
   );
 }

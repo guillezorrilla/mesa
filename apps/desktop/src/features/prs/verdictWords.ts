@@ -5,7 +5,7 @@ export const I_SAID = {
   commented: 'You commented',
 } as const;
 
-/** Anyone's, beside the words of their review. */
+/** Anyone's. */
 export const VERDICT_SAID = {
   approved: { text: 'Approved', tone: 'text-state-idle' },
   changes: { text: 'Asked for changes', tone: 'text-state-failed' },

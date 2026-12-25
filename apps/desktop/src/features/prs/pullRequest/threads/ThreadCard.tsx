@@ -2,25 +2,22 @@ import type { PrDetail } from '@mesa/core';
 import { Check, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 import { Children, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { LineCard } from '../cards/LineCard';
+import { PlaceTag } from '../cards/PlaceTag';
 import { CheckedEntry } from './CheckedEntry';
-import { LineCard } from './LineCard';
-import { isNewAnswer } from './newAnswer';
-import { PlaceTag } from './PlaceTag';
 import { SaidComment } from './SaidComment';
 import { ThreadState } from './ThreadState';
 import { shortPlace, type Thread } from './threadPlace';
 
 /** A thread where it is: folded to its head, or everything that was said in it. */
 export function ThreadCard(props: {
-  pr: Pick<PrDetail, 'author' | 'since'>;
+  pr: Pick<PrDetail, 'author'>;
   thread: Thread;
   open: boolean;
   /** The one last gone to. */
   selected: boolean;
   /** It is on no line of the diff, so it says its own place. */
   placed?: boolean;
-  /** The agent of the review session that ran a round. */
-  checkedBy: (round: number) => string;
   onOpen: (open: boolean) => void;
   /** Resolves it or opens it again; absent where Mesa cannot (Bitbucket). */
   onResolve?: (resolved: boolean) => void;
@@ -72,12 +69,12 @@ export function ThreadCard(props: {
             {thread.comments.map((comment, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: a thread only grows at its end.
               <li key={i} className="group/said">
-                <SaidComment pr={pr} comment={comment} isNew={isNewAnswer(pr, thread, comment)} />
+                <SaidComment pr={pr} comment={comment} />
               </li>
             ))}
             {verdict && (
               <li className="group/said">
-                <CheckedEntry verdict={verdict} who={props.checkedBy(verdict.round)} />
+                <CheckedEntry verdict={verdict} />
               </li>
             )}
             {Children.map(props.unsent, (each) => (
