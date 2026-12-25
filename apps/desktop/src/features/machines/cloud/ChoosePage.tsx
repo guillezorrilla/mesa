@@ -68,7 +68,6 @@ export function ChoosePage(props: {
               value={chosen.name}
               maxLength={40}
               autoComplete="off"
-              autoCapitalize="off"
               spellCheck={false}
               aria-invalid={wrong ? true : undefined}
               aria-describedby="cloud-name-line"

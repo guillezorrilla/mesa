@@ -124,10 +124,12 @@ test('a PR row opens its screen, which goes back to the list and is there again 
   expect(byTestId('pr-screen')).toHaveLength(1);
   expect(document.body.textContent).toContain('feat/edge-image-cache -> main');
 
+  const shown = () => byTestId('reviews-screen')[0]?.style.display !== 'none';
+  const [kept] = byTestId('pr-screen');
   await goToSessions();
-  expect(byTestId('pr-screen')).toHaveLength(0);
+  expect(shown()).toBe(false);
   await click(byTestId('nav-reviews')[0]);
-  expect(byTestId('pr-screen')).toHaveLength(1);
+  expect([shown(), byTestId('pr-screen')[0] === kept]).toEqual([true, true]);
   await click(byTestId('back-to-reviews')[0]);
   expect(byTestId('pr-screen')).toHaveLength(0);
   expect(byTestId('pr-row')).toHaveLength(1);

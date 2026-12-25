@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { LineSpan } from '@/features/git/diff/notes/useLinePick';
 import type { PrRef } from '@/lib/client/projects/prs';
 import { useProfileKeptLive } from '@/lib/profileKept';
@@ -36,6 +36,8 @@ export function usePrWriting(pr: PrRef & { headSha?: string }) {
   const [open, change] = useProfileKeptLive<Open>('pr-writing', prKey(pr), NONE);
   // The one opened last in this visit, which takes the keyboard; one kept from before does not.
   const [fresh, setFresh] = useState<string>();
+  // The screen is kept, hidden, between visits, which ends this effect: coming back is another visit.
+  useEffect(() => () => setFresh(undefined), []);
   /**
    * Opens a field on lines of `path`. One put away or begun on the same line, or the one `begun` names,
    * takes these lines and stays what it was.

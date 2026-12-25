@@ -4,6 +4,7 @@ import { FileText, Link2Off, Search } from 'lucide-react';
 import { useState } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
+import { AS_TYPED } from '@/components/ui/asTyped';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   NativeSelect,
@@ -129,6 +130,7 @@ export function VaultBrowser({
         <label className="flex min-w-48 max-w-md flex-1 items-center gap-2 rounded-lg bg-background px-2.5 py-1.5">
           <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <input
+            {...AS_TYPED}
             id="vault-search"
             data-testid="vault-search"
             type="search"

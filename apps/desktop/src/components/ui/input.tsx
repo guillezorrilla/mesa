@@ -1,5 +1,6 @@
 import type * as React from 'react';
 import { cn } from '@/lib/utils';
+import { AS_TYPED } from './asTyped';
 
 function Input({
   className,
@@ -9,6 +10,7 @@ function Input({
 }: Omit<React.ComponentProps<'input'>, 'size'> & { size?: 'sm' | 'default' }) {
   return (
     <input
+      {...AS_TYPED}
       type={type}
       data-slot="input"
       data-size={size}

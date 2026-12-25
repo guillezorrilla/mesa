@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { type Message, warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
+import { AS_TYPED } from '@/components/ui/asTyped';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { MachinesSettingsPanel } from '@/features/machines/MachinesSettingsPanel';
 import { companyOf, unusable } from '@/features/organization/company';
@@ -187,6 +188,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
             <label className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2">
               <Search aria-hidden className="size-4 text-muted-foreground" />
               <input
+                {...AS_TYPED}
                 aria-label="Search settings"
                 className="min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
                 placeholder="Search settings"

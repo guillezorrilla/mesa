@@ -2,6 +2,7 @@ import { ChevronDown, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ChoiceMenuItem } from '@/components/controls/ChoiceMenuItem';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { AS_TYPED } from '@/components/ui/asTyped';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -109,6 +110,7 @@ export function TasksBar(props: {
       >
         <Search aria-hidden className="size-3.5 text-muted-foreground" />
         <input
+          {...AS_TYPED}
           id="tasks-search"
           type="search"
           aria-label="Search tickets"

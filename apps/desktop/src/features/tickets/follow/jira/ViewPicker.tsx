@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AS_TYPED } from '@/components/ui/asTyped';
 import { SourceError } from '@/features/projects/import/picker/SourceError';
 import { type CommandState, useCommand } from '@/lib/calls/useCommand';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
@@ -80,6 +81,7 @@ export function ViewPicker(props: {
   return (
     <div className="grid gap-2">
       <input
+        {...AS_TYPED}
         id="ticket-view-search"
         type="search"
         aria-label={`Search ${what}`}
