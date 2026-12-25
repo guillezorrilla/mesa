@@ -10,11 +10,13 @@ use crate::prs::list::pr::Pr;
 use crate::prs::reach::Reached;
 use crate::prs::reach::bitbucket::head_of;
 use crate::shared::formats::js_json::number_text;
-use crate::shared::state::{change_object, read_object};
+use crate::shared::state::{change_object, now_ms, read_object};
 
-/// `{me, mayMerge, prs: {<number>: {at, seen, raw, size, conflict, asked}}}`.
+/// `{me, mayMerge, prs: {<number>: {at, seen, raw, size, conflict, asked, acted}}}`.
 pub(super) struct Kept {
     file: PathBuf,
+    /// When this read began, in ms.
+    began: i64,
     pub me: String,
     pub may_merge: Option<bool>,
     prs: Map<String, Value>,
@@ -28,13 +30,25 @@ fn file(call: &Call, repo: &str) -> PathBuf {
         .join(format!("{repo}.json"))
 }
 
-/// Drops what is kept of pull request `number`, for an act on it that Bitbucket's list does not tell.
-pub(in crate::prs) fn forget(call: &Call, at: &Reached, number: f64) {
-    let file = file(call, &at.repo);
-    if at.provider == "bitbucket" && file.exists() {
-        change_object(&file, |all| {
-            let prs = all.get_mut("prs")?.as_object_mut()?;
-            prs.shift_remove(&number_text(number)).map(|_| ())
+/// An act on a pull request that Bitbucket's list does not tell. When it is over, done or failed, what is
+/// kept of it is good only for a list that Bitbucket's limit cuts short.
+pub(in crate::prs) struct Acting(Option<(PathBuf, String)>);
+
+pub(in crate::prs) fn acting(call: &Call, at: &Reached, number: f64) -> Acting {
+    let kept = || (file(call, &at.repo), number_text(number));
+    Acting((at.provider == "bitbucket").then(kept))
+}
+
+impl Drop for Acting {
+    fn drop(&mut self) {
+        let Some((file, n)) = &self.0 else { return };
+        change_object(file, |all| {
+            let prs = all.entry("prs").or_insert_with(|| json!({}));
+            let entry = prs.as_object_mut()?.entry(n).or_insert_with(|| json!({}));
+            let entry = entry.as_object_mut()?;
+            entry.insert("seen".into(), Value::Null);
+            entry.insert("acted".into(), json!(now_ms()));
+            Some(())
         });
     }
 }
@@ -50,6 +64,7 @@ impl Kept {
             may_merge: all.get("mayMerge").and_then(Value::as_bool),
             prs: prs.cloned().unwrap_or_default(),
             changed: Vec::new(),
+            began: now_ms(),
             file,
         }
     }
@@ -89,26 +104,23 @@ impl Kept {
         let entry = self.prs.get(n)?;
         let same = entry["seen"] == *seen && !seen[0].is_null() && !seen[1].is_null();
         let at = entry["at"].as_i64().filter(|_| same)?;
-        Some(crate::shared::state::now_ms() - at)
+        Some(now_ms() - at)
     }
 
     /// Whether the size of `n` and its conflicts are to be asked for: once after each read, also when they
-    /// do not answer, and the size only when it is not known at this head.
+    /// do not answer, the size only when it is not known at this head, and conflicts only of an open one.
     pub fn lacks(&self, n: &str) -> (bool, bool) {
         let entry = &self.prs[n];
         let due = entry["asked"] != true;
-        (due && entry["size"].is_null(), due)
+        let open = entry["raw"]["state"] == "OPEN";
+        (due && entry["size"].is_null(), due && open)
     }
 
     /// Keeps `raw` as pull request `n`; one read in part is asked again at the next look.
     pub fn put(&mut self, n: &str, seen: &Value, raw: &Value, whole: bool) {
         let old = self.prs.get(n).unwrap_or(&Value::Null);
         let same_head = head_of(raw).is_some() && head_of(raw) == head_of(&old["raw"]);
-        let at = if whole {
-            crate::shared::state::now_ms()
-        } else {
-            0
-        };
+        let at = if whole { now_ms() } else { 0 };
         let size = old["size"].clone();
         let entry = json!({"at": at, "seen": seen, "raw": without_words(raw),
             "size": if same_head { size } else { Value::Null }, "conflict": old["conflict"]});
@@ -162,6 +174,12 @@ impl Kept {
             let prs = prs.as_object_mut()?;
             for n in changed {
                 match self.prs.get(&n) {
+                    // An act came in between, so this may be from before it.
+                    Some(_)
+                        if prs.get(&n).and_then(|e| e["acted"].as_i64()) >= Some(self.began) =>
+                    {
+                        None
+                    }
                     Some(entry) => prs.insert(n, entry.clone()),
                     None => prs.shift_remove(&n),
                 };

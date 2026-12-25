@@ -35,7 +35,7 @@ fn resolved(call: &Call) -> Result<ExitCode, Failure> {
     let number = crate::prs::reach::number(call.arg("number"));
     let resolved = !call.values.given("reopen");
     let at = crate::prs::reach::reached(call, project)?;
-    crate::prs::list::kept::forget(call, &at, number);
+    let _acting = crate::prs::list::kept::acting(call, &at, number);
     let n = crate::shared::formats::js_json::number_text(number);
     // The receipt names this pull request, so a thread on any other is refused before a write.
     let there = match at.provider {

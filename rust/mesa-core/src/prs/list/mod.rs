@@ -20,12 +20,12 @@ use crate::prs::reach::projects::providers;
 use crate::prs::reach::provider::{cli_of, probe};
 use crate::prs::setup::setup_row;
 
-/// Who I am in `repo` and its open pull requests, with `done` also those that closed lately; `None`
-/// for a CLI that does not answer in time.
-pub fn read(provider: &str, repo: &str, done: bool) -> Option<Read> {
+/// Who I am in `repo` and its open pull requests, each read whatever is kept of it; `None` for a CLI that
+/// does not answer in time.
+pub fn read(provider: &str, repo: &str) -> Option<Read> {
     match provider {
-        "github" => github::read(repo, done),
-        _ => bitbucket::read(repo, done),
+        "github" => github::read(repo, false),
+        _ => bitbucket::read(repo),
     }
 }
 

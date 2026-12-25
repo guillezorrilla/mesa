@@ -201,7 +201,7 @@ fn what_is_kept_is_read_again_in_time_on_refresh_and_after_an_act() {
     assert_eq!(cove.look(&[]).1, NONE);
     cove.age(6);
     assert_eq!(cove.look(&[]).1, shown);
-    cove.age(6 * 60);
+    cove.age(60);
     assert_eq!(
         cove.look(&[]).1,
         ["conflicts 1", "conflicts 4", "get 1 2 4"]
@@ -209,7 +209,28 @@ fn what_is_kept_is_read_again_in_time_on_refresh_and_after_an_act() {
 
     cove.live
         .json(&["prs", "resolve", "lantern-cove", "1", "5", "--json"], &[]);
-    assert_eq!(cove.look(&[]).1, ["conflicts 1", "diffstat 1", "get 1"]);
+    // The limit right after it still leaves the row.
+    cove.live.write("limited", "pull-requests get");
+    let (listed, asked) = cove.look(&[]);
+    assert_eq!(asked, ["get 1"]);
+    assert_eq!(listed["prs"].as_array().map(Vec::len), Some(2), "{listed}");
+    cove.live.write("limited", "none of them");
+    assert_eq!(cove.look(&[]).1, ["conflicts 1", "get 1"]);
+}
+
+/// A read that began before an act may have what was there before it.
+#[test]
+fn a_read_that_an_act_overtakes_is_not_kept() {
+    let cove = cove();
+    cove.look(&[]);
+    let mesa = env!("CARGO_BIN_EXE_mesa");
+    let act = format!(
+        "*'conflicts 1 '*) [ -e \"$HOME/acted\" ] || {{ touch \"$HOME/acted\"; '{mesa}' prs resolve lantern-cove 1 5 --json >/dev/null; }}; echo '[]'; exit 0 ;;"
+    );
+    common::prs::also(&cove.live, "twg", &act);
+    cove.look(&["--fresh"]);
+    assert!(cove.live.home.join("acted").exists());
+    assert_eq!(cove.look(&[]).1, ["get 1"]);
 }
 
 #[test]
@@ -258,4 +279,15 @@ fn a_limit_stops_the_read_and_keeps_the_list() {
             "{asked:?}"
         );
     }
+
+    // Only the commits of one were cut short.
+    cove.live.write("limited", "none of them");
+    let part =
+        json!([{"operation": "pull request commits", "message": "Too many", "statusCode": 429}]);
+    cove.prs[0]["_failures"] = part;
+    cove.prs[0]["_commits"] = json!([]);
+    cove.keep();
+    let (listed, _) = cove.look(&["--fresh"]);
+    assert_eq!(listed["problems"], wait);
+    assert_eq!(listed["prs"][0]["since"], first["prs"][0]["since"]);
 }

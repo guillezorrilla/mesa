@@ -1,5 +1,6 @@
 import type { PrRow } from '@mesa/core';
-import { createContext, use, useEffect, useEffectEvent, useTransition } from 'react';
+import { createContext, use, useEffect, useEffectEvent } from 'react';
+import { useAct } from '@/lib/calls/useAct';
 import { useOptional, useRun } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
 
@@ -33,16 +34,16 @@ export function usePrs(args: { project?: string; all?: boolean } = {}) {
     };
   }, [refresh]);
   const run = useRun();
-  const [again, startAgain] = useTransition();
+  const { act, acting } = useAct();
   const readAgain = () =>
-    startAgain(async () => {
-      const data = await run('prs', { ...args, done: true, fresh: true });
+    void act(async () => {
       // With no list yet there is none to change in place.
-      if (data && list.data) list.mutate(() => data);
-      else if (data) await refresh();
+      if (!list.data) return void (await refresh());
+      const data = await run('prs', { ...args, done: true, fresh: true });
+      if (data) list.mutate(() => data);
     });
   const toAct = myTurn(list.data?.prs);
-  return { list, readAt, toAct, readAgain, busy: list.busy || again };
+  return { list, readAt, toAct, readAgain, busy: list.busy || acting };
 }
 
 export type Prs = ReturnType<typeof usePrs>;

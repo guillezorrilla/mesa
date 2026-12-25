@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::prs::list::bitbucket::{STATES, found};
+use crate::prs::list::bitbucket::found;
 use crate::prs::list::kept::Kept;
 use crate::prs::list::pr::{Listed, Pr};
 use crate::prs::queue::bitbucket::{Own, may_merge, read_each};
@@ -16,7 +16,10 @@ use crate::shared::at_once::at_once;
 /// How old an open row that shows may be: its checks, conflicts and resolved threads move unseen.
 const SHOWN_MS: i64 = 10 * 60_000;
 /// How old any other may be.
-const KEPT_MS: i64 = 6 * 3_600_000;
+const KEPT_MS: i64 = 60 * 60_000;
+
+/// The states a list with the closed ones asks for, in twg's words, the open ones first.
+const STATES: [&str; 4] = ["OPEN", "MERGED", "DECLINED", "SUPERSEDED"];
 
 /// One look at a repository's list.
 pub(super) struct Look<'a> {
@@ -54,21 +57,68 @@ pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
         Err(failure) => return Some(Err(failure)),
     }
 
-    // Each number with what the list says of it.
-    let mut rows: Vec<(String, Value)> = Vec::new();
+    let rows = match rows(states, lists, &kept, &mut waits)? {
+        Ok(rows) => rows,
+        Err(failure) => return Some(Err(failure)),
+    };
+
+    if !waits {
+        kept.retain(|n, state| rows.iter().any(|r| r.0 == n) || (!look.done && state != "OPEN"));
+        let moved = rows
+            .iter()
+            .filter(|(n, seen)| !still_good(look, &kept, n, seen));
+        let moved: Vec<Row> = moved.cloned().collect();
+        for some in moved.chunks(BATCH) {
+            match read_again(repo, some, &mut kept)? {
+                Ok(()) => kept.save(),
+                Err((LIMITED, _)) => {
+                    waits = true;
+                    break;
+                }
+                Err(failure) => return Some(Err(failure)),
+            }
+        }
+    }
+    if !waits {
+        waits = read_own(look, &rows, &mut kept);
+    }
+    kept.save();
+
+    let (mut prs, mut missing) = (Vec::new(), Vec::new());
+    for (n, _) in rows {
+        match kept.pr(&n) {
+            Some(pr) => prs.push(pr),
+            None if waits => {}
+            None => missing.push(Some(n)),
+        }
+    }
+    let me = kept.me;
+    Some(Ok((Listed { me, prs, missing }, waits)))
+}
+
+/// A pull request's number, and what the list says of it: when it moved and its comments.
+type Row = (String, Value);
+
+/// The pull requests others wrote in `lists`, one for each of `states`; of a list the limit cut short, the
+/// ones that were kept.
+fn rows(
+    states: &[&str],
+    lists: Vec<Option<Result<Vec<Value>, ReadFailure>>>,
+    kept: &Kept,
+    waits: &mut bool,
+) -> Option<Result<Vec<Row>, ReadFailure>> {
+    let mut rows: Vec<Row> = Vec::new();
     for (state, list) in states.iter().zip(lists) {
-        let some = match list {
+        let some: Vec<Row> = match list {
             Some(Ok(list)) => {
-                let theirs = list
-                    .iter()
-                    .filter(|pr| user(&pr["author"]).as_ref() != Some(&kept.me));
+                let theirs = |pr: &&Value| user(&pr["author"]).as_ref() != Some(&kept.me);
                 let seen = |pr: &Value| json!([pr["updated_on"], pr["comment_count"]]);
-                theirs
-                    .filter_map(|pr| Some((number_of(pr)?, seen(pr))))
+                let some = list.iter().filter(theirs);
+                some.filter_map(|pr| Some((number_of(pr)?, seen(pr))))
                     .collect()
             }
             Some(Err((LIMITED, _))) => {
-                waits = true;
+                *waits = true;
                 let numbers = kept.numbers(state).into_iter();
                 numbers.map(|n| (n, Value::Null)).collect()
             }
@@ -84,63 +134,39 @@ pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
             }
         }
     }
+    Some(Ok(rows))
+}
 
-    if !waits {
-        kept.retain(|n, state| rows.iter().any(|r| r.0 == n) || (!look.done && state != "OPEN"));
-        let moved = rows
-            .iter()
-            .filter(|(n, seen)| !still_good(look, &kept, n, seen));
-        let moved: Vec<(String, Value)> = moved.cloned().collect();
-        for some in moved.chunks(BATCH) {
-            match read_again(repo, some, &mut kept)? {
-                Ok(()) => kept.save(),
-                Err((LIMITED, _)) => {
-                    waits = true;
-                    break;
-                }
-                Err(failure) => return Some(Err(failure)),
-            }
+/// Reads into `kept` what each of `rows` that shows is asked for by itself, and whether I may merge;
+/// whether Bitbucket asked Mesa to wait.
+fn read_own(look: &Look, rows: &[Row], kept: &mut Kept) -> bool {
+    let shown = |(n, _): &&Row| kept.pr(n).is_some_and(|pr| (look.shows)(&pr, &kept.me));
+    let shown: Vec<&Row> = rows.iter().filter(shown).collect();
+    if shown.is_empty() {
+        return false;
+    }
+    let mut own = Vec::new();
+    for (n, _) in shown {
+        let (size, conflict) = kept.lacks(n);
+        if size || conflict {
+            own.push(Own::new(n, size, conflict));
         }
     }
-    let shown = |kept: &Kept, n: &str| kept.pr(n).filter(|pr| (look.shows)(pr, &kept.me));
-    if !waits && rows.iter().any(|(n, _)| shown(&kept, n).is_some()) {
-        let mut own = Vec::new();
-        for (n, _) in &rows {
-            let Some(pr) = shown(&kept, n) else { continue };
-            let (size, conflict) = kept.lacks(n);
-            let conflict = conflict && pr.state == "open";
-            if size || conflict {
-                own.push(Own::new(n, size, conflict));
-            }
-        }
-        waits = std::thread::scope(|s| {
-            let may = s.spawn(|| may_merge(repo));
-            let limited = read_each(repo, &mut own);
-            match may.join() {
-                Ok(Err((LIMITED, _))) => return true,
-                Ok(may) => kept.may_merge = may.unwrap_or_default(),
-                Err(_) => kept.may_merge = None,
-            }
-            limited
-        });
-        for one in own {
-            let size = one.size.and_then(Result::ok);
-            let conflict = one.conflict.and_then(Result::ok);
-            kept.put_own(one.number, size, conflict, one.answered);
-        }
+    let (may, mut waits) = std::thread::scope(|s| {
+        let may = s.spawn(|| may_merge(look.repo));
+        let waits = read_each(look.repo, &mut own);
+        (may.join().unwrap_or(Ok(None)), waits)
+    });
+    match may {
+        Err((LIMITED, _)) => waits = true,
+        may => kept.may_merge = may.unwrap_or_default(),
     }
-    kept.save();
-
-    let (mut prs, mut missing) = (Vec::new(), Vec::new());
-    for (n, _) in rows {
-        match kept.pr(&n) {
-            Some(pr) => prs.push(pr),
-            None if waits => {}
-            None => missing.push(Some(n)),
-        }
+    for one in own {
+        let size = one.size.and_then(Result::ok);
+        let conflict = one.conflict.and_then(Result::ok);
+        kept.put_own(one.number, size, conflict, one.answered);
     }
-    let me = kept.me;
-    Some(Ok((Listed { me, prs, missing }, waits)))
+    waits
 }
 
 /// Whether what is kept of `n` is still good, as the list says `seen` of it.
@@ -158,11 +184,7 @@ fn still_good(look: &Look, kept: &Kept, n: &str, seen: &Value) -> bool {
 }
 
 /// Reads `some` into `kept`, and lets go of each that did not read.
-fn read_again(
-    repo: &str,
-    some: &[(String, Value)],
-    kept: &mut Kept,
-) -> Option<Result<(), ReadFailure>> {
+fn read_again(repo: &str, some: &[Row], kept: &mut Kept) -> Option<Result<(), ReadFailure>> {
     let numbers: Vec<String> = some.iter().map(|(n, _)| n.clone()).collect();
     let found = match batch(repo, &numbers)? {
         Ok(found) => found,
@@ -177,7 +199,9 @@ fn read_again(
         match raw {
             Some(raw) => {
                 let parts = ["pull request comments", "pull request statuses"];
-                let whole = !parts.iter().any(|part| unread(raw, part));
+                // Commits of a fork that is gone never read, but the limit is no such matter.
+                let commits = found.limited && unread(raw, "pull request commits");
+                let whole = !commits && !parts.iter().any(|part| unread(raw, part));
                 // Cut short by the limit, it is worth less than what was kept.
                 if whole || !found.limited || !kept.has(n) {
                     kept.put(n, seen, raw, whole);

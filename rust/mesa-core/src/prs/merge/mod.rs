@@ -50,7 +50,7 @@ fn merged(call: &Call) -> Result<ExitCode, Failure> {
         },
     };
     let at = crate::prs::reach::reached(call, &project)?;
-    crate::prs::list::kept::forget(call, &at, number);
+    let _acting = crate::prs::list::kept::acting(call, &at, number);
     let n = js_json::number_text(number);
     if at.provider != "github" && auto.is_some() {
         return Err(Failure::usage(format!(

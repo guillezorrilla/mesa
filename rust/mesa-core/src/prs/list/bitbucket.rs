@@ -10,10 +10,6 @@ use crate::prs::reach::bitbucket::{BATCH, batch, me, number_of, run};
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::fields::{int, nullish, obj, optional, person, text, user};
 use crate::prs::show::bitbucket_comments::root_of;
-use crate::shared::at_once::at_once;
-
-/// The states a list with the closed ones asks for, in twg's words, the open ones first.
-pub(super) const STATES: [&str; 4] = ["OPEN", "MERGED", "DECLINED", "SUPERSEDED"];
 
 /// `repo`'s pull requests in `state` as one query says them, 50 at most, closed ones of the last days alone.
 pub(super) fn found(repo: &str, state: &str) -> Option<Result<Vec<Value>, ReadFailure>> {
@@ -35,33 +31,19 @@ pub(super) fn found(repo: &str, state: &str) -> Option<Result<Vec<Value>, ReadFa
     }))
 }
 
-/// `readBitbucket`: who I am and the repo's open PRs (50 at most), with `done` also the ones closed in
-/// the last days, read in batches of 25.
-pub fn read(repo: &str, done: bool) -> Option<Read> {
+/// `readBitbucket`: who I am and the repo's open PRs (50 at most), read in batches of 25.
+pub fn read(repo: &str) -> Option<Read> {
     // Both run before either is judged.
-    let who = me(repo);
-    let states = if done { &STATES[..] } else { &STATES[..1] };
-    let lists = at_once(states.iter(), |state| found(repo, state));
+    let (who, list) = (me(repo), found(repo, "OPEN"));
     let me = match who {
         Ok(me) => me,
         Err(("timeout", _)) => return None,
         Err(failure) => return Some(Err(failure)),
     };
-    let mut ids: Vec<String> = Vec::new();
-    for (state, some) in states.iter().zip(lists) {
-        match some {
-            // One that closed between two of the reads is in both.
-            Some(Ok(some)) => {
-                let some = some.iter().filter_map(number_of);
-                let new: Vec<_> = some.filter(|id| !ids.contains(id)).collect();
-                ids.extend(new);
-            }
-            // The open ones are worth having without the closed ones.
-            _ if *state != "OPEN" => {}
-            Some(Err(failure)) => return Some(Err(failure)),
-            None => return None,
-        }
-    }
+    let ids: Vec<String> = match list? {
+        Ok(list) => list.iter().filter_map(number_of).collect(),
+        Err(failure) => return Some(Err(failure)),
+    };
     let (mut prs, mut missing) = (Vec::new(), Vec::new());
     for some in ids.chunks(BATCH) {
         let found = match batch(repo, some)? {
