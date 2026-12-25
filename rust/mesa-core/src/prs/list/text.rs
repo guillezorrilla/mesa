@@ -4,6 +4,18 @@ use serde_json::Value;
 
 use crate::impact::report::counted;
 
+/// What is said of the pull requests of a project that did not read, by their numbers.
+pub(super) fn unread(missing: &[Option<String>]) -> String {
+    let mut names: Vec<String> = missing.iter().flatten().map(|n| format!("#{n}")).collect();
+    match missing.len() - names.len() {
+        0 => {}
+        rest if names.is_empty() => names.push(counted(rest, "pull request")),
+        rest => names.push(format!("{rest} more")),
+    }
+    let names = names.join(", ");
+    format!("Could not read {names}. Mesa tries again at the next read.")
+}
+
 /// A row for each pull request, then what each project that did not read needs.
 pub(super) fn text(prs: &[Value], blocked: &[Value], problems: &[Value]) -> String {
     let s = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();

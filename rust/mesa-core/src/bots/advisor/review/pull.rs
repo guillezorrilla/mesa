@@ -183,8 +183,12 @@ pub(crate) fn linked(at: &Reached, text: &str) -> Option<f64> {
 
 /// The open pull request of `at` on `branch`; none also when the forge does not answer.
 pub(crate) fn open_on(at: &Reached, branch: &str) -> Option<f64> {
-    let (_, prs) = crate::prs::list::read(at.provider, &at.repo, false)?.ok()?;
-    prs.iter().find(|pr| pr.branch == branch)?.number.as_f64()
+    let read = crate::prs::list::read(at.provider, &at.repo, false)?.ok()?;
+    read.prs
+        .iter()
+        .find(|pr| pr.branch == branch)?
+        .number
+        .as_f64()
 }
 
 /// The session `record` as what wrote or reviewed something: its bot, its agent and the model it runs on.

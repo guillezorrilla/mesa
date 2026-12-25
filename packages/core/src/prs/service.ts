@@ -40,14 +40,16 @@ type PrStanding = Omit<PrHead, 'authorName'> & {
 export type PrRow = PrStanding & PrQueue;
 
 /**
- * The list: PRs most urgent first, projects whose CLI is not ready, repos that failed to read,
- * and the projects read with nothing listed.
+ * The list: PRs most urgent first, projects whose CLI is not ready, repos that failed to read, the
+ * projects read with nothing listed, and those with some PRs that did not read, which `reason` names.
  */
 export type PrList = {
   prs: PrRow[];
   blocked: PrSetupRow[];
   problems: { project: string; reason: string }[];
   quiet: string[];
+  /** Absent when every PR read. */
+  unread?: { project: string; reason: string }[];
 };
 
 /** One PR in full (mesa prs show): its row, the detail, every thread, my Pending drafts, its files. */

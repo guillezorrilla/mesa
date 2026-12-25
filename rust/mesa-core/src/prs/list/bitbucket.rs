@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::prs::list::pr::{DONE_DAYS, Pr, Read, Thread};
-use crate::prs::reach::bitbucket::{BATCH, me, open_ids, run};
+use crate::prs::list::pr::{DONE_DAYS, Listed, Pr, Read, Thread};
+use crate::prs::reach::bitbucket::{BATCH, batch, me, number_of, open_ids, run};
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::fields::{int, nullish, obj, optional, person, text, user};
 use crate::prs::show::bitbucket_comments::root_of;
@@ -57,38 +57,22 @@ pub fn read(repo: &str, done: bool) -> Option<Read> {
             None => return None,
         }
     }
-    let mut reads = Vec::new();
-    for batch in ids.chunks(BATCH) {
-        let mut args: Vec<&str> = vec!["bitbucket", "pull-requests", "get"];
-        args.extend(batch.iter().map(String::as_str));
-        args.extend(["--comments", "--statuses", "--repo", repo]);
-        reads.push(run(&args)?);
-    }
-    let mut prs = Vec::new();
-    for read in reads {
-        match read.map(|raw| details(&raw, &me)) {
-            Ok(Some(found)) => prs.extend(found),
-            Ok(None) => return Some(Err(("invalid-data", None))),
+    let (mut prs, mut unread) = (Vec::new(), Vec::new());
+    for some in ids.chunks(BATCH) {
+        let found = match batch(repo, some)? {
+            Ok(found) => found,
             Err(failure) => return Some(Err(failure)),
+        };
+        unread.extend(found.unread.into_iter().map(Some));
+        for raw in &found.prs {
+            match facts(raw, &me) {
+                Some(pr) => prs.push(pr),
+                // One with no number is among the unread already.
+                None => unread.extend(number_of(raw).map(Some)),
+            }
         }
     }
-    Some(Ok((me, prs)))
-}
-
-/// Details: a batch's `{items: [{ok: true, data}]}`, else one PR alone.
-fn details(raw: &Value, me: &str) -> Option<Vec<Pr>> {
-    let batch = || {
-        let items = raw.as_object()?.get("items")?.as_array()?;
-        items
-            .iter()
-            .map(|i| {
-                let i = i.as_object()?;
-                (i.get("ok")? == &Value::Bool(true)).then_some(())?;
-                facts(i.get("data")?, me)
-            })
-            .collect::<Option<Vec<_>>>()
-    };
-    batch().or_else(|| Some(vec![facts(raw, me)?]))
+    Some(Ok(Listed { me, prs, unread }))
 }
 
 /// `Pr` checked, then `facts`: approvals and change requests are reviews, and a reviewer's

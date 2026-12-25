@@ -35,8 +35,9 @@ export type QueueProps = {
   onSetup: (row: PrSetupRow) => void;
 };
 
-/** How many projects have no answer, as their CLI is not ready or failed. */
-const notRead = ({ blocked, problems }: PrList) => blocked.length + problems.length;
+/** How many projects have no whole answer, as their CLI is not ready or failed, or left some out. */
+const notRead = ({ blocked, problems, unread = [] }: PrList) =>
+  blocked.length + problems.length + unread.length;
 
 /**
  * The Reviews list as a queue: the pull requests by whose turn it is, each with why it is there and

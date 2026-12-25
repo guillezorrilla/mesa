@@ -5,11 +5,12 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::prs::list::pr::{DONE_DAYS, Pr, Read, Thread};
+use crate::prs::list::pr::{DONE_DAYS, Listed, Pr, Read, Thread};
 use crate::prs::queue::github::{LIST_FACTS, facts};
 use crate::prs::reach::failure::json_of;
 use crate::prs::reach::github::{login, nodes, repo_vars, text};
 use crate::shared::formats::https_url::https_url;
+use crate::shared::formats::js_json::number_text;
 
 /// The open pull requests, and with `done` the closed ones that search finds, in one call.
 /// shortcut: the newest 30 closed ones, as GitHub refuses a call that may give 500,000 nodes.
@@ -79,8 +80,8 @@ pub fn read(repo: &str, done: bool) -> Option<Read> {
     Some(json_of(ran).and_then(|raw| response(&raw, done).ok_or(("invalid-data", None))))
 }
 
-/// Response's schema: the viewer's login and the PR nodes.
-fn response(raw: &Value, done: bool) -> Option<(String, Vec<Pr>)> {
+/// Response's schema: the viewer's login and the PR nodes, each read by itself.
+fn response(raw: &Value, done: bool) -> Option<Listed> {
     let data = raw.get("data")?;
     let me = data.get("viewer")?.get("login")?.as_str()?.to_owned();
     let repository = data.get("repository")?;
@@ -90,10 +91,14 @@ fn response(raw: &Value, done: bool) -> Option<(String, Vec<Pr>)> {
     if done {
         found.extend(data.get("done").and_then(nodes).into_iter().flatten());
     }
-    let mut prs = found
-        .into_iter()
-        .map(|n| to_pr(n, &me))
-        .collect::<Option<Vec<_>>>()?;
+    let (mut prs, mut unread) = (Vec::new(), Vec::new());
+    for node in found {
+        match to_pr(node, &me) {
+            Some(pr) => prs.push(pr),
+            // GitHub gives null for one it could not read.
+            None => unread.push(node["number"].as_f64().map(number_text)),
+        }
+    }
     for pr in &mut prs {
         pr.facts.may_merge = may_merge;
     }
@@ -105,7 +110,7 @@ fn response(raw: &Value, done: bool) -> Option<(String, Vec<Pr>)> {
             }
         }
     }
-    Some((me, prs))
+    Some(Listed { me, prs, unread })
 }
 
 /// The verdict of a review in GitHub's `state`; none of one not sent yet, or dismissed.

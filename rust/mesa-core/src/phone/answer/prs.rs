@@ -249,7 +249,7 @@ fn queue(list: &Value) -> Value {
                 text(b, "project").unwrap_or_default()
             )
         })
-        .chain(all("problems").iter().map(|p| {
+        .chain(all("problems").iter().chain(&all("unread")).map(|p| {
             format!(
                 "{}: {}",
                 text(p, "project").unwrap_or_default(),

@@ -35,6 +35,28 @@ test('the files are a tree with counts, a closed folder says what is inside, and
   expect(files()).toHaveLength(3);
 });
 
+test('a file whose lines are not counted shows without counts, with or without its diff', async () => {
+  const line = (text: string) => ({ kind: 'meta' as const, left: text, right: text });
+  const lock = { path: 'yarn.lock', additions: null, deletions: null };
+  const pr = () => prDetail({ provider: 'bitbucket', additions: 9, deletions: 1, files: [lock] });
+  const head = () => document.querySelector('header')?.textContent;
+  // Bitbucket's own words in place of the lines.
+  const words = 'File excluded by pattern "yarn.lock"';
+  await showPr(pr, {
+    'prs diff': () => envelope({ rows: [line('diff --git a/yarn.lock b/yarn.lock'), line(words)] }),
+  });
+  expect(files()).toEqual(['yarn.lockM']);
+  expect(section('yarn.lock')?.textContent).toContain('yarn.lock');
+  expect(head()).toContain('+9 -1');
+
+  document.body.innerHTML = '';
+  await showPr(() => ({ ...pr(), additions: null, deletions: null }), {
+    'prs diff': () => failure('twg timeout', 'internal'),
+  });
+  expect(document.querySelector('[aria-label="Changed files"]')?.textContent).toBe('yarn.lock');
+  expect(head()).not.toContain('+0');
+});
+
 test('the columns hide and come back, and stay as left', async () => {
   await showPr(prDetail);
   await click(labelled('Hide files'));

@@ -656,6 +656,41 @@ fn a_pr_rule_reads_bitbucket_through_twg() {
     );
 }
 
+/// twg fails a read that misses a part: one no event is made of is no matter, and without the comments
+/// the baseline stays, so none of them is new again.
+#[test]
+fn a_bitbucket_read_that_misses_a_part_brings_no_event_twice() {
+    let live = pr_rule("git@bitbucket.org:ws/lantern-cove.git", "comment");
+    live.tool(
+        "twg",
+        &TWG_PRS.replace("twg-pr.json\"; exit 0", "twg-pr.json\"; exit 3"),
+    );
+    let read = |comments: &[u64], missing: &str| {
+        let comments: Vec<Value> = comments
+            .iter()
+            .map(|id| json!({"id": id, "deleted": false, "pending": false}))
+            .collect();
+        let pr = json!({"id": 4, "links": {"html": {"href": "https://bitbucket.org/ws/lantern-cove/pull-requests/4"}},
+            "participants": [], "_statuses": [], "_comments": comments,
+            "_failures": [{"source": "bitbucket", "operation": missing, "statusCode": 404}]});
+        let batch = json!({"items": [{"input": "4", "ok": true, "data": pr}], "partial": true});
+        live.write("twg-pr.json", &batch.to_string());
+        tick(&live);
+        status(&live)
+    };
+    let commits = "pull request commits";
+    assert_eq!(read(&[1], commits)["runs"], json!([]));
+    let seen = read(&[], "pull request comments");
+    assert_eq!(
+        seen["forges"]["lantern-cove"]["state"], "unavailable",
+        "{seen}"
+    );
+    let seen = read(&[1, 2], commits);
+    let runs = seen["runs"].as_array().unwrap();
+    let new: Vec<&Value> = runs.iter().map(|r| &r["trigger"]["value"]).collect();
+    assert_eq!(new, ["comment:4:2"], "{seen}");
+}
+
 /// A twg that is signed out, or not installed, queues nothing and is reported; no baseline.
 #[test]
 fn a_signed_out_or_missing_twg_queues_nothing_and_says_so() {

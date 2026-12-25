@@ -14,7 +14,7 @@ export function useHasGone(reviews: ReviewsView | undefined, prs: Prs | undefine
   const key = prKey(reviews);
   const isListed = list.prs.some((pr) => prKey(pr) === key);
   if (isListed && listed !== key) setListed(key);
-  const unread = [...list.problems, ...list.blocked].some(
+  const unread = [...list.problems, ...list.blocked, ...(list.unread ?? [])].some(
     ({ project }) => project === reviews.project,
   );
   return !isListed && !unread && listed === key;

@@ -91,7 +91,8 @@ export type PrFinding = {
 /** What `mesa prs ask` answers: which agent, its words in Markdown, and the head it read the lines at. */
 export type PrAnswer = { agent: string; answer: string; head: string | null };
 
-export type PrFile = { path: string; additions: number; deletions: number };
+/** A changed file; no counts for one whose lines the provider does not count, such as a lock file. */
+export type PrFile = { path: string; additions: number | null; deletions: number | null };
 
 /** One check on the head commit (a CI run or a commit status) and where its details are. */
 export type PrCheck = {
@@ -115,8 +116,9 @@ export type PrRead = {
   baseSha?: string;
   /** The fork its head is in, on Bitbucket. */
   headRepo?: string;
-  additions: number;
-  deletions: number;
+  /** Of the files whose lines are counted; null when none is. */
+  additions: number | null;
+  deletions: number | null;
   /** The head commit's checks rolled up; null when it has none. */
   checks: 'passing' | 'failing' | 'pending' | null;
   /** Each of the head commit's checks, the ones failing first. */

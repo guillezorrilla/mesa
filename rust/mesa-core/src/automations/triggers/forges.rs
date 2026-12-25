@@ -10,6 +10,8 @@ use serde_json::{Map, Value, json};
 use crate::automations::triggers::project_read::ProjectRead;
 use crate::cli::dispatch::Call;
 use crate::pr_events::scan::{Check, FAILED, authored, link_or, view_of};
+use crate::prs::list::pr::Listed;
+use crate::prs::reach::bitbucket::{BATCH, Batch, batch, open_ids, twg, unread as is_unread};
 use crate::tickets::remarks::{Comment, Person, ms, person};
 
 /// One project's forge for this tick: its state, as `automations status` reports it under
@@ -107,7 +109,11 @@ fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(Strin
 /// Each pull request of `opened` that waits for my first review, as `mesa prs` puts it in need.
 fn review_asked(provider: &str, repo: &str, opened: &[Value]) -> Result<Vec<Value>, &'static str> {
     let read = crate::prs::list::read(provider, repo, false);
-    let (me, prs) = read.ok_or("timeout")?.map_err(|(reason, _)| reason)?;
+    let Listed { me, prs, unread } = read.ok_or("timeout")?.map_err(|(reason, _)| reason)?;
+    // One that is missing, or whose comments are, would be new again at the next tick.
+    if !unread.is_empty() || prs.iter().any(|pr| pr.facts.no_comments) {
+        return Err("failed");
+    }
     let waits = |n: &Value| {
         let pr = prs.iter().find(|pr| pr.number.as_f64() == n.as_f64());
         pr.and_then(|pr| crate::prs::queue::bucket::bucket(pr, &me))
@@ -246,11 +252,6 @@ fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
 /// twg's open pull requests (50 at most), then each with its comments and build statuses; who the
 /// person is there too when they can ask.
 fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
-    let twg = |args: &[&str]| match crate::prs::reach::bitbucket::run(args) {
-        None => Err("timeout"),
-        Some(Err((reason, _))) => Err(reason),
-        Some(Ok(raw)) => Ok(raw),
-    };
     let query = [
         "bitbucket",
         "pull-requests",
@@ -266,19 +267,18 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
         true => Some(crate::prs::reach::bitbucket::me(repo).map_err(|(reason, _)| reason)?),
         false => None,
     };
-    let ids = crate::prs::reach::bitbucket::open_ids(&twg(&query)?).ok_or("invalid-data")?;
+    let ids = open_ids(&twg(&query).map_err(|(reason, _)| reason)?).ok_or("invalid-data")?;
     let mut pulls = Pulls::default();
-    for batch in ids.chunks(crate::prs::reach::bitbucket::BATCH) {
-        let mut args = vec!["bitbucket", "pull-requests", "get"];
-        args.extend(batch.iter().map(String::as_str));
-        args.extend(["--comments", "--statuses", "--repo", repo]);
-        let raw = twg(&args)?;
-        // A batch is `{items: [{ok, data}]}`; one pull request alone is itself.
-        let prs: Vec<&Value> = match raw["items"].as_array() {
-            Some(items) => items.iter().map(|i| &i["data"]).collect(),
-            None => vec![&raw],
-        };
-        for pr in prs {
+    for some in ids.chunks(BATCH) {
+        let read = batch(repo, some).ok_or("timeout")?;
+        let Batch { prs, unread } = read.map_err(|(reason, _)| reason)?;
+        // Events that are missing now would be new again at the next tick, so the baseline is kept.
+        // shortcut: one that never reads keeps its project's rules quiet; keep a baseline for each
+        // pull request when that happens.
+        if !unread.is_empty() || prs.iter().any(is_part) {
+            return Err("failed");
+        }
+        for pr in &prs {
             pulls
                 .events
                 .extend(bitbucket_events(pr).ok_or("invalid-data")?);
@@ -292,6 +292,12 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
         }
     }
     Ok(pulls)
+}
+
+/// Whether `twg` could not read what the events of `pr` are made of.
+fn is_part(pr: &Value) -> bool {
+    let parts = ["pull request comments", "pull request statuses"];
+    parts.iter().any(|part| is_unread(pr, part))
 }
 
 /// A comment as twg gives it, of the signed-in account `me` or another.

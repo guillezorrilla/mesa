@@ -102,6 +102,12 @@ fn pipeline(repo: &str, url: &str) -> Option<String> {
     (at.contains("pipelines") && !digits.is_empty()).then_some(digits)
 }
 
+/// The page of a pipeline's step.
+pub(super) fn step_page(repo: &str, pipeline: &str, uuid: &str) -> String {
+    let uuid = uuid.trim_matches(['{', '}']);
+    format!("https://bitbucket.org/{repo}/pipelines/results/{pipeline}/steps/%7B{uuid}%7D")
+}
+
 fn step(repo: &str, pipeline: &str, index: usize, s: &Value) -> Value {
     let state = match s["state"]["result"]["name"].as_str() {
         Some("SUCCESSFUL") => "passing",
@@ -112,10 +118,7 @@ fn step(repo: &str, pipeline: &str, index: usize, s: &Value) -> Value {
     let numbered = format!("Step {}", index + 1);
     let name = s["name"].as_str().filter(|n| !n.is_empty());
     let uuid = s["uuid"].as_str().filter(|u| super::log::is_uuid(u));
-    let url = uuid.map(|u| {
-        let u = u.trim_matches(['{', '}']);
-        format!("https://bitbucket.org/{repo}/pipelines/results/{pipeline}/steps/%7B{u}%7D")
-    });
+    let url = uuid.map(|u| step_page(repo, pipeline, u));
     let mut step = check(name.unwrap_or(&numbered), state, url.as_deref());
     if let Some(uuid) = uuid
         && matches!(state, "passing" | "failing")

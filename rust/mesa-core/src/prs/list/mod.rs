@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
-use crate::prs::list::pr::Read;
+use crate::prs::list::pr::{Listed, Read};
+use crate::prs::reach::failure::brief;
 use crate::prs::reach::projects::providers;
 use crate::prs::reach::provider::{cli_of, probe};
 use crate::prs::setup::setup_row;
@@ -30,7 +31,7 @@ pub fn read(provider: &str, repo: &str, done: bool) -> Option<Read> {
 const BUCKETS: [&str; 5] = ["need", "updated", "waiting", "other", "done"];
 
 /// `list`: each project's PRs that need me, most urgent first, with `--done` also the ones I am through
-/// with; a CLI not ready is blocked, a read that fails a problem.
+/// with; a CLI not ready is blocked, a read that fails a problem, and one PR that does not read is unread.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let rows = match providers(call, call.values.value("project")) {
         Ok(rows) => rows,
@@ -38,8 +39,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let (all, done) = (call.values.given("all"), call.values.given("done"));
     let mut probes: Vec<(&str, Value)> = Vec::new();
-    let (mut prs, mut blocked, mut problems, mut quiet) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut prs, mut blocked, mut problems) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut unread, mut quiet) = (Vec::new(), Vec::new());
     for (name, found, _) in &rows {
         let Some((provider, repo)) = found else {
             continue;
@@ -59,11 +60,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let read = read(provider, repo, done);
         // A CLI that does not answer in time is a timeout problem.
         let read = read.unwrap_or(Err(("timeout", None)));
-        let (me, read) = match read {
+        let Listed {
+            me,
+            prs: read,
+            unread: missing,
+        } = match read {
             Ok(read) => read,
             Err((reason, detail)) => {
                 let cli = cli_of(provider).0;
-                let reason = match detail.filter(|d| !d.is_empty()) {
+                let reason = match detail.and_then(|d| brief(&d)) {
                     Some(d) => format!("{cli} {reason}: {d}"),
                     None => format!("{cli} {reason}"),
                 };
@@ -93,7 +98,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if *provider == "bitbucket" {
             crate::prs::queue::bitbucket::read_each(repo, listed.iter_mut().map(|l| &mut l.0));
         }
-        if listed.is_empty() {
+        if !missing.is_empty() {
+            unread.push(json!({"project": name, "reason": text::unread(&missing)}));
+        } else if listed.is_empty() {
             quiet.push(name.clone());
         }
         for (pr, bucket, since) in &listed {
@@ -114,7 +121,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             crate::shared::text::collate::locale_cmp(x.unwrap_or_default(), y.unwrap_or_default())
         })
     });
-    let text = text::text(&prs, &blocked, &problems);
-    let data = json!({"prs": prs, "blocked": blocked, "problems": problems, "quiet": quiet});
+    let text = text::text(&prs, &blocked, &[&problems[..], &unread].concat());
+    let mut data = json!({"prs": prs, "blocked": blocked, "problems": problems, "quiet": quiet});
+    if !unread.is_empty() {
+        data["unread"] = json!(unread);
+    }
     Some(say_data(call.json, &data, &text))
 }

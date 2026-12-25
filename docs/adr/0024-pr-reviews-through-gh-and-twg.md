@@ -234,3 +234,15 @@ The owner tried a next round and did not see that only a part of the changes sho
 - **Checks** are read by number (`mesa prs checks <project> <number>`) in a tab of the column, from the pieces of a Session's Checks panel. A log needs no agent; asking one to fix it does, so that is only in a Session.
 
 Evidence: `changes/nextRound.test.tsx`, `PrScreen.test.tsx` and `side/ChecksPanel.test.tsx` in `apps/desktop/src/features/prs/pullRequest/` (both providers), `Reviews.test.tsx`, `keptReviews.test.tsx`, and `buckets_follow_my_last_word` in `rust/mesa-core`. Fakes only: no real pull request was read.
+
+## Amended 2026-12-25: an answer that leaves something out (#1720)
+
+Read on public Bitbucket repositories with `twg` 1.6.0, read only.
+
+- **No counts.** `diffstat` gives null for the lines of a file Bitbucket does not count, such as a lock file. Mesa keeps null, sums what is known, and gives null for the sum when no file is counted: a zero would say that nothing changed. An advisor cannot weigh such a file against its limit, so a pull request with one is `needs-you`.
+- **A batch with one that failed.** `pull-requests get` with several numbers ends with exit 3 when one did not read, and also when only a part of one did not, such as the commits of a deleted fork, with `ok: true` on every item. Mesa reads the items whatever the exit code. The ones that did not read, or have a field Mesa does not know, are named in `unread` (`{project, reason}`, absent when there is none), which is no `problems`. GitHub's list is read node by node in the same way; a null node has no number, so it is counted.
+- **Automations stay strict.** A rule on pull requests knows an event as new because it was not there at the last tick, so one missing pull request, or its comments or checks, would bring its events back as new. There the read fails as before and keeps the baseline; missing commits alone no longer fail it.
+- **Words.** What a CLI said is shown as one line of 200 characters at most, and of JSON only the message in it.
+- **A log that is gone** is `not_found` with `details` `{reason: "log-gone", url}`, told by the words of `twg` (`HTTP 404: Log in step`) and `gh` (`log not found`, `HTTP 410`), as neither gives a code.
+
+Evidence: `rust/mesa-cli/tests/app_prs.rs` (`*_hides_no_other`, `a_bitbucket_file_with_no_counts_*`, `what_twg_prints_*`), `app_pr_checks.rs` (`a_log_that_is_gone_*`), `app_automations.rs` (`a_bitbucket_read_that_misses_a_part_*`), and `changes.test.tsx`, `Reviews.test.tsx` and `ChecksPanel.test.tsx` in the app. The words of `gh` for a log that is gone are from its code, not from a real one.

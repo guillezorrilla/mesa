@@ -41,8 +41,17 @@ pub struct Thread {
 /// How long a merged or closed pull request stays in `mesa prs --done`.
 pub const DONE_DAYS: i64 = 7;
 
-/// Who I am and the PRs, or why the read failed and what the CLI said.
-pub type Read = Result<(String, Vec<Pr>), ReadFailure>;
+/// A repo's pull requests.
+pub struct Listed {
+    /// Who I am there.
+    pub me: String,
+    pub prs: Vec<Pr>,
+    /// The numbers of those that did not read, none for one whose number is not known either.
+    pub unread: Vec<Option<String>>,
+}
+
+/// The PRs, or why the read failed and what the CLI said.
+pub type Read = Result<Listed, ReadFailure>;
 
 /// When I last reviewed or commented.
 pub fn last_word(pr: &Pr, me: &str) -> Option<i64> {

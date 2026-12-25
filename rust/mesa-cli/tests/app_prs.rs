@@ -2071,6 +2071,145 @@ fn a_bitbucket_row_has_its_place_and_what_its_own_reads_say() {
     assert_eq!(numbers, [31, 32], "{listed}");
 }
 
+/// twg fails a batch one of which it could not read, and gives the rest: those are listed, and the others
+/// named, until they read again.
+#[test]
+fn a_bitbucket_pull_request_that_does_not_read_hides_no_other() {
+    let live = a_queue_on_bitbucket();
+    also(
+        &live,
+        "twg",
+        "  *'get 31 32 33 34 --comments --statuses'*) cat \"$HOME/open.json\"; exit 3 ;;",
+    );
+    let whole = live.read("open.json");
+    let mut batch: Value = serde_json::from_str(&whole).unwrap();
+    batch["partial"] = json!(true);
+    batch["items"][0] =
+        json!({"input": "31", "ok": false, "error": {"message": "Resource not found."}});
+    // A field that is not what Mesa knows.
+    batch["items"][2]["data"]["reviewers"] = json!("everyone");
+    live.write("open.json", &batch.to_string());
+    let listed = live.json(&["prs", "--json"], &[]);
+    assert_eq!(places(&listed), [(32, "you", "asked")], "{listed}");
+    let why = "Could not read #31, #33. Mesa tries again at the next read.";
+    assert_eq!(
+        listed["data"]["unread"],
+        json!([{"project": "lantern-cove", "reason": why}])
+    );
+    assert_eq!(listed["data"]["problems"], json!([]));
+    let (_, out, _) = live.run(&["prs"], "", &[]);
+    assert!(out.contains(&format!("lantern-cove: {why}")), "{out}");
+
+    // Nothing is listed, and still it is not said that nothing is there.
+    batch["items"][1]["ok"] = json!(false);
+    live.write("open.json", &batch.to_string());
+    let listed = live.json(&["prs", "--json"], &[]);
+    assert_eq!(listed["data"]["quiet"], json!([]), "{listed}");
+
+    // Each one read, but for a part of one: 34's commits.
+    live.write("open.json", &whole);
+    let listed = live.json(&["prs", "--json"], &[]);
+    assert_eq!(listed["data"]["prs"].as_array().map(Vec::len), Some(2));
+    assert_eq!(listed["data"].get("unread"), None, "{listed}");
+}
+
+/// The only one there is fails as a call does, with JSON for its words.
+#[test]
+fn what_twg_prints_of_a_failure_is_never_shown_as_json() {
+    let live = a_queue_on_bitbucket();
+    let failed = "echo '{\"ok\": false, \"error\": {\"message\": \"Resource not found.\", \"statusCode\": 404}}'; exit 1 ;;";
+    also(
+        &live,
+        "twg",
+        &format!("  *'query --repo'*) echo '[{{\"id\": 31}}]'; exit 0 ;;\n  *'get 31 '*) {failed}"),
+    );
+    let listed = live.json(&["prs", "--json"], &[]);
+    assert_eq!(listed["data"]["problems"], json!([]), "{listed}");
+    let why = "Could not read #31. Mesa tries again at the next read.";
+    assert_eq!(listed["data"]["unread"][0]["reason"], why);
+
+    let live = a_queue_on_bitbucket();
+    also(&live, "twg", &format!("  *'query --repo'*) {failed}"));
+    let listed = live.json(&["prs", "--json"], &[]);
+    assert_eq!(
+        listed["data"]["problems"],
+        json!([{"project": "lantern-cove", "reason": "twg failed: Resource not found."}])
+    );
+}
+
+/// GitHub gives null for one it could not read, and gh fails the answer.
+#[test]
+fn a_github_pull_request_that_does_not_read_hides_no_other() {
+    let live = on_github();
+    let asked = json!({"reviewRequests": {"nodes": [{"requestedReviewer": {"login": "me"}}]}});
+    let odd = listed_on_github(6, json!({"state": "PAUSED"}));
+    let nodes = json!([listed_on_github(5, asked), null, odd]);
+    let answer = json!({"data": {"viewer": {"login": "me"}, "repository": {"pullRequests": {"nodes": nodes}}},
+        "errors": [{"message": "Something went wrong"}]});
+    live.write("gh/list.json", &answer.to_string());
+    live.tool(
+        "gh",
+        &format!("{GH}echo 'gh: Something went wrong' >&2; exit 1\n"),
+    );
+    let listed = live.json(&["prs", "--json"], &[]);
+    assert_eq!(places(&listed), [(5, "you", "asked")], "{listed}");
+    assert_eq!(listed["data"]["problems"], json!([]));
+    let why = "Could not read #6, 1 more. Mesa tries again at the next read.";
+    assert_eq!(listed["data"]["unread"][0]["reason"], why);
+}
+
+/// Bitbucket does not count the lines of a file such as a lock file: null, which is no zero.
+#[test]
+fn a_bitbucket_file_with_no_counts_has_none_and_the_rest_is_summed() {
+    let file = |path: &str, added: Value, removed: Value| {
+        json!({"type": "diffstat", "status": "modified", "lines_added": added, "lines_removed": removed,
+            "old": {"path": path}, "new": {"path": path}})
+    };
+    let lock = file("yarn.lock", Value::Null, Value::Null);
+    let some = json!([file("src/tide.rs", json!(9), json!(1)), lock]);
+    let none = json!([lock]);
+    let live = on_bitbucket();
+    let stat = "diffstat 31 '*) cat \"$HOME/stat.json\"; exit 0 ;;";
+    also(&live, "twg", &format!("  *'{stat}\n{ACTIVITY}"));
+    live.write("activity.json", "[]");
+    let show = |stat: &Value| {
+        live.write("stat.json", &stat.to_string());
+        let shown = live.json(&["prs", "show", "lantern-cove", "31", "--json"], &[]);
+        let (_, out, _) = live.run(&["prs", "show", "lantern-cove", "31"], "", &[]);
+        (shown["data"].clone(), out)
+    };
+    let (shown, out) = show(&some);
+    assert_eq!(
+        (&shown["additions"], &shown["deletions"]),
+        (&json!(9), &json!(1))
+    );
+    assert_eq!(
+        shown["files"][1],
+        json!({"path": "yarn.lock", "additions": null, "deletions": null})
+    );
+    assert!(out.contains("main \u{b7} +9 -1 \u{b7} checks"), "{out}");
+    let (shown, out) = show(&none);
+    assert_eq!(shown["additions"], Value::Null, "{shown}");
+    assert!(out.contains("main \u{b7} checks"), "{out}");
+    assert!(out.contains("yarn.lock") && !out.contains("+0"), "{out}");
+
+    let live = a_queue_on_bitbucket();
+    also(
+        &live,
+        "twg",
+        &format!("  *'{}", stat.replace("31", "31 '*|*'diffstat 32")),
+    );
+    for (stat, size) in [(some, json!([9, 1, 2])), (none, json!([null, null, 1]))] {
+        live.write("stat.json", &stat.to_string());
+        let listed = live.json(&["prs", "--json"], &[]);
+        let row = row(&listed, 31);
+        assert_eq!(
+            json!([row["additions"], row["deletions"], row["files"]]),
+            size
+        );
+    }
+}
+
 /// What happened on the Bitbucket one is `$HOME/activity.json`.
 const ACTIVITY: &str =
     "  'bitbucket pull-requests activity 31 '*) cat \"$HOME/activity.json\"; exit 0 ;;";

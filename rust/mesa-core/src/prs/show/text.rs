@@ -13,6 +13,17 @@ pub(crate) fn text(d: &Value) -> String {
             .map(crate::shared::formats::js_json::number_text)
             .unwrap_or_default()
     };
+    // A count the provider did not give is no zero.
+    let counts = |v: &Value| {
+        [("+", "additions"), ("-", "deletions")].map(|(sign, key)| match &v[key] {
+            Value::Null => String::new(),
+            count => format!("{sign}{}", n(count)),
+        })
+    };
+    let size = match counts(d).join(" ") {
+        none if none.trim().is_empty() => String::new(),
+        size => format!(" \u{b7} {size}"),
+    };
     let drafts = d["drafts"].as_array().cloned().unwrap_or_default();
     let status = if !drafts.is_empty() {
         let count = crate::impact::report::counted(drafts.len(), "pending draft");
@@ -33,12 +44,10 @@ pub(crate) fn text(d: &Value) -> String {
         format!("#{} {}", n(&d["number"]), s(&d["title"])),
         status,
         format!(
-            "{} \u{b7} {} -> {} \u{b7} +{} -{} \u{b7} checks {checks}",
+            "{} \u{b7} {} -> {}{size} \u{b7} checks {checks}",
             s(&d["author"]),
             s(&d["branch"]),
-            s(&d["base"]),
-            n(&d["additions"]),
-            n(&d["deletions"])
+            s(&d["base"])
         ),
         s(&d["url"]),
         String::new(),
@@ -76,11 +85,8 @@ pub(crate) fn text(d: &Value) -> String {
         .into_iter()
         .flatten()
         .map(|f| {
-            vec![
-                format!("+{}", n(&f["additions"])),
-                format!("-{}", n(&f["deletions"])),
-                s(&f["path"]),
-            ]
+            let [added, deleted] = counts(f);
+            vec![added, deleted, s(&f["path"])]
         })
         .collect();
     lines.extend(indented(&files));

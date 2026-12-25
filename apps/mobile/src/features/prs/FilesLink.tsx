@@ -11,10 +11,17 @@ import { filesText } from './prText';
  *  removed, one tap from the file list in the Changes diff viewer. */
 export function FilesLink({ pr }: { pr: PhonePrDetail }) {
   const title = filesText(pr.files);
+  // Neither is known when the lines of no file are counted.
+  const counts =
+    pr.additions === null || pr.deletions === null
+      ? undefined
+      : { added: pr.additions, removed: pr.deletions };
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${pr.additions} added, ${pr.deletions} removed`}
+      accessibilityLabel={
+        counts ? `${title}, ${counts.added} added, ${counts.removed} removed` : title
+      }
       onPress={() =>
         router.push({
           pathname: '/work/pr-files',
@@ -25,11 +32,13 @@ export function FilesLink({ pr }: { pr: PhonePrDetail }) {
     >
       <View className="flex-1 gap-1.5">
         <Text className="font-semibold">{title}</Text>
-        <View className="flex-row items-center gap-3">
-          <ChangeMeter added={pr.additions} removed={pr.deletions} />
-          <Text className="font-mono text-sm text-state-done">+{pr.additions}</Text>
-          <Text className="font-mono text-sm text-destructive">-{pr.deletions}</Text>
-        </View>
+        {counts && (
+          <View className="flex-row items-center gap-3">
+            <ChangeMeter {...counts} />
+            <Text className="font-mono text-sm text-state-done">+{counts.added}</Text>
+            <Text className="font-mono text-sm text-destructive">-{counts.removed}</Text>
+          </View>
+        )}
       </View>
       <Icon as={ChevronRight} className="size-5 text-muted-foreground" />
     </Pressable>

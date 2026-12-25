@@ -392,6 +392,30 @@ test('a signed out CLI keeps its set up line, also with nothing else to show', a
   expect(views).toEqual([{ kind: 'prs-setup', project: 'pos-bridge' }]);
 });
 
+test('pull requests that did not read are named under those that did', async () => {
+  const reason = 'Could not read #31, #33. Mesa tries again at the next read.';
+  const lock = pr(40, 'Bump the lock file', {
+    ...bitbucket,
+    additions: null,
+    deletions: null,
+    files: 1,
+  });
+  const { byTestId, row } = await reviews({
+    prs: () =>
+      envelope({
+        ...LIST,
+        prs: [lock],
+        blocked: [],
+        unread: [{ project: 'atlas-api', reason }],
+      } satisfies PrList),
+  });
+  expect(byTestId('pr-unread')[0]?.textContent).toBe(`atlas-api ${reason}`);
+  expect(byTestId('pr-problem')).toHaveLength(0);
+  // The size is of the lines that are counted, and here none are.
+  expect(row(40)?.textContent).toContain('1 file');
+  expect(row(40)?.textContent).not.toContain('+0');
+});
+
 test('a list still being read and one that failed each say so, and Retry reads it again', async () => {
   const waiting = await reviews({ prs: () => new Promise(() => undefined) });
   expect(waiting.byTestId('queue-loading')).toHaveLength(1);

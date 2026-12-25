@@ -18,7 +18,7 @@ use crate::cli::output::Failure;
 use crate::prs::merge::method::Method;
 use crate::prs::merge::rules::State;
 use crate::prs::reach::Reached;
-use crate::prs::reach::failure::{ReadFailure, unwrap};
+use crate::prs::reach::failure::{ReadFailure, brief, unwrap};
 use crate::shared::formats::js_json;
 
 const NOT_MERGED: &str = "it was not merged";
@@ -239,8 +239,8 @@ fn not_sent(cli: &str, (reason, detail): ReadFailure) -> Failure {
             "{cli} did not say in time that it is done, so look at the pull request before you try again"
         ));
     }
-    Failure::internal(match detail {
-        "" => format!("{cli} failed"),
-        said => format!("{cli} failed: {said}"),
+    Failure::internal(match brief(detail) {
+        None => format!("{cli} failed"),
+        Some(said) => format!("{cli} failed: {said}"),
     })
 }
