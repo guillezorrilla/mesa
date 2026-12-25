@@ -12,7 +12,7 @@ export function UsageScope(props: {
   const sessions = useCommand('sessions.all');
   const live = sessions.data?.filter((row) => row.managed && row.agent !== 'terminal') ?? [];
   return (
-    <div className="w-56">
+    <div className="max-w-56">
       <NativeSelect
         size="sm"
         aria-label="Usage scope"

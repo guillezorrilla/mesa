@@ -56,7 +56,7 @@ export function GridToolbar(props: {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="w-56">
+        <div className="min-w-40">
           <NativeSelect
             data-testid="grid-session-picker"
             aria-label="Live session to add"
