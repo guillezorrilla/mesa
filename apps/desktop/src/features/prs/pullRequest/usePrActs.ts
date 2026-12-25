@@ -80,7 +80,8 @@ export function usePrActs({ project, number }: PrRef, read: () => Promise<void>)
     resolve: async (thread: string, resolved: boolean) => {
       const ref = { project, number, thread };
       const done = await run('prs.resolve', resolved ? ref : { ...ref, reopen: true });
-      if (done) await read();
+      // The Reviews list says how many threads are open.
+      if (done) await changed();
       return Boolean(done);
     },
     /** Merges now, or with `auto` once GitHub finds it ready. */

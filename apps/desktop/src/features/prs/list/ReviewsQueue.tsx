@@ -45,6 +45,8 @@ const notRead = ({ blocked, problems }: PrList) => blocked.length + problems.len
 export function ReviewsQueue(
   props: QueueProps & {
     prs: Prs;
+    /** Has the Everyone tab, which one project's list has. */
+    everyone?: boolean;
     /** What stands between the head and the table. */
     children?: ReactNode;
   },
@@ -67,7 +69,7 @@ export function ReviewsQueue(
       <div className="px-6">
         <QueueBar
           prs={prs}
-          tabs={tabs}
+          tabs={props.everyone ? tabs : tabs.filter(({ key }) => key !== 'everyone')}
           tab={look.tab}
           onTab={(tab) => onLook({ ...look, tab })}
           query={look.query}

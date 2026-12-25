@@ -14,6 +14,20 @@ const NOTHING: Record<QueueTab, { title: string; message: string }> = {
     title: 'Nothing done this week',
     message: 'What you reviewed shows up here for 7 days once it is merged or closed.',
   },
+  mine: {
+    title: 'You have no open pull requests',
+    message: 'Yours show up here, also the ones agents open in your name.',
+  },
+  everyone: {
+    title: 'No one else has a pull request here',
+    message: 'The ones others open show up here.',
+  },
+};
+/** The title of a tab that would be wrong about the ones that did not read. */
+const NOTHING_READ: Partial<Record<QueueTab, string>> = {
+  all: 'Nothing to review in what could be read',
+  mine: 'None of yours in what could be read',
+  everyone: 'No one else has one in what could be read',
 };
 
 /**
@@ -30,6 +44,7 @@ export function QueueEmpty(props: {
   onClear: () => void;
 }) {
   const query = props.query.trim();
+  const nothingRead = props.missing && NOTHING_READ[props.tab];
   return (
     <div data-testid="queue-empty" className="h-4/5 min-h-64">
       {props.unread ? (
@@ -49,12 +64,8 @@ export function QueueEmpty(props: {
             </Button>
           }
         />
-      ) : props.missing && props.tab === 'all' ? (
-        <CenteredState
-          icon={CircleCheck}
-          title="Nothing to review in what could be read"
-          message="Below is what could not."
-        />
+      ) : nothingRead ? (
+        <CenteredState icon={CircleCheck} title={nothingRead} message="Below is what could not." />
       ) : (
         <CenteredState icon={CircleCheck} {...NOTHING[props.tab]} />
       )}

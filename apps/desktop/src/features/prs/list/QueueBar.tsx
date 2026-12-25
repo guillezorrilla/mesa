@@ -29,6 +29,7 @@ export function QueueBar(props: {
         <TabLine
           label="Whose turn"
           look="pill"
+          className="flex-wrap"
           value={props.tab}
           onChange={props.onTab}
           tabs={props.tabs.map(
@@ -37,7 +38,7 @@ export function QueueBar(props: {
                 key,
                 <span key={key}>
                   {label}
-                  {list.data && (
+                  {list.data && count !== undefined && (
                     <span className="ml-2 text-muted-foreground tabular-nums">{count}</span>
                   )}
                 </span>,

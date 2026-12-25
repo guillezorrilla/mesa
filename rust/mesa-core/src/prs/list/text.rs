@@ -25,8 +25,8 @@ pub(super) fn could_not_read(missing: &[Option<String>]) -> String {
     format!("Could not read {names}. Mesa tries again at the next read.")
 }
 
-/// A row for each pull request, then what each project that did not read needs.
-pub(super) fn text(prs: &[Value], blocked: &[Value], problems: &[Value]) -> String {
+/// A row for each pull request, or `none`, then what each project that did not read needs.
+pub(super) fn text(prs: &[Value], blocked: &[Value], problems: &[Value], none: &str) -> String {
     let s = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();
     let cells: Vec<Vec<String>> = prs
         .iter()
@@ -65,7 +65,7 @@ pub(super) fn text(prs: &[Value], blocked: &[Value], problems: &[Value]) -> Stri
         .collect();
     let mut lines = crate::cli::columns::columns(&refs);
     if lines.is_empty() {
-        lines.push("No pull requests need you.".to_owned());
+        lines.push(none.to_owned());
     }
     for b in blocked {
         let next = b["next"]

@@ -4934,7 +4934,7 @@
     },
     {
       "name": "prs",
-      "summary": "List the open pull requests that need you across projects (GitHub through gh, Bitbucket through twg), most urgent first",
+      "summary": "List the open pull requests that need you, and your own, across projects (GitHub through gh, Bitbucket through twg), most urgent first",
       "flags": {
         "project": {
           "type": "string",
@@ -4947,6 +4947,10 @@
         "done": {
           "type": "boolean",
           "description": "Also list the ones you approved or left drafts on, and the ones you reviewed that closed in the last 7 days"
+        },
+        "mine": {
+          "type": "boolean",
+          "description": "List only the open ones you opened yourself"
         },
         "fresh": {
           "type": "boolean",

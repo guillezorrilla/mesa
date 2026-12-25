@@ -180,7 +180,7 @@ test('each row says whose turn it is, why, and its one next step', async () => {
     'Waiting on others6',
     'Done this week2',
   ]);
-  expect(tabs()).toEqual(['All15', 'Your turn5', 'Waiting8', 'Done2']);
+  expect(tabs()).toEqual(['All15', 'Your turn5', 'Waiting8', 'Done2', 'Yours0']);
   const said = (number: number) => [reason(number), step(number)];
   expect(said(47)).toEqual(['Ann Moor asked for your review', 'Start review']);
   expect(said(39)).toEqual(['Kit Vale replied, 2 of your comments answered', 'Read the answers']);
@@ -258,7 +258,7 @@ test('the tabs and the filter narrow the rows, and no match says so with a way b
   }
   await fill(filter(), 'lighthouse');
   expect(byTestId('queue-empty')[0]?.textContent).toContain('matches "lighthouse"');
-  expect(tabs()).toEqual(['All0', 'Your turn0', 'Waiting0', 'Done0']);
+  expect(tabs()).toEqual(['All0', 'Your turn0', 'Waiting0', 'Done0', 'Yours0']);
   await click(button('Clear the filter'));
   expect(byTestId('queue-row')).toHaveLength(ROWS.length);
 });
@@ -494,17 +494,62 @@ test('a setup shows in place of the list, with the way back to its project', asy
   expect(views).toEqual([{ kind: 'reviews', project: 'storefront' }]);
 });
 
-test('one project has the same rows, and All open PRs adds the ones not for me, kept', async () => {
-  const project = { project: 'storefront' };
-  const { byTestId, lists, views } = await reviews({}, project);
+/** My own pull requests, one of each place it can stand in. */
+const MINE: PrRow[] = [
+  pr(61, 'Dredge the slip', { reason: 'changes', checks: { state: 'failing', failing: 1 } }),
+  pr(62, 'Light the pier', { reason: 'comments', threads: { open: 2, total: 3, replied: 0 } }),
+  pr(63, 'Tar the hull', { ...bitbucket, reason: 'approved', conflict: true }),
+  pr(64, 'Splice a line', { reason: 'unreviewed' }),
+].map((row) => ({ ...row, turn: 'mine', bucket: 'other' }));
+
+test('Yours has my own, each with where it stands and Open, and no other tab counts them', async () => {
+  const { byTestId, tabs, titles, reason, step, row, views } = await reviews({
+    prs: () => envelope({ ...LIST, prs: [...ROWS, ...MINE] }),
+  });
+  expect(tabs()).toEqual(['All15', 'Your turn5', 'Waiting8', 'Done2', 'Yours4']);
   expect(byTestId('queue-row')).toHaveLength(ROWS.length);
-  expect(lists()).toContainEqual(['--json', 'prs', '--project', 'storefront', '--done']);
-  await click(document.querySelector<HTMLElement>('#reviews-all') ?? undefined);
+  await click(tab('Yours'));
+  expect(titles()).toEqual(['Yours4']);
+  expect(MINE.map(({ number }) => [reason(number), step(number)])).toEqual([
+    ['Changes asked for', 'Open'],
+    ['2 open comments', 'Open'],
+    ['Approved', 'Open'],
+    ['Waiting for a review', 'Open'],
+  ]);
+  expect(row(61)?.textContent).toContain('1 failing');
+  expect(row(63)?.textContent).toContain('Conflicts');
+  await click(row(64)?.querySelector<HTMLElement>('td:last-child button') ?? undefined);
+  expect(views).toEqual([{ kind: 'pr', project: 'storefront', number: 64 }]);
+});
+
+test('Yours with nothing in it says so in its own words', async () => {
+  const { byTestId } = await reviews();
+  await click(tab('Yours'));
+  expect(byTestId('queue-empty')[0]?.textContent).toContain('You have no open pull requests');
+});
+
+test('Everyone is of one project, reads when it is opened, and changes no other count', async () => {
+  const notForMe = pr(70, 'Name the gulls', { bucket: 'other', turn: 'waiting', reason: 'other' });
+  const { byTestId, lists, tabs, row, views } = await reviews(
+    {
+      prs: (args) =>
+        envelope({
+          ...LIST,
+          prs: [...ROWS, ...MINE, ...(args.includes('--all') ? [notForMe] : [])],
+        }),
+    },
+    { project: 'storefront' },
+  );
+  const rest = ['All15', 'Your turn5', 'Waiting8', 'Done2', 'Yours4'];
+  expect(tabs()).toEqual([...rest, 'Everyone']);
+  expect(lists().some((call) => call.includes('--all'))).toBe(false);
+  await click(tab('Everyone'));
   expect(lists().at(-1)).toEqual(['--json', 'prs', '--project', 'storefront', '--all', '--done']);
+  expect(tabs()).toEqual([...rest, 'Everyone16']);
+  expect(byTestId('queue-row')).toHaveLength(ROWS.length + 1);
+  expect(row(70)).toBeDefined();
   await choose(document.querySelector<HTMLElement>('#reviews-project') ?? undefined, 'atlas-api');
   expect(views).toEqual([{ kind: 'reviews', project: 'atlas-api' }]);
-  await reviews({}, project);
-  expect(document.querySelector('#reviews-all')?.getAttribute('aria-checked')).toBe('true');
 });
 
 test('the list reads itself every 15 minutes, and on coming back once it is 2 minutes old', async () => {

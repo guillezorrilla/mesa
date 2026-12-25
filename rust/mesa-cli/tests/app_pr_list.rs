@@ -133,13 +133,15 @@ const WAIT: &str = "Bitbucket asks Mesa to wait. Try again in a minute.";
 fn a_second_read_asks_only_for_what_changed() {
     let mut cove = cove();
     let (first, asked) = cove.look(&[]);
-    // Mine is not read, and only the rows that show are asked for their size and conflicts.
+    // Only the rows that show, mine too, are asked for their size and conflicts.
     let own = [
         "conflicts 1",
+        "conflicts 3",
         "conflicts 4",
         "diffstat 1",
+        "diffstat 3",
         "diffstat 4",
-        "get 1 2 4",
+        "get 1 2 3 4",
     ];
     assert_eq!(asked, own);
     let numbers: Vec<&Value> = first["prs"]
@@ -148,7 +150,14 @@ fn a_second_read_asks_only_for_what_changed() {
         .iter()
         .map(|p| &p["number"])
         .collect();
-    assert_eq!(numbers, [1, 4], "{first}");
+    assert_eq!(numbers, [1, 3, 4], "{first}");
+    let place = |listed: &Value, at: usize| {
+        let row = &listed["prs"][at];
+        (row["turn"].clone(), row["reason"].clone())
+    };
+    assert_eq!(place(&first, 1), (json!("mine"), json!("comments")));
+    let (mine, asked) = cove.look(&["--mine"]);
+    assert_eq!((&mine["prs"], asked.len()), (&json!([first["prs"][1]]), 0));
     assert_eq!(first["prs"][0]["additions"], 9);
     let kept = std::fs::read_to_string(cove.file()).unwrap();
     for words in ["Off by one", "Rings at high tide", "Ask the harbour"] {
@@ -163,6 +172,16 @@ fn a_second_read_asks_only_for_what_changed() {
     cove.keep();
     assert_eq!(cove.look(&[]).1, ["conflicts 1", "diffstat 1", "get 1"]);
 
+    // Mine is approved, and its thread resolved.
+    cove.prs[2]["updated_on"] = json!("2026-01-03T09:00:00Z");
+    cove.prs[2]["participants"] = json!([{"user": person("ann"), "approved": true,
+        "state": "approved", "participated_on": "2026-01-03T09:00:00Z"}]);
+    cove.prs[2]["_comments"][0]["resolution"] = json!({"type": "resolved"});
+    cove.keep();
+    let (listed, asked) = cove.look(&[]);
+    assert_eq!(asked, ["conflicts 3", "get 3"]);
+    assert_eq!(place(&listed, 1), (json!("mine"), json!("approved")));
+
     // One is commented on, which moves only the count: its size stays.
     let comment = json!({"id": 6, "user": person("rosa"), "content": {"raw": "Why?"},
         "created_on": "2026-01-04T09:00:00Z", "deleted": false, "pending": false});
@@ -174,8 +193,10 @@ fn a_second_read_asks_only_for_what_changed() {
     cove.keep();
     let (listed, asked) = cove.look(&[]);
     assert_eq!(asked, ["conflicts 4", "get 4"]);
-    assert_eq!(listed["prs"][1]["reason"], "replies", "{listed}");
-    assert_eq!(listed["prs"][1]["additions"], 9);
+    let four = listed["prs"].as_array().unwrap().iter();
+    let four = four.clone().find(|p| p["number"] == 4).unwrap();
+    assert_eq!(four["reason"], "replies", "{listed}");
+    assert_eq!(four["additions"], 9);
 }
 
 #[test]
@@ -184,10 +205,16 @@ fn one_that_does_not_answer_is_not_asked_at_every_look() {
     let gone = "*'diffstat 4 '*|*'conflicts 4 '*) echo \"$*\" >> \"$HOME/asked\"; echo 'Error: Resource not found.' >&2; exit 1 ;;";
     common::prs::also(&cove.live, "twg", gone);
     let (first, _) = cove.look(&[]);
-    assert_eq!(first["prs"][1]["files"], Value::Null, "{first}");
+    assert_eq!(first["prs"][2]["files"], Value::Null, "{first}");
     assert_eq!(cove.look(&[]), (first, NONE.map(str::to_owned).to_vec()));
     // Its size may read the next time.
-    let again = ["conflicts 1", "conflicts 4", "diffstat 4", "get 1 4"];
+    let again = [
+        "conflicts 1",
+        "conflicts 3",
+        "conflicts 4",
+        "diffstat 4",
+        "get 1 3 4",
+    ];
     assert_eq!(cove.look(&["--fresh"]).1, again);
 }
 
@@ -195,7 +222,7 @@ fn one_that_does_not_answer_is_not_asked_at_every_look() {
 fn what_is_kept_is_read_again_in_time_on_refresh_and_after_an_act() {
     let cove = cove();
     cove.look(&[]);
-    let shown = ["conflicts 1", "conflicts 4", "get 1 4"];
+    let shown = ["conflicts 1", "conflicts 3", "conflicts 4", "get 1 3 4"];
     assert_eq!(cove.look(&["--fresh"]).1, shown);
     cove.age(5);
     assert_eq!(cove.look(&[]).1, NONE);
@@ -204,7 +231,7 @@ fn what_is_kept_is_read_again_in_time_on_refresh_and_after_an_act() {
     cove.age(60);
     assert_eq!(
         cove.look(&[]).1,
-        ["conflicts 1", "conflicts 4", "get 1 2 4"]
+        ["conflicts 1", "conflicts 3", "conflicts 4", "get 1 2 3 4"]
     );
 
     cove.live
@@ -213,7 +240,7 @@ fn what_is_kept_is_read_again_in_time_on_refresh_and_after_an_act() {
     cove.live.write("limited", "pull-requests get");
     let (listed, asked) = cove.look(&[]);
     assert_eq!(asked, ["get 1"]);
-    assert_eq!(listed["prs"].as_array().map(Vec::len), Some(2), "{listed}");
+    assert_eq!(listed["prs"].as_array().map(Vec::len), Some(3), "{listed}");
     cove.live.write("limited", "none of them");
     assert_eq!(cove.look(&[]).1, ["conflicts 1", "get 1"]);
 }
@@ -239,7 +266,7 @@ fn a_limit_stops_the_read_and_keeps_the_list() {
     // Nothing is kept yet, and it is not said that there is nothing.
     cove.live.write("limited", "pull-requests get");
     let (listed, asked) = cove.look(&[]);
-    assert_eq!(asked, ["get 1 2 4"]);
+    assert_eq!(asked, ["get 1 2 3 4"]);
     let wait = json!([{"project": "lantern-cove", "reason": WAIT}]);
     assert_eq!((&listed["problems"], &listed["quiet"]), (&wait, &json!([])));
     assert_eq!(listed.get("missing"), None, "{listed}");
@@ -257,7 +284,7 @@ fn a_limit_stops_the_read_and_keeps_the_list() {
         cove.live.write("limited", limited);
         let (listed, asked) = cove.look(&["--fresh"]);
         assert_eq!(listed["problems"], wait, "{limited}");
-        assert_eq!(listed["prs"].as_array().map(Vec::len), Some(2), "{listed}");
+        assert_eq!(listed["prs"].as_array().map(Vec::len), Some(3), "{listed}");
         let facts = |listed: &Value| {
             let rows = listed["prs"].as_array().unwrap().clone();
             let keys = [

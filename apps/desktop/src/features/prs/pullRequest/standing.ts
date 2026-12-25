@@ -50,4 +50,6 @@ const STANDING: Record<Bucket, Say> = {
 
 /** Where the pull request stands for me, in one sentence. */
 export const standing: Say = (pr, now, since) =>
-  STANDING[pr.reviewed?.moved ? 'updated' : pr.bucket](pr, now, since);
+  pr.mine && pr.state === 'open'
+    ? 'This is your own pull request.'
+    : STANDING[pr.reviewed?.moved ? 'updated' : pr.bucket](pr, now, since);

@@ -32,7 +32,7 @@ export function PrActions(props: {
   const navigate = useNavigate();
   const mine = myDrafts(pr).length;
   // With nothing new from the author and nothing of mine to send, no answer is due.
-  const settled = mine === 0 && answerStands(pr);
+  const settled = mine === 0 && (pr.mine || answerStands(pr));
   const { live } = reviewSessionsOf(props.sessions, pr);
   const round = ROUND[pr.bucket];
   // An idle round the author has news since is not opened as is: Re-review asks prs start, which
@@ -61,7 +61,7 @@ export function PrActions(props: {
           data-testid="finish-review"
           onClick={props.onFinish}
         >
-          {settled ? 'Change my answer' : 'Finish review'}
+          {pr.mine ? 'Send comments' : settled ? 'Change my answer' : 'Finish review'}
           {mine > 0 && (
             <span className="rounded-full bg-primary-foreground/15 px-1.5 text-xs tabular-nums">
               {mine}

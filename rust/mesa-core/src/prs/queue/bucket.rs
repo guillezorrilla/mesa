@@ -37,6 +37,10 @@ pub fn bucket(pr: &Pr, me: &str) -> Option<(&'static str, Value)> {
     if pr.state != "open" {
         return Some(("done", since));
     }
+    // My own asks nothing of me as a reviewer, whatever I wrote on it.
+    if pr.author == me {
+        return Some(("other", since));
+    }
     // Array.sort by time is stable, as sort_by_key is.
     let mut my_reviews: Vec<_> = pr.reviews.iter().filter(|r| r.0 == me).collect();
     my_reviews.sort_by_key(|r| ms(&r.2));

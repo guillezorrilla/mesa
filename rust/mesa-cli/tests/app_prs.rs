@@ -1755,6 +1755,9 @@ fn a_queue_on_github() -> Live {
         {"isResolved": true, "comments": {"nodes": [said("me", "2026-01-02T09:30:00Z")]}},
         {"isResolved": false, "comments": {"nodes": [said("ann", later)]}}]});
     let approved = |over: Value| with(json!({"reviews": my_review("APPROVED")}), over);
+    let mine = |over: Value| with(json!({"author": {"login": "me"}}), over);
+    let by_ann = |state: &str| json!({"nodes": [{"author": {"login": "ann"}, "state": state, "submittedAt": later}]});
+    let thread = || json!({"isResolved": false, "comments": {"nodes": [said("ann", later)]}});
     let pr = listed_on_github;
     let open = json!([
         pr(
@@ -1789,8 +1792,18 @@ fn a_queue_on_github() -> Live {
         pr(10, json!({"reviewRequests": asked, "isDraft": true})),
         pr(11, json!({"reviews": my_review("COMMENTED")})),
         pr(12, json!({})),
-        // Mine is never listed.
-        pr(13, json!({"author": {"login": "me"}})),
+        pr(13, mine(json!({}))),
+        pr(
+            16,
+            mine(
+                json!({"reviews": by_ann("CHANGES_REQUESTED"), "reviewThreads": {"nodes": [thread()]}})
+            )
+        ),
+        pr(
+            17,
+            mine(json!({"reviews": by_ann("APPROVED"), "reviewThreads": {"nodes": [thread()]}}))
+        ),
+        pr(18, mine(json!({"reviews": by_ann("APPROVED")}))),
         pr(
             15,
             json!({"unsent": {"nodes": [{"body": "", "comments": {"totalCount": 1}}]}})
@@ -1830,8 +1843,12 @@ fn a_github_row_says_whose_turn_it_is_and_why() {
             (10, "waiting", "draft"),
             (11, "waiting", "commented"),
             (12, "waiting", "other"),
+            (13, "mine", "unreviewed"),
             (14, "ready", "approved"),
             (15, "you", "unsent"),
+            (16, "mine", "changes"),
+            (17, "mine", "comments"),
+            (18, "mine", "approved"),
             (20, "done", "merged"),
             (21, "done", "closed"),
         ],
@@ -1890,7 +1907,11 @@ fn prs_lists_what_is_done_only_when_asked() {
     let live = a_queue_on_github();
     let listed = live.json(&["prs", "--json"], &[]);
     let numbers: Vec<u64> = places(&listed).iter().map(|p| p.0).collect();
-    assert_eq!(numbers, [1, 2, 3, 4, 8, 9, 10, 11], "{listed}");
+    assert_eq!(
+        numbers,
+        [1, 2, 3, 4, 8, 9, 10, 11, 13, 16, 17, 18],
+        "{listed}"
+    );
     let (code, out, _) = live.run(&["prs", "--done"], "", &[]);
     assert_eq!(code, Some(0));
     assert!(!out.contains("Tide change 12"), "{out}");
@@ -1901,9 +1922,16 @@ fn prs_lists_what_is_done_only_when_asked() {
         "Done: merged",
         // Not for me, but with drafts of mine.
         "Tide change 15",
+        "Yours: changes asked for",
+        "Yours: open comments",
+        "Yours: approved",
+        "Yours: waiting for a review",
     ] {
         assert!(out.contains(words), "{words} in {out}");
     }
+    let mine = live.json(&["prs", "--mine", "--all", "--done", "--json"], &[]);
+    let numbers: Vec<u64> = places(&mine).iter().map(|p| p.0).collect();
+    assert_eq!(numbers, [13, 16, 17, 18], "{mine}");
 }
 
 /// gh fails an answer GitHub held a field back from; the list still reads, and says it does not know.

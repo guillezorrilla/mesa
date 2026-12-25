@@ -16,6 +16,7 @@ import {
   pointer,
   prDetail,
   press,
+  tab,
   toastTexts,
 } from '@/lib/testing';
 import { shownEditor } from '@/lib/testing/editor';
@@ -195,6 +196,18 @@ test('Finish review says what goes and what stays, and warns of a failing check 
   await choose(byTestId, 'approve');
   expect(words()).toContain('1 check fails on what you approve.');
   expect(confirm(byTestId).textContent).toBe('Approve');
+});
+
+test('my own pull request takes comments and a merge, and no verdict or review', async () => {
+  const mine = prDetail({ mine: true, bucket: 'other' });
+  const { byTestId } = await showPr(() => mine);
+  await click(tab('About'));
+  expect(document.body.textContent).toContain('This is your own pull request.');
+  expect(byTestId('start-review')).toHaveLength(0);
+  expect(byTestId('merge-pr')).toHaveLength(1);
+  await click(byTestId('finish-review')[0]);
+  expect(byTestId('choice-approve')).toHaveLength(0);
+  expect(confirm(byTestId).textContent).toBe('Send comments');
 });
 
 test('with nothing to send only an approval goes', async () => {

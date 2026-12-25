@@ -53,7 +53,7 @@ export function prNotice(
   const whole = whyAll(reading.since);
   if (whole) return { kind: 'whole', icon: History, text: whole };
   if (pr.state === 'open' && pr.conflict) {
-    const text = `It conflicts with ${pr.base}. ${pr.author} has to update the branch before it can merge.`;
+    const text = `It conflicts with ${pr.base}. ${pr.mine ? 'You have' : `${pr.author} has`} to update the branch before it can merge.`;
     return { kind: 'conflict', icon: TriangleAlert, text };
   }
   return undefined;

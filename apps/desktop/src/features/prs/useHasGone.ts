@@ -5,7 +5,7 @@ import type { Prs } from './usePrs';
 
 /**
  * Whether the pull request Reviews was left on has gone from `prs`. One that never was there, of a
- * project's All open PRs, has not, nor has one of a project that could not be read this time.
+ * project's Everyone tab, has not, nor has one of a project that could not be read this time.
  */
 export function useHasGone(reviews: ReviewsView | undefined, prs: Prs | undefined) {
   const [listed, setListed] = useState<string>();

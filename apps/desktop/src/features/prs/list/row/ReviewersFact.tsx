@@ -22,11 +22,13 @@ const SHOWN = 2;
 const says = ({ name, verdict }: Reviewer) => `${name} ${SAID[verdict].text.toLowerCase()}`;
 
 /** The reviewers besides me, each with their last verdict. */
-export function ReviewersFact({ pr }: { pr: Pick<PrRow, 'reviewers' | 'reason'> }) {
+export function ReviewersFact({ pr }: { pr: Pick<PrRow, 'reviewers' | 'reason' | 'turn'> }) {
   const { reviewers } = pr;
   if (reviewers.length === 0)
     return (
-      <span className="text-muted-foreground">{pr.reason === 'other' ? 'None' : 'Only you'}</span>
+      <span className="text-muted-foreground">
+        {pr.reason === 'other' || pr.turn === 'mine' ? 'None' : 'Only you'}
+      </span>
     );
   const more = reviewers.slice(SHOWN);
   return (
