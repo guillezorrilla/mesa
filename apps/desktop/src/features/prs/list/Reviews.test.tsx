@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { PrList, PrRow, PrSetupRow, TreeRow } from '@mesa/core';
+import type { PrDetail, PrList, PrRow, PrSetupRow, TreeRow } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
@@ -11,6 +11,7 @@ import {
   fakeBridge,
   fill,
   managedRow,
+  prDetail,
   press,
   prRow,
   renderWithMesa,
@@ -188,8 +189,7 @@ test('each row says whose turn it is, why, and its one next step', async () => {
   ]);
   expect(said(49)).toEqual(['2 drafts you have not sent', 'Finish review']);
   expect(said(55)).toEqual(['You approved it and every check passes', 'Merge']);
-  // Mesa merges through gh alone.
-  expect(said(56)).toEqual(['You approved it and it has no checks', 'Open']);
+  expect(said(56)).toEqual(['You approved it and it has no checks', 'Merge']);
   expect(said(36)).toEqual(['You asked for changes, and it conflicts with its base', 'Open']);
   expect(said(35)).toEqual(['Rui Tan still has it as a draft', 'Open']);
   expect(said(34)).toEqual(['You approved it, and its checks are running', 'Open']);
@@ -308,24 +308,34 @@ test('Start review starts it the way the project does and opens its session', as
   expect(views).toEqual([{ kind: 'session', id: 'rev00001' }]);
 });
 
-test('Merge asks first, squashes, and reads the list again', async () => {
-  const { byTestId, asked, lists } = await reviews({
-    'prs merge': () => envelope({ number: 55, receipt: null }),
-  });
+const ready = (over: Partial<PrDetail> = {}) => ({
+  'prs show': () => envelope(prDetail({ number: 55, ...over })),
+  'prs merge': () => envelope({ number: 55, receipt: null }),
+});
+
+test("Merge asks first, goes in the repository's way, and reads the list again", async () => {
+  const { byTestId, asked, lists } = await reviews(ready());
   await click(byTestId('step-merge')[0]);
   expect(asked('merge')).toEqual([]);
-  expect(byTestId('merge-pr-dialog')[0]?.textContent).toContain('Squash and merge #55?');
+  expect(byTestId('merge-pr-dialog')[0]?.textContent).toContain('Merge #55 into main?');
   await click(byTestId('confirm-merge-pr')[0]);
-  expect(asked('merge')).toEqual(['prs merge --caller app --squash -- storefront 55']);
+  expect(asked('merge')).toEqual([
+    `prs merge --caller app --squash --head=${prDetail().headSha} -- storefront 55`,
+  ]);
   expect(lists()).toHaveLength(2);
   expect(byTestId('merge-pr-dialog')).toHaveLength(0);
 });
 
+test('Merge is not offered once it turns out I may not', async () => {
+  const { byTestId, asked } = await reviews(ready({ mayMerge: false }));
+  await click(byTestId('step-merge')[0]);
+  expect(byTestId('merge-pr-dialog')[0]?.textContent).toContain('You may not merge in storefront');
+  expect((byTestId('confirm-merge-pr')[0] as HTMLButtonElement).disabled).toBe(true);
+  expect(asked('merge')).toEqual([]);
+});
+
 test('a merge in one project reads the list of every project again too', async () => {
-  const { byTestId, lists } = await reviews(
-    { 'prs merge': () => envelope({ number: 55, receipt: null }) },
-    { project: 'storefront' },
-  );
+  const { byTestId, lists } = await reviews(ready(), { project: 'storefront' });
   const every = () => lists().filter((c) => !c.includes('--project')).length;
   const before = every();
   await click(byTestId('step-merge')[0]);

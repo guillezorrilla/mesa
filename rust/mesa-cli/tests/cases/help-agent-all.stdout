@@ -2826,18 +2826,19 @@ Make an agent's finding on a pull request your own draft, so prs finish sends it
 
 Example: `mesa prs keep lantern-cove 482 PRRC_kwDOA1`
 
-### `mesa prs finish <project> <number> --as <string> [--text <string>]`
+### `mesa prs finish <project> <number> --as <string> [--text <string>] [--head <string>]`
 
 Finish your review of a pull request: send your pending drafts with a comment, an approval or a request for changes; a finding you have not decided on is held back in Mesa; a person does this, never an agent
 
 - `--as <string>` (required): comment, approve or changes; on your own pull request, only comment
 - `--text <string>`: The review's words; comment and changes need them or a draft
+- `--head <string>`: The head commit you read: nothing is sent when the branch has moved since
 
 Example: `mesa prs finish lantern-cove 482 --as approve --text "Reads well"`
 
 ### `mesa prs resolve <project> <number> <thread> [--reopen]`
 
-Resolve a review thread on a GitHub pull request, or open it again with --reopen; a person does this, never a review session
+Resolve a review thread on a pull request, or open it again with --reopen; a person does this, never an agent
 
 - `--reopen`: Open the thread again
 
@@ -2866,17 +2867,19 @@ Post your pending drafts on a pull request as comments; only from a review sessi
 
 Example: `mesa prs publish lantern-cove 482`
 
-### `mesa prs merge <pr> [number] [--squash] [--merge] [--rebase] [--yes] [--auto] [--disable-auto] [--caller <string>]`
+### `mesa prs merge <pr> [number] [--squash] [--merge] [--rebase] [--fast-forward] [--head <string>] [--yes] [--auto] [--disable-auto] [--caller <string>]`
 
-Merge a pull request through gh, squash by default, never with --admin; refused when it conflicts or a check fails unless --yes; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is a GitHub URL, <project> <number>, or in a session the number alone
+Merge a pull request on GitHub or Bitbucket, the way its repository does by default, never past its rules; refused when you may not merge there, and unless --yes when it conflicts, a check fails or a rule holds it back; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is its URL or <project> <number>; a person does this, never an agent
 
-- `--squash`: Squash its commits into one (the default)
+- `--squash`: Squash its commits into one
 - `--merge`: Keep its commits under a merge commit
-- `--rebase`: Rebase its commits onto the base
-- `--yes`: Merge even when it conflicts or a check fails
+- `--rebase`: Rebase its commits onto the base; GitHub only
+- `--fast-forward`: Move the base to its head, with no merge commit; Bitbucket only
+- `--head <string>`: The head commit you read: refused when the branch has moved since
+- `--yes`: Merge even when it conflicts, a check fails or a rule holds it back; the provider still decides
 - `--auto`: Turn on GitHub auto-merge: GitHub merges with the method once checks pass
 - `--disable-auto`: Turn GitHub auto-merge off
-- `--caller <string>`: Who asked, as the receipt names them outside a session: cli, app, phone (default cli)
+- `--caller <string>`: Who asked, as the receipt names them: cli, app, phone (default cli)
 
 Example: `mesa prs merge lantern-cove 482 --rebase`
 

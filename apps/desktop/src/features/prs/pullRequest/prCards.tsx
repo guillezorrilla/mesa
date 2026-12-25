@@ -75,14 +75,9 @@ export function prCards(props: CardsOf) {
         selected={thread.id === threads.selected}
         placed={placed}
         onOpen={(open) => threads.setOpen(thread.id, open)}
-        onResolve={
-          // Only GitHub's threads can be resolved from here.
-          pr.provider === 'github'
-            ? async (resolved) => {
-                if (await acts.resolve(thread.id, resolved)) threads.settle(thread.id);
-              }
-            : undefined
-        }
+        onResolve={async (resolved) => {
+          if (await acts.resolve(thread.id, resolved)) threads.settle(thread.id);
+        }}
       >
         {found.map((finding) => (
           <FindingCard

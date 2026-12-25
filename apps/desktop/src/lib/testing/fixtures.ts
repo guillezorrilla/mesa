@@ -71,6 +71,8 @@ export const prRow = (over: Partial<PrRow> = {}): PrRow => ({
   conflict: false,
   verdict: null,
   unsent: 0,
+  mayMerge: true,
+  headSha: null,
   undecided: 0,
   ...over,
 });

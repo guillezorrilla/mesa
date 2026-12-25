@@ -1,7 +1,5 @@
-//! `mesa prs resolve` (prs/thread-resolve.ts `resolveAction` over github-resolve.ts): one review
-//! thread on a GitHub pull request resolved, or opened again, by a person (a review session may
-//! not: it reads untrusted PR text, ADR-0024), kept as a connection receipt. The phone's resolve
-//! reads it.
+//! `mesa prs resolve`: one review thread of a pull request resolved, or opened again, by a person
+//! (never an agent, ADR-0024), kept as a connection receipt. The phone's resolve reads it.
 
 use std::process::ExitCode;
 
@@ -9,7 +7,9 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::prs::reach::failure::unwrap;
+use crate::prs::reach::Reached;
+use crate::prs::reach::bitbucket::twg;
+use crate::prs::reach::failure::{ReadFailure, unwrap};
 use crate::prs::reach::github::gh_graphql;
 use crate::prs::receipt::receipt;
 
@@ -26,97 +26,100 @@ const THREAD: &str = "query($thread: ID!) {
 }";
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let json = call.json;
-    let project = call.one("project")?;
-    let number = crate::prs::reach::number(call.one("number")?);
-    let thread = call.one("thread")?;
+    Some(resolved(call).unwrap_or_else(|failure| failure.answer(call.json)))
+}
+
+fn resolved(call: &Call) -> Result<ExitCode, Failure> {
+    crate::prs::reach::guard::by_a_person("Resolving a thread")?;
+    let (project, thread) = (call.arg("project"), call.arg("thread"));
+    let number = crate::prs::reach::number(call.arg("number"));
     let resolved = !call.values.given("reopen");
-    let done = match resolve(call, project, number, thread, resolved)? {
-        Ok(done) => done,
-        Err(failure) => return Some(failure.answer(json)),
-    };
-    let word = if resolved { "Resolved" } else { "Reopened" };
+    let at = crate::prs::reach::reached(call, project)?;
     let n = crate::shared::formats::js_json::number_text(number);
+    // The receipt names this pull request, so a thread on any other is refused before a write.
+    let there = match at.provider {
+        "github" => on_github(&at, thread, number),
+        _ => on_bitbucket(&at.repo, thread, &n),
+    };
+    if !unwrap(at.cli(), there)? {
+        return Err(Failure::new(
+            "not_found",
+            format!("{thread} is not a review thread on {project} #{n}"),
+        ));
+    }
+    let done = match at.provider {
+        "github" => set_github(&at.repo, thread, resolved),
+        _ => set_bitbucket(&at.repo, thread, &n, resolved),
+    };
+    let done = unwrap(at.cli(), done)?;
+    let word = if resolved { "Resolved" } else { "Reopened" };
     let action = receipt(
         project,
         number,
         format!("{word} a thread on {project} #{n}"),
         json!({"thread": thread, "resolved": resolved}),
-        json!({"provider": "github"}),
+        json!({"provider": at.provider}),
     );
-    let kept = crate::receipts::write::record(call, action)?;
-    let text = format!("{word} {}", done["thread"].as_str().unwrap_or_default());
-    Some(crate::receipts::write::recorded(json, done, &text, kept))
+    let text = format!("{word} {thread}");
+    Ok(crate::receipts::write::recorded(
+        call.json,
+        done,
+        &text,
+        crate::receipts::write::record_or_warn(call, action),
+    ))
 }
 
-/// `resolveAction`: refused in a review session, off GitHub, and for a thread on another PR,
-/// before any write; then the mutation, `{thread, resolved}`.
-fn resolve(
-    call: &Call,
-    project: &str,
-    number: f64,
-    thread: &str,
-    resolved: bool,
-) -> Option<Result<Value, Failure>> {
-    if let Err(failure) =
-        crate::prs::reach::guard::not_in_a_review(call, "resolve threads; a person does")
-    {
-        return Some(Err(failure));
-    }
-    let at = match crate::prs::reach::reach(call, project)? {
-        Ok(at) => at,
-        Err(failure) => return Some(Err(failure)),
-    };
-    if at.provider != "github" {
-        let message = format!("{project} is on Bitbucket; Mesa resolves threads on GitHub only");
-        return Some(Err(Failure::new("usage", message)));
-    }
-    let name = format!(
-        "{project} #{}",
-        crate::shared::formats::js_json::number_text(number)
-    );
-    // The receipt names this PR, so a thread on any other is refused before a write.
-    let on = gh_graphql(&at.repo, THREAD, &[("thread", thread)], &[]).and_then(|raw| {
-        let node = raw
-            .get("data")
-            .and_then(|d| d.get("node"))
-            .ok_or(("invalid-data", None))?;
-        let pr = node.get("pullRequest").filter(|p| p.is_object());
-        Ok(pr.map(|p| {
-            (
-                p["repository"]["nameWithOwner"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_lowercase(),
-                p["number"].as_f64(),
-            )
-        }))
-    });
-    let on = match unwrap(at.cli(), on) {
-        Ok(on) => on,
-        Err(failure) => return Some(Err(failure)),
-    };
-    if on != Some((at.repo.to_lowercase(), Some(number))) {
-        return Some(Err(Failure::new(
-            "not_found",
-            format!("{thread} is not a review thread on {name}"),
-        )));
-    }
+/// Whether `thread` is one of pull request `number`.
+fn on_github(at: &Reached, thread: &str, number: f64) -> Result<bool, ReadFailure> {
+    let raw = gh_graphql(&at.repo, THREAD, &[("thread", thread)], &[])?;
+    let node = raw.get("data").and_then(|d| d.get("node"));
+    let pr = &node.ok_or(("invalid-data", None))?["pullRequest"];
+    let repo = pr["repository"]["nameWithOwner"].as_str();
+    Ok(repo.is_some_and(|r| r.eq_ignore_ascii_case(&at.repo))
+        && pr["number"].as_f64() == Some(number))
+}
+
+fn set_github(repo: &str, thread: &str, resolved: bool) -> Result<Value, ReadFailure> {
     let (query, key) = if resolved {
         (RESOLVE, "resolveReviewThread")
     } else {
         (UNRESOLVE, "unresolveReviewThread")
     };
-    let done = gh_graphql(&at.repo, query, &[("thread", thread)], &[]).and_then(|raw| {
-        let t = raw
-            .get("data")
-            .and_then(|d| d.get(key))
-            .and_then(|d| d.get("thread"));
-        let t = t.ok_or(("invalid-data", None))?;
-        match (t["id"].as_str(), t["isResolved"].as_bool()) {
-            (Some(id), Some(r)) => Ok(json!({"thread": id, "resolved": r})),
-            _ => Err(("invalid-data", None)),
-        }
-    });
-    Some(unwrap(at.cli(), done))
+    let raw = gh_graphql(repo, query, &[("thread", thread)], &[])?;
+    let thread = &raw["data"][key]["thread"];
+    match (thread["id"].as_str(), thread["isResolved"].as_bool()) {
+        (Some(id), Some(resolved)) => Ok(json!({"thread": id, "resolved": resolved})),
+        _ => Err(("invalid-data", None)),
+    }
+}
+
+/// Whether comment `thread` begins a thread on a line of pull request `n`, which others see: a thread
+/// there is named by its first comment.
+fn on_bitbucket(repo: &str, thread: &str, n: &str) -> Result<bool, ReadFailure> {
+    if thread.is_empty() || !thread.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(false);
+    }
+    let (comment, repo) = (format!("--comment={thread}"), format!("--repo={repo}"));
+    let args = ["bitbucket", "pull-requests", "comment", "get", n];
+    match twg(&[&args[..], &[&comment, &repo]].concat()) {
+        // One deleted still names the thread its answers are in.
+        Ok(found) => Ok(found["parent"]["id"].is_null()
+            && found["inline"].is_object()
+            && found["pending"] != true),
+        Err(("failed", Some(why))) if why.to_lowercase().contains("not found") => Ok(false),
+        Err(failure) => Err(failure),
+    }
+}
+
+fn set_bitbucket(repo: &str, thread: &str, n: &str, resolved: bool) -> Result<Value, ReadFailure> {
+    let (pr, comment) = (format!("--pull-request={n}"), format!("--comment={thread}"));
+    let repo = format!("--repo={repo}");
+    let verb = if resolved { "resolve" } else { "reopen" };
+    let args = ["bitbucket", "pull-requests", "comment", verb];
+    let done = twg(&[&args[..], &[&pr, &comment, &repo]].concat())?;
+    let now = if resolved { "resolved" } else { "reopened" };
+    match done["status"] == now {
+        true => Ok(json!({"thread": thread, "resolved": resolved})),
+        false => Err(("invalid-data", None)),
+    }
 }

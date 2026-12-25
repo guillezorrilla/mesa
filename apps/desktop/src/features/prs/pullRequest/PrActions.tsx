@@ -47,8 +47,8 @@ export function PrActions(props: {
           />
         )
       )}
-      {/* Merging goes through gh; while auto-merge is on, its line has Cancel instead. */}
-      {pr.state === 'open' && pr.provider === 'github' && !pr.autoMerge && (
+      {/* Where the permission did not read the provider decides; while auto-merge is on, its line has Cancel. */}
+      {pr.state === 'open' && pr.mayMerge !== false && !pr.autoMerge && (
         <MergeButton pr={pr} onMerge={acts.merge} />
       )}
       {(pr.state === 'open' || pr.drafts.length > 0) && (

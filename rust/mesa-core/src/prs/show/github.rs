@@ -9,18 +9,20 @@ use crate::prs::changes::since::reviewed;
 use crate::prs::checks::row::{github_check, github_rollup, order_checks};
 use crate::prs::drafts::place::SUMMARY_PREFIX;
 use crate::prs::list::github::PR_FACTS;
+use crate::prs::merge::github::{MERGE_FACTS, rules};
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::github::{gh_graphql, repo_vars};
 use crate::prs::reach::github::{line_of, nodes, text};
 
-/// github-show.ts's QUERY, PR_FACTS and THREADS appended.
+/// github-show.ts's QUERY, PR_FACTS, THREADS and MERGE_FACTS appended.
 /// shortcut: the last 100 conversation comments and reviews; page through them when more are missed.
 const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
+    ...MergeRules
     pullRequest(number: $number) {
-      ...PrFacts
-      isDraft mergeable body baseRefName headRefOid baseRefOid additions deletions
+      ...PrFacts ...MergeGate
+      mergeable body baseRefName headRefOid baseRefOid additions deletions
       autoMergeRequest { mergeMethod }
       files(first: 100) { nodes { path additions deletions } }
       head: commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 50) { nodes {
@@ -44,7 +46,7 @@ const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
 
 /// `showGithub`: one GitHub PR in full.
 pub(super) fn show_github(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
-    let query = format!("{QUERY}{THREADS}{PR_FACTS}");
+    let query = format!("{QUERY}{THREADS}{MERGE_FACTS}{PR_FACTS}");
     let (owner, name) = repo_vars(repo);
     let raw = gh_graphql(
         repo,
@@ -60,8 +62,11 @@ pub(super) fn show_github(repo: &str, number: f64) -> Result<PrRead, ReadFailure
 fn github_read(raw: &Value, threads: &[Value]) -> Option<PrRead> {
     let data = raw.get("data")?;
     let me = text(data.get("viewer")?, "login")?;
-    let node = data.get("repository")?.get("pullRequest")?;
-    let pr = crate::prs::list::github::to_pr(node, &me)?;
+    let repository = data.get("repository")?;
+    let node = repository.get("pullRequest")?;
+    let mut pr = crate::prs::list::github::to_pr(node, &me)?;
+    let rules = rules(repository, node);
+    pr.facts.may_merge = rules.may;
     let int = |k: &str| {
         node.get(k)
             .filter(|v| v.as_f64().is_some_and(|n| n.fract() == 0.0))
@@ -138,6 +143,14 @@ fn github_read(raw: &Value, threads: &[Value]) -> Option<PrRead> {
     detail.insert("checks".into(), checks);
     detail.insert("checkList".into(), json!(order_checks(check_list)));
     detail.insert("autoMerge".into(), auto);
+    detail.insert(
+        "merge".into(),
+        if pr.state == "open" {
+            rules.json()
+        } else {
+            Value::Null
+        },
+    );
     detail.insert(
         "conversation".into(),
         json!(github_threads::conversation(node)?),

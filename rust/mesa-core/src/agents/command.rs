@@ -253,6 +253,8 @@ pub fn review_deny(agent: &str, review: Option<&Value>) -> Vec<String> {
                 "gh pr merge",
                 "gh api",
                 "mesa prs finish",
+                "mesa prs merge",
+                "mesa prs resolve",
             ],
         ),
         false => Vec::new(),
@@ -273,6 +275,8 @@ pub fn advisor_deny(agent: &str) -> Vec<String> {
             "gh pr close",
             "gh api",
             "mesa prs finish",
+            "mesa prs merge",
+            "mesa prs resolve",
             "git push",
         ],
     )
@@ -293,6 +297,8 @@ fn deny(agent: &str, prefixes: &[&str]) -> Vec<String> {
                 "decline",
                 "request-changes",
                 "comment create",
+                "comment resolve",
+                "comment reopen",
             ] {
                 prefixes.push(format!("twg {product} {noun} {write}"));
             }

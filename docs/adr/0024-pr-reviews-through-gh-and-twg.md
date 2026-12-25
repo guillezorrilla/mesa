@@ -193,3 +193,22 @@ Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_ask_*`: the arguments each agen
 - **The phone** offers a review's two ways in the desktop's words (`REVIEW_WAYS`), and a woken review stays in the mode it was started in, as before: a wake is the same run, a resume is not.
 
 Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_ask_ends_when_it_is_cancelled`, `a_finding_names_the_agent_that_wrote_it`, `prs_finish_with_answers_alone_records_no_review`, `prs_diff_since_review_on_bitbucket`), `rust/mesa-cli/tests/app_wake.rs`, `asking.test.tsx`, `findings.test.tsx` and `apps/mobile/src/features/prs/reviewText.test.ts`. Fakes only: no real agent was cancelled.
+
+## Amended 2026-12-25: merging and resolving on Bitbucket too, the repository's way (#1715)
+
+Merging (#1071) and resolving a thread (#1064) were GitHub only, squash was Mesa's default whatever the repository's, and Merge was offered to a person GitHub then refused. Both now work on either provider, and only a person does them.
+
+- **On Bitbucket** a merge is `twg bitbucket pull-requests merge --merge-strategy <strategy> --wait`, and a thread is `comment resolve` or `comment reopen` on its first comment, once `comment get` found that comment on that pull request.
+- **The way it goes in** is the default the provider names: `viewerDefaultMergeMethod` on GitHub, `default_merge_strategy` of the target branch on Bitbucket. A method not allowed is refused with the allowed ones named. `twg` 1.6.0 merges with a merge commit, a squash or a fast-forward only, so a branch whose default is another strategy sends the person to Bitbucket; Mesa does not pick a different one for them.
+- **Who may merge** is `viewerPermission` on GitHub. On Bitbucket the pull request's own merge checks say it (`mergeability`, `current_user_permission_check`), and for the list one `repo query --role contributor` per repository, so the list has no call more per pull request. A person who may not sees no Merge and no Ready to merge. When it did not read, the button stays and the provider decides.
+- **What blocks it** is said before the person confirms, and `mesa prs merge` refuses with it until `--yes` (`refused: "blocked"`). GitHub's reasons are put together from `mergeStateStatus`, the review decision, the required checks and the open conversations; where none of these explains a blocked pull request, Mesa says the rules are not met and that GitHub's page has which. Bitbucket's are its merge checks that say `blocking`. A yes adds no power: there is still no `--admin`.
+- **The head.** The app passes the head the person was shown (`--head`), to a merge and to a finish; when the branch moved nothing is done and Mesa says so (`refused: "moved"`). A merge on GitHub is held to it with `--match-head-commit`, and a review with nothing pending with `commitOID`.
+- **Only a person.** Merge and resolve have the guard of a finish now: refused wherever `MESA_SESSION_ID` is set and in Claude Code's own shell, on either provider, before a provider call. Before, a plain session could merge, with the number alone; that form is gone. `Bash(mesa prs merge:*)`, `Bash(mesa prs resolve:*)` and `twg`'s `comment resolve` and `comment reopen` join the deny rules.
+
+Left open:
+
+- `twg` cannot hold a merge to a head. Mesa reads the head again right before it asks, so a push in the moment between that read and Bitbucket's merge can still go in unseen. Bitbucket's approval and comments, and a pending review submitted on GitHub, are not held to a head either.
+- A Bitbucket merge that takes over 90 seconds goes on without Mesa, which says to look at the pull request and keeps no receipt for it.
+- The target branch is found by part of its name among 500, as `twg` has no read of one branch. Not found, a merge asks for its method.
+
+Evidence: `rust/mesa-cli/tests/app_pr_merge.rs` (each method and default, one not allowed, no permission and permission unread, what blocks it, a moved head before and during, resolve and reopen, an agent refused on both providers) and `app_prs.rs` (`a_row_is_ready_only_for_who_may_merge`), `merge.test.tsx`, `Reviews.test.tsx`, `threads.test.tsx` and `writing.test.tsx` in the app. The shapes of the answers read were checked on public repositories on 2026-12-25. Fakes only for each write: nothing was merged or resolved on a real pull request, and the answers of `twg`'s `merge`, `resolve` and `reopen` come from its 1.6.0 code.

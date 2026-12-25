@@ -9,6 +9,7 @@ import type {
   PrDraft,
   PrFileText,
   PrList,
+  PrMergeMethod,
   PrPatch,
   PrSetupRow,
   Recorded,
@@ -29,7 +30,8 @@ type ReviewStarted = { session: string; guard: 'deny-rules' | 'prompt' } & (
 type PrMerged = {
   project: string;
   number: number;
-  method: MergeMethod;
+  /** None when auto-merge went off. */
+  method: PrMergeMethod | null;
   head: string;
   checks: 'failing' | 'passing' | 'pending' | null;
   autoMerge: MergeMethod | null;
@@ -226,18 +228,23 @@ export const prsCommands = {
       id,
     ],
   ),
-  /** Sends my review of the PR with a verdict: my Pending drafts, and `text` as its words. */
-  'prs.finish': commandWith<PrRef & { as: FinishAs; text: string }, ReviewFinished & Kept>(
-    ({ project, number, as, text }) => [
-      'prs',
-      'finish',
-      `--as=${as}`,
-      ...(text.trim() ? [`--text=${text}`] : []),
-      '--',
-      project,
-      String(number),
-    ],
-  ),
+  /**
+   * Sends my review of the PR with a verdict: my Pending drafts, and `text` as its words. Nothing goes
+   * when the branch moved from `head`, the one that was read.
+   */
+  'prs.finish': commandWith<
+    PrRef & { as: FinishAs; text: string; head?: string },
+    ReviewFinished & Kept
+  >(({ project, number, as, text, head }) => [
+    'prs',
+    'finish',
+    `--as=${as}`,
+    ...(text.trim() ? [`--text=${text}`] : []),
+    ...(head ? [`--head=${head}`] : []),
+    '--',
+    project,
+    String(number),
+  ]),
   /** Deletes one of my Pending drafts on the PR, or a finding. */
   'prs.discard': commandWith<PrRef & { id: string }, { id: string }>(({ project, number, id }) => [
     'prs',
@@ -247,7 +254,7 @@ export const prsCommands = {
     String(number),
     id,
   ]),
-  /** Resolves one of my threads on a GitHub PR, or opens it again. */
+  /** Resolves a thread on the PR, or opens it again. */
   'prs.resolve': commandWith<
     PrRef & { thread: string; reopen?: boolean },
     { thread: string; resolved: boolean }
@@ -261,14 +268,14 @@ export const prsCommands = {
     thread,
   ]),
   /**
-   * Merges the PR through gh with `method` (squash by default), never with --admin; `yes` is the
-   * person's confirm to merge when a check fails or it conflicts, which core refuses otherwise.
-   * `auto` turns GitHub auto-merge on (with `method`) or off instead of merging now.
+   * Merges the PR with `method` (its repository's default when not said), never past its rules, and
+   * only at `head`, the one that was read; `yes` is the person's confirm to try when a check fails, it
+   * conflicts or a rule holds it back, which core refuses otherwise. `auto` turns GitHub auto-merge on (with `method`) or off instead of merging now.
    */
   'prs.merge': commandWith<
-    PrRef & { method?: MergeMethod; yes?: boolean; auto?: 'on' | 'off' },
+    PrRef & { method?: PrMergeMethod; yes?: boolean; head?: string; auto?: 'on' | 'off' },
     PrMerged
-  >(({ project, number, method, yes, auto }) => [
+  >(({ project, number, method, yes, head, auto }) => [
     'prs',
     'merge',
     '--caller',
@@ -276,6 +283,7 @@ export const prsCommands = {
     ...(auto === 'on' ? ['--auto'] : auto === 'off' ? ['--disable-auto'] : []),
     ...(method ? [`--${method}`] : []),
     ...(yes ? ['--yes'] : []),
+    ...(head ? [`--head=${head}`] : []),
     '--',
     project,
     String(number),

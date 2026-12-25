@@ -22,6 +22,10 @@ pub struct Facts {
     pub size: Option<[u64; 3]>,
     /// My Pending drafts.
     pub unsent: Option<u64>,
+    /// Whether I may merge in its repository.
+    pub may_merge: Option<bool>,
+    /// Its head commit.
+    pub head: Option<String>,
     /// The comments did not read, so what the threads say is not known.
     pub no_comments: bool,
     /// The commits did not read, so news since my last word may be missing.
@@ -36,10 +40,12 @@ pub fn place(pr: &Pr, me: &str, bucket: &str, since: &Value) -> Value {
     json!({"turn": turn, "reason": reason, "threads": threads(pr, me),
         "checks": pr.facts.checks, "reviewers": reviewers(pr, me), "additions": size(0),
         "deletions": size(1), "files": size(2), "draft": pr.facts.draft,
-        "conflict": pr.facts.conflict, "verdict": verdict, "unsent": pr.facts.unsent})
+        "conflict": pr.facts.conflict, "verdict": verdict, "unsent": pr.facts.unsent,
+        "mayMerge": pr.facts.may_merge, "headSha": pr.facts.head})
 }
 
-/// Whose turn it is, and the code of why. Never `ready` on a fact that is not known.
+/// Whose turn it is, and the code of why. Never `ready` on a fact that is not known, but for whether I
+/// may merge, which the provider then decides; nor for me when I may not.
 fn turn(
     pr: &Pr,
     bucket: &str,
@@ -55,6 +61,7 @@ fn turn(
     let known = known && !facts.no_comments && !facts.no_commits;
     let passing = matches!(facts.checks["state"].as_str(), Some("passing" | "none"));
     let ready = verdict == Some("approved") && known && passing && !draft && !conflict;
+    let ready = ready && facts.may_merge != Some(false);
     match bucket {
         _ if facts.unsent.is_some_and(|n| n > 0) => ("you", "unsent"),
         "updated" if since["replies"] != 0 => ("you", "replies"),

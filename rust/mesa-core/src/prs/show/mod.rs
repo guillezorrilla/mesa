@@ -26,8 +26,8 @@ use bitbucket::show_bitbucket;
 use github::show_github;
 
 /// One PR read in full (reader.ts `PrRead`): who I am, its facts, and its detail in core's key
-/// order (body, base, headRef, additions, deletions, checks, checkList, autoMerge, conversation,
-/// drafts, files), with every thread apart, `mine` on those I opened.
+/// order (body, base, headRef, additions, deletions, checks, checkList, autoMerge, merge,
+/// conversation, drafts, files), with every thread apart, `mine` on those I opened.
 pub struct PrRead {
     pub me: String,
     pub pr: Pr,
@@ -55,13 +55,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(at) => at,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let data = match read(call, &at, number) {
+    let mut data = match read(call, &at, number) {
         Ok(data) => data,
         Err(failure) => return Some(failure.answer(json)),
     };
     if call.name == "prs drafts" {
         let drafts = data["drafts"].clone();
         return Some(say_data(json, &drafts, &draft_lines(&drafts).join("\n")));
+    }
+    if at.provider == "bitbucket" && data["state"] == "open" {
+        bitbucket::with_rules(&at.repo, &mut data);
     }
     Some(say_data(json, &data, &text(&data)))
 }
@@ -98,7 +101,7 @@ pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, Strin
     let mut out = json!({"project": at.project, "provider": at.provider, "number": pr.number,
         "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at,
         "author": pr.author_name, "bucket": bucket, "since": since, "state": pr.state,
-        "draft": pr.facts.draft, "conflict": pr.facts.conflict,
+        "draft": pr.facts.draft, "conflict": pr.facts.conflict, "mayMerge": pr.facts.may_merge,
         "verdict": crate::prs::queue::verdict(&pr, &me)});
     let head_ref = detail["headRef"].as_str().unwrap_or_default().to_owned();
     for (k, v) in detail {

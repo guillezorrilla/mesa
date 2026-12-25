@@ -113,26 +113,25 @@ test('opened for the answers, it lands on the first new one', async () => {
   expect(cards()[1]).toEqual(['Comment by You, cache.ts:42', true, true]);
 });
 
-test('Resolve and Reopen ask core and read the PR again; a Bitbucket PR has neither', async () => {
-  const { calls } = await showPr(prDetail, {
-    'prs resolve': (args) =>
-      envelope({ thread: args.at(-1), resolved: !args.includes('--reopen'), receipt: null }),
-  });
-  await click(button('Resolve'));
-  expect(calls.find((c) => c[2] === 'resolve')?.slice(-4)).toEqual([
-    '--',
-    'storefront',
-    '477',
-    'T3',
-  ]);
-  await click(button('Reopen'));
-  expect(calls.filter((c) => c[2] === 'resolve').at(-1)).toContain('--reopen');
-  expect(calls.filter((c) => c[2] === 'show')).toHaveLength(3);
-
-  document.body.innerHTML = '';
-  await showPr(() => prDetail({ provider: 'bitbucket' }));
-  expect(button('Resolve')).toBeUndefined();
-});
+test.each(['github', 'bitbucket'] as const)(
+  'Resolve and Reopen on %s ask core and read the PR again',
+  async (provider) => {
+    const { calls } = await showPr(() => prDetail({ provider }), {
+      'prs resolve': (args) =>
+        envelope({ thread: args.at(-1), resolved: !args.includes('--reopen'), receipt: null }),
+    });
+    await click(button('Resolve'));
+    expect(calls.find((c) => c[2] === 'resolve')?.slice(-4)).toEqual([
+      '--',
+      'storefront',
+      '477',
+      'T3',
+    ]);
+    await click(button('Reopen'));
+    expect(calls.filter((c) => c[2] === 'resolve').at(-1)).toContain('--reopen');
+    expect(calls.filter((c) => c[2] === 'show')).toHaveLength(3);
+  },
+);
 
 test("a re-review's verdicts label my threads and count; without them, resolved counts", async () => {
   const base = prDetail();

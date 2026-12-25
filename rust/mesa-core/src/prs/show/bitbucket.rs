@@ -30,6 +30,18 @@ pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
     Ok(read)
 }
 
+/// Adds to `data`, an open pull request as `prs show` gives it, how its target branch is merged and what
+/// blocks that.
+pub(super) fn with_rules(repo: &str, data: &mut Value) {
+    let n = data["number"].as_f64().unwrap_or_default();
+    let n = crate::shared::formats::js_json::number_text(n);
+    let base = data["base"].as_str().unwrap_or_default();
+    let draft = data["draft"] == true;
+    let rules = crate::prs::merge::bitbucket::rules(repo, &n, base, draft);
+    data["mayMerge"] = json!(rules.may);
+    data["merge"] = rules.json();
+}
+
 /// Diffstat: each file's path (an added one has no `old`, a deleted one no `new`) and counts.
 pub fn diffstat(raw: &Value) -> Option<Vec<Value>> {
     raw.as_array()?
@@ -81,6 +93,8 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     detail.insert("checks".into(), checks);
     detail.insert("checkList".into(), json!(check_list));
     detail.insert("autoMerge".into(), Value::Null);
+    // Two reads of their own, which only `prs show` makes (`with_rules`).
+    detail.insert("merge".into(), Value::Null);
     detail.insert("conversation".into(), json!(conversation));
     detail.insert("drafts".into(), json!(drafts));
     detail.insert("files".into(), json!(files));

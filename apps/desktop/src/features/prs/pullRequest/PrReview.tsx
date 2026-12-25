@@ -163,6 +163,11 @@ export function PrReview(props: {
           pr={pr}
           asks={asks}
           onFinish={acts.finish}
+          onNew={() => {
+            props.onFinishing(false);
+            review.setWhole(undefined);
+            review.showView?.('since');
+          }}
           onDecide={() => {
             props.onFinishing(false);
             review.decide?.();

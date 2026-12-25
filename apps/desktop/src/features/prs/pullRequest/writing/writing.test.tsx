@@ -248,6 +248,7 @@ test('a finish that fails keeps the words and says why; once sent the screen has
   expect(asked('finish')[1]).toEqual([
     '--as=changes',
     '--text=Two things to fix',
+    `--head=${prDetail().headSha}`,
     '--',
     'storefront',
     '477',
@@ -259,6 +260,35 @@ test('a finish that fails keeps the words and says why; once sent the screen has
   );
   await click(byTestId('finish-review')[0]);
   expect(box('Your words')?.value).toBe('');
+});
+
+test('a finish is of the head it opened with: once the branch moves nothing goes, and it leads to what is new', async () => {
+  let headSha = prDetail().headSha;
+  const { byTestId, asked } = await showPr(
+    () => prDetail({ headSha, reviewed: { commit: 'a1', moved: headSha !== prDetail().headSha } }),
+    {
+      'prs diff': sinceDiff([]),
+      'prs finish': () => {
+        headSha = '99aa88bb77cc';
+        return failure('#477 has new commits since you read it, so nothing was sent', 'usage');
+      },
+    },
+  );
+  await click(byTestId('finish-review')[0]);
+  await choose(byTestId, 'approve');
+  await fill(box('Your words'), 'Looks right');
+  await click(confirm(byTestId));
+  expect(asked('finish')[0]).toContain(`--head=${prDetail().headSha}`);
+  expect(byTestId('finish-review-dialog')[0]?.textContent).toContain('so nothing was sent');
+  await click(button('See what is new'));
+  expect(byTestId('finish-review-dialog')).toHaveLength(0);
+  expect(radio('Since your review')?.getAttribute('aria-checked')).toBe('true');
+  // Opened again it is of the new head, and the words are still there.
+  await click(byTestId('finish-review')[0]);
+  expect(box('Your words')?.value).toBe('Looks right');
+  await choose(byTestId, 'approve');
+  await click(confirm(byTestId));
+  expect(asked('finish')[1]).toContain('--head=99aa88bb77cc');
 });
 
 /** The changes since my review: a line of them, 7, is as in the base, so all the changes lack it. */

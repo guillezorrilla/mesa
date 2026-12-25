@@ -43,6 +43,10 @@ export type PrQueue = {
   verdict: Verdict | null;
   /** My Pending drafts. */
   unsent: number | null;
+  /** Whether I may merge in its repository; null when that did not read. */
+  mayMerge: boolean | null;
+  /** Its head commit. */
+  headSha: string | null;
   /** The findings on it I have not decided on, the ones held back too. */
   undecided: number;
 };

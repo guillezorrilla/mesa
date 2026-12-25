@@ -234,13 +234,13 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
             None => return Ok(None),
         },
         "prs merge" => {
-            let methods = ["squash", "merge", "rebase"]
+            let methods = ["squash", "merge", "rebase", "fast-forward"]
                 .iter()
                 .filter(|m| given(m))
                 .count();
             let caller = call.values.value("caller").unwrap_or_default();
             if methods > 1 {
-                "pass one of --squash, --merge and --rebase".into()
+                "pass one of --squash, --merge, --rebase and --fast-forward".into()
             } else if given("auto") && given("disable-auto") {
                 "pass one of --auto and --disable-auto".into()
             } else if given("disable-auto") && methods > 0 {

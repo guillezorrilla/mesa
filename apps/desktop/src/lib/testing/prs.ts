@@ -28,6 +28,15 @@ export const prDetail = (over: Partial<PrDetail> = {}): PrDetail => ({
   autoMerge: null,
   draft: false,
   conflict: false,
+  headSha: 'b2c3d4e5f6a7',
+  mayMerge: true,
+  merge: {
+    methods: ['squash', 'merge', 'rebase'],
+    method: 'squash',
+    elsewhere: null,
+    auto: true,
+    blocked: [],
+  },
   verdict: null,
   body: '',
   threads: [

@@ -8,7 +8,7 @@ use crate::prs::reach::github::nodes;
 
 /// The checks are counted by GitHub, so a head with hundreds of them costs no more.
 pub(in crate::prs) const LIST_FACTS: &str = "fragment ListFacts on PullRequest {
-  isDraft mergeable additions deletions changedFiles
+  isDraft mergeable headRefOid additions deletions changedFiles
   head: commits(last: 1) { nodes { commit { statusCheckRollup { state contexts {
     checkRunCountsByState { state count } statusContextCountsByState { state count }
   } } } } }
@@ -35,6 +35,7 @@ pub(in crate::prs) fn facts(n: &Value) -> Facts {
         checks: checks(n).unwrap_or_default(),
         size: size(),
         unsent: unsent(n),
+        head: n["headRefOid"].as_str().map(str::to_owned),
         ..Facts::default()
     }
 }

@@ -26,12 +26,10 @@ pub struct Reviewed {
 
 impl Reviewed {
     /// As `mesa prs show` gives it, with whether the `head` of an open one is another commit: a next
-    /// round. Bitbucket shortens its hashes.
+    /// round.
     pub fn json(&self, head: Option<&str>) -> Value {
-        let same = |head: &str| {
-            let commit = self.commit.as_deref();
-            commit.is_some_and(|c| c.starts_with(head) || head.starts_with(c))
-        };
+        let commit = self.commit.as_deref();
+        let same = |head: &str| commit.is_some_and(|c| crate::prs::head::same(c, head));
         json!({"commit": self.commit, "moved": head.is_some_and(|head| !same(head))})
     }
 }
