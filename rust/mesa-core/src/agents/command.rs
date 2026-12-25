@@ -247,7 +247,13 @@ pub fn review_deny(agent: &str, review: Option<&Value>) -> Vec<String> {
     match review.is_some_and(crate::shared::formats::js_json::truthy) {
         true => deny(
             agent,
-            &["gh pr review", "gh pr comment", "gh pr merge", "gh api"],
+            &[
+                "gh pr review",
+                "gh pr comment",
+                "gh pr merge",
+                "gh api",
+                "mesa prs finish",
+            ],
         ),
         false => Vec::new(),
     }
@@ -266,17 +272,18 @@ pub fn advisor_deny(agent: &str) -> Vec<String> {
             "gh pr edit",
             "gh pr close",
             "gh api",
+            "mesa prs finish",
             "git push",
         ],
     )
 }
 
-/// Claude Code's deny rules for the commands `gh` starts with and twg's writes to a pull request.
-fn deny(agent: &str, gh: &[&str]) -> Vec<String> {
+/// Claude Code's deny rules for the commands `prefixes` start and twg's writes to a pull request.
+fn deny(agent: &str, prefixes: &[&str]) -> Vec<String> {
     if agent != "claude" {
         return Vec::new();
     }
-    let mut prefixes: Vec<String> = gh.iter().map(|prefix| (*prefix).to_owned()).collect();
+    let mut prefixes: Vec<String> = prefixes.iter().map(|prefix| (*prefix).to_owned()).collect();
     // twg takes `bitbucket` or `bb`, and `pull-requests` or `prs`.
     for product in ["bitbucket", "bb"] {
         for noun in ["pull-requests", "prs"] {
@@ -647,6 +654,15 @@ mod tests {
             c.ends_with(" -- --dangerously-skip-permissions")
                 || c.ends_with(" -- '--dangerously-skip-permissions'")
         );
+    }
+
+    #[test]
+    fn a_review_session_never_finishes_the_review() {
+        let review = json!({"pr": 12});
+        let finish = "Bash(mesa prs finish:*)".to_owned();
+        assert!(review_deny("claude", Some(&review)).contains(&finish));
+        assert!(advisor_deny("claude").contains(&finish));
+        assert!(!review_deny("claude", None).contains(&finish));
     }
 
     #[test]

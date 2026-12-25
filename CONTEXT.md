@@ -733,8 +733,13 @@ Not: workflow status, session state.
 
 ## Pending draft
 
-A review comment that exists on the provider but only its author can see: a comment in a GitHub pending review, or a Bitbucket comment created with `--pending`. A review session writes only these; the person submits them on the provider (GitHub's review page, Bitbucket's Finish review). A review session scores each finding 1-10 (how sure and how much it matters) with `mesa prs draft --score`, and a finding under the draft bar, 7, never becomes a draft. An inline one sits on a line or a range of lines (`--from`), of the new version or the old (`--side old`); a place the provider does not take is refused and leaves nothing. `mesa prs edit-draft` changes its words: in place on GitHub, while on Bitbucket a new pending copy, with an id of its own, replaces it.
+A review comment that exists on the provider but only its author can see: a comment in a GitHub pending review, or a Bitbucket comment created with `--pending`. A review session writes only these, each a Finding until the person decides on it; the person sends the rest with `mesa prs finish`, or on the provider (GitHub's review page, Bitbucket's Finish review). A review session scores each finding 1-10 (how sure and how much it matters) with `mesa prs draft --score`, and a finding under the draft bar, 7, never becomes a draft. An inline one sits on a line or a range of lines (`--from`), of the new version or the old (`--side old`); a place the provider does not take is refused and leaves nothing. `mesa prs edit-draft` changes its words: in place on GitHub, while on Bitbucket a new pending copy, with an id of its own, replaces it.
 Not: a posted comment, a vault draft.
+
+## Finding
+
+A Pending draft whose words an agent wrote, a review session's above all, and which the person has not decided on. Mesa records its session, score and words in the profile (`prs/<project>/<number>.findings.json`), and `mesa prs show --json` marks the draft with `finding`. The person decides: `mesa prs keep` makes it theirs, `mesa prs edit-draft` does with their words in it, and `mesa prs discard` deletes it. An agent cannot decide, and its own edit of any draft makes that draft a finding. `mesa prs finish` never sends one: it is **held back**, which means its words and place are kept in Mesa, its pending copy is deleted, and `mesa prs show` lists it in `heldBack` until the person keeps it (it becomes a Pending draft again), edits or discards it. `mesa prs publish`, from a review the person started to post, sends findings as before.
+Not: a review note, a Comment verdict, a finding of `/code-review` outside a pull request.
 
 ## Review thread
 
