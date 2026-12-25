@@ -46,6 +46,7 @@ fn published(call: &Call) -> Result<ExitCode, Failure> {
     } else {
         crate::prs::drafts::drafts_bitbucket(&at.repo, number)
             .and_then(|drafts| publish_bitbucket(&at.repo, number, drafts))
+            .map(|posted| posted.len() as f64)
     };
     let count = unwrap(at.cli(), read)?;
     let action = crate::receipts::write::Action {
@@ -202,15 +203,14 @@ fn publish_github(repo: &str, number: f64) -> Result<f64, ReadFailure> {
 }
 
 /// `publishBitbucket`: each of my pending `drafts` posted again (summary, inline, then replies,
-/// each after the draft it answers), and its pending copy deleted.
+/// each after the draft it answers), and its pending copy deleted; the id each is posted under.
 pub(crate) fn publish_bitbucket(
     repo: &str,
     number: f64,
     drafts: Vec<Value>,
-) -> Result<f64, ReadFailure> {
+) -> Result<Map<String, Value>, ReadFailure> {
     let drafts = posting_order(drafts);
     let mut posted_as: Map<String, Value> = Map::new();
-    let mut published = 0usize;
     let total = drafts.len();
     let stopped = |published: usize, step: String, (code, detail): ReadFailure| -> ReadFailure {
         let detail = match detail {
@@ -233,13 +233,12 @@ pub(crate) fn publish_bitbucket(
         let text = d["body"].as_str().unwrap_or_default();
         let input = DraftInput::again(d, text, reply.as_deref());
         let made = crate::prs::drafts::create_comment(repo, number, &input, false)
-            .map_err(|f| stopped(published, format!("posting draft {id}"), f))?;
-        published += 1;
+            .map_err(|f| stopped(posted_as.len(), format!("posting draft {id}"), f))?;
         posted_as.insert(id.to_owned(), made["id"].clone());
-        crate::prs::discard::delete_comment(repo, number, id)
-            .map_err(|f| stopped(published, format!("deleting the pending copy of {id}"), f))?;
+        crate::prs::drafts::discard::delete_comment(repo, number, id)
+            .map_err(|f| stopped(posted_as.len(), format!("deleting the pending copy of {id}"), f))?;
     }
-    Ok(published as f64)
+    Ok(posted_as)
 }
 
 /// `postingOrder`: the summary, then inline comments, then replies, deeper ones later.

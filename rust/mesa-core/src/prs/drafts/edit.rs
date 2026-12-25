@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::prs::discard::delete_comment;
+use crate::prs::drafts::discard::delete_comment;
+use crate::prs::drafts::findings::{Findings, Stand, Words, is_summary};
 use crate::prs::drafts::{DraftInput, create_comment, drafts_bitbucket};
-use crate::prs::findings::{Findings, Stand};
 use crate::prs::list::Failure as ReadFailure;
 use crate::prs::reach::{gh_graphql, unwrap};
 use crate::prs::show::SUMMARY_PREFIX;
@@ -44,19 +44,24 @@ fn edited(call: &Call) -> Result<ExitCode, Failure> {
     };
     let now = match findings.stand(&at, number, id)? {
         Stand::Held(rows) => {
-            crate::prs::reach::by_a_person("edit a finding that is held back")?;
-            crate::prs::keep::leave_again(&mut findings, &rows, &at, number, text)?
+            crate::prs::reach::by_a_person("Editing a finding that is held back")?;
+            crate::prs::drafts::keep::leave_again(&mut findings, &rows, &at, number, text)?
         }
         stand => {
             let rows = match stand {
                 Stand::Pending(rows, _) => rows,
                 _ => Vec::new(),
             };
-            let now = match crate::profile::context::window_id() {
+            let now = match crate::profile::context::agent() {
                 // An agent's words are a finding, whoever's draft they are in.
                 Some(session) => {
-                    let score = findings.score(&rows);
-                    findings.leaving(&session, text, score, edit, |id| json!(id))?
+                    let words = Words {
+                        session: &session,
+                        text,
+                        score: findings.score(&rows),
+                        general: (at.provider == "github").then(|| is_summary(id)),
+                    };
+                    findings.leaving(words, edit, |id| json!(id))?
                 }
                 None => edit()?,
             };
@@ -77,7 +82,7 @@ fn edited(call: &Call) -> Result<ExitCode, Failure> {
     Ok(crate::receipts::write::recorded(
         call.json,
         json!({"id": now, "body": text}),
-        &format!("Edited {now} (pending; submit it on the provider)"),
+        &format!("Edited {now} (pending: only you see it)"),
         crate::receipts::write::record_or_warn(call, action),
     ))
 }

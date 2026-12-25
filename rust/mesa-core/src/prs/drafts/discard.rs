@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::prs::drafts::findings::{Findings, Stand};
 use crate::prs::drafts::{DELETE_EMPTY, SUMMARY, at, own_github};
-use crate::prs::findings::{Findings, Stand};
 use crate::prs::list::Failure as ReadFailure;
 use crate::prs::reach::{Reached, gh_graphql, twg, unwrap};
 use crate::prs::show::SUMMARY_PREFIX;
@@ -35,7 +35,7 @@ fn discarded(call: &Call) -> Result<ExitCode, Failure> {
             findings.decide(&rows, None)?;
         }
         Stand::Held(rows) => {
-            crate::prs::reach::by_a_person("discard a finding that is held back")?;
+            crate::prs::reach::by_a_person("Discarding a finding that is held back")?;
             findings.decide(&rows, None)?;
         }
     }

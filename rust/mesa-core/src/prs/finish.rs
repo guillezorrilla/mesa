@@ -4,16 +4,17 @@
 
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::prs::discard::take_back;
+use crate::impact::report::counted;
+use crate::prs::drafts::discard::take_back;
+use crate::prs::drafts::findings::{Findings, Sorted, is_summary};
 use crate::prs::drafts::{DraftInput, create_comment, pending_of};
-use crate::prs::findings::{Findings, Sorted};
 use crate::prs::list::Failure as ReadFailure;
 use crate::prs::reach::{Reached, gh_graphql, twg};
-use crate::prs::show::{PrRead, SUMMARY_PREFIX};
+use crate::prs::show::PrRead;
 
 const SUBMIT: &str = "mutation($review: ID!, $event: PullRequestReviewEvent!, $body: String) {
   submitPullRequestReview(input: {pullRequestReviewId: $review, event: $event, body: $body}) {
@@ -63,12 +64,12 @@ impl Verdict {
         }
     }
 
-    /// twg's own call for it; a Bitbucket comment has none.
-    fn twg(self) -> Option<&'static str> {
+    /// twg's own call for it, and what that sends; a Bitbucket comment has none.
+    fn twg(self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::Comment => None,
-            Self::Approve => Some("approve"),
-            Self::Changes => Some("request-changes"),
+            Self::Approve => Some(("approve", "The approval")),
+            Self::Changes => Some(("request-changes", "The request for changes")),
         }
     }
 
@@ -86,7 +87,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 fn finished(call: &Call) -> Result<ExitCode, Failure> {
-    crate::prs::reach::by_a_person("finish a review")?;
+    crate::prs::reach::by_a_person("Finishing a review")?;
     let project = call.arg("project");
     let number = crate::prs::reach::number(call.arg("number"));
     let n = crate::shared::formats::js_json::number_text(number);
@@ -106,13 +107,13 @@ fn finished(call: &Call) -> Result<ExitCode, Failure> {
     let sorted = findings.sort(&drafts);
     allowed(&at, &read, &n, verdict, text, &sorted)?;
 
-    findings.hold(&sorted.undecided)?;
+    findings.hold(&sorted)?;
     let held = sorted.undecided.len();
     let sent = clear(&at, number, &sorted).and_then(|()| match at.provider {
         "github" => send_github(&at.repo, number, verdict, text, &sorted.mine),
         _ => send_bitbucket(&at.repo, number, verdict, text, &sorted.mine),
     });
-    sent.map_err(|why| {
+    let posted = sent.map_err(|why| {
         let kept = match held {
             0 => String::new(),
             _ => format!(
@@ -123,7 +124,7 @@ fn finished(call: &Call) -> Result<ExitCode, Failure> {
         Failure::internal(format!("{why}{kept}"))
     })?;
     // The review is out, whatever becomes of the file: a finding left in it is matched by its draft.
-    let untidy = findings.sent().err().map(|failure| failure.message);
+    let untidy = findings.sent(&posted).err().map(|failure| failure.message);
 
     let comments = sorted.mine.len();
     let data = json!({"verdict": verdict.name(), "text": text.is_some(), "comments": comments, "heldBack": held});
@@ -138,11 +139,15 @@ fn finished(call: &Call) -> Result<ExitCode, Failure> {
         outputs,
         ..Default::default()
     };
-    let mut said = format!("{} #{n}, with {}", verdict.done(), count(comments, "draft"));
+    let mut said = format!(
+        "{} #{n}, with {}",
+        verdict.done(),
+        counted(comments, "draft")
+    );
     if held > 0 {
         said.push_str(&format!(
             "; {} held back, which mesa prs show lists",
-            count(held, "finding")
+            counted(held, "finding")
         ));
     }
     let receipt = crate::receipts::write::record_hiding(call, given, action);
@@ -241,29 +246,14 @@ fn send_github(
     verdict: Verdict,
     text: Option<&str>,
     mine: &[Value],
-) -> Result<(), String> {
-    let unsent = |failure: ReadFailure| match failure {
-        (reason @ ("timeout" | "invalid-data"), detail) => format!(
-            "GitHub's answer did not come back, so look at the pull request before you finish it again: {}",
-            why("gh", (reason, detail))
-        ),
-        failure => format!(
-            "The review was not sent, and your drafts are still pending: {}",
-            why("gh", failure)
-        ),
-    };
-    let (pr, pending) = pending_of(repo, number).map_err(|failure| {
-        format!(
-            "The review was not sent, and your drafts are still pending: {}",
-            why("gh", failure)
-        )
-    })?;
+) -> Result<Map<String, Value>, String> {
+    let unsent = |failure| not_sent("The review was not sent", "gh", failure);
+    let (pr, pending) = pending_of(repo, number)
+        .map_err(|failure| format!("The review was not sent{STILL}: {}", why("gh", failure)))?;
     // A body given replaces the review's own summary, so it carries that too.
-    let summary = mine.iter().find(|d| {
-        d["id"]
-            .as_str()
-            .is_some_and(|id| id.starts_with(SUMMARY_PREFIX))
-    });
+    let summary = mine
+        .iter()
+        .find(|d| d["id"].as_str().is_some_and(is_summary));
     let summary = summary.and_then(|d| d["body"].as_str());
     let body = text.map(|text| match summary {
         Some(summary) => format!("{summary}\n\n{text}"),
@@ -286,19 +276,28 @@ fn send_github(
     };
     let raw = gh_graphql(repo, query, &vars, &[]).map_err(unsent)?;
     match raw["data"][key]["pullRequestReview"]["id"].is_string() {
-        true => Ok(()),
+        true => Ok(Map::new()),
         false => Err(unsent(("invalid-data", None))),
     }
 }
 
-/// Bitbucket has no review to submit: my text, then each draft posted, then the verdict.
+/// Bitbucket has no review to submit: the verdict, then my text, then each draft posted. The verdict
+/// is first as it is the one most often refused, and with nothing out yet all of it can be sent again.
+/// The id each draft was posted under.
 fn send_bitbucket(
     repo: &str,
     number: f64,
     verdict: Verdict,
     text: Option<&str>,
     mine: &[Value],
-) -> Result<(), String> {
+) -> Result<Map<String, Value>, String> {
+    let mut out = String::new();
+    if let Some((verb, what)) = verdict.twg() {
+        let n = crate::shared::formats::js_json::number_text(number);
+        twg(&["bitbucket", "pull-requests", verb, &n, "--repo", repo])
+            .map_err(|failure| not_sent("Nothing was sent", "twg", failure))?;
+        out = format!("{what} was sent, so finish the rest with --as comment. ");
+    }
     if let Some(text) = text {
         let input = DraftInput {
             text,
@@ -306,42 +305,27 @@ fn send_bitbucket(
         };
         create_comment(repo, number, &input, false).map_err(|failure| {
             format!(
-                "Nothing was sent, and your drafts are still pending: {}",
-                why("twg", failure)
+                "{out}{}",
+                not_sent("Your text was not sent", "twg", failure)
             )
         })?;
+        out.push_str("Your text was sent, so leave it out when you finish again. ");
     }
-    let and_text = match text {
-        Some(_) => "Your text was sent, so leave it out when you finish again. ",
-        None => "",
-    };
-    let no_verdict = match verdict {
-        Verdict::Comment => "",
-        Verdict::Approve => ", and the approval was not sent",
-        Verdict::Changes => ", and the request for changes was not sent",
-    };
-    crate::prs::publish::publish_bitbucket(repo, number, mine.to_vec()).map_err(|failure| {
-        format!(
-            "{and_text}The rest stopped{no_verdict}: {}",
-            why("twg", failure)
-        )
-    })?;
-    let Some(verb) = verdict.twg() else {
-        return Ok(());
-    };
-    let n = crate::shared::formats::js_json::number_text(number);
-    twg(&["bitbucket", "pull-requests", verb, &n, "--repo", repo])
-        .map(|_| ())
-        .map_err(|failure| {
-            format!(
-                "{and_text}{} sent{no_verdict}: {}",
-                match mine.len() {
-                    1 => "1 draft was".to_owned(),
-                    some => format!("{some} drafts were"),
-                },
-                why("twg", failure)
-            )
-        })
+    crate::prs::publish::publish_bitbucket(repo, number, mine.to_vec())
+        .map_err(|failure| format!("{out}{}", why("twg", failure)))
+}
+
+const STILL: &str = ", and your drafts are still pending";
+
+/// `what` did not go out, unless the provider took it and only its answer was lost.
+fn not_sent(what: &str, cli: &str, failure: ReadFailure) -> String {
+    match failure.0 {
+        "timeout" | "invalid-data" => format!(
+            "{}, so it may have been sent: look at the pull request before you finish it again",
+            why(cli, failure)
+        ),
+        _ => format!("{what}{STILL}: {}", why(cli, failure)),
+    }
 }
 
 /// A provider's failure in words.
@@ -353,11 +337,10 @@ fn why(cli: &str, (reason, detail): ReadFailure) -> String {
     }
 }
 
-fn count(n: usize, what: &str) -> String {
-    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
-}
-
 fn findings_of(held: usize) -> String {
     let verb = if held == 1 { "was" } else { "were" };
-    format!("{} you have not decided on {verb}", count(held, "finding"))
+    format!(
+        "{} you have not decided on {verb}",
+        counted(held, "finding")
+    )
 }

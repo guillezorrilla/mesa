@@ -3,13 +3,18 @@
 //! connection receipt, and as a finding when an agent's session leaves it. No one sees a draft until
 //! I send the review; nothing here posts, approves or submits (ADR-0024). The phone's reply reads it.
 
+pub mod discard;
+pub mod edit;
+pub(crate) mod findings;
+pub mod keep;
+
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
-use crate::prs::findings::Findings;
+use crate::prs::drafts::findings::{Findings, Words};
 use crate::prs::list::Failure as ReadFailure;
 use crate::prs::reach::{Reached, gh_graphql, repo_vars, twg, unwrap};
 use crate::prs::show::{SUMMARY_PREFIX, place};
@@ -146,14 +151,20 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
         Ok(at) => at,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let left = match crate::profile::context::window_id() {
-        Some(session) => Findings::open(call, &project, number).and_then(|mut findings| {
-            let score = score.map_or(Value::Null, |s| json!(s as i64));
-            let write = || leave(&at, number, &input);
-            findings.leaving(&session, input.text, score, write, |d| d["id"].clone())
-        }),
-        None => leave(&at, number, &input),
-    };
+    // Locked for me too, as a finish writes my summary from what it read.
+    let left = Findings::open(call, &project, number).and_then(|mut findings| {
+        let write = || leave(&at, number, &input);
+        let Some(session) = crate::profile::context::agent() else {
+            return write();
+        };
+        let words = Words {
+            session: &session,
+            text: input.text,
+            score: score.map_or(Value::Null, |s| json!(s as i64)),
+            general: Some(input.path.is_none() && input.reply_to.is_none()),
+        };
+        findings.leaving(words, write, |d| d["id"].clone())
+    });
     let d = match left {
         Ok(d) => d,
         Err(failure) => return Some(failure.answer(json)),
@@ -197,7 +208,7 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
     };
     let kept = crate::receipts::write::record(call, action)?;
     let text = format!(
-        "Drafted {} at {} (pending; submit it on the provider)",
+        "Drafted {} at {} (pending: only you see it)",
         d["id"].as_str().unwrap_or_default(),
         place(&d)
     );

@@ -80,6 +80,13 @@ pub(crate) fn person_only(what: &str) -> Result<(), crate::cli::output::Failure>
     })
 }
 
+/// The agent this runs for: its Mesa session's id, or `claude` in Claude Code's own shell outside
+/// Mesa. None for a person.
+pub(crate) fn agent() -> Option<String> {
+    let claude = || std::env::var_os("CLAUDECODE").is_some_and(|v| !v.is_empty());
+    window_id().or_else(|| claude().then(|| "claude".to_owned()))
+}
+
 /// The Mesa session id a window's environment names, if any (`windowId` in sessions/window/caller.ts).
 pub fn window_id() -> Option<String> {
     std::env::var("MESA_SESSION_ID")

@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::prs::drafts::DraftInput;
-use crate::prs::findings::{Findings, Stand};
+use crate::prs::drafts::findings::{Findings, Stand};
 use crate::prs::reach::Reached;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -16,7 +16,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 fn kept(call: &Call) -> Result<ExitCode, Failure> {
-    crate::prs::reach::by_a_person("keep a finding")?;
+    crate::prs::reach::by_a_person("Keeping a finding")?;
     let (project, id) = (call.arg("project"), call.arg("id"));
     let number = crate::prs::reach::number(call.arg("number"));
     let n = crate::shared::formats::js_json::number_text(number);
@@ -74,6 +74,12 @@ pub(crate) fn leave_again(
         let id = old["id"].as_str().unwrap_or_default();
         return Err(Failure::usage(format!(
             "{id} answers {to}, which is held back too: keep {to} first"
+        )));
+    }
+    if at.provider == "github" && to.is_none() && !old["path"].is_null() && old["line"].is_null() {
+        let id = old["id"].as_str().unwrap_or_default();
+        return Err(Failure::usage(format!(
+            "the lines {id} is about have changed, so GitHub takes no comment there: write its words where they fit with mesa prs draft, then discard {id}"
         )));
     }
     let made = crate::prs::drafts::leave(at, number, &DraftInput::again(&old, words, to))?;

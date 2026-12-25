@@ -56,7 +56,7 @@ export type PrDraft = {
   finding?: PrFinding;
 } & PrLines;
 
-/** Which session wrote a finding, how it scored it (1 to 10), and when. */
+/** Which session wrote a finding (`claude` for Claude Code outside Mesa), how it scored it (1 to 10), and when. */
 type PrFinding = { session: string; score: number | null; at: string };
 
 export type PrFile = { path: string; additions: number; deletions: number };

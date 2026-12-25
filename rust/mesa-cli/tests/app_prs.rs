@@ -1139,13 +1139,13 @@ fn prs_finish_is_for_a_person_alone() {
     for agent in [&REVIEWER, &plain, &outside] {
         let refused = finish(&live, "12", &["--as=approve"], agent);
         assert_eq!(refused["error"]["code"], "usage", "{refused}");
-        assert_eq!(
-            message(&refused),
-            "an agent's session cannot finish a review; a person does"
+        assert!(
+            message(&refused).starts_with("Finishing a review is a person's to do"),
+            "{refused}"
         );
         let keep = ["prs", "keep", "lantern-cove", "12", "c2", "--json"];
         let refused = live.said(&keep, "", agent);
-        assert!(message(&refused).contains("cannot keep a finding"));
+        assert!(message(&refused).starts_with("Keeping a finding is a person's to do"));
     }
     assert_eq!(live.read("gh-asked"), "");
 }
@@ -1241,19 +1241,38 @@ fn prs_finish_holds_back_a_finding_on_bitbucket() {
     live.write("twg-wrote", "");
 
     live.write("no-approval", "");
-    let words = "Good work on the bells";
-    let approve = ["--as=approve", "--text", words];
+    let approve = ["--as=approve", "--text", "Good work on the bells"];
     let failed = finish(&live, "31", &approve, &[]);
     let said = message(&failed);
     assert!(
-        said.contains("Your text was sent, so leave it out when you finish again. 2 drafts were sent, and the approval was not sent: You cannot approve"),
+        said.starts_with("Nothing was sent, and your drafts are still pending: You cannot approve"),
         "{said}"
     );
+    let taken = live.read("twg-wrote");
+    assert_eq!(taken.lines().count(), 1, "{taken}");
+    assert!(taken.contains("comment delete --pull-request=31 --comment=20 "));
+
+    // Bitbucket has the rest: my drafts 21 and 22.
+    let mut pr: Value = serde_json::from_str(&live.read("pr.json")).unwrap();
+    let left = pr["_comments"].as_array_mut().unwrap();
+    left.retain(|c| c["id"] == 21 || c["id"] == 22);
+    live.write("pr.json", &pr.to_string());
+    let show = ["prs", "show", "lantern-cove", "31", "--json"];
+    let held = live.json(&show, &[])["data"]["heldBack"].clone();
+    assert_eq!(
+        (&held[0]["body"], &held[0]["from"], &held[0]["side"]),
+        (&json!("words 20"), &json!(7), &json!("old")),
+        "{held}"
+    );
+    live.write("twg-wrote", "");
+    let changes = ["--as=changes", "--text=Two things"];
+    let done = finish(&live, "31", &changes, &[]);
+    assert_eq!(done["data"]["comments"], 2, "{done}");
     let wrote = live.read("twg-wrote");
     let wrote: Vec<&str> = wrote.lines().collect();
     let steps = [
-        "comment delete --pull-request=31 --comment=20 ",
-        "--text=Good work on the bells ",
+        "request-changes 31 ",
+        "--text=Two things ",
         "--text=words 21 ",
         "--comment=21 ",
         "--text=words 22 --reply-to=40 ",
@@ -1263,24 +1282,40 @@ fn prs_finish_holds_back_a_finding_on_bitbucket() {
     for (call, step) in wrote.iter().zip(steps) {
         assert!(call.contains(step) && !call.contains("--pending"), "{call}");
     }
+}
 
-    let mut pr: Value = serde_json::from_str(&live.read("pr.json")).unwrap();
-    pr["_comments"] = json!([]);
-    live.write("pr.json", &pr.to_string());
-    let show = ["prs", "show", "lantern-cove", "31", "--json"];
-    let held = live.json(&show, &[])["data"]["heldBack"].clone();
-    assert_eq!(
-        (&held[0]["body"], &held[0]["from"], &held[0]["side"]),
-        (&json!("words 20"), &json!(7), &json!("old")),
-        "{held}"
-    );
-    let done = finish(&live, "31", &["--as=changes", "--text=Two things"], &[]);
-    assert_eq!(done["data"]["verdict"], "changes", "{done}");
-    let last = live.read("twg-wrote");
+/// A finding whose lines are gone is not kept as a comment on none, and its words stay.
+#[test]
+fn prs_keep_says_when_the_lines_are_gone() {
+    let live = with_a_finding();
+    let shown = live
+        .read("gh/show.json")
+        .replace(r#""line":9"#, r#""line":null"#);
+    live.write("gh/show.json", &shown);
+    finish(&live, "12", &["--as=approve"], &[]);
+    pending_review(&live, "", &[]);
+    let keep = ["prs", "keep", "lantern-cove", "12", "c2", "--json"];
+    let refused = live.said(&keep, "", &[]);
     assert!(
-        last.lines().last().unwrap().contains("request-changes 31"),
-        "{last}"
+        message(&refused).contains("the lines c2 is about have changed"),
+        "{refused}"
     );
+    let held = live.json(&SHOW, &[])["data"]["heldBack"].clone();
+    assert_eq!(held[0]["body"], "Round once", "{held}");
+}
+
+/// Claude Code outside Mesa leaves findings too.
+#[test]
+fn prs_draft_marks_what_an_agent_outside_mesa_wrote() {
+    let live = with_a_finding();
+    let c1 = json!({"id": "c1", "path": "src/tide.rs", "line": 4, "body": "Why four?"});
+    let thread = json!({"thread": {"comments": {"nodes": [c1]}}});
+    answers(&live, "inline", "addPullRequestReviewThread", thread);
+    let draft = ["prs", "draft", "lantern-cove", "12", "--text=Why four?"];
+    let at = ["--path=src/tide.rs", "--line=4", "--json"];
+    live.json(&[&draft[..], &at].concat(), &[("CLAUDECODE", "1")]);
+    let drafts = live.json(&SHOW, &[])["data"]["drafts"].clone();
+    assert_eq!(drafts[0]["finding"]["session"], "claude", "{drafts}");
 }
 
 /// My draft that answers a finding would lose what it answers.

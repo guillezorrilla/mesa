@@ -160,17 +160,16 @@ pub fn not_in_a_review(call: &Call, cannot: &str) -> Result<(), Failure> {
     }
 }
 
-/// Refuses what only a person does (`cannot`, after "cannot") when an agent asks: in a Mesa
-/// session of any kind, a bot's too, or in Claude Code's own shell outside Mesa.
-pub fn by_a_person(cannot: &str) -> Result<(), Failure> {
-    let agent = crate::profile::context::window_id().is_some()
-        || std::env::var_os("CLAUDECODE").is_some_and(|v| !v.is_empty());
-    if agent {
-        return Err(Failure::usage(format!(
-            "an agent's session cannot {cannot}; a person does"
-        )));
+/// Refuses `what` in any agent's hands: `person_only`, and Claude Code outside Mesa too, as this goes
+/// out in the person's name.
+pub fn by_a_person(what: &str) -> Result<(), Failure> {
+    crate::profile::context::person_only(what)?;
+    match crate::profile::context::agent() {
+        None => Ok(()),
+        Some(_) => Err(Failure::usage(format!(
+            "{what} is a person's to do, not Claude Code's: from the app, or a terminal of your own"
+        ))),
     }
-    Ok(())
 }
 
 /// A PR number the CLI checked (`wholeNumber`).
