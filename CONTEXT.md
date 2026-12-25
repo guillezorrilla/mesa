@@ -740,6 +740,11 @@ Not: a session's chat, a Slack thread.
 How the person writes review comments (tone, length, how a suggestion is phrased, what is never said), kept as their own text in the profile at `prs/voice.md`, never in a repo. When it exists, a review session's goal carries it and the session writes every draft that way; `mesa prs voice` and Settings > Sessions > PR reviews show the file and whether it is set. Mesa ships none.
 Not: a product's brand voice, the agent's own style.
 
+## Usual review choice
+
+What a project's reviews usually do with their comments: `drafts` leaves them as Pending drafts only the person sees, `post` posts them as comments in the person's name once the review is written, never as an approval. Drafts until the person changes it, with `mesa prs defaults <project> --review drafts|post` or Do this every time in this project in the menu of Start review. It is kept in the profile's `tickets.yaml` beside the project's Ticket start defaults, never in `mesa.yaml`, so a repository cannot choose to post in a person's name, and a review session cannot change it. `mesa prs start` follows it unless `--drafts` or `--post` says otherwise for that one start, and the face of the button says it (Start review, or Review and post). A post that cannot be made (the person has unsent drafts on the pull request, or the project's agent is not Claude) is refused, never left as drafts instead. A resumed review session leaves drafts whatever the project's choice (ADR-0024).
+Not: a Comment verdict, the Review voice, a session's own mode (which its record keeps).
+
 ## Comment verdict
 
 Whether a re-review found one of my earlier threads on a PR addressed, partly addressed, or not: recorded by the review session with `mesa prs verdict`, with a note and the agent's confidence, and kept by Mesa in the profile (`prs/<project>/<number>.json`), the latest per thread winning. Your comments shows it in place of the provider's resolved flag, and the updated callout's bar counts addressed and partly. The agent only replies on partly and not addressed threads and never resolves one.

@@ -2,7 +2,9 @@
 //! a pull request, in a worktree at its head, or the one already running named. Its head is
 //! fetched into the local branch review/<n>; a worktree with that branch an earlier round held is
 //! moved to the new head, refused when it has changes or commits of its own; an idle round the
-//! author pushed past is stopped and the next round starts. The phone's review start reads it.
+//! author pushed past is stopped and the next round starts. It leaves drafts or posts them as the
+//! project usually does (prs/defaults.rs), unless told for this one start. The phone's review start
+//! reads it.
 
 use std::process::ExitCode;
 
@@ -22,13 +24,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let project = call.one("project")?;
     let n = call.one("number")?;
     let number = crate::prs::reach::number(n);
-    let data = match start(call, project, number, call.values.given("post"))? {
+    let asked = crate::prs::defaults::MODES
+        .into_iter()
+        .find(|mode| call.values.given(mode));
+    let data = match start(call, project, number, asked)? {
         Ok(data) => data,
         Err(failure) => return Some(failure.answer(json)),
     };
     let s = |k: &str| data[k].as_str().unwrap_or_default().to_owned();
     let mut text = if data["existing"] == true {
-        format!("Review of #{n} is already open: {}", s("session"))
+        let (session, mode) = (s("session"), s("mode"));
+        format!("Review of #{n} is already open: {session}, {mode}")
     } else {
         let head: String = s("head").chars().take(7).collect();
         format!(
@@ -44,6 +50,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     Some(say_data(json, &data, &text))
 }
+
+/// What a refused post is told to do.
+const INSTEAD: &str = "start it with Leave drafts for me (--drafts)";
 
 /// `guardOf`: Claude takes deny rules; any other agent only its prompt.
 fn guard_of(agent: &str) -> &'static str {
@@ -96,8 +105,13 @@ fn existing(r: &Record) -> Value {
         "guard": guard_of(r["agent"].as_str().unwrap_or_default())})
 }
 
-/// review.ts `start` and `startReview`.
-pub fn start(call: &Call, project: &str, pr: f64, post: bool) -> Option<Result<Value, Failure>> {
+/// review.ts `start` and `startReview`; `asked` is this start's own mode, over the project's usual.
+pub fn start(
+    call: &Call,
+    project: &str,
+    pr: f64,
+    asked: Option<&'static str>,
+) -> Option<Result<Value, Failure>> {
     let usage = |m: String| Some(Err(Failure::new("usage", m)));
     let (_, live) = reviews_of(call, project, pr)?;
     if let Some(live) = live
@@ -122,10 +136,17 @@ pub fn start(call: &Call, project: &str, pr: f64, post: bool) -> Option<Result<V
     if let Some(l) = live.as_ref().filter(|l| in_progress(l)) {
         return Some(Ok(existing(l)));
     }
-    let mode = if post { "post" } else { "drafts" };
+    let mode = match asked {
+        Some(mode) => mode,
+        None => match crate::prs::defaults::usual(call, project) {
+            Ok(mode) => mode,
+            Err(failure) => return Some(Err(failure)),
+        },
+    };
+    let post = mode == "post";
     if post && agent != "claude" {
         return usage(format!(
-            "Post now needs Claude, which publishes through mesa prs publish; {agent} can only leave drafts"
+            "posting a review needs Claude, which publishes through mesa prs publish; {project} reviews with {agent}, which can only leave drafts: {INSTEAD}"
         ));
     }
     let (detail, head_ref) = match crate::prs::show::read_with(call, &at, pr) {
@@ -135,7 +156,7 @@ pub fn start(call: &Call, project: &str, pr: f64, post: bool) -> Option<Result<V
     let pending = detail["drafts"].as_array().map_or(0, Vec::len);
     if post && pending > 0 {
         return usage(format!(
-            "you have {pending} pending drafts on #{n}, which Post now would publish too: submit or discard them first, or choose Leave as drafts"
+            "you have {pending} pending drafts on #{n}, which posting the review would publish too: submit or discard them first, or {INSTEAD}"
         ));
     }
     // Read from the provider: git checks it is a branch name, never an option or a refspec.

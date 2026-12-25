@@ -1,24 +1,34 @@
+import type { ReviewMode } from '@mesa/core';
 import { Play } from 'lucide-react';
-import { useState } from 'react';
 import { SplitButton } from '@/components/controls/SplitButton';
 import { Button } from '@/components/ui/button';
-import { DropdownMenuCheckboxItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
+import { ReviewModeMenu } from './ReviewModeMenu';
+
+const FACE = {
+  first: { drafts: 'Start review', post: 'Review and post' },
+  next: { drafts: 'Re-review', post: 'Re-review and post' },
+} as const;
 
 /**
- * Starts a review: Leave as drafts unless Post now is picked in its menu for this one start, so
- * posting is never sticky. While a review of the PR runs, it opens that session instead.
+ * Starts a review as the project usually does, which its face says, or the way picked in its menu.
+ * While a review of the PR runs, it opens that session instead.
  */
 export function ReviewStartButton(props: {
-  label: 'Start review' | 'Re-review';
+  /** My first review of the PR, or a next round. */
+  round: keyof typeof FACE;
   /** The live review session of this PR, if one runs. */
   live?: string;
-  /** Why Post now is off (only Claude review sessions may post); none when it is offered. */
+  /** What the project's reviews usually do; undefined while it is read. */
+  usual?: ReviewMode;
+  /** The provider's name. */
+  host: string;
+  /** Why posting is off (only Claude review sessions may post); none when it is offered. */
   noPost?: string;
-  onStart: (post: boolean) => void;
+  /** `always` also keeps `mode` as the project's usual one. */
+  onStart: (mode: ReviewMode, always: boolean) => void;
   onOpen: (session: string) => void;
 }) {
-  const [post, setPost] = useState(false);
-  const { live } = props;
+  const { live, usual } = props;
   if (live)
     return (
       <Button size="sm" data-testid="open-review" onClick={() => props.onOpen(live)}>
@@ -29,34 +39,20 @@ export function ReviewStartButton(props: {
     <SplitButton
       testId="start-review"
       menuTestId="review-mode"
-      menuLabel="How to deliver the review"
-      onClick={() => props.onStart(post)}
+      menuLabel="How to leave the review's comments"
+      blocked={!usual}
+      onClick={() => usual && props.onStart(usual, false)}
       menu={
-        <>
-          <DropdownMenuLabel>Deliver the review</DropdownMenuLabel>
-          <DropdownMenuCheckboxItem
-            data-testid="review-mode-drafts"
-            checked={!post}
-            onCheckedChange={() => setPost(false)}
-          >
-            Leave as drafts
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            data-testid="review-mode-post"
-            checked={post}
-            disabled={Boolean(props.noPost)}
-            onCheckedChange={() => setPost(true)}
-          >
-            Post now
-          </DropdownMenuCheckboxItem>
-          {props.noPost && (
-            <p className="max-w-56 px-2 pb-1.5 text-muted-foreground text-xs">{props.noPost}</p>
-          )}
-        </>
+        <ReviewModeMenu
+          usual={usual}
+          host={props.host}
+          noPost={props.noPost}
+          onPick={props.onStart}
+        />
       }
     >
       <Play aria-hidden />
-      {post ? `${props.label} and post` : props.label}
+      {FACE[props.round][usual ?? 'drafts']}
     </SplitButton>
   );
 }

@@ -2802,17 +2802,26 @@ Resolve a review thread on a GitHub pull request, or open it again with --reopen
 
 Example: `mesa prs resolve lantern-cove 482 PRRT_kwDOA1`
 
-### `mesa prs start <project> <number> [--post]`
+### `mesa prs start <project> <number> [--post] [--drafts]`
 
-Start a review session on a pull request in a worktree at its head (or name the one running, unless the author pushed past an idle one: that one is stopped and the next round starts); it leaves pending drafts, or posts them as comments with --post
+Start a review session on a pull request in a worktree at its head (or name the one running, unless the author pushed past an idle one: that one is stopped and the next round starts); it leaves pending drafts or posts them as comments, as the project usually does (mesa prs defaults) unless --drafts or --post says
 
 - `--post`: Post the review as comments once written (Claude only); never an approval
+- `--drafts`: Leave the review as pending drafts only you see
 
 Example: `mesa prs start lantern-cove 482`
 
+### `mesa prs defaults <project> [--review <string>]`
+
+Show or change what a project's reviews usually do with their comments, which prs start follows; drafts until changed
+
+- `--review <string>`: drafts (pending, only you see them) or post (comments in your name; never an approval)
+
+Example: `mesa prs defaults lantern-cove --review post`
+
 ### `mesa prs publish <project> [number]`
 
-Post your pending drafts on a pull request as comments; only from a review session started with --post, never an approval; in a session, the number alone
+Post your pending drafts on a pull request as comments; only from a review session started to post, never an approval; in a session, the number alone
 
 Example: `mesa prs publish lantern-cove 482`
 

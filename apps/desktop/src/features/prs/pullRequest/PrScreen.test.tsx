@@ -428,11 +428,21 @@ test('a PR row in the sidebar opens its detail', async () => {
 /** The PR screen with the board's sessions and the project's agent; the views it opened. */
 async function startable(
   pr: PrDetail,
-  opts: { sessions?: TreeRow[]; agent?: string | null; start?: () => unknown } = {},
+  opts: {
+    sessions?: TreeRow[];
+    agent?: string | null;
+    start?: () => unknown;
+    usual?: 'drafts' | 'post';
+  } = {},
 ) {
   const views: WorkspaceView[] = [];
+  let review = opts.usual ?? 'drafts';
   const { bridge, calls } = fakeBridge({
     'prs show': () => envelope(pr),
+    'prs defaults': (args) => {
+      if (args.includes('--review')) review = args.includes('post') ? 'post' : 'drafts';
+      return envelope({ review });
+    },
     'prs start':
       opts.start ??
       (() =>
@@ -456,17 +466,19 @@ async function startable(
     </NavigateContext>,
     bridge,
   );
-  const started = () =>
-    calls.filter((c) => c[1] === 'prs' && c[2] === 'start').map((c) => c.slice(1).join(' '));
+  const asked = (command: string) =>
+    calls.filter((c) => c[1] === 'prs' && c[2] === command).map((c) => c.slice(1).join(' '));
+  const started = () => asked('start');
+  const saved = () => asked('defaults').filter((c) => c.includes('--review'));
   const shows = () => calls.filter((c) => c[1] === 'prs' && c[2] === 'show').length;
-  return { byTestId, views, started, shows };
+  return { byTestId, views, started, saved, shows };
 }
 
-test('Start review leaves drafts by default, then opens the new session on its own, once', async () => {
+test('Start review leaves drafts until the project posts, then opens the new session on its own, once', async () => {
   const { byTestId, views, started, shows } = await startable(detail({ bucket: 'need' }));
   expect(byTestId('start-review')[0]?.textContent).toBe('Start review');
   await click(byTestId('start-review')[0]);
-  expect(started()).toEqual(['prs start -- storefront 477']);
+  expect(started()).toEqual(['prs start --drafts -- storefront 477']);
   expect(byTestId('start-progress')[0]?.textContent).toContain(
     'Read the PR and check out its head',
   );
@@ -475,22 +487,39 @@ test('Start review leaves drafts by default, then opens the new session on its o
   expect(views).toEqual([{ kind: 'session', id: 'rev00001' }]);
 });
 
-test('Post now is picked for one start in the menu, and passes --post', async () => {
-  const { byTestId, started } = await startable(detail());
-  expect(byTestId('start-review')[0]?.textContent).toBe('Re-review');
+test('the menu starts this one review the other way, and keeps nothing', async () => {
+  const { byTestId, started, saved, views } = await startable(detail());
   await click(byTestId('review-mode')[0]);
   await click(byTestId('review-mode-post')[0]);
-  expect(byTestId('start-review')[0]?.textContent).toBe('Re-review and post');
-  await click(byTestId('start-review')[0]);
   expect(started()).toEqual(['prs start --post -- storefront 477']);
+  expect(saved()).toEqual([]);
+  expect(views).toEqual([{ kind: 'session', id: 'rev00001' }]);
 });
 
-test('Post now is off, with why, when the project reviews with Codex', async () => {
+test('with the tick, the pick is kept as the usual one, and the button says it from then on', async () => {
+  const { byTestId, started, saved } = await startable(detail(), {
+    start: () => failure('cannot fetch pull request #477', 'internal'),
+  });
+  expect(byTestId('start-review')[0]?.textContent).toBe('Re-review');
+  await click(byTestId('review-mode')[0]);
+  await click(byTestId('review-mode-always')[0]);
+  await click(byTestId('review-mode-post')[0]);
+  expect(saved()).toEqual(['prs defaults --review post -- storefront']);
+  await click(button('Back'));
+  expect(byTestId('start-review')[0]?.textContent).toBe('Re-review and post');
+  await click(byTestId('start-review')[0]);
+  expect(started()).toEqual([
+    'prs start --post -- storefront 477',
+    'prs start --post -- storefront 477',
+  ]);
+});
+
+test('posting is off, with why, when the project reviews with Codex', async () => {
   const { byTestId } = await startable(detail(), { agent: 'codex' });
   await click(byTestId('review-mode')[0]);
   expect(byTestId('review-mode-post')[0]?.hasAttribute('data-disabled')).toBe(true);
   expect(document.body.textContent).toContain(
-    'Post now needs Claude; storefront reviews with codex.',
+    'Posting needs Claude; storefront reviews with codex.',
   );
 });
 
@@ -518,12 +547,12 @@ test('an idle review session the author has news since offers Re-review, which a
   expect(byTestId('review-label')[0]?.textContent).toBe('Review #477 · round 1 · drafts');
   await click(byTestId('start-review')[0]);
   // Core opens it again on the same head, or stops it and starts round 2 on the new one.
-  expect(started()).toEqual(['prs start -- storefront 477']);
+  expect(started()).toEqual(['prs start --drafts -- storefront 477']);
 });
 
 test('a review already running elsewhere is opened, not started again; a failed start stays, with Back', async () => {
   const running = await startable(detail({ bucket: 'need' }), {
-    start: () => envelope({ session: 'rev00007', existing: true }),
+    start: () => envelope({ session: 'rev00007', existing: true, mode: 'drafts' }),
   });
   await click(running.byTestId('start-review')[0]);
   expect(running.views).toEqual([{ kind: 'session', id: 'rev00007' }]);
@@ -537,22 +566,27 @@ test('a review already running elsewhere is opened, not started again; a failed 
   expect(failed.byTestId('start-progress')[0]?.textContent).toContain('Back');
 });
 
-test('Post now waits for the project: disabled with Loading project until its agent is known', async () => {
+test('posting waits for the project: disabled with Loading project until its agent is known', async () => {
   const { byTestId } = await startable(detail(), { agent: undefined });
   await click(byTestId('review-mode')[0]);
   expect(byTestId('review-mode-post')[0]?.hasAttribute('data-disabled')).toBe(true);
   expect(document.body.textContent).toContain('Loading project');
 });
 
-test('Post now on a PR whose drafts review is running opens it and says Post now was not applied', async () => {
+test('a review already running the other way is opened, and the screen says how it leaves its comments', async () => {
   const { byTestId, views } = await startable(detail(), {
     start: () => envelope({ session: 'rev00007', existing: true, mode: 'drafts' }),
   });
   await click(byTestId('review-mode')[0]);
   await click(byTestId('review-mode-post')[0]);
-  await click(byTestId('start-review')[0]);
   expect(views).toEqual([{ kind: 'session', id: 'rev00007' }]);
-  expect(document.body.textContent).toContain('Post now was not applied');
+  expect(document.body.textContent).toContain('so its comments are not posted');
+
+  const posting = await startable(detail(), {
+    start: () => envelope({ session: 'rev00008', existing: true, mode: 'post' }),
+  });
+  await click(posting.byTestId('start-review').at(-1));
+  expect(document.body.textContent).toContain('so they are not left as drafts');
 });
 
 test('a PR that is not for me offers no Start review', async () => {

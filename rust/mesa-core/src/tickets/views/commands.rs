@@ -9,7 +9,8 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
 use crate::tickets::views::{
     checked_view, defaults_of, described, list_mut, not_found_view, project, provider_name,
-    provider_of, read, read_views, record_mut, same, str_of, tracker_of, update, view_at,
+    provider_of, read, read_views, record_mut, same, set_defaults, str_of, tracker_of, update,
+    view_at,
 };
 
 /// The commands over tickets.yaml alone.
@@ -268,16 +269,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     Ok(key) => key,
                     Err(code) => return Some(code),
                 };
-                let done = update(call, |tickets| {
-                    let defaults = record_mut(&mut tickets["defaults"]);
-                    let mut next = defaults.get(key).cloned().unwrap_or(json!({}));
-                    for (k, v) in &change {
-                        next[k] = v.clone();
-                    }
-                    defaults.insert(key.to_owned(), next.clone());
-                    Ok(next)
-                });
-                match done {
+                match set_defaults(call, key, &change) {
                     Ok(next) => next,
                     Err(code) => return Some(code),
                 }
