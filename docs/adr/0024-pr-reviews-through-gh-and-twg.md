@@ -196,14 +196,14 @@ Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_ask_ends_when_it_is_cancelled`,
 
 ## Amended 2026-12-25: merging and resolving on Bitbucket too, the repository's way (#1715)
 
-Merging (#1071) and resolving a thread (#1064) were GitHub only, squash was Mesa's default whatever the repository's, and Merge was offered to a person GitHub then refused. Both now work on either provider, and only a person does them.
+Merging (#1071) and resolving a thread (#1064) were GitHub only, squash was Mesa's default whatever the repository's, and Merge was offered to a person GitHub then refused. Both now work on either provider.
 
 - **On Bitbucket** a merge is `twg bitbucket pull-requests merge --merge-strategy <strategy> --wait`, and a thread is `comment resolve` or `comment reopen` on its first comment, once `comment get` found that comment on that pull request.
 - **The way it goes in** is the default the provider names: `viewerDefaultMergeMethod` on GitHub, `default_merge_strategy` of the target branch on Bitbucket. A method not allowed is refused with the allowed ones named. `twg` 1.6.0 merges with a merge commit, a squash or a fast-forward only, so a branch whose default is another strategy sends the person to Bitbucket; Mesa does not pick a different one for them.
 - **Who may merge** is `viewerPermission` on GitHub. On Bitbucket the pull request's own merge checks say it (`mergeability`, `current_user_permission_check`), and for the list one `repo query --role contributor` per repository, so the list has no call more per pull request. A person who may not sees no Merge and no Ready to merge. When it did not read, the button stays and the provider decides.
 - **What blocks it** is said before the person confirms, and `mesa prs merge` refuses with it until `--yes` (`refused: "blocked"`). GitHub's reasons are put together from `mergeStateStatus`, the review decision, the required checks and the open conversations; where none of these explains a blocked pull request, Mesa says the rules are not met and that GitHub's page has which. Bitbucket's are its merge checks that say `blocking`. A yes adds no power: there is still no `--admin`.
 - **The head.** The app passes the head the person was shown (`--head`), to a merge and to a finish; when the branch moved nothing is done and Mesa says so (`refused: "moved"`). A merge on GitHub is held to it with `--match-head-commit`, and a review with nothing pending with `commitOID`.
-- **Only a person.** Merge and resolve have the guard of a finish now: refused wherever `MESA_SESSION_ID` is set and in Claude Code's own shell, on either provider, before a provider call. Before, a plain session could merge, with the number alone; that form is gone. `Bash(mesa prs merge:*)`, `Bash(mesa prs resolve:*)` and `twg`'s `comment resolve` and `comment reopen` join the deny rules.
+- **Only a person** (replaced by #1725, below). Merge and resolve had the guard of a finish. `Bash(mesa prs merge:*)`, `Bash(mesa prs resolve:*)` and `twg`'s `comment resolve` and `comment reopen` join the deny rules.
 
 Left open:
 
@@ -213,7 +213,7 @@ Left open:
 - The Bitbucket list knows only that a person may write to the repository. One whom a branch restriction keeps from merging still sees Ready to merge there, and is told as the merge is opened.
 - After a push, See what is new shows what came since the person's last review. On a first review there is none to compare with, so the link says Read the changes again and shows all of them.
 
-Evidence: `rust/mesa-cli/tests/app_pr_merge.rs` (each method and default, one not allowed, no permission and permission unread, what blocks it, a moved head before and during, resolve and reopen, an agent refused on both providers) and `app_prs.rs` (`a_row_is_ready_only_for_who_may_merge`), `merge.test.tsx`, `Reviews.test.tsx`, `threads.test.tsx` and `writing.test.tsx` in the app. The shapes of the answers read were checked on public repositories on 2026-12-25. Fakes only for each write: nothing was merged or resolved on a real pull request, and the answers of `twg`'s `merge`, `resolve` and `reopen` come from its 1.6.0 code.
+Evidence: `rust/mesa-cli/tests/app_pr_merge.rs` (each method and default, one not allowed, no permission and permission unread, what blocks it, a moved head before and during, resolve and reopen) and `app_prs.rs` (`a_row_is_ready_only_for_who_may_merge`), `merge.test.tsx`, `Reviews.test.tsx`, `threads.test.tsx` and `writing.test.tsx` in the app. The shapes of the answers read were checked on public repositories on 2026-12-25. Fakes only for each write: nothing was merged or resolved on a real pull request, and the answers of `twg`'s `merge`, `resolve` and `reopen` come from its 1.6.0 code.
 
 ## Amended 2026-12-25: whose words, and a cancelled summary (#1716)
 
@@ -262,3 +262,17 @@ Counted on a public repository with 50 open pull requests, none of them for me, 
 Left open: the app's timer, every 15 minutes, still reads the open rows that show again, for their checks and conflicts. One that does not show, such as one with a draft left on Bitbucket's own page, can be an hour late, also after Refresh; whether adding a reviewer moves `updated_on` was not checked. No real 429 was provoked: its words are the ones the owner saw, and `twg`'s code.
 
 Evidence: `rust/mesa-cli/tests/app_pr_list.rs` (a fake `twg` that counts its calls) and `Reviews.test.tsx`.
+
+## Amended 2026-12-25: agents merge and resolve again (#1725)
+
+The owner wants agents and bots to merge and resolve with Mesa's commands. This replaces "Only a person" of #1715.
+
+- **Who.** A plain session, a bot's session and Claude Code outside Mesa run `mesa prs merge` and `mesa prs resolve` (with `--reopen`), on GitHub and Bitbucket. In a session of a project, `mesa prs merge <number>` is enough.
+- **Who not.** A review session, as it reads untrusted pull request text, and an advisor, whose verdict is all it has, are refused before a provider call. Their deny rules stay. A session of another profile than the one the command names is refused too, as Mesa cannot tell there whether it reviews; `mesa prs defaults --review` has the same guard, so it refuses one as well.
+- **What stays a person's:** finishing a review, approving, and deciding on findings.
+- **The checks are the same for everyone:** who may merge, the allowed methods, the moved head, and the refusal of a conflict, a failing check or a blocking rule until `--yes`.
+- **The receipt** of a merge or a resolve has the session that did it as `actor`. Claude Code outside Mesa has no session, so its receipt has none.
+
+Left open: the guard reads the caller's own record. A session that a review session starts, or hands off to, is a plain session (#803), so it may merge and resolve, as it could before #1715. A command run without `MESA_SESSION_ID` reads as one outside Mesa.
+
+Evidence: `rust/mesa-cli/tests/app_pr_merge.rs` (`an_agent_merges_and_resolves`, `a_review_session_and_an_advisor_neither_merge_nor_resolve`, each on both providers). Fakes only: nothing was merged or resolved on a real pull request.

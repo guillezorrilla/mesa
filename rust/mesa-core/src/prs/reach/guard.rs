@@ -7,15 +7,21 @@ use serde_json::Value;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
-/// Refuses what only a person does (`cannot`, after "cannot") when a review session asks: it reads
-/// untrusted pull request text (ADR-0024).
+/// Refuses `cannot` (the words after "cannot") when a review session asks: it reads untrusted pull
+/// request text (ADR-0024).
 pub fn not_in_a_review(call: &Call, cannot: &str) -> Result<(), Failure> {
     let dir = crate::profile::context::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let profile = crate::profile::context::current(call);
-    let Some((session, _)) = crate::sessions::record::store::caller(&profile, dir) else {
-        let id = crate::profile::context::window_id().unwrap_or_default();
-        return Err(crate::cli::commands::unreadable(dir, &id));
+    let id = || crate::profile::context::window_id().unwrap_or_default();
+    let session = match crate::sessions::record::store::caller(&profile, dir) {
+        None => return Err(crate::cli::commands::unreadable(dir, &id())),
+        // Its record is in its own profile, so whether it reviews is not known here.
+        Some((None, true)) => {
+            let message = format!("session {} is of another profile and cannot {cannot}", id());
+            return Err(Failure::usage(message));
+        }
+        Some((session, _)) => session,
     };
     match session.filter(|s| s.get("review").is_some_and(Value::is_object)) {
         None => Ok(()),

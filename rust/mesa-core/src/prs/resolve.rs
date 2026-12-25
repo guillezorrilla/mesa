@@ -1,5 +1,5 @@
-//! `mesa prs resolve`: one review thread of a pull request resolved, or opened again, by a person
-//! (never an agent, ADR-0024), kept as a connection receipt. The phone's resolve reads it.
+//! `mesa prs resolve`: one review thread of a pull request resolved, or opened again, never by a
+//! review session (ADR-0024), kept as a connection receipt. The phone's resolve reads it.
 
 use std::process::ExitCode;
 
@@ -30,7 +30,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 fn resolved(call: &Call) -> Result<ExitCode, Failure> {
-    crate::prs::reach::guard::by_a_person("Resolving a thread")?;
+    crate::prs::reach::guard::not_in_a_review(call, "resolve a thread")?;
     let (project, thread) = (call.arg("project"), call.arg("thread"));
     let number = crate::prs::reach::number(call.arg("number"));
     let resolved = !call.values.given("reopen");
@@ -54,13 +54,14 @@ fn resolved(call: &Call) -> Result<ExitCode, Failure> {
     };
     let done = unwrap(at.cli(), done)?;
     let word = if resolved { "Resolved" } else { "Reopened" };
-    let action = receipt(
+    let mut action = receipt(
         project,
         number,
         format!("{word} a thread on {project} #{n}"),
         json!({"thread": thread, "resolved": resolved}),
         json!({"provider": at.provider}),
     );
+    action.actor = crate::profile::context::window_id();
     let text = format!("{word} {thread}");
     Ok(crate::receipts::write::recorded(
         call.json,
