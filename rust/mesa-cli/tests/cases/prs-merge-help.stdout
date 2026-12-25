@@ -1,6 +1,6 @@
 Usage: mesa prs merge <pr> [number] [flags]
 
-Merge a pull request on GitHub or Bitbucket, the way its repository does by default, never past its rules; refused when you may not merge there, and unless --yes when it conflicts, a check fails or a rule holds it back; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is its URL or <project> <number>; a person does this, never an agent
+Merge a pull request on GitHub or Bitbucket, the way its repository does by default, never past its rules; refused when you may not merge there, and unless --yes when it conflicts, a check fails or a rule holds it back; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is its URL, <project> <number>, or in a session the number alone; never from a review session or an advisor
 
 Flags:
   --squash           Squash its commits into one
