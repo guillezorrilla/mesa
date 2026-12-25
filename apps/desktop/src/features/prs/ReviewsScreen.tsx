@@ -1,17 +1,16 @@
-import type { PrRow, PrSetupRow, TreeRow } from '@mesa/core';
-import type { ReactNode } from 'react';
-import { ListPane } from '@/components/layout/ListPane';
-import { CenteredState } from '@/components/status/CenteredState';
+import type { ProjectRow, TreeRow } from '@mesa/core';
+import { ArrowLeft } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
 import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
-import { ProjectReviews } from './list/ProjectReviews';
-import { ReviewsSection } from './list/ReviewsSection';
-import { liveReviews } from './reviewSessions';
+import { ProjectQueue } from './list/ProjectQueue';
+import { type QueueLook, type QueueProps, ReviewsQueue } from './list/ReviewsQueue';
 import { useSharedPrs } from './usePrs';
 
 /**
- * Reviews: every project's pull requests at the left, or one project's, and the one picked, or a
- * setup, beside them.
+ * Reviews: the queue of every project's pull requests, or one project's, and in its place the pull
+ * request picked, or a setup, with the way back to the queue as it was left.
  */
 export function ReviewsScreen(props: {
   view: ReviewsView;
@@ -20,49 +19,57 @@ export function ReviewsScreen(props: {
   project: string;
   onProject: (project: string) => void;
   sessions: readonly TreeRow[];
+  projects?: readonly ProjectRow[];
   /** The picked pull request or setup. */
   children: ReactNode;
 }) {
   const { view, onView, project } = props;
   const prs = useSharedPrs();
   const list = prs?.list.data;
-  const shared = {
-    onSetup: (row: PrSetupRow) => onView({ kind: 'prs-setup', project: row.project }),
-    onOpen: (pr: PrRow) => onView({ kind: 'pr', project: pr.project, number: pr.number }),
-    current: view.kind === 'pr' ? view : undefined,
-    reviewing: liveReviews(props.sessions),
+  const [look, setLook] = useState<QueueLook>({ tab: 'all', query: '' });
+  if (view.kind !== 'reviews')
+    return (
+      <div data-testid="reviews-screen" className="h-full overflow-auto px-6 pt-3 pb-5">
+        <Button
+          variant="ghost"
+          size="sm"
+          data-testid="back-to-reviews"
+          className="-ml-2 mb-2 text-muted-foreground"
+          onClick={() => onView({ kind: 'reviews', ...(project ? { project } : {}) })}
+        >
+          <ArrowLeft aria-hidden /> Reviews
+        </Button>
+        {props.children}
+      </div>
+    );
+  const queue: QueueProps = {
+    look,
+    onLook: setLook,
+    picker: (
+      <ProjectFilterField
+        id="reviews-project"
+        names={[
+          ...(list?.prs ?? []).map((pr) => pr.project),
+          ...(list?.blocked ?? []).map((row) => row.project),
+          ...(list?.problems ?? []).map((row) => row.project),
+          ...(list?.quiet ?? []),
+        ]}
+        value={project}
+        onChange={props.onProject}
+      />
+    ),
+    sessions: props.sessions,
+    agentOf: (name) => props.projects?.find((row) => row.name === name)?.agent,
+    onOpen: (pr) => onView({ kind: 'pr', project: pr.project, number: pr.number }),
+    onSetup: (row) => onView({ kind: 'prs-setup', project: row.project }),
   };
   return (
-    <div data-testid="reviews-screen" className="flex h-full min-h-0">
-      <ListPane label="Reviews">
-        <div className="flex h-full flex-col gap-3">
-          <ProjectFilterField
-            id="reviews-project"
-            names={[
-              ...(list?.prs ?? []).map((pr) => pr.project),
-              ...(list?.blocked ?? []).map((row) => row.project),
-              ...(list?.problems ?? []).map((row) => row.project),
-              ...(list?.quiet ?? []),
-            ]}
-            value={project}
-            onChange={props.onProject}
-          />
-          <div className="min-h-0 flex-1">
-            {project ? (
-              <ProjectReviews key={project} project={project} {...shared} />
-            ) : (
-              prs && <ReviewsSection prs={prs} {...shared} />
-            )}
-          </div>
-        </div>
-      </ListPane>
-      <div className="min-w-0 flex-1 overflow-auto px-6 py-5">
-        {view.kind === 'reviews' ? (
-          <CenteredState message="Pick a pull request to review it" />
-        ) : (
-          props.children
-        )}
-      </div>
+    <div data-testid="reviews-screen" className="h-full">
+      {project ? (
+        <ProjectQueue key={project} project={project} {...queue} />
+      ) : (
+        prs && <ReviewsQueue prs={prs} {...queue} />
+      )}
     </div>
   );
 }

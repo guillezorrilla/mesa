@@ -1,12 +1,12 @@
 import { GitCompareArrows, Undo2 } from 'lucide-react';
 import { useState } from 'react';
+import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Kbd } from '@/components/text/Kbd';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { PrForm } from '@/features/prs/create/PrForm';
-import { FilterField } from '../changes/FilterField';
 import { GitChangeList } from '../changes/GitChangeList';
 import { GitConflictBanner } from '../changes/GitConflictBanner';
 import { type DiscardRequest, GitDiscardDialog } from '../changes/GitDiscardDialog';

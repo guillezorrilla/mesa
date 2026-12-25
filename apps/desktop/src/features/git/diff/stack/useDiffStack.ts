@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { typing } from '@/lib/keyboard/typing';
 import { useElementWidth } from '@/lib/window/useElementSize';
 import type { DiffFile } from '../diffFiles';
 import { diffTree, treeOrder } from '../fileList/diffTree';
@@ -10,10 +11,6 @@ import { useViewed } from './useViewed';
 const NARROW = 620;
 /** Under this many, two columns of code are too thin to read. */
 const TWO_COLUMNS = 640;
-
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  Boolean(target.closest('input:not([type=checkbox], [type=range]), textarea, [contenteditable]'));
 
 /**
  * A patch's files as one long diff beside their list: the order they show in, which one is in view,

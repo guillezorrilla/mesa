@@ -1,6 +1,7 @@
 import { counted } from '@mesa/core/browser';
 import { ArrowUpDown, Undo2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
@@ -12,7 +13,6 @@ import { DiffStack, type OpenFile } from '../diff/stack/DiffStack';
 import { DiffSteps } from '../diff/stack/DiffSteps';
 import { TreeToggle } from '../diff/stack/ListToggles';
 import { useDiffStack } from '../diff/stack/useDiffStack';
-import { FilterField } from './FilterField';
 import { GitChangeList } from './GitChangeList';
 import { GitCommitBox } from './GitCommitBox';
 import { GitConflictBanner } from './GitConflictBanner';

@@ -67,7 +67,7 @@ test('Reviews, Vault and Automations open narrowed to the project, and again aft
   });
   await click(byTestId('project-reviews-link')[0]);
   expect(filter('reviews')?.value).toBe('lantern-cove');
-  expect(calls).toContainEqual(['--json', 'prs', '--project', 'lantern-cove']);
+  expect(calls).toContainEqual(['--json', 'prs', '--project', 'lantern-cove', '--done']);
 
   await fromMenu(find('[aria-label="Actions for lantern-cove"]'), 'Vault');
   expect(byTestId('vault-panel')).toHaveLength(1);
