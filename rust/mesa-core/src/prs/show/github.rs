@@ -5,8 +5,8 @@ use serde_json::{Map, Value, json};
 
 use super::github_threads::{self, THREADS};
 use super::{PrRead, SUMMARY_PREFIX};
-use crate::prs::checks::row::{github_check, order_checks};
-use crate::prs::list::{Failure as ReadFailure, line_of, nodes, text};
+use crate::prs::checks::row::{github_check, github_rollup, order_checks};
+use crate::prs::list::{Failure as ReadFailure, PR_FACTS, line_of, nodes, text};
 use crate::prs::reach::{gh_graphql, repo_vars};
 
 /// github-show.ts's QUERY, PR_FACTS and THREADS appended.
@@ -37,10 +37,7 @@ const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
 
 /// `showGithub`: one GitHub PR in full.
 pub(super) fn show_github(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
-    let facts = &crate::prs::list::QUERY[crate::prs::list::QUERY
-        .find("fragment PrFacts")
-        .unwrap_or(0)..];
-    let query = format!("{QUERY}{THREADS}{facts}");
+    let query = format!("{QUERY}{THREADS}{PR_FACTS}");
     let (owner, name) = repo_vars(repo);
     let raw = gh_graphql(
         repo,
@@ -84,12 +81,7 @@ fn github_read(raw: &Value, threads: &[Value]) -> Option<PrRead> {
         },
         None => None,
     };
-    let checks = match rollup.and_then(|r| r["state"].as_str()) {
-        Some("SUCCESS") => json!("passing"),
-        Some("FAILURE" | "ERROR") => json!("failing"),
-        Some("PENDING" | "EXPECTED") => json!("pending"),
-        _ => Value::Null,
-    };
+    let checks = github_rollup(rollup.and_then(|r| r["state"].as_str()));
     let mut check_list = Vec::new();
     if let Some(r) = rollup {
         for c in nodes(r.get("contexts")?)? {

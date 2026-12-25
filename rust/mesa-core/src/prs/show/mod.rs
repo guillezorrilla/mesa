@@ -16,7 +16,7 @@ mod bitbucket;
 mod github;
 mod github_threads;
 
-pub use bitbucket::{draft_of, show_bitbucket};
+pub use bitbucket::{diffstat, draft_of, show_bitbucket};
 use github::show_github;
 
 /// SUMMARY_PREFIX: a summary draft's id is its pending review's, marked.

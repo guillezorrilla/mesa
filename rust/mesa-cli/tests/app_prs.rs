@@ -1062,3 +1062,386 @@ fn prs_start_refuses_a_usual_post_it_cannot_make() {
     let sessions = live.json(&["sessions", "--json"], &[]);
     assert_eq!(sessions["data"], serde_json::json!([]));
 }
+
+/// `node` with `over`'s fields in place of its own.
+fn with(mut node: Value, over: Value) -> Value {
+    node.as_object_mut()
+        .unwrap()
+        .extend(over.as_object().unwrap().clone());
+    node
+}
+
+/// Pull request `number` of rosa's on GitHub as the list reads it: small, passing, no conflict, and
+/// nobody asked for a review.
+fn listed_on_github(number: u32, over: Value) -> Value {
+    let node = json!({
+        "number": number, "title": format!("Tide change {number}"),
+        "url": format!("https://github.com/acme/lantern-cove/pull/{number}"),
+        "headRefName": format!("tide/{number}"), "updatedAt": "2026-01-02T09:00:00Z", "state": "OPEN",
+        "author": {"login": "rosa"}, "reviewRequests": {"nodes": []}, "reviews": {"nodes": []},
+        "comments": {"nodes": []}, "commits": {"nodes": [{"commit": {"committedDate": "2026-01-02T08:00:00Z"}}]},
+        "reviewThreads": {"nodes": []}, "isDraft": false, "mergeable": "MERGEABLE",
+        "additions": 40, "deletions": 2, "changedFiles": 3,
+        "head": {"nodes": [{"commit": {"statusCheckRollup": rollup("SUCCESS", 0)}}]},
+        "unsent": {"nodes": []},
+    });
+    with(node, over)
+}
+
+fn rollup(state: &str, failing: u32) -> Value {
+    json!({"state": state, "contexts": {
+        "checkRunCountsByState": [{"state": "SUCCESS", "count": 4}, {"state": "FAILURE", "count": failing}],
+        "statusContextCountsByState": [{"state": "ERROR", "count": 0}]}})
+}
+
+fn head(rollup: Value) -> Value {
+    json!({"nodes": [{"commit": {"statusCheckRollup": rollup}}]})
+}
+
+/// My review of `state`, after the last commit.
+fn my_review(state: &str) -> Value {
+    json!({"nodes": [{"author": {"login": "me"}, "state": state, "submittedAt": "2026-01-02T10:00:00Z"}]})
+}
+
+fn said(who: &str, at: &str) -> Value {
+    json!({"author": {"login": who}, "createdAt": at, "state": "SUBMITTED"})
+}
+
+/// Each row's number, turn and reason, by number.
+fn places(listed: &Value) -> Vec<(u64, &str, &str)> {
+    let rows = listed["data"]["prs"].as_array().unwrap();
+    let mut places: Vec<_> = rows
+        .iter()
+        .map(|r| {
+            let text = |k: &str| r[k].as_str().unwrap();
+            (r["number"].as_u64().unwrap(), text("turn"), text("reason"))
+        })
+        .collect();
+    places.sort();
+    places
+}
+
+fn row(listed: &Value, number: u64) -> &Value {
+    let rows = listed["data"]["prs"].as_array().unwrap();
+    rows.iter().find(|r| r["number"] == number).unwrap()
+}
+
+/// lantern-cove on GitHub with a pull request in every place of the queue.
+fn a_queue_on_github() -> Live {
+    let live = on_github();
+    let asked = json!({"nodes": [{"requestedReviewer": {"login": "me"}}, {"requestedReviewer": {"login": "ann"}}]});
+    let later = "2026-01-02T11:00:00Z";
+    let threads = json!({"nodes": [
+        {"isResolved": false, "comments": {"nodes": [said("me", "2026-01-02T09:30:00Z"), said("rosa", later)]}},
+        {"isResolved": true, "comments": {"nodes": [said("me", "2026-01-02T09:30:00Z")]}},
+        {"isResolved": false, "comments": {"nodes": [said("ann", later)]}}]});
+    let approved = |over: Value| with(json!({"reviews": my_review("APPROVED")}), over);
+    let pr = listed_on_github;
+    let open = json!([
+        pr(
+            1,
+            json!({"reviews": my_review("COMMENTED"), "reviewThreads": threads})
+        ),
+        pr(
+            2,
+            json!({"reviews": my_review("CHANGES_REQUESTED"),
+            "commits": {"nodes": [{"commit": {"committedDate": later}}]}, "head": head(rollup("FAILURE", 2))})
+        ),
+        pr(
+            3,
+            json!({"reviewRequests": asked, "reviews": {"nodes": [
+            {"author": {"login": "kit"}, "state": "CHANGES_REQUESTED", "submittedAt": "2026-01-02T08:30:00Z"},
+            {"author": {"login": "kit"}, "state": "COMMENTED", "submittedAt": "2026-01-02T08:40:00Z"},
+            {"author": {"login": "rosa"}, "state": "COMMENTED", "submittedAt": "2026-01-02T08:50:00Z"}]}})
+        ),
+        pr(
+            4,
+            json!({"reviewRequests": asked, "unsent": {"nodes": [{"body": "Close.", "comments": {"totalCount": 2}}]}})
+        ),
+        pr(5, approved(json!({}))),
+        pr(6, approved(json!({"head": head(rollup("PENDING", 0))}))),
+        // GitHub has not worked out whether it conflicts.
+        pr(7, approved(json!({"mergeable": "UNKNOWN"}))),
+        pr(8, json!({"reviews": my_review("CHANGES_REQUESTED")})),
+        pr(
+            9,
+            json!({"reviews": my_review("CHANGES_REQUESTED"), "mergeable": "CONFLICTING"})
+        ),
+        pr(10, json!({"reviewRequests": asked, "isDraft": true})),
+        pr(11, json!({"reviews": my_review("COMMENTED")})),
+        pr(12, json!({})),
+        // Mine is never listed.
+        pr(13, json!({"author": {"login": "me"}})),
+        pr(
+            15,
+            json!({"unsent": {"nodes": [{"body": "", "comments": {"totalCount": 1}}]}})
+        ),
+        // No checks at all is nothing that fails.
+        pr(14, approved(json!({"head": head(Value::Null)}))),
+    ]);
+    let done = json!([
+        pr(20, approved(json!({"state": "MERGED"}))),
+        pr(
+            21,
+            json!({"reviews": my_review("COMMENTED"), "state": "CLOSED"})
+        ),
+    ]);
+    let answer = json!({"data": {"viewer": {"login": "me"},
+        "repository": {"pullRequests": {"nodes": open}}, "done": {"nodes": done}}});
+    live.write("gh/list.json", &answer.to_string());
+    live
+}
+
+#[test]
+fn a_github_row_says_whose_turn_it_is_and_why() {
+    let live = a_queue_on_github();
+    let listed = live.json(&["prs", "--all", "--done", "--json"], &[]);
+    assert_eq!(
+        places(&listed),
+        [
+            (1, "you", "replies"),
+            (2, "you", "updated"),
+            (3, "you", "asked"),
+            (4, "you", "unsent"),
+            (5, "ready", "approved"),
+            (6, "waiting", "approved"),
+            (7, "waiting", "approved"),
+            (8, "waiting", "changes"),
+            (9, "waiting", "conflict"),
+            (10, "waiting", "draft"),
+            (11, "waiting", "commented"),
+            (12, "waiting", "other"),
+            (14, "ready", "approved"),
+            (15, "you", "unsent"),
+            (20, "done", "merged"),
+            (21, "done", "closed"),
+        ],
+        "{listed}"
+    );
+    // Everything in one call.
+    assert_eq!(live.read("gh-asked").lines().count(), 1);
+}
+
+#[test]
+fn a_github_row_has_its_comments_checks_reviewers_and_size() {
+    let live = a_queue_on_github();
+    let listed = live.json(&["prs", "--json"], &[]);
+    let answered = row(&listed, 1);
+    assert_eq!(
+        answered["threads"],
+        json!({"open": 2, "total": 3, "replied": 1})
+    );
+    assert_eq!(
+        [
+            &answered["additions"],
+            &answered["deletions"],
+            &answered["files"]
+        ],
+        [40, 2, 3]
+    );
+    assert_eq!(answered["verdict"], "commented");
+    assert_eq!(
+        row(&listed, 2)["checks"],
+        json!({"state": "failing", "failing": 2})
+    );
+    // A comment after a change request does not take it back, and the author is no reviewer.
+    assert_eq!(
+        row(&listed, 3)["reviewers"],
+        json!([{"name": "ann", "verdict": "unanswered"}, {"name": "kit", "verdict": "changes"}])
+    );
+    assert_eq!(
+        (&row(&listed, 3)["verdict"], &row(&listed, 3)["unsent"]),
+        (&Value::Null, &json!(0))
+    );
+    assert_eq!(row(&listed, 4)["unsent"], 3);
+    assert_eq!(
+        (&row(&listed, 9)["conflict"], &row(&listed, 9)["draft"]),
+        (&json!(true), &json!(false))
+    );
+}
+
+/// Without --done the list is what it was: no approved one with nothing new, none that closed.
+#[test]
+fn prs_lists_what_is_done_only_when_asked() {
+    let live = a_queue_on_github();
+    let listed = live.json(&["prs", "--json"], &[]);
+    let numbers: Vec<u64> = places(&listed).iter().map(|p| p.0).collect();
+    assert_eq!(numbers, [1, 2, 3, 4, 8, 9, 10, 11], "{listed}");
+    let (code, out, _) = live.run(&["prs", "--done"], "", &[]);
+    assert_eq!(code, Some(0));
+    assert!(!out.contains("Tide change 12"), "{out}");
+    for words in [
+        "Your turn: the author replied",
+        "Ready to merge: you approved",
+        "Waiting: conflicts with its base",
+        "Done: merged",
+        // Not for me, but with drafts of mine.
+        "Tide change 15",
+    ] {
+        assert!(out.contains(words), "{words} in {out}");
+    }
+}
+
+/// gh fails an answer GitHub held a field back from; the list still reads, and says it does not know.
+#[test]
+fn a_github_fact_held_back_does_not_fail_the_list() {
+    let live = on_github();
+    let held = listed_on_github(
+        5,
+        json!({"reviews": my_review("APPROVED"), "head": head(Value::Null)}),
+    );
+    let answer = json!({"data": {"viewer": {"login": "me"}, "repository": {"pullRequests": {"nodes": [held]}},
+        "done": {"nodes": []}}, "errors": [{"type": "FORBIDDEN", "message": "Resource not accessible"}]});
+    live.write("gh/list.json", &answer.to_string());
+    live.tool(
+        "gh",
+        &format!("{GH}echo 'gh: Resource not accessible' >&2; exit 1\n"),
+    );
+    let listed = live.json(&["prs", "--done", "--json"], &[]);
+    assert_eq!(places(&listed), [(5, "waiting", "approved")], "{listed}");
+    assert_eq!(row(&listed, 5)["checks"], Value::Null);
+}
+
+/// lantern-cove on Bitbucket: 31 answered, 32 whose own reads fail, 33 approved, 34 approved with its
+/// commits unread, 40 merged; the query for superseded ones fails.
+fn a_queue_on_bitbucket() -> Live {
+    let live = Live::new();
+    let origin = "https://bitbucket.org/kelp/lantern-cove.git";
+    live.git(
+        &live.home.join("code/lantern-cove"),
+        &["remote", "add", "origin", origin],
+    );
+    live.tool(
+        "twg",
+        r#"case "$*" in
+  '--version'*) echo '1.0.0' ;;
+  'whoami'*) echo '{"data": {"accountId": "me1"}}' ;;
+  *'query --repo kelp/lantern-cove --state OPEN --limit 50 --output'*) echo '[{"id": 31}, {"id": 32}, {"id": 33}, {"id": 34}]' ;;
+  *'query --repo kelp/lantern-cove --state MERGED --limit 50 --merged-since 7d'*) echo '[{"id": 40}, {"id": 33}]' ;;
+  *'query --repo kelp/lantern-cove --state DECLINED --limit 50 --updated-since 7d'*) echo '[]' ;;
+  *'get 31 32 33 34 --comments --statuses'*) cat "$HOME/open.json" ;;
+  *'get 31 32 33 34 40 --comments --statuses'*) cat "$HOME/all.json" ;;
+  *'pull-requests diffstat 32 '*|*'pull-requests conflicts 32 '*) echo 'twg: 500' >&2; exit 1 ;;
+  *'pull-requests diffstat '*) echo '[{"new": {"path": "src/tide.rs"}, "lines_added": 9, "lines_removed": 1}]' ;;
+  *'pull-requests conflicts 31 '*) echo '[{"path": "src/tide.rs"}]' ;;
+  *'pull-requests conflicts 33 '*|*'pull-requests conflicts 34 '*) echo '[]' ;;
+  *) echo "fake twg: refused $*" >&2; exit 97 ;;
+esac
+"#,
+    );
+    let person = |id: &str, name: &str| json!({"uuid": format!("{{{id}}}"), "account_id": id, "display_name": name});
+    let (me, rosa, ann) = (
+        person("me1", "Me"),
+        person("r1", "Rosa Tide"),
+        person("a1", "Ann Moor"),
+    );
+    let approval = |who: &Value, yes: bool| {
+        json!({"user": who, "approved": yes, "state": yes.then_some("approved"),
+        "participated_on": yes.then_some("2026-01-02T10:00:00Z")})
+    };
+    let pr = |number: u32, over: Value| {
+        let node = json!({
+            "id": number, "title": format!("Tide change {number}"), "state": "OPEN", "draft": false,
+            "updated_on": "2026-01-02T09:00:00Z",
+            "links": {"html": {"href": format!("https://bitbucket.org/kelp/lantern-cove/pull-requests/{number}")}},
+            "source": {"branch": {"name": "feat/tide"}}, "destination": {"branch": {"name": "main"}},
+            "author": rosa, "reviewers": [me, ann], "participants": [approval(&ann, true)],
+            "_commits": [{"date": "2026-01-02T08:00:00Z"}], "_comments": [],
+            "_statuses": [{"key": "p8", "name": "Pipeline #8", "state": "SUCCESSFUL"}]});
+        json!({"ok": true, "data": with(node, over)})
+    };
+    let comment = |id: u32, who: &Value, at: &str, more: Value| {
+        let node = json!({"id": id, "user": who, "content": {"raw": "Off by one"}, "created_on": at,
+            "deleted": false, "pending": false});
+        with(node, more)
+    };
+    let i_approved = json!({"participants": [approval(&me, true)]});
+    let open = [
+        pr(
+            31,
+            json!({"_statuses": [{"key": "p9", "state": "FAILED"}, {"key": "p8", "state": "SUCCESSFUL"}],
+            "_comments": [
+                comment(1, &me, "2026-01-02T09:00:00Z", json!({"inline": {"path": "src/tide.rs", "to": 7}})),
+                comment(2, &rosa, "2026-01-02T11:00:00Z", json!({"parent": {"id": 1}}))]}),
+        ),
+        pr(
+            32,
+            json!({"_comments": [], "_statuses": [], "_failures": [
+                {"source": "bitbucket", "operation": "pull request comments", "message": "500"},
+                {"source": "bitbucket", "operation": "pull request statuses", "message": "500"}]}),
+        ),
+        pr(33, i_approved.clone()),
+        pr(
+            34,
+            with(
+                i_approved.clone(),
+                json!({"_commits": [], "_failures": [
+                    {"source": "bitbucket", "operation": "pull request commits", "message": "500"}]}),
+            ),
+        ),
+    ];
+    let merged = pr(40, with(i_approved, json!({"state": "MERGED"})));
+    live.write("open.json", &json!({"items": open}).to_string());
+    let all: Vec<&Value> = open.iter().chain([&merged]).collect();
+    live.write("all.json", &json!({"items": all}).to_string());
+    live
+}
+
+#[test]
+fn a_bitbucket_row_has_its_place_and_what_its_own_reads_say() {
+    let live = a_queue_on_bitbucket();
+    let listed = live.json(&["prs", "--done", "--json"], &[]);
+    assert_eq!(
+        places(&listed),
+        [
+            (31, "you", "replies"),
+            (32, "you", "asked"),
+            (33, "ready", "approved"),
+            (34, "waiting", "approved"),
+            (40, "done", "merged"),
+        ],
+        "{listed}"
+    );
+    let answered = row(&listed, 31);
+    assert_eq!(
+        answered["threads"],
+        json!({"open": 1, "total": 1, "replied": 1})
+    );
+    assert_eq!(
+        answered["checks"],
+        json!({"state": "failing", "failing": 1})
+    );
+    assert_eq!(
+        answered["reviewers"],
+        json!([{"name": "Ann Moor", "verdict": "approved"}])
+    );
+    assert_eq!(
+        [
+            &answered["additions"],
+            &answered["deletions"],
+            &answered["files"]
+        ],
+        [9, 1, 1]
+    );
+    assert_eq!(
+        (&answered["conflict"], &answered["unsent"]),
+        (&json!(true), &json!(0))
+    );
+    // What did not read is null, and the list is whole.
+    let failed = row(&listed, 32);
+    for fact in [
+        "threads",
+        "checks",
+        "additions",
+        "files",
+        "conflict",
+        "unsent",
+    ] {
+        assert_eq!(failed[fact], Value::Null, "{fact} of {failed}");
+    }
+    assert_eq!(listed["data"]["problems"], json!([]));
+
+    let listed = live.json(&["prs", "--json"], &[]);
+    let numbers: Vec<u64> = places(&listed).iter().map(|p| p.0).collect();
+    assert_eq!(numbers, [31, 32], "{listed}");
+}

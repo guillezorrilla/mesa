@@ -11,6 +11,7 @@ pub mod edit_draft;
 pub mod list;
 pub mod merge;
 pub mod publish;
+pub mod queue;
 pub mod reach;
 pub mod resolve;
 pub mod review_start;

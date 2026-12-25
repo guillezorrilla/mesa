@@ -2,6 +2,7 @@ import type { DiffRow } from '../git/diff.js';
 import type { CliState } from '../lib/cli-state.js';
 import type { Bucket, PrFacts, Since } from './buckets.js';
 import type { PrProvider } from './provider.js';
+import type { PrQueue } from './queue.js';
 import type { PrHead, PrRead, PrThread } from './reader.js';
 import type { ThreadVerdict } from './verdicts.js';
 
@@ -24,14 +25,17 @@ export type PrSetupRow = {
   create?: string;
 };
 
-/** One PR in the Reviews list (CONTEXT.md, Review bucket). */
-export type PrRow = Omit<PrHead, 'authorName'> & {
+/** A PR and where it stands for me (CONTEXT.md, Review bucket). */
+type PrStanding = Omit<PrHead, 'authorName'> & {
   project: string;
   provider: PrProvider;
   author: string;
   bucket: Exclude<Bucket, 'done'>;
   since: Since;
 };
+
+/** One PR in the Reviews list, with its place in the queue. */
+export type PrRow = PrStanding & PrQueue;
 
 /**
  * The list: PRs most urgent first, projects whose CLI is not ready, repos that failed to read,
@@ -45,7 +49,7 @@ export type PrList = {
 };
 
 /** One PR in full (mesa prs show): its row, the detail, every thread, my Pending drafts, its files. */
-export type PrDetail = Omit<PrRow, 'bucket'> &
+export type PrDetail = Omit<PrStanding, 'bucket'> &
   Omit<PrRead, 'me' | 'pr' | 'threads'> & {
     bucket: Bucket;
     state: PrFacts['state'];

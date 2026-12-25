@@ -45,13 +45,27 @@ pub(in crate::prs) fn github_check(c: &Value) -> Option<Value> {
             c["targetUrl"].as_str(),
         )
     };
-    let state = match word.unwrap_or_default() {
+    Some(check(&name, github_state(word), url))
+}
+
+/// GitHub's word for one check run or commit status as a check's state; none is one still running.
+pub(in crate::prs) fn github_state(word: Option<&str>) -> &'static str {
+    match word.unwrap_or_default() {
         "SUCCESS" | "NEUTRAL" => "passing",
         "FAILURE" | "ERROR" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE" => "failing",
         "CANCELLED" | "SKIPPED" | "STALE" => "skipped",
         _ => "pending",
-    };
-    Some(check(&name, state, url))
+    }
+}
+
+/// GitHub's own word for all of a commit's checks; null with none.
+pub(in crate::prs) fn github_rollup(word: Option<&str>) -> Value {
+    match word {
+        Some("SUCCESS") => json!("passing"),
+        Some("FAILURE" | "ERROR") => json!("failing"),
+        Some("PENDING" | "EXPECTED") => json!("pending"),
+        _ => Value::Null,
+    }
 }
 
 /// One of a Bitbucket commit's build statuses as a check.

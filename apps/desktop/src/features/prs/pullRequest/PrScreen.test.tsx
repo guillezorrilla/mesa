@@ -11,6 +11,7 @@ import {
   fakeBridge,
   goToSessions,
   managedRow,
+  prRow,
   renderWithMesa,
 } from '@/lib/testing';
 import { NavigateContext } from '@/lib/window/useNavigate';
@@ -386,18 +387,12 @@ test('only an open GitHub PR offers Merge', async () => {
 test('a PR row in the sidebar opens its detail', async () => {
   const list: PrList = {
     prs: [
-      {
-        project: 'storefront',
-        provider: 'github',
+      prRow({
         number: 477,
         title: 'Cache menu images at the edge',
-        url: 'https://example.test/storefront/pull/477',
-        branch: 'feat/edge-image-cache',
-        author: 'lee-park',
-        updatedAt: '2026-10-13T11:40:00Z',
         bucket: 'updated',
         since: { lastWord: hoursAgo(5), commits: 3, replies: 2, resolved: 1, threads: 2 },
-      },
+      }),
     ],
     blocked: [],
     problems: [],
