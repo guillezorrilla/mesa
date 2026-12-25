@@ -20,6 +20,15 @@ export function useWorkspaceNavigation() {
   /** Where the person was going when unsaved file edits held them back. */
   const [leave, setLeave] = useState<() => void>();
   const { guard } = usePlace();
+  /** Asks before `go` leaves the project, which ends its unsaved file edits. */
+  const holdBack = useCallback(
+    (go: () => void) =>
+      setLeave(() => () => {
+        setFilesDirty(false);
+        go();
+      }),
+    [],
+  );
   // The pull request last shown, so going back to Reviews keeps it.
   const [lastPr, setLastPr] = useState<PrRef>();
   if (view.kind === 'pr' && (view.project !== lastPr?.project || view.number !== lastPr.number))
@@ -57,23 +66,20 @@ export function useWorkspaceNavigation() {
         view.kind === 'project' &&
         (next.kind !== 'project' || next.name !== view.name || next.tab)
       )
-        setLeave(() => () => {
-          setFilesDirty(false);
-          setView(next);
-        });
+        holdBack(() => setView(next));
       else setView(next);
     },
-    [filesDirty, overlay, view],
+    [filesDirty, holdBack, overlay, view],
   );
   // Another place is another tree, which would drop every open file's edits too.
   const holds = unsaved || (filesDirty && view.kind === 'project');
   useEffect(() => {
     if (!holds) return;
-    guard.current = (go) => setLeave(() => go);
+    guard.current = holdBack;
     return () => {
       guard.current = undefined;
     };
-  }, [guard, holds]);
+  }, [guard, holds, holdBack]);
   const latest = useLatest(navigate);
   /** Stable: always the latest `navigate`, for listeners and work that finishes later. */
   const navigateLatest = useCallback((next: WorkspaceView) => latest.current(next), [latest]);
@@ -105,7 +111,10 @@ export function useWorkspaceNavigation() {
     filesDirty,
     setFilesDirty,
     setUnsaved,
-    /** Asks before `go`, which ends every screen; undefined while no edit would be lost. */
+    /**
+     * Asks before `go`, which ends every screen; undefined while no edit would be lost. The edits
+     * count as unsaved until then, as a quit can still be cancelled.
+     */
     askFirst: holds ? (go: () => void) => setLeave(() => go) : undefined,
     /** Whether it asks before unsaved file edits are lost. */
     leaving: Boolean(leave),
