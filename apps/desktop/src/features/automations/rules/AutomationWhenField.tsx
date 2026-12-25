@@ -75,7 +75,7 @@ export function AutomationWhenField(props: {
               key={value}
               id={`automation-pr-${value}`}
               value={value}
-              className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+              className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/80 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
             >
               <Icon aria-hidden className="size-3.5" />
               {label}

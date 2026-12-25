@@ -33,7 +33,7 @@ export function TableHeadings(props: {
               <button
                 type="button"
                 title={name}
-                className={`flex h-8 w-full items-center gap-1 px-2 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset ${numeric ? 'justify-end' : ''}`}
+                className={`flex h-8 w-full items-center gap-1 px-2 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/80 focus-visible:ring-inset ${numeric ? 'justify-end' : ''}`}
                 onClick={() => onSort(next(column, sort))}
               >
                 <span className="truncate">{name || `Column ${column}`}</span>

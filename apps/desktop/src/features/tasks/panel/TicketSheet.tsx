@@ -57,7 +57,7 @@ export function TicketSheet(props: {
           </span>
           <ExternalLink
             href={ticket.url}
-            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80"
           >
             Open in {tracker.short} <ExternalLinkIcon aria-hidden className="size-3.5" />
           </ExternalLink>

@@ -40,7 +40,7 @@ export function NewProfileDialog(props: {
       testId="new-profile-dialog"
       title={
         <span className="flex items-center gap-2">
-          <UserPlus aria-hidden className="size-5 text-ring" />
+          <UserPlus aria-hidden className="size-5 text-muted-foreground" />
           New profile
         </span>
       }

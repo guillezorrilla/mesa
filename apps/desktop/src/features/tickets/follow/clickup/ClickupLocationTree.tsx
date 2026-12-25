@@ -44,7 +44,7 @@ export function ClickupLocationTree(props: {
           aria-expanded={node.children.length ? expanded : undefined}
           className={cn(
             'flex items-center gap-1.5 rounded-md py-1 pr-2 text-sm hover:bg-accent/60',
-            selected && 'bg-accent shadow-[inset_2px_0_0_var(--tracker-clickup)]',
+            selected && 'bg-picked shadow-[inset_2px_0_0_var(--tracker-clickup)]',
           )}
           style={{ paddingLeft: `${8 + depth * 18}px` }}
         >
@@ -73,7 +73,7 @@ export function ClickupLocationTree(props: {
               <span
                 aria-hidden
                 style={{ backgroundColor: clickupHex(node.color) }}
-                className="grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-tracker-clickup text-[10px] font-semibold text-white"
+                className="grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-tracker-clickup text-[10px] font-semibold text-background"
               >
                 {node.name[0]?.toUpperCase()}
               </span>

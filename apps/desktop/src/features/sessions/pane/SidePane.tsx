@@ -98,7 +98,7 @@ export function SidePane(props: {
         data-full={covers || undefined}
         onKeyDown={onKeyDown}
         className={cn(
-          'flex min-h-0 bg-sidebar',
+          'flex min-h-0 bg-panel',
           layout.left && 'flex-row-reverse',
           covers
             ? 'absolute inset-0 z-20'
@@ -181,7 +181,7 @@ export function SidePane(props: {
               onWidth={layout.resize}
             />
           )}
-          <header className="flex h-12 shrink-0 items-center border-b px-1 @2xs:gap-1 @2xs:px-2 group-focus-within/pane:border-ring group-focus-within/pane:shadow-[inset_0_-1px_0_var(--ring)]">
+          <header className="flex h-12 shrink-0 items-center border-b bg-sidebar px-1 @2xs:gap-1 @2xs:px-2 group-focus-within/pane:border-ring group-focus-within/pane:shadow-[inset_0_-1px_0_var(--ring)]">
             {!area && back}
             <PaneSwitch
               panels={view.listed}

@@ -38,7 +38,7 @@ export function CommitRow(props: {
         <div
           className={cn(
             'group @container flex h-9 items-center pr-1 hover:bg-accent/50',
-            current && 'bg-accent hover:bg-accent',
+            current && 'bg-picked hover:bg-picked',
           )}
         >
           <button

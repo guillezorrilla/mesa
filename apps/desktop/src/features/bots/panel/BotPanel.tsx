@@ -115,7 +115,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
                   onClick={(event) =>
                     event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
                   }
-                  className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground"
+                  className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80 focus-visible:ring-inset data-[state=active]:bg-picked data-[state=active]:font-medium data-[state=active]:text-foreground"
                 >
                   <Icon aria-hidden className="size-4 shrink-0" />
                   {name}

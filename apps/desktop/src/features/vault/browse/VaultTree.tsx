@@ -109,7 +109,7 @@ export function VaultTree(props: {
           title={item.unavailable ? `${item.path}: ${item.unavailable}` : item.path}
           className={cn(
             ROW,
-            props.selected === item.path && 'bg-accent hover:bg-accent',
+            props.selected === item.path && 'bg-picked hover:bg-picked',
             item.unavailable && 'text-muted-foreground',
           )}
           // Files line up under their folder's name, past its chevron.
@@ -118,7 +118,7 @@ export function VaultTree(props: {
         >
           <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">{item.path.split('/').at(-1)}</span>
-          <span className="ml-auto text-[11px] text-muted-foreground/70">{item.kind}</span>
+          <span className="ml-auto text-[11px] text-muted-foreground">{item.kind}</span>
         </button>
       );
     }),

@@ -63,7 +63,7 @@ export function VaultSearchResults(props: {
             title={hit.path}
             className={cn(
               'block w-full min-w-0 px-3 py-2 text-left text-sm hover:bg-accent/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-              props.selected === hit.path && 'bg-accent hover:bg-accent',
+              props.selected === hit.path && 'bg-picked hover:bg-picked',
             )}
             onClick={() => props.onSelect(hit.path)}
           >

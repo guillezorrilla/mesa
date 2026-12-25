@@ -12,7 +12,7 @@ export function FileLink(props: { target: string; children: ReactNode }) {
   const link = (
     <button
       type="button"
-      className="rounded-sm text-left underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="rounded-sm text-left underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/80"
       onClick={(event) => void files.follow(props.target, wayOf(event))}
     >
       {props.children}

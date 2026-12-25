@@ -85,7 +85,7 @@ export function CloudLogsSection(props: {
                 <button
                   type="button"
                   aria-current={logs?.ask === ask.id ? 'page' : undefined}
-                  className={cn(ROW, 'aria-[current=page]:bg-accent')}
+                  className={cn(ROW, 'aria-[current=page]:bg-picked')}
                   onClick={() =>
                     props.onView({
                       kind: 'logs',

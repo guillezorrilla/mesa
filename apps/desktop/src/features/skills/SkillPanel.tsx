@@ -80,7 +80,7 @@ export function SkillPanel(props: {
       </div>
       <div className="flex min-h-[30rem] overflow-hidden rounded-lg border bg-card/40">
         {files.length > 1 && (
-          <ListPane label="Skill files" className="bg-card p-2">
+          <ListPane label="Skill files" className="p-2">
             <nav aria-label="Skill files" className="space-y-0.5">
               {files.map((name) => (
                 <button
@@ -90,7 +90,7 @@ export function SkillPanel(props: {
                   disabled={dirty}
                   className={cn(
                     'block w-full truncate rounded-md px-2.5 py-1.5 text-left font-mono text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-50',
-                    name === file && 'bg-accent text-foreground hover:bg-accent',
+                    name === file && 'bg-picked text-foreground hover:bg-picked',
                   )}
                   onClick={() => void skill.open(name)}
                 >

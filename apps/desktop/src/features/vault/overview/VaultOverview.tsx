@@ -24,7 +24,7 @@ export function VaultOverview(props: {
   return (
     <section data-testid="vault-overview" aria-label="Vault overview" className="space-y-5">
       <div className="flex items-center gap-3">
-        <span className="flex size-10 items-center justify-center rounded-xl border bg-card text-ring">
+        <span className="flex size-10 items-center justify-center rounded-xl border bg-card text-muted-foreground">
           <Library aria-hidden className="size-5" />
         </span>
         <div>

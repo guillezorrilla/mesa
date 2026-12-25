@@ -29,7 +29,7 @@ function ChangeLine({ change, ticket }: { change: TicketChange; ticket: ListedTi
             {' '}
             <ExternalLink
               href={link.url}
-              className="rounded-sm text-foreground underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="rounded-sm text-foreground underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80"
             >
               {link.title}
             </ExternalLink>

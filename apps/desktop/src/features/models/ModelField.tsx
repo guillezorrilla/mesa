@@ -1,7 +1,7 @@
 import { AGENT_LABELS, type Agent } from '@mesa/core/browser';
 import { Bot } from 'lucide-react';
 import { PickerField, type PickerRow } from '@/components/controls/PickerField';
-import { AgentMark } from '@/features/usage/AgentLabel';
+import { AgentMark } from '@/components/figures/AgentMark';
 import { useOptional } from '@/lib/calls/useCommand';
 import { rememberPick, useRecentPicks } from '@/lib/recentPicks';
 import { offeredAgents } from './modelAgents';

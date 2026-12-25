@@ -47,7 +47,7 @@ function SidebarRow({ place }: { place: SidebarPlace }) {
       data-testid={`nav-${place.id}`}
       aria-label={placeLabel(place)}
       aria-current={place.current ? 'page' : undefined}
-      className="h-7 w-full justify-start gap-2.5 px-2 font-normal text-[13px] aria-[current=page]:bg-accent has-[>svg]:px-2"
+      className="h-7 w-full justify-start gap-2.5 px-2 font-normal text-[13px] aria-[current=page]:bg-picked has-[>svg]:px-2"
       onClick={place.open}
     >
       <Icon aria-hidden className="text-muted-foreground" />

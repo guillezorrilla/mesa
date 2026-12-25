@@ -180,7 +180,7 @@ export function WorkspaceSidebar(props: {
             label="More"
             icon={MoreHorizontal}
             aria-current={places.more.some((place) => place.current) ? 'page' : undefined}
-            className="aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+            className="aria-[current=page]:bg-picked aria-[current=page]:text-foreground"
           />
         </SidebarMoreMenu>
       </div>

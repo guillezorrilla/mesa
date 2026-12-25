@@ -22,7 +22,7 @@ export function PaletteRow(props: { hit: SearchHit; session?: TreeRow; onChoose:
     >
       <Icon
         aria-hidden
-        className="size-[18px] text-muted-foreground group-data-[selected=true]:text-state-waiting"
+        className="size-[18px] text-muted-foreground group-data-[selected=true]:text-foreground"
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-foreground/80 group-data-[selected=true]:text-foreground">

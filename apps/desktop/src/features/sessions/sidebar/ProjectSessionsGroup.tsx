@@ -83,7 +83,7 @@ export function ProjectSessionsGroup(props: {
             data-testid="sidebar-project"
             aria-current={props.current ? 'page' : undefined}
             title={project.path}
-            className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+            className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-picked aria-[current=page]:text-foreground"
             onClick={props.onOpen}
           >
             <span

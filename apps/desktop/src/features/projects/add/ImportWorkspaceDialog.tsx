@@ -49,7 +49,7 @@ export function ImportWorkspaceDialog(props: {
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <FolderSearch aria-hidden className="size-5 text-ring" />
+            <FolderSearch aria-hidden className="size-5 text-muted-foreground" />
             Import a workspace
           </DialogTitle>
           <DialogDescription>

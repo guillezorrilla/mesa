@@ -27,7 +27,7 @@ export function StatusBarAgents(props: {
             }
             className={cn(
               'flex items-center gap-1 rounded-full border px-3 py-1 text-xs',
-              shown ? 'bg-accent text-foreground' : 'text-muted-foreground',
+              shown ? 'bg-picked text-foreground' : 'text-muted-foreground',
             )}
           >
             {shown && <Check aria-hidden className="size-3" />}

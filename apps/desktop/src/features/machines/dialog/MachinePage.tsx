@@ -37,7 +37,7 @@ export function MachinePage(props: {
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a long page scrolls by the keyboard.
         tabIndex={0}
         aria-label={props.title}
-        className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset"
       >
         {props.children}
       </section>

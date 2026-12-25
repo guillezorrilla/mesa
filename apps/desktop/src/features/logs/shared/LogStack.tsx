@@ -19,9 +19,9 @@ export function LogStack(props: { stack: string }) {
           key={at}
           className={cn(
             line.framework
-              ? 'text-muted-foreground/45'
+              ? 'text-muted-foreground'
               : line.frame
-                ? 'text-foreground/75'
+                ? 'text-foreground'
                 : 'text-muted-foreground',
           )}
         >

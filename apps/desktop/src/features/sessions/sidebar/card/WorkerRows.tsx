@@ -89,7 +89,7 @@ export function WorkerRows(props: {
                   'grid w-full min-w-0 grid-cols-[0.75rem_minmax(0,1fr)] items-center gap-x-2 rounded py-1 pr-1.5 text-left text-[11px] hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
                   props.selected === session.id && 'bg-ring/15',
                   // The unread fill wins over the selection's, as on a card.
-                  unread && 'bg-state-unread/25 hover:bg-state-unread/35',
+                  unread && 'bg-state-unread/15 hover:bg-state-unread/20',
                 )}
                 onClick={() => props.onOpen(session.id)}
               >

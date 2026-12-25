@@ -20,7 +20,7 @@ export function BlameLine({ line, ...file }: FileAt & { line: number }) {
     <button
       type="button"
       title={`${text}\nShow commit ${commit.oid.slice(0, 7)}`}
-      className={`${look} rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50`}
+      className={`${look} rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/80`}
       onClick={() => show?.({ checkout: file.checkout, commit: { ...commit, refs: [] } })}
     >
       {text}

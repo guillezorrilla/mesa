@@ -18,7 +18,7 @@ export function FilterField(props: {
   return (
     <label
       className={cn(
-        'flex min-w-0 flex-1 items-center gap-2 rounded-md border bg-background px-2 py-1 focus-within:ring-2 focus-within:ring-ring/50',
+        'flex min-w-0 flex-1 items-center gap-2 rounded-md border border-input bg-background px-2 py-1 focus-within:ring-2 focus-within:ring-ring/80',
         props.className,
       )}
     >

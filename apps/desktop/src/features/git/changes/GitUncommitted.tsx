@@ -65,7 +65,7 @@ export function GitUncommitted(props: {
       <GitConflictBanner target={target} status={status.data} />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
       <div className="flex min-h-0 flex-1" onKeyDown={stack.onKeyDown}>
-        <ListPane label="Git changes" ownScroll className="bg-card">
+        <ListPane label="Git changes" ownScroll>
           <div className="flex items-center gap-1 border-b p-2">
             <FilterField
               label="Filter files"

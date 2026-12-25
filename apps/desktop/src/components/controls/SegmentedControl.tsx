@@ -5,9 +5,9 @@ import { cn } from '@/lib/utils';
 /** The picked one is raised off the track: a card in the light theme, a lighter step in the dark. */
 const ITEM = cn(
   'inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 font-medium text-[13px] text-muted-foreground leading-4 outline-none transition-colors',
-  'hover:text-foreground not-data-[state=checked]:hover:bg-foreground/5 focus-visible:ring-[3px] focus-visible:ring-ring/50',
+  'hover:text-foreground not-data-[state=checked]:hover:bg-foreground/5 focus-visible:ring-[3px] focus-visible:ring-ring/80',
   'data-[state=checked]:bg-card data-[state=checked]:text-foreground data-[state=checked]:shadow-[0_1px_2px_rgb(0_0_0/0.1),0_0_0_1px_var(--border)]',
-  'dark:data-[state=checked]:bg-foreground/15 dark:data-[state=checked]:shadow-xs',
+  'dark:data-[state=checked]:bg-picked dark:data-[state=checked]:shadow-xs',
   '[&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:opacity-80',
 );
 
@@ -41,7 +41,7 @@ export function SegmentedControl<T extends string | number>(props: {
         if (option) props.onChange?.(option[0]);
       }}
       className={cn(
-        'flex items-center gap-0.5 rounded-lg bg-track p-[3px]',
+        'flex items-center gap-0.5 rounded-lg bg-track p-[3px] inset-ring inset-ring-border',
         props.wide && 'h-9 [&>button]:flex-1',
         props.className,
       )}

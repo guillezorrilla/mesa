@@ -63,7 +63,7 @@ export function EditorPicker() {
               disabled={acting}
               className={cn(
                 CHOICE_CARD,
-                'flex min-w-32 flex-1 items-center justify-between gap-2 py-2.5 text-sm outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50',
+                'flex min-w-32 flex-1 items-center justify-between gap-2 py-2.5 text-sm outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/80 disabled:opacity-50',
               )}
               onClick={card.pick}
             >

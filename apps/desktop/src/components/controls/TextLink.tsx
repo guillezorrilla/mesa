@@ -8,7 +8,7 @@ export function TextLink(props: { href: string; onOpen?: () => void; children: R
     <button
       type="button"
       title={props.href}
-      className="rounded-sm text-left text-primary underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="rounded-sm text-left text-primary underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80"
       onClick={props.onOpen}
     >
       {props.children}

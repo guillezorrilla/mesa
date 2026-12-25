@@ -32,7 +32,7 @@ export function StepSection(props: {
           disabled={!onToggle}
           onClick={onToggle}
           className={cn(
-            'flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            'flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
             onToggle && !open && 'hover:bg-accent',
           )}
         >

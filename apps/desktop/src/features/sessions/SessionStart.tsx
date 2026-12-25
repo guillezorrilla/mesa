@@ -91,7 +91,7 @@ export function SessionStart(props: {
           <Label htmlFor="session-start-goal" className="sr-only">
             First message
           </Label>
-          <div className="flex items-end gap-2 rounded-xl border bg-card/45 p-4 focus-within:border-ring">
+          <div className="flex items-end gap-2 rounded-xl border border-input bg-card/45 p-4 focus-within:border-ring">
             <Textarea
               id="session-start-goal"
               data-testid="session-start-goal"

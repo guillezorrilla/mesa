@@ -78,3 +78,12 @@ Evidence: a session record from a newer Mesa failed every board look in 0.2.15, 
 A project, an agent and a model are picked through `PickerField` (`components/controls/`), a row or a framed field that opens a Popover over shadcn's Command: search, Recent, then groups. This replaces the native select the Decision and the #131 amendment gave the project picker, and `NativeSelect` stays for short fixed lists. A project whose folder is gone is still a disabled row. A form that reads its fields with FormData adds a hidden input for the project, as the automation rule dialog does. `PickMenu` stays for a list opened by any trigger, with several ticked at once.
 
 Evidence: the owner approved the picker on the design canvas of #1577 (2026-12-22), as project lists outgrew a menu without search.
+
+## Amendment 2026-12-25: a shade for each surface, and picked apart from hover (#1731)
+
+The dark theme's surfaces stood 0.02 to 0.045 apart in lightness, so the sidebar, side panes and cards read as one, and a picked row wore the same `--accent` as a hovered one. The theme keeps its cool neutral base and one colour per state, with these rules, each held by `apps/desktop/src/style.test.ts`:
+
+- The content is `--background`; a pane or list beside it is `--panel`; the window's frame, the sidebar and its bars, is `--sidebar`, the furthest from the content.
+- `--accent` is what the pointer or the arrows are on; `--picked` is what is chosen.
+- Text, quiet text, state and tracker colours read at 4.5:1 on every surface and on the session cards' tints, in both themes and both colour-vision settings. `--input` (a field's edge), the unread mark and the focus ring show at 3:1. `--border` is a divider, not a field's edge, and has no floor.
+- The archive confirmation's words are light on the light theme's darker ring.

@@ -20,7 +20,7 @@ export function FilesSidePanel(props: {
   search: ReactNode;
 }) {
   return (
-    <ListPane label="Project files" ownScroll className="bg-card">
+    <ListPane label="Project files" ownScroll>
       <div className="flex shrink-0 items-center border-b pr-2">
         <div className="flex flex-1" role="tablist">
           {PANES.map(([name, label, Icon]) => (

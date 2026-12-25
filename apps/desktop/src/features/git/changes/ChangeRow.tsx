@@ -51,7 +51,7 @@ export function ChangeRow(
         <div
           className={cn(
             'group flex items-center gap-0.5 pr-2 hover:bg-accent/50',
-            props.current && 'bg-accent',
+            props.current && 'bg-picked',
           )}
         >
           <button

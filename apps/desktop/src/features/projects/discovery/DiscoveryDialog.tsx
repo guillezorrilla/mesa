@@ -97,7 +97,7 @@ export function DiscoveryDialog(props: {
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <History aria-hidden className="size-5 text-ring" />
+            <History aria-hidden className="size-5 text-muted-foreground" />
             Find from sessions
           </DialogTitle>
           <DialogDescription>

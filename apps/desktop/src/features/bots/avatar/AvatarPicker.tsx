@@ -6,7 +6,7 @@ import { avatarParts, TILES, type Tile, tileColor } from './avatarId';
 import { BotAvatar } from './BotAvatar';
 
 const CHOICE =
-  'rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:outline-2 data-[state=checked]:outline-ring data-[state=checked]:outline-offset-2';
+  'rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80 data-[state=checked]:outline-2 data-[state=checked]:outline-ring data-[state=checked]:outline-offset-2';
 
 /** The twelve animals and the eight colours, each a radio group: arrows move in one, Tab between. */
 export function AvatarPicker(props: { avatar: string; onPick: (avatar: string) => void }) {
@@ -69,7 +69,7 @@ export function AvatarButton(props: {
         <button
           type="button"
           aria-label="Change the avatar"
-          className="relative shrink-0 self-start rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="relative shrink-0 self-start rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80"
         >
           <BotAvatar avatar={props.avatar} size={props.size} />
           <span className="absolute -right-2 -bottom-2 flex size-6 items-center justify-center rounded-full border bg-card">

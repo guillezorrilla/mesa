@@ -45,7 +45,7 @@ export function LogFilters(props: {
           ['warn', levelLabel('Warn', props.counts.warn, 'bg-state-waiting')],
         ]}
       />
-      <div className="flex h-7 min-w-24 flex-1 items-center gap-1 rounded-md border border-input px-1 focus-within:ring-[3px] focus-within:ring-ring/50">
+      <div className="flex h-7 min-w-24 flex-1 items-center gap-1 rounded-md border border-input px-1 focus-within:ring-[3px] focus-within:ring-ring/80">
         {props.request && (
           <FilterChip removeLabel="Show every request" onRemove={props.onClearRequest}>
             <RequestMenu

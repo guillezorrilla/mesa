@@ -64,7 +64,7 @@ export function LogSourcePicker(props: {
             key={each.id}
             data-source={each.id}
             onSelect={() => props.onPick(each.id)}
-            className={cn(each.id === props.source && 'bg-accent/60')}
+            className={cn(each.id === props.source && 'bg-picked')}
           >
             <StateDot source={each} />
             <span className="min-w-0 flex-1 truncate">{sourceLabel(each)}</span>

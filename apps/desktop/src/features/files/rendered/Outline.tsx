@@ -17,8 +17,8 @@ export function Outline(props: { headings: readonly Heading[]; current: number }
               type="button"
               aria-current={index === props.current ? 'location' : undefined}
               className={cn(
-                'w-full truncate rounded-sm px-1.5 py-1 text-left text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                index === props.current && 'bg-accent text-foreground',
+                'w-full truncate rounded-sm px-1.5 py-1 text-left text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80',
+                index === props.current && 'bg-picked text-foreground',
               )}
               title={text}
               onClick={() => element.scrollIntoView({ block: 'start' })}
