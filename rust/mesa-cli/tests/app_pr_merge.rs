@@ -5,6 +5,7 @@
 #[allow(dead_code)]
 mod common;
 
+use common::bots::{done, scout};
 use common::prs::{HEAD, also, on_bitbucket, on_github};
 use common::{Live, message};
 use serde_json::{Value, json};
@@ -278,29 +279,99 @@ fn bitbucket_threads_are_resolved_and_opened_again() {
     assert_eq!(wrote(&live, "twg-wrote"), before);
 }
 
-/// Refused to any agent, on either provider, before the provider is asked anything.
-#[test]
-fn an_agent_neither_merges_nor_resolves() {
-    for (live, number) in [(on_github(), "12"), (on_bitbucket(), "31")] {
-        live.session("fe000008", json!({"review": {"pr": 12, "round": 1}}));
+/// `on_github`, with a gh that resolves and opens again thread 1 of its pull request.
+fn threads_on_github() -> Live {
+    let live = on_github();
+    let on = json!({"data": {"node": {"pullRequest": {"number": 12, "repository": {"nameWithOwner": "acme/lantern-cove"}}}}});
+    let done = |name: &str, resolved: bool| json!({"data": {name: {"thread": {"id": "1", "isResolved": resolved}}}});
+    let (resolved, reopened) = (
+        done("resolveReviewThread", true),
+        done("unresolveReviewThread", false),
+    );
+    also(
+        &live,
+        "gh",
+        &format!(
+            "  *'unresolveReviewThread('*) echo reopen >> \"$HOME/gh-threads\"; echo '{reopened}'; exit 0 ;;
+  *'resolveReviewThread('*) echo resolve >> \"$HOME/gh-threads\"; echo '{resolved}'; exit 0 ;;
+  *'on PullRequestReviewThread'*) echo '{on}'; exit 0 ;;"
+        ),
+    );
+    live
+}
+
+/// Both providers with a bot `scout`, an advisor `sage`, and a session of each kind on lantern-cove.
+fn with_agents() -> [(Live, &'static str); 2] {
+    [(threads_on_github(), "12"), (ready_on_bitbucket(), "31")].map(|(live, number)| {
+        scout(&live);
+        let sage = ["create", "sage", "--project", "lantern-cove"];
+        done(&live, &[&sage[..], &["--purpose", "Advise."]].concat());
+        done(&live, &["set", "sage", "advisorLines", "400"]);
+        live.session("fe000007", json!({"bot": "sage"}));
+        let review = json!({"pr": 12, "round": 1, "mode": "drafts", "head": HEAD});
+        live.session("fe000008", json!({"review": review}));
         live.session("fe000009", json!({}));
+        live.session("fe00000a", json!({"bot": "scout"}));
+        (live, number)
+    })
+}
+
+#[test]
+fn an_agent_merges_and_resolves() {
+    for (live, number) in with_agents() {
         for agent in [
-            [("MESA_SESSION_ID", "fe000008")],
             [("MESA_SESSION_ID", "fe000009")],
+            [("MESA_SESSION_ID", "fe00000a")],
             [("CLAUDECODE", "1")],
         ] {
+            let ran = |args: &[&str]| {
+                let said = live.said(&[args, &["--json"]].concat(), "", &agent);
+                assert_eq!(said["ok"], true, "{agent:?} {args:?}: {said}");
+                let receipt = said["data"]["receipt"]["path"].as_str().unwrap();
+                let kept = live.read(&format!("vault/{receipt}"));
+                let [(name, id)] = agent;
+                let by = kept.lines().find(|l| l.starts_with("actor:"));
+                match name {
+                    "MESA_SESSION_ID" => assert!(by.is_some_and(|l| l.contains(id)), "{kept}"),
+                    _ => assert_eq!(by, None, "{kept}"),
+                }
+                said
+            };
+            let merged = ran(&["prs", "merge", "lantern-cove", number]);
+            assert_eq!(merged["data"]["number"].to_string(), number);
+            let resolve = ["prs", "resolve", "lantern-cove", number, "1"];
+            assert_eq!(ran(&resolve)["data"]["resolved"], true);
+            let reopened = ran(&[&resolve[..], &["--reopen"]].concat());
+            assert_eq!(reopened["data"]["resolved"], false);
+        }
+        // In a session of the project the number is enough.
+        let inside = [("MESA_SESSION_ID", "fe000009")];
+        let merged = live.said(&["prs", "merge", number, "--json"], "", &inside);
+        assert_eq!(merged["data"]["project"], "lantern-cove", "{merged}");
+    }
+}
+
+/// Before the provider is asked anything, also when they name another profile.
+#[test]
+fn a_review_session_and_an_advisor_neither_merge_nor_resolve() {
+    for (live, number) in with_agents() {
+        for (id, profile, why) in [
+            ("fe000008", "default", "review session fe000008 cannot"),
+            ("fe000007", "default", "an advisor, never merges, resolves"),
+            ("fe000008", "elsewhere", "is of another profile and cannot"),
+        ] {
+            let agent = [("MESA_SESSION_ID", id), ("MESA_PROFILE", profile)];
             for args in [
-                &["prs", "merge", "lantern-cove", number, "--yes", "--json"][..],
-                &["prs", "resolve", "lantern-cove", number, "1", "--json"],
+                &["prs", "merge", "lantern-cove", number, "--yes"][..],
+                &["prs", "resolve", "lantern-cove", number, "1"],
+                &["prs", "resolve", "lantern-cove", number, "1", "--reopen"],
             ] {
-                let refused = live.said(args, "", &agent);
-                assert!(
-                    message(&refused).contains("is a person's to do"),
-                    "{refused}"
-                );
+                let args = [args, &["--profile", "default", "--json"]].concat();
+                let refused = live.said(&args, "", &agent);
+                assert!(message(&refused).contains(why), "{refused}");
             }
         }
-        for file in ["gh-asked", "gh-merged", "twg-wrote"] {
+        for file in ["gh-asked", "gh-merged", "gh-threads", "twg-wrote"] {
             assert_eq!(wrote(&live, file), "", "{file}");
         }
     }

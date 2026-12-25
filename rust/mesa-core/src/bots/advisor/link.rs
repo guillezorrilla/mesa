@@ -18,6 +18,7 @@ const NEVER: &[&str] = &[
     "prs finish",
     "prs merge",
     "prs publish",
+    "prs resolve",
     "prs start",
 ];
 
@@ -266,7 +267,7 @@ pub(crate) fn caller(call: &Call, crew: &Crew) -> Result<Option<Value>, Failure>
         .find(|bot| bot["name"] == name && is_advisor(bot)))
 }
 
-/// Refuses `call` from an advisor's session when it would merge, publish or push.
+/// Refuses `call` from an advisor's session when it would merge, resolve, publish or push.
 pub(crate) fn guard(call: &Call) -> Result<(), Failure> {
     if !NEVER.contains(&call.name.as_str()) || crate::profile::context::window_id().is_none() {
         return Ok(());
@@ -275,7 +276,7 @@ pub(crate) fn guard(call: &Call) -> Result<(), Failure> {
         return Ok(());
     };
     let message = format!(
-        "{}, an advisor, never merges, approves or pushes: its verdict is mesa advisor record",
+        "{}, an advisor, never merges, resolves, approves or pushes: its verdict is mesa advisor record",
         advisor["name"].as_str().unwrap_or_default()
     );
     Err(Failure::usage(message))

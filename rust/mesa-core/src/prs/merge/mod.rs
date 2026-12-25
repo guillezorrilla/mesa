@@ -1,8 +1,9 @@
-//! `mesa prs merge`: a pull request merged by a person, by project and number or by its URL. It is
-//! refused when it is closed, when they may not merge, when the repository does not allow the way, when
-//! the branch moved, and (unless --yes) when it conflicts, a check fails or a rule holds it back. Then
-//! the provider merges it, at the head Mesa read; or GitHub's auto-merge goes on or off. Kept as a merge
-//! receipt. The CLI's flag checks are cli/checks.rs's.
+//! `mesa prs merge`: a pull request merged by project and number (in a session, the number alone) or by
+//! its URL, never by a review session. It is refused when it is closed, when the person may not merge,
+//! when the repository does not allow the way, when the branch moved, and (unless --yes) when it
+//! conflicts, a check fails or a rule holds it back. Then the provider merges it, at the head Mesa
+//! read; or GitHub's auto-merge goes on or off. Kept as a merge receipt. The CLI's flag checks are
+//! cli/checks.rs's.
 
 pub(super) mod bitbucket;
 pub(super) mod github;
@@ -34,7 +35,7 @@ enum Auto {
 }
 
 fn merged(call: &Call) -> Result<ExitCode, Failure> {
-    crate::prs::reach::guard::by_a_person("Merging a pull request")?;
+    crate::prs::reach::guard::not_in_a_review(call, "merge a pull request")?;
     let given = |f: &str| call.values.given(f);
     let auto = match (given("auto"), given("disable-auto")) {
         (true, _) => Some(Auto::On),
@@ -43,11 +44,11 @@ fn merged(call: &Call) -> Result<ExitCode, Failure> {
     };
     let pr = call.arg("pr");
     let (project, number) = match call.one("number") {
-        Some(n) => (pr.to_owned(), crate::prs::reach::number(n)),
-        None => match crate::prs::reach::link::url_target(call, pr) {
+        None if pr.contains(':') => match crate::prs::reach::link::url_target(call, pr) {
             Ok(target) => target,
             Err(code) => return Ok(code),
         },
+        _ => crate::prs::review::caller::target(call)?,
     };
     let at = crate::prs::reach::reached(call, &project)?;
     let _acting = crate::prs::list::kept::acting(call, &at, number);
@@ -104,6 +105,7 @@ fn merged(call: &Call) -> Result<ExitCode, Failure> {
         kind: "merge",
         summary,
         project: Some(project),
+        actor: crate::profile::context::window_id(),
         inputs,
         outputs: json!({"provider": merge.at.provider, "repo": merge.at.repo, "head": head}),
         ..Default::default()

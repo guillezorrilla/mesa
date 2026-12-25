@@ -2839,7 +2839,7 @@ Example: `mesa prs finish lantern-cove 482 --as approve --text "Reads well"`
 
 ### `mesa prs resolve <project> <number> <thread> [--reopen]`
 
-Resolve a review thread on a pull request, or open it again with --reopen; a person does this, never an agent
+Resolve a review thread on a pull request, or open it again with --reopen; never from a review session or an advisor
 
 - `--reopen`: Open the thread again
 
@@ -2870,7 +2870,7 @@ Example: `mesa prs publish lantern-cove 482`
 
 ### `mesa prs merge <pr> [number] [--squash] [--merge] [--rebase] [--fast-forward] [--head <string>] [--yes] [--auto] [--disable-auto] [--caller <string>]`
 
-Merge a pull request on GitHub or Bitbucket, the way its repository does by default, never past its rules; refused when you may not merge there, and unless --yes when it conflicts, a check fails or a rule holds it back; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is its URL or <project> <number>; a person does this, never an agent
+Merge a pull request on GitHub or Bitbucket, the way its repository does by default, never past its rules; refused when you may not merge there, and unless --yes when it conflicts, a check fails or a rule holds it back; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is its URL, <project> <number>, or in a session the number alone; never from a review session or an advisor
 
 - `--squash`: Squash its commits into one
 - `--merge`: Keep its commits under a merge commit

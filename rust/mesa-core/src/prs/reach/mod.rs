@@ -97,7 +97,8 @@ pub fn number(text: &str) -> f64 {
 /// `prTarget`: `<project> <number>`, or only `<number>` from inside a Mesa session, whose project
 /// it is (`callerProject`); then the number as `wholeNumber` reads it.
 pub fn target(call: &Call) -> Option<Result<(String, f64), Failure>> {
-    let first = call.one("project")?;
+    // `prs merge` names it `pr`, as it may be a URL.
+    let first = call.one("project").or_else(|| call.one("pr"))?;
     let (project, n) = match call.one("number") {
         Some(n) => (first.to_owned(), n),
         None => {
