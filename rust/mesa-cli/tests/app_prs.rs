@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Live, bots, case, message};
+use common::{Live, bots, case, files, message};
 use serde_json::{Value, json};
 
 #[test]
@@ -1937,4 +1937,313 @@ fn a_bitbucket_row_has_its_place_and_what_its_own_reads_say() {
     let listed = live.json(&["prs", "--json"], &[]);
     let numbers: Vec<u64> = places(&listed).iter().map(|p| p.0).collect();
     assert_eq!(numbers, [31, 32], "{listed}");
+}
+
+/// Puts `cases` of a shell `case "$*"` before those of the fake `tool`.
+fn also(live: &Live, tool: &str, cases: &str) {
+    let real = live.bin.join(format!("{tool}-rest"));
+    std::fs::rename(live.bin.join(tool), &real).unwrap();
+    let rest = real.display();
+    live.tool(
+        tool,
+        &format!("case \"$*\" in\n{cases}\nesac\nexec '{rest}' \"$@\"\n"),
+    );
+}
+
+/// The other side of a pull request: its author's clone of the bare origin the project fetches from.
+struct Author<'a> {
+    live: &'a Live,
+    clone: std::path::PathBuf,
+}
+
+impl<'a> Author<'a> {
+    /// Origin has `main`, and the clone is on the pull request's branch off it.
+    fn of(live: &'a Live) -> Self {
+        let project = live.home.join("code/lantern-cove");
+        let bare = live.home.join("origin.git");
+        let bare = bare.to_str().unwrap();
+        live.git(&live.home, &["init", "-q", "--bare", bare]);
+        live.git(&project, &["push", "-q", bare, "HEAD:refs/heads/main"]);
+        live.tool("fake-ssh", &format!("exec git-upload-pack '{bare}'\n"));
+        let ssh = live.bin.join("fake-ssh");
+        live.git(
+            &project,
+            &["config", "core.sshCommand", ssh.to_str().unwrap()],
+        );
+        live.git(&live.home, &["clone", "-q", "-b", "main", bare, "author"]);
+        let author = Author {
+            live,
+            clone: live.home.join("author"),
+        };
+        author.git(&["config", "user.name", "Rosa Tide"]);
+        author.git(&["config", "user.email", "rosa@example.test"]);
+        author.git(&["checkout", "-q", "-b", "feat/tide"]);
+        author
+    }
+
+    fn git(&self, args: &[&str]) {
+        self.live.git(&self.clone, args);
+    }
+
+    /// Commits `text` as `file` on the branch checked out; the commit.
+    fn commit(&self, file: &str, text: &str) -> String {
+        std::fs::write(self.clone.join(file), text).unwrap();
+        self.git(&["add", "."]);
+        self.git(&["commit", "-q", "-m", &format!("change {file}")]);
+        self.head()
+    }
+
+    fn head(&self) -> String {
+        let on = self.live.read("author/.git/HEAD");
+        let on = on.trim().strip_prefix("ref: ").unwrap();
+        self.live
+            .read(&format!("author/.git/{on}"))
+            .trim()
+            .to_owned()
+    }
+
+    fn push(&self, to: &str) {
+        self.git(&["push", "-q", "--force", "origin", &format!("HEAD:{to}")]);
+    }
+
+    /// Main gets `file`, and the branch merges it or, with `rebase`, is moved onto it.
+    fn take_main(&self, how: &str, file: &str) {
+        self.git(&["checkout", "-q", "main"]);
+        self.commit(file, "from main\n");
+        self.push("refs/heads/main");
+        self.git(&["checkout", "-q", "feat/tide"]);
+        self.git(&[how, "-q", "main"]);
+    }
+}
+
+/// `prs diff --since-review` of pull request `number`: what it says it compared, and the files it has.
+fn since_review(live: &Live, number: &str) -> (Value, Vec<String>) {
+    let args = [
+        "prs",
+        "diff",
+        "lantern-cove",
+        number,
+        "--since-review",
+        "--json",
+    ];
+    let read = live.json(&args, &[]);
+    let rows = read["data"]["rows"].as_array().unwrap();
+    let changed = rows.iter().filter_map(|row| {
+        let name = row["left"].as_str()?.strip_prefix("diff --git a/")?;
+        Some(name.split(' ').next()?.to_owned())
+    });
+    (read["data"]["since"].clone(), changed.collect())
+}
+
+/// The author's lines in three places of one file, each far enough from the others to merge.
+fn tide(first: &str, last: &str) -> String {
+    format!("{first}\n2\n3\n4\n5\n6\n7\n8\n9\n{last}\n")
+}
+
+/// Pull request 12 with my reviews, each a state and its commit, and its head now.
+fn reviewed_on_github(live: &Live, reviews: &[(&str, &str)], head: &str) {
+    let mut show: Value = serde_json::from_str(&live.read("gh/show.json")).unwrap();
+    let pr = &mut show["data"]["repository"]["pullRequest"];
+    let reviews = reviews.iter().map(|(state, commit)| {
+        json!({"body": "Read.", "createdAt": "2026-01-02T08:30:00Z", "state": state,
+            "author": {"login": "me"}, "commit": {"oid": commit}, "comments": {"nodes": []}})
+    });
+    pr["summaries"]["nodes"] = reviews.collect();
+    pr["headRefOid"] = json!(head);
+    live.write("gh/show.json", &show.to_string());
+}
+
+const WHOLE: &str =
+    "diff --git a/whole.rs b/whole.rs\n--- a/whole.rs\n+++ b/whole.rs\n@@ -1 +1 @@\n-a\n+b\n";
+
+/// `on_github` with an origin its author pushes to.
+fn next_round_on_github() -> Live {
+    let live = on_github();
+    let origin = "git@github.com:acme/lantern-cove.git";
+    let project = live.home.join("code/lantern-cove");
+    live.git(&project, &["remote", "set-url", "origin", origin]);
+    live.write("whole.diff", WHOLE);
+    also(
+        &live,
+        "gh",
+        "  'pr diff '*) cat \"$HOME/whole.diff\"; exit 0 ;;",
+    );
+    live
+}
+
+/// Only the author's changes since my review: not what a merge of the base brought in, in another file
+/// or in the same one, and nothing in the project's checkout moves.
+#[test]
+fn prs_diff_since_review_leaves_out_what_the_base_brought_in() {
+    let live = next_round_on_github();
+    let author = Author::of(&live);
+    author.git(&["checkout", "-q", "main"]);
+    author.commit("tide.rs", &tide("1", "10"));
+    author.push("refs/heads/main");
+    author.git(&["checkout", "-q", "feat/tide"]);
+    author.git(&["merge", "-q", "main"]);
+    let reviewed = author.commit("tide.rs", &tide("1", "ring"));
+    author.push("refs/pull/12/head");
+    // Main changes the first line of the same file, and another file.
+    author.git(&["checkout", "-q", "main"]);
+    author.commit("tide.rs", &tide("main", "10"));
+    author.git(&["checkout", "-q", "feat/tide"]);
+    author.take_main("merge", "main.rs");
+    author.commit("alarm.rs", "ring();\n");
+    author.push("refs/pull/12/head");
+    reviewed_on_github(&live, &[("COMMENTED", &reviewed)], &author.head());
+
+    let project = "code/lantern-cove/.git";
+    let refs = files(&live.home.join(project).join("refs"));
+    let (since, changed) = since_review(&live, "12");
+    assert_eq!(
+        since,
+        json!({"commit": reviewed, "gone": false, "commits": 1})
+    );
+    assert_eq!(changed, ["alarm.rs"]);
+    assert_eq!(files(&live.home.join(project).join("refs")), refs);
+    assert!(!live.home.join(project).join("FETCH_HEAD").exists());
+
+    let shown = live.json(&["prs", "show", "lantern-cove", "12", "--json"], &[]);
+    let expected = json!({"commit": reviewed, "moved": true});
+    assert_eq!(shown["data"]["reviewed"], expected);
+}
+
+/// After a rebase, what I reviewed is still told from what is new; once the commit is gone, or when
+/// git cannot say, every change shows with why.
+#[test]
+fn prs_diff_since_review_after_a_force_push() {
+    let live = next_round_on_github();
+    let author = Author::of(&live);
+    let reviewed = author.commit("tide.rs", "ring();\n");
+    author.push("refs/pull/12/head");
+    author.take_main("rebase", "main.rs");
+    author.commit("alarm.rs", "ring();\n");
+    author.push("refs/pull/12/head");
+    reviewed_on_github(&live, &[("APPROVED", &reviewed)], &author.head());
+    let (since, changed) = since_review(&live, "12");
+    assert_eq!(
+        since,
+        json!({"commit": reviewed, "gone": false, "commits": 1})
+    );
+    assert_eq!(changed, ["alarm.rs"]);
+
+    // The author takes the merge of the base out again: it is no change of theirs.
+    let with_main = author.head();
+    author.git(&["reset", "-q", "--hard", &reviewed]);
+    author.commit("alarm.rs", "ring();\n");
+    author.commit("bell.rs", "ring();\n");
+    author.push("refs/pull/12/head");
+    reviewed_on_github(&live, &[("APPROVED", &with_main)], &author.head());
+    let (since, changed) = since_review(&live, "12");
+    assert_eq!(since["commits"], 1);
+    assert_eq!(changed, ["bell.rs"]);
+
+    let gone = "1111111111111111111111111111111111111111";
+    reviewed_on_github(&live, &[("APPROVED", gone)], &author.head());
+    let (since, changed) = since_review(&live, "12");
+    assert_eq!(
+        since,
+        json!({"commit": gone, "gone": true, "commits": null})
+    );
+    assert_eq!(changed, ["whole.rs"]);
+
+    live.tool("fake-ssh", "echo 'no route to host' >&2; exit 255\n");
+    let (since, changed) = since_review(&live, "12");
+    assert_eq!(
+        (&since["gone"], &since["commits"]),
+        (&json!(false), &Value::Null)
+    );
+    assert!(
+        since["problem"]
+            .as_str()
+            .unwrap()
+            .contains("no route to host"),
+        "{since}"
+    );
+    assert_eq!(changed, ["whole.rs"]);
+}
+
+/// Without a review of mine on the provider, a review session's head is what I reviewed; without
+/// either there is nothing to compare with.
+#[test]
+fn prs_diff_since_review_without_a_review_on_the_provider() {
+    let live = next_round_on_github();
+    let author = Author::of(&live);
+    let first = author.commit("tide.rs", "ring();\n");
+    author.commit("alarm.rs", "ring();\n");
+    author.push("refs/pull/12/head");
+    reviewed_on_github(&live, &[], &author.head());
+    let (since, changed) = since_review(&live, "12");
+    assert_eq!((since, changed), (Value::Null, vec!["whole.rs".to_owned()]));
+
+    let state = |state: &str| json!({"state": state, "confidence": 1, "at": "2026-01-01T10:00:00.000Z", "source": "hook"});
+    let review =
+        |round: u32, head: &str| json!({"pr": 12, "round": round, "mode": "drafts", "head": head});
+    live.session(
+        "fe000007",
+        json!({"review": review(1, &first), "lastState": state("idle")}),
+    );
+    // One still at work has not reviewed anything yet, and one that failed never did.
+    live.session(
+        "fe000008",
+        json!({"review": review(2, &author.head()), "lastState": state("working")}),
+    );
+    live.session(
+        "fe000009",
+        json!({"review": review(3, &author.head()), "lastState": state("failed")}),
+    );
+    let (since, changed) = since_review(&live, "12");
+    assert_eq!(since["commit"], json!(first));
+    assert_eq!(changed, ["alarm.rs"]);
+}
+
+/// On Bitbucket the pull request's activity says its head when I last reviewed, an answer of mine aside.
+#[test]
+fn prs_diff_since_review_on_bitbucket() {
+    let live = on_bitbucket();
+    let project = live.home.join("code/lantern-cove");
+    let origin = "git@bitbucket.org:kelp/lantern-cove.git";
+    live.git(&project, &["remote", "set-url", "origin", origin]);
+    let author = Author::of(&live);
+    let reviewed = author.commit("tide.rs", "ring();\n");
+    author.commit("alarm.rs", "ring();\n");
+    author.push("refs/heads/feat/tide");
+    let head = author.head();
+    let mut pr: Value = serde_json::from_str(&live.read("pr.json")).unwrap();
+    pr["source"]["commit"] = json!({"hash": head[..12]});
+    // From a fork, which is reached as origin is.
+    pr["source"]["repository"] = json!({"full_name": "rosa/lantern-cove"});
+    pr["destination"]["repository"] = json!({"full_name": "kelp/lantern-cove"});
+    live.write("pr.json", &pr.to_string());
+    let update = |at: &str, head: &str| json!({"update": {"date": at, "source": {"commit": {"hash": head[..12]}}}});
+    let me = json!({"uuid": "{m1}", "account_id": "m1"});
+    let events = json!([
+        {"comment": {"created_on": "2026-01-02T12:30:00+00:00", "user": me, "pending": false}},
+        {"comment": {"created_on": "2026-01-02T12:00:00+00:00", "user": me, "inline": {}, "parent": {"id": 1}, "pending": false}},
+        update("2026-01-02T11:00:00+00:00", &head),
+        {"approval": {"date": "2026-01-02T10:00:00+00:00", "user": me}},
+        update("2026-01-02T09:00:00+00:00", &reviewed),
+    ]);
+    live.write("activity.json", &events.to_string());
+    let activity =
+        "  'bitbucket pull-requests activity 31 '*) cat \"$HOME/activity.json\"; exit 0 ;;";
+    also(&live, "twg", activity);
+    let (since, changed) = since_review(&live, "31");
+    let commit = &reviewed[..12];
+    assert_eq!(
+        since,
+        json!({"commit": commit, "gone": false, "commits": 1})
+    );
+    assert_eq!(changed, ["alarm.rs"]);
+
+    // Text alone is only a comment in the conversation there, so Mesa keeps what I finished on.
+    live.write("activity.json", "[]");
+    let show = ["prs", "show", "lantern-cove", "31", "--json"];
+    assert_eq!(live.json(&show, &[])["data"]["reviewed"], Value::Null);
+    let sent = finish(&live, "31", &["--as=comment", "--text=Read it all"], &[]);
+    assert_eq!(sent["ok"], true, "{sent}");
+    let shown = live.json(&show, &[]);
+    let expected = json!({"commit": head[..12], "moved": false});
+    assert_eq!(shown["data"]["reviewed"], expected);
 }

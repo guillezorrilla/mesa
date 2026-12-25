@@ -57,7 +57,7 @@ export function PrReview(props: {
   );
   return (
     <>
-      <PrNotices pr={pr} onAnswers={review.answers} />
+      <PrNotices pr={pr} since={review.since} onAnswers={review.answers} />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
       <div ref={row} onKeyDown={stack.onKeyDown} className="relative flex min-h-0 flex-1">
         {columns.files && (
@@ -69,10 +69,11 @@ export function PrReview(props: {
             keep={DIFF_MIN}
           >
             <FilesColumn
-              files={pr.files}
+              // The provider counts every change, which the shorter diff is not.
+              files={review.view === 'since' && review.diff.data ? [] : pr.files}
               stack={stack}
               search={search}
-              notesOn={(path) => pr.threads.filter((thread) => thread.path === path).length}
+              notesOn={(path) => threads.shown.filter((thread) => thread.path === path).length}
               onHide={() => columns.showFiles(false)}
               current={review.current}
               onShow={review.showFile}
@@ -87,6 +88,8 @@ export function PrReview(props: {
           className="flex min-h-0 flex-1 basis-0 flex-col"
         >
           <ChangesBar
+            view={review.view}
+            onView={review.showView}
             stack={stack}
             threads={threads}
             onStep={review.step}
@@ -96,6 +99,7 @@ export function PrReview(props: {
           />
           <ChangesPane
             pr={pr}
+            view={review.view}
             diff={review.diff}
             stack={stack}
             threads={threads}
@@ -127,11 +131,12 @@ export function PrReview(props: {
                   inDiff={review.inDiff}
                   onGo={review.goToThread}
                   onGoToDraft={review.goToPlace}
+                  canGoTo={review.canGoTo}
                   onDiscard={props.onDiscard}
                   renderThread={(thread) => card(thread, false)}
                 />
               ) : (
-                <AboutPanel pr={pr} sessions={props.sessions} />
+                <AboutPanel pr={pr} since={review.since} sessions={props.sessions} />
               )}
             </SideColumn>
           </KeptColumn>

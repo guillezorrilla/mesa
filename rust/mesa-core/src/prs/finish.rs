@@ -124,7 +124,12 @@ fn finished(call: &Call) -> Result<ExitCode, Failure> {
         Failure::internal(format!("{why}{kept}"))
     })?;
     // The review is out, whatever becomes of the file: a finding left in it is matched by its draft.
-    let untidy = findings.sent(&posted).err().map(|failure| failure.message);
+    let head = read.detail.get("headSha").and_then(Value::as_str);
+    let kept = head.map_or(Ok(()), |head| {
+        crate::prs::since::reviewed::finished(call, project, number, head)
+    });
+    let untidy = findings.sent(&posted).and(kept).err();
+    let untidy = untidy.map(|failure| failure.message);
 
     let comments = sorted.mine.len();
     let data = json!({"verdict": verdict.name(), "text": text.is_some(), "comments": comments, "heldBack": held});

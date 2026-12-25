@@ -23,6 +23,16 @@ export const lineIn = (place: Place, rows: readonly DiffRow[]) =>
     : undefined;
 
 /**
+ * Whether the diff since my review shows `place`: a thread on code that is gone is above its file's
+ * lines. The old lines there are the ones I reviewed, not the base's, which a comment's are.
+ */
+export const isInSince = (place: Place & { outdated?: boolean }, files: readonly DiffFile[]) =>
+  files.some(
+    ({ path, rows }) =>
+      path === place.path && (place.outdated || (place.side !== 'old' && rowOf(place, rows) >= 0)),
+  );
+
+/**
  * The threads as the diff shows them: by file, in each the ones on no line first, then by line;
  * those on a file the diff does not have come last.
  */

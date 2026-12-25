@@ -17,6 +17,7 @@ export function CommentsPanel(props: {
   inDiff: (path: string | null) => boolean;
   onGo: (thread: Thread) => void;
   onGoToDraft: (draft: PrDraft) => void;
+  canGoTo: (draft: PrDraft) => boolean;
   onDiscard: (draft: PrDraft) => void;
   /** Draws a thread whole, for one the diff has no file of. */
   renderThread: (thread: Thread) => ReactNode;
@@ -66,7 +67,7 @@ export function CommentsPanel(props: {
                   place={draft}
                   who="You"
                   body={draft.body}
-                  onGo={inDiff(draft.path) ? () => props.onGoToDraft(draft) : undefined}
+                  onGo={props.canGoTo(draft) ? () => props.onGoToDraft(draft) : undefined}
                 />
                 <Button
                   variant="ghost"

@@ -1,4 +1,4 @@
-import type { PrDetail } from '@mesa/core';
+import type { PrDetail, PrSince } from '@mesa/core';
 import { counted, PR_CLIS, threadProgress } from '@mesa/core/browser';
 import {
   CircleSlash,
@@ -30,8 +30,16 @@ export function progressWords(pr: PrDetail) {
   return `${done} of your ${counted(of, 'comment')} ${by === 'verdicts' ? 'addressed or partly' : 'resolved'}`;
 }
 
+/** Why every change shows on a next round, when core could not tell the new ones. */
+function whyAll(since?: PrSince | null) {
+  if (since?.gone) return 'The commit you reviewed is gone, so these are all the changes.';
+  if (since?.problem)
+    return `These are all the changes, as Mesa could not compare: ${since.problem}.`;
+  return undefined;
+}
+
 /** What to know of the pull request before reading it, the most important first; often nothing. */
-export function prNotices(pr: PrDetail, now: number): Notice[] {
+export function prNotices(pr: PrDetail, now: number, since?: PrSince | null): Notice[] {
   const notices: Notice[] = [];
   if (pr.state === 'merged')
     notices.push({ kind: 'merged', icon: GitMerge, tone: QUIET, text: 'It is merged.' });
@@ -65,13 +73,15 @@ export function prNotices(pr: PrDetail, now: number): Notice[] {
       text: `${counted(pr.drafts.length, 'draft comment')} ${one ? 'is' : 'are'} waiting on ${PR_CLIS[pr.provider].name}. Only you can see ${one ? 'it' : 'them'} until you submit.`,
     });
   }
-  if (pr.bucket === 'updated') {
+  if (pr.bucket === 'updated' || pr.reviewed?.moved) {
     const progress = progressWords(pr);
     notices.push({
       kind: 'news',
       icon: History,
       tone: NEWS,
-      text: `${standing(pr, now)}${progress ? ` ${progress}.` : ''}`,
+      text: [standing(pr, now, since), progress && `${progress}.`, whyAll(since)]
+        .filter(Boolean)
+        .join(' '),
     });
   }
   return notices;

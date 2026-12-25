@@ -2717,11 +2717,13 @@ Show one pull request: where it stands for you, your threads with the author's l
 
 Example: `mesa prs show lantern-cove 482`
 
-### `mesa prs diff <project> <number>`
+### `mesa prs diff <project> <number> [--since-review]`
 
 Show a pull request's changes, base to head, as one patch
 
-Example: `mesa prs diff lantern-cove 482`
+- `--since-review`: Only what its author changed since your last review, without what the base brought in; every change, saying so, when the commit you reviewed is gone
+
+Example: `mesa prs diff lantern-cove 482 --since-review`
 
 ### `mesa prs file <project> <number> --path <string>`
 

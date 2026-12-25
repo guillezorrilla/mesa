@@ -4978,7 +4978,13 @@
         "project",
         "number"
       ],
-      "example": "mesa prs diff lantern-cove 482"
+      "flags": {
+        "since-review": {
+          "type": "boolean",
+          "description": "Only what its author changed since your last review, without what the base brought in; every change, saying so, when the commit you reviewed is gone"
+        }
+      },
+      "example": "mesa prs diff lantern-cove 482 --since-review"
     },
     {
       "name": "prs file",

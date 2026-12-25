@@ -81,6 +81,10 @@ export type PrRead = {
   headRef: string;
   /** The head commit, when the provider said it. */
   headSha?: string;
+  /** The base's commit as the provider last knew it. */
+  baseSha?: string;
+  /** The fork its head is in, on Bitbucket. */
+  headRepo?: string;
   additions: number;
   deletions: number;
   /** The head commit's checks rolled up; null when it has none. */
