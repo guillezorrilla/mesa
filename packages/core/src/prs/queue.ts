@@ -43,4 +43,6 @@ export type PrQueue = {
   verdict: Verdict | null;
   /** My Pending drafts. */
   unsent: number | null;
+  /** The findings on it I have not decided on, the ones held back too. */
+  undecided: number;
 };

@@ -233,10 +233,14 @@ impl Findings {
         sorted
     }
 
-    /// Keeps the words and the place of each undecided draft, before its pending copy goes.
-    pub fn hold(&mut self, sorted: &Sorted) -> Result<(), Failure> {
+    /// Keeps the words and the place of each undecided draft, before its pending copy goes, with
+    /// `head`, the commit its lines are of.
+    pub fn hold(&mut self, sorted: &Sorted, head: &Value) -> Result<(), Failure> {
         self.take(&sorted.from);
-        self.rows.extend(sorted.held.iter().cloned());
+        self.rows.extend(sorted.held.iter().cloned().map(|mut row| {
+            row["head"] = head.clone();
+            row
+        }));
         self.save()
     }
 
@@ -252,6 +256,12 @@ impl Findings {
         }
         self.save()
     }
+}
+
+/// How many findings are recorded for the pull request, for the list, which reads no drafts.
+pub(crate) fn count(call: &Call, project: &str, number: &Value) -> usize {
+    let number = number.as_f64().unwrap_or_default();
+    read(&file_of(call, project, number)).map_or(0, |rows| rows.len())
 }
 
 /// Marks each of `drafts` that is a finding with its `finding`, and gives the ones held back.
@@ -372,7 +382,11 @@ fn plain(body: &Value) -> String {
 }
 
 fn about(row: &Value) -> Value {
-    json!({"session": row["session"], "score": row["score"], "at": row["at"]})
+    let mut about = json!({"session": row["session"], "score": row["score"], "at": row["at"]});
+    if let Some(head) = row.get("head").filter(|_| row["held"] == true) {
+        about["head"] = head.clone();
+    }
+    about
 }
 
 /// Held `rows` of one draft as that draft.

@@ -9,7 +9,6 @@ import {
   diffMeta,
   envelope,
   failure,
-  fakeBridge,
   fill,
   labelled,
   PR_DRAFTS,
@@ -18,26 +17,18 @@ import {
   prDetail,
   press,
   radio,
-  renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
 import { shownEditor } from '@/lib/testing/editor';
-import { PrScreen } from '../PrScreen';
+import { box, card, inside, showPr } from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
 
 const [DRAFT] = PR_DRAFTS as [PrDraft, PrDraft];
 const REFUSED =
   'GitHub did not take a comment on src/edge/cache.ts:42; comment on lines its diff shows';
-const box = (name: string) =>
-  document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${name}"]`);
 const boxes = () =>
   [...document.querySelectorAll('textarea')].map((each) => each.getAttribute('aria-label'));
-const card = (name: string) => document.querySelector<HTMLElement>(`article[aria-label="${name}"]`);
-const inside = (element: HTMLElement | null, words: string) =>
-  [...(element?.querySelectorAll<HTMLElement>('button') ?? [])].find(
-    (each) => each.textContent?.trim() === words,
-  );
 const save = (name: string) => press(box(name), 'Enter', { metaKey: true });
 const shiftClick = (name: string) => {
   const plus = labelled(name);
@@ -45,29 +36,9 @@ const shiftClick = (name: string) => {
   return act(async () => void plus?.dispatchEvent(event));
 };
 
-/** The screen on what `pr()` is at each read. */
-async function show(
-  pr: () => PrDetail,
-  more: Parameters<typeof fakeBridge>[0] = {},
-  at?: 'finish',
-) {
-  const { bridge, calls } = fakeBridge({
-    'prs show': () => envelope(pr()),
-    'prs diff': () => envelope({ rows: PR_ROWS }),
-    ...more,
-  });
-  const byTestId = await renderWithMesa(
-    <PrScreen project="storefront" number={477} at={at} onBack={() => undefined} />,
-    bridge,
-  );
-  const asked = (command: string) =>
-    calls.filter((c) => c[1] === 'prs' && c[2] === command).map((c) => c.slice(3));
-  return { byTestId, asked };
-}
-
 test('a plus on a new or an old line writes a draft there, and Shift takes several lines', async () => {
   let drafts: PrDetail['drafts'] = [];
-  const { asked } = await show(() => prDetail({ drafts }), {
+  const { asked } = await showPr(() => prDetail({ drafts }), {
     'prs draft': () => {
       drafts = [{ ...DRAFT, from: 41, body: 'One key for both?' }];
       return envelope({ ...drafts[0], receipt: null });
@@ -101,7 +72,7 @@ test('a plus on a new or an old line writes a draft there, and Shift takes sever
 });
 
 test('a drag over the pluses takes its lines', async () => {
-  await show(prDetail);
+  await showPr(prDetail);
   await pointer(labelled('Comment on line 40') as HTMLElement, 'pointerdown');
   await pointer(labelled('Comment on line 42')?.parentElement as HTMLElement, 'pointerover');
   await pointer(window, 'pointerup');
@@ -109,7 +80,7 @@ test('a drag over the pluses takes its lines', async () => {
 });
 
 test('a refused save says why and keeps the words, which come back with the screen', async () => {
-  await show(prDetail, { 'prs draft': () => failure(REFUSED, 'usage') });
+  await showPr(prDetail, { 'prs draft': () => failure(REFUSED, 'usage') });
   await click(labelled('Comment on line 42'));
   await fill(box('Comment on line 42'), 'Half a thought');
   await save('Comment on line 42');
@@ -119,7 +90,7 @@ test('a refused save says why and keeps the words, which come back with the scre
   await click(labelled('Comment on line 41'));
   expect(boxes()).toEqual(['Comment on line 41', 'Comment on line 42']);
 
-  await show(prDetail);
+  await showPr(prDetail);
   expect(box('Comment on line 42')?.value).toBe('Half a thought');
   // Esc puts it away with its words, and Cancel drops them.
   await press(box('Comment on line 42'), 'Escape');
@@ -132,17 +103,17 @@ test('a refused save says why and keeps the words, which come back with the scre
 });
 
 test('a comment on a file that left the changes is still there to finish', async () => {
-  await show(prDetail);
+  await showPr(prDetail);
   await click(labelled('Comment on line 1'));
   await fill(box('Comment on line 1'), 'And the 200?');
-  await show(prDetail, { 'prs diff': () => envelope({ rows: PR_ROWS.slice(0, 5) }) });
+  await showPr(prDetail, { 'prs diff': () => envelope({ rows: PR_ROWS.slice(0, 5) }) });
   expect(box('Comment on line 1')?.value).toBe('And the 200?');
   expect(document.body.textContent).toContain('test/edge/cache.test.ts, line 1');
 });
 
 test('a reply is a draft in its thread', async () => {
   let drafts: PrDetail['drafts'] = [];
-  const { asked } = await show(() => prDetail({ drafts }), {
+  const { asked } = await showPr(() => prDetail({ drafts }), {
     'prs draft': () => {
       drafts = [{ ...DRAFT, line: 40, side: 'old', body: 'A minute.', replyTo: 'T3' }];
       return envelope({ ...drafts[0], receipt: null });
@@ -160,14 +131,14 @@ test('a reply is a draft in its thread', async () => {
   expect(thread()?.contains(card('Your draft, cache.ts:40 (old)'))).toBe(true);
 });
 
-test('a draft is edited where it is, a finding is left as it was, and Discard asks', async () => {
+test('a draft is edited where it is, a finding is not a draft of mine, and Discard asks', async () => {
   let body = 'Key on the item id instead?';
   const finding = { session: 'rev00001', score: 8, at: '2026-12-25T00:00:00Z' };
   const drafts = (): PrDetail['drafts'] => [
     { ...DRAFT, body },
     { ...DRAFT, id: 'F1', line: 41, body: 'Hits never resets', finding },
   ];
-  const { byTestId, asked } = await show(() => prDetail({ drafts: drafts() }), {
+  const { byTestId, asked } = await showPr(() => prDetail({ drafts: drafts() }), {
     'prs edit-draft': (args) => {
       body = args.find((arg) => arg.startsWith('--text='))?.slice(7) ?? '';
       return envelope({ id: 'D1', receipt: null });
@@ -186,7 +157,7 @@ test('a draft is edited where it is, a finding is left as it was, and Discard as
 });
 
 test('a line of the whole file takes a comment, and a refused one says so there', async () => {
-  const { asked } = await show(prDetail, {
+  const { asked } = await showPr(prDetail, {
     'prs file': () => envelope({ path: 'src/edge/cache.ts', text: 'a\nb\nc\n' }),
     'prs draft': () => failure(REFUSED, 'usage'),
   });
@@ -217,7 +188,7 @@ test('Finish review says what goes and what stays, and warns of a failing check 
     checks: 'failing',
     checkList: [{ name: 'unit tests', state: 'failing' }],
   });
-  const { byTestId } = await show(() => pr, {}, 'finish');
+  const { byTestId } = await showPr(() => pr, {}, { at: 'finish' });
   const words = () => byTestId('finish-review-dialog')[0]?.textContent;
   expect(words()).toContain('Sends 2 comments to GitHub in your name.');
   expect(words()).toContain('1 finding from the agent is not decided yet and will not be sent.');
@@ -228,7 +199,7 @@ test('Finish review says what goes and what stays, and warns of a failing check 
 });
 
 test('with nothing to send only an approval goes', async () => {
-  const { byTestId } = await show(prDetail);
+  const { byTestId } = await showPr(prDetail);
   await click(byTestId('finish-review')[0]);
   expect(confirm(byTestId).disabled).toBe(true);
   await fill(box('Your words'), 'Reads well');
@@ -241,7 +212,7 @@ test('with nothing to send only an approval goes', async () => {
 test('a finish that fails keeps the words and says why; once sent the screen has the verdict', async () => {
   let sent = false;
   let fails = true;
-  const { byTestId, asked } = await show(
+  const { byTestId, asked } = await showPr(
     () =>
       sent
         ? prDetail({ bucket: 'waiting', verdict: 'changes' })
@@ -299,7 +270,7 @@ const SINCE_ROWS: DiffRow[] = [
   { kind: 'change', left: 'key(it)', right: 'key(item, width)', oldLine: 42, newLine: 42 },
 ];
 const nextRound = () =>
-  show(() => prDetail({ reviewed: { commit: 'a1', moved: true } }), {
+  showPr(() => prDetail({ reviewed: { commit: 'a1', moved: true } }), {
     'prs diff': (args) =>
       args.includes('--since-review')
         ? envelope({ rows: SINCE_ROWS, since: { commit: 'a1', gone: false, commits: 1 } })
@@ -345,11 +316,11 @@ test('since my review, a new line is taken only when all the changes show it too
 test('after a push a comment waits until I say its line is still the one', async () => {
   let headSha = 'a1';
   const answers = { 'prs draft': () => envelope({ ...DRAFT, receipt: null }) };
-  await show(() => prDetail({ headSha }), answers);
+  await showPr(() => prDetail({ headSha }), answers);
   await click(labelled('Comment on line 42'));
   await fill(box('Comment on line 42'), 'And the height?');
   headSha = 'b2';
-  const { asked } = await show(() => prDetail({ headSha }), answers);
+  const { asked } = await showPr(() => prDetail({ headSha }), answers);
   expect(document.body.textContent).toContain('The branch changed since you began this');
   await save('Comment on line 42');
   expect(asked('draft')).toEqual([]);
@@ -361,7 +332,7 @@ test('after a push a comment waits until I say its line is still the one', async
 
 test('a comment being saved is not sent twice when its field is drawn elsewhere, and says why it failed', async () => {
   const reply = deferred();
-  const { asked } = await show(() => prDetail({ reviewed: { commit: 'a1', moved: true } }), {
+  const { asked } = await showPr(() => prDetail({ reviewed: { commit: 'a1', moved: true } }), {
     'prs diff': (args) =>
       args.includes('--since-review')
         ? envelope({ rows: SINCE_ROWS, since: { commit: 'a1', gone: false, commits: 1 } })
@@ -382,7 +353,7 @@ test('a comment being saved is not sent twice when its field is drawn elsewhere,
 
 test('what waits on the provider counts my drafts, and says findings apart', async () => {
   const finding = { session: 'rev00001', score: 8, at: '2026-12-25T00:00:00Z' };
-  const { byTestId } = await show(() =>
+  const { byTestId } = await showPr(() =>
     prDetail({ drafts: [{ ...DRAFT, finding }], verdict: 'approved' }),
   );
   const status = byTestId('pr-status')[0]?.textContent;

@@ -1,6 +1,7 @@
 import type {
   CheckLog,
   MergeMethod,
+  PrAnswer,
   PrChecks,
   PrCreated,
   PrDefaults,
@@ -49,6 +50,13 @@ export type FinishAs = 'comment' | 'approve' | 'changes';
 type ReviewFinished = { verdict: FinishAs; text: boolean; comments: number; heldBack: number };
 
 type Kept = Pick<Recorded<unknown>, 'receipt' | 'warning'>;
+
+const linesFlags = ({ path, line, from, side }: LinesPlace) => [
+  `--path=${path}`,
+  `--line=${line}`,
+  ...(from === undefined ? [] : [`--from=${from}`]),
+  `--side=${side}`,
+];
 
 /** The Reviews screen's commands (CONTEXT.md, PR review). */
 export const prsCommands = {
@@ -175,20 +183,31 @@ export const prsCommands = {
       'prs',
       'draft',
       `--text=${text}`,
-      ...('replyTo' in place
-        ? [`--reply-to=${place.replyTo}`]
-        : [
-            `--path=${place.path}`,
-            `--line=${place.line}`,
-            ...(place.from === undefined ? [] : [`--from=${place.from}`]),
-            `--side=${place.side}`,
-          ]),
+      ...('replyTo' in place ? [`--reply-to=${place.replyTo}`] : linesFlags(place)),
       '--',
       project,
       String(number),
     ],
   ),
-  /** Changes the words of one of my Pending drafts. */
+  /**
+   * Asks the project's agent about lines of the PR or, with no question, for my review's summary from my
+   * drafts. It can only answer, and nothing is kept or sent.
+   */
+  'prs.ask': commandWith<PrRef & { about?: { place: LinesPlace; text: string } }, PrAnswer>(
+    ({ project, number, about }) => [
+      'prs',
+      'ask',
+      ...(about ? [`--text=${about.text}`, ...linesFlags(about.place)] : ['--summary']),
+      '--',
+      project,
+      String(number),
+    ],
+  ),
+  /** Makes an agent's finding my own draft; one held back gets a new id. */
+  'prs.keep': commandWith<PrRef & { id: string }, { id: string } & Kept>(
+    ({ project, number, id }) => ['prs', 'keep', '--', project, String(number), id],
+  ),
+  /** Changes the words of one of my Pending drafts, or of a finding, which makes it mine. */
   'prs.editDraft': commandWith<PrRef & { id: string; text: string }, { id: string } & Kept>(
     ({ project, number, id, text }) => [
       'prs',
@@ -212,7 +231,7 @@ export const prsCommands = {
       String(number),
     ],
   ),
-  /** Deletes one of my Pending drafts on the PR. */
+  /** Deletes one of my Pending drafts on the PR, or a finding. */
   'prs.discard': commandWith<PrRef & { id: string }, { id: string }>(({ project, number, id }) => [
     'prs',
     'discard',

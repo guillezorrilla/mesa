@@ -71,6 +71,7 @@ export const prRow = (over: Partial<PrRow> = {}): PrRow => ({
   conflict: false,
   verdict: null,
   unsent: 0,
+  undecided: 0,
   ...over,
 });
 /** A doctor report as core sends one, healthy unless told: the screens only show its verdict. */

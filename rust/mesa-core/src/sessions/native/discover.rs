@@ -229,6 +229,10 @@ fn claude_listing(list: &[Value]) -> Option<Vec<Listed>> {
         if !valid {
             return Some(Vec::new());
         }
+        // Mesa's own question to Claude is no session of anybody's.
+        if e["cwd"].as_str().is_some_and(crate::agents::ask::is_ask) {
+            continue;
+        }
         let text = |k: &str| e.get(k).and_then(Value::as_str).map(str::to_owned);
         let truthy = |k: &str| text(k).filter(|s| !s.is_empty());
         let pid = e.get("pid").and_then(Value::as_f64);

@@ -320,6 +320,7 @@ Commands:
   prs drafts <project> <number>                   List your pending draft comments on a pull request
   prs edit-draft <project> <number> <id>          Change the words of one of your pending draft comments on a pull request, or of an agent's finding, which makes it yours; on Bitbucket it gets a new id
   prs discard <project> <number> <id>             Delete one of your pending draft comments on a pull request, or an agent's finding
+  prs ask <project> <number>                      Ask the project's agent about lines of a pull request, or for your review's summary from your own drafts; it can only answer: it writes no file or comment and leaves no session, and only you see it
   prs keep <project> <number> <id>                Make an agent's finding on a pull request your own draft, so prs finish sends it; one held back is left as a pending draft again; a person does this, never an agent
   prs finish <project> <number>                   Finish your review of a pull request: send your pending drafts with a comment, an approval or a request for changes; a finding you have not decided on is held back in Mesa; a person does this, never an agent
   prs resolve <project> <number> <thread>         Resolve a review thread on a GitHub pull request, or open it again with --reopen; a person does this, never a review session

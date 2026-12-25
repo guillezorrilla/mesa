@@ -30,7 +30,7 @@ export function nextStep(pr: PrRow, review?: RowReview): NextStep {
     case 'updated':
       return 'changed';
     case 'unsent':
-      return review?.drafts ? 'decide' : 'finish';
+      return pr.undecided ? 'decide' : 'finish';
     case 'asked':
       return 'start';
     default:

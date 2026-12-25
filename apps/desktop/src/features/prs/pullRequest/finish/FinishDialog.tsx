@@ -1,11 +1,14 @@
 import type { PrDetail } from '@mesa/core';
 import { counted, PR_CLIS } from '@mesa/core/browser';
+import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { ChoiceCards } from '@/components/controls/ChoiceCards';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { FinishAs } from '@/lib/client/projects/prs';
+import type { PrAsks } from '../asking/usePrAsks';
 import { myDrafts } from '../drafts';
 import { useKeptText } from '../writing/useKeptText';
 import { useSave } from '../writing/useSave';
@@ -29,15 +32,20 @@ const SEND: Record<FinishAs, string> = {
  */
 export function FinishDialog(props: {
   pr: PrDetail;
+  asks: Pick<PrAsks, 'who' | 'summary'>;
   /** Resolves to why it did not go, or nothing once it did. */
   onFinish: (as: FinishAs, text: string) => Promise<string | undefined>;
+  /** Closes it for the first finding to decide on. */
+  onDecide: () => void;
   onClose: () => void;
 }) {
-  const { pr, onClose } = props;
+  const { pr, asks, onClose } = props;
   // Never kept: an approval is picked each time.
   const [as, setAs] = useState<FinishAs>('comment');
   const [text, keep] = useKeptText(pr, 'finish');
   const { busy, failed, run } = useSave(pr, 'finish');
+  // Written for me into the same words, which I can change; nothing is sent by it.
+  const writing = useSave(pr, 'summary');
   const mine = myDrafts(pr).length;
   const empty = as !== 'approve' && !text.trim() && mine === 0;
   const host = PR_CLIS[pr.provider].name;
@@ -48,6 +56,12 @@ export function FinishDialog(props: {
         keep(undefined);
         onClose();
       },
+    );
+  const write = () =>
+    writing.run(
+      // After what I wrote already.
+      () => asks.summary((words) => keep(text.trim() ? `${text.trim()}\n\n${words}` : words)),
+      () => undefined,
     );
   return (
     <ActionDialog
@@ -64,7 +78,7 @@ export function FinishDialog(props: {
       submit={{
         label: busy ? 'Sending' : SEND[as],
         testId: 'confirm-finish-review',
-        disabled: busy || empty,
+        disabled: busy || empty || writing.busy,
       }}
       onSubmit={() => void send()}
       // While it is sent there is an answer to wait for.
@@ -75,11 +89,26 @@ export function FinishDialog(props: {
         aria-label="Your words"
         placeholder={`A few words for ${pr.author}, if you like`}
         value={text}
-        readOnly={busy}
+        readOnly={busy || writing.busy}
         className="max-h-60 min-h-24 text-sm"
         onChange={(event) => keep(event.target.value)}
       />
-      <FinishWarnings pr={pr} approving={as === 'approve'} />
+      {asks.who && mine > 0 && (
+        <div className="-mt-2 grid justify-items-start gap-1">
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            disabled={busy || writing.busy}
+            onClick={() => void write()}
+          >
+            <Sparkles aria-hidden />
+            {writing.busy ? `${asks.who} is writing it` : 'Write it from my comments'}
+          </Button>
+          <ErrorLine>{writing.failed}</ErrorLine>
+        </div>
+      )}
+      <FinishWarnings pr={pr} approving={as === 'approve'} onDecide={props.onDecide} />
       <ErrorLine className="whitespace-pre-wrap [overflow-wrap:anywhere]">{failed}</ErrorLine>
     </ActionDialog>
   );

@@ -8,6 +8,12 @@ export type CloudMode = 'errors' | 'explorer';
 /** What the Git tab opens on: a checkout, and in its history one file's commits or a commit. */
 export type GitPlace = { checkout?: string; path?: string; commit?: GitGraphCommit };
 
+/**
+ * Where on a pull request to land: the first new answer to my comments, the first finding to decide
+ * on, or Finish review; else its changes.
+ */
+export type PrLanding = 'answers' | 'decide' | 'finish';
+
 /** A project page's tabs; `import` is the one named Context. */
 export type ProjectTab = 'overview' | 'import' | 'git' | 'files' | 'settings';
 
@@ -55,8 +61,7 @@ export type WorkspaceView =
   /** One pull request's detail, in the place of the Reviews list. */
   | ({
       kind: 'pr';
-      /** Where on it to land: the first new answer to my comments, or Finish review; else its changes. */
-      at?: 'answers' | 'finish';
+      at?: PrLanding;
     } & PrRef);
 
 /** The views Reviews shows: its list alone, one pull request, or a provider's setup. */

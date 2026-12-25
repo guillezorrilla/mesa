@@ -1,17 +1,17 @@
 import type { PrDraft, TreeRow } from '@mesa/core';
-import { PR_CLIS } from '@mesa/core/browser';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/calls/useCommand';
 import type { PrRef } from '@/lib/client/projects/prs';
+import type { PrLanding } from '@/lib/window/workspaceView';
 import { AutoMergeLine } from './AutoMergeLine';
-import { FinishDialog } from './finish/FinishDialog';
+import { useLiveFindings } from './findings/useLiveFindings';
 import { PrActions } from './PrActions';
 import { PrHead } from './PrHead';
 import { PrReview } from './PrReview';
 import { usePrActs } from './usePrActs';
+import { DiscardDialog } from './writing/DiscardDialog';
 
 /**
  * One pull request, opened from the Reviews list: what it is and what to do with it, then its files,
@@ -20,7 +20,7 @@ import { usePrActs } from './usePrActs';
 export function PrScreen(
   props: PrRef & {
     /** Where to land (WorkspaceView); its changes when not said. */
-    at?: 'answers' | 'finish';
+    at?: PrLanding;
     /** Back to the Reviews list. */
     onBack: () => void;
     /** The board's sessions: a live review session of this PR turns Start into Open review. */
@@ -35,7 +35,7 @@ export function PrScreen(
   // The draft a Discard click asks about: it is deleted on the provider, with no undo.
   const [discarding, setDiscarding] = useState<PrDraft>();
   const [finishing, setFinishing] = useState(props.at === 'finish');
-  const finish = () => setFinishing(true);
+  useLiveFindings(props, sessions, show.refresh);
   const pr = show.data;
   if (!pr)
     return (
@@ -59,34 +59,32 @@ export function PrScreen(
   return (
     <div data-testid="pr-screen" className="flex h-full min-h-0 flex-col">
       <PrHead pr={pr} onBack={props.onBack}>
-        <PrActions pr={pr} acts={acts} sessions={sessions} agent={props.agent} onFinish={finish} />
+        <PrActions
+          pr={pr}
+          acts={acts}
+          sessions={sessions}
+          agent={props.agent}
+          onFinish={() => setFinishing(true)}
+        />
       </PrHead>
       {pr.state === 'open' && pr.autoMerge && (
         <AutoMergeLine method={pr.autoMerge} onCancel={acts.cancelAutoMerge} />
       )}
       <PrReview
         pr={pr}
-        at={props.at === 'answers' ? props.at : undefined}
+        at={props.at === 'finish' ? undefined : props.at}
         acts={acts}
         sessions={sessions}
+        agent={props.agent}
         onDiscard={setDiscarding}
-        onFinish={finish}
+        finishing={finishing}
+        onFinishing={setFinishing}
       />
-      {finishing && (
-        <FinishDialog pr={pr} onFinish={acts.finish} onClose={() => setFinishing(false)} />
-      )}
       {discarding && (
-        <ActionDialog
-          testId="discard-draft-dialog"
-          title="Discard this draft?"
-          description={`It is deleted on ${PR_CLIS[pr.provider].name} and cannot be restored.`}
-          submit={{
-            label: 'Discard draft',
-            testId: 'confirm-discard-draft',
-            disabled: false,
-            variant: 'destructive',
-          }}
-          onSubmit={() => {
+        <DiscardDialog
+          pr={pr}
+          draft={discarding}
+          onDiscard={() => {
             setDiscarding(undefined);
             void acts.discard(discarding.id);
           }}

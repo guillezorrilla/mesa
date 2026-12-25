@@ -11,10 +11,12 @@ export function PrNotices(props: {
   since?: PrSince | null;
   /** Goes to the first new answer to my comments; none when nobody answered. */
   onAnswers?: () => void;
+  /** Goes to the first finding to decide on; none without one. */
+  onDecide?: () => void;
   /** Opens Finish review. */
   onFinish: () => void;
 }) {
-  const { pr, onAnswers, onFinish } = props;
+  const { pr, onAnswers, onDecide, onFinish } = props;
   const notices = prNotices(pr, useNow(), props.since);
   if (!notices.length) return null;
   return (
@@ -29,6 +31,11 @@ export function PrNotices(props: {
           {kind === 'unsent' && (
             <Button size="xs" variant="outline" className="text-foreground" onClick={onFinish}>
               Finish review
+            </Button>
+          )}
+          {kind === 'findings' && onDecide && (
+            <Button size="xs" variant="outline" className="text-foreground" onClick={onDecide}>
+              Decide
             </Button>
           )}
           {kind === 'news' && onAnswers && (

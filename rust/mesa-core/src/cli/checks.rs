@@ -206,10 +206,12 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
         }
         "prs start" if given("post") && given("drafts") => "pass one of --drafts and --post".into(),
         "prs show" | "prs drafts" | "prs edit-draft" | "prs discard" | "prs resolve"
-        | "prs keep" | "prs finish" | "prs start" => match not_whole(call.arg("number")) {
-            Some(message) => message,
-            None => return Ok(None),
-        },
+        | "prs ask" | "prs keep" | "prs finish" | "prs start" => {
+            match not_whole(call.arg("number")) {
+                Some(message) => message,
+                None => return Ok(None),
+            }
+        }
         "prs checks" => match call.one("number") {
             None if !truthy_flag(call, "branch") => {
                 "pass the pull request's number or --branch <branch>".into()

@@ -3,14 +3,18 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'rea
 import { type DiffFile, diffFiles } from '@/features/git/diff/diffFiles';
 import { useDiffStack } from '@/features/git/diff/stack/useDiffStack';
 import { useScreenKeys } from '@/lib/keyboard/useScreenKeys';
+import type { PrLanding } from '@/lib/window/workspaceView';
 import { type ChangesView, usePrChanges } from './changes/usePrChanges';
+import { type Finding, undecided } from './drafts';
 import type { SideTab } from './side/SideColumn';
-import { isInSince, type Place, type Thread } from './threads/threadPlace';
+import { diffOrder, isInSince, type Place, type Thread } from './threads/threadPlace';
 import { usePrThreads } from './threads/usePrThreads';
 import { usePrColumns } from './usePrColumns';
 
-/** A thread, or the place of a draft of mine, to go to. */
-type Next = { thread: Thread } | { place: Place };
+/** Where in the review itself to land. */
+export type ReviewLanding = Exclude<PrLanding, 'finish'>;
+/** A thread, or the place of a draft, a finding or an answer, to go to. */
+type Next = { thread: Thread } | { place: Place & { id?: string } };
 
 /**
  * Where the reader is in a pull request: its diff and threads, the file open whole, the columns
@@ -19,7 +23,7 @@ type Next = { thread: Thread } | { place: Place };
 export function usePrReview(
   pr: PrDetail,
   /** Where to land, once the changes are read. */
-  at: 'answers' | undefined,
+  at: ReviewLanding | undefined,
   row: RefObject<HTMLElement | null>,
   search: RefObject<HTMLInputElement | null>,
 ) {
@@ -70,7 +74,7 @@ export function usePrReview(
     if (inDiff(thread.path)) uncover();
     threads.go(thread);
   };
-  const goToPlace = (place: Place) => {
+  const goToPlace = (place: Place & { id?: string }) => {
     if (waits({ place }, place)) return;
     uncover();
     threads.goTo(place);
@@ -91,6 +95,17 @@ export function usePrReview(
     const [first] = threads.answers;
     if (first) goToThread(first);
   };
+  const findings = diffOrder(undecided(pr), stack.files);
+  /** To a finding: in its thread when it answers one, else on its line. */
+  const goToFinding = (finding: Finding) => {
+    const thread = pr.threads.find(({ id }) => id === finding.replyTo);
+    if (thread) goToThread(thread);
+    else goToPlace(finding);
+  };
+  const decide = () => {
+    const [first] = findings;
+    if (first) goToFinding(first);
+  };
   useScreenKeys({
     n: () => step(1),
     p: () => step(-1),
@@ -101,9 +116,14 @@ export function usePrReview(
     },
   });
   // The opener's place, once: where the changes stop being read, whether they came or not, and an
-  // answer is there, as the copy kept from an earlier visit may not have it yet.
-  const ready = at === 'answers' && threads.answers.length > 0 && isRead;
-  const land = useEffectEvent(() => !landed.current && answers());
+  // answer or a finding is there, as the copy kept from an earlier visit may not have it yet.
+  const there = at === 'decide' ? findings.length : at === 'answers' ? threads.answers.length : 0;
+  const ready = there > 0 && isRead;
+  const land = useEffectEvent(() => {
+    if (landed.current) return;
+    if (at === 'decide') decide();
+    else answers();
+  });
   useEffect(() => {
     if (!ready) return;
     const frame = requestAnimationFrame(() => land());
@@ -127,6 +147,11 @@ export function usePrReview(
     step,
     /** To the first thread with a new answer; none without one. */
     answers: threads.answers.length ? answers : undefined,
+    /** What I have not decided on, in the diff's order. */
+    findings,
+    goToFinding,
+    /** To the first of them; none without one. */
+    decide: findings.length ? decide : undefined,
     /** The file shown whole, and the one being read. */
     whole,
     setWhole,
@@ -141,3 +166,5 @@ export function usePrReview(
     canGoTo: (draft: Place) => draft.path !== null && (view === 'since' || inDiff(draft.path)),
   };
 }
+
+export type PrReviewState = ReturnType<typeof usePrReview>;

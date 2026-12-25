@@ -2,40 +2,38 @@ import type { PrDetail } from '@mesa/core';
 import { useState } from 'react';
 import type { DiffStackState } from '@/features/git/diff/stack/useDiffStack';
 import type { ChangesView } from '../changes/usePrChanges';
-import { isInSince, lineIn, type Place, type Thread, threadOrder } from './threadPlace';
+import { diffOrder, isInSince, lineIn, type Place, type Thread } from './threadPlace';
 
 /**
  * The pull request's threads in the order the diff shows them: which are open (the resolved and
- * outdated start folded), the one last gone to, and the ways to go to one.
+ * outdated start folded), the one last gone to (a finding too), and the ways to go to one.
  */
 export function usePrThreads(
   pr: Pick<PrDetail, 'threads'>,
   stack: DiffStackState,
   view: ChangesView,
-  /** Told of a thread gone to that is on no file of the diff. */
+  /** Told of a place gone to that is on no file of the diff. */
   onElsewhere: () => void,
 ) {
   const [selected, setSelected] = useState<string>();
   // Folded or opened by hand, against how it starts.
   const [byHand, setByHand] = useState<Readonly<Record<string, boolean>>>({});
-  const all = threadOrder(pr.threads, stack.files);
+  const all = diffOrder(pr.threads, stack.files);
   const shown = view === 'all' ? all : all.filter((thread) => isInSince(thread, stack.files));
   const index = shown.findIndex(({ id }) => id === selected);
   const setOpen = (id: string, open: boolean) => setByHand((last) => ({ ...last, [id]: open }));
   const answers = all.filter((thread) => thread.answered);
-  /** Shows a comment's line, or its file's top when the diff has no such line; false with neither. */
-  const goTo = (place: Place) => {
+  /** Shows a comment's line, or its file's top when the diff has no such line. */
+  const goTo = (place: Place & { id?: string }) => {
+    setSelected(place.id);
     const file = stack.files.find(({ path }) => path === place.path);
-    if (!file) return false;
+    if (!file) return onElsewhere();
     if (stack.folded(file)) stack.toggleFold(file);
     stack.show(file.key, lineIn(place, file.rows));
-    return true;
   };
   const go = (thread: Thread) => {
-    setSelected(thread.id);
     setOpen(thread.id, true);
-    // An outdated one is above its file's lines, whatever line it names.
-    if (!goTo(thread.outdated ? { ...thread, line: null } : thread)) onElsewhere();
+    goTo(thread);
   };
   return {
     all,

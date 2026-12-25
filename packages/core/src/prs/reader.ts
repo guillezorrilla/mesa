@@ -58,8 +58,19 @@ export type PrDraft = {
   finding?: PrFinding;
 } & PrLines;
 
-/** Which session wrote a finding (`claude` for Claude Code outside Mesa), how it scored it (1 to 10), and when. */
-type PrFinding = { session: string; score: number | null; at: string };
+/**
+ * Which session wrote a finding (`claude` for Claude Code outside Mesa), how it scored it (1 to 10), and
+ * when; one held back has the `head` its lines are of.
+ */
+export type PrFinding = {
+  session: string;
+  score: number | null;
+  at: string;
+  head?: string | null;
+};
+
+/** What `mesa prs ask` answers: which agent, its words in Markdown, and the head it read the lines at. */
+export type PrAnswer = { agent: string; answer: string; head: string | null };
 
 export type PrFile = { path: string; additions: number; deletions: number };
 

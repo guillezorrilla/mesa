@@ -718,6 +718,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "prs draft" => crate::prs::drafts::draft(call),
         "prs edit-draft" => crate::prs::drafts::edit::answer(call),
         "prs discard" => crate::prs::drafts::discard::answer(call),
+        "prs ask" => crate::prs::ask::answer(call),
         "prs keep" => crate::prs::drafts::keep::answer(call),
         "prs finish" => crate::prs::finish::answer(call),
         "prs resolve" => crate::prs::resolve::answer(call),

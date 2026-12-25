@@ -312,7 +312,8 @@ pub fn list(call: &Call) -> Option<ExitCode> {
             quiet.push(name.clone());
         }
         for (pr, bucket, since) in &listed {
-            let mut row = json!({"project": name, "provider": provider, "number": pr.number, "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at, "author": pr.author_name, "bucket": bucket, "since": since});
+            let mut row = json!({"project": name, "provider": provider, "number": pr.number, "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at, "author": pr.author_name, "bucket": bucket, "since": since,
+                "undecided": crate::prs::drafts::findings::count(call, name, &pr.number)});
             let place = crate::prs::queue::place(pr, &me, bucket, since);
             if let (Some(row), Value::Object(place)) = (row.as_object_mut(), place) {
                 row.extend(place);

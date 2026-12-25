@@ -14,8 +14,6 @@ export type RowReview = {
   agent: string;
   /** Its round is in progress; an idle agent is through with it. */
   running: boolean;
-  /** It leaves drafts for the person rather than posting. */
-  drafts: boolean;
   /** The session still open, to go back to. */
   live?: string;
 };
@@ -28,7 +26,6 @@ export function rowReview(rows: readonly TreeRow[], pr: PrRef): RowReview | unde
   return {
     agent: last.agent,
     running: reviewing(last),
-    drafts: last.review?.mode === 'drafts',
     ...(live ? { live: live.id } : {}),
   };
 }

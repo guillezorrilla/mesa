@@ -444,12 +444,24 @@ pub fn exec_at(
     input: Option<&str>,
     cwd: Option<&str>,
 ) -> Option<Outcome> {
+    exec_with(program, args, seconds, input, cwd, &[])
+}
+
+/// `exec_at` with `env` set on the program's environment.
+pub fn exec_with(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    input: Option<&str>,
+    cwd: Option<&str>,
+    env: &[(&str, &str)],
+) -> Option<Outcome> {
     const SIGTERM: i32 = 15;
     let file = self::program(program);
     let command = || command_failed(&file, args);
     let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
     let mut cmd = Command::new(&file);
-    cmd.args(args);
+    cmd.args(args).envs(env.iter().copied());
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }

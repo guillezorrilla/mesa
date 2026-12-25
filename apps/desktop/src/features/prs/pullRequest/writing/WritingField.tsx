@@ -15,6 +15,7 @@ export function WritingField(props: {
   /** Names it for readers. */
   name: string;
   label: string;
+  choice?: ReactNode;
   placeholder: string;
   initial?: string;
   save: string;
@@ -27,6 +28,8 @@ export function WritingField(props: {
   /** Resolves to why it was not saved, or nothing once it was. */
   onSave: (text: string) => Promise<string | undefined>;
   onClose: () => void;
+  /** Esc, for a field that is more than its words; else it closes. */
+  onAway?: () => void;
 }) {
   const [text, keep] = useKeptText(props.pr, props.id, props.initial);
   const save = useSave(props.pr, props.id);
@@ -39,6 +42,7 @@ export function WritingField(props: {
     <NoteField
       name={props.name}
       label={props.label}
+      choice={props.choice}
       placeholder={props.placeholder}
       save={props.save}
       hint={props.hint}
@@ -49,7 +53,7 @@ export function WritingField(props: {
       held={props.waits || Boolean(props.refused)}
       failed={props.refused ?? save.failed}
       onCancel={drop}
-      onClose={props.onClose}
+      onClose={props.onAway ?? props.onClose}
       onSave={(words) => void save.run(() => props.onSave(words), drop)}
     />
   );

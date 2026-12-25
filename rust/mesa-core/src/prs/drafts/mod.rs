@@ -13,7 +13,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, say_data, usage_error};
+use crate::cli::output::{Failure, say_data};
 use crate::prs::drafts::findings::{Findings, Words};
 use crate::prs::list::Failure as ReadFailure;
 use crate::prs::reach::{Reached, gh_graphql, repo_vars, twg, unwrap};
@@ -82,12 +82,12 @@ impl<'a> DraftInput<'a> {
         }
     }
 
-    fn side(&self) -> &'static str {
+    pub(crate) fn side(&self) -> &'static str {
         if self.old { "old" } else { "new" }
     }
 
     /// Where it goes, as people read it.
-    fn place(&self) -> String {
+    pub(crate) fn place(&self) -> String {
         place(
             &json!({"path": self.path, "line": self.line, "from": self.from, "side": self.side()}),
         )
@@ -100,44 +100,11 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
         Ok(target) => target,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let whole = |flag: &str| -> Option<Result<Option<f64>, ExitCode>> {
-        let Some(v) = call.values.value(flag).filter(|v| !v.is_empty()) else {
-            return Some(Ok(None));
-        };
-        if !crate::cli::checks::whole_number(v) {
-            return Some(Err(usage_error(
-                json,
-                &format!("--{flag} must be a whole number, not {v}"),
-            )));
-        }
-        Some(Ok(Some(crate::prs::reach::number(v))))
-    };
-    let line = match whole("line")? {
-        Ok(line) => line,
-        Err(code) => return Some(code),
-    };
-    let from = match whole("from")? {
-        Ok(from) => from,
-        Err(code) => return Some(code),
-    };
-    let side = call.values.value("side").unwrap_or_default();
-    if !["", "new", "old"].contains(&side) {
-        return Some(usage_error(
-            json,
-            &format!("--side must be new or old, not {side}"),
-        ));
-    }
-    let score = match whole("score")? {
-        Ok(score) => score,
-        Err(code) => return Some(code),
-    };
-    let input = DraftInput {
-        text: call.values.value("text")?,
-        path: call.values.value("path").filter(|p| !p.is_empty()),
-        line,
-        from,
-        old: side == "old",
-        reply_to: call.values.value("reply-to").filter(|r| !r.is_empty()),
+    let text = call.values.value("text")?;
+    let read = placed(call, text).and_then(|input| Ok((input, whole(call, "score")?)));
+    let (input, score) = match read {
+        Ok(read) => read,
+        Err(failure) => return Some(failure.answer(json)),
     };
     if let Err(failure) = check(&input, score) {
         return Some(failure.answer(json));
@@ -215,8 +182,40 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
     Some(crate::receipts::write::recorded(json, d, &text, kept))
 }
 
+/// A flag that is a whole number, none without one.
+fn whole(call: &Call, flag: &str) -> Result<Option<f64>, Failure> {
+    let Some(v) = call.values.value(flag).filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    match crate::cli::checks::whole_number(v) {
+        true => Ok(Some(crate::prs::reach::number(v))),
+        false => Err(Failure::usage(format!(
+            "--{flag} must be a whole number, not {v}"
+        ))),
+    }
+}
+
+/// `text` at the place the call's flags name.
+pub(crate) fn placed<'a>(call: &'a Call, text: &'a str) -> Result<DraftInput<'a>, Failure> {
+    let (line, from) = (whole(call, "line")?, whole(call, "from")?);
+    let side = call.values.value("side").unwrap_or_default();
+    if !["", "new", "old"].contains(&side) {
+        return Err(Failure::usage(format!(
+            "--side must be new or old, not {side}"
+        )));
+    }
+    Ok(DraftInput {
+        text,
+        path: call.values.value("path").filter(|p| !p.is_empty()),
+        line,
+        from,
+        old: side == "old",
+        reply_to: call.values.value("reply-to").filter(|r| !r.is_empty()),
+    })
+}
+
 /// service.ts `draft`'s checks on the draft itself, before any provider call.
-fn check(input: &DraftInput, score: Option<f64>) -> Result<(), Failure> {
+pub(crate) fn check(input: &DraftInput, score: Option<f64>) -> Result<(), Failure> {
     let usage = |m: &str| Err(Failure::new("usage", m));
     if crate::shared::formats::schema::js_trim(input.text).is_empty() {
         return usage("a draft needs --text");
