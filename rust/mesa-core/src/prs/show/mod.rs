@@ -88,7 +88,8 @@ pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, Strin
     let mut out = json!({"project": at.project, "provider": at.provider, "number": pr.number,
         "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at,
         "author": pr.author_name, "bucket": bucket, "since": since, "state": pr.state,
-        "draft": pr.facts.draft, "conflict": pr.facts.conflict});
+        "draft": pr.facts.draft, "conflict": pr.facts.conflict,
+        "verdict": crate::prs::queue::verdict(&pr, &me)});
     let head_ref = detail["headRef"].as_str().unwrap_or_default().to_owned();
     for (k, v) in detail {
         out[k] = v;
@@ -161,12 +162,7 @@ fn text(d: &Value) -> String {
     let status = if !drafts.is_empty() {
         let count = drafts.len();
         let plural = if count == 1 { "" } else { "s" };
-        let submit = if d["provider"] == "github" {
-            "Submit on GitHub"
-        } else {
-            "Finish review in Bitbucket"
-        };
-        format!("{count} pending draft{plural}: {submit}")
+        format!("{count} pending draft{plural}: mesa prs finish sends yours")
     } else {
         match d["bucket"].as_str().unwrap_or_default() {
             _ if d["reviewed"]["moved"] == true => "Updated since your review",

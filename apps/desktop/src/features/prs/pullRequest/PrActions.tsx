@@ -3,6 +3,7 @@ import { reviewing } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { reviewSessionsOf } from '../reviewSessions';
+import { myDrafts } from './drafts';
 import { MergeButton } from './MergeButton';
 import { StartReview } from './start/StartReview';
 import type { PrActs } from './usePrActs';
@@ -14,16 +15,19 @@ const ROUND: Partial<Record<PrDetail['bucket'], 'first' | 'next'>> = {
   waiting: 'next',
 };
 
-/** The head's buttons: start a review or open the one there is, and merge. */
+/** The head's buttons: start a review or open the one there is, merge, and finish my own. */
 export function PrActions(props: {
   pr: PrDetail;
   acts: PrActs;
   sessions: readonly TreeRow[];
   /** The project's agent: only Claude review sessions may post (#803's guard). */
   agent: string | null | undefined;
+  /** Opens Finish review. */
+  onFinish: () => void;
 }) {
   const { pr, acts } = props;
   const navigate = useNavigate();
+  const mine = myDrafts(pr).length;
   const { live } = reviewSessionsOf(props.sessions, pr);
   const round = ROUND[pr.bucket];
   // An idle round the author has news since is not opened as is: Re-review asks prs start, which
@@ -32,17 +36,12 @@ export function PrActions(props: {
   return (
     <>
       {round ? (
-        <StartReview
-          pr={pr}
-          round={round}
-          live={opened}
-          agent={props.agent}
-          variant={pr.bucket === 'waiting' && !opened ? 'outline' : 'default'}
-        />
+        <StartReview pr={pr} round={round} live={opened} agent={props.agent} variant="outline" />
       ) : (
         opened && (
           <Button
             size="sm"
+            variant="outline"
             data-testid="open-review"
             onClick={() => navigate?.({ kind: 'session', id: opened })}
           >
@@ -53,6 +52,17 @@ export function PrActions(props: {
       {/* Merging goes through gh; while auto-merge is on, its line has Cancel instead. */}
       {pr.state === 'open' && pr.provider === 'github' && !pr.autoMerge && (
         <MergeButton pr={pr} onMerge={acts.merge} />
+      )}
+      {(pr.state === 'open' || pr.drafts.length > 0) && (
+        <Button size="sm" data-testid="finish-review" onClick={props.onFinish}>
+          Finish review
+          {mine > 0 && (
+            <span className="rounded-full bg-primary-foreground/15 px-1.5 text-xs tabular-nums">
+              {mine}
+              <span className="sr-only"> of your drafts to send</span>
+            </span>
+          )}
+        </Button>
       )}
     </>
   );

@@ -6,13 +6,13 @@ import { ChangesBar } from './changes/ChangesBar';
 import { ChangesPane } from './changes/ChangesPane';
 import { FilesColumn } from './changes/FilesColumn';
 import { PrNotices } from './PrNotices';
+import { prNotes } from './prNotes';
 import { AboutPanel } from './side/AboutPanel';
 import { CommentsPanel } from './side/CommentsPanel';
 import { SideColumn } from './side/SideColumn';
-import { ThreadCard } from './threads/ThreadCard';
-import type { Thread } from './threads/threadPlace';
 import type { PrActs } from './usePrActs';
 import { usePrReview } from './usePrReview';
+import { usePrWriting } from './writing/usePrWriting';
 
 const FILES = { min: 180, max: 560, initial: 264, step: 32 };
 const SIDE = { min: 240, max: 640, initial: 320, step: 32 };
@@ -29,6 +29,8 @@ export function PrReview(props: {
   acts: PrActs;
   sessions: readonly TreeRow[];
   onDiscard: (draft: PrDraft) => void;
+  /** Opens Finish review. */
+  onFinish: () => void;
 }) {
   const { pr, acts } = props;
   const row = useRef<HTMLDivElement>(null);
@@ -37,27 +39,25 @@ export function PrReview(props: {
   const review = usePrReview(pr, props.at, row, search);
   const { columns, stack, threads, tab } = review;
   const { room } = stack;
-  const card = (thread: Thread, placed: boolean) => (
-    <ThreadCard
-      key={thread.id}
-      thread={thread}
-      open={threads.isOpen(thread)}
-      selected={thread.id === threads.selected}
-      placed={placed}
-      onOpen={(open) => threads.setOpen(thread.id, open)}
-      onResolve={
-        // Only GitHub's threads can be resolved from here.
-        pr.provider === 'github'
-          ? async (resolved) => {
-              if (await acts.resolve(thread.id, resolved)) threads.settle(thread.id);
-            }
-          : undefined
-      }
-    />
-  );
+  const writing = usePrWriting(pr);
+  const notes = prNotes({
+    pr,
+    acts,
+    threads,
+    writing,
+    shows: review.shows,
+    since: review.view === 'since',
+    whole: review.whole?.path,
+    onDiscard: props.onDiscard,
+  });
   return (
     <>
-      <PrNotices pr={pr} since={review.since} onAnswers={review.answers} />
+      <PrNotices
+        pr={pr}
+        since={review.since}
+        onAnswers={review.answers}
+        onFinish={props.onFinish}
+      />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
       <div ref={row} onKeyDown={stack.onKeyDown} className="relative flex min-h-0 flex-1">
         {columns.files && (
@@ -73,7 +73,7 @@ export function PrReview(props: {
               files={review.view === 'since' && review.diff.data ? [] : pr.files}
               stack={stack}
               search={search}
-              notesOn={(path) => threads.shown.filter((thread) => thread.path === path).length}
+              notesOn={(path) => notes.on(path).filter(({ counts }) => counts).length}
               onHide={() => columns.showFiles(false)}
               current={review.current}
               onShow={review.showFile}
@@ -97,14 +97,18 @@ export function PrReview(props: {
             onFiles={columns.files ? undefined : () => columns.showFiles(true)}
             onSide={columns.side ? undefined : () => columns.showSide(true)}
           />
+          {review.diff.data && notes.adrift.length > 0 && (
+            <div className="max-h-1/2 shrink-0 overflow-y-auto border-b px-3">{notes.adrift}</div>
+          )}
           <ChangesPane
             pr={pr}
             view={review.view}
             diff={review.diff}
             stack={stack}
-            threads={threads}
+            notes={notes}
+            writing={writing}
+            onAll={(path) => review.goToPlace({ path, line: null })}
             look={look.look}
-            renderThread={card}
             whole={review.whole}
             onWhole={review.setWhole}
           />
@@ -128,12 +132,12 @@ export function PrReview(props: {
                 <CommentsPanel
                   pr={pr}
                   threads={threads}
+                  notes={notes}
                   inDiff={review.inDiff}
                   onGo={review.goToThread}
                   onGoToDraft={review.goToPlace}
                   canGoTo={review.canGoTo}
                   onDiscard={props.onDiscard}
-                  renderThread={(thread) => card(thread, false)}
                 />
               ) : (
                 <AboutPanel pr={pr} since={review.since} sessions={props.sessions} />

@@ -135,7 +135,7 @@ fn reviewers(pr: &Pr, me: &str) -> Vec<Value> {
 }
 
 /// Someone's last verdict: a comment after an approval or a change request does not take it back.
-fn verdict(pr: &Pr, who: &str) -> Option<&'static str> {
+pub fn verdict(pr: &Pr, who: &str) -> Option<&'static str> {
     let mut said: Vec<_> = pr.reviews.iter().filter(|r| r.0 == who).collect();
     said.sort_by_key(|r| iso_offset_ms(&r.2));
     let decided = said.iter().rfind(|r| r.1 != "commented");

@@ -1,7 +1,9 @@
 import type { PrDetail, PrSince } from '@mesa/core';
 import { counted, PR_CLIS, threadProgress } from '@mesa/core/browser';
 import {
+  CircleCheck,
   CircleSlash,
+  Clock,
   GitMerge,
   GitPullRequestDraft,
   History,
@@ -9,10 +11,12 @@ import {
   SquarePen,
   TriangleAlert,
 } from 'lucide-react';
-import { standing } from './standing';
+import { I_SAID } from '../verdictWords';
+import { myDrafts, undecided } from './drafts';
+import { nothingNew, standing } from './standing';
 
 type Notice = {
-  kind: 'merged' | 'closed' | 'draft' | 'conflict' | 'unsent' | 'news';
+  kind: 'merged' | 'closed' | 'draft' | 'conflict' | 'unsent' | 'findings' | 'news' | 'said';
   icon: LucideIcon;
   tone: string;
   text: string;
@@ -64,25 +68,47 @@ export function prNotices(pr: PrDetail, now: number, since?: PrSince | null): No
       tone: QUIET,
       text: `${pr.author} still has it as a draft.`,
     });
-  if (pr.drafts.length) {
-    const one = pr.drafts.length === 1;
+  const mine = myDrafts(pr).length;
+  if (mine) {
+    const one = mine === 1;
     notices.push({
       kind: 'unsent',
       icon: SquarePen,
       tone: MINE,
-      text: `${counted(pr.drafts.length, 'draft comment')} ${one ? 'is' : 'are'} waiting on ${PR_CLIS[pr.provider].name}. Only you can see ${one ? 'it' : 'them'} until you submit.`,
+      text: `${counted(mine, 'draft comment')} ${one ? 'is' : 'are'} waiting on ${PR_CLIS[pr.provider].name}. Only you can see ${one ? 'it' : 'them'} until you finish the review.`,
     });
   }
+  const findings = undecided(pr);
+  if (findings)
+    notices.push({
+      kind: 'findings',
+      icon: SquarePen,
+      tone: QUIET,
+      text: `${counted(findings, 'finding')} from the agent ${findings === 1 ? 'is' : 'are'} not decided yet. Only you can see ${findings === 1 ? 'it' : 'them'}.`,
+    });
+  // On GitHub a comment alone is no review, so it has no verdict.
+  const verdict = pr.verdict ?? (pr.bucket === 'waiting' ? 'commented' : undefined);
   if (pr.bucket === 'updated' || pr.reviewed?.moved) {
     const progress = progressWords(pr);
     notices.push({
       kind: 'news',
       icon: History,
       tone: NEWS,
-      text: [standing(pr, now, since), progress && `${progress}.`, whyAll(since)]
+      text: [
+        verdict && `${I_SAID[verdict]}.`,
+        standing(pr, now, since),
+        progress && `${progress}.`,
+        whyAll(since),
+      ]
         .filter(Boolean)
         .join(' '),
     });
-  }
+  } else if (pr.state === 'open' && verdict && (pr.bucket === 'waiting' || pr.bucket === 'done'))
+    notices.push({
+      kind: 'said',
+      icon: verdict === 'approved' ? CircleCheck : Clock,
+      tone: verdict === 'approved' ? MINE : QUIET,
+      text: `${I_SAID[verdict]}. ${nothingNew(pr, now)}`,
+    });
   return notices;
 }

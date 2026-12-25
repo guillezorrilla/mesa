@@ -51,5 +51,6 @@ export {
   TWO_FILE_DIFF,
 } from './fixtures';
 export { appearanceConfig, editorConfig, profileRow } from './healthy';
+export { hoursAgo, PR_DRAFTS, PR_ROWS, prDetail } from './prs';
 export { renderWithMesa } from './renderWithMesa';
 export { deferred, envelope, failure, guardrailStopped } from './replies';

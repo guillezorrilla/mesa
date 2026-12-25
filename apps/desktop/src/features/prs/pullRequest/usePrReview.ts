@@ -121,6 +121,9 @@ export function usePrReview(
     stack,
     threads,
     inDiff,
+    /** Whether the diff has a place for a comment there: its line or, in all the changes, its file. */
+    shows: (place: Place) =>
+      view === 'since' ? isInSince(place, stack.files) : inDiff(place.path),
     step,
     /** To the first thread with a new answer; none without one. */
     answers: threads.answers.length ? answers : undefined,

@@ -24,10 +24,12 @@ function news(pr: PrDetail, since?: PrSince | null) {
 
 type Say = (pr: PrDetail, now: number, since?: PrSince | null) => string;
 
+export const nothingNew = (pr: PrDetail, now: number) => `Nothing new ${sinceReview(pr, now)}.`;
+
 const STANDING: Record<Bucket, Say> = {
   need: (pr) => `${pr.author} asked for your review.`,
   updated: (pr, now, since) => `${news(pr, since)} ${sinceReview(pr, now)}.`,
-  waiting: (pr, now) => `Nothing new ${sinceReview(pr, now)}.`,
+  waiting: nothingNew,
   done: () => 'Nothing to do: you approved it, or it is merged or closed.',
   other: () => 'Your review is not requested on this PR.',
 };

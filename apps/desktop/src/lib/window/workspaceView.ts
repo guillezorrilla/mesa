@@ -55,8 +55,8 @@ export type WorkspaceView =
   /** One pull request's detail, in the place of the Reviews list. */
   | ({
       kind: 'pr';
-      /** Where on it to land: the first new answer to my comments; its changes when not said. */
-      at?: 'answers';
+      /** Where on it to land: the first new answer to my comments, or Finish review; else its changes. */
+      at?: 'answers' | 'finish';
     } & PrRef);
 
 /** The views Reviews shows: its list alone, one pull request, or a provider's setup. */

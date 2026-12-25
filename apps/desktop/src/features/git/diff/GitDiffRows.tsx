@@ -15,11 +15,11 @@ import { DEFAULT_LOOK, type DiffLook } from './look/diffLook';
 export type DiffLayout = 'inline' | 'side-by-side';
 
 /**
- * What a caller adds to each line, named by its numbers: a control in its number gutter, shown on
- * hover, and what shows under it. A line that is `held` never folds.
+ * What a caller adds to each line, named by its numbers: a control in the number gutter of one of
+ * its sides, shown on hover, and what shows under it. A line that is `held` never folds.
  */
 export type LineSlots = {
-  gutter?: (line: LineNumbers) => ReactNode;
+  gutter?: (line: LineNumbers, side: 'old' | 'new') => ReactNode;
   below: (line: LineNumbers) => ReactNode;
   held: (line: LineNumbers) => boolean;
 };
