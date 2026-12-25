@@ -5131,7 +5131,7 @@
     },
     {
       "name": "prs start",
-      "summary": "Start a review session on a pull request in a worktree at its head (or name the one running, unless the author pushed past an idle one: that one is stopped and the next round starts); it leaves pending drafts, or posts them as comments with --post",
+      "summary": "Start a review session on a pull request in a worktree at its head (or name the one running, unless the author pushed past an idle one: that one is stopped and the next round starts); it leaves pending drafts or posts them as comments, as the project usually does (mesa prs defaults) unless --drafts or --post says",
       "args": [
         "project",
         "number"
@@ -5140,9 +5140,27 @@
         "post": {
           "type": "boolean",
           "description": "Post the review as comments once written (Claude only); never an approval"
+        },
+        "drafts": {
+          "type": "boolean",
+          "description": "Leave the review as pending drafts only you see"
         }
       },
       "example": "mesa prs start lantern-cove 482"
+    },
+    {
+      "name": "prs defaults",
+      "summary": "Show or change what a project's reviews usually do with their comments, which prs start follows; drafts until changed",
+      "args": [
+        "project"
+      ],
+      "flags": {
+        "review": {
+          "type": "string",
+          "description": "drafts (pending, only you see them) or post (comments in your name; never an approval)"
+        }
+      },
+      "example": "mesa prs defaults lantern-cove --review post"
     },
     {
       "name": "prs publish",

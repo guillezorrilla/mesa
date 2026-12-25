@@ -4,6 +4,7 @@ import type {
   DecisionStatus,
   DoctorReport,
   HooksStatus,
+  PrDefaults,
   PrEventList,
   PrList,
   ProfileInfo,
@@ -317,6 +318,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
     } satisfies PrEventList),
   prs: () => envelope({ prs: [], blocked: [], problems: [], quiet: [] } satisfies PrList),
   'prs setup': () => envelope([]),
+  'prs defaults': () => envelope({ review: 'drafts' } satisfies PrDefaults),
   'hooks status': () =>
     envelope({
       path: '/h/.claude/settings.json',

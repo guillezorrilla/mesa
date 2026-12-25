@@ -58,19 +58,9 @@ fn resolve(
     thread: &str,
     resolved: bool,
 ) -> Option<Result<Value, Failure>> {
-    let dir = crate::profile::context::path(call, "sessions")?;
-    let (session, _) = crate::sessions::record::store::caller(
-        &crate::profile::context::name(call)?,
-        std::path::Path::new(&dir),
-    )?;
-    if let Some(s) = session.filter(|s| {
-        crate::shared::formats::js_json::truthy(s.get("review").unwrap_or(&Value::Null))
-    }) {
-        let id = s.get("id").and_then(Value::as_str).unwrap_or_default();
-        return Some(Err(Failure::new(
-            "usage",
-            format!("review session {id} cannot resolve threads; a person does"),
-        )));
+    if let Err(failure) = crate::prs::reach::not_in_a_review(call, "resolve threads; a person does")
+    {
+        return Some(Err(failure));
     }
     let at = match crate::prs::reach::reach(call, project)? {
         Ok(at) => at,

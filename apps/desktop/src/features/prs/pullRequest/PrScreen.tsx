@@ -26,12 +26,13 @@ import { PrDetailPanel } from './PrDetailPanel';
 import { PrStatusPanel } from './PrStatusPanel';
 import { ReviewStartButton } from './ReviewStartButton';
 import { useStartReview } from './useStartReview';
+import { useUsualReview } from './useUsualReview';
 
 // The states a review session can be started from; done and drafts-waiting have their own step.
-const START_LABEL: Partial<Record<PrDetail['bucket'], 'Start review' | 'Re-review'>> = {
-  need: 'Start review',
-  updated: 'Re-review',
-  waiting: 'Re-review',
+const ROUND: Partial<Record<PrDetail['bucket'], 'first' | 'next'>> = {
+  need: 'first',
+  updated: 'next',
+  waiting: 'next',
 };
 
 const CHECK_LABEL = {
@@ -60,6 +61,7 @@ export function PrScreen(
   const navigate = useNavigate();
   const pr = show.data;
   const review = useStartReview({ project: props.project, number: props.number });
+  const { usual, save } = useUsualReview(props.project);
   // The draft a Discard click asks about: it is deleted on the provider, with no undo.
   const [discarding, setDiscarding] = useState<PrDraft>();
   if (!pr) return <Muted>{show.error ? show.error.message : 'Reading the pull request...'}</Muted>;
@@ -76,7 +78,7 @@ export function PrScreen(
   const checks = pr.checks ? CHECK_LABEL[pr.checks] : undefined;
   const open = (id: string) => navigate?.({ kind: 'session', id });
   const reviews = reviewSessionsOf(props.sessions ?? [], pr);
-  const label = START_LABEL[pr.bucket];
+  const round = ROUND[pr.bucket];
   // An idle round the author has news since is not opened as is: Re-review asks prs start, which
   // opens it again on the same head or starts the next round on the new one.
   const opened =
@@ -86,18 +88,23 @@ export function PrScreen(
     pr.bucket === 'need'
       ? 'Read the PR and check out its head'
       : 'Read the PR and your last comments, and check out its new head';
-  const action = label && !review.steps && (
+  const action = round && !review.steps && (
     <ReviewStartButton
-      label={label}
+      round={round}
       live={opened?.id}
+      usual={usual}
+      host={PR_CLIS[pr.provider].name}
       noPost={
         canPost(props.agent)
           ? undefined
           : props.agent === undefined
             ? 'Loading project'
-            : `Post now needs Claude; ${pr.project} reviews with ${props.agent ?? 'no agent'}.`
+            : `Posting needs Claude; ${pr.project} reviews with ${props.agent ?? 'no agent'}.`
       }
-      onStart={(post) => void review.start(post, step)}
+      onStart={async (mode, always) => {
+        if (always) await save(mode);
+        await review.start(mode, step);
+      }}
       onOpen={open}
     />
   );

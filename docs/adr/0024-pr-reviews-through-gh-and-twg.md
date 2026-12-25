@@ -92,3 +92,15 @@ A comment or a log goes to an agent only when the person asks: `mesa prs send <s
 `mesa prs create <project> --title <title> [--body] [--base] [--draft] [--checkout]` (`prs/create.rs`) is the one that writes. It pushes the checkout's branch to origin under the branch's own name, never to its upstream, as a worktree's upstream can be the base itself, then runs `gh pr create` or `twg bitbucket pull-requests create`. A checkout on no branch, on the base, or with no commits past the base is refused before the push. The branch and the words pass the guardrail first, and the pull request keeps a receipt. An advisor never runs it.
 
 Evidence: `rust/mesa-cli/tests/app_pr_checks.rs` (GitHub checks and log, no pull request, a Bitbucket pull request with a failing pipeline and its step's log, a comment and a log sent fenced), `rust/mesa-cli/tests/app_pr_create.rs` (made on each provider, and the refusals), `apps/desktop/src/features/sessions/pane/checks/ChecksColumn.test.tsx` and `pane/git/GitPanel.test.tsx`. Fakes only: neither the Bitbucket step log nor its bot accounts were read from a real pipeline.
+
+## Amended 2026-12-25: a usual choice per project (#1695)
+
+Post now was a yes for one start, behind the arrow of Start review. The owner wants both (2026-12-25): a choice per project, which a review bot will follow later, and a choice per pull request for the person. So a project has a Usual review choice (CONTEXT.md), drafts or post, drafts until the person changes it: `mesa prs defaults <project> [--review drafts|post]`, or the tick in the menu of Start review. `mesa prs start` follows it; `--drafts` and `--post` are the choice for one start, and its answer says which mode ran.
+
+- It is kept in the profile, in `tickets.yaml` with the project's Ticket start defaults, not in `mesa.yaml` with its overrides (ADR-0013): posting is done in the person's name, so a repository, or a teammate's commit, never chooses it.
+- A review session cannot change it, as it reads untrusted pull request text.
+- The refusals above stand for a usual post too. Over the person's unsent drafts, or with an agent other than Claude, the start is refused with the reason and never quietly leaves drafts.
+- The app passes the mode its button names, and the phone the one the person picked, so what is pressed is what runs even when the project's choice changed meanwhile.
+- A resumed or forked review still drops back to drafts, and a publish is still a comment, never an approval or a merge.
+
+Evidence: `rust/mesa-cli/tests/app_prs.rs` (the choice read, set and refused to a review session, apart from the ticket defaults; a start with nothing set, with a usual post, and with `--drafts` over it; `--drafts` with `--post` refused; a usual post refused over a pending draft and for Codex, with no session made), `apps/desktop/src/features/prs/pullRequest/ReviewStartButton.test.tsx` and `PrScreen.test.tsx`. Fakes only: no review was posted to a real pull request.

@@ -3,6 +3,7 @@ import type {
   MergeMethod,
   PrChecks,
   PrCreated,
+  PrDefaults,
   PrDetail,
   PrList,
   PrPatch,
@@ -114,17 +115,21 @@ export const prsCommands = {
     String(number),
   ]),
   /**
-   * Starts a review session on the PR in a worktree at its head, or names the one running; `post`
-   * is the yes to post the review as comments once written (core refuses it for non-Claude agents).
+   * Starts a review session on the PR in a worktree at its head, or names the one running; `mode`
+   * says whether it leaves drafts or posts its comments once written (core refuses a post for
+   * non-Claude agents).
    */
-  'prs.start': commandWith<PrRef & { post?: boolean }, ReviewStarted>(
-    ({ project, number, post }) => [
+  'prs.start': commandWith<PrRef & { mode: SessionReview['mode'] }, ReviewStarted>(
+    ({ project, number, mode }) => ['prs', 'start', `--${mode}`, '--', project, String(number)],
+  ),
+  /** What the project's reviews usually do with their comments; `review` changes it. */
+  'prs.defaults': commandWith<{ project: string } & Partial<PrDefaults>, PrDefaults>(
+    ({ project, review }) => [
       'prs',
-      'start',
-      ...(post ? ['--post'] : []),
+      'defaults',
+      ...(review ? ['--review', review] : []),
       '--',
       project,
-      String(number),
     ],
   ),
   /** Deletes one of my Pending drafts on the PR. */
