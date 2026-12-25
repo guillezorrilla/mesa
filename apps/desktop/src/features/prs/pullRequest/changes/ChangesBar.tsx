@@ -1,19 +1,17 @@
 import { counted } from '@mesa/core/browser';
 import { ChevronDown, ChevronUp, PanelLeft, PanelRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
-import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { DiffViewMenu } from '@/features/git/diff/look/DiffViewMenu';
 import type { useDiffLook } from '@/features/git/diff/look/useDiffLook';
 import { DiffSteps } from '@/features/git/diff/stack/DiffSteps';
 import type { DiffStackState } from '@/features/git/diff/stack/useDiffStack';
 import type { PrThreads } from '../threads/usePrThreads';
-import type { ChangesView } from './usePrChanges';
 
 /** Over the diff: which changes it has, how much of it is viewed, the steps through it, its look, and the hidden columns. */
 export function ChangesBar(props: {
-  view: ChangesView;
-  /** Shows the changes since my review, or all; none when there is no choice. */
-  onView?: (view: ChangesView) => void;
+  /** Which changes it has (ChangesMenu); none when there is no choice. */
+  which?: ReactNode;
   stack: DiffStackState;
   threads: Pick<PrThreads, 'stops' | 'index'>;
   /** To the next or previous comment. */
@@ -29,18 +27,7 @@ export function ChangesBar(props: {
   return (
     <div className="flex h-10 shrink-0 items-center gap-1 border-b bg-card px-1.5">
       {props.onFiles && <IconButton label="Show files" icon={PanelLeft} onClick={props.onFiles} />}
-      {props.onView && (
-        <SegmentedControl
-          label="Which changes"
-          options={[
-            ['since', 'Since your review'],
-            ['all', 'All changes'],
-          ]}
-          value={props.view}
-          onChange={props.onView}
-          className="shrink-0"
-        />
-      )}
+      {props.which}
       <span className="min-w-0 truncate px-1.5 text-muted-foreground text-xs tabular-nums">
         {stack.files.length > 0 && `${viewed} of ${counted(stack.files.length, 'file')} viewed`}
       </span>

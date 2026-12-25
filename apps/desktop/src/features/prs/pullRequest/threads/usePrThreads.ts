@@ -5,6 +5,8 @@ import type { ChangesView } from '../changes/usePrChanges';
 import { myDrafts, threadOf, undecided } from '../drafts';
 import { diffOrder, isInSince, lineIn, type Place, type Thread } from './threadPlace';
 
+const seenKey = ({ id, comments }: Thread) => `${id} ${comments.length}`;
+
 /**
  * The pull request's threads in the order the diff shows them: which are open (the resolved and
  * outdated start folded), the one last gone to (a finding too), and the ways to go to one.
@@ -21,6 +23,8 @@ export function usePrThreads(
   const selected = last.id;
   // Folded or opened by hand, against how it starts.
   const [byHand, setByHand] = useState<Readonly<Record<string, boolean>>>({});
+  // The answers gone to, each by how many there were: another one makes it new again.
+  const [seen, setSeen] = useState<readonly string[]>([]);
   const all = diffOrder(pr.threads, stack.files);
   const shows = (place: Place) => view === 'all' || isInSince(place, stack.files);
   // One that answers a thread is in its card, and my draft on no file is the review's own words.
@@ -31,6 +35,7 @@ export function usePrThreads(
   const index = stops.findIndex(({ id }) => id === selected);
   const setOpen = (id: string, open: boolean) => setByHand((last) => ({ ...last, [id]: open }));
   const answers = all.filter((thread) => thread.answered);
+  const unseen = answers.filter((thread) => !seen.includes(seenKey(thread)));
   /** Shows a comment's line, or its file's top when the diff has no such line. */
   const goTo = (place: Place & { id?: string }) => {
     setLast({ id: place.id, index: stops.findIndex(({ id }) => id === place.id) });
@@ -41,6 +46,7 @@ export function usePrThreads(
   };
   const go = (thread: Thread) => {
     setOpen(thread.id, true);
+    if (unseen.includes(thread)) setSeen((last) => [...last, seenKey(thread)]);
     goTo(thread);
   };
   return {
@@ -51,6 +57,8 @@ export function usePrThreads(
     stops,
     /** The threads of mine answered since my last word. */
     answers,
+    /** Those of them not gone to yet. */
+    unseen,
     selected,
     /** The place of the selected one among the stops; -1 with none. */
     index,

@@ -17,6 +17,7 @@ import {
   renderWithMesa,
   tab,
 } from '@/lib/testing';
+import { inside } from '@/lib/testing/showPr';
 import { NavigateContext } from '@/lib/window/useNavigate';
 import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
 import { ReviewsScreen } from '../ReviewsScreen';
@@ -405,17 +406,19 @@ test('a list still being read and one that failed each say so, and Retry reads i
   expect(byTestId('queue-row')).toHaveLength(ROWS.length);
 });
 
-test('Read the answers and Finish review open on what they say, any other step on the changes', async () => {
+test('a next step and the words about checks open on what they say', async () => {
   const { row, views } = await reviews();
   const press = (number: number) =>
     click(row(number)?.querySelector<HTMLElement>('td:last-child button') ?? undefined);
   await press(39);
   await press(52);
   await press(49);
+  await click(inside(row(52), '1 failing'));
   expect(views).toEqual([
     { kind: 'pr', project: 'storefront', number: 39, at: 'answers' },
-    { kind: 'pr', project: 'storefront', number: 52 },
+    { kind: 'pr', project: 'storefront', number: 52, at: 'changed' },
     { kind: 'pr', project: 'storefront', number: 49, at: 'finish' },
+    { kind: 'pr', project: 'storefront', number: 52, at: 'checks' },
   ]);
 });
 

@@ -1,24 +1,27 @@
 import type { PrDetail, PrDraft, TreeRow } from '@mesa/core';
-import { useRef } from 'react';
+import type { RefObject } from 'react';
 import { KeptColumn } from '@/components/layout/KeptColumn';
 import { useDiffLook } from '@/features/git/diff/look/useDiffLook';
+import { failingChecks } from '../checks/failingChecks';
 import { agentWord } from './asking/agentWord';
 import { usePrAsks } from './asking/usePrAsks';
 import { ChangesBar } from './changes/ChangesBar';
+import { ChangesMenu } from './changes/ChangesMenu';
 import { ChangesPane } from './changes/ChangesPane';
 import { FilesColumn } from './changes/FilesColumn';
 import { FinishDialog } from './finish/FinishDialog';
-import { PrNotices } from './PrNotices';
+import { PrNoticeLine } from './notice/PrNoticeLine';
 import { prNotes } from './prNotes';
-import { type ReviewLanding, usePrReview } from './reading/usePrReview';
+import type { PrReviewState } from './reading/usePrReview';
 import { AboutPanel } from './side/AboutPanel';
+import { ChecksPanel } from './side/ChecksPanel';
 import { CommentsPanel } from './side/CommentsPanel';
 import { SideColumn } from './side/SideColumn';
 import type { PrActs } from './usePrActs';
 import { usePrWriting } from './writing/usePrWriting';
 
 const FILES = { min: 180, max: 560, initial: 264, step: 32 };
-const SIDE = { min: 240, max: 640, initial: 320, step: 32 };
+const SIDE = { min: 296, max: 640, initial: 320, step: 32 };
 /** Laid over the diff it is this wide at most, clear of the files. */
 const SIDE_OVER = 420;
 /** The diff keeps this many pixels between them. */
@@ -27,8 +30,12 @@ const DIFF_MIN = 360;
 /** The pull request to read: its files, their diff with every thread, and the comments or details. */
 export function PrReview(props: {
   pr: PrDetail;
-  /** Where to land, once the changes are read. */
-  at?: ReviewLanding;
+  /** Where the reader is in it. */
+  review: PrReviewState;
+  /** What its columns share. */
+  row: RefObject<HTMLDivElement | null>;
+  /** The search over its files. */
+  search: RefObject<HTMLInputElement | null>;
   acts: PrActs;
   sessions: readonly TreeRow[];
   /** The project's agent; undefined until it is read. */
@@ -38,11 +45,8 @@ export function PrReview(props: {
   finishing: boolean;
   onFinishing: (open: boolean) => void;
 }) {
-  const { pr, acts } = props;
-  const row = useRef<HTMLDivElement>(null);
-  const search = useRef<HTMLInputElement>(null);
+  const { pr, acts, review, row, search } = props;
   const look = useDiffLook();
-  const review = usePrReview(pr, props.at, row, search);
   const { columns, stack, threads, tab } = review;
   const { room } = stack;
   const writing = usePrWriting(pr);
@@ -62,13 +66,6 @@ export function PrReview(props: {
   });
   return (
     <>
-      <PrNotices
-        pr={pr}
-        since={review.since}
-        onAnswers={review.answers}
-        onDecide={review.decide}
-        onFinish={() => props.onFinishing(true)}
-      />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
       <div ref={row} onKeyDown={stack.onKeyDown} className="relative flex min-h-0 flex-1">
         {columns.files && (
@@ -85,6 +82,7 @@ export function PrReview(props: {
               stack={stack}
               search={search}
               notesOn={(path) => notes.on(path).filter(({ counts }) => counts).length}
+              fresh={review.view === 'all' ? review.fresh : undefined}
               onHide={() => columns.showFiles(false)}
               current={review.current}
               onShow={review.showFile}
@@ -99,8 +97,18 @@ export function PrReview(props: {
           className="flex min-h-0 flex-1 basis-0 flex-col"
         >
           <ChangesBar
-            view={review.view}
-            onView={review.showView}
+            which={
+              review.showView && (
+                <ChangesMenu
+                  pr={pr}
+                  view={review.view}
+                  onView={review.showView}
+                  fresh={review.fresh?.size}
+                  since={review.since}
+                  failed={review.freshFailed}
+                />
+              )
+            }
             stack={stack}
             threads={threads}
             onStep={review.step}
@@ -108,6 +116,7 @@ export function PrReview(props: {
             onFiles={columns.files ? undefined : () => columns.showFiles(true)}
             onSide={columns.side ? undefined : () => columns.showSide(true)}
           />
+          <PrNoticeLine pr={pr} review={review} />
           {review.diff.data && notes.adrift.length > 0 && (
             <div className="max-h-1/2 shrink-0 overflow-y-auto border-b px-3">{notes.adrift}</div>
           )}
@@ -128,7 +137,7 @@ export function PrReview(props: {
           <KeptColumn
             side="right"
             name="mesa.pr.side.width"
-            label="Resize comments and details"
+            label="Resize what is beside the changes"
             bounds={columns.sideOver ? { ...SIDE, max: SIDE_OVER } : SIDE}
             keep={DIFF_MIN}
             over={columns.sideOver}
@@ -136,12 +145,13 @@ export function PrReview(props: {
             <SideColumn
               tab={tab}
               onTab={review.setTab}
+              checks={{ state: pr.checks ?? 'none', failing: failingChecks(pr) }}
               comments={
                 pr.threads.length + pr.drafts.length + pr.heldBack.length + pr.conversation.length
               }
               onHide={() => columns.showSide(false)}
             >
-              {tab === 'comments' ? (
+              {tab === 'comments' && (
                 <CommentsPanel
                   pr={pr}
                   acts={acts}
@@ -151,7 +161,9 @@ export function PrReview(props: {
                   answers={asks.answers}
                   onDiscard={props.onDiscard}
                 />
-              ) : (
+              )}
+              {tab === 'checks' && <ChecksPanel pr={pr} onChanged={() => void acts.read()} />}
+              {tab === 'about' && (
                 <AboutPanel pr={pr} since={review.since} sessions={props.sessions} />
               )}
             </SideColumn>

@@ -14,7 +14,6 @@ import {
   PR_DRAFTS,
   prDetail,
   press,
-  radio,
   toastTexts,
 } from '@/lib/testing';
 import {
@@ -27,6 +26,7 @@ import {
   showPr,
   side,
   sinceDiff,
+  which,
 } from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
@@ -201,11 +201,12 @@ test('since my review, one on an old line is decided on in all the changes', asy
         drafts: [found('F5', { line: 42, side: 'old' })],
       }),
     { 'prs diff': sinceDiff(SINCE_ROWS) },
+    { at: 'changed' },
   );
   expect(card('Finding, cache.ts:42 (old)')).toBeNull();
-  await click(button('Decide'));
+  await click(commentRow('cache.ts:42 (old)'));
   await frame();
-  expect(radio('All changes')?.getAttribute('aria-checked')).toBe('true');
+  expect(which()).toBe('All changes 2 files');
   expect(card('Finding, cache.ts:42 (old)')?.hasAttribute('aria-current')).toBe(true);
 });
 

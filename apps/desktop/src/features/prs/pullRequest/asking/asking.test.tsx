@@ -19,7 +19,8 @@ import { box, card, inside, showPr } from '@/lib/testing/showPr';
 beforeEach(() => localStorage.clear());
 
 const agent = 'claude';
-const answered = (answer: string) => envelope({ agent: 'claude', answer, head: 'b7' });
+const answered = (answer: string, head = prDetail().headSha) =>
+  envelope({ agent: 'claude', answer, head });
 const ask = async (line: string, words: string) => {
   await click(labelled(`Comment on ${line}`));
   await click(radio('Ask Claude'));
@@ -124,7 +125,7 @@ test('an answer about a newer head than the one shown is not put on its line', a
     {
       'prs ask': () => {
         headSha = 'b7';
-        return answered('Per size.');
+        return answered('Per size.', headSha);
       },
     },
     { agent },

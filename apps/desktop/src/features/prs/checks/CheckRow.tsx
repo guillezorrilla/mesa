@@ -24,22 +24,25 @@ const STATE: Record<CheckedRun['state'], { icon: LucideIcon; tone: string; word:
 
 /**
  * One check: its state, name and time, and its page. It opens on its log, or on its steps when it
- * is a pipeline, each a row of its own; a failing pipeline starts open.
+ * is a pipeline, each a row of its own; a failing pipeline starts open, and so does a `lead`.
  */
 export function CheckRow(props: {
   check: CheckedRun;
   project: string;
   provider: PrChecks['provider'];
-  /** With none, a check's log is not offered. */
+  /** The session's agent, to fix it. */
   agent?: SendToAgent;
+  /** The failure to read first: its log is there without a press, a pipeline's in its failing step. */
+  lead?: boolean;
 }) {
-  const { check, project, provider, agent } = props;
+  const { check, project, provider, agent, lead = false } = props;
   const { icon: Icon, tone, word } = STATE[check.state];
   const steps = check.steps ?? [];
   const [chosen, setOpen] = useState<boolean>();
-  const open = chosen ?? (check.state === 'failing' && steps.length > 0);
+  const open = chosen ?? (check.state === 'failing' && (lead || steps.length > 0));
   const id = useId();
-  const opens = steps.length > 0 || (agent !== undefined && check.log !== undefined);
+  const opens = steps.length > 0 || check.log !== undefined;
+  const failed = steps.findIndex(({ state }) => state === 'failing');
   const Chevron = open ? ChevronDown : ChevronRight;
   const label = (
     <>
@@ -78,9 +81,9 @@ export function CheckRow(props: {
           <span className="size-8 shrink-0" />
         )}
       </div>
-      {open && (
+      {open && opens && (
         <div id={id}>
-          {agent && check.log && (
+          {check.log && (
             <CheckLog
               project={project}
               log={check.log}
@@ -92,7 +95,7 @@ export function CheckRow(props: {
             <ul aria-label={`Steps of ${check.name}`} className="ml-5 border-l">
               {steps.map((step, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: a pipeline's steps keep their order.
-                <CheckRow key={index} {...props} check={step} />
+                <CheckRow key={index} {...props} check={step} lead={lead && index === failed} />
               ))}
             </ul>
           )}

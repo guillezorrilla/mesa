@@ -1,16 +1,20 @@
+import type { PrRow } from '@mesa/core';
 import { PanelRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
+import { ChecksIcon, checksWords } from '../../checks/ChecksFact';
 
-export type SideTab = 'comments' | 'about';
+export type SideTab = 'comments' | 'checks' | 'about';
 
-/** What is beside the diff: every comment, or what the pull request is. */
+/** What is beside the diff: every comment, the checks, or what the pull request is. */
 export function SideColumn(props: {
   tab: SideTab;
   onTab: (tab: SideTab) => void;
   /** How many comments there are. */
   comments: number;
+  /** How its checks stand. */
+  checks: NonNullable<PrRow['checks']>;
   onHide: () => void;
   children: ReactNode;
 }) {
@@ -18,7 +22,7 @@ export function SideColumn(props: {
     <>
       <div className="flex h-10 shrink-0 items-center justify-between border-b px-1.5">
         <TabLine
-          label="Comments or details"
+          label="Comments, checks or details"
           look="pill"
           tabs={[
             [
@@ -27,6 +31,13 @@ export function SideColumn(props: {
                 Comments{' '}
                 <span className="text-muted-foreground tabular-nums">{props.comments}</span>
               </>,
+            ],
+            [
+              'checks',
+              <span key="checks" className="flex items-center gap-1.5">
+                <ChecksIcon state={props.checks.state} label={checksWords(props.checks, true)} />
+                Checks
+              </span>,
             ],
             ['about', 'About'],
           ]}

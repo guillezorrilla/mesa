@@ -20,57 +20,79 @@ import { cards, showPr, side, status } from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
 
-test('About has the description, where it stands, the checks, the bar and the voice', async () => {
+test('About has the description, where it stands, the bar and the voice', async () => {
   await showPr(
     () =>
       prDetail({
         body: 'Images were read from the origin each time.',
-        checkList: [{ name: 'unit tests', state: 'failing' }],
-        checks: 'failing',
       }),
     { 'prs voice': () => envelope({ path: '/x/voice.md', text: 'Short, and kind.' }) },
   );
-  expect(document.body.textContent).toContain('1 check failing');
   await click(tab('About'));
   for (const words of [
     'Images were read from the origin each time.',
     'feat/edge-image-cache',
     '1 of your 2 comments resolved',
-    'unit tests',
     'a score of 7 out of 10',
     'Short, and kind.',
   ])
     expect(side()).toContain(words);
 });
 
-test('the lines under the head say what is new, a draft, a conflict, and how it ended', async () => {
-  await showPr(prDetail);
-  expect(status()).toBe(
-    'lee-park pushed 3 commits and replied 2 times since your review 5h ago. 1 of your 2 comments resolved.Read the answers',
+test('one line shows at a time: the answers until each was gone to, then the next most useful', async () => {
+  const [t1, t2, t3] = prDetail().threads;
+  if (!t1 || !t2 || !t3) throw new Error('no threads');
+  const answer = { author: 'lee-park', mine: false, new: true, at: hoursAgo(1), body: 'Added.' };
+  const threads = [t1, { ...t2, answered: true, comments: [...t2.comments, answer] }, t3];
+  const finding = { session: 'rev00001', score: 8, at: '2026-12-25T00:00:00Z' };
+  const [draft] = PR_DRAFTS;
+  const { byTestId } = await showPr(() =>
+    prDetail({
+      threads,
+      conflict: true,
+      drafts: draft ? [draft, { ...draft, id: 'D9', finding }] : [],
+    }),
   );
-  await click(button('Read the answers'));
-  expect(cards()[1]).toEqual(['Comment by You, cache.ts:42', true, true]);
+  expect(status()).toBe('lee-park answered 2 comments of yoursNext answer, 1 of 2');
+  await click(button('Next answer, 1 of 2'));
+  expect(cards().find(([, , current]) => current)?.[0]).toBe('Comment by You, cache.ts:42');
+  await click(button('Next answer, 2 of 2'));
+  expect(status()).toBe('1 finding from the agent to decide on. Only you can see it.Decide');
+  // What the line leaves out is said where it belongs.
+  expect(byTestId('finish-review')[0]?.textContent).toContain('Finish review1');
+  expect(document.querySelector('h1')?.textContent).toContain('Conflicts');
 
-  await showPr(() => prDetail({ bucket: 'need' }));
+  await showPr(() => prDetail({ threads: [t2], conflict: true }));
+  expect(status()).toBe(
+    'It conflicts with main. lee-park has to update the branch before it can merge.',
+  );
+  await showPr(() => prDetail({ threads: [], bucket: 'need' }));
   expect(status()).toBe('');
-  await showPr(() => prDetail({ bucket: 'need', draft: true, conflict: true }));
-  expect(status()).toContain('It conflicts with main, so it cannot be merged yet.');
-  expect(status()).toContain('lee-park still has it as a draft.');
-  await showPr(() => prDetail({ bucket: 'done', state: 'merged', conflict: true }));
-  expect(status()).toBe('It is merged.');
-  await showPr(() => prDetail({ bucket: 'done', state: 'closed' }));
-  expect(status()).toBe('It was closed without a merge.');
 });
 
-test('my drafts wait on the provider, with the way to finish the review', async () => {
-  await showPr(() => prDetail({ drafts: PR_DRAFTS }));
-  expect(status()).toContain(
-    '2 draft comments are waiting on GitHub. Only you can see them until you finish the review.Finish review',
-  );
-  expect(side()).toContain('Key on the item id instead?');
-  expect(side()).toContain('Review summary');
-  await showPr(() => prDetail({ provider: 'bitbucket', drafts: PR_DRAFTS.slice(0, 1) }));
-  expect(status()).toContain('1 draft comment is waiting on Bitbucket. Only you can see it');
+test('beside the title is what I last answered, and what is not plain open', async () => {
+  const title = () => document.querySelector('h1')?.textContent?.split('#477')[1];
+  const finish = () => {
+    const one = document.querySelector('[data-testid="finish-review"]');
+    return [one?.textContent, one?.getAttribute('data-variant')];
+  };
+  const since = { ...prDetail().since, commits: 0, replies: 0 };
+  let drafts: typeof PR_DRAFTS = [];
+  const answered = { bucket: 'waiting', since, threads: [] } as const;
+  await showPr(() => prDetail({ ...answered, threads: [], verdict: 'changes', drafts }));
+  expect([title(), finish()]).toEqual(['You asked for changes', ['Change my answer', 'outline']]);
+  drafts = PR_DRAFTS;
+  await showPr(() => prDetail({ ...answered, threads: [], verdict: 'changes', drafts }));
+  expect(finish()).toEqual(['Finish review2 of your drafts to send', 'default']);
+  await showPr(() => prDetail({ ...answered, threads: [] }));
+  expect([title(), finish()[0]]).toEqual(['You commented', 'Change my answer']);
+  // Its author pushed since, which does not hide what I said, and asks for a new answer.
+  await showPr(() => prDetail({ provider: 'bitbucket', verdict: 'approved' }));
+  expect([title(), finish()]).toEqual(['You approved', ['Finish review', 'default']]);
+  await showPr(() => prDetail({ bucket: 'need', draft: true }));
+  expect(title()).toBe('Draft');
+  await showPr(() => prDetail({ bucket: 'done', state: 'merged', conflict: true }));
+  expect(title()).toBe('Merged');
 });
 
 test('Discard asks first, then deletes the draft by its id and reads the PR again', async () => {

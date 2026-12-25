@@ -223,3 +223,14 @@ Evidence: `rust/mesa-cli/tests/app_pr_merge.rs` (each method and default, one no
 - **The arrows of the bar** go through the threads, the findings to decide on and my drafts. One that answers a thread is in that thread's card, so it is no stop of its own.
 
 Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_show_lists_every_*`, `prs_show_says_the_verdict_beside_its_words_on_bitbucket`, `prs_ask_ends_when_it_is_cancelled`), and `threads`, `findings` and `asking` in `apps/desktop/src/features/prs/pullRequest/`. Fakes only: no real pull request was read.
+
+## Amended 2026-12-25: all the changes first, my answer, and the checks (#1718)
+
+The owner tried a next round and did not see that only a part of the changes showed. This changes how #1701 and #1698 opened a pull request; what is compared, and with which commit, is as before.
+
+- **All changes first.** A pull request opens on all its changes. One menu says which ones show and what each choice holds: files, the author's commits, and when the newest was made (`since.pushed` in `mesa prs --json` and `show`, by the commit's own date, as neither provider gives the time of a push in these reads). A next round reads both diffs, one call more than before, for the marks and the counts. Only See what changed, in the list, and See what is new, after a push, open on the new ones.
+- **One line.** The lines under the head were up to five. Now one shows over the diff, the first that applies: only the new changes show, answers to my comments I have not gone to, findings to decide on, why the new ones could not be told, a conflict. What it leaves out is said where it belongs: my drafts on Finish review, the findings in the column, a conflict, a draft or an end beside the title, the rest in About. Which answers were gone to is kept while the pull request is open in the app, and is no record.
+- **My answer** is beside the title. On GitHub a comment alone is no review and has no verdict, so I commented is read from my last word. Finish review is the quiet Change my answer while that answer stands and I have nothing to send; with commits or replies after it a new answer is due, so it is Finish review again.
+- **Checks** are read by number (`mesa prs checks <project> <number>`) in a tab of the column, from the pieces of a Session's Checks panel. A log needs no agent; asking one to fix it does, so that is only in a Session.
+
+Evidence: `changes/nextRound.test.tsx`, `PrScreen.test.tsx` and `side/ChecksPanel.test.tsx` in `apps/desktop/src/features/prs/pullRequest/` (both providers), `Reviews.test.tsx`, `keptReviews.test.tsx`, and `buckets_follow_my_last_word` in `rust/mesa-core`. Fakes only: no real pull request was read.

@@ -30,8 +30,8 @@ export type QueueProps = {
   sessions: readonly TreeRow[];
   /** The agent a project reviews with; undefined until it is read. */
   agentOf: (project: string) => string | null | undefined;
-  /** Opens `pr` to do `step` there. */
-  onOpen: (pr: PrRow, step: PrStep) => void;
+  /** Opens `pr` to do `step` there, or on its checks. */
+  onOpen: (pr: PrRow, step: PrStep | 'checks') => void;
   onSetup: (row: PrSetupRow) => void;
 };
 
@@ -106,9 +106,15 @@ export function ReviewsQueue(
             {({ turn, prs: rows }) =>
               rows.map((pr, at) => {
                 const review = rowReview(props.sessions, pr);
-                const open = (step: PrStep) => props.onOpen(pr, step);
+                const open = (step: PrStep | 'checks') => props.onOpen(pr, step);
                 return (
-                  <QueueRow key={prKey(pr)} pr={pr} review={review} onOpen={() => open('open')}>
+                  <QueueRow
+                    key={prKey(pr)}
+                    pr={pr}
+                    review={review}
+                    onOpen={() => open('open')}
+                    onChecks={() => open('checks')}
+                  >
                     <NextStepButton
                       pr={pr}
                       review={review}

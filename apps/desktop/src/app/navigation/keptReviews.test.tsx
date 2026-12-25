@@ -4,6 +4,7 @@ import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import { App } from '@/app/App';
 import {
+  button,
   click,
   envelope,
   fakeBridge,
@@ -32,11 +33,12 @@ const other = prRow({ number: 52, title: 'Refuse a long boat' });
 async function app(
   prs: () => PrRow[] = () => [answered, other],
   blocked: () => PrList['blocked'] = () => [],
+  pr = prDetail(),
 ) {
   const { bridge } = fakeBridge({
     prs: () =>
       envelope({ prs: prs(), blocked: blocked(), problems: [], quiet: [] } satisfies PrList),
-    'prs show': () => envelope(prDetail()),
+    'prs show': () => envelope(pr),
     'prs diff': () => envelope({ rows: PR_ROWS }),
     'prs start': () => envelope({ session: 'rev00007', existing: false, mode: 'drafts' }),
   });
@@ -82,6 +84,21 @@ test('a pull request comes back with its tab and the words not saved, and takes 
   await reviews();
   expect(box('Comment on line 41')?.value).toBe('One key for both?');
   expect(document.activeElement).not.toBe(box('Comment on line 41'));
+  expect(picked('About')).toBe('true');
+});
+
+test('a pull request opened on an answer lands there once, not again on coming back', async () => {
+  const { byTestId, reviews } = await app(
+    () => [answered, other],
+    () => [],
+    // The answered comment is on a file the diff does not have.
+    prDetail({ threads: prDetail().threads.map((each) => ({ ...each, path: 'src/gone.ts' })) }),
+  );
+  await click(button('Read the answers'));
+  await click(tab('About'));
+  await goToSessions();
+  await reviews();
+  expect(byTestId('pr-screen')).toHaveLength(1);
   expect(picked('About')).toBe('true');
 });
 

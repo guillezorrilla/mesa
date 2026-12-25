@@ -21,23 +21,24 @@ export type ReviewLanding = Exclude<PrLanding, 'finish'>;
  */
 export function usePrReview(
   pr: PrDetail,
-  /** Where to land, once the changes are read. */
+  /** Where to land: in the changes once they are read. */
   at: ReviewLanding | undefined,
   row: RefObject<HTMLElement | null>,
   search: RefObject<HTMLInputElement | null>,
 ) {
-  const columns = usePrColumns(row);
-  const [tab, setTab] = useState<SideTab>('comments');
+  const columns = usePrColumns(row, at === 'checks');
+  const [tab, setTab] = useState<SideTab>(at === 'checks' ? 'checks' : 'comments');
   const [whole, setWhole] = useState<DiffFile>();
-  const changes = usePrChanges(pr);
+  const showTab = (to: SideTab) => {
+    setTab(to);
+    columns.showSide(true);
+  };
+  const changes = usePrChanges(pr, at === 'changed' ? 'since' : 'all');
   const { diff, view } = changes;
   // Viewed on its own in each: the same file is another change in the other.
   const place = `pr:${pr.project}:${pr.number}${view === 'since' ? ':since' : ''}`;
   const stack = useDiffStack(diffFiles(diff.data?.rows ?? []), place);
-  const threads = usePrThreads(pr, stack, view, () => {
-    setTab('comments');
-    columns.showSide(true);
-  });
+  const threads = usePrThreads(pr, stack, view, () => showTab('comments'));
   const inDiff = (path: string | null) => stack.files.some((file) => file.path === path);
   const isRead = Boolean(diff.data ?? diff.error);
   const { hasGone, uncover, step, showView, goToThread, goToPlace } = useGoTo({
@@ -60,16 +61,24 @@ export function usePrReview(
   const [finding] = findings;
   const answers = answer && (() => goToThread(answer));
   const decide = finding && (() => goToFinding(finding));
-  useLanding(at && { answers, decide }[at], isRead, hasGone);
+  const ways: Partial<Record<ReviewLanding, (() => void) | undefined>> = { answers, decide };
+  useLanding(at && ways[at], isRead, hasGone);
+  const [unseen] = threads.unseen;
   return {
     columns,
     tab,
     setTab,
+    /** Brings the column beside the diff on its checks. */
+    showChecks: () => showTab('checks'),
     diff,
     view,
     /** Shows the changes since my review or all of them; none when there is no choice. */
     showView: changes.pick && showView,
     since: changes.since,
+    /** The files that are new since my review; none when that is not known. */
+    fresh: changes.fresh,
+    /** What is new could not be read. */
+    freshFailed: changes.failed,
     stack,
     threads,
     inDiff,
@@ -77,8 +86,12 @@ export function usePrReview(
     shows: (place: Place) =>
       view === 'since' ? isInSince(place, stack.files) : inDiff(place.path),
     step,
-    /** To the first thread with a new answer; none without one. */
-    answers,
+    /** To the next thread with a new answer, and which of them it is; none once each was gone to. */
+    nextAnswer: unseen && {
+      go: () => goToThread(unseen),
+      at: threads.answers.length - threads.unseen.length + 1,
+      of: threads.answers.length,
+    },
     /** What I have not decided on, in the diff's order. */
     findings,
     goToFinding,

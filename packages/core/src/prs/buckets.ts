@@ -49,6 +49,8 @@ export function threadProgress(pr: {
 export type Since = {
   lastWord: string | null;
   commits: number;
+  /** When the newest of those commits was made; none without one, or from a Mesa that did not say. */
+  pushed?: string | null;
   replies: number;
   resolved: number;
   threads: number;

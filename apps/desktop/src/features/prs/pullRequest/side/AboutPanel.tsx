@@ -13,13 +13,11 @@ import { FoldedText } from '@/components/text/FoldedText';
 import { Muted } from '@/components/text/Muted';
 import { Progress } from '@/components/ui/progress';
 import { useNow } from '@/lib/time/useNow';
-import { CheckList } from '../../checks/CheckList';
 import { reviewSessionsOf } from '../../reviewSessions';
-import { progressWords } from '../notices';
-import { standing } from '../standing';
+import { progressWords, standing, whyAll } from '../standing';
 import { ReviewRules } from './ReviewRules';
 
-/** What the pull request is: its description, where it stands, its checks, and how it is reviewed. */
+/** What the pull request is: its description, where it stands, and how it is reviewed. */
 export function AboutPanel(props: {
   pr: PrDetail;
   since?: PrSince | null;
@@ -28,6 +26,7 @@ export function AboutPanel(props: {
   const { pr } = props;
   const now = useNow();
   const [all, setAll] = useState(false);
+  const whole = whyAll(props.since);
   const last = reviewSessionsOf(props.sessions, pr).all.at(-1);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] divide-y text-[13px]">
@@ -40,6 +39,7 @@ export function AboutPanel(props: {
       </Part>
       <Part name="Where it stands">
         <p>{standing(pr, now, props.since)}</p>
+        {whole && <p>{whole}</p>}
         <CommentProgress pr={pr} />
         <FactList
           facts={[
@@ -58,11 +58,6 @@ export function AboutPanel(props: {
             ],
           ]}
         />
-      </Part>
-      <Part name="Checks">
-        <div className="-mx-4 -mb-3">
-          <CheckList read={{ project: pr.project, provider: pr.provider, checks: pr.checkList }} />
-        </div>
       </Part>
       <Part name="How it is reviewed">
         <ReviewRules project={pr.project} />

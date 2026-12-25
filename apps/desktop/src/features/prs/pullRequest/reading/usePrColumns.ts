@@ -8,19 +8,22 @@ const THREE = 960;
 
 /**
  * Which columns show beside the diff, kept as last asked. Where `row` has no room for three, the
- * one at the right is closed until asked for, and laid over the diff.
+ * one at the right is closed until asked for, and laid over the diff. `asked`: it is from the start.
  */
-export function usePrColumns(row: RefObject<HTMLElement | null>) {
+export function usePrColumns(row: RefObject<HTMLElement | null>, asked: boolean) {
   const three = useElementWidth(row, 1200) >= THREE;
   const [files, keepFiles] = useKept('mesa.pr.files');
   const [side, keepSide] = useKept('mesa.pr.side');
-  const [over, setOver] = useState(false);
+  const [open, setOpen] = useState(asked);
   const hidden = (shown: boolean) => (shown ? undefined : 'hidden');
   return {
     files: files !== 'hidden',
     showFiles: (shown: boolean) => keepFiles(hidden(shown)),
-    side: three ? side !== 'hidden' : over,
+    side: open || (three && side !== 'hidden'),
     sideOver: !three,
-    showSide: (shown: boolean) => (three ? keepSide(hidden(shown)) : setOver(shown)),
+    showSide: (shown: boolean) => {
+      setOpen(shown && !three);
+      if (three) keepSide(hidden(shown));
+    },
   };
 }

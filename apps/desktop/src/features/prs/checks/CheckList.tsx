@@ -7,11 +7,14 @@ import type { SendToAgent } from './useSendToAgent';
 /** A pull request's checks: what fails, then what runs, and the rest folded under its count. */
 export function CheckList(props: {
   read: Pick<PrChecks, 'project' | 'provider' | 'checks'>;
-  /** The session's agent, which reads a check's log and fixes it; with none a log is on its page. */
+  /** The session's agent, which can fix a check that fails. */
   agent?: SendToAgent;
+  /** Shows the first failure's log at once. */
+  showsLog?: boolean;
 }) {
   const { project, provider, checks } = props.read;
   const of = (...states: string[]) => checks.filter(({ state }) => states.includes(state));
+  const first = props.showsLog ? checks.find(({ state }) => state === 'failing') : undefined;
   const rows = (list: typeof checks) => (
     <ul>
       {list.map((check) => (
@@ -22,6 +25,7 @@ export function CheckList(props: {
           project={project}
           provider={provider}
           agent={props.agent}
+          lead={check === first}
         />
       ))}
     </ul>

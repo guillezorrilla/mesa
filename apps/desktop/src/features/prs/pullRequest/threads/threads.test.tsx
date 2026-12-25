@@ -2,7 +2,7 @@
 import type { PrDetail } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
 import { button, click, envelope, failure, hoursAgo, prDetail, tab } from '@/lib/testing';
-import { card, cards, pressKey, search, section, showPr, side, status } from '@/lib/testing/showPr';
+import { card, cards, pressKey, search, section, showPr, side } from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
 
@@ -148,19 +148,22 @@ test("a re-review's verdicts label my threads and count; without them, resolved 
       ],
     }),
   );
-  expect(status()).toContain('1 of your 2 comments addressed or partly');
   const text = document.querySelector('[data-testid="pr-screen"]')?.textContent ?? '';
   expect(text).toContain('Partly addressed');
   expect(text).toContain('Not addressed');
+  await click(tab('About'));
+  expect(side()).toContain('1 of your 2 comments addressed or partly');
 
   // A thread the re-review left unjudged counts by its resolved state.
   await showPr(() =>
     prDetail({ threads: [t1, { ...t2, verdict: { state: 'partly', round: 2 } }] }),
   );
-  expect(status()).toContain('2 of your 2 comments addressed or partly');
+  await click(tab('About'));
+  expect(side()).toContain('2 of your 2 comments addressed or partly');
 
   await showPr(prDetail);
-  expect(status()).toContain('1 of your 2 comments resolved');
+  await click(tab('About'));
+  expect(side()).toContain('1 of your 2 comments resolved');
 });
 
 test('a card says its state and line, who is who, what is new, and ends with the review of the new code', async () => {

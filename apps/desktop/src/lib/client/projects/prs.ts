@@ -39,6 +39,8 @@ type PrMerged = {
 
 /** One pull request: its project and number. */
 export type PrRef = { project: string; number: number };
+/** A project's pull request, by its branch or its number. */
+export type WhichPr = { branch: string } | { number: number };
 
 /** Lines of one side of a file; `line` is the last one of a range. */
 export type LinesPlace = { path: string; line: number; from?: number; side: 'old' | 'new' };
@@ -111,10 +113,14 @@ export const prsCommands = {
     project,
     String(number),
   ]),
-  /** A branch's pull request, its checks and every comment on it (the Checks panel). */
-  'prs.checks': commandWith<{ project: string; branch: string }, PrChecks>(
-    ({ project, branch }) => ['prs', 'checks', `--branch=${branch}`, '--', project],
-  ),
+  /** A pull request, a branch's or by its number, with its checks and every comment on it. */
+  'prs.checks': commandWith<{ project: string } & WhichPr, PrChecks>(({ project, ...which }) => [
+    'prs',
+    'checks',
+    ...('branch' in which
+      ? [`--branch=${which.branch}`, '--', project]
+      : ['--', project, String(which.number)]),
+  ]),
   /** Pushes a checkout's branch and opens a pull request from it; `yes` after a guardrail's ask. */
   'prs.create': commandWith<
     {

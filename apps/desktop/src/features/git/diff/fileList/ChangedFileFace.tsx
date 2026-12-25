@@ -3,6 +3,7 @@ import { fileIcon } from '@/features/files/tree/fileIcon';
 import { nameOf, parentOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
 import type { DiffFile } from '../diffFiles';
+import { NewMark } from './NewMark';
 import { NoteCount } from './NoteCount';
 
 const STATUS_TONE: Record<DiffFile['status'], string> = {
@@ -14,12 +15,13 @@ const STATUS_TONE: Record<DiffFile['status'], string> = {
   U: 'text-state-failed',
 };
 
-/** What a changed file's row says: its icon, its name in its status's colour, its notes and lines, and its letter. */
+/** What a changed file's row says: its icon, its name in its status's colour, whether it is new to the person, its notes and lines, and its letter. */
 export function ChangedFileFace(props: {
   file: Pick<DiffFile, 'path' | 'status' | 'added' | 'removed'>;
   /** Its folder after its name, where nothing else says which it is in. */
   withFolder?: boolean;
   notes?: number;
+  isNew?: boolean;
 }) {
   const { file } = props;
   const [Icon, iconTone] = fileIcon(file.path);
@@ -35,6 +37,7 @@ export function ChangedFileFace(props: {
         <span className="min-w-0 shrink-[4] truncate text-xs text-muted-foreground">{folder}</span>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
+        {props.isNew && <NewMark />}
         {props.notes ? <NoteCount count={props.notes} /> : null}
         {file.added + file.removed > 0 && <Stat added={file.added} removed={file.removed} />}
         <span className={cn('w-[1ch] text-center font-mono text-xs font-semibold', tone)}>

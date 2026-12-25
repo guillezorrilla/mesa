@@ -20,6 +20,8 @@ export function FilesColumn(props: {
   /** The search, for the key that goes to it. */
   search: Ref<HTMLInputElement>;
   notesOn: (path: string) => number;
+  /** The files to mark as new since my review. */
+  fresh?: ReadonlySet<string>;
   onHide: () => void;
   /** The file being read. */
   current?: DiffFile;
@@ -66,6 +68,7 @@ export function FilesColumn(props: {
           found={asked !== ''}
           current={props.current}
           notesOn={props.notesOn}
+          fresh={props.fresh}
           onShow={props.onShow}
           onOpenFile={props.onOpenFile}
         />
