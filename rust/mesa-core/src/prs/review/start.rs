@@ -265,3 +265,13 @@ fn open(
         },
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_claude_takes_deny_rules() {
+        assert_eq!(guard_of("codex"), "prompt");
+    }
+}

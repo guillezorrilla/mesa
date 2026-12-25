@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { ResizeHandle } from './ResizeHandle';
 import { useKeptEdge } from './useKeptEdge';
 
 const LIST_WIDTH = { min: 220, max: 560, initial: 288, step: 16 };
@@ -43,7 +44,7 @@ export function ListPane(props: {
       >
         {props.children}
       </div>
-      {handle}
+      <ResizeHandle {...handle} />
     </section>
   );
 }

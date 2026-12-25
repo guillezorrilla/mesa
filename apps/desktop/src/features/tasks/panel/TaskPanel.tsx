@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react';
+import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { useKeptEdge } from '@/components/layout/useKeptEdge';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { rowId, ticketRow } from '../list/rowId';
@@ -47,7 +48,7 @@ export function TaskPanel({
           ticketRow(rowId(sheet.ticket))?.focus();
         }}
       >
-        {handle}
+        <ResizeHandle {...handle} />
         <TicketSheet {...sheet} />
       </DialogContent>
     </Dialog>

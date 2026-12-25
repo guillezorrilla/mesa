@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import type { WidthBounds } from '@/lib/window/useKeptWidth';
+import { ResizeHandle } from './ResizeHandle';
 import { useKeptEdge } from './useKeptEdge';
 
 const SIDE = {
@@ -38,7 +39,7 @@ export function KeptColumn(props: {
       }
     >
       {props.children}
-      {!over && handle}
+      {!over && <ResizeHandle {...handle} />}
     </div>
   );
 }

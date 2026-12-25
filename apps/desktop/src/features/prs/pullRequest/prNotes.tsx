@@ -1,3 +1,4 @@
+import type { PrDraft } from '@mesa/core';
 import { endsOf } from '@/features/git/diff/notes/useLinePick';
 import { myDrafts, threadOf, undecided } from './drafts';
 import { type CardsOf, prCards } from './prCards';
@@ -29,7 +30,7 @@ export function prNotes(
   // One field for one comment: two would each keep their own words.
   const onDiff = writing.comments.filter(({ path }) => path !== whole);
   // One that answers a thread is in its card.
-  const alone = (draft: Parameters<typeof threadOf>[1]) => !threadOf(pr, draft) && shows(draft);
+  const alone = (draft: PrDraft) => !threadOf(pr, draft) && shows(draft);
   const note = (place: Place, counts: boolean, draw: OnLine['draw']): OnLine => ({
     place,
     counts,

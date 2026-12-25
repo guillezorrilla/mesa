@@ -47,7 +47,6 @@ pub(crate) fn in_progress(r: &Record) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::prs::review::start::guard_of;
     use serde_json::json;
 
     #[test]
@@ -62,6 +61,5 @@ mod tests {
         assert!(in_progress(&r("queued")));
         assert!(!in_progress(&r("idle")));
         assert!(!in_progress(&r("stopped")));
-        assert_eq!(guard_of("codex"), "prompt");
     }
 }

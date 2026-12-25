@@ -6,15 +6,10 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::fail;
 use crate::prs::reach::provider::provider_of;
 
-/// `projects`: the registered projects (or the one asked for), each with its provider if any.
 /// Each project's name, its provider when its origin is on one, and whether its origin is elsewhere.
 pub type Providers = Vec<(String, Option<(&'static str, String)>, bool)>;
 
-pub fn projects(call: &Call, only: Option<&str>) -> Option<Result<Providers, ExitCode>> {
-    Some(providers(call, only))
-}
-
-/// `projects`, or the error that ends it: the config's, the registry's or a mesa.yaml's.
+/// The registered projects (or the one asked for), each with its provider if any, or the error that ends it: the config's, the registry's or a mesa.yaml's.
 pub(crate) fn providers(call: &Call, only: Option<&str>) -> Result<Providers, ExitCode> {
     let json = call.json;
     let config = crate::profile::config::loaded(call)?;

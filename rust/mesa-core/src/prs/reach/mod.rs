@@ -6,6 +6,7 @@ pub mod failure;
 pub mod fields;
 pub mod github;
 pub mod guard;
+pub mod link;
 pub mod projects;
 pub mod provider;
 
