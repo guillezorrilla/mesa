@@ -104,6 +104,16 @@ fn response(raw: &Value, done: bool) -> Option<(String, Vec<Pr>)> {
     Some((me, prs))
 }
 
+/// The verdict of a review in GitHub's `state`; none of one not sent yet, or dismissed.
+pub(crate) fn verdict_of(state: &str) -> Option<&'static str> {
+    match state {
+        "PENDING" | "DISMISSED" => None,
+        "APPROVED" => Some("approved"),
+        "CHANGES_REQUESTED" => Some("changes"),
+        _ => Some("commented"),
+    }
+}
+
 /// `PrNode` checked, then `toPr`.
 pub fn to_pr(n: &Value, me: &str) -> Option<Pr> {
     let number = n.get("number")?;
@@ -140,14 +150,8 @@ pub fn to_pr(n: &Value, me: &str) -> Option<Pr> {
             v => Some(v.as_str()?.to_owned()),
         };
         if let Some(at) = at.filter(|a| !a.is_empty())
-            && word != "PENDING"
-            && word != "DISMISSED"
+            && let Some(state) = verdict_of(&word)
         {
-            let state = match word.as_str() {
-                "APPROVED" => "approved",
-                "CHANGES_REQUESTED" => "changes",
-                _ => "commented",
-            };
             reviews.push((author, state, at));
         }
     }

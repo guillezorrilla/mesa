@@ -42,8 +42,8 @@ export const prDetail = (over: Partial<PrDetail> = {}): PrDetail => ({
       side: 'new',
       outdated: false,
       comments: [
-        { author: 'ana-r', at: hoursAgo(9), body: 'Cache key ignores the image width' },
-        { author: 'lee-park', at: hoursAgo(2), body: 'Width is part of the key now.' },
+        { author: 'ana-r', mine: true, at: hoursAgo(9), body: 'Cache key ignores the image width' },
+        { author: 'lee-park', mine: false, at: hoursAgo(2), body: 'Width is part of the key now.' },
       ],
       body: 'Cache key ignores the image width',
       resolved: true,
@@ -59,7 +59,9 @@ export const prDetail = (over: Partial<PrDetail> = {}): PrDetail => ({
       from: null,
       side: 'new',
       outdated: true,
-      comments: [{ author: 'ana-r', at: hoursAgo(9), body: 'Missing test for the 304 path' }],
+      comments: [
+        { author: 'ana-r', mine: true, at: hoursAgo(9), body: 'Missing test for the 304 path' },
+      ],
       body: 'Missing test for the 304 path',
       resolved: false,
     },
@@ -73,7 +75,9 @@ export const prDetail = (over: Partial<PrDetail> = {}): PrDetail => ({
       from: null,
       side: 'old',
       outdated: false,
-      comments: [{ author: 'kim-o', at: hoursAgo(8), body: 'Someone else asks about the TTL' }],
+      comments: [
+        { author: 'kim-o', mine: false, at: hoursAgo(8), body: 'Someone else asks about the TTL' },
+      ],
       body: 'Someone else asks about the TTL',
       resolved: false,
     },

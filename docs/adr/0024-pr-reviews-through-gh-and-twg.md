@@ -193,3 +193,11 @@ Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_ask_*`: the arguments each agen
 - **The phone** offers a review's two ways in the desktop's words (`REVIEW_WAYS`), and a woken review stays in the mode it was started in, as before: a wake is the same run, a resume is not.
 
 Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_ask_ends_when_it_is_cancelled`, `a_finding_names_the_agent_that_wrote_it`, `prs_finish_with_answers_alone_records_no_review`, `prs_diff_since_review_on_bitbucket`), `rust/mesa-cli/tests/app_wake.rs`, `asking.test.tsx`, `findings.test.tsx` and `apps/mobile/src/features/prs/reviewText.test.ts`. Fakes only: no real agent was cancelled.
+
+## Amended 2026-12-25: whose words, and a cancelled summary (#1716)
+
+- **Whose words.** `mesa prs show --json` says of each comment whether it is `mine`, by the provider's id and not by a name two people can share. In `conversation` the words of a review have its `verdict`. GitHub ties the two together. Bitbucket ties no comment to an approval or a change request, so Mesa takes that person's comment nearest to it, within two minutes: `mesa prs finish` sends the verdict and then the words.
+- **Cancel the summary.** Write it from my comments has Cancel now, the same way as a question: `mesa prs ask ... --summary --id <name>`, ended by `--cancel <name>`. What I wrote stays, and an answer that came all the same is not put in.
+- **The arrows of the bar** go through the threads and the findings to decide on. A finding that answers a thread is in that thread's card, so it is no stop of its own.
+
+Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_show_lists_every_*`, `prs_show_says_the_verdict_beside_its_words_on_bitbucket`, `prs_ask_ends_when_it_is_cancelled`), and `threads`, `findings` and `asking` in `apps/desktop/src/features/prs/pullRequest/`. Fakes only; when Bitbucket dates a change request was not checked on a real pull request.

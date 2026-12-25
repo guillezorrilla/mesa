@@ -10,6 +10,8 @@ export function EditField(props: {
   acts: Pick<PrActs, 'editDraft'>;
   writing: PrWriting;
   draft: PrDraft;
+  /** In a thread's card, which is its box. */
+  inThread?: boolean;
 }) {
   const { draft, writing } = props;
   const id = editId(draft.id);
@@ -22,6 +24,7 @@ export function EditField(props: {
       id={id}
       name={`Edit ${what} on ${shortPlace(draft)}`}
       label={label}
+      bare={props.inThread}
       placeholder="Your comment"
       initial={draft.body}
       save={save}

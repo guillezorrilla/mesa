@@ -19,6 +19,8 @@ export type CardsOf = {
   asks: PrAsks;
   /** The project's agent, for a finding that does not say who it is from. */
   who: string;
+  /** The agent of the review session that ran a round. */
+  checkedBy: (round: number) => string;
   onDiscard: (draft: PrDraft) => void;
 };
 
@@ -28,7 +30,7 @@ export function prCards(props: CardsOf) {
   const on = { pr, acts, writing };
   const findings = undecided(pr);
   const draftCard = (draft: PrDraft, placed: boolean) => (
-    <DraftNote key={draft.id} {...on} draft={draft} card placed={placed} onDiscard={onDiscard} />
+    <DraftNote key={draft.id} {...on} draft={draft} placed={placed} onDiscard={onDiscard} />
   );
   const findingCard = (finding: Finding, placed: boolean) => (
     <FindingCard
@@ -36,7 +38,6 @@ export function prCards(props: CardsOf) {
       {...on}
       finding={finding}
       who={writerOf(finding, props.who)}
-      card
       selected={threads.selected === finding.id}
       placed={placed}
       onDiscard={onDiscard}
@@ -70,10 +71,12 @@ export function prCards(props: CardsOf) {
     return (
       <ThreadCard
         key={thread.id}
+        pr={pr}
         thread={thread}
         open={threads.isOpen(thread, mine)}
         selected={thread.id === threads.selected}
         placed={placed}
+        checkedBy={props.checkedBy}
         onOpen={(open) => threads.setOpen(thread.id, open)}
         onResolve={
           // Only GitHub's threads can be resolved from here.
@@ -83,19 +86,22 @@ export function prCards(props: CardsOf) {
               }
             : undefined
         }
+        unsent={[
+          ...found.map((finding) => (
+            <FindingCard
+              key={finding.id}
+              {...on}
+              finding={finding}
+              who={writerOf(finding, props.who)}
+              inThread
+              onDiscard={onDiscard}
+            />
+          )),
+          ...answers.map((draft) => (
+            <DraftNote key={draft.id} {...on} draft={draft} inThread onDiscard={onDiscard} />
+          )),
+        ]}
       >
-        {found.map((finding) => (
-          <FindingCard
-            key={finding.id}
-            {...on}
-            finding={finding}
-            who={writerOf(finding, props.who)}
-            onDiscard={onDiscard}
-          />
-        ))}
-        {answers.map((draft) => (
-          <DraftNote key={draft.id} {...on} draft={draft} onDiscard={onDiscard} />
-        ))}
         <ReplyField {...on} thread={thread} />
       </ThreadCard>
     );

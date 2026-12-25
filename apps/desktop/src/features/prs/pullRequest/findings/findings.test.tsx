@@ -17,7 +17,7 @@ import {
   radio,
   toastTexts,
 } from '@/lib/testing';
-import { box, card, frame, inside, showPr, side, sinceDiff } from '@/lib/testing/showPr';
+import { box, card, frame, inside, pressKey, showPr, side, sinceDiff } from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.useRealTimers());
@@ -115,6 +115,28 @@ test('a finding names the agent that wrote it, also when the project has another
   expect(group()).toContain('From Claude and Codex, for you to decide');
 });
 
+test('the bar counts the findings with the comments, and its arrows go through them', async () => {
+  const inThread = found('F4', { line: 42, replyTo: 'T1' });
+  await showPr(() => prDetail({ drafts: [F2, F1, inThread] }));
+  expect(document.body.textContent).toContain('5 comments');
+  const at = () => document.querySelector('article[aria-current]')?.getAttribute('aria-label');
+  const seen = [];
+  for (let i = 0; i < 5; i++) {
+    await pressKey('n');
+    seen.push(at());
+  }
+  expect(seen).toEqual([
+    'Comment by kim-o, cache.ts:40 (old)',
+    'Finding, cache.ts:41',
+    'Comment by You, cache.ts:42',
+    'Comment by You, cache.test.ts',
+    'Finding, cache.test.ts:1',
+  ]);
+  expect(document.body.textContent).toContain('5 of 5 comments');
+  await pressKey('p');
+  expect(at()).toBe('Comment by You, cache.test.ts');
+});
+
 test('a finding that answers a thread is decided on in it', async () => {
   await showPr(() => prDetail({ drafts: [found('F4', { line: 42, replyTo: 'T1' })] }));
   const thread = card('Comment by You, cache.ts:42');
@@ -128,7 +150,7 @@ test('Decide lands on the first in the diff, and Finish review leads there too',
   await frame();
   expect(current()).toBe('Finding, cache.ts:41');
   // On to another, for the dialog to come back from.
-  await click(inside(document.querySelector('[role="tabpanel"]'), 'cache.test.ts:1No 200 case'));
+  await click(document.querySelectorAll<HTMLElement>('[role="tabpanel"] li [aria-labelledby]')[1]);
   expect(current()).toBe('Finding, cache.test.ts:1');
   await click(byTestId('finish-review')[0]);
   const dialog = () => byTestId('finish-review-dialog')[0];

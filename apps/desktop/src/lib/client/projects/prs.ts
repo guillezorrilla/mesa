@@ -191,17 +191,16 @@ export const prsCommands = {
   ),
   /**
    * Asks the project's agent about lines of the PR or, with no question, for my review's summary from my
-   * drafts. It can only answer, and nothing is kept or sent. `id` names the question for prs.cancelAsk.
+   * drafts. It can only answer, and nothing is kept or sent. `id` names it for prs.cancelAsk.
    */
   'prs.ask': commandWith<
-    PrRef & { about?: { place: LinesPlace; text: string; id: string } },
+    PrRef & { id: string; about?: { place: LinesPlace; text: string } },
     PrAnswer
-  >(({ project, number, about }) => [
+  >(({ project, number, id, about }) => [
     'prs',
     'ask',
-    ...(about
-      ? [`--text=${about.text}`, ...linesFlags(about.place), `--id=${about.id}`]
-      : ['--summary']),
+    ...(about ? [`--text=${about.text}`, ...linesFlags(about.place)] : ['--summary']),
+    `--id=${id}`,
     '--',
     project,
     String(number),

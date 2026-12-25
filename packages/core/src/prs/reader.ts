@@ -13,7 +13,21 @@ export type PrHead = {
 };
 
 /** One comment as others see it: provider text, untrusted, shown plain. */
-export type ThreadComment = { author: string; at: string; body: string };
+export type ThreadComment = {
+  author: string;
+  /** I wrote it. */
+  mine: boolean;
+  at: string;
+  body: string;
+};
+
+/**
+ * What was said on no line. The words of a review say its verdict; on Bitbucket only an approval's or a
+ * change request's do, found by its time.
+ */
+export type ConversationComment = ThreadComment & {
+  verdict?: 'approved' | 'changes' | 'commented';
+};
 
 /** The lines a comment sits on; no line when the diff no longer shows it, or it is on the file. */
 type PrLines = {
@@ -109,7 +123,7 @@ export type PrRead = {
   /** Every inline thread, mine and others'. */
   threads: PrThread[];
   /** What was said on no line, reviews' own words included, oldest first. */
-  conversation: ThreadComment[];
+  conversation: ConversationComment[];
   drafts: PrDraft[];
   files: PrFile[];
 };

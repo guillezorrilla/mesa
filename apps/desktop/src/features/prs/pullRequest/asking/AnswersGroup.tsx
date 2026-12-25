@@ -1,7 +1,10 @@
+import { Bot } from 'lucide-react';
+import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import type { PrNotes } from '../prNotes';
 import type { PrReviewState } from '../reading/usePrReview';
 import { CommentRow } from '../side/CommentRow';
+import { agentWord } from './agentWord';
 import type { Answer } from './usePrAsks';
 
 /** The agent's answers to me in the column, each to go to, or whole where the diff has no place. */
@@ -19,6 +22,8 @@ export function AnswersGroup(props: {
             {review.canGoTo(answer.place) ? (
               <CommentRow
                 place={answer.place}
+                face={<PersonAvatar icon={Bot} size="md" />}
+                who={agentWord(answer.agent)}
                 body={answer.question}
                 onGo={() => review.goToPlace(answer.place)}
               />

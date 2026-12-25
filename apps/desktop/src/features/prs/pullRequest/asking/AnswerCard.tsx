@@ -1,8 +1,8 @@
 import { Bot } from 'lucide-react';
-import { MarkdownView } from '@/components/text/MarkdownView';
 import { Button } from '@/components/ui/button';
-import { PlaceTag } from '../threads/PlaceTag';
-import { shortPlace } from '../threads/threadPlace';
+import { NoteButtons } from '../threads/NoteButtons';
+import { NoteCard } from '../threads/NoteCard';
+import { SaidText } from '../threads/SaidText';
 import { agentWord } from './agentWord';
 import type { Answer } from './usePrAsks';
 
@@ -17,33 +17,30 @@ export function AnswerCard(props: {
 }) {
   const { place, question, answer, agent } = props.answer;
   return (
-    <article
-      aria-label={`Answer, ${shortPlace(place)}`}
-      className="my-1.5 max-w-3xl rounded-md border bg-background px-3 py-2.5 font-sans"
+    <NoteCard
+      name="Answer"
+      place={place}
+      placed={props.placed}
+      look="agent"
+      icon={Bot}
+      title={`${agentWord(agent)} answered`}
+      end={<span className="pr-2">Only you see it</span>}
     >
-      <div className="flex flex-wrap items-center gap-x-2">
-        <Bot aria-hidden className="size-4 shrink-0 text-primary" />
-        {props.placed && <PlaceTag place={place} />}
-        <span className="font-medium text-[13px]">{agentWord(agent)} answered</span>
-        <span className="ml-auto text-muted-foreground text-xs">Only you see this</span>
+      <div className="mb-3 border-l-2 pl-3 opacity-80">
+        <SaidText text={question} />
       </div>
-      <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-muted-foreground">
-        {question}
-      </p>
-      <div className="mt-1 break-words text-sm leading-relaxed">
-        <MarkdownView text={answer} />
-      </div>
+      <SaidText text={answer} />
       {place.outdated && (
-        <p className="mt-1 text-muted-foreground text-xs">The branch changed since you asked.</p>
+        <p className="mt-2 text-muted-foreground text-xs">The branch changed since you asked.</p>
       )}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <Button size="xs" variant="outline" onClick={props.onUse}>
+      <NoteButtons>
+        <Button size="sm" variant="outline" onClick={props.onUse}>
           Use as my comment
         </Button>
-        <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={props.onClose}>
+        <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={props.onClose}>
           Close
         </Button>
-      </div>
-    </article>
+      </NoteButtons>
+    </NoteCard>
   );
 }

@@ -60,7 +60,8 @@ export function FinishDialog(props: {
   const write = () =>
     writing.run(
       // After what I wrote already.
-      () => asks.summary((words) => keep(text.trim() ? `${text.trim()}\n\n${words}` : words)),
+      (stopped) =>
+        asks.summary((words) => keep(text.trim() ? `${text.trim()}\n\n${words}` : words), stopped),
       () => undefined,
     );
   return (
@@ -95,16 +96,23 @@ export function FinishDialog(props: {
       />
       {asks.who && mine > 0 && (
         <div className="-mt-2 grid justify-items-start gap-1">
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            disabled={busy || writing.busy}
-            onClick={() => void write()}
-          >
-            <Sparkles aria-hidden />
-            {writing.busy ? `${asks.who} is writing it` : 'Write it from my comments'}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={busy || writing.busy}
+              onClick={() => void write()}
+            >
+              <Sparkles aria-hidden />
+              {writing.busy ? `${asks.who} is writing it` : 'Write it from my comments'}
+            </Button>
+            {writing.busy && (
+              <Button type="button" size="xs" variant="outline" onClick={writing.stop}>
+                Cancel
+              </Button>
+            )}
+          </div>
           <ErrorLine>{writing.failed}</ErrorLine>
         </div>
       )}

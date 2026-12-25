@@ -614,7 +614,7 @@ fn prs_show_lists_every_github_thread_in_full() {
     let page = json!({"data": {"repository": {"pullRequest": {"threads": more}}}});
     pr["conversation"] = json!({"nodes": [{"body": "Nice work", "createdAt": "2026-01-02T12:00:00Z", "author": {"login": "ann"}}]});
     pr["summaries"] = json!({"nodes": [
-        {"body": "Two notes.", "createdAt": "2026-01-02T11:00:00Z", "state": "COMMENTED", "author": {"login": "me"}},
+        {"body": "Two notes.", "createdAt": "2026-01-02T11:00:00Z", "state": "CHANGES_REQUESTED", "author": {"login": "me"}},
         {"body": "", "createdAt": "2026-01-02T11:30:00Z", "state": "APPROVED", "author": {"login": "ann"}},
         {"body": "not sent", "createdAt": "2026-01-02T11:40:00Z", "state": "PENDING", "author": {"login": "me"}}]});
     live.write("gh/show.json", &show.to_string());
@@ -637,19 +637,19 @@ fn prs_show_lists_every_github_thread_in_full() {
             {"id": "T1", "author": "me", "mine": true, "answered": true, "path": "src/tide.rs", "line": 9, "from": 7, "side": "new",
                 "body": "Off by one", "resolved": false, "outdated": false,
                 "lastReply": {"author": "rosa", "body": "Fixed"},
-                "comments": [{"author": "me", "at": "2026-01-02T10:00:00Z", "body": "Off by one"},
-                    {"author": "ann", "at": "2026-01-02T10:01:00Z", "body": "Agreed"},
-                    {"author": "rosa", "at": "2026-01-02T10:02:00Z", "body": "Fixed"}],
+                "comments": [{"author": "me", "mine": true, "at": "2026-01-02T10:00:00Z", "body": "Off by one"},
+                    {"author": "ann", "mine": false, "at": "2026-01-02T10:01:00Z", "body": "Agreed"},
+                    {"author": "rosa", "mine": false, "at": "2026-01-02T10:02:00Z", "body": "Fixed"}],
                 "verdict": {"state": "partly", "round": 2}},
             {"id": "T3", "author": "ann", "mine": false, "answered": false, "path": "src/tide.rs", "line": 4, "from": 3, "side": "old",
                 "body": "Why drop it?", "resolved": true, "outdated": true,
-                "comments": [{"author": "ann", "at": "2026-01-02T10:00:00Z", "body": "Why drop it?"}]}]),
+                "comments": [{"author": "ann", "mine": false, "at": "2026-01-02T10:00:00Z", "body": "Why drop it?"}]}]),
         "{shown}"
     );
     assert_eq!(
         data["conversation"],
-        json!([{"author": "me", "at": "2026-01-02T11:00:00Z", "body": "Two notes."},
-            {"author": "ann", "at": "2026-01-02T12:00:00Z", "body": "Nice work"}])
+        json!([{"author": "me", "mine": true, "at": "2026-01-02T11:00:00Z", "body": "Two notes.", "verdict": "changes"},
+            {"author": "ann", "mine": false, "at": "2026-01-02T12:00:00Z", "body": "Nice work"}])
     );
     assert!(
         live.read("gh-asked")
@@ -869,11 +869,44 @@ esac
     live
 }
 
+/// Bitbucket ties no comment to a verdict: the words I sent with mine are the ones of that moment, and an
+/// answer or a later word is not.
+#[test]
+fn prs_show_says_the_verdict_beside_its_words_on_bitbucket() {
+    let live = on_bitbucket();
+    let mut pr: Value = serde_json::from_str(&live.read("pr.json")).unwrap();
+    let me = pr["reviewers"][0].clone();
+    pr["participants"] = json!([{"user": me, "approved": true, "state": "approved",
+        "participated_on": "2026-01-02T09:29:50Z"}]);
+    let said = |id: u32, at: &str, parent: Value| {
+        let mut said = json!({"id": id, "user": me, "content": {"raw": format!("words {id}")},
+            "created_on": at, "deleted": false, "pending": false});
+        if !parent.is_null() {
+            said["parent"] = parent;
+        }
+        said
+    };
+    pr["_comments"].as_array_mut().unwrap().extend([
+        said(30, "2026-01-02T09:30:00Z", Value::Null),
+        said(31, "2026-01-02T09:29:51Z", json!({"id": 7})),
+        said(32, "2026-01-03T09:30:00Z", Value::Null),
+    ]);
+    live.write("pr.json", &pr.to_string());
+    let shown = live.json(&["prs", "show", "lantern-cove", "31", "--json"], &[]);
+    let conversation = shown["data"]["conversation"].as_array().unwrap();
+    let verdicts: Vec<_> = conversation
+        .iter()
+        .filter(|c| c.get("verdict").is_some())
+        .map(|c| (c["body"].as_str().unwrap(), &c["verdict"]))
+        .collect();
+    assert_eq!(verdicts, [("words 30", &json!("approved"))], "{shown}");
+}
+
 #[test]
 fn prs_show_lists_every_bitbucket_thread_in_full() {
     let live = on_bitbucket();
     let shown = live.json(&["prs", "show", "lantern-cove", "31", "--json"], &[]);
-    let said = |name: &str, id: u32| json!({"author": name, "at": format!("2026-01-02T09:{id:02}:00Z"), "body": format!("words {id}")});
+    let said = |name: &str, id: u32| json!({"author": name, "mine": name == "Me Kelp", "at": format!("2026-01-02T09:{id:02}:00Z"), "body": format!("words {id}")});
     let (me, rosa, ann) = ("Me Kelp", "Rosa Tide", "Ann Reef");
     let data = &shown["data"];
     assert_eq!(
@@ -1501,7 +1534,7 @@ fn prs_ask_says_why_there_is_no_answer() {
     }
 }
 
-/// `--cancel` ends a question by its `--id`: its agent goes, and nothing of it is left.
+/// `--cancel` ends a question, or the summary, by its `--id`: its agent goes, and nothing of it is left.
 #[test]
 fn prs_ask_ends_when_it_is_cancelled() {
     let live = askable();
@@ -1517,29 +1550,33 @@ fn prs_ask_ends_when_it_is_cancelled() {
         "--text=Why?",
         "--id=tide-1",
     ];
-    std::thread::scope(|s| {
-        let asking = s.spawn(|| ask(&line));
-        until("the agent runs", || {
-            std::fs::read_to_string(live.home.join("ask-pid")).is_ok_and(|pid| pid.ends_with('\n'))
+    for question in [&line[..], &["--summary", "--id=tide-1"]] {
+        let _ = std::fs::remove_file(live.home.join("ask-pid"));
+        std::thread::scope(|s| {
+            let asking = s.spawn(|| ask(question));
+            until("the agent runs", || {
+                std::fs::read_to_string(live.home.join("ask-pid"))
+                    .is_ok_and(|pid| pid.ends_with('\n'))
+            });
+            let twice = ask(question);
+            assert_eq!(message(&twice), "a question named tide-1 already runs");
+            assert_eq!(
+                ask(&["--cancel=tide-1"])["data"],
+                json!({"cancelled": true})
+            );
+            assert_eq!(
+                message(&asking.join().unwrap()),
+                "the question was cancelled"
+            );
         });
-        let twice = ask(&line);
-        assert_eq!(message(&twice), "a question named tide-1 already runs");
-        assert_eq!(
-            ask(&["--cancel=tide-1"])["data"],
-            json!({"cancelled": true})
-        );
-        assert_eq!(
-            message(&asking.join().unwrap()),
-            "the question was cancelled"
-        );
-    });
-    let pid = live.read("ask-pid");
-    let there = std::process::Command::new("/bin/kill")
-        .args(["-0", pid.trim()])
-        .output()
-        .unwrap();
-    assert!(!there.status.success(), "{pid} still runs");
-    assert_eq!(files(&live.home.join(".mesa")), before);
+        let pid = live.read("ask-pid");
+        let there = std::process::Command::new("/bin/kill")
+            .args(["-0", pid.trim()])
+            .output()
+            .unwrap();
+        assert!(!there.status.success(), "{pid} still runs");
+        assert_eq!(files(&live.home.join(".mesa")), before);
+    }
 
     let out = ask(&["--cancel=../config.yaml"]);
     assert_eq!(out["error"]["code"], "usage", "{out}");

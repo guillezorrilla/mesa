@@ -2,6 +2,7 @@ import type { PrDetail, PrDraft, TreeRow } from '@mesa/core';
 import { useRef } from 'react';
 import { KeptColumn } from '@/components/layout/KeptColumn';
 import { useDiffLook } from '@/features/git/diff/look/useDiffLook';
+import { reviewSessionsOf } from '../reviewSessions';
 import { agentWord } from './asking/agentWord';
 import { usePrAsks } from './asking/usePrAsks';
 import { ChangesBar } from './changes/ChangesBar';
@@ -48,6 +49,7 @@ export function PrReview(props: {
   const writing = usePrWriting(pr);
   const asks = usePrAsks(pr, props.agent, acts.read);
   const who = agentWord(props.agent);
+  const rounds = reviewSessionsOf(props.sessions, pr).all;
   const notes = prNotes({
     pr,
     acts,
@@ -55,6 +57,8 @@ export function PrReview(props: {
     writing,
     asks,
     who,
+    checkedBy: (round) =>
+      agentWord(rounds.find(({ review }) => review?.round === round)?.agent ?? props.agent),
     shows: review.shows,
     since: review.view === 'since',
     whole: review.whole?.path,

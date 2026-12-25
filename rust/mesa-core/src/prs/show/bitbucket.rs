@@ -93,6 +93,11 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     })
 }
 
+/// How far apart a verdict and the words sent with it are at most.
+/// shortcut: Bitbucket ties no comment to an approval, so the time says which one came with it; words
+/// written by hand within these two minutes count too.
+const SAME_REVIEW_MS: i64 = 120_000;
+
 fn user(comment: &Value) -> Option<String> {
     crate::prs::reach::fields::user(comment.get("user")?)
 }
@@ -114,7 +119,10 @@ fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
             .as_str()
             .and_then(crate::shared::formats::schema::iso_offset_ms)
     };
-    let comment = |c: &&Value| json!({"author": c["user"]["display_name"], "at": c["created_on"], "body": c["content"]["raw"]});
+    let comment = |c: &&Value| {
+        json!({"author": c["user"]["display_name"], "mine": user(c).as_deref() == Some(me),
+        "at": c["created_on"], "body": c["content"]["raw"]})
+    };
     let (mut threads, mut conversation) = (Vec::new(), Vec::new());
     for (id, mut group) in groups {
         group.sort_by_key(|c| ms(c));
@@ -150,7 +158,20 @@ fn said(all: &[Value], me: &str, pr: &Pr) -> Option<(Vec<Value>, Vec<Value>)> {
         threads.push(row);
     }
     conversation.sort_by_key(|c| ms(c));
-    Some((threads, conversation.iter().map(comment).collect()))
+    let mut said: Vec<Value> = conversation.iter().map(comment).collect();
+    for (who, verdict, at) in pr.reviews.iter().filter(|review| review.1 != "commented") {
+        let decided = crate::shared::formats::schema::iso_offset_ms(at);
+        let apart = |c: &Value| Some((ms(c)? - decided?).abs());
+        let words = (0..said.len())
+            .filter(|&i| conversation[i]["parent"].is_null())
+            .filter(|&i| user(conversation[i]).as_ref() == Some(who))
+            .filter_map(|i| Some((apart(conversation[i])?, i)))
+            .min();
+        if let Some((_, i)) = words.filter(|(apart, _)| *apart <= SAME_REVIEW_MS) {
+            said[i]["verdict"] = json!(verdict);
+        }
+    }
+    Some((threads, said))
 }
 
 /// A comment's line, the first line of its range (null on one line), and the version they are of:
