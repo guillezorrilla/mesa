@@ -20,20 +20,24 @@ export function FindingsGroup(props: {
   onDiscard: (draft: PrDraft) => void;
 }) {
   const { findings, acts, notes } = props;
+  // One whose lines may be other code now is kept by itself, once looked at.
+  const sure = findings.filter(({ outdated }) => !outdated);
   return (
     <FoldGroup
       name={`From ${props.who}, for you to decide`}
       count={findings.length}
       action={
-        <Button
-          variant="ghost"
-          size="xs"
-          className="text-primary"
-          disabled={acts.keeping}
-          onClick={() => void acts.keep(findings)}
-        >
-          Keep all
-        </Button>
+        sure.length > 0 && (
+          <Button
+            variant="ghost"
+            size="xs"
+            className="text-primary"
+            disabled={acts.keeping}
+            onClick={() => acts.keep(sure)}
+          >
+            Keep all
+          </Button>
+        )
       }
     >
       <ul>
@@ -46,6 +50,7 @@ export function FindingsGroup(props: {
               <CommentRow
                 place={finding}
                 body={finding.body}
+                note={finding.outdated && 'The branch changed since, so look at its lines first'}
                 selected={props.selected === finding.id}
                 onGo={() => props.onGo(finding)}
               />
@@ -54,7 +59,7 @@ export function FindingsGroup(props: {
                   size="xs"
                   variant="outline"
                   disabled={acts.keeping}
-                  onClick={() => void acts.keep([finding])}
+                  onClick={() => acts.keep([finding])}
                 >
                   Keep
                 </Button>

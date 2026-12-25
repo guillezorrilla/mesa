@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'rea
 import { type DiffFile, diffFiles } from '@/features/git/diff/diffFiles';
 import { useDiffStack } from '@/features/git/diff/stack/useDiffStack';
 import { useScreenKeys } from '@/lib/keyboard/useScreenKeys';
+import type { PrLanding } from '@/lib/window/workspaceView';
 import { type ChangesView, usePrChanges } from './changes/usePrChanges';
 import { type Finding, undecided } from './drafts';
 import type { SideTab } from './side/SideColumn';
@@ -10,6 +11,8 @@ import { diffOrder, isInSince, type Place, type Thread } from './threads/threadP
 import { usePrThreads } from './threads/usePrThreads';
 import { usePrColumns } from './usePrColumns';
 
+/** Where in the review itself to land. */
+export type ReviewLanding = Exclude<PrLanding, 'finish'>;
 /** A thread, or the place of a draft, a finding or an answer, to go to. */
 type Next = { thread: Thread } | { place: Place & { id?: string } };
 
@@ -20,7 +23,7 @@ type Next = { thread: Thread } | { place: Place & { id?: string } };
 export function usePrReview(
   pr: PrDetail,
   /** Where to land, once the changes are read. */
-  at: 'answers' | 'decide' | undefined,
+  at: ReviewLanding | undefined,
   row: RefObject<HTMLElement | null>,
   search: RefObject<HTMLInputElement | null>,
 ) {

@@ -69,8 +69,8 @@ export type PrFinding = {
   head?: string | null;
 };
 
-/** What `mesa prs ask` answers: which agent, and its words in Markdown. */
-export type PrAnswer = { agent: string; answer: string };
+/** What `mesa prs ask` answers: which agent, its words in Markdown, and the head it read the lines at. */
+export type PrAnswer = { agent: string; answer: string; head: string | null };
 
 export type PrFile = { path: string; additions: number; deletions: number };
 

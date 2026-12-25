@@ -230,14 +230,15 @@ test('a row has its comments, checks, other reviewers, size and badges, and Unkn
   ]);
 });
 
-test('a review session says what it does, then leaves its drafts to decide on', async () => {
+test('a review session says what it does, then leaves its findings to decide on', async () => {
+  const found = ROWS.map((row) => (row.number === 49 ? { ...row, unsent: 3, undecided: 2 } : row));
   const { reason, step } = await reviews(
-    {},
+    { prs: () => envelope({ ...LIST, prs: found }) },
     { sessions: [review('aaaaaaaa', 47, 'working'), review('bbbbbbbb', 49, 'idle')] },
   );
   expect([reason(47), step(47)]).toEqual(['Claude Code is reading the changes', 'Open']);
   expect([reason(49), step(49)]).toEqual([
-    'Claude Code reviewed it, 2 drafts to decide on',
+    'Claude Code reviewed it, 2 findings to decide on',
     'Decide',
   ]);
 });

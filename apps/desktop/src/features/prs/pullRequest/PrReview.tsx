@@ -14,7 +14,7 @@ import { AboutPanel } from './side/AboutPanel';
 import { CommentsPanel } from './side/CommentsPanel';
 import { SideColumn } from './side/SideColumn';
 import type { PrActs } from './usePrActs';
-import { usePrReview } from './usePrReview';
+import { type ReviewLanding, usePrReview } from './usePrReview';
 import { usePrWriting } from './writing/usePrWriting';
 
 const FILES = { min: 180, max: 560, initial: 264, step: 32 };
@@ -28,7 +28,7 @@ const DIFF_MIN = 360;
 export function PrReview(props: {
   pr: PrDetail;
   /** Where to land, once the changes are read. */
-  at?: 'answers' | 'decide';
+  at?: ReviewLanding;
   acts: PrActs;
   sessions: readonly TreeRow[];
   /** The project's agent; undefined until it is read. */
@@ -46,7 +46,7 @@ export function PrReview(props: {
   const { columns, stack, threads, tab } = review;
   const { room } = stack;
   const writing = usePrWriting(pr);
-  const asks = usePrAsks(pr, props.agent);
+  const asks = usePrAsks(pr, props.agent, acts.read);
   const who = agentWord(props.agent);
   const notes = prNotes({
     pr,

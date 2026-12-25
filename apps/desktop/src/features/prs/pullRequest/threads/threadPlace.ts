@@ -50,3 +50,7 @@ export function diffOrder<T extends Place>(items: readonly T[], files: readonly 
 /** Where a comment is, by its file's name: `cache.ts:42`. */
 export const shortPlace = (place: Place) =>
   commentPlace({ ...place, path: place.path && nameOf(place.path) });
+
+/** Whether the branch moved from `head`, so that the same line may be other code `now`. */
+export const hasMoved = (head: string | null | undefined, now: string | undefined) =>
+  Boolean(head && now && head !== now);

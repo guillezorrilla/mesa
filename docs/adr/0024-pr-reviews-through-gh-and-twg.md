@@ -175,9 +175,11 @@ The PR screen shows each undecided finding on its line, or in the thread it answ
 
 - Claude Code runs with no tools at all (`--tools ""`), no MCP servers and no settings, so no hooks and no plugins.
 - Codex has no switch for every tool. Its shell is off, and its sandbox denies every file and the network to what stays. `--strict-config` makes a Codex that does not know one of these settings refuse to run.
-- Antigravity has no such switch, so an ask in its projects is refused with the reason, and the app does not offer it.
+- Antigravity has no such switch, so an ask in its projects is refused, with the reason under the question.
 - It is no Mesa session: no record, no tmux window, no transcript (`--no-session-persistence`, `--ephemeral`). Claude Code lists even such a run among its running sessions, which the board reads, so asks run in a folder of their own, `~/.mesa/<profile>/asks`, and the board leaves that folder out. Naming a session by itself goes the same way.
 
-Mesa keeps no answer and writes no receipt; the app keeps one on this Mac until the person closes it or makes it a comment. Nothing is sent by an ask. One that fails or takes over 120 seconds says so where the question is, and the question stays.
+Mesa keeps no answer and writes no receipt; the app keeps one on this Mac until the person closes it or makes it a comment. Nothing is sent by an ask. One that fails, takes over 120 seconds, or read a newer head than the screen shows says so where the question is, and the question stays.
+
+A finding held back on lines that may be other code now is left out of Keep all: the person keeps it by itself. A row of `mesa prs` says how many findings are `undecided`, from Mesa's own record, so the list offers Decide only when there is something to decide.
 
 Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_ask_*`: the arguments each agent is held by, the fences, no session, record or provider write, each failure), `findings/findings.test.tsx` and `asking/asking.test.tsx` in `apps/desktop/src/features/prs/pullRequest/`. On 2026-12-25 both CLIs were run for real with these arguments and invented text: Claude Code started with an empty list of tools and MCP servers, wrote no file and left no transcript; Codex 0.179.0 could not write a file, list a folder or read `/etc/hosts`. No finding was decided on a real pull request.

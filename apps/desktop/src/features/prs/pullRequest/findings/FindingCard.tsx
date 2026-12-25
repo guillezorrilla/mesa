@@ -70,7 +70,7 @@ export function FindingCard(props: {
         </p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <Button size="xs" disabled={acts.keeping} onClick={() => void acts.keep([finding])}>
+        <Button size="xs" disabled={acts.keeping} onClick={() => acts.keep([finding])}>
           Keep as my comment
         </Button>
         <Button

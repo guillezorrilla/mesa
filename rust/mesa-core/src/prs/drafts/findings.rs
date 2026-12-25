@@ -258,6 +258,12 @@ impl Findings {
     }
 }
 
+/// How many findings are recorded for the pull request, for the list, which reads no drafts.
+pub(crate) fn count(call: &Call, project: &str, number: &Value) -> usize {
+    let number = number.as_f64().unwrap_or_default();
+    read(&file_of(call, project, number)).map_or(0, |rows| rows.len())
+}
+
 /// Marks each of `drafts` that is a finding with its `finding`, and gives the ones held back.
 /// shortcut: a file that does not read marks nothing; a finish refuses it.
 pub(crate) fn mark(call: &Call, project: &str, number: f64, drafts: &mut Value) -> Vec<Value> {

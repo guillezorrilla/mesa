@@ -43,14 +43,18 @@ function pushed({ author, since }: PrRow) {
 /** The words of each reason code of `mesa prs`; the code itself is decided in core. */
 const WORDS: Record<PrRow['reason'], (pr: PrRow, review?: RowReview) => Reason> = {
   unsent: (pr, review) => {
-    const drafts = counted(pr.unsent ?? 0, 'draft');
-    return review?.drafts
-      ? {
-          text: `${agentLabel(review.agent)} reviewed it, ${drafts} to decide on`,
-          icon: Bot,
-          tone: AGENT,
-        }
-      : { text: `${drafts} you have not sent`, icon: SquarePen, tone: NEWS };
+    if (!pr.undecided)
+      return {
+        text: `${counted(pr.unsent ?? 0, 'draft')} you have not sent`,
+        icon: SquarePen,
+        tone: NEWS,
+      };
+    const by = review ? `${agentLabel(review.agent)} reviewed it, ` : '';
+    return {
+      text: `${by}${counted(pr.undecided, 'finding')} to decide on`,
+      icon: Bot,
+      tone: AGENT,
+    };
   },
   // The author wrote, but an answer in a thread of mine can be anyone's.
   replies: ({ author, threads }) => ({

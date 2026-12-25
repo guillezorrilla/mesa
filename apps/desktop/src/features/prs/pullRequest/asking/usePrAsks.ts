@@ -2,6 +2,7 @@ import { useCall } from '@/lib/calls/useCommand';
 import type { LinesPlace, PrRef } from '@/lib/client/projects/prs';
 import { useProfileKeptLive } from '@/lib/profileKept';
 import { prKey } from '../../prKey';
+import { hasMoved } from '../threads/threadPlace';
 import { agentWord } from './agentWord';
 
 /** What the agent answered about some lines, which only I see. */
@@ -17,28 +18,34 @@ export type Answer = {
 };
 
 const NONE: Answer[] = [];
-/** The agents that can be held to answering only (rust/mesa-core/src/agents/ask.rs). */
-const ASKABLE = ['claude', 'codex'];
 
 /** My questions to the project's agent; its answers are kept on this machine until I close them. */
-export function usePrAsks(pr: PrRef & { headSha?: string }, agent: string | null | undefined) {
+export function usePrAsks(
+  pr: PrRef & { headSha?: string },
+  agent: string | null | undefined,
+  /** Reads the pull request again. */
+  read: () => Promise<void>,
+) {
   const { project, number, headSha } = pr;
   const call = useCall();
   const [answers, change] = useProfileKeptLive('pr-asks', prKey(pr), NONE);
   return {
     answers: answers.map((each) =>
-      each.head && headSha && each.head !== headSha
-        ? { ...each, place: { ...each.place, outdated: true } }
-        : each,
+      hasMoved(each.head, headSha) ? { ...each, place: { ...each.place, outdated: true } } : each,
     ),
-    /** Who is asked; none when the project's agent cannot be. */
-    who: agent && ASKABLE.includes(agent) ? agentWord(agent) : undefined,
+    /** Who is asked, once that is read; core says so when that agent cannot be. */
+    who: agent ? agentWord(agent) : undefined,
     /** Resolves to why there is no answer, or nothing once it is on its lines. */
     ask: async (place: LinesPlace, text: string) => {
       const said = await call('prs.ask', { project, number, about: { place, text } });
       if (!said.ok) return said.error.message;
-      const answer = { ...said.data, id: crypto.randomUUID(), place, question: text };
-      change((last) => [...last, { ...answer, ...(headSha ? { head: headSha } : {}) }]);
+      const { answer, agent, head } = said.data;
+      if (hasMoved(head, headSha)) {
+        await read();
+        return 'The branch changed while you read, so the answer may be about other code. Look at the lines and ask again.';
+      }
+      const kept = { id: crypto.randomUUID(), place, question: text, answer, agent, head: headSha };
+      change((last) => [...last, kept]);
       return undefined;
     },
     /** Has my review's summary written from my drafts for `fill`, or resolves to why not. */

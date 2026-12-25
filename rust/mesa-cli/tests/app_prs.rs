@@ -1345,7 +1345,13 @@ fn askable() -> Live {
             json!({"line": 90}),
             &[("ann", "Elsewhere", "2026-01-02T09:00:00Z")]
         ),
+        github_thread(
+            "T3",
+            json!({"line": null, "originalLine": 2, "isOutdated": true}),
+            &[("ann", "Elsewhere, long gone", "2026-01-02T09:00:00Z")]
+        ),
     ]);
+    shown["data"]["repository"]["pullRequest"]["headRefOid"] = json!(HEAD);
     live.write("gh/show.json", &shown.to_string());
     live.tool(
         "claude",
@@ -1366,7 +1372,7 @@ fn prs_ask_only_answers() {
     let said = live.json(&[&ASK[..], &at].concat(), &[]);
     assert_eq!(
         said["data"],
-        json!({"agent": "claude", "answer": "It rings twice at spring tide."})
+        json!({"agent": "claude", "answer": "It rings twice at spring tide.", "head": HEAD})
     );
     assert_eq!(
         live.read("ask-args"),
@@ -1436,6 +1442,11 @@ fn prs_ask_says_why_there_is_no_answer() {
     for (more, why) in [
         (&["--text=Why?"][..], "pass --path, --line and --text"),
         (&["--summary", "--text=Why?"], "--summary is written from"),
+        (&["--summary", "--from=1"], "--summary is written from"),
+        (
+            &["--path=src/tide.rs", "--text=Why?"],
+            "pass --path, --line and --text",
+        ),
         (
             &["--path=src/tide.rs", "--line=90", "--text=Why?"],
             "#12 has no lines at src/tide.rs:90",
@@ -1925,6 +1936,11 @@ fn a_github_row_has_its_comments_checks_reviewers_and_size() {
         (&Value::Null, &json!(0))
     );
     assert_eq!(row(&listed, 4)["unsent"], 3);
+    assert_eq!(row(&listed, 4)["undecided"], 0);
+    let found = r#"{"findings":[{"id":"c1","session":"rev00001","score":9,"at":"2026-01-02T09:00:00Z","body":"Round once"}]}"#;
+    live.write(".mesa/default/prs/lantern-cove/4.findings.json", found);
+    let listed = live.json(&["prs", "--json"], &[]);
+    assert_eq!(row(&listed, 4)["undecided"], 1);
     assert_eq!(
         (&row(&listed, 9)["conflict"], &row(&listed, 9)["draft"]),
         (&json!(true), &json!(false))

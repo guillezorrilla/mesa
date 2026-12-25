@@ -18,7 +18,7 @@ import { box, card, inside, showPr } from '@/lib/testing/showPr';
 beforeEach(() => localStorage.clear());
 
 const agent = 'claude';
-const answered = (answer: string) => envelope({ agent: 'claude', answer });
+const answered = (answer: string) => envelope({ agent: 'claude', answer, head: 'b7' });
 const ask = async (line: string, words: string) => {
   await click(labelled(`Comment on ${line}`));
   await click(radio('Ask Claude'));
@@ -74,11 +74,39 @@ test('an ask that fails says so and keeps the question', async () => {
   expect(document.body.textContent).not.toContain('did not answer within 120 seconds');
 });
 
-test('a project whose agent cannot be held to answering has only a comment', async () => {
-  await showPr(prDetail, {}, { agent: 'antigravity' });
+test('Esc puts a question, and an answer made a comment, away for their line to bring back', async () => {
+  await showPr(prDetail, { 'prs ask': () => answered('Per size.') }, { agent });
   await click(labelled('Comment on line 42'));
-  expect(box('Comment on line 42')).not.toBeNull();
-  expect(radio('Comment')).toBeUndefined();
+  await click(radio('Ask Claude'));
+  await fill(box('Ask about line 42'), 'Why the width?');
+  await press(box('Ask about line 42'), 'Escape');
+  expect(box('Ask about line 42')).toBeNull();
+  await click(labelled('Comment on line 42'));
+  expect(box('Ask about line 42')?.value).toBe('Why the width?');
+  await press(box('Ask about line 42'), 'Enter', { metaKey: true });
+  await click(inside(card('Answer, cache.ts:42'), 'Use as my comment'));
+  await fill(box('Comment on line 42'), 'One per size?');
+  await press(box('Comment on line 42'), 'Escape');
+  await click(labelled('Comment on line 42'));
+  expect(box('Comment on line 42')?.value).toBe('One per size?');
+});
+
+test('an answer about a newer head than the one shown is not put on its line', async () => {
+  let headSha = 'a1';
+  await showPr(
+    () => prDetail({ headSha }),
+    {
+      'prs ask': () => {
+        headSha = 'b7';
+        return answered('Per size.');
+      },
+    },
+    { agent },
+  );
+  await ask('line 42', 'Why the width?');
+  expect(card('Answer, cache.ts:42')).toBeNull();
+  expect(box('Ask about line 42')?.value).toBe('Why the width?');
+  expect(document.body.textContent).toContain('line 42 may be other code now');
 });
 
 test('Finish review has its words written from my drafts, after mine, and sends nothing', async () => {

@@ -37,13 +37,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 fn asked(call: &Call) -> Result<Value, Failure> {
     let summary = call.values.given("summary");
     let input = placed(call, call.values.value("text").unwrap_or_default())?;
-    if summary && (!input.text.is_empty() || input.path.is_some() || input.line.is_some()) {
+    let given = ["text", "path", "line", "from", "side"];
+    if summary && given.iter().any(|key| call.values.value(key).is_some()) {
         return Err(Failure::usage(
             "--summary is written from your drafts: pass it alone",
         ));
     }
     if !summary {
-        if input.text.trim().is_empty() || input.path.is_none() {
+        if input.text.trim().is_empty() || input.path.is_none() || input.line.is_none() {
             return Err(Failure::usage(
                 "pass --path, --line and --text, your question, or --summary",
             ));
@@ -54,18 +55,24 @@ fn asked(call: &Call) -> Result<Value, Failure> {
     let at = crate::prs::reach::reached(call, call.arg("project"))?;
     let agent = at.agent.as_deref().unwrap_or("claude");
     crate::agents::ask::allowed(agent)?;
-    let prompt = match summary {
-        true => of_my_drafts(call, &at, number)?,
+    let (prompt, head) = match summary {
+        true => (of_my_drafts(call, &at, number)?, Value::Null),
         false => about_lines(&at, number, &input)?,
     };
     let said = crate::agents::ask::ask(call, agent, MODEL, &prompt, SECONDS)?;
-    Ok(json!({"agent": agent, "answer": typeable(&said).trim()}))
+    Ok(json!({"agent": agent, "answer": typeable(&said).trim(), "head": head}))
 }
 
 /// `text` under `name`, cleaned before it is fenced, so nothing dropped later closes the fence.
 fn quoted(name: &str, text: &str) -> String {
-    let text: String = typeable(text).chars().take(CHARS).collect();
-    format!("{name}:\n\n{}", data_fence(FENCE, &text))
+    let text = typeable(text);
+    let kept: String = text.chars().take(CHARS).collect();
+    let more = if kept.len() < text.len() {
+        " (only its start, as it is long)"
+    } else {
+        ""
+    };
+    format!("{name}{more}:\n\n{}", data_fence(FENCE, &kept))
 }
 
 fn of_my_drafts(call: &Call, at: &Reached, number: f64) -> Result<String, Failure> {
@@ -92,7 +99,8 @@ fn of_my_drafts(call: &Call, at: &Reached, number: f64) -> Result<String, Failur
     .join("\n\n"))
 }
 
-fn about_lines(at: &Reached, number: f64, input: &DraftInput) -> Result<String, Failure> {
+/// The question with what it is about, and the head those lines are of.
+fn about_lines(at: &Reached, number: f64, input: &DraftInput) -> Result<(String, Value), Failure> {
     let path = input.path.unwrap_or_default();
     let last = input.line.unwrap_or_default() as usize;
     let lines = input.from.map_or(last, |from| from as usize)..=last;
@@ -118,6 +126,8 @@ fn about_lines(at: &Reached, number: f64, input: &DraftInput) -> Result<String, 
     let here: Vec<String> = read
         .threads
         .iter()
+        // An outdated one is about code that is gone, whatever line it names.
+        .filter(|t| t["outdated"] != true)
         .filter(|t| t["path"] == path && t["side"] == input.side() && overlaps(t, &lines))
         .flat_map(|t| t["comments"].as_array().into_iter().flatten())
         .map(|c| {
@@ -149,7 +159,8 @@ fn about_lines(at: &Reached, number: f64, input: &DraftInput) -> Result<String, 
     if !here.is_empty() {
         parts.push(quoted("What was said on these lines", &here.join("\n")));
     }
-    Ok(parts.join("\n\n"))
+    let head = read.detail.get("headSha").cloned().unwrap_or_default();
+    Ok((parts.join("\n\n"), head))
 }
 
 type Lines = std::ops::RangeInclusive<usize>;

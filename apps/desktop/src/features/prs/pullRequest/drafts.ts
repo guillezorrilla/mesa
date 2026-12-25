@@ -1,5 +1,5 @@
 import type { PrDetail, PrDraft, PrFinding } from '@mesa/core';
-import type { Place } from './threads/threadPlace';
+import { hasMoved, type Place } from './threads/threadPlace';
 
 /** The drafts that Finish review sends: mine, and the findings I kept. */
 export const myDrafts = (pr: Pick<PrDetail, 'drafts'>) =>
@@ -20,13 +20,13 @@ export type Finding = PrDraft &
 export function undecided(pr: Pick<PrDetail, 'drafts' | 'heldBack' | 'headSha'>): Finding[] {
   const of = (draft: PrDraft, held: boolean) =>
     draft.finding ? [{ ...draft, finding: draft.finding, held }] : [];
-  const moved = ({ finding: { head } }: Finding) =>
-    Boolean(head && pr.headSha && head !== pr.headSha);
   return [
     ...pr.drafts.flatMap((draft) => of(draft, false)),
     ...pr.heldBack
       .flatMap((draft) => of(draft, true))
-      .map((finding) => (moved(finding) ? { ...finding, outdated: true } : finding)),
+      .map((finding) =>
+        hasMoved(finding.finding.head, pr.headSha) ? { ...finding, outdated: true } : finding,
+      ),
   ];
 }
 

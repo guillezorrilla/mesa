@@ -5,6 +5,7 @@ import { lineLabel } from '@/features/git/diff/notes/lineLabel';
 import { endsOf } from '@/features/git/diff/notes/useLinePick';
 import type { LinesPlace } from '@/lib/client/projects/prs';
 import type { PrAsks } from '../asking/usePrAsks';
+import { hasMoved } from '../threads/threadPlace';
 import type { PrActs } from '../usePrActs';
 import { SinceField } from './SinceField';
 import type { LineComment, PrWriting } from './usePrWriting';
@@ -31,7 +32,7 @@ export function CommentField(props: {
   const lines = lineLabel(first, last, side);
   const place: LinesPlace = { path, line: last, side, ...(last > first ? { from: first } : {}) };
   const { busy, clear } = useSave(pr, id);
-  // A question kept from when the project had an agent to ask is a comment now.
+  // Until the project's agent is read, it is a comment.
   const who = comment.ask ? asks.who : undefined;
   const field = {
     pr,
@@ -55,6 +56,7 @@ export function CommentField(props: {
     initial: comment.initial,
     focus: writing.fresh === id,
     onClose: () => writing.close(id),
+    onAway: () => writing.putAway(id),
     ...(who
       ? {
           name: `Ask about ${lines.toLowerCase()}`,
@@ -74,7 +76,7 @@ export function CommentField(props: {
         }),
   };
   // After a push the same number may be another line, which only the person can tell.
-  if (head && pr.headSha && head !== pr.headSha)
+  if (hasMoved(head, pr.headSha))
     return (
       <WritingField
         {...field}

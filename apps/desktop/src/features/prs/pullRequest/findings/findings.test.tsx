@@ -79,17 +79,18 @@ test('a finding is edited in its place, and Discard asks first', async () => {
 
 test('the column groups them, one held back too, and Keep all says which was not kept', async () => {
   const held = found('H1', { line: 42, body: 'Width twice', finding: { ...by, head: 'old1' } });
+  const same = found('H2', { line: 40, body: 'Name it', finding: { ...by, head: 'new1' } });
   const answer = found('F3', { line: 41, replyTo: 'F1', body: 'And here' });
   const { asked, byTestId } = await showPr(
     () =>
       prDetail({
         headSha: 'new1',
         drafts: [answer, F1, PR_DRAFTS[1] as PrDraft],
-        heldBack: [held],
+        heldBack: [held, same],
       }),
     {
       'prs keep': (args) =>
-        args.at(-1) === 'H1'
+        args.at(-1) === 'H2'
           ? failure('GitHub did not take it', 'usage')
           : envelope({ id: 'x', receipt: null }),
     },
@@ -101,8 +102,10 @@ test('the column groups them, one held back too, and Keep all says which was not
   expect(old).toContain('Not sent with your last review');
   expect(old).toContain('line 42 may be other code now');
   await click(button('Keep all'));
-  // What another answers goes first.
-  expect(asked('keep').map((args) => args.at(-1))).toEqual(['H1', 'F1', 'F3']);
+  // What another answers goes first, and one whose lines may have moved is not among them.
+  expect(asked('keep').map((args) => args.at(-1))).toEqual(['H2', 'F1', 'F3']);
+  await click(inside(card('Finding, cache.ts:42'), 'Keep as my comment'));
+  expect(asked('keep').at(-1)?.at(-1)).toBe('H1');
   expect(toastTexts(byTestId)).toContain('1 of 3 findings were not kept: GitHub did not take it');
 });
 
