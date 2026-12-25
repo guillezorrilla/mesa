@@ -46,7 +46,7 @@ test('the columns hide and come back, and stay as left', async () => {
   await showPr(prDetail);
   expect(search()).toBeNull();
   await click(labelled('Show files'));
-  await click(labelled('Show comments and details'));
+  await click(labelled('Show comments, checks and details'));
   expect(search()).not.toBeNull();
   expect(side()).toContain('Open');
 });

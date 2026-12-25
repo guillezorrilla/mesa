@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Stat } from '@/components/figures/Stat';
 import { ChecksFact } from '../checks/ChecksFact';
-import { failingChecks } from '../checks/failingChecks';
+import { checksOf } from '../checks/failingChecks';
 import { PageLink } from '../checks/PageLink';
 import { HeadBadges } from './HeadBadges';
 
@@ -19,7 +19,6 @@ export function PrHead(props: {
   children: ReactNode;
 }) {
   const { pr } = props;
-  const failing = failingChecks(pr);
   return (
     // In a narrow window the actions go under the title.
     <header className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
@@ -43,12 +42,7 @@ export function PrHead(props: {
             {pr.branch} {'->'} {pr.base}
           </span>
           <Stat added={pr.additions} removed={pr.deletions} />
-          <ChecksFact
-            named
-            checks={{ state: pr.checks ?? 'none', failing }}
-            className="shrink-0"
-            onOpen={props.onChecks}
-          />
+          <ChecksFact named checks={checksOf(pr)} className="shrink-0" onOpen={props.onChecks} />
         </div>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">

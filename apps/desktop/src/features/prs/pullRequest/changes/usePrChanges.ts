@@ -15,13 +15,17 @@ export function usePrChanges(pr: PrDetail, first: ChangesView) {
   const { project, number } = pr;
   const [picked, pick] = useState(first);
   const next = pr.reviewed?.moved === true;
+  // Picked for one round: the next one starts on all of them again.
+  if (!next && picked === 'since') pick('all');
   const all = useCommand('prs.diff', { project, number });
   // On a first round this is the same read, which goes out once.
   const newer = useCommand('prs.diff', { project, number, ...(next ? { since: true } : {}) });
   // What it says is of one head: a push after it is not in its count.
   const [kept, keep] = useState({ data: newer.data, head: pr.headSha });
   if (newer.data !== kept.data) keep({ data: newer.data, head: pr.headSha });
-  const read = next && kept.head === pr.headSha ? newer.data : undefined;
+  // And since one review: an earlier round's answer may still be here.
+  const current = kept.head === pr.headSha && newer.data?.since?.commit === pr.reviewed?.commit;
+  const read = next && current ? newer.data : undefined;
   // Core gave every change, as it could not tell which are new.
   const untold = read !== undefined && typeof read.since?.commits !== 'number';
   const view = next && !untold ? picked : 'all';

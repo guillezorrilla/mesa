@@ -2,7 +2,7 @@ import type { PrDetail, PrDraft, TreeRow } from '@mesa/core';
 import type { RefObject } from 'react';
 import { KeptColumn } from '@/components/layout/KeptColumn';
 import { useDiffLook } from '@/features/git/diff/look/useDiffLook';
-import { failingChecks } from '../checks/failingChecks';
+import { checksOf } from '../checks/failingChecks';
 import { agentWord } from './asking/agentWord';
 import { usePrAsks } from './asking/usePrAsks';
 import { ChangesBar } from './changes/ChangesBar';
@@ -145,7 +145,7 @@ export function PrReview(props: {
             <SideColumn
               tab={tab}
               onTab={review.setTab}
-              checks={{ state: pr.checks ?? 'none', failing: failingChecks(pr) }}
+              checks={checksOf(pr)}
               comments={
                 pr.threads.length + pr.drafts.length + pr.heldBack.length + pr.conversation.length
               }

@@ -16,7 +16,7 @@ import {
   renderWithMesa,
   tab,
 } from '@/lib/testing';
-import { cards, showPr, side, status } from '@/lib/testing/showPr';
+import { cards, commentRow, showPr, side, status } from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
 
@@ -54,9 +54,11 @@ test('one line shows at a time: the answers until each was gone to, then the nex
     }),
   );
   expect(status()).toBe('lee-park answered 2 comments of yoursNext answer, 1 of 2');
+  // Gone to from the column first, the second is not the one left.
+  await click(commentRow('Added.'));
+  expect(status()).toContain('Next answer, 1 of 2');
   await click(button('Next answer, 1 of 2'));
   expect(cards().find(([, , current]) => current)?.[0]).toBe('Comment by You, cache.ts:42');
-  await click(button('Next answer, 2 of 2'));
   expect(status()).toBe('1 finding from the agent to decide on. Only you can see it.Decide');
   // What the line leaves out is said where it belongs.
   expect(byTestId('finish-review')[0]?.textContent).toContain('Finish review1');

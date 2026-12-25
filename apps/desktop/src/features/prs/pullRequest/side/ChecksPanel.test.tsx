@@ -14,6 +14,7 @@ const run = (name: string, state: CheckedRun['state'], over: Partial<CheckedRun>
 /** What each provider's checks are, with one that fails. */
 const CHECKS = {
   github: [
+    run('coverage', 'failing', { url: 'https://example.test/coverage' }),
     run('unit tests', 'failing', { log: '901', url: 'https://example.test/901' }),
     run('end to end', 'pending'),
     run('lint', 'passing', { log: '902' }),
@@ -52,6 +53,7 @@ test.each([
     });
     expect(tab('Checks')?.querySelector('svg')?.getAttribute('aria-label')).toBe('1 check failing');
     await click(button('1 check failing'));
+    // One with no log of its own does not keep the log of the next from showing.
     expect(tab('Checks')?.getAttribute('aria-selected')).toBe('true');
     expect(asked('checks')).toEqual([['--', 'storefront', '477']]);
     expect(asked('log')).toHaveLength(1);

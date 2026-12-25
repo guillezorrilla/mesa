@@ -130,6 +130,14 @@ test('a comment pressed while the changes are read waits for them, and stays on 
   expect(cards()).toEqual([['Comment by You, cache.ts:42', true, true]]);
 });
 
+test('what is new since an earlier review is not taken for what is new since the last', async () => {
+  await showPr(() => prDetail({ reviewed: { commit: 'b2', moved: true } }), {
+    'prs diff': sinceDiff(NEW_ROWS, { commit: 'a1', commits: 2 }),
+  });
+  expect(which()).toBe('All changes 2 files');
+  expect(files().join()).not.toContain('New');
+});
+
 test('when what is new cannot be told, all the changes show with no marks, and why', async () => {
   const threads = prDetail().threads.slice(1);
   await nextRound({ gone: true, commits: null }, { bucket: 'waiting', threads }, 'changed');

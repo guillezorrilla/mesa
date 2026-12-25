@@ -34,7 +34,7 @@ export function ChangesBar(props: {
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {!stack.narrow && <DiffSteps stack={stack} />}
         <div className="flex items-center">
-          <span className="mr-1 whitespace-nowrap text-muted-foreground text-xs tabular-nums">
+          <span className="mr-1 whitespace-nowrap text-muted-foreground text-xs tabular-nums @max-sm:hidden">
             {threads.index < 0 ? comments : `${threads.index + 1} of ${comments}`}
           </span>
           <IconButton
@@ -56,7 +56,7 @@ export function ChangesBar(props: {
           <DiffViewMenu look={props.look.look} layout="inline" onChange={props.look.change} fixed />
           {props.onSide && (
             <IconButton
-              label="Show comments and details"
+              label="Show comments, checks and details"
               icon={PanelRight}
               onClick={props.onSide}
             />

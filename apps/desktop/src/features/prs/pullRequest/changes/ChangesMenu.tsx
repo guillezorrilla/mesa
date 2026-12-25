@@ -50,8 +50,8 @@ export function ChangesMenu(props: {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" variant="outline" className="shrink-0" data-testid="which-changes">
-          {NAMES[view]}{' '}
+        <Button size="sm" variant="outline" className="min-w-0 shrink" data-testid="which-changes">
+          <span className="truncate">{NAMES[view]}</span>{' '}
           {shown !== undefined && (
             <span className="font-normal text-muted-foreground tabular-nums">
               {counted(shown, 'file')}

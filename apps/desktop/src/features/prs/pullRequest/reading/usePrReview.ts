@@ -89,7 +89,7 @@ export function usePrReview(
     /** To the next thread with a new answer, and which of them it is; none once each was gone to. */
     nextAnswer: unseen && {
       go: () => goToThread(unseen),
-      at: threads.answers.length - threads.unseen.length + 1,
+      at: threads.answers.indexOf(unseen) + 1,
       of: threads.answers.length,
     },
     /** What I have not decided on, in the diff's order. */

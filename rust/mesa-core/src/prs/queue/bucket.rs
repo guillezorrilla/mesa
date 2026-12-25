@@ -17,7 +17,7 @@ pub fn bucket(pr: &Pr, me: &str) -> Option<(&'static str, Value)> {
     }
     // `latest`: none is -Infinity, before every time.
     let last = last_word(pr, me);
-    let after = |t: &str| ms(t).is_some_and(|m| last.is_none_or(|l| m > l));
+    let after = |t: &str| super::after(t, last);
     let pushed: Vec<_> = pr.commits.iter().filter(|c| after(c)).collect();
     let commits = pushed.len();
     let replies = pr

@@ -1,20 +1,25 @@
-import type { PrChecks } from '@mesa/core';
+import type { CheckedRun, PrChecks } from '@mesa/core';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { CheckRow } from './CheckRow';
 import type { SendToAgent } from './useSendToAgent';
+
+/** Whether it failed and has a log to show, its own or its first failing step's. */
+const failsWithLog = ({ state, log, steps }: CheckedRun) =>
+  state === 'failing' &&
+  (log ?? steps?.find((step) => step.state === 'failing')?.log) !== undefined;
 
 /** A pull request's checks: what fails, then what runs, and the rest folded under its count. */
 export function CheckList(props: {
   read: Pick<PrChecks, 'project' | 'provider' | 'checks'>;
   /** The session's agent, which can fix a check that fails. */
   agent?: SendToAgent;
-  /** Shows the first failure's log at once. */
+  /** Shows the log of the first failure that has one at once. */
   showsLog?: boolean;
 }) {
   const { project, provider, checks } = props.read;
   const of = (...states: string[]) => checks.filter(({ state }) => states.includes(state));
-  const first = props.showsLog ? checks.find(({ state }) => state === 'failing') : undefined;
+  const first = props.showsLog ? checks.find(failsWithLog) : undefined;
   const rows = (list: typeof checks) => (
     <ul>
       {list.map((check) => (

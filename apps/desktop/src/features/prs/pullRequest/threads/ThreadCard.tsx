@@ -19,8 +19,8 @@ export function ThreadCard(props: {
   /** It is on no line of the diff, so it says its own place. */
   placed?: boolean;
   onOpen: (open: boolean) => void;
-  /** Resolves it or opens it again; absent where Mesa cannot (Bitbucket). */
-  onResolve?: (resolved: boolean) => void;
+  /** Resolves it or opens it again. */
+  onResolve: (resolved: boolean) => void;
   /** The findings and drafts that answer it, after what was said. */
   unsent?: ReactNode;
   /** At its foot, while it is open: the way to answer. */
@@ -50,16 +50,14 @@ export function ThreadCard(props: {
               </span>
             )}
           </button>
-          {onResolve && (
-            <Button variant="outline" size="sm" onClick={() => onResolve(!resolved)}>
-              {resolved ? (
-                <RotateCcw aria-hidden />
-              ) : (
-                <Check aria-hidden className="text-state-idle" />
-              )}
-              {resolved ? 'Open again' : 'Resolve'}
-            </Button>
-          )}
+          <Button variant="outline" size="sm" onClick={() => onResolve(!resolved)}>
+            {resolved ? (
+              <RotateCcw aria-hidden />
+            ) : (
+              <Check aria-hidden className="text-state-idle" />
+            )}
+            {resolved ? 'Open again' : 'Resolve'}
+          </Button>
         </>
       }
     >
