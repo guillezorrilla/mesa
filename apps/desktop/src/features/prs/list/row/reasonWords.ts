@@ -30,10 +30,12 @@ const I_SAID = {
 
 /** My approval, and what keeps the pull request from being ready. */
 function approved({ checks }: PrRow) {
-  if (checks?.state === 'failing')
+  if (checks?.state === 'failing' && checks.failing > 0)
     return `${I_SAID.approved}, and ${counted(checks.failing, 'check')} ${checks.failing === 1 ? 'fails' : 'fail'}`;
+  if (checks?.state === 'failing') return `${I_SAID.approved}, and its checks fail`;
   if (checks?.state === 'pending') return `${I_SAID.approved}, and its checks are running`;
-  return I_SAID.approved;
+  // Core holds it back from ready only for a fact the provider did not give.
+  return `${I_SAID.approved}, but not all of its state is known`;
 }
 
 /** "Sam pushed 2 commits, 2 of your 3 comments resolved". */
@@ -55,9 +57,10 @@ const WORDS: Record<PrRow['reason'], (pr: PrRow, review?: RowReview) => Reason> 
         }
       : { text: `${drafts} you have not sent`, icon: SquarePen, tone: NEWS };
   },
+  // The author wrote, but an answer in a thread of mine can be anyone's.
   replies: ({ author, threads }) => ({
     text: threads?.replied
-      ? `${author} answered ${threads.replied} of your comments`
+      ? `${author} replied, ${threads.replied} of your comments answered`
       : `${author} replied`,
     icon: MessageSquare,
     tone: NEWS,

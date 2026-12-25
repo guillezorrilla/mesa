@@ -2,7 +2,7 @@ import type { PrRow } from '@mesa/core';
 import { Button } from '@/components/ui/button';
 import type { RowReview } from '../../reviewSessions';
 import { MergeStep } from './MergeStep';
-import { nextStep, ON_THE_PR } from './nextStep';
+import { nextStep, ON_THE_PR, type PrStep } from './nextStep';
 import { StartReviewStep } from './StartReviewStep';
 
 /** A row's one button: its next step, filled only on the row to begin with (`lead`). */
@@ -12,7 +12,7 @@ export function NextStepButton(props: {
   lead: boolean;
   /** The agent the project reviews with; undefined until it is read. */
   agent: string | null | undefined;
-  onOpen: () => void;
+  onOpen: (step: PrStep) => void;
   /** Reads the list again once the step changed it. */
   onChanged: () => Promise<void>;
 }) {
@@ -28,7 +28,7 @@ export function NextStepButton(props: {
       variant={variant}
       className="min-w-28"
       data-testid={`step-${step}`}
-      onClick={props.onOpen}
+      onClick={() => props.onOpen(step)}
     >
       {ON_THE_PR[step]}
     </Button>

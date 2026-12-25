@@ -17,8 +17,12 @@ const SHOWN = 2;
 const says = ({ name, verdict }: Reviewer) => `${name} ${VERDICT[verdict].said}`;
 
 /** The reviewers besides me, each with their last verdict. */
-export function ReviewersFact({ reviewers }: Pick<PrRow, 'reviewers'>) {
-  if (reviewers.length === 0) return <span className="text-muted-foreground">Only you</span>;
+export function ReviewersFact({ pr }: { pr: Pick<PrRow, 'reviewers' | 'reason'> }) {
+  const { reviewers } = pr;
+  if (reviewers.length === 0)
+    return (
+      <span className="text-muted-foreground">{pr.reason === 'other' ? 'None' : 'Only you'}</span>
+    );
   const more = reviewers.slice(SHOWN);
   return (
     <span className="flex items-center gap-2">

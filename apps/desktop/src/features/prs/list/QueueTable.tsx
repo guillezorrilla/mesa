@@ -6,7 +6,7 @@ import { NARROW } from './row/narrow';
 
 /** The columns; the facts' are wider in a wide list, and the first takes what is left. */
 const COLUMNS: { name: string; className?: string }[] = [
-  { name: 'Pull request', className: '@max-5xl:sr-only' },
+  { name: 'Pull request', className: '@max-[68rem]:sr-only' },
   { name: 'Comments', className: cn('w-36 @[100rem]:w-48', NARROW.firstFact) },
   { name: 'Checks', className: 'w-32 @[100rem]:w-48' },
   { name: 'Other reviewers', className: 'w-32 @[100rem]:w-48' },
@@ -20,33 +20,33 @@ export function QueueTable(props: {
   children: (group: QueueGroup) => ReactNode;
 }) {
   return (
-    <Table className="table-fixed @max-5xl:block">
-      <TableHeader className="@max-5xl:block">
+    <Table className="table-fixed @max-[68rem]:block">
+      <TableHeader className="@max-[68rem]:block">
         <TableRow className={cn('hover:bg-transparent', NARROW.row)}>
           {COLUMNS.map(({ name, className }) => (
             <TableHead
               key={name}
               scope="col"
               className={cn(
-                'h-9 font-normal text-muted-foreground text-xs @max-5xl:w-auto @max-5xl:content-center',
+                'h-9 font-normal text-muted-foreground text-xs @max-[68rem]:w-auto @max-[68rem]:content-center',
                 className,
               )}
             >
               {name}
             </TableHead>
           ))}
-          <TableHead scope="col" className="w-44 @max-5xl:sr-only">
+          <TableHead scope="col" className="w-44 @max-[68rem]:sr-only">
             <span className="sr-only">Next step</span>
           </TableHead>
         </TableRow>
       </TableHeader>
       {props.groups.map((group) => (
-        <TableBody key={group.turn} data-testid="queue-group" className="@max-5xl:block">
-          <TableRow className="border-0 hover:bg-transparent @max-5xl:block">
+        <TableBody key={group.turn} data-testid="queue-group" className="@max-[68rem]:block">
+          <TableRow className="border-0 hover:bg-transparent @max-[68rem]:block">
             <TableHead
               colSpan={COLUMNS.length + 1}
               scope="rowgroup"
-              className="h-auto pt-6 pb-2 font-semibold text-[13px] @max-5xl:block"
+              className="h-auto pt-6 pb-2 font-semibold text-[13px] @max-[68rem]:block"
             >
               {group.title}
               <span className="ml-2 font-normal text-muted-foreground tabular-nums">

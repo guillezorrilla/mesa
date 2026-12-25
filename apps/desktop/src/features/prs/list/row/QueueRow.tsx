@@ -32,7 +32,7 @@ export function QueueRow(props: {
         <ChecksFact checks={pr.checks} />
       </TableCell>
       <TableCell className={cn('text-[13px]', NARROW.fact)}>
-        <ReviewersFact reviewers={pr.reviewers} />
+        <ReviewersFact pr={pr} />
       </TableCell>
       <TableCell className={NARROW.fact}>
         <ChangesFact pr={pr} />

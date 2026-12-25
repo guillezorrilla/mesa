@@ -1,14 +1,12 @@
 import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
+import { typing } from '@/lib/keyboard/typing';
 import { useModalOpen } from '@/lib/window/useModalOpen';
 
 const STEPS: Record<string, number> = { j: 1, k: -1 };
 
+const OPENER = 'data-queue-row';
 /** Marks what opens a row, which the keys move among; Enter is the button's own. */
-export const ROW_OPENER = { 'data-queue-row': '' };
-
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || Boolean(target.closest('input, textarea, select')));
+export const ROW_OPENER = { [OPENER]: '' };
 
 /**
  * The queue's keys while it shows and nothing is typed or open over it: J and K move the focus
@@ -26,7 +24,7 @@ export function useQueueKeys(filter: RefObject<HTMLInputElement | null>) {
       return;
     }
     const step = STEPS[event.key.toLowerCase()];
-    const rows = [...(list.current?.querySelectorAll<HTMLElement>('[data-queue-row]') ?? [])];
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>(`[${OPENER}]`) ?? [])];
     if (!step || rows.length === 0) return;
     event.preventDefault();
     // From a row's own button too; from anywhere else, either key goes to the first row.

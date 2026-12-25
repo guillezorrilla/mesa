@@ -1,10 +1,11 @@
-import type { PrRow, PrSetupRow, TreeRow } from '@mesa/core';
+import type { PrList, PrRow, PrSetupRow, TreeRow } from '@mesa/core';
 import { type ReactNode, useRef } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { prKey } from '../prKey';
 import { rowReview } from '../reviewSessions';
-import type { Prs } from '../usePrs';
+import { type Prs, useSharedPrs } from '../usePrs';
 import { NextStepButton } from './next/NextStepButton';
+import type { PrStep } from './next/nextStep';
 import { ProjectNotices } from './ProjectNotices';
 import { QueueBar } from './QueueBar';
 import { QueueEmpty } from './QueueEmpty';
@@ -27,9 +28,13 @@ export type QueueProps = {
   sessions: readonly TreeRow[];
   /** The agent a project reviews with; undefined until it is read. */
   agentOf: (project: string) => string | null | undefined;
-  onOpen: (pr: PrRow) => void;
+  /** Opens `pr` to do `step` there. */
+  onOpen: (pr: PrRow, step: PrStep) => void;
   onSetup: (row: PrSetupRow) => void;
 };
+
+/** How many projects have no answer, as their CLI is not ready or failed. */
+const notRead = ({ blocked, problems }: PrList) => blocked.length + problems.length;
 
 /**
  * The Reviews list as a queue: the pull requests by whose turn it is, each with why it is there and
@@ -46,6 +51,12 @@ export function ReviewsQueue(
   const { data, error, refresh } = prs.list;
   const filter = useRef<HTMLInputElement>(null);
   const list = useQueueKeys(filter);
+  const shared = useSharedPrs();
+  /** After a step here, for the counts and the list of every project too when this is one's. */
+  const changed = async () => {
+    if (shared !== prs) void shared?.list.refresh();
+    await refresh();
+  };
   const { tabs, groups } = queueGroups(data?.prs ?? [], look.tab, look.query);
   return (
     <div className="flex h-full flex-col gap-3 pt-4">
@@ -80,6 +91,7 @@ export function ReviewsQueue(
         {data && groups.length === 0 && (
           <QueueEmpty
             tab={look.tab}
+            unread={!data.prs.length && !data.quiet.length && notRead(data) > 0}
             query={look.query}
             onClear={() => onLook({ ...look, query: '' })}
           />
@@ -89,16 +101,16 @@ export function ReviewsQueue(
             {({ turn, prs: rows }) =>
               rows.map((pr, at) => {
                 const review = rowReview(props.sessions, pr);
-                const open = () => props.onOpen(pr);
+                const open = (step: PrStep) => props.onOpen(pr, step);
                 return (
-                  <QueueRow key={prKey(pr)} pr={pr} review={review} onOpen={open}>
+                  <QueueRow key={prKey(pr)} pr={pr} review={review} onOpen={() => open('open')}>
                     <NextStepButton
                       pr={pr}
                       review={review}
                       lead={turn === 'you' && at === 0}
                       agent={props.agentOf(pr.project)}
                       onOpen={open}
-                      onChanged={refresh}
+                      onChanged={changed}
                     />
                   </QueueRow>
                 );

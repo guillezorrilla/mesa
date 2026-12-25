@@ -1,6 +1,6 @@
 import type { MergeMethod, PrDetail } from '@mesa/core';
 import { MERGE_LABELS } from '@mesa/core/browser';
-import { useState } from 'react';
+import { useTransition } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 
 const CHECKS_SAY: Record<NonNullable<PrDetail['checks']> | 'none', string> = {
@@ -25,15 +25,14 @@ export function MergeDialog(props: {
   onClose: () => void;
 }) {
   const { pr, auto } = props;
-  const [merging, setMerging] = useState(false);
+  const [merging, startMerge] = useTransition();
   const failing = pr.checks === 'failing';
   const label = auto ? WHEN_READY : MERGE_LABELS[props.method];
-  const merge = async () => {
-    setMerging(true);
-    await props.onMerge(failing);
-    setMerging(false);
-    props.onClose();
-  };
+  const merge = () =>
+    startMerge(async () => {
+      await props.onMerge(failing);
+      props.onClose();
+    });
   return (
     <ActionDialog
       testId="merge-pr-dialog"
@@ -49,7 +48,7 @@ export function MergeDialog(props: {
         disabled: merging,
         ...(failing ? { variant: 'destructive' as const } : {}),
       }}
-      onSubmit={() => void merge()}
+      onSubmit={merge}
       onCancel={props.onClose}
     />
   );

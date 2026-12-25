@@ -184,7 +184,7 @@ test('each row says whose turn it is, why, and its one next step', async () => {
   expect(tabs()).toEqual(['All15', 'Your turn5', 'Waiting8', 'Done2']);
   const said = (number: number) => [reason(number), step(number)];
   expect(said(47)).toEqual(['Ann Moor asked for your review', 'Start review']);
-  expect(said(39)).toEqual(['Kit Vale answered 2 of your comments', 'Read the answers']);
+  expect(said(39)).toEqual(['Kit Vale replied, 2 of your comments answered', 'Read the answers']);
   expect(said(52)).toEqual([
     'Sam Reyes pushed 2 commits, 2 of your 3 comments resolved',
     'See what changed',
@@ -219,7 +219,7 @@ test('a row has its comments, checks, other reviewers, size and badges, and Unkn
   expect(cells(39)[2]).toContain('+1Rui Tan has not answered');
   expect(cells(52)).toEqual(['None', '1 failing', 'Only you', '+18 -33 files']);
   expect(cells(55)[0]).toBe('All resolved');
-  expect(cells(30)).toEqual(['Unknown', 'Unknown', 'Only you', 'Unknown']);
+  expect(cells(30)).toEqual(['Unknown', 'Unknown', 'None', 'Unknown']);
   const badge = (number: number) => row(number)?.querySelector('[data-slot="badge"]')?.textContent;
   expect([36, 35, 20, 21, 47].map(badge)).toEqual([
     'Conflicts',
@@ -262,6 +262,14 @@ test('the tabs and the filter narrow the rows, and no match says so with a way b
   expect(tabs()).toEqual(['All0', 'Your turn0', 'Waiting0', 'Done0']);
   await click(button('Clear the filter'));
   expect(byTestId('queue-row')).toHaveLength(ROWS.length);
+});
+
+test('with nothing for me the list says so, and names the projects it read', async () => {
+  const { byTestId } = await reviews({
+    prs: () => envelope({ ...LIST, prs: [], blocked: [] } satisfies PrList),
+  });
+  expect(byTestId('queue-empty')[0]?.textContent).toContain('No pull requests need you.');
+  expect(document.body.textContent).toContain('No open pull requests for you in kiosk');
 });
 
 test('J and K move between rows, slash goes to the filter, and typing there moves nothing', async () => {
@@ -322,13 +330,12 @@ test('a signed out CLI keeps its set up line, also with nothing else to show', a
         prs: [],
         blocked: [blocked],
         problems: [{ project: 'atlas-api', reason: 'twg timeout' }],
-        quiet: ['kiosk'],
+        quiet: [],
       } satisfies PrList),
   });
-  expect(byTestId('queue-empty')[0]?.textContent).toContain('No pull requests need you.');
+  expect(byTestId('queue-empty')[0]?.textContent).toContain('could be read');
   expect(byTestId('pr-setup-row')[0]?.textContent).toContain('pos-bridge Connect Bitbucket');
   expect(byTestId('pr-problem')[0]?.textContent).toBe('atlas-api twg timeout');
-  expect(document.body.textContent).toContain('No open pull requests for you in kiosk');
   await click(button('Set up'));
   expect(views).toEqual([{ kind: 'prs-setup', project: 'pos-bridge' }]);
 });

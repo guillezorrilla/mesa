@@ -9,12 +9,20 @@ const NOTHING: Record<QueueTab, string> = {
   done: 'Nothing you reviewed was merged or closed in the last 7 days.',
 };
 
-/** A tab with no rows: none there are, or none that match the filter, with the way to clear it. */
-export function QueueEmpty(props: { tab: QueueTab; query: string; onClear: () => void }) {
+/** A tab with no rows: none read, none there, or none that match the filter, with the way to clear it. */
+export function QueueEmpty(props: {
+  tab: QueueTab;
+  /** No project gave an answer, so nothing is known to be empty. */
+  unread: boolean;
+  query: string;
+  onClear: () => void;
+}) {
   const query = props.query.trim();
   return (
     <div data-testid="queue-empty" className="h-64">
-      {query ? (
+      {props.unread ? (
+        <CenteredState message="No project's pull requests could be read. Below is what each one needs." />
+      ) : query ? (
         <CenteredState
           message={`No pull request here matches "${query}".`}
           action={
