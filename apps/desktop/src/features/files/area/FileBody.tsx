@@ -116,7 +116,8 @@ export function FileBody(props: {
           onWebLink={props.onWebLink}
         />
       ) : tab.view === 'changes' ? (
-        <Changes {...props} editor={editor} />
+        // Read again after a commit, which leaves nothing changed.
+        <Changes key={tab.head} {...props} editor={editor} />
       ) : tab.view === 'compare' && tab.conflict?.disk ? (
         <CompareEditor key={id} {...editor} original={tab.conflict.disk.text} />
       ) : (

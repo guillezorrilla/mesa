@@ -35,7 +35,7 @@ export function createFileRead(deps: {
         ? undefined
         : await call('files.show', { ...place(tab), anySize: tab.anySize });
     if (viewed?.ok && viewed.data.kind !== 'text' && find(id)?.path === tab.path) {
-      patch(id, { viewed: viewed.data, error: undefined });
+      patch(id, { viewed: viewed.data, error: undefined, view: 'edit' });
       return;
     }
     const [result, monaco, markdown = 'rendered'] =
@@ -71,7 +71,12 @@ export function createFileRead(deps: {
       revision,
       head,
       error: undefined,
-      view: now.jump?.line ? 'edit' : firstView(tab.path, text.length, markdown),
+      view:
+        now.view === 'changes'
+          ? now.view
+          : now.jump?.line
+            ? 'edit'
+            : firstView(tab.path, text.length, markdown),
     });
   };
 

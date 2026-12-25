@@ -6,6 +6,7 @@ import { FileArea } from '@/features/files/area/FileArea';
 import type { FileTabs } from '@/features/files/tabs/fileTabs';
 import { useTabsState } from '@/features/files/tabs/useFileTabs';
 import { SessionFilesContext } from './files/sessionFiles';
+import { PaneTip } from './header/PaneTip';
 import type { PanelContext } from './panelTypes';
 import { branchOf, projectOf, SIDE_PANELS } from './sidePanels';
 import { useClosedPanels } from './useClosedPanels';
@@ -32,7 +33,7 @@ export function SessionArea(props: {
     open.map((panel) => [
       panel.id,
       {
-        label: panel.tab ?? panel.label,
+        label: panel.label,
         icon: <panel.icon aria-hidden className="size-4" />,
         body: panel.render({ ...context, covered: menuOpen }),
       },
@@ -49,17 +50,28 @@ export function SessionArea(props: {
         onMenu={setMenuOpen}
         onWebLink={files?.web}
         onPreview={files && ((path) => files.preview(row.id, path))}
+        onEmptied={view.closeArea}
         start={props.start}
         end={
           <>
             {view.toColumn && (
-              <IconButton
-                label="Show the side panels"
-                icon={view.layout.left ? PanelLeft : PanelRight}
-                onClick={view.toColumn}
-              />
+              <PaneTip text="Show the side panels" end>
+                <IconButton
+                  label="Show the side panels"
+                  icon={view.layout.left ? PanelLeft : PanelRight}
+                  title={undefined}
+                  onClick={view.toColumn}
+                />
+              </PaneTip>
             )}
-            <IconButton label="Close file area" icon={X} onClick={view.closeArea} />
+            <PaneTip text="Close the file area, its tabs stay" end>
+              <IconButton
+                label="Close file area"
+                icon={X}
+                title={undefined}
+                onClick={view.closeArea}
+              />
+            </PaneTip>
           </>
         }
       />

@@ -5,7 +5,8 @@ import { useViewerActions } from './useViewerActions';
 
 /** What the Mac does with a file that is drawn, beside its viewer's own controls. */
 export function ViewerActions(props: { file: FileAt; copies?: boolean; launches?: boolean }) {
-  const { away, copyImage, reveal, launch } = useViewerActions(props.file);
+  const { file } = props;
+  const { away, copyImage, reveal, launch } = useViewerActions();
   return (
     <>
       {props.copies && (
@@ -13,7 +14,7 @@ export function ViewerActions(props: { file: FileAt; copies?: boolean; launches?
           label="Copy image"
           icon={ClipboardCopy}
           disabled={away}
-          onClick={() => void copyImage()}
+          onClick={() => void copyImage(file)}
         />
       )}
       {props.launches && (
@@ -21,14 +22,14 @@ export function ViewerActions(props: { file: FileAt; copies?: boolean; launches?
           label="Open in default app"
           icon={ExternalLink}
           disabled={away}
-          onClick={() => void launch()}
+          onClick={() => void launch(file)}
         />
       )}
       <IconButton
         label="Reveal in Finder"
         icon={FolderSearch}
         disabled={away}
-        onClick={() => void reveal()}
+        onClick={() => void reveal(file)}
       />
     </>
   );

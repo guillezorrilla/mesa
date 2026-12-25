@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import type { ManagedRow } from '@mesa/core';
 import { act, useState } from 'react';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { FileTabsRoot } from '@/features/files/tabs/useFileTabs';
 import type { BrowserHost } from '@/lib/bridge/platform';
 import {
   click,
+  editorConfig,
   envelope,
   fakeBridge,
   fakePlatform,
@@ -21,6 +22,8 @@ import {
   sessionDiff,
 } from '@/lib/testing';
 import { shownEditor } from '@/lib/testing/editor';
+import { SessionFilesContext } from './files/sessionFiles';
+import { useSessionFiles } from './files/useSessionFiles';
 import { SidePane } from './SidePane';
 import { useSidePane } from './useSidePane';
 import { areaOf, useSidePanel } from './useSidePanel';
@@ -68,20 +71,28 @@ function Sessions(props: { fill?: boolean; row?: Partial<ManagedRow>; chat?: boo
     chat,
     onOpenFile: (target) => void side.files.open(target),
   });
+  const files = useSessionFiles({
+    rows,
+    selectedSession: selected,
+    onWebLink: () => {},
+    onPreview: () => {},
+  });
   return (
     <section data-room>
       <div ref={view.session} inert={view.covers} data-testid="session">
         <textarea data-session-input aria-label="Composer" />
         <button type="button" aria-label="Toggle" onClick={view.button?.toggle} />
       </div>
-      <SidePane
-        view={view}
-        rows={rows}
-        side={side}
-        selectedSession={selected}
-        crew={NO_CREW}
-        fill={props.fill}
-      />
+      <SessionFilesContext value={files}>
+        <SidePane
+          view={view}
+          rows={rows}
+          side={side}
+          selectedSession={selected}
+          crew={NO_CREW}
+          fill={props.fill}
+        />
+      </SessionFilesContext>
     </section>
   );
 }
@@ -96,11 +107,17 @@ const bridge = () =>
 const pane = () => labelled('Side pane') as HTMLElement;
 const changes = () => labelled('Session changes') as HTMLElement;
 const show = (panel: Parameters<typeof side.show>[0]) => act(async () => side.show(panel));
+/** The row's icons by name, the one selected with a star. */
 const switched = () =>
   [...document.querySelectorAll<HTMLElement>('[aria-label="Side panels"] button')].map(
     (button) =>
-      `${button.getAttribute('aria-label')}${button.getAttribute('aria-pressed') === 'true' ? '*' : ''}`,
+      `${button.getAttribute('aria-label')}${button.getAttribute('aria-selected') === 'true' ? '*' : ''}`,
   );
+/** The file area's tab that shows. */
+const tabShown = () =>
+  document
+    .querySelector('[aria-label="Open files"] [role=tab][aria-selected=true]')
+    ?.getAttribute('aria-label');
 const command = (key: string, shiftKey = true) =>
   act(async () => {
     const target = document.activeElement ?? window;
@@ -190,7 +207,7 @@ test('a hidden Browser hides its native view and shows it again as it was; closi
 
   // Another panel in its place hides it too, and its page is there when it is back.
   mark = log.length;
-  await click(labelled('Diff'));
+  await click(labelled('All changes'));
   expect(log.slice(mark)).toEqual(['hide aaaaaaaa']);
   mark = log.length;
   await click(labelled('Browser'));
@@ -215,20 +232,84 @@ test('a hidden Browser hides its native view and shows it again as it was; closi
   expect(log.slice(mark)).toEqual(['close aaaaaaaa']);
 });
 
-test('the switch lists what the session can show, marks the open ones, and keeps each panel as it was', async () => {
+test('the row selects what the column shows, and opens All changes and Browser as tabs, each as it was', async () => {
   await renderWithMesa(<Screen />, bridge().bridge);
-  await show('diff');
-  // No worker and no Logs stream here, so neither is listed.
-  expect(switched()).toEqual(['Files', 'Search', 'Git', 'Diff*', 'Browser']);
+  await show('git');
+  await click(labelled('All changes'));
+  // No worker and no Logs stream here, so neither is listed. The tab's button is never selected.
+  expect(switched()).toEqual(['Files', 'Search', 'Git*', 'All changes', 'Browser']);
+  expect(document.querySelector('[aria-label="Side panels"] [aria-pressed]')).toBeNull();
+  expect(tabShown()).toBe('All changes');
   await press(changes(), 'j');
   const opened = document.querySelector('section[aria-label="notes.txt"]');
   await click(labelled('Browser'));
-  expect(switched()).toEqual(['Files', 'Search', 'Git', 'Diff', 'Browser*']);
+  expect(switched()).toContain('Git*');
+  expect(tabShown()).toBe('Browser');
   await fill(labelled('Browser address') as HTMLInputElement, 'https://reef.test');
-  await click(labelled('Diff'));
+  await click(labelled('All changes'));
   expect(document.querySelector('section[aria-label="notes.txt"]')).toBe(opened);
   await click(labelled('Browser'));
   expect((labelled('Browser address') as HTMLInputElement).value).toBe('https://reef.test');
+});
+
+test('the arrows go through the panels of the column, and a tab closed last gives the keyboard back', async () => {
+  await renderWithMesa(<Screen />, bridge().bridge);
+  await show('files');
+  labelled('Files')?.focus();
+  await press(document.activeElement, 'ArrowRight');
+  expect(side.open).toBe('search');
+  await press(document.activeElement, 'End');
+  expect(side.open).toBe('git');
+  expect(document.activeElement).toBe(labelled('Git'));
+  // Past the last one is what opens as a tab: not a panel of the column.
+  await press(document.activeElement, 'ArrowRight');
+  expect(side.open).toBe('git');
+  expect(labelled('Search')?.tabIndex).toBe(-1);
+  await click(labelled('All changes'));
+  await click(labelled('Close All changes'));
+  expect(side.area).toBe(false);
+  expect(document.activeElement).toBe(labelled('Session Git'));
+});
+
+test('a file picked in Git shows its changes, open or not, and keeps what was typed in it', async () => {
+  const checkout = { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true };
+  const { bridge: mesa } = fakeBridge({
+    config: editorConfig({ autosave: false }),
+    'git status': () =>
+      envelope({
+        branch: 'feat/reef',
+        changes: [{ path: 'reef.txt', index: '?', worktree: '?', conflicted: false }],
+        operation: null,
+      }),
+    'files read': (args) =>
+      args.includes('--head')
+        ? envelope({ checkout, path: 'reef.txt', text: '', tracked: false })
+        : envelope({
+            checkout,
+            path: 'reef.txt',
+            text: 'Reef',
+            revision: 'a'.repeat(64),
+            unchanged: args.includes('--known'),
+            lines: 1,
+          }),
+  });
+  await renderWithMesa(<Screen />, mesa);
+  await show('git');
+  const inGit = () =>
+    document.querySelector<HTMLElement>('[aria-label="Session Git"] button[title="reef.txt"]') ??
+    undefined;
+  const compared = () => document.querySelector('[data-testid="compare-editor"]');
+  await click(inGit());
+  await vi.waitFor(() => expect(compared()).not.toBeNull());
+  // Elsewhere a click leaves the file as it was.
+  await act(async () => void side.files.open({ path: 'reef.txt' }));
+  expect(compared()).not.toBeNull();
+  await act(async () => side.files.setView('file::reef.txt', 'edit'));
+  await (await shownEditor()).type('Reef at dawn');
+  await click(inGit());
+  await vi.waitFor(() => expect(compared()).not.toBeNull());
+  expect(side.file?.dirty).toBe(true);
+  expect(side.files.buffer('file::reef.txt')?.model.getValue()).toBe('Reef at dawn');
 });
 
 test('a session on a branch has Checks, marked while one fails, and its pull request in Git', async () => {
@@ -286,9 +367,11 @@ test("the session bar's button opens the pane on the panel last shown, and close
   expect(switched()).toContain('Crew*');
   // A diff is read beside the column, which stays, and stays closed when it was.
   await command('D');
-  expect(switched()).toEqual(expect.arrayContaining(['Diff*', 'Crew*']));
+  expect(switched().filter((name) => name.endsWith('*'))).toEqual(['Crew*']);
+  expect(tabShown()).toBe('All changes');
   await click(labelled('Toggle'));
-  expect(switched().filter((name) => name.endsWith('*'))).toEqual(['Diff*']);
+  expect(side.open).toBeUndefined();
+  expect(tabShown()).toBe('All changes');
 });
 
 test('with no terminal beside it, the pane fills the session area', async () => {
@@ -382,7 +465,7 @@ test('the menu lists the panels with their keys and moves the pane to the other 
     'FilesE',
     'SearchF',
     'GitG',
-    'DiffD',
+    'All changesD',
     'BrowserB',
     'Back to the sessionJ',
     'Move to the left',

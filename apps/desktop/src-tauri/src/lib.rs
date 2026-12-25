@@ -12,6 +12,7 @@ mod notifications;
 mod offline;
 mod preview;
 mod profile;
+mod quit;
 mod server;
 mod shell_path;
 mod terminal;
@@ -91,6 +92,8 @@ pub fn run() {
         .manage(machines::Machines::default())
         .manage(updater::Updates::default())
         .manage(preview::Previews::default())
+        .manage(quit::Closing::default())
+        .on_window_event(quit::watch)
         .register_asynchronous_uri_scheme_protocol(preview::SCHEME, preview::serve)
         .setup(move |app| {
             menu::install(app)?;
@@ -174,7 +177,8 @@ pub fn run() {
             updater::update_quit,
             preview::preview_open,
             preview::preview_allow,
-            preview::preview_state
+            preview::preview_state,
+            quit::close_heard
         ]))
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

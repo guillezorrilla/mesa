@@ -18,7 +18,7 @@ import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 import type { ShownView } from '../chat/view/useSessionView';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
-import { AlertDot } from '../pane/PaneSwitch';
+import { AlertDot } from '../pane/header/PaneSwitch';
 import type { SidePaneView } from '../pane/useSidePane';
 import { AgentSwitcher } from './AgentSwitcher';
 import { SelectedSessionDetails } from './details/SelectedSessionDetails';
@@ -162,7 +162,7 @@ export function SelectedSessionBar({
             className={cn('relative', pane.open && 'hidden @md:inline-flex')}
             aria-label={pane.alert ? `Side pane, ${pane.alert}` : 'Side pane'}
             aria-pressed={pane.open}
-            title={pane.open ? 'Close the side pane' : 'Open the side pane'}
+            title={pane.open ? 'Close the side panels' : 'Open the side panels'}
             onClick={pane.toggle}
           >
             <PaneIcon aria-hidden />

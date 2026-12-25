@@ -28,6 +28,8 @@ export function FileArea(props: {
   /** Its keys work wherever the keyboard is. */
   wholeScreen?: boolean;
   onMenu?: (open: boolean) => void;
+  /** The last tab was closed. */
+  onEmptied?: () => void;
   /** Opens a web address beside the files; none leaves it to the system's browser. */
   onWebLink?: (url: string) => void;
   /** Shows an HTML file as its page; not offered without a browser beside the files. */
@@ -41,8 +43,9 @@ export function FileArea(props: {
     project,
     area,
     wholeScreen: props.wholeScreen,
+    onEmptied: props.onEmptied,
   });
-  const { state, shown, file, settings, asked, setAsked, close, menuOf } = does;
+  const { state, shown, file, settings, asked, answered, close, menuOf } = does;
   return (
     <section
       ref={area}
@@ -111,7 +114,7 @@ export function FileArea(props: {
           ),
       )}
       {!shown && props.empty}
-      {asked && <AreaDialogs tabs={tabs} asked={asked} onDone={() => setAsked(undefined)} />}
+      {asked && <AreaDialogs tabs={tabs} asked={asked} onDone={answered} />}
     </section>
   );
 }

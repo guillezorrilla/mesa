@@ -27,7 +27,8 @@ export function GitColumn(props: {
   pr?: number;
   /** The file open beside it. */
   shown?: string;
-  onOpenFile: (file: DiffFile) => void;
+  /** `committed` when its changes are in the branch's commits, not in the checkout. */
+  onOpenFile: (file: DiffFile, committed: boolean) => void;
   /** Shows the whole diff, with its keys. */
   all?: { shortcut: string; show: () => void };
   /** Shows the pull request's checks. */
@@ -43,7 +44,7 @@ export function GitColumn(props: {
     return <CenteredState message={git.status.error?.message ?? 'Reading the changes...'} />;
   const open = (key: string) => {
     const file = files.find((each) => each.key === key);
-    if (file) onOpenFile(file);
+    if (file) onOpenFile(file, false);
   };
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -105,7 +106,7 @@ export function GitColumn(props: {
             current={files.find((file) => file.path === props.shown)}
             acting={git.acting}
             onShow={open}
-            onOpenFile={onOpenFile}
+            onOpenFile={(file) => onOpenFile(file, false)}
             onIndex={(action, paths) => void git.changeIndex(action, paths)}
             onDiscard={(each) => setDiscarding({ changes: [each], all: false })}
           />
@@ -116,7 +117,7 @@ export function GitColumn(props: {
           target={target}
           branch={branch}
           tree={column.tree}
-          onOpenFile={onOpenFile}
+          onOpenFile={(file) => onOpenFile(file, true)}
         />
       )}
       {discarding && (

@@ -1,5 +1,5 @@
 import { MoreHorizontal, Plus, X } from 'lucide-react';
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
+import { Fragment, type KeyboardEvent, type ReactNode, useRef } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Kbd } from '@/components/text/Kbd';
 import {
@@ -17,8 +17,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { WhenCommitted } from '@/features/git/blame/WhenCommitted';
+import { moveAmong } from '@/lib/keyboard/moveAmong';
 import { nameOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
+import { useSelectedInView } from '@/lib/window/useSelectedInView';
 import { type AnyTab, isFile, twinFolder } from '../tabs/tab';
 import { fileIcon } from '../tree/fileIcon';
 import type { TabAction } from './tabActions';
@@ -47,24 +49,17 @@ export function FileTabStrip(props: {
 }) {
   const list = useRef<HTMLDivElement>(null);
   const active = props.tabs.find((tab) => tab.id === props.active);
-  useEffect(() => {
-    if (props.active)
-      list.current
-        ?.querySelector('[aria-selected=true]')
-        ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [props.active]);
+  useSelectedInView(list, props.active);
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, tab: AnyTab) => {
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       props.onClose(tab.id);
       return;
     }
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    const next = step && props.tabs[props.tabs.indexOf(tab) + step];
-    if (!next) return;
-    event.preventDefault();
-    props.onShow(next.id);
-    list.current?.querySelectorAll<HTMLElement>('[role=tab]')[props.tabs.indexOf(next)]?.focus();
+    const tabs = [...(list.current?.querySelectorAll('[role=tab]') ?? [])];
+    // The tab shown goes with the focus.
+    if (moveAmong(event, tabs, event.currentTarget, true))
+      (document.activeElement as HTMLElement).click();
   };
   return (
     <div className="flex h-12 shrink-0 items-stretch border-b bg-card">
@@ -92,9 +87,10 @@ export function FileTabStrip(props: {
               <ContextMenuTrigger asChild>
                 <div
                   className={cn(
-                    'group/tab relative flex shrink-0 items-center border-r',
+                    // One piece: the tab and its X draw no ground, focus ring or line of their own.
+                    'group/tab relative flex shrink-0 items-center border-r has-[[role=tab]:focus-visible]:ring-[3px] has-[[role=tab]:focus-visible]:ring-ring/50 has-[[role=tab]:focus-visible]:ring-inset',
                     on
-                      ? 'bg-background shadow-[inset_0_2px_0_var(--state-working)]'
+                      ? 'bg-background before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-state-working'
                       : 'text-muted-foreground hover:bg-accent/50',
                   )}
                 >
@@ -105,7 +101,7 @@ export function FileTabStrip(props: {
                     aria-label={`${face.label}${folder ? ` in ${folder}` : ''}${file?.dirty ? ', not saved' : ''}`}
                     tabIndex={on || (!active && tab === props.tabs[0]) ? 0 : -1}
                     title={file?.path}
-                    className="flex h-full max-w-60 items-center gap-2 pr-1 pl-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset [&_svg]:shrink-0"
+                    className="flex h-full max-w-60 items-center gap-2 pr-1 pl-3 text-sm outline-none hover:bg-transparent [&_svg]:shrink-0"
                     onClick={() => props.onShow(tab.id)}
                     onAuxClick={(event) => {
                       if (event.button === 1) props.onClose(tab.id);

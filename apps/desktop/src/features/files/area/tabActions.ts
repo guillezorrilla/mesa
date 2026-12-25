@@ -2,7 +2,9 @@ import { FIXED_SHORTCUTS } from '@mesa/core/browser';
 import type { LucideIcon } from 'lucide-react';
 import {
   Copy,
+  ExternalLink,
   FileDiff,
+  FolderSearch,
   History,
   Keyboard,
   Pencil,
@@ -13,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { FileAt } from '@/features/git/blame/useBlame';
+import { drawnAs } from '../drawnAs';
 import { externalName } from '../editor/externalEditor';
 import type { EditorSettings } from '../editor/useEditorSettings';
 import { type AnyTab, isFile } from '../tabs/tab';
@@ -33,6 +36,8 @@ type TabDoes = {
   /** Its changes, or none for how it was shown first. */
   showChanges: (on: boolean) => void;
   openOutside: () => void;
+  /** What the Mac does with it; `away` while it cannot, as with a machine's file. */
+  mac: { away: boolean; launch: () => void; reveal: () => void };
   reload: () => void;
   copyPath: () => void;
   /** Shows its commits, where the app can go to them. */
@@ -68,6 +73,8 @@ export function tabActions(
   const editor = externalName(settings.external);
   const changes = tab.view === 'changes';
   const read = tab.ready || Boolean(tab.viewed);
+  const drawn = tab.view === 'rendered' && drawnAs(tab.path) !== 'markdown';
+  const asText = tab.ready && !drawn;
   return [
     [
       {
@@ -79,6 +86,18 @@ export function tabActions(
       ...(editor && !tab.viewed
         ? [{ label: `Open in ${editor}`, icon: SquareArrowOutUpRight, run: does.openOutside }]
         : []),
+      {
+        label: 'Open in default app',
+        icon: ExternalLink,
+        disabled: does.mac.away,
+        run: does.mac.launch,
+      },
+      {
+        label: 'Reveal in Finder',
+        icon: FolderSearch,
+        disabled: does.mac.away,
+        run: does.mac.reveal,
+      },
       ...(does.history
         ? [
             {
@@ -92,19 +111,23 @@ export function tabActions(
       { label: 'Copy path', icon: Copy, run: does.copyPath },
       { label: 'Reload from disk', icon: RotateCw, run: does.reload },
     ],
-    [
-      {
-        label: settings.wordWrap ? 'Do not wrap lines' : 'Wrap lines',
-        icon: WrapText,
-        shortcut: FIXED_SHORTCUTS.wrapLines,
-        run: () => does.save('wordWrap', !settings.wordWrap),
-      },
-      {
-        label: settings.vim ? 'Turn Vim keys off' : 'Turn Vim keys on',
-        icon: Keyboard,
-        run: () => does.save('vim', !settings.vim),
-      },
-    ],
+    ...(asText
+      ? [
+          [
+            {
+              label: settings.wordWrap ? 'Do not wrap lines' : 'Wrap lines',
+              icon: WrapText,
+              shortcut: FIXED_SHORTCUTS.wrapLines,
+              run: () => does.save('wordWrap', !settings.wordWrap),
+            },
+            {
+              label: settings.vim ? 'Turn Vim keys off' : 'Turn Vim keys on',
+              icon: Keyboard,
+              run: () => does.save('vim', !settings.vim),
+            },
+          ],
+        ]
+      : []),
     [
       { label: 'Rename', icon: Pencil, disabled: !read || tab.dirty, run: does.rename },
       {

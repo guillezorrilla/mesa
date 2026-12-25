@@ -57,7 +57,10 @@ export function useWorkspaceNavigation() {
         view.kind === 'project' &&
         (next.kind !== 'project' || next.name !== view.name || next.tab)
       )
-        setLeave(() => () => setView(next));
+        setLeave(() => () => {
+          setFilesDirty(false);
+          setView(next);
+        });
       else setView(next);
     },
     [filesDirty, overlay, view],
@@ -84,9 +87,8 @@ export function useWorkspaceNavigation() {
     navigate(beforeGuide?.view ?? { kind: 'sessions' });
     if (beforeGuide?.settings) openSettings('organization');
   };
-  /** Leaves the project for the held-back view, dropping its unsaved file edits. */
+  /** Goes on without the unsaved file edits: to the held-back view, or out of the app. */
   const discardPending = () => {
-    setFilesDirty(false);
     leave?.();
     setLeave(undefined);
   };

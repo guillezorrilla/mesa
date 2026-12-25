@@ -11,6 +11,8 @@ import {
   fakeBridge,
   fileListing,
   fill,
+  focusBack,
+  menuItems,
   press,
   renderWithMesa,
 } from '@/lib/testing';
@@ -469,4 +471,47 @@ test('an SVG opens as an image, and switches to its source and back', async () =
   );
   expect((await shownEditor()).text()).toBe(hostile);
   expect(tabs()).toEqual(['chart.svg']);
+});
+
+test("a tab's menu reveals and opens the file on the Mac, with the keys of a text for a text only", async () => {
+  const { bridge, calls } = fakeBridge({
+    'files list': files('reef.txt', 'chart.png'),
+    'files open': inMesa,
+    'files read': holding('Reef'),
+    'files reveal': () => envelope({}),
+    'files launch': () => envelope({}),
+    'files show': (args) =>
+      envelope(
+        args.at(-1) === 'chart.png'
+          ? {
+              checkout,
+              path: 'chart.png',
+              kind: 'image',
+              type: 'image/png',
+              size: 3,
+              revision: '1',
+              bytes: btoa('one'),
+            }
+          : { checkout, path: args.at(-1), kind: 'text' },
+      ),
+  });
+  await renderWithMesa(<Files />, bridge);
+  const items = async () => {
+    await press(document.querySelector('[aria-label="Tab menu"]'), 'Enter');
+    return menuItems().map((item) => item.textContent ?? '');
+  };
+  const pick = (name: string) => click(menuItems().find((item) => item.textContent === name));
+  await click(row('reef.txt'));
+  await shownEditor();
+  expect((await items()).join()).toContain('Vim');
+  await pick('Reveal in Finder');
+  expect(calls.at(-1)?.join(' ')).toContain('files reveal');
+  await focusBack();
+  await click(row('chart.png'));
+  await vi.waitFor(() => expect(document.querySelector('img[alt="chart.png"]')).not.toBeNull());
+  const image = (await items()).join();
+  expect(image).toContain('Rename');
+  expect(image).not.toMatch(/Vim|rap lines/);
+  await pick('Open in default app');
+  expect(calls.at(-1)?.join(' ')).toMatch(/files launch.* chart\.png$/);
 });

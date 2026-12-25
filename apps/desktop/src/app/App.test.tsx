@@ -2944,7 +2944,7 @@ test('palette inserts a saved multiline prompt in the selected session without s
   expect(calls.some((args) => args.includes('send'))).toBe(false);
 });
 
-test('quitting asks first while a file beside a session has edits that are not saved', async () => {
+test('quitting asks about edits not saved, then warns, and a cancel at either keeps them', async () => {
   let requestClose: ((event: { preventDefault: () => void }) => void) | undefined;
   let closes = 0;
   const platform = fakePlatform({
@@ -2971,10 +2971,16 @@ test('quitting asks first while a file beside a session has edits that are not s
   );
   const byTestId = await renderWithMesa(<App />, bridge, platform);
   await (await shownEditor()).type('edited');
-  await act(async () => requestClose?.({ preventDefault: () => {} }));
+  const request = () => act(async () => requestClose?.({ preventDefault: () => {} }));
+  await request();
   expect(byTestId('quit-dialog')).toHaveLength(0);
-  expect(closes).toBe(0);
   await click(byTestId('confirm-file-navigation')[0]);
+  await click(byTestId('quit-dialog')[0]?.querySelector('button') ?? undefined);
+  expect(closes).toBe(0);
+  expect((await shownEditor()).text()).toBe('edited');
+  await request();
+  await click(byTestId('confirm-file-navigation')[0]);
+  await click(byTestId('confirm-quit')[0]);
   expect(closes).toBe(1);
 });
 
@@ -3012,10 +3018,19 @@ test('quitting can be cancelled, and a failed close-time backup keeps the app op
   await click(byTestId('confirm-quit')[0]);
   expect(closes).toBe(0);
   expect(byTestId('quit-dialog')).toHaveLength(1);
+  // It says so and can be left without one, or cancelled and tried again.
+  expect(byTestId('confirm-quit')[0]?.textContent).toBe('Quit without a backup');
+  await click(byTestId('quit-dialog')[0]?.querySelector('button') ?? undefined);
   backupFails = false;
+  await request();
   await click(byTestId('confirm-quit')[0]);
   expect(closes).toBe(1);
   expect(calls.filter((args) => args.includes('backup'))).toHaveLength(2);
+  backupFails = true;
+  await request();
+  await click(byTestId('confirm-quit')[0]);
+  await click(byTestId('confirm-quit')[0]);
+  expect(closes).toBe(2);
 });
 
 test("on a new Mac the company's page comes before the setup, with no profile yet", async () => {
