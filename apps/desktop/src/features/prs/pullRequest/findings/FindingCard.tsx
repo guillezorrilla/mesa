@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { lineLabel } from '@/features/git/diff/notes/lineLabel';
 import { cn } from '@/lib/utils';
 import type { Finding } from '../drafts';
+import { PlaceTag } from '../threads/PlaceTag';
 import { shortPlace } from '../threads/threadPlace';
 import type { PrActs } from '../usePrActs';
 import { EditField } from '../writing/EditField';
@@ -48,11 +49,7 @@ export function FindingCard(props: {
     >
       <div className="flex flex-wrap items-center gap-x-2">
         <Bot aria-hidden className="size-4 shrink-0 text-primary" />
-        {props.placed && (
-          <span className="min-w-0 truncate font-mono text-muted-foreground text-xs">
-            {shortPlace(finding)}
-          </span>
-        )}
+        {props.placed && <PlaceTag place={finding} />}
         <span className="font-medium text-[13px] first-letter:uppercase">
           {props.who} found this
         </span>

@@ -241,7 +241,7 @@ fn fields() -> Vec<(&'static str, S)> {
             o(obj(vec![
                 ("pr", int(1.0, SAFE)),
                 ("round", int(1.0, SAFE)),
-                ("mode", Enum(&crate::prs::defaults::MODES)),
+                ("mode", Enum(&crate::prs::review::defaults::MODES)),
                 ("head", Matches(|s| hex(s, 40..=64))),
             ])),
         ),

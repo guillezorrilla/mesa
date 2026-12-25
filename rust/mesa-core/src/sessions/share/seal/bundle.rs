@@ -183,7 +183,7 @@ fn last_turns(messages: &[Value], last: usize) -> usize {
 
 /// The Session diff: its files, and its patch without env files and changes git does not show.
 fn changes(data: &Value, patch: &str, clean: &Cleaner) -> Value {
-    let parts = crate::phone::answer::changes::patch_files(patch);
+    let parts = crate::git::patch_files::patch_files(patch);
     let mut files = Vec::new();
     let mut kept = String::new();
     for part in &parts {

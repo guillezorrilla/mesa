@@ -15,7 +15,7 @@ import { I_SAID } from '../verdictWords';
 import { myDrafts, undecided } from './drafts';
 import { nothingNew, standing } from './standing';
 
-type Notice = {
+export type Notice = {
   kind: 'merged' | 'closed' | 'draft' | 'conflict' | 'unsent' | 'findings' | 'news' | 'said';
   icon: LucideIcon;
   tone: string;
@@ -28,8 +28,7 @@ const NEWS = 'bg-state-waiting/10 text-state-waiting';
 const WRONG = 'bg-state-failed/10 text-state-failed';
 
 /** "1 of your 2 comments resolved", by a re-review's verdicts when it gave some; none without any. */
-export function progressWords(pr: PrDetail) {
-  const { done, of, by } = threadProgress(pr);
+export function progressWords({ done, of, by }: ReturnType<typeof threadProgress>) {
   if (!of) return undefined;
   return `${done} of your ${counted(of, 'comment')} ${by === 'verdicts' ? 'addressed or partly' : 'resolved'}`;
 }
@@ -89,7 +88,7 @@ export function prNotices(pr: PrDetail, now: number, since?: PrSince | null): No
   // On GitHub a comment alone is no review, so it has no verdict.
   const verdict = pr.verdict ?? (pr.bucket === 'waiting' ? 'commented' : undefined);
   if (pr.bucket === 'updated' || pr.reviewed?.moved) {
-    const progress = progressWords(pr);
+    const progress = progressWords(threadProgress(pr));
     notices.push({
       kind: 'news',
       icon: History,

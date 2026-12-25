@@ -7,16 +7,17 @@ use serde_json::json;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::prs::drafts::DraftInput;
 use crate::prs::drafts::findings::{Findings, Stand};
+use crate::prs::drafts::input::DraftInput;
 use crate::prs::reach::Reached;
+use crate::prs::receipt::receipt;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(kept(call).unwrap_or_else(|failure| failure.answer(call.json)))
 }
 
 fn kept(call: &Call) -> Result<ExitCode, Failure> {
-    crate::prs::reach::by_a_person("Keeping a finding")?;
+    crate::prs::reach::guard::by_a_person("Keeping a finding")?;
     let (project, id) = (call.arg("project"), call.arg("id"));
     let number = crate::prs::reach::number(call.arg("number"));
     let n = crate::shared::formats::js_json::number_text(number);
@@ -42,15 +43,13 @@ fn kept(call: &Call) -> Result<ExitCode, Failure> {
             )?
         }
     };
-    let action = crate::receipts::write::Action {
-        kind_type: "action",
-        kind: "connection",
-        summary: format!("Kept a finding on {project} #{n}"),
-        project: Some(project.to_owned()),
-        inputs: json!({"project": project, "number": crate::shared::formats::js_json::number(number), "id": id}),
-        outputs: json!({"provider": at.provider, "id": now, "pending": true}),
-        ..Default::default()
-    };
+    let action = receipt(
+        project,
+        number,
+        format!("Kept a finding on {project} #{n}"),
+        json!({"id": id}),
+        json!({"provider": at.provider, "id": now, "pending": true}),
+    );
     Ok(crate::receipts::write::recorded(
         call.json,
         json!({"id": now}),

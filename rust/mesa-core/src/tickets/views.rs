@@ -217,7 +217,7 @@ fn tickets_schema() -> S {
             ("progress", opt(Bool)),
             ("start", opt(Enum(&["worktree", "checkout"]))),
             ("kind", opt(Enum(&TICKET_STARTS))),
-            ("review", opt(Enum(&crate::prs::defaults::MODES))),
+            ("review", opt(Enum(&crate::prs::review::defaults::MODES))),
             ("untilDone", opt(Bool)),
         ])),
         |mut set| {

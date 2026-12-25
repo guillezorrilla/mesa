@@ -1,6 +1,6 @@
 import type { PrRow } from '@mesa/core';
 import { MessageSquare } from 'lucide-react';
-import { UnknownFact } from './UnknownFact';
+import { UnknownFact } from '../../UnknownFact';
 
 /** A pull request's comment threads: the open ones, and how many of mine have a new answer. */
 export function CommentsFact({ threads }: Pick<PrRow, 'threads'>) {

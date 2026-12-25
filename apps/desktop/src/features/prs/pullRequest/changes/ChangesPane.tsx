@@ -1,6 +1,6 @@
 import type { PrDetail } from '@mesa/core';
 import { CenteredState } from '@/components/status/CenteredState';
-import { Button } from '@/components/ui/button';
+import { RetryState } from '@/components/status/RetryState';
 import type { DiffFile } from '@/features/git/diff/diffFiles';
 import type { useDiffLook } from '@/features/git/diff/look/useDiffLook';
 import { DiffStack } from '@/features/git/diff/stack/DiffStack';
@@ -50,14 +50,9 @@ export function ChangesPane(props: {
           />
         </div>
       ) : diff.error ? (
-        <CenteredState
-          alert
+        <RetryState
           message={`Could not read the changes: ${diff.error.message}`}
-          action={
-            <Button size="sm" variant="outline" onClick={() => void diff.refresh()}>
-              Try again
-            </Button>
-          }
+          onRetry={() => void diff.refresh()}
         />
       ) : (
         <CenteredState

@@ -3,10 +3,17 @@
 //! connection receipt, and as a finding when an agent's session leaves it. No one sees a draft until
 //! I send the review; nothing here posts, approves or submits (ADR-0024). The phone's reply reads it.
 
+pub(crate) mod bitbucket;
 pub mod discard;
 pub mod edit;
 pub(crate) mod findings;
+pub(super) mod github;
+pub mod input;
 pub mod keep;
+mod matching;
+pub mod place;
+pub(super) mod post;
+mod refused;
 
 use std::process::ExitCode;
 
@@ -14,85 +21,14 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::prs::drafts::bitbucket::draft_bitbucket;
 use crate::prs::drafts::findings::{Findings, Words, writer};
-use crate::prs::list::Failure as ReadFailure;
-use crate::prs::reach::{Reached, gh_graphql, repo_vars, twg, unwrap};
-use crate::prs::show::{SUMMARY_PREFIX, place};
-
-/// DRAFT_BAR: the least score a ranked finding needs to become a draft.
-pub const DRAFT_BAR: f64 = 7.0;
-
-const PENDING: &str = "query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      id
-      pending: reviews(states: PENDING, first: 1) {
-        nodes { id body comments(first: 100) { nodes { id } } }
-      }
-    }
-  }
-}";
-const START: &str = "mutation($pr: ID!, $body: String) {
-  addPullRequestReview(input: {pullRequestId: $pr, body: $body}) { pullRequestReview { id body } }
-}";
-const INLINE: &str = "mutation($review: ID!, $path: String!, $line: Int!, $side: DiffSide!, $startLine: Int, $startSide: DiffSide, $body: String!) {
-  addPullRequestReviewThread(input: {pullRequestReviewId: $review, path: $path, line: $line, side: $side, startLine: $startLine, startSide: $startSide, body: $body}) {
-    thread { comments(first: 1) { nodes { id path line body } } }
-  }
-}";
-const REPLY: &str = "mutation($review: ID!, $thread: ID!, $body: String!) {
-  addPullRequestReviewThreadReply(input: {pullRequestReviewId: $review, pullRequestReviewThreadId: $thread, body: $body}) {
-    comment { id path line body }
-  }
-}";
-pub(crate) const SUMMARY: &str = "mutation($review: ID!, $body: String!) {
-  updatePullRequestReview(input: {pullRequestReviewId: $review, body: $body}) {
-    pullRequestReview { id body comments { totalCount } }
-  }
-}";
-pub(crate) const DELETE_EMPTY: &str = "mutation($review: ID!) {
-  deletePullRequestReview(input: {pullRequestReviewId: $review}) { pullRequestReview { id } }
-}";
-
-/// A draft to leave (reader.ts `DraftInput`).
-#[derive(Default)]
-pub struct DraftInput<'a> {
-    pub text: &'a str,
-    pub path: Option<&'a str>,
-    /// The line, or the last one of a range.
-    pub line: Option<f64>,
-    /// The first line of a range.
-    pub from: Option<f64>,
-    /// Whether the lines are of the old version.
-    pub old: bool,
-    pub reply_to: Option<&'a str>,
-}
-
-impl<'a> DraftInput<'a> {
-    /// The draft `d` left again with `text`; a reply sits where its thread does.
-    pub(crate) fn again(d: &'a Value, text: &'a str, reply_to: Option<&'a str>) -> Self {
-        let place = if reply_to.is_some() { &Value::Null } else { d };
-        Self {
-            text,
-            path: place["path"].as_str(),
-            line: place["line"].as_f64(),
-            from: place["from"].as_f64(),
-            old: place["side"] == "old",
-            reply_to,
-        }
-    }
-
-    pub(crate) fn side(&self) -> &'static str {
-        if self.old { "old" } else { "new" }
-    }
-
-    /// Where it goes, as people read it.
-    pub(crate) fn place(&self) -> String {
-        place(
-            &json!({"path": self.path, "line": self.line, "from": self.from, "side": self.side()}),
-        )
-    }
-}
+use crate::prs::drafts::github::draft_github;
+use crate::prs::drafts::input::{DRAFT_BAR, DraftInput, check, placed, whole};
+use crate::prs::drafts::place::place;
+use crate::prs::reach::Reached;
+use crate::prs::reach::failure::unwrap;
+use crate::prs::receipt::receipt;
 
 pub fn draft(call: &Call) -> Option<ExitCode> {
     let json = call.json;
@@ -137,10 +73,7 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
         Ok(d) => d,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let n = crate::shared::formats::js_json::number(number);
     let mut inputs = Map::new();
-    inputs.insert("project".into(), json!(project));
-    inputs.insert("number".into(), json!(n));
     if let Some(path) = input.path {
         inputs.insert("path".into(), json!(path));
         inputs.insert(
@@ -162,18 +95,16 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
         inputs.insert("score".into(), json!(score as i64));
     }
     let n_text = crate::shared::formats::js_json::number_text(number);
-    let action = crate::receipts::write::Action {
-        kind_type: "action",
-        kind: "connection",
-        summary: format!(
+    let action = receipt(
+        &project,
+        number,
+        format!(
             "Drafted a pending comment on {project} #{n_text} ({})",
             place(&d)
         ),
-        project: Some(project.clone()),
-        inputs: Value::Object(inputs),
-        outputs: json!({"provider": at.provider, "id": d["id"], "pending": true}),
-        ..Default::default()
-    };
+        Value::Object(inputs),
+        json!({"provider": at.provider, "id": d["id"], "pending": true}),
+    );
     let kept = crate::receipts::write::record(call, action)?;
     let text = format!(
         "Drafted {} at {} (pending: only you see it)",
@@ -181,68 +112,6 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
         place(&d)
     );
     Some(crate::receipts::write::recorded(json, d, &text, kept))
-}
-
-/// A flag that is a whole number, none without one.
-fn whole(call: &Call, flag: &str) -> Result<Option<f64>, Failure> {
-    let Some(v) = call.values.value(flag).filter(|v| !v.is_empty()) else {
-        return Ok(None);
-    };
-    match crate::cli::checks::whole_number(v) {
-        true => Ok(Some(crate::prs::reach::number(v))),
-        false => Err(Failure::usage(format!(
-            "--{flag} must be a whole number, not {v}"
-        ))),
-    }
-}
-
-/// `text` at the place the call's flags name.
-pub(crate) fn placed<'a>(call: &'a Call, text: &'a str) -> Result<DraftInput<'a>, Failure> {
-    let (line, from) = (whole(call, "line")?, whole(call, "from")?);
-    let side = call.values.value("side").unwrap_or_default();
-    if !["", "new", "old"].contains(&side) {
-        return Err(Failure::usage(format!(
-            "--side must be new or old, not {side}"
-        )));
-    }
-    Ok(DraftInput {
-        text,
-        path: call.values.value("path").filter(|p| !p.is_empty()),
-        line,
-        from,
-        old: side == "old",
-        reply_to: call.values.value("reply-to").filter(|r| !r.is_empty()),
-    })
-}
-
-/// service.ts `draft`'s checks on the draft itself, before any provider call.
-pub(crate) fn check(input: &DraftInput, score: Option<f64>) -> Result<(), Failure> {
-    let usage = |m: &str| Err(Failure::new("usage", m));
-    if crate::shared::formats::schema::js_trim(input.text).is_empty() {
-        return usage("a draft needs --text");
-    }
-    if score.is_some_and(|s| !(1.0..=10.0).contains(&s)) {
-        return usage("--score must be a whole number from 1 to 10");
-    }
-    if input.reply_to.is_some() && (input.path.is_some() || input.line.is_some()) {
-        return usage("a reply sits in its thread: pass --reply-to or --path and --line");
-    }
-    if input.path.is_some() != input.line.is_some() {
-        return usage("an inline draft needs both --path and --line");
-    }
-    if input.line.is_some_and(|l| l < 1.0) {
-        return usage("--line must be a positive whole number");
-    }
-    if input.line.is_none() && (input.from.is_some() || input.old) {
-        return usage("--from and --side go with --path and --line");
-    }
-    if input.from.is_some_and(|f| f < 1.0) {
-        return usage("--from must be a positive whole number");
-    }
-    if input.from >= input.line && input.from.is_some() {
-        return usage("--from is the first line of a range: pass one before --line");
-    }
-    Ok(())
 }
 
 /// The provider's draft: GitHub's pending review, or a pending Bitbucket comment.
@@ -253,315 +122,4 @@ pub(crate) fn leave(at: &Reached, number: f64, input: &DraftInput) -> Result<Val
         draft_bitbucket(&at.repo, number, input)
     };
     unwrap(at.cli(), read)
-}
-
-/// Whether a CLI's failure is about the place: the provider judged the request, or names it. A
-/// sign-in or network failure is not, nor is a run that said nothing (its text is the command).
-/// shortcut: read from the words, as neither CLI gives a code; add a word when one is missed.
-fn about_place(detail: &str) -> bool {
-    const WORDS: [&str; 9] = [
-        "line", "lines", "path", "diff", "inline", "hunk", "position", "400", "422",
-    ];
-    !detail.starts_with("Command failed")
-        && detail
-            .to_lowercase()
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .any(|word| WORDS.contains(&word))
-}
-
-/// A provider's refusal of the place an inline draft names, said as one; another failure as it is.
-fn not_taken(provider: &str, input: &DraftInput, (reason, detail): ReadFailure) -> ReadFailure {
-    let judged = match reason {
-        "refused" => true,
-        "failed" => detail.as_deref().is_some_and(about_place),
-        _ => false,
-    };
-    if input.path.is_none() || !judged {
-        return (reason, detail);
-    }
-    let place = input.place();
-    let why = detail.filter(|d| !d.is_empty()).map(|d| format!(": {d}"));
-    let why = why.unwrap_or_default();
-    (
-        "refused",
-        Some(format!(
-            "{provider} did not take a comment on {place}{why}; comment on lines its diff shows"
-        )),
-    )
-}
-
-/// A response's `data` reached by `path`, or invalid-data.
-pub(crate) fn at<'a>(raw: &'a Value, path: &[&str]) -> Result<&'a Value, ReadFailure> {
-    let mut v = raw.get("data").ok_or(("invalid-data", None))?;
-    for k in path {
-        v = v
-            .get(*k)
-            .filter(|v| !v.is_null())
-            .ok_or(("invalid-data", None))?;
-    }
-    Ok(v)
-}
-
-fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str, ReadFailure> {
-    v.get(k)
-        .and_then(Value::as_str)
-        .ok_or(("invalid-data", None))
-}
-
-/// `pendingOf`: the PR's id and my pending review on it, if I have one (id, body, comment ids).
-pub(crate) fn pending_of(repo: &str, number: f64) -> Result<(String, Option<Value>), ReadFailure> {
-    let (owner, name) = repo_vars(repo);
-    let raw = gh_graphql(
-        repo,
-        PENDING,
-        &[("owner", owner), ("name", name)],
-        &[("number", number)],
-    )?;
-    let pr = at(&raw, &["repository", "pullRequest"])?;
-    let review = at(&raw, &["repository", "pullRequest", "pending", "nodes"])?
-        .as_array()
-        .ok_or(("invalid-data", None))?
-        .first()
-        .cloned();
-    Ok((text(pr, "id")?.to_owned(), review))
-}
-
-/// The pending review a refused draft started goes when nothing else is in it by now, as GitHub
-/// takes no summary in one started without it. Best effort: the refusal is what is said.
-fn drop_started(repo: &str, number: f64) {
-    let Ok((_, Some(review))) = pending_of(repo, number) else {
-        return;
-    };
-    let empty = review["comments"]["nodes"]
-        .as_array()
-        .is_some_and(Vec::is_empty)
-        && review["body"].as_str() == Some("");
-    if let Some(id) = review["id"].as_str().filter(|_| empty) {
-        let _ = gh_graphql(repo, DELETE_EMPTY, &[("review", id)], &[]);
-    }
-}
-
-/// A comment as a draft (`Comment`: id, path, line, body), on one line until its range is known.
-fn comment(c: &Value) -> Result<Value, ReadFailure> {
-    let line = match c.get("line") {
-        Some(Value::Null) => Value::Null,
-        Some(l) if l.as_f64().is_some_and(|n| n.fract() == 0.0) => l.clone(),
-        _ => return Err(("invalid-data", None)),
-    };
-    Ok(
-        json!({"id": text(c, "id")?, "path": text(c, "path")?, "line": line, "from": null, "side": "new", "body": text(c, "body")?}),
-    )
-}
-
-/// `summaryDraft`: my pending review's body as a draft with no place.
-fn summary(review: &Value) -> Result<Value, ReadFailure> {
-    Ok(
-        json!({"id": format!("{SUMMARY_PREFIX}{}", text(review, "id")?), "path": null, "line": null, "from": null, "side": null, "body": text(review, "body")?}),
-    )
-}
-
-/// `draftGithub`: my pending review, started (with no event, so it stays pending) when I have
-/// none, a summary written first starting it; then the draft in it.
-fn draft_github(repo: &str, number: f64, input: &DraftInput) -> Result<Value, ReadFailure> {
-    let inline = input.path.zip(input.line);
-    let is_summary = inline.is_none() && input.reply_to.is_none();
-    let (pr, mine) = pending_of(repo, number)?;
-    let (review, started) = match mine {
-        Some(r) => (r, false),
-        None => {
-            let mut vars = vec![("pr", pr.as_str())];
-            if is_summary {
-                vars.push(("body", input.text));
-            }
-            let raw = gh_graphql(repo, START, &vars, &[])?;
-            (
-                at(&raw, &["addPullRequestReview", "pullRequestReview"])?.clone(),
-                true,
-            )
-        }
-    };
-    let id = text(&review, "id")?.to_owned();
-    if let Some((path, line)) = inline {
-        let made = inline_github(repo, &id, path, line, input);
-        if started && made.as_ref().is_err_and(|(reason, _)| *reason == "refused") {
-            drop_started(repo, number);
-        }
-        return made;
-    }
-    if let Some(to) = input.reply_to {
-        let raw = gh_graphql(
-            repo,
-            REPLY,
-            &[("review", &id), ("thread", to), ("body", input.text)],
-            &[],
-        )?;
-        let mut c = comment(at(&raw, &["addPullRequestReviewThreadReply", "comment"])?)?;
-        c["replyTo"] = json!(to);
-        return Ok(c);
-    }
-    if started {
-        return summary(&review);
-    }
-    let body = text(&review, "body")?;
-    if crate::shared::formats::schema::js_trim(body).is_empty() {
-        let why = "GitHub cannot add a summary to a pending review that has none; write it as the --text of mesa prs finish";
-        return Err(("failed", Some(why.into())));
-    }
-    let body = format!("{body}\n\n{}", input.text);
-    let raw = gh_graphql(repo, SUMMARY, &[("review", &id), ("body", &body)], &[])?;
-    summary(at(&raw, &["updatePullRequestReview", "pullRequestReview"])?)
-}
-
-/// A thread begun in my pending review; GitHub answers a place it does not take with no thread.
-fn inline_github(
-    repo: &str,
-    review: &str,
-    path: &str,
-    line: f64,
-    input: &DraftInput,
-) -> Result<Value, ReadFailure> {
-    let side = if input.old { "LEFT" } else { "RIGHT" };
-    let mut strings = vec![
-        ("review", review),
-        ("path", path),
-        ("side", side),
-        ("body", input.text),
-    ];
-    let mut ints = vec![("line", line)];
-    if let Some(from) = input.from {
-        strings.push(("startSide", side));
-        ints.push(("startLine", from));
-    }
-    let raw = gh_graphql(repo, INLINE, &strings, &ints)
-        .map_err(|failure| not_taken("GitHub", input, failure))?;
-    let thread = at(&raw, &["addPullRequestReviewThread"])?;
-    if thread["thread"].is_null() {
-        return Err(not_taken("GitHub", input, ("refused", None)));
-    }
-    let first = thread["thread"]["comments"]["nodes"]
-        .as_array()
-        .and_then(|nodes| nodes.first());
-    let mut d = comment(first.ok_or(("invalid-data", None))?)?;
-    d["from"] = json!(input.from.map(crate::shared::formats::js_json::number));
-    d["side"] = json!(input.side());
-    Ok(d)
-}
-
-/// `draftBitbucket`: one comment, `--pending`; values as `--flag=value`, so a body or path
-/// starting with `-` stays a value.
-fn draft_bitbucket(repo: &str, number: f64, input: &DraftInput) -> Result<Value, ReadFailure> {
-    create_comment(repo, number, input, true)
-        .map_err(|failure| not_taken("Bitbucket", input, failure))
-}
-
-/// My pending drafts on a Bitbucket pull request, as `mesa prs show` gives them.
-pub(crate) fn drafts_bitbucket(repo: &str, number: f64) -> Result<Vec<Value>, ReadFailure> {
-    let read = crate::prs::show::show_bitbucket(repo, number)?;
-    let drafts = read.detail.get("drafts").and_then(Value::as_array);
-    Ok(drafts.cloned().unwrap_or_default())
-}
-
-/// bitbucket-drafts.ts `createComment`: one comment, pending or posted.
-pub(crate) fn create_comment(
-    repo: &str,
-    number: f64,
-    input: &DraftInput,
-    pending: bool,
-) -> Result<Value, ReadFailure> {
-    let n = crate::shared::formats::js_json::number_text(number);
-    let mut args = vec![
-        "bitbucket".to_owned(),
-        "pull-requests".into(),
-        "comment".into(),
-        "create".into(),
-        format!("--pull-request={n}"),
-        format!("--repo={repo}"),
-        format!("--text={}", input.text),
-    ];
-    if pending {
-        args.push("--pending".into());
-    }
-    if let Some(to) = input.reply_to {
-        args.push(format!("--reply-to={to}"));
-    } else if let Some(path) = input.path {
-        args.push(format!("--path={path}"));
-        let n = crate::shared::formats::js_json::number_text;
-        args.extend(match (input.line, input.from, input.old) {
-            (None, ..) => vec![],
-            (Some(line), None, false) => vec![format!("--line={}", n(line))],
-            (Some(line), None, true) => vec![format!("--from-line={}", n(line))],
-            (Some(line), Some(from), false) => vec![
-                format!("--start-line={}", n(from)),
-                format!("--end-line={}", n(line)),
-            ],
-            (Some(line), Some(from), true) => vec![
-                format!("--start-from-line={}", n(from)),
-                format!("--end-from-line={}", n(line)),
-            ],
-        });
-    }
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let made = twg(&args)?;
-    crate::prs::show::draft_of(&made).ok_or(("invalid-data", None))
-}
-
-/// Refused: `id` is posted, another person's, or of another pull request.
-pub(crate) fn not_mine(id: &str, number: f64) -> ReadFailure {
-    let n = crate::shared::formats::js_json::number_text(number);
-    let message = format!("{id} is not a pending draft of yours on #{n}");
-    ("refused", Some(message))
-}
-
-/// Whether `id` is one of my Pending drafts on this GitHub PR: a comment, or the review summary.
-pub(crate) fn own_github(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> {
-    let (_, pending) = pending_of(repo, number)?;
-    let review = id.strip_prefix(SUMMARY_PREFIX);
-    let mine = match (&pending, review) {
-        (Some(p), Some(r)) => p["id"] == r,
-        (Some(p), None) => p["comments"]["nodes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|c| c["id"] == id),
-        (None, _) => false,
-    };
-    if mine {
-        Ok(())
-    } else {
-        Err(not_mine(id, number))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_draft_is_checked_before_any_call() {
-        let input = |text, path, line, reply_to| DraftInput {
-            text,
-            path,
-            line,
-            reply_to,
-            ..Default::default()
-        };
-        let says = |i: DraftInput| check(&i, None).err().map(|f| f.message);
-        assert_eq!(
-            says(input(" ", None, None, None)).as_deref(),
-            Some("a draft needs --text")
-        );
-        assert!(
-            says(input("x", Some("a"), Some(1.0), Some("t")))
-                .is_some_and(|m| m.starts_with("a reply sits"))
-        );
-        assert!(
-            says(input("x", Some("a"), None, None))
-                .is_some_and(|m| m.starts_with("an inline draft"))
-        );
-        assert_eq!(
-            says(input("x", Some("a"), Some(0.0), None)).as_deref(),
-            Some("--line must be a positive whole number")
-        );
-        assert!(says(input("x", None, None, Some("t"))).is_none());
-    }
 }

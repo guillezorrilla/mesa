@@ -6,12 +6,14 @@ use serde_json::{Value, json};
 use super::row::{bitbucket_check, check};
 use super::{Found, Which};
 use crate::bots::asks::mark::is_marked;
-use crate::prs::bitbucket::{posted, root_of, whole};
-use crate::prs::list::{Failure, https_url};
-use crate::prs::reach::twg;
+use crate::prs::reach::bitbucket::twg;
+use crate::prs::reach::bitbucket::whole;
+use crate::prs::reach::failure::ReadFailure;
+use crate::prs::show::bitbucket_comments::{posted, root_of};
+use crate::shared::formats::https_url::https_url;
 use crate::shared::formats::js_json::number_text;
 
-pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, Failure> {
+pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, ReadFailure> {
     let invalid = || ("invalid-data", None);
     let number = match which {
         Which::Number(number) => Some(number_text(*number)),
@@ -21,7 +23,7 @@ pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, Failure> 
         return Ok(None);
     };
     let raw = whole(repo, &number)?;
-    let pr = crate::prs::bitbucket::facts(&raw, "").ok_or_else(invalid)?;
+    let pr = crate::prs::list::bitbucket::facts(&raw, "").ok_or_else(invalid)?;
     let state = if pr.state == "open" && raw["draft"] == true {
         "draft"
     } else {
@@ -38,7 +40,7 @@ pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, Failure> 
 
 /// The number of `branch`'s pull request: the open one, else the last merged.
 /// shortcut: a declined one reads as none, as each state is a call of its own.
-fn of_branch(repo: &str, branch: &str) -> Result<Option<String>, Failure> {
+fn of_branch(repo: &str, branch: &str) -> Result<Option<String>, ReadFailure> {
     for state in ["OPEN", "MERGED"] {
         let found = twg(&[
             "bitbucket",
@@ -53,7 +55,7 @@ fn of_branch(repo: &str, branch: &str) -> Result<Option<String>, Failure> {
             "--repo",
             repo,
         ])?;
-        let ids = crate::prs::bitbucket::open_ids(&found).ok_or(("invalid-data", None))?;
+        let ids = crate::prs::reach::bitbucket::open_ids(&found).ok_or(("invalid-data", None))?;
         if let Some(id) = ids.into_iter().next() {
             return Ok(Some(id));
         }

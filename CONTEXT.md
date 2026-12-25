@@ -748,7 +748,7 @@ Not: a review note, a Comment verdict, a finding of `/code-review` outside a pul
 
 ## Ask (pull request)
 
-A question the person puts to the project's agent about lines of a pull request, answered for them alone: `mesa prs ask <project> <number> --path <path> --line <n> [--from <n>] [--side old|new] --text <question>`, and Ask Claude beside Comment on the PR screen (`prs/ask.rs`, ADR-0024). With `--summary` alone it writes the review's summary from the person's own Pending drafts, in the Review voice, for Finish review. One asked with `--id <name>` ends with `mesa prs ask <project> <number> --cancel <name>`, its agent with it, which is Cancel in the app. The agent can only answer: it is started without tools, or in a sandbox without files and network, and it is no session, so nothing of it is on the board. Claude Code and Codex can be asked, Antigravity cannot.
+A question the person puts to the project's agent about lines of a pull request, answered for them alone: `mesa prs ask <project> <number> --path <path> --line <n> [--from <n>] [--side old|new] --text <question>`, and Ask Claude beside Comment on the PR screen (`prs/ask/`, ADR-0024). With `--summary` alone it writes the review's summary from the person's own Pending drafts, in the Review voice, for Finish review. One asked with `--id <name>` ends with `mesa prs ask <project> <number> --cancel <name>`, its agent with it, which is Cancel in the app. The agent can only answer: it is started without tools, or in a sandbox without files and network, and it is no session, so nothing of it is on the board. Claude Code and Codex can be asked, Antigravity cannot.
 Not: Ask, Ask (logs), a Finding.
 
 ## Review thread

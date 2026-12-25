@@ -20,7 +20,7 @@ import {
   toastTexts,
 } from '@/lib/testing';
 import { shownEditor } from '@/lib/testing/editor';
-import { box, card, inside, showPr } from '@/lib/testing/showPr';
+import { box, card, inside, showPr, sinceDiff } from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
 
@@ -271,10 +271,7 @@ const SINCE_ROWS: DiffRow[] = [
 ];
 const nextRound = () =>
   showPr(() => prDetail({ reviewed: { commit: 'a1', moved: true } }), {
-    'prs diff': (args) =>
-      args.includes('--since-review')
-        ? envelope({ rows: SINCE_ROWS, since: { commit: 'a1', gone: false, commits: 1 } })
-        : envelope({ rows: PR_ROWS }),
+    'prs diff': sinceDiff(SINCE_ROWS),
     'prs draft': () => envelope({ ...DRAFT, receipt: null }),
   });
 
@@ -333,10 +330,7 @@ test('after a push a comment waits until I say its line is still the one', async
 test('a comment being saved is not sent twice when its field is drawn elsewhere, and says why it failed', async () => {
   const reply = deferred();
   const { asked } = await showPr(() => prDetail({ reviewed: { commit: 'a1', moved: true } }), {
-    'prs diff': (args) =>
-      args.includes('--since-review')
-        ? envelope({ rows: SINCE_ROWS, since: { commit: 'a1', gone: false, commits: 1 } })
-        : envelope({ rows: PR_ROWS }),
+    'prs diff': sinceDiff(SINCE_ROWS),
     'prs draft': () => reply.promise,
   });
   await click(labelled('Comment on line 42'));

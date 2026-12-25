@@ -4,9 +4,10 @@
 
 use serde_json::{Value, json};
 
-use crate::prs::list::{Failure as ReadFailure, Pr, last_word, line_of, login, nodes, text};
+use crate::prs::list::pr::{Pr, last_word};
 use crate::prs::queue::answered;
-use crate::prs::reach::{gh_graphql, repo_vars};
+use crate::prs::reach::failure::ReadFailure;
+use crate::prs::reach::github::{gh_graphql, line_of, login, nodes, repo_vars, text};
 
 /// One page of threads.
 /// shortcut: a thread's first 100 comments; page through them when a longer one is met.

@@ -1,8 +1,8 @@
 //! packages/core/src/phone/serve/prs.ts `answerPrs`: the review queue, one PR's screen, its
 //! changes and a file's patch, a review started, a draft discarded, a reply drafted, a thread
 //! resolved, a merge, and the PR's news sent to its session; through the owners `mesa prs`, `prs
-//! show|diff|start|discard|draft|resolve|merge` and `pr-events --deliver` use (prs/service.rs, prs/show/,
-//! prs/diff.rs, prs/review_start.rs, prs/drafts.rs, prs/resolve.rs, prs/merge.rs, pr_events/delivery.rs).
+//! show|diff|start|discard|draft|resolve|merge` and `pr-events --deliver` use (prs/list/, prs/show/,
+//! prs/changes/diff.rs, prs/review/start.rs, prs/drafts/, prs/resolve.rs, prs/merge.rs, pr_events/delivery.rs).
 
 use serde_json::{Value, json};
 
@@ -168,7 +168,7 @@ fn patch(
     } else {
         None
     };
-    let patch = crate::prs::diff::patch(&at, n).map_err(|f| f.message)?;
+    let patch = crate::prs::changes::diff::patch(&at, n).map_err(|f| f.message)?;
     Ok((shown, patch))
 }
 
@@ -176,7 +176,7 @@ fn patch(
 fn changes(call: &Call, project: &str, number: &Value) -> Result<Value, String> {
     let (pr, patch) = patch(call, project, number, true)?;
     let pr = pr.unwrap_or_default();
-    let files: Vec<Value> = crate::phone::answer::changes::patch_files(&patch)
+    let files: Vec<Value> = crate::git::patch_files::patch_files(&patch)
         .into_iter()
         .map(|f| f.row())
         .collect();
@@ -188,7 +188,7 @@ fn changes(call: &Call, project: &str, number: &Value) -> Result<Value, String> 
 fn diff(call: &Call, project: &str, asked: &Value) -> Result<Value, String> {
     let (_, patch) = patch(call, project, &asked["number"], false)?;
     let path = asked["path"].as_str().unwrap_or_default();
-    let file = crate::phone::answer::changes::patch_files(&patch)
+    let file = crate::git::patch_files::patch_files(&patch)
         .into_iter()
         .find(|f| f.path == path);
     match file {

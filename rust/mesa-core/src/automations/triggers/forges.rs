@@ -66,7 +66,7 @@ pub fn forges(call: &Call, enabled: &[&Value]) -> Option<Vec<Forge>> {
 /// The forge and the repository of the project at `path`, from its `origin`.
 pub(crate) fn forge_of(path: Option<&str>) -> Option<(&'static str, String)> {
     let remote = crate::git::command::git(path?, &["remote", "get-url", "origin"])?.ok()?;
-    crate::prs::service::provider_of(&remote)
+    crate::prs::reach::provider::provider_of(&remote)
 }
 
 /// One project's forge state and, when its CLI is ready and answers, its pull requests: with the
@@ -76,8 +76,8 @@ fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(Strin
     let Some((provider, repo)) = forge_of(path) else {
         return (json!({"provider": null, "state": "no-forge"}), None);
     };
-    let cli = crate::prs::service::cli_of(provider).0;
-    let probe = crate::prs::service::probe(provider);
+    let cli = crate::prs::reach::provider::cli_of(provider).0;
+    let probe = crate::prs::reach::provider::probe(provider);
     let mut state = json!({"provider": provider, "cli": cli, "state": probe["state"]});
     if probe["state"] != "ready" {
         return (state, None);
@@ -106,14 +106,11 @@ fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(Strin
 
 /// Each pull request of `opened` that waits for my first review, as `mesa prs` puts it in need.
 fn review_asked(provider: &str, repo: &str, opened: &[Value]) -> Result<Vec<Value>, &'static str> {
-    let read = match provider {
-        "github" => crate::prs::list::read(repo, false),
-        _ => crate::prs::bitbucket::read(repo, false),
-    };
+    let read = crate::prs::list::read(provider, repo, false);
     let (me, prs) = read.ok_or("timeout")?.map_err(|(reason, _)| reason)?;
     let waits = |n: &Value| {
         let pr = prs.iter().find(|pr| pr.number.as_f64() == n.as_f64());
-        pr.and_then(|pr| crate::prs::list::bucket(pr, &me))
+        pr.and_then(|pr| crate::prs::queue::bucket::bucket(pr, &me))
             .is_some_and(|(bucket, _)| bucket == "need")
     };
     Ok(opened
@@ -151,7 +148,7 @@ fn github(repo: &str) -> Result<Pulls, &'static str> {
         "pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", FIELDS,
     ];
     let ran = crate::code::programs::gh(repo, &args, 30).ok_or("timeout")?;
-    let raw = crate::prs::list::json_of(ran).map_err(|(reason, _)| reason)?;
+    let raw = crate::prs::reach::failure::json_of(ran).map_err(|(reason, _)| reason)?;
     let mut pulls = Pulls::default();
     for pr in raw.as_array().ok_or("invalid-data")? {
         pulls.events.extend(github_events(pr)?);
@@ -166,7 +163,7 @@ fn github(repo: &str) -> Result<Pulls, &'static str> {
 
 /// `comment` on the pull request `pr`, whose number is its `number`.
 fn on_pr(pr: &Value, number: &str, url: &str, mut comment: Comment) -> Option<PrComment> {
-    let https = crate::prs::list::https_url;
+    let https = crate::shared::formats::https_url::https_url;
     if !https(&comment.url) {
         comment.url = url.to_owned();
     }
@@ -202,7 +199,7 @@ fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
     let n = pr["number"].as_f64().ok_or("invalid-data")?;
     let url = pr["url"]
         .as_str()
-        .filter(|u| crate::prs::list::https_url(u));
+        .filter(|u| crate::shared::formats::https_url::https_url(u));
     let url = json!(url.ok_or("invalid-data")?);
     let (checks, reviews, comments) = view_of(pr).ok_or("invalid-data")?;
     let on = PrRef {
@@ -249,7 +246,7 @@ fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
 /// twg's open pull requests (50 at most), then each with its comments and build statuses; who the
 /// person is there too when they can ask.
 fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
-    let twg = |args: &[&str]| match crate::prs::bitbucket::twg(args) {
+    let twg = |args: &[&str]| match crate::prs::reach::bitbucket::run(args) {
         None => Err("timeout"),
         Some(Err((reason, _))) => Err(reason),
         Some(Ok(raw)) => Ok(raw),
@@ -266,12 +263,12 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
         "50",
     ];
     let me = match asked {
-        true => Some(crate::prs::bitbucket::me(repo).map_err(|(reason, _)| reason)?),
+        true => Some(crate::prs::reach::bitbucket::me(repo).map_err(|(reason, _)| reason)?),
         false => None,
     };
-    let ids = crate::prs::bitbucket::open_ids(&twg(&query)?).ok_or("invalid-data")?;
+    let ids = crate::prs::reach::bitbucket::open_ids(&twg(&query)?).ok_or("invalid-data")?;
     let mut pulls = Pulls::default();
-    for batch in ids.chunks(crate::prs::bitbucket::BATCH) {
+    for batch in ids.chunks(crate::prs::reach::bitbucket::BATCH) {
         let mut args = vec!["bitbucket", "pull-requests", "get"];
         args.extend(batch.iter().map(String::as_str));
         args.extend(["--comments", "--statuses", "--repo", repo]);
@@ -325,7 +322,7 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
     }
     let n = pr["id"].as_f64()?;
     let url = pr["links"]["html"]["href"].as_str()?;
-    if !crate::prs::list::https_url(url) {
+    if !crate::shared::formats::https_url::https_url(url) {
         return None;
     }
     let url = json!(url);
@@ -361,7 +358,7 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
             continue;
         };
         // A participant whose user does not read is skipped, not the whole forge.
-        let Some(who) = crate::prs::bitbucket::user(&p["user"]) else {
+        let Some(who) = crate::prs::reach::fields::user(&p["user"]) else {
             continue;
         };
         let at = p["participated_on"].as_str().unwrap_or_default();

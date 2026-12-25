@@ -122,7 +122,7 @@ fn with_pull_requests(
     let mut ready: Option<bool> = None;
     let mut gh_ready = || {
         *ready.get_or_insert_with(|| {
-            crate::prs::service::state_of("github").is_some_and(|s| s["state"] == "ready")
+            crate::prs::reach::provider::state_of("github").is_some_and(|s| s["state"] == "ready")
         })
     };
     let stale: Vec<String> = branches
@@ -279,7 +279,7 @@ type Branches = Vec<(String, Vec<String>)>;
 /// The pull request cache's schema (pull-requests.ts `Cache`), its URLs read as `HttpsUrl`.
 fn pr_cache() -> crate::shared::formats::schema::S {
     use crate::shared::formats::schema::*;
-    let url = Matches(crate::prs::list::https_url);
+    let url = Matches(crate::shared::formats::https_url::https_url);
     record(obj(vec![
         ("at", text()),
         (

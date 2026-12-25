@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::Facts;
 use crate::prs::checks::row::{github_rollup, github_state};
-use crate::prs::list::nodes;
+use crate::prs::reach::github::nodes;
 
 /// The checks are counted by GitHub, so a head with hundreds of them costs no more.
 pub(in crate::prs) const LIST_FACTS: &str = "fragment ListFacts on PullRequest {

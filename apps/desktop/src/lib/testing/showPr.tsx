@@ -1,5 +1,7 @@
-import type { PrDetail } from '@mesa/core';
+import type { DiffRow, PrDetail, PrSince } from '@mesa/core';
+import { act } from 'react';
 import { PrScreen } from '@/features/prs/pullRequest/PrScreen';
+import { press } from './dom';
 import { fakeBridge } from './fakeBridge';
 import { PR_ROWS } from './prs';
 import { renderWithMesa } from './renderWithMesa';
@@ -23,8 +25,47 @@ export async function showPr(
   /** What each `mesa prs <command>` was given. */
   const asked = (command: string) =>
     calls.filter((c) => c[1] === 'prs' && c[2] === command).map((c) => c.slice(3));
-  return { byTestId, asked };
+  return { byTestId, asked, calls };
 }
+
+/** Answers `prs diff` with `rows` for what came since my review, and with every change when asked. */
+export const sinceDiff =
+  (rows: DiffRow[], since: Partial<PrSince> = {}) =>
+  (args: string[]) =>
+    args.includes('--since-review')
+      ? envelope({ rows, since: { commit: 'a1', gone: false, commits: 1, ...since } })
+      : envelope({ rows: PR_ROWS });
+
+/** A frame, for what waits for the diff or a column to be there. */
+export const frame = () =>
+  act(async () => void (await new Promise((done) => setTimeout(done, 40))));
+/** Presses a screen's key, and lets it land. */
+export const pressKey = async (key: string, on: Element = document.body) => {
+  await press(on, key);
+  await frame();
+};
+
+/** The lines under the head. */
+export const status = () => document.querySelector('[data-testid="pr-status"]')?.textContent ?? '';
+/** The column of the comments and details. */
+export const side = () => document.querySelector('[role="tabpanel"]')?.textContent ?? '';
+/** A file's diff. */
+export const section = (path: string) =>
+  document.querySelector<HTMLElement>(`section[aria-label="${path}"]`);
+/** The threads drawn in the diff, each with whether it is open and the one last gone to. */
+export const cards = () =>
+  [...document.querySelectorAll<HTMLElement>('article')].map((each) => [
+    each.getAttribute('aria-label'),
+    each.querySelector('[aria-expanded]')?.getAttribute('aria-expanded') === 'true',
+    each.hasAttribute('aria-current'),
+  ]);
+/** The rows of the files column. */
+export const files = () =>
+  [...document.querySelectorAll<HTMLElement>('[aria-label="Changed files"] button')].map(
+    (row) => row.textContent,
+  );
+export const search = () =>
+  document.querySelector<HTMLInputElement>('input[aria-label="Search files"]');
 
 export const box = (name: string) =>
   document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${name}"]`);

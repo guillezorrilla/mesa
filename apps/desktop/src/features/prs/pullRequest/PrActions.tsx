@@ -2,14 +2,16 @@ import type { PrDetail, TreeRow } from '@mesa/core';
 import { reviewing } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from '@/lib/window/useNavigate';
+import { MergeButton } from '../merge/MergeButton';
 import { reviewSessionsOf } from '../reviewSessions';
+import { OpenReviewButton } from '../start/OpenReviewButton';
+import type { ReviewRound } from '../start/ReviewStartButton';
+import { StartReview } from '../start/StartReview';
 import { myDrafts } from './drafts';
-import { MergeButton } from './MergeButton';
-import { StartReview } from './start/StartReview';
 import type { PrActs } from './usePrActs';
 
 // The states a review session can be started from.
-const ROUND: Partial<Record<PrDetail['bucket'], 'first' | 'next'>> = {
+const ROUND: Partial<Record<PrDetail['bucket'], ReviewRound>> = {
   need: 'first',
   updated: 'next',
   waiting: 'next',
@@ -39,14 +41,10 @@ export function PrActions(props: {
         <StartReview pr={pr} round={round} live={opened} agent={props.agent} variant="outline" />
       ) : (
         opened && (
-          <Button
-            size="sm"
+          <OpenReviewButton
             variant="outline"
-            data-testid="open-review"
-            onClick={() => navigate?.({ kind: 'session', id: opened })}
-          >
-            Open review
-          </Button>
+            onOpen={() => navigate?.({ kind: 'session', id: opened })}
+          />
         )
       )}
       {/* Merging goes through gh; while auto-merge is on, its line has Cancel instead. */}

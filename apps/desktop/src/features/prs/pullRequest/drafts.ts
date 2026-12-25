@@ -31,6 +31,10 @@ export function undecided(pr: Pick<PrDetail, 'drafts' | 'heldBack' | 'headSha'>)
   ];
 }
 
+/** The thread a draft, or a finding, answers. */
+export const threadOf = (pr: Pick<PrDetail, 'threads'>, { replyTo }: PrDraft) =>
+  replyTo === undefined ? undefined : pr.threads.find(({ id }) => id === replyTo);
+
 /** Who wrote it; `who`, the project's agent, when Mesa did not keep that. */
 export const writerOf = ({ finding }: Finding, who: string) =>
   finding.agent ? agentWord(finding.agent) : who;

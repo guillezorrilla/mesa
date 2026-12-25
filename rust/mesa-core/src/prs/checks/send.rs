@@ -11,8 +11,8 @@ use super::{Which, rows};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::git::recipes::data_fence;
+use crate::prs::drafts::place::place;
 use crate::prs::reach::Reached;
-use crate::prs::show::place;
 use crate::shared::text::untrusted::{FENCE, typeable};
 
 /// The most characters of a comment or a log a prompt quotes, and the most lines of a log.

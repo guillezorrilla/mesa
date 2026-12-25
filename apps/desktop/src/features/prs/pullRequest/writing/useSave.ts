@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { useClient } from '@/lib/bridge/MesaRoot';
 import type { Client } from '@/lib/client';
 import type { PrRef } from '@/lib/client/projects/prs';
+import { followers } from '@/lib/followers';
 import { prKey } from '../../prKey';
 
 /** A save under way and what stops it, or why the last one did not go through. */
@@ -9,11 +10,7 @@ type Save = { busy: boolean; failed?: string; stop?: () => void };
 
 const IDLE: Save = { busy: false };
 const saves = new WeakMap<Client, Map<string, Save>>();
-const followers = new Set<() => void>();
-const follow = (told: () => void) => {
-  followers.add(told);
-  return () => void followers.delete(told);
-};
+const { follow, tell } = followers();
 
 /**
  * The save of what field `id` of the pull request has. It is the field's, not its component's: one
@@ -28,7 +25,7 @@ export function useSave(pr: PrRef, id: string) {
   const set = (save: Save | undefined) => {
     if (save) all.set(key, save);
     else all.delete(key);
-    for (const told of followers) told();
+    tell();
   };
   return {
     busy,

@@ -66,6 +66,11 @@ export function usePrWriting(pr: PrRef & { headSha?: string }) {
     }));
     setFresh(id);
   };
+  const patch = (id: string, part: Partial<LineComment>) =>
+    change(({ comments, others }) => ({
+      comments: comments.map((each) => (each.id === id ? { ...each, ...part } : each)),
+      others,
+    }));
   const shown = open.comments.filter(({ away }) => !away);
   return {
     comments: shown,
@@ -77,17 +82,10 @@ export function usePrWriting(pr: PrRef & { headSha?: string }) {
       comment(path, { side, from: last?.from ?? line, to: line }, { id: last?.id });
     },
     /** Puts a comment away as it is, for its line to bring back. */
-    putAway: (id: string) =>
-      change(({ comments, others }) => ({
-        comments: comments.map((each) => (each.id === id ? { ...each, away: true } : each)),
-        others,
-      })),
+    putAway: (id: string) => patch(id, { away: true }),
     /** Makes a comment being written a question to the agent, or a comment again. */
     setAsk: (id: string, ask: boolean) => {
-      change(({ comments, others }) => ({
-        comments: comments.map((each) => (each.id === id ? { ...each, ask } : each)),
-        others,
-      }));
+      patch(id, { ask });
       setFresh(id);
     },
     /** Whether an answer or an edit is being written. */

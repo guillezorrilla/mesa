@@ -19,6 +19,7 @@ export {
   radio,
   searchFor,
   sessionAction,
+  tab,
   toasts,
   toastTexts,
 } from './dom';

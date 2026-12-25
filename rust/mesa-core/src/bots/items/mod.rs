@@ -268,7 +268,7 @@ fn move_to(item: &mut Value, gates: &[Value], state: &str) -> Result<(), Failure
 
 fn link(item: &mut Value, url: &str) -> Result<(), Failure> {
     let url = checked(url, "the link", URL_CHARS)?;
-    if !crate::prs::list::https_url(&url) {
+    if !crate::shared::formats::https_url::https_url(&url) {
         return Err(Failure::usage(format!("a link is an https URL, not {url}")));
     }
     let links = item["links"].as_array().cloned().unwrap_or_default();

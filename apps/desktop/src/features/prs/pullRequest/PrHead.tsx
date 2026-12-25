@@ -4,8 +4,9 @@ import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Stat } from '@/components/figures/Stat';
+import { ChecksFact } from '../checks/ChecksFact';
+import { failingChecks } from '../checks/failingChecks';
 import { PageLink } from '../checks/PageLink';
-import { ChecksFact } from '../list/row/ChecksFact';
 import { PrStateBadge } from '../PrStateBadge';
 
 /** The pull request's title and what it is, the way back to the list, and what can be done with it. */
@@ -16,7 +17,7 @@ export function PrHead(props: {
   children: ReactNode;
 }) {
   const { pr } = props;
-  const failing = pr.checkList.filter(({ state }) => state === 'failing').length;
+  const failing = failingChecks(pr);
   return (
     // In a narrow window the actions go under the title.
     <header className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">

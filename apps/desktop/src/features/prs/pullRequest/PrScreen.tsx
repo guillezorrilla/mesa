@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/calls/useCommand';
 import type { PrRef } from '@/lib/client/projects/prs';
 import type { PrLanding } from '@/lib/window/workspaceView';
-import { AutoMergeLine } from './AutoMergeLine';
+import { AutoMergeLine } from '../merge/AutoMergeLine';
 import { useLiveFindings } from './findings/useLiveFindings';
 import { PrActions } from './PrActions';
 import { PrHead } from './PrHead';

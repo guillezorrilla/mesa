@@ -3,10 +3,11 @@
 
 use serde_json::{Value, json};
 
-use crate::prs::list::{Pr, last_word};
+use crate::prs::list::pr::{Pr, last_word};
 use crate::shared::formats::schema::iso_offset_ms;
 
 pub(super) mod bitbucket;
+pub mod bucket;
 pub(super) mod github;
 
 /// What only the list reads of a pull request; a fact its provider did not say is `None` or null.
