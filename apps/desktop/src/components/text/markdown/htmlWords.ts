@@ -16,8 +16,6 @@ export const htmlWords = () => (tree: object) => {
   visit(tree as Node);
 };
 
+/** Parsed apart from the page, where nothing runs or loads. */
 const said = (html: string) =>
-  html
-    .replace(/<!--[\s\S]*?(-->|$)/g, '')
-    .replace(/<[^>]*>/g, '')
-    .trim();
+  new DOMParser().parseFromString(html, 'text/html').documentElement.textContent?.trim() ?? '';
