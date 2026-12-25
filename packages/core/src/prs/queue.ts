@@ -1,11 +1,11 @@
 // A PR's place in the review queue (CONTEXT.md, Review bucket), decided in Rust (rust/mesa-core/src/prs/queue).
 
-/** Whose turn it is: mine, ready to merge, someone else's, or over. */
-type Turn = 'you' | 'ready' | 'waiting' | 'done';
+/** Whose turn it is: mine, ready to merge, someone else's, or over; `mine` is one I wrote, in no turn. */
+type Turn = 'you' | 'ready' | 'waiting' | 'done' | 'mine';
 
 /**
  * Why. `unsent`: I have drafts I did not send; `draft`: the PR itself is a draft; `other`: it is not
- * for me (--all).
+ * for me (--all). Of one I wrote: `changes`, `comments` (open ones), `approved` or `unreviewed`.
  */
 type Reason =
   | 'unsent'
@@ -15,6 +15,8 @@ type Reason =
   | 'approved'
   | 'changes'
   | 'commented'
+  | 'comments'
+  | 'unreviewed'
   | 'conflict'
   | 'draft'
   | 'merged'

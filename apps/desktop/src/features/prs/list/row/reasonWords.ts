@@ -42,6 +42,12 @@ function pushed({ author, since }: PrRow) {
   return `${commits}, ${since.resolved} of your ${counted(since.threads, 'comment')} resolved`;
 }
 
+/** Where one of mine stands, in place of what I said of someone else's. */
+const YOURS: Partial<Record<PrRow['reason'], Reason>> = {
+  changes: { text: 'Changes asked for', icon: SquarePen, tone: NEWS },
+  approved: { text: 'Approved', icon: CircleCheck, tone: GOOD },
+};
+
 /** The words of each reason code of `mesa prs`; the code itself is decided in core. */
 const WORDS: Record<PrRow['reason'], (pr: PrRow, review?: RowReview) => Reason> = {
   unsent: (pr, review) => {
@@ -78,6 +84,12 @@ const WORDS: Record<PrRow['reason'], (pr: PrRow, review?: RowReview) => Reason> 
       : { text: approved(pr), icon: Clock, tone: QUIET },
   changes: () => ({ text: `${I_SAID.changes}, nothing new since`, icon: Clock, tone: QUIET }),
   commented: () => ({ text: `${I_SAID.commented}, nothing new since`, icon: Clock, tone: QUIET }),
+  comments: ({ threads }) => ({
+    text: counted(threads?.open ?? 0, 'open comment'),
+    icon: MessageSquare,
+    tone: NEWS,
+  }),
+  unreviewed: () => ({ text: 'Waiting for a review', icon: Clock, tone: QUIET }),
   conflict: ({ verdict }) => ({
     text: verdict
       ? `${I_SAID[verdict]}, and it conflicts with its base`
@@ -103,4 +115,4 @@ const WORDS: Record<PrRow['reason'], (pr: PrRow, review?: RowReview) => Reason> 
 export const reasonWords = (pr: PrRow, review?: RowReview): Reason =>
   review?.running && pr.turn !== 'done'
     ? { text: `${agentLabel(review.agent)} is reading the changes`, icon: Bot, tone: AGENT }
-    : WORDS[pr.reason](pr, review);
+    : (pr.turn === 'mine' && YOURS[pr.reason]) || WORDS[pr.reason](pr, review);

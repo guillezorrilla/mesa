@@ -65,7 +65,7 @@ const linesFlags = ({ path, line, from, side }: LinesPlace) => [
 /** The Reviews screen's commands (CONTEXT.md, PR review). */
 export const prsCommands = {
   /**
-   * The open PRs that need me, every project's or `project`'s; `all` adds the ones not for me, and
+   * The open PRs that need me and my own, every project's or `project`'s; `all` adds the ones not for me, and
    * `done` the ones I approved, have unsent drafts on, or reviewed and that closed this week. `fresh`
    * reads each listed Bitbucket one again, not only what changed.
    */

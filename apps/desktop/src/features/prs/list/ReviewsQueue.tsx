@@ -45,6 +45,8 @@ const notRead = ({ blocked, problems }: PrList) => blocked.length + problems.len
 export function ReviewsQueue(
   props: QueueProps & {
     prs: Prs;
+    /** Has the Everyone tab, which one project's list has. */
+    everyone?: boolean;
     /** What stands between the head and the table. */
     children?: ReactNode;
   },
@@ -61,15 +63,17 @@ export function ReviewsQueue(
     if (shared !== prs) void shared?.list.refresh();
     await refresh();
   };
-  const { tabs, groups } = queueGroups(data?.prs ?? [], look.tab, look.query);
+  // Left on Everyone, then back to every project's list, which has no such tab.
+  const tab = look.tab === 'everyone' && !props.everyone ? 'all' : look.tab;
+  const { tabs, groups } = queueGroups(data?.prs ?? [], tab, look.query);
   return (
     <div className="flex h-full flex-col gap-3 pt-4">
       <div className="px-6">
         <QueueBar
           prs={prs}
-          tabs={tabs}
-          tab={look.tab}
-          onTab={(tab) => onLook({ ...look, tab })}
+          tabs={props.everyone ? tabs : tabs.filter(({ key }) => key !== 'everyone')}
+          tab={tab}
+          onTab={(next) => onLook({ ...look, tab: next })}
           query={look.query}
           onQuery={(query) => onLook({ ...look, query })}
           filter={filter}
@@ -95,7 +99,7 @@ export function ReviewsQueue(
         )}
         {data && groups.length === 0 && (
           <QueueEmpty
-            tab={look.tab}
+            tab={tab}
             unread={!data.prs.length && !data.quiet.length && !data.missing && notRead(data) > 0}
             missing={data.missing !== undefined || data.problems.length > 0}
             query={look.query}

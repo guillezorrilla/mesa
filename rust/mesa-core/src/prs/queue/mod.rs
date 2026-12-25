@@ -35,13 +35,28 @@ pub struct Facts {
 /// The queue's keys of `pr`'s row, in `bucket` for `me` with `since` as its evidence.
 pub fn place(pr: &Pr, me: &str, bucket: &str, since: &Value) -> Value {
     let verdict = verdict(pr, me);
-    let (turn, reason) = turn(pr, bucket, since, verdict);
+    let reviewers = reviewers(pr, me);
+    let (turn, reason) = match pr.author == me && pr.state == "open" {
+        true => ("mine", mine(pr, &reviewers)),
+        false => turn(pr, bucket, since, verdict),
+    };
     let [added, deleted, files] = pr.facts.size;
     json!({"turn": turn, "reason": reason, "threads": threads(pr, me),
-        "checks": pr.facts.checks, "reviewers": reviewers(pr, me), "additions": added,
+        "checks": pr.facts.checks, "reviewers": reviewers, "additions": added,
         "deletions": deleted, "files": files, "draft": pr.facts.draft,
         "conflict": pr.facts.conflict, "verdict": verdict, "unsent": pr.facts.unsent,
         "mayMerge": pr.facts.may_merge, "headSha": pr.facts.head})
+}
+
+/// Where my own stands, by what its `reviewers` said.
+fn mine(pr: &Pr, reviewers: &[Value]) -> &'static str {
+    let said = |verdict: &str| reviewers.iter().any(|r| r["verdict"] == verdict);
+    match () {
+        _ if said("changes") => "changes",
+        _ if pr.threads.iter().any(|t| !t.resolved) => "comments",
+        _ if said("approved") => "approved",
+        _ => "unreviewed",
+    }
 }
 
 /// Whose turn it is, and the code of why. Never `ready` on a fact that is not known, but for whether I
@@ -82,9 +97,14 @@ pub fn words(row: &Value) -> String {
         "you" => "Your turn",
         "ready" => "Ready to merge",
         "waiting" => "Waiting",
+        "mine" => "Yours",
         _ => "Done",
     };
     let reason = match row["reason"].as_str().unwrap_or_default() {
+        "changes" if turn == "Yours" => "changes asked for",
+        "approved" if turn == "Yours" => "approved",
+        "comments" => "open comments",
+        "unreviewed" => "waiting for a review",
         "unsent" => "drafts you have not sent",
         "replies" => "the author replied",
         "updated" => "new commits since your review",

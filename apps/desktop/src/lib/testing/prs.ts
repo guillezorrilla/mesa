@@ -19,6 +19,7 @@ export const prDetail = (over: Partial<PrDetail> = {}): PrDetail => ({
   author: 'lee-park',
   bucket: 'updated',
   state: 'open',
+  mine: false,
   reviewed: null,
   since: { lastWord: hoursAgo(5), commits: 3, replies: 2, resolved: 1, threads: 2 },
   additions: 233,

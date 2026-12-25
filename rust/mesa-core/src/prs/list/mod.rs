@@ -41,24 +41,28 @@ fn standing(pr: &Pr, me: &str) -> (&'static str, Value) {
     crate::prs::queue::bucket::bucket(pr, me).unwrap_or(("other", Value::Null))
 }
 
-/// `list`: each project's PRs that need me, most urgent first, with `--done` also the ones I am through
-/// with; a CLI not ready is blocked, a read that fails a problem, and one PR that does not read is missing.
+/// `list`: each project's PRs that need me, most urgent first, and my own open ones, with `--done` also the
+/// ones I am through with and with `--mine` my own alone; a CLI not ready is blocked, a read that fails a problem, and one PR that does not read is missing.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let rows = match providers(call, call.values.value("project")) {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
     let (all, done) = (call.values.given("all"), call.values.given("done"));
+    let mine = call.values.given("mine");
     let shows = |pr: &Pr, me: &str| {
+        if pr.author == me {
+            return pr.state == "open";
+        }
         // A closed one is mine to see when I reviewed it, and one not for me when I left drafts on it.
         let reviewed = pr.state == "open" || pr.reviews.iter().any(|r| r.0 == me);
         let drafted = pr.facts.unsent.is_some_and(|n| n > 0);
-        let shown = match standing(pr, me).0 {
-            "done" => done && reviewed,
-            "other" => all || (done && drafted),
-            _ => true,
-        };
-        pr.author != me && shown
+        !mine
+            && match standing(pr, me).0 {
+                "done" => done && reviewed,
+                "other" => all || (done && drafted),
+                _ => true,
+            }
     };
     // Bitbucket's limit is the account's, so once it is met no other project asks.
     let mut waits = false;
@@ -145,7 +149,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             crate::shared::text::collate::locale_cmp(x.unwrap_or_default(), y.unwrap_or_default())
         })
     });
-    let text = text::text(&prs, &blocked, &[&problems[..], &missing].concat());
+    let none = match mine {
+        true => "You have no open pull requests.",
+        false => "No pull requests need you.",
+    };
+    let text = text::text(&prs, &blocked, &[&problems[..], &missing].concat(), none);
     let mut data = json!({"prs": prs, "blocked": blocked, "problems": problems, "quiet": quiet});
     if !missing.is_empty() {
         data["missing"] = json!(missing);

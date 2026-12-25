@@ -57,6 +57,8 @@ export type PrDetail = PrStanding &
   Pick<PrQueue, 'draft' | 'conflict' | 'verdict' | 'mayMerge'> &
   Omit<PrRead, 'me' | 'pr' | 'threads'> & {
     state: PrFacts['state'];
+    /** I wrote it, so I can neither approve it nor ask for changes. */
+    mine: boolean;
     /** How it is merged; null once it is merged or closed. */
     merge: PrMergeRules | null;
     /**

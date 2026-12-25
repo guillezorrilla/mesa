@@ -232,10 +232,15 @@ fn row(p: &Value) -> Value {
         "updatedAt": p["updatedAt"], "url": p["url"]})
 }
 
-/// The `prs` answer: each PR as the phone lists it, and why a project's could not be read.
+/// The `prs` answer: each PR but my own as the phone lists it, and why a project's could not be read.
 fn queue(list: &Value) -> Value {
     let all = |k: &str| list[k].as_array().cloned().unwrap_or_default();
-    let prs: Vec<Value> = all("prs").iter().map(row).collect();
+    let prs = all("prs");
+    let prs: Vec<Value> = prs
+        .iter()
+        .filter(|p| p["turn"] != "mine")
+        .map(row)
+        .collect();
     let text = |v: &Value, k: &str| v[k].as_str().map(str::to_owned);
     let problems: Vec<String> = all("blocked")
         .iter()

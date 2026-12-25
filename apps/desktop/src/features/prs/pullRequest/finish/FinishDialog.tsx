@@ -74,11 +74,11 @@ export function FinishDialog(props: {
     <ActionDialog
       testId="finish-review-dialog"
       size="wide"
-      title="Finish your review"
+      title={pr.mine ? 'Send your comments' : 'Finish your review'}
       description={
         mine
           ? `Sends ${counted(mine, 'comment')} to ${host} in your name.`
-          : `You have no draft comments, so only your verdict and words go to ${host}.`
+          : `You have no draft comments, so only your ${pr.mine ? '' : 'verdict and '}words go to ${host}.`
       }
       note={empty ? 'Write a few words, or comment on a line first.' : undefined}
       cancel="Not yet"
@@ -91,10 +91,15 @@ export function FinishDialog(props: {
       // While it is sent there is an answer to wait for.
       onCancel={() => !busy && onClose()}
     >
-      <ChoiceCards label="Your verdict" value={as} choices={VERDICTS} onChange={setAs} />
+      {/* No one approves or refuses their own. */}
+      {!pr.mine && (
+        <ChoiceCards label="Your verdict" value={as} choices={VERDICTS} onChange={setAs} />
+      )}
       <Textarea
         aria-label="Your words"
-        placeholder={`A few words for ${pr.author}, if you like`}
+        placeholder={
+          pr.mine ? 'A few words, if you like' : `A few words for ${pr.author}, if you like`
+        }
         value={text}
         readOnly={busy || writing.busy}
         className="max-h-60 min-h-24 text-sm"

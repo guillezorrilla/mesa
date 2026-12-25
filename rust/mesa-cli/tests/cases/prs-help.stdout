@@ -24,12 +24,13 @@ Subcommands:
   prs verdict <project> [number]           Record whether an earlier thread of yours was addressed; only from a review session of that pull request, kept by Mesa for its round; in a session, the number alone
   prs voice                                Show your review voice: the profile file whose text review sessions follow when writing comments
 
-List the open pull requests that need you across projects (GitHub through gh, Bitbucket through twg), most urgent first
+List the open pull requests that need you, and your own, across projects (GitHub through gh, Bitbucket through twg), most urgent first
 
 Flags:
   --project <string>  Only this project
   --all               Also list open PRs that are not for you
   --done              Also list the ones you approved or left drafts on, and the ones you reviewed that closed in the last 7 days
+  --mine              List only the open ones you opened yourself
   --fresh             Read each listed Bitbucket pull request again, not only the ones that changed
 
 Global flags:

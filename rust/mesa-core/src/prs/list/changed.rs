@@ -31,11 +31,11 @@ pub(super) struct Look<'a> {
     pub fresh: bool,
     /// Bitbucket asked Mesa to wait, so nothing is asked.
     pub waits: bool,
-    /// Whether a pull request of someone else shows for me.
+    /// Whether a pull request shows for me.
     pub shows: &'a dyn Fn(&Pr, &str) -> bool,
 }
 
-/// The pull requests others wrote, and whether Bitbucket asked Mesa to wait: then they are as they were
+/// The pull requests others wrote and my own open ones, and whether Bitbucket asked Mesa to wait: then they are as they were
 /// kept, as far as they could not be read. `None` for a twg that does not answer in time.
 pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
     let repo = look.repo;
@@ -99,7 +99,7 @@ pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
 /// A pull request's number, and what the list says of it: when it moved and its comments.
 type Row = (String, Value);
 
-/// The pull requests others wrote in `lists`, one for each of `states`; of a list the limit cut short, the
+/// The pull requests in `lists`, one for each of `states`, without my own closed ones; of a list the limit cut short, the
 /// ones that were kept.
 fn rows(
     states: &[&str],
@@ -111,9 +111,11 @@ fn rows(
     for (state, list) in states.iter().zip(lists) {
         let some: Vec<Row> = match list {
             Some(Ok(list)) => {
-                let theirs = |pr: &&Value| user(&pr["author"]).as_ref() != Some(&kept.me);
+                let listed = |pr: &&Value| {
+                    *state == "OPEN" || user(&pr["author"]).as_ref() != Some(&kept.me)
+                };
                 let seen = |pr: &Value| json!([pr["updated_on"], pr["comment_count"]]);
-                let some = list.iter().filter(theirs);
+                let some = list.iter().filter(listed);
                 some.filter_map(|pr| Some((number_of(pr)?, seen(pr))))
                     .collect()
             }
