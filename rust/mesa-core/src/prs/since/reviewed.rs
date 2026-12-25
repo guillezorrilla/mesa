@@ -1,16 +1,22 @@
-//! The commit of a pull request I last reviewed: as its provider's own review has it, else as a review
-//! session of Mesa's recorded it. An answer in a thread is not a review: what was pushed before it may
+//! The commit of a pull request I last reviewed: as its provider's own review has it, else as my finish
+//! or a review session recorded it in Mesa. An answer in a thread is not a review: what was pushed before it may
 //! not have been read.
+
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
 use crate::prs::bitbucket::user;
 use crate::prs::list::{last_word, login, nodes};
+use crate::prs::reach::Reached;
 use crate::prs::show::PrRead;
-use crate::shared::formats::js_json::number_text;
+use crate::shared::formats::js_json::{number_text, pretty};
 use crate::shared::formats::schema::{iso_offset_ms, js_trim};
+use crate::shared::state;
 
+#[derive(Clone)]
 pub struct Reviewed {
     /// None when the provider no longer has it.
     pub commit: Option<String>,
@@ -26,6 +32,40 @@ impl Reviewed {
         };
         json!({"commit": self.commit, "moved": head.is_some_and(|head| !same(head))})
     }
+}
+
+/// The one of `read`: the provider's when it still names a commit, else Mesa's.
+pub fn last(call: &Call, at: &Reached, number: f64, read: &PrRead) -> Option<Reviewed> {
+    let provided = match at.provider {
+        "github" => read.reviewed.clone(),
+        _ => on_bitbucket(&at.repo, number, read),
+    };
+    if provided.as_ref().is_some_and(|r| r.commit.is_some()) {
+        return provided;
+    }
+    by_finish(call, &at.project, number)
+        .or_else(|| by_session(call, &at.project, number, read))
+        .or(provided)
+}
+
+fn finish_file(call: &Call, project: &str, number: f64) -> PathBuf {
+    Path::new(&crate::profile::context::path_of(call, "prs"))
+        .join(project)
+        .join(format!("{}.reviewed.json", number_text(number)))
+}
+
+/// Keeps `head` as what I reviewed when I finished: a Bitbucket review of text alone leaves no trace of
+/// it there. The caller holds the pull request's findings, whose folder it is in.
+pub fn finished(call: &Call, project: &str, number: f64, head: &str) -> Result<(), Failure> {
+    let text = pretty(&json!({"head": head}));
+    let file = finish_file(call, project, number);
+    state::written(&file, format!("{text}\n").as_bytes(), 0o600)
+}
+
+fn by_finish(call: &Call, project: &str, number: f64) -> Option<Reviewed> {
+    let kept = state::read_json(&finish_file(call, project, number)).flatten()?;
+    let commit = Some(kept["head"].as_str()?.to_owned());
+    Some(Reviewed { commit })
 }
 
 /// From a GitHub pull request's reviews, oldest first.
@@ -49,7 +89,7 @@ fn only_answers(review: &Value) -> bool {
 /// head at the time: my approval, change request or comment in the changes, as one in the conversation
 /// ("will look tomorrow") is no review. None when I wrote nothing on it, or the activity does not say.
 /// shortcut: the newest 100 events; page through them when a review is further back.
-pub fn on_bitbucket(repo: &str, number: f64, read: &PrRead) -> Option<Reviewed> {
+fn on_bitbucket(repo: &str, number: f64, read: &PrRead) -> Option<Reviewed> {
     last_word(&read.pr, &read.me)?;
     let n = number_text(number);
     let activity = [
@@ -96,7 +136,7 @@ fn head_at_review(events: &[Value], me: &str) -> Option<Reviewed> {
 /// The head of the newest round Mesa ran that is through. One that began after my last word on the pull
 /// request has not been sent yet, so it is not what I last reviewed. Without a word of mine it has to
 /// have ended well: one that failed at its start read nothing.
-pub fn by_session(call: &Call, project: &str, number: f64, read: &PrRead) -> Option<Reviewed> {
+fn by_session(call: &Call, project: &str, number: f64, read: &PrRead) -> Option<Reviewed> {
     let last = last_word(&read.pr, &read.me);
     let (rounds, _) = crate::prs::review_start::reviews_of(call, project, number)?;
     let counts = |round: &serde_json::Map<String, Value>| match last {

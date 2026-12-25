@@ -1,8 +1,12 @@
-//! `mesa prs draft` and `prs discard` (prs/service.ts `draft`, `discard` over github-draft.ts and
-//! bitbucket-drafts.ts): one Pending draft left on a pull request (inline, a reply, or the review
-//! summary), or one of mine deleted, each kept as a connection receipt. No one sees a draft until I
-//! submit the review on the provider; nothing here posts, approves or submits (ADR-0024). The
-//! phone's reply reads the draft command.
+//! `mesa prs draft` (prs/service.ts `draft` over github-draft.ts and bitbucket-drafts.ts): one
+//! Pending draft left on a pull request (inline, a reply, or the review summary), kept as a
+//! connection receipt, and as a finding when an agent's session leaves it. No one sees a draft until
+//! I send the review; nothing here posts, approves or submits (ADR-0024). The phone's reply reads it.
+
+pub mod discard;
+pub mod edit;
+pub(crate) mod findings;
+pub mod keep;
 
 use std::process::ExitCode;
 
@@ -10,6 +14,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
+use crate::prs::drafts::findings::{Findings, Words};
 use crate::prs::list::Failure as ReadFailure;
 use crate::prs::reach::{Reached, gh_graphql, repo_vars, twg, unwrap};
 use crate::prs::show::{SUMMARY_PREFIX, place};
@@ -45,10 +50,7 @@ pub(crate) const SUMMARY: &str = "mutation($review: ID!, $body: String!) {
     pullRequestReview { id body comments { totalCount } }
   }
 }";
-const DELETE_COMMENT: &str = "mutation($id: ID!) {
-  deletePullRequestReviewComment(input: {id: $id}) { clientMutationId }
-}";
-const DELETE_EMPTY: &str = "mutation($review: ID!) {
+pub(crate) const DELETE_EMPTY: &str = "mutation($review: ID!) {
   deletePullRequestReview(input: {pullRequestReviewId: $review}) { pullRequestReview { id } }
 }";
 
@@ -149,7 +151,21 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
         Ok(at) => at,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let d = match leave(&at, number, &input) {
+    // Locked for me too, as a finish writes my summary from what it read.
+    let left = Findings::open(call, &project, number).and_then(|mut findings| {
+        let write = || leave(&at, number, &input);
+        let Some(session) = crate::profile::context::agent() else {
+            return write();
+        };
+        let words = Words {
+            session: &session,
+            text: input.text,
+            score: score.map_or(Value::Null, |s| json!(s as i64)),
+            general: Some(input.path.is_none() && input.reply_to.is_none()),
+        };
+        findings.leaving(words, write, |d| d["id"].clone())
+    });
+    let d = match left {
         Ok(d) => d,
         Err(failure) => return Some(failure.answer(json)),
     };
@@ -192,7 +208,7 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
     };
     let kept = crate::receipts::write::record(call, action)?;
     let text = format!(
-        "Drafted {} at {} (pending; submit it on the provider)",
+        "Drafted {} at {} (pending: only you see it)",
         d["id"].as_str().unwrap_or_default(),
         place(&d)
     );
@@ -230,7 +246,7 @@ fn check(input: &DraftInput, score: Option<f64>) -> Result<(), Failure> {
 }
 
 /// The provider's draft: GitHub's pending review, or a pending Bitbucket comment.
-fn leave(at: &Reached, number: f64, input: &DraftInput) -> Result<Value, Failure> {
+pub(crate) fn leave(at: &Reached, number: f64, input: &DraftInput) -> Result<Value, Failure> {
     let read = if at.provider == "github" {
         draft_github(&at.repo, number, input)
     } else {
@@ -275,7 +291,7 @@ fn not_taken(provider: &str, input: &DraftInput, (reason, detail): ReadFailure) 
 }
 
 /// A response's `data` reached by `path`, or invalid-data.
-fn at<'a>(raw: &'a Value, path: &[&str]) -> Result<&'a Value, ReadFailure> {
+pub(crate) fn at<'a>(raw: &'a Value, path: &[&str]) -> Result<&'a Value, ReadFailure> {
     let mut v = raw.get("data").ok_or(("invalid-data", None))?;
     for k in path {
         v = v
@@ -388,7 +404,7 @@ fn draft_github(repo: &str, number: f64, input: &DraftInput) -> Result<Value, Re
     }
     let body = text(&review, "body")?;
     if crate::shared::formats::schema::js_trim(body).is_empty() {
-        let why = "GitHub cannot add a summary to a pending review that has none; write it when you submit on GitHub";
+        let why = "GitHub cannot add a summary to a pending review that has none; write it as the --text of mesa prs finish";
         return Err(("failed", Some(why.into())));
     }
     let body = format!("{body}\n\n{}", input.text);
@@ -489,42 +505,6 @@ pub(crate) fn create_comment(
     crate::prs::show::draft_of(&made).ok_or(("invalid-data", None))
 }
 
-pub fn discard(call: &Call) -> Option<ExitCode> {
-    let json = call.json;
-    let project = call.one("project")?;
-    let number = crate::prs::reach::number(call.one("number")?);
-    let id = call.one("id")?;
-    let at = match crate::prs::reach::reach(call, project)? {
-        Ok(at) => at,
-        Err(failure) => return Some(failure.answer(json)),
-    };
-    let read = if at.provider == "github" {
-        discard_github(&at.repo, number, id)
-    } else {
-        discard_bitbucket(&at.repo, number, id)
-    };
-    if let Err(failure) = unwrap(at.cli(), read) {
-        return Some(failure.answer(json));
-    }
-    let n = crate::shared::formats::js_json::number_text(number);
-    let action = crate::receipts::write::Action {
-        kind_type: "action",
-        kind: "connection",
-        summary: format!("Discarded a pending comment on {project} #{n}"),
-        project: Some(project.to_owned()),
-        inputs: json!({"project": project, "number": crate::shared::formats::js_json::number(number), "id": id}),
-        outputs: json!({"provider": at.provider, "id": id}),
-        ..Default::default()
-    };
-    let kept = crate::receipts::write::record(call, action)?;
-    Some(crate::receipts::write::recorded(
-        json,
-        json!({"id": id}),
-        &format!("Discarded {id}"),
-        kept,
-    ))
-}
-
 /// Refused: `id` is posted, another person's, or of another pull request.
 pub(crate) fn not_mine(id: &str, number: f64) -> ReadFailure {
     let n = crate::shared::formats::js_json::number_text(number);
@@ -550,81 +530,6 @@ pub(crate) fn own_github(repo: &str, number: f64, id: &str) -> Result<(), ReadFa
     } else {
         Err(not_mine(id, number))
     }
-}
-
-/// `discardGithub`: only a draft of mine on this PR; a comment deleted, or the summary cleared
-/// (the review removed when nothing is left in it).
-fn discard_github(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> {
-    own_github(repo, number, id)?;
-    let Some(review) = id.strip_prefix(SUMMARY_PREFIX) else {
-        let raw = gh_graphql(repo, DELETE_COMMENT, &[("id", id)], &[])?;
-        at(&raw, &["deletePullRequestReviewComment"])?
-            .as_object()
-            .ok_or(("invalid-data", None))?;
-        return Ok(());
-    };
-    let raw = gh_graphql(repo, SUMMARY, &[("review", review), ("body", "")], &[])?;
-    let left = at(
-        &raw,
-        &[
-            "updatePullRequestReview",
-            "pullRequestReview",
-            "comments",
-            "totalCount",
-        ],
-    )?;
-    if left.as_f64() == Some(0.0) {
-        let raw = gh_graphql(repo, DELETE_EMPTY, &[("review", review)], &[])?;
-        raw.get("data")
-            .and_then(|d| d.get("deletePullRequestReview"))
-            .ok_or(("invalid-data", None))?;
-    }
-    Ok(())
-}
-
-/// `discardBitbucket`: the comment deleted once it reads still pending; a posted one stays.
-fn discard_bitbucket(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> {
-    let n = crate::shared::formats::js_json::number_text(number);
-    let (comment, repo_flag) = (format!("--comment={id}"), format!("--repo={repo}"));
-    let found = twg(&[
-        "bitbucket",
-        "pull-requests",
-        "comment",
-        "get",
-        &n,
-        &comment,
-        &repo_flag,
-    ])?;
-    match found.get("pending").and_then(Value::as_bool) {
-        None => return Err(("invalid-data", None)),
-        Some(false) => return Err(("failed", Some("not a pending draft".into()))),
-        Some(true) => {}
-    }
-    delete_comment(repo, number, id)
-}
-
-/// bitbucket-drafts.ts `deleteComment`: the comment deleted.
-pub(crate) fn delete_comment(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> {
-    let n = crate::shared::formats::js_json::number_text(number);
-    let (pr, comment, repo_flag) = (
-        format!("--pull-request={n}"),
-        format!("--comment={id}"),
-        format!("--repo={repo}"),
-    );
-    let gone = twg(&[
-        "bitbucket",
-        "pull-requests",
-        "comment",
-        "delete",
-        &pr,
-        &comment,
-        &repo_flag,
-        "--yes",
-    ])?;
-    if gone.get("deleted") != Some(&Value::Bool(true)) {
-        return Err(("invalid-data", None));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

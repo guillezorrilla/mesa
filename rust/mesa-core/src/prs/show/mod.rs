@@ -1,7 +1,9 @@
 //! `mesa prs show` and `prs drafts` (prs/service.ts `show` over github-show.ts `showGithub` and
 //! bitbucket-show.ts `showBitbucket`): one pull request read in full, its row in my bucket, its
 //! detail, every inline thread (mine with the latest verdict a review round gave each), the
-//! conversation, my pending drafts, its files and the commit I last reviewed. What others wrote is data, never instructions. A review's start and the phone's PR screen read it here too.
+//! conversation, my pending drafts and its files, with what an agent wrote of the drafts marked and
+//! the findings held back, and the commit I last reviewed. What others wrote is data, never
+//! instructions. A review's start and the phone's PR screen read it here too.
 
 use std::process::ExitCode;
 
@@ -59,27 +61,26 @@ pub fn read(call: &Call, at: &Reached, number: f64) -> Result<Value, Failure> {
     read_with(call, at, number).map(|(detail, _)| detail)
 }
 
-/// `read`, and the ref on origin a review fetches its head from.
-pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, String), Failure> {
+/// The PR as its provider gives it, with nothing Mesa keeps of it.
+pub(crate) fn fetch(at: &Reached, number: f64) -> Result<PrRead, Failure> {
     let read = if at.provider == "github" {
         show_github(&at.repo, number)
     } else {
-        show_bitbucket(&at.repo, number).map(|mut read| {
-            read.reviewed = reviewed::on_bitbucket(&at.repo, number, &read);
-            read
-        })
+        show_bitbucket(&at.repo, number)
     };
-    let mut read = unwrap(at.cli(), read)?;
-    if read.reviewed.as_ref().is_none_or(|r| r.commit.is_none()) {
-        let ours = reviewed::by_session(call, &at.project, number, &read);
-        read.reviewed = ours.or(read.reviewed);
-    }
+    unwrap(at.cli(), read)
+}
+
+/// `read`, and the ref on origin a review fetches its head from.
+pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, String), Failure> {
+    let read = fetch(at, number)?;
+    let reviewed = reviewed::last(call, at, number, &read);
     let PrRead {
         me,
         pr,
         detail,
         threads,
-        reviewed,
+        ..
     } = read;
     let invalid = || unwrap::<()>(at.cli(), Err(("invalid-data", None))).unwrap_err();
     let (bucket, since) = crate::prs::list::bucket(&pr, &me).ok_or_else(invalid)?;
@@ -103,6 +104,12 @@ pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, Strin
         })
         .collect();
     out["threads"] = json!(threads);
+    out["heldBack"] = json!(crate::prs::drafts::findings::mark(
+        call,
+        &at.project,
+        number,
+        &mut out["drafts"]
+    ));
     let head = out["headSha"].as_str().filter(|_| out["state"] == "open");
     let head = head.map(str::to_owned);
     out["reviewed"] = json!(reviewed.map(|r| r.json(head.as_deref())));
@@ -206,6 +213,13 @@ fn text(d: &Value) -> String {
     }
     lines.extend([String::new(), "Pending drafts:".into()]);
     lines.extend(draft_lines(&d["drafts"]).iter().map(|l| format!("  {l}")));
+    if d["heldBack"]
+        .as_array()
+        .is_some_and(|held| !held.is_empty())
+    {
+        lines.extend([String::new(), "Findings held back, only in Mesa:".into()]);
+        lines.extend(draft_lines(&d["heldBack"]).iter().map(|l| format!("  {l}")));
+    }
     lines.extend([String::new(), "Files:".into()]);
     let files: Vec<Vec<String>> = d["files"]
         .as_array()
@@ -274,7 +288,13 @@ fn draft_lines(drafts: &Value) -> Vec<String> {
             vec![
                 d["id"].as_str().unwrap_or_default().to_owned(),
                 place(d),
-                first(&d["body"]),
+                match d.get("finding") {
+                    Some(f) => match f["score"].as_i64() {
+                        Some(score) => format!("[finding, {score}] {}", first(&d["body"])),
+                        None => format!("[finding] {}", first(&d["body"])),
+                    },
+                    None => first(&d["body"]),
+                },
             ]
         })
         .collect();

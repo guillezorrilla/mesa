@@ -3,7 +3,7 @@ import type { CliState } from '../lib/cli-state.js';
 import type { Bucket, PrFacts, Since } from './buckets.js';
 import type { PrProvider } from './provider.js';
 import type { PrQueue } from './queue.js';
-import type { PrHead, PrRead, PrThread } from './reader.js';
+import type { PrDraft, PrHead, PrRead, PrThread } from './reader.js';
 import type { ThreadVerdict } from './verdicts.js';
 
 /** A project's PR provider and its CLI's state; `next` is the command that unblocks it, if any. */
@@ -61,6 +61,8 @@ export type PrDetail = PrStanding &
     reviewed: { commit: string | null; moved: boolean } | null;
     /** Every thread, mine with the latest verdict a review round gave it (CONTEXT.md, Comment verdict). */
     threads: (PrThread & { verdict?: ThreadVerdict })[];
+    /** Findings held back when I finished a review: their words are in Mesa alone. */
+    heldBack: PrDraft[];
   };
 
 /** One file as it is at the PR's head (mesa prs file): untrusted text, shown plain. */

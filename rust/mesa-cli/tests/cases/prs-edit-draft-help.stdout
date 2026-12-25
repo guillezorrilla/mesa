@@ -1,6 +1,6 @@
 Usage: mesa prs edit-draft <project> <number> <id> --text <string> [flags]
 
-Change the words of one of your pending draft comments on a pull request; on Bitbucket it gets a new id
+Change the words of one of your pending draft comments on a pull request, or of an agent's finding, which makes it yours; on Bitbucket it gets a new id
 
 Flags:
   --text <string>  The comment's new words

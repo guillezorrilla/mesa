@@ -98,6 +98,7 @@ const detail = (over: Partial<PrDetail> = {}): PrDetail => ({
   ],
   conversation: [],
   drafts: [],
+  heldBack: [],
   files: [
     { path: 'src/edge/cache.ts', additions: 141, deletions: 38 },
     { path: 'test/edge/cache.test.ts', additions: 83, deletions: 19 },
