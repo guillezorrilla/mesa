@@ -2,13 +2,14 @@ import type { PrDetail, PrDraft } from '@mesa/core';
 import { Button } from '@/components/ui/button';
 import { lineLabel } from '@/features/git/diff/notes/lineLabel';
 import { endsOf } from '@/features/git/diff/notes/useLinePick';
-import type { DraftPlace } from '@/lib/client/projects/prs';
+import type { LinesPlace } from '@/lib/client/projects/prs';
 import type { OnLine } from './threads/onLine';
 import { ThreadCard } from './threads/ThreadCard';
-import { shortPlace, type Thread } from './threads/threadPlace';
+import { type Place, shortPlace, type Thread } from './threads/threadPlace';
 import type { PrThreads } from './threads/usePrThreads';
 import type { PrActs } from './usePrActs';
 import { DraftText } from './writing/DraftText';
+import { SinceField } from './writing/SinceField';
 import { editId, type LineComment, type PrWriting, replyId } from './writing/usePrWriting';
 import { WritingField } from './writing/WritingField';
 
@@ -20,9 +21,13 @@ export function usePrNotes(props: {
   acts: PrActs;
   threads: PrThreads;
   writing: PrWriting;
+  /** Whether the diff has a place for a comment there. */
+  shows: (place: Place) => boolean;
+  /** The file open whole over the diff, which has the fields of its new lines itself. */
+  whole?: string;
   onDiscard: (draft: PrDraft) => void;
 }) {
-  const { pr, acts, threads, writing } = props;
+  const { pr, acts, threads, writing, shows, whole } = props;
   // A finding is not mine until I decide on it.
   const mine = pr.drafts.filter((draft) => !draft.finding);
   const threadOf = (draft: PrDraft) =>
@@ -113,16 +118,21 @@ export function usePrNotes(props: {
       </ThreadCard>
     );
   };
-  const commentField = (comment: LineComment, options: { placed?: boolean; hint?: boolean }) => {
+  const commentField = (
+    comment: LineComment,
+    options: { placed?: boolean; hint?: boolean; since?: boolean } = {},
+  ) => {
     const { id, path, side } = comment;
     const { first, last } = endsOf(comment);
     const lines = lineLabel(first, last, side);
-    const place: DraftPlace = { path, line: last, side, ...(last > first ? { from: first } : {}) };
+    const place: LinesPlace = { path, line: last, side, ...(last > first ? { from: first } : {}) };
+    const Field = options.since ? SinceField : WritingField;
     return (
-      <WritingField
+      <Field
         key={id}
         pr={pr}
         id={id}
+        place={place}
         name={`Comment on ${lines.toLowerCase()}`}
         label={options.placed ? `${path}, ${lines.toLowerCase()}` : lines}
         placeholder={`A comment for ${pr.author}`}
@@ -136,14 +146,23 @@ export function usePrNotes(props: {
   };
   /** My drafts that no thread shows. */
   const apart = mine.filter((draft) => !threadOf(draft));
+  const placeOf = (comment: LineComment) => ({
+    path: comment.path,
+    line: endsOf(comment).last,
+    side: comment.side,
+  });
+  // One field for one comment: two would each keep their own words.
+  const onDiff = writing.comments.filter(({ path }) => path !== whole);
   return {
     threadCard,
     draftCard,
     commentField,
     threadOf,
-    /** What is on the lines of `path`; `whole`: its file is open over them, with its own fields. */
-    on: (path: string, whole: boolean): OnLine[] => [
-      ...threads.all
+    /** Comments being written on what the diff does not show, so that none is out of sight. */
+    adrift: onDiff.filter((comment) => !shows(placeOf(comment))),
+    /** What the diff has on the lines of `path`; `since`: it is the one since my review. */
+    on: (path: string, since: boolean): OnLine[] => [
+      ...threads.shown
         .filter((thread) => thread.path === path)
         .map((thread) => ({
           key: thread.id,
@@ -152,21 +171,20 @@ export function usePrNotes(props: {
           draw: (placed: boolean) => threadCard(thread, placed),
         })),
       ...apart
-        .filter((draft) => draft.path === path)
+        .filter((draft) => draft.path === path && shows(draft))
         .map((draft) => ({
           key: draft.id,
           place: draft,
           counts: true,
           draw: (placed: boolean) => draftCard(draft, placed),
         })),
-      // One field for one comment: two would each keep their own words.
-      ...(whole ? [] : writing.comments)
-        .filter((comment) => comment.path === path)
+      ...onDiff
+        .filter((comment) => comment.path === path && shows(placeOf(comment)))
         .map((comment) => ({
           key: comment.id,
-          place: { path, line: endsOf(comment).last, side: comment.side },
+          place: placeOf(comment),
           counts: false,
-          draw: (placed: boolean) => commentField(comment, { placed, hint: true }),
+          draw: (placed: boolean) => commentField(comment, { placed, hint: true, since }),
         })),
     ],
   };

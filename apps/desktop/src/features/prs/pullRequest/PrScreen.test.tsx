@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { PrDetail, PrList, TreeRow } from '@mesa/core';
+import type { DiffRow, PrDetail, PrList, PrSince, TreeRow } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import { App } from '@/app/App';
@@ -8,6 +8,7 @@ import {
   click,
   PR_DRAFTS as DRAFTS,
   prDetail as detail,
+  diffMeta,
   envelope,
   failure,
   fakeBridge,
@@ -708,4 +709,98 @@ test('a review session run by Codex says only its prompt guards it', async () =>
   const again = await startable(detail(), { sessions: [claude] });
   await click(tab('About'));
   expect(again.byTestId('review-label').at(-1)?.textContent).not.toContain('prompt only');
+});
+
+/** What came after my review: one line, with a thread on it. */
+const NEW_ROWS: DiffRow[] = [
+  diffMeta('diff --git a/src/edge/cache.ts b/src/edge/cache.ts'),
+  diffMeta('@@ -40,3 +40,3 @@'),
+  { kind: 'context', left: 'const ttl = 60;', right: 'const ttl = 60;', oldLine: 40, newLine: 40 },
+  { kind: 'context', left: 'let hits = 0;', right: 'let hits = 0;', oldLine: 41, newLine: 41 },
+  { kind: 'change', left: 'key(it)', right: 'key(item, width)', oldLine: 42, newLine: 42 },
+];
+/** The screen on a next round, whose changes since my review are `since`; which changes it asked for. */
+async function nextRound(since: Partial<PrSince> = {}, over: Partial<PrDetail> = {}) {
+  const said = { commit: 'a1', gone: false, commits: 2, ...since };
+  const { calls } = await show(detail({ reviewed: { commit: 'a1', moved: true }, ...over }), {
+    'prs diff': (args) =>
+      args.includes('--since-review')
+        ? envelope({ rows: said.commits === null ? ROWS : NEW_ROWS, since: said })
+        : envelope({ rows: ROWS }),
+  });
+  return () => calls.filter((c) => c[2] === 'diff').map((c) => c.includes('--since-review'));
+}
+const which = () =>
+  [...document.querySelectorAll('[aria-label="Which changes"] [role="radio"]')].map((option) => [
+    option.textContent,
+    option.getAttribute('aria-checked') === 'true',
+  ]);
+
+test('a next round opens on what came since my review, and has all the changes too', async () => {
+  const asked = await nextRound();
+  expect(asked()).toEqual([true]);
+  expect(which()).toEqual([
+    ['Since your review', true],
+    ['All changes', false],
+  ]);
+  // Git's count, not the provider's three.
+  const line =
+    'lee-park pushed 2 commits and replied 2 times since your review 5h ago. 1 of your 2 comments resolved.Read the answers';
+  expect(status()).toBe(line);
+  expect(files()).toEqual(['src/edge', 'cache.ts1+1 -1M']);
+  // The old line of another's comment is the base's, which is not on the left here.
+  expect(cards()).toEqual([['Comment by You, cache.ts:42', false, false]]);
+  await press('n');
+  await press('n');
+  expect(cards()).toEqual([['Comment by You, cache.ts:42', true, true]]);
+  expect(document.body.textContent).toContain('1 of 1 comment');
+
+  await click(button('All changes'));
+  expect(asked()).toEqual([true, false]);
+  expect(cards()).toHaveLength(3);
+  expect(status()).toBe(line);
+});
+
+test('a comment the shorter diff does not have is in the column, and goes to it in all', async () => {
+  await nextRound();
+  expect(side()).toContain('Missing test for the 304 path');
+  const row = [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] li button')].find((b) =>
+    b.textContent?.includes('Someone else asks'),
+  );
+  await click(row);
+  await press('Shift');
+  expect(which()[1]).toEqual(['All changes', true]);
+  expect(cards()[0]).toEqual(['Comment by kim-o, cache.ts:40 (old)', true, true]);
+});
+
+test('a comment pressed while the changes are read waits for them, and stays on the shorter diff', async () => {
+  let answer = () => {};
+  const read = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const since = { commit: 'a1', gone: false, commits: 2 };
+  await show(detail({ reviewed: { commit: 'a1', moved: true } }), {
+    'prs diff': () => read.then(() => envelope({ rows: NEW_ROWS, since })),
+  });
+  await click(document.querySelector<HTMLElement>('[data-group="Resolved"] button') ?? undefined);
+  const mine = [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] li button')].find(
+    (row) => row.textContent?.includes('cache.ts:42'),
+  );
+  expect(mine).toBeDefined();
+  await click(mine);
+  expect(cards()).toEqual([]);
+  answer();
+  await press('Shift');
+  await press('Shift');
+  expect(which()[0]).toEqual(['Since your review', true]);
+  expect(cards()).toEqual([['Comment by You, cache.ts:42', true, true]]);
+});
+
+test('when what is new cannot be told, all the changes show, with why', async () => {
+  await nextRound({ gone: true, commits: null }, { bucket: 'waiting' });
+  expect(which()).toEqual([]);
+  expect(cards()).toHaveLength(3);
+  expect(status()).toContain('The commit you reviewed is gone, so these are all the changes.');
+  await nextRound({ commits: null, problem: 'cannot fetch main: timed out' });
+  expect(status()).toContain('as Mesa could not compare: cannot fetch main: timed out.');
 });

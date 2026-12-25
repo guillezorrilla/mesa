@@ -1,7 +1,8 @@
+import type { PrDetail } from '@mesa/core';
 import { useState } from 'react';
 import { NoteField } from '@/features/git/diff/notes/NoteField';
 import { useAct } from '@/lib/calls/useAct';
-import type { PrRef } from '@/lib/client/projects/prs';
+import type { LinesPlace } from '@/lib/client/projects/prs';
 import { useKeptText } from './useKeptText';
 
 /**
@@ -9,7 +10,7 @@ import { useKeptText } from './useKeptText';
  * and a save that fails says why under them.
  */
 export function WritingField(props: {
-  pr: PrRef;
+  pr: PrDetail;
   /** Its name among the pull request's fields. */
   id: string;
   /** Names it for readers. */
@@ -20,6 +21,11 @@ export function WritingField(props: {
   save: string;
   hint?: string;
   focus: boolean;
+  /** The lines it is on, for a comment. */
+  place?: LinesPlace;
+  /** Not to be saved yet, and why it cannot be. */
+  waits?: boolean;
+  refused?: string;
   /** Resolves to why it was not saved, or nothing once it was. */
   onSave: (text: string) => Promise<string | undefined>;
   onClose: () => void;
@@ -42,7 +48,8 @@ export function WritingField(props: {
       initial={text}
       onText={keep}
       busy={acting}
-      failed={failed}
+      held={props.waits || props.refused !== undefined}
+      failed={props.refused ?? failed}
       onCancel={drop}
       onClose={props.onClose}
       onSave={(words) =>

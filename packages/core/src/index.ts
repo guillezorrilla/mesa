@@ -241,7 +241,15 @@ export type { CheckedRun, CheckLog, PrChecks, PrComment, PrCreated } from './prs
 export type { PrDefaults, ReviewMode } from './prs/defaults.js';
 export type { MergeMethod } from './prs/merge-methods.js';
 export type { PrDraft } from './prs/reader.js';
-export type { PrDetail, PrFileText, PrList, PrPatch, PrRow, PrSetupRow } from './prs/service.js';
+export type {
+  PrDetail,
+  PrFileText,
+  PrList,
+  PrPatch,
+  PrRow,
+  PrSetupRow,
+  PrSince,
+} from './prs/service.js';
 export type { ReviewVoice } from './prs/voice.js';
 export type { Recorded } from './receipts/recorder.js';
 export type { ReceiptEntry } from './receipts/store.js';

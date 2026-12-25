@@ -40,14 +40,23 @@ export function PrReview(props: {
   const { columns, stack, threads, tab } = review;
   const { room } = stack;
   const writing = usePrWriting(pr);
-  const notes = usePrNotes({ pr, acts, threads, writing, onDiscard: props.onDiscard });
-  // What is being written on a file the changes no longer have.
-  const adrift = review.diff.data
-    ? writing.comments.filter((comment) => !review.inDiff(comment.path))
-    : [];
+  const notes = usePrNotes({
+    pr,
+    acts,
+    threads,
+    writing,
+    shows: review.shows,
+    whole: review.whole?.path,
+    onDiscard: props.onDiscard,
+  });
   return (
     <>
-      <PrNotices pr={pr} onAnswers={review.answers} onFinish={props.onFinish} />
+      <PrNotices
+        pr={pr}
+        since={review.since}
+        onAnswers={review.answers}
+        onFinish={props.onFinish}
+      />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
       <div ref={row} onKeyDown={stack.onKeyDown} className="relative flex min-h-0 flex-1">
         {columns.files && (
@@ -59,10 +68,13 @@ export function PrReview(props: {
             keep={DIFF_MIN}
           >
             <FilesColumn
-              files={pr.files}
+              // The provider counts every change, which the shorter diff is not.
+              files={review.view === 'since' && review.diff.data ? [] : pr.files}
               stack={stack}
               search={search}
-              notesOn={(path) => notes.on(path, false).filter(({ counts }) => counts).length}
+              notesOn={(path) =>
+                notes.on(path, review.view === 'since').filter(({ counts }) => counts).length
+              }
               onHide={() => columns.showFiles(false)}
               current={review.current}
               onShow={review.showFile}
@@ -77,6 +89,8 @@ export function PrReview(props: {
           className="flex min-h-0 flex-1 basis-0 flex-col"
         >
           <ChangesBar
+            view={review.view}
+            onView={review.showView}
             stack={stack}
             threads={threads}
             onStep={review.step}
@@ -86,10 +100,12 @@ export function PrReview(props: {
           />
           <ChangesPane
             pr={pr}
+            view={review.view}
             diff={review.diff}
             stack={stack}
             notes={notes}
             writing={writing}
+            onAll={(path) => review.goToPlace({ path, line: null })}
             look={look.look}
             whole={review.whole}
             onWhole={review.setWhole}
@@ -110,9 +126,9 @@ export function PrReview(props: {
               comments={pr.threads.length + pr.drafts.length + pr.conversation.length}
               onHide={() => columns.showSide(false)}
             >
-              {adrift.length > 0 && (
+              {review.diff.data && notes.adrift.length > 0 && (
                 <div className="px-3">
-                  {adrift.map((comment) => notes.commentField(comment, { placed: true }))}
+                  {notes.adrift.map((comment) => notes.commentField(comment, { placed: true }))}
                 </div>
               )}
               {tab === 'comments' ? (
@@ -123,10 +139,11 @@ export function PrReview(props: {
                   inDiff={review.inDiff}
                   onGo={review.goToThread}
                   onGoToDraft={review.goToPlace}
+                  canGoTo={review.canGoTo}
                   onDiscard={props.onDiscard}
                 />
               ) : (
-                <AboutPanel pr={pr} sessions={props.sessions} />
+                <AboutPanel pr={pr} since={review.since} sessions={props.sessions} />
               )}
             </SideColumn>
           </KeptColumn>

@@ -19,6 +19,7 @@ export function CommentsPanel(props: {
   inDiff: (path: string | null) => boolean;
   onGo: (thread: Thread) => void;
   onGoToDraft: (draft: PrDraft) => void;
+  canGoTo: (draft: PrDraft) => boolean;
   onDiscard: (draft: PrDraft) => void;
 }) {
   const { pr, threads, notes, inDiff } = props;
@@ -62,7 +63,7 @@ export function CommentsPanel(props: {
           <ul>
             {drafts.map((draft) => {
               const thread = notes.threadOf(draft);
-              const shown = inDiff(draft.path);
+              const shown = props.canGoTo(draft);
               // Nothing else shows this one, so here is where it is changed.
               if (!draft.finding && !thread && !shown)
                 return <li key={draft.id}>{notes.draftCard(draft, true)}</li>;

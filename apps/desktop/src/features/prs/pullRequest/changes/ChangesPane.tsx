@@ -10,14 +10,18 @@ import type { PrNotes } from '../usePrNotes';
 import { WholeFile } from '../wholeFile/WholeFile';
 import type { PrWriting } from '../writing/usePrWriting';
 import { ThreadedFile } from './ThreadedFile';
+import type { ChangesView } from './usePrChanges';
 
 /** The changes as one diff with every comment on its line, and a file opened whole over them. */
 export function ChangesPane(props: {
   pr: PrDetail;
+  view: ChangesView;
   diff: Pick<CommandState<unknown>, 'data' | 'error' | 'refresh'>;
   stack: DiffStackState;
   notes: PrNotes;
   writing: PrWriting;
+  /** Shows all the changes, at that file. */
+  onAll: (path: string) => void;
   look: ReturnType<typeof useDiffLook>['look'];
   /** The file shown whole. */
   whole?: DiffFile;
@@ -38,8 +42,9 @@ export function ChangesPane(props: {
             renderFile={(section) => (
               <ThreadedFile
                 section={section}
-                notes={notes.on(section.file.path, section.file.path === whole?.path)}
+                notes={notes.on(section.file.path, props.view === 'since')}
                 writing={writing}
+                onAll={props.view === 'since' ? () => props.onAll(section.file.path) : undefined}
               />
             )}
           />
@@ -59,9 +64,11 @@ export function ChangesPane(props: {
           message={
             !diff.data
               ? 'Reading the changes...'
-              : pr.files.length
-                ? 'No diff to show for these files.'
-                : 'No changed files.'
+              : props.view === 'since'
+                ? 'The changes are as you reviewed them.'
+                : pr.files.length
+                  ? 'No diff to show for these files.'
+                  : 'No changed files.'
           }
         />
       )}
@@ -75,7 +82,7 @@ export function ChangesPane(props: {
         >
           {writing.comments
             .filter(({ path, side }) => path === whole.path && side === 'new')
-            .map((comment) => notes.commentField(comment, {}))}
+            .map((comment) => notes.commentField(comment))}
         </WholeFile>
       )}
     </div>

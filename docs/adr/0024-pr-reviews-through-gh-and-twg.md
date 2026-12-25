@@ -147,3 +147,22 @@ A review session's drafts sit on the provider beside the person's, and a submit 
 - Drafts a review session left before this version have no record, so they count as the person's own.
 
 Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_finish_*`: the order of calls on both providers, a finding held back, listed and kept again, a summary with both people's words, each way to decide, the refusal in a review session, a plain one and Claude Code outside Mesa with no provider call, a refused submit and a refused approval). Fakes only: no review was sent to a real pull request. The answer of `twg`'s `approve` and `request-changes` comes from its 1.6.0 code.
+
+## Amended 2026-12-25: only what changed since my last review (#1701)
+
+`mesa prs diff <project> <number> --since-review` compares the head I last reviewed with the head now. Git does it in the project's own checkout, for both providers alike: a provider's compare counts what a merge of the base brought in as the branch's changes, and does not follow a rebase. It asks origin for the base's tip, as the one GitHub names can be older than what was merged into the branch, and fetches what the checkout lacks, as objects alone: no branch, tag or `FETCH_HEAD` changes. The left side of the diff is the reviewed commit with the base the head now has merged in (`git merge-tree`), so what came from the base is on both sides. Where the two conflict the left side keeps the reviewed lines, so how the author settled it shows. Commits are counted without merges and without those a rebase only moved.
+
+The reviewed commit is the provider's when it has one: a GitHub review names it, except one that is only an answer in a thread, and on Bitbucket `twg`'s `pull-requests activity` says which commit was the head when I last approved, asked for changes or commented on a line (one more call per pull request I wrote on). Else it is the head `mesa prs finish` read when it last sent my review, kept in the profile (`prs/<project>/<number>.reviewed.json`), as a Bitbucket review of text alone leaves only a comment in the conversation. Else it is the head of the last review session that is through and began before my last word. When that commit is gone, or git cannot reach origin, the whole diff comes back from the provider with why. Bitbucket shortens the hashes in its activity, which git cannot fetch by: after a force push there, a reviewed commit the checkout never had counts as gone.
+
+Evidence: `rust/mesa-cli/tests/app_prs.rs` on real git repositories (a merge of the base touching the same file, a rebase, a merge taken out again, a commit gone, origin out of reach, a session's head, a Bitbucket fork), `apps/desktop/src/features/prs/pullRequest/PrScreen.test.tsx`. The shape of the activity and GitHub's stale base were read on public repositories on 2026-12-25. No fetch from a real provider was run.
+
+## Amended 2026-12-25: writing in the app (#1699)
+
+The PR screen writes Pending drafts on lines and in threads and finishes the review, through `mesa prs draft`, `edit-draft` and `finish`; it has no rule of its own for a place, and shows a provider's refusal where the words are.
+
+- What is being written is kept on this Mac, per profile and pull request, from the first key until it is saved or cancelled: a refresh, a visit elsewhere, a failed save and a failed finish leave it. The verdict is not kept, so an approval is picked each time.
+- On Since your review the old lines are of the reviewed commit, not of the base, so a comment on one would land on another line: an old line there leads to All changes instead. A new line is looked for in all the changes before a comment on it can be saved, as that diff is the one the provider takes comments on.
+- An undecided finding has no card and no Edit there until #1700. Finish review counts it apart, with the ones held back, as not sent.
+- `mesa prs show --json` gives my `verdict` by the list's rule, so the screen says it after a finish.
+
+Evidence: `apps/desktop/src/features/prs/pullRequest/writing/writing.test.tsx`, `rust/mesa-cli/tests/app_prs.rs` (`prs_show_says_my_verdict`), and the app on a throwaway profile with faked providers. No comment or review was sent to a real pull request.

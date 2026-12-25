@@ -8,6 +8,7 @@ use super::{PrRead, SUMMARY_PREFIX};
 use crate::prs::checks::row::{github_check, github_rollup, order_checks};
 use crate::prs::list::{Failure as ReadFailure, PR_FACTS, line_of, nodes, text};
 use crate::prs::reach::{gh_graphql, repo_vars};
+use crate::prs::since::reviewed;
 
 /// github-show.ts's QUERY, PR_FACTS and THREADS appended.
 /// shortcut: the last 100 conversation comments and reviews; page through them when more are missed.
@@ -16,7 +17,7 @@ const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       ...PrFacts
-      isDraft mergeable body baseRefName headRefOid additions deletions
+      isDraft mergeable body baseRefName headRefOid baseRefOid additions deletions
       autoMergeRequest { mergeMethod }
       files(first: 100) { nodes { path additions deletions } }
       head: commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 50) { nodes {
@@ -26,7 +27,10 @@ const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
 } } } } } }
       threads: reviewThreads(first: 100) { ...Threads }
       conversation: comments(last: 100) { nodes { body createdAt author { login } } }
-      summaries: reviews(last: 100) { nodes { body createdAt state author { login } } }
+      summaries: reviews(last: 100) { nodes {
+        body createdAt state author { login }
+        commit { oid } comments(first: 20) { nodes { replyTo { id } } }
+      } }
       pending: reviews(states: PENDING, first: 1) {
         nodes { id body comments(first: 100) { nodes { id path line body replyTo { id } } } }
       }
@@ -123,6 +127,9 @@ fn github_read(raw: &Value, threads: &[Value]) -> Option<PrRead> {
     if let Some(sha) = node.get("headRefOid").and_then(Value::as_str) {
         detail.insert("headSha".into(), json!(sha));
     }
+    if let Some(sha) = node.get("baseRefOid").and_then(Value::as_str) {
+        detail.insert("baseSha".into(), json!(sha));
+    }
     detail.insert("additions".into(), int("additions")?);
     detail.insert("deletions".into(), int("deletions")?);
     detail.insert("checks".into(), checks);
@@ -135,7 +142,9 @@ fn github_read(raw: &Value, threads: &[Value]) -> Option<PrRead> {
     detail.insert("drafts".into(), json!(drafts));
     detail.insert("files".into(), json!(files));
     let threads = github_threads::rows(threads, &me, &pr)?;
+    let reviewed = reviewed::on_github(nodes(node.get("summaries")?)?, &me);
     Some(PrRead {
+        reviewed,
         me,
         pr,
         detail,

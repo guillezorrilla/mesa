@@ -20,7 +20,9 @@ export function NoteField(props: {
   /** At the start of its last line. */
   hint?: string;
   busy: boolean;
-  /** Why the last save did not go through. */
+  /** Its words can be written, but not saved now. */
+  held?: boolean;
+  /** Why the last save did not go through, or one cannot. */
   failed?: string;
   /** Takes the keyboard as it shows; it does unless told not to. */
   focus?: boolean;
@@ -40,8 +42,9 @@ export function NoteField(props: {
     // After the words it already has.
     box.current.setSelectionRange(box.current.value.length, box.current.value.length);
   }, [focus]);
+  const canSave = text.trim() !== '' && !busy && !props.held;
   const save = () => {
-    if (text.trim() && !busy) props.onSave(text);
+    if (canSave) props.onSave(text);
   };
   return (
     <div className="my-1.5 grid max-w-3xl gap-2 rounded-md border border-state-waiting/60 bg-background p-2.5 font-sans">
@@ -70,7 +73,7 @@ export function NoteField(props: {
         <Button size="xs" variant="ghost" disabled={busy} onClick={props.onCancel}>
           Cancel
         </Button>
-        <Button size="xs" disabled={busy || !text.trim()} onClick={save}>
+        <Button size="xs" disabled={!canSave} onClick={save}>
           {props.save ?? 'Save'} <Kbd>⌘↵</Kbd>
         </Button>
       </div>

@@ -1,6 +1,6 @@
 //! `mesa prs diff` (prs/service.ts `diff` over github-diff.ts and bitbucket-diff.ts): one pull
 //! request's changes, base to head, as one patch, and the rows the diff views draw. The phone's
-//! PR changes read it here too.
+//! PR changes read it here too. With `--since-review`, only what came after my last review (since/).
 
 use std::process::ExitCode;
 
@@ -13,20 +13,30 @@ use crate::prs::reach::{Reached, unwrap};
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let number = crate::prs::reach::number(call.one("number")?);
-    let patch =
-        crate::prs::reach::reach(call, call.one("project")?)?.and_then(|at| patch(&at, number));
-    let patch = match patch {
-        Ok(patch) => patch,
+    let since = call.values.given("since-review");
+    let read = crate::prs::reach::reach(call, call.one("project")?)?.and_then(|at| {
+        if since {
+            let since = crate::prs::since::read(call, &at, number)?;
+            return Ok((since.patch, Some((since.said, since.words))));
+        }
+        Ok((patch(&at, number)?, None))
+    });
+    let (patch, since) = match read {
+        Ok(read) => read,
         Err(failure) => return Some(failure.answer(json)),
     };
     // The rows carry the patch already; --json leaves the raw text out, as mesa diff does.
-    let data = json!({"rows": crate::git::command::diff_rows(&patch)?});
-    let text = if patch.is_empty() {
-        "No changes."
+    let mut data = json!({"rows": crate::git::command::diff_rows(&patch)?});
+    let mut text = if patch.is_empty() {
+        "No changes.".to_owned()
     } else {
-        patch.as_str()
+        patch
     };
-    Some(say_data(json, &data, text))
+    if let Some((said, words)) = since {
+        data["since"] = said;
+        text = format!("{words}\n\n{text}");
+    }
+    Some(say_data(json, &data, &text))
 }
 
 /// The PR's patch: `gh pr diff` (GitHub refuses one past its own limits, a failed read), or twg's

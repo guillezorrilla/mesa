@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import type { PrDetail, PrDraft } from '@mesa/core';
+import type { DiffRow, PrDetail, PrDraft } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import {
   button,
   click,
+  diffMeta,
   envelope,
   failure,
   fakeBridge,
@@ -15,6 +16,7 @@ import {
   pointer,
   prDetail,
   press,
+  radio,
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
@@ -285,4 +287,56 @@ test('a finish that fails keeps the words and says why; once sent the screen has
   );
   await click(byTestId('finish-review')[0]);
   expect(box('Your words')?.value).toBe('');
+});
+
+/** The changes since my review: a line of them, 7, is as in the base, so all the changes lack it. */
+const SINCE_ROWS: DiffRow[] = [
+  diffMeta('diff --git a/src/edge/cache.ts b/src/edge/cache.ts'),
+  diffMeta('@@ -7 +7 @@'),
+  { kind: 'change', left: 'let ttl;', right: 'const ttl = 1;', oldLine: 7, newLine: 7 },
+  diffMeta('@@ -42 +42 @@'),
+  { kind: 'change', left: 'key(it)', right: 'key(item, width)', oldLine: 42, newLine: 42 },
+];
+const nextRound = () =>
+  show(() => prDetail({ reviewed: { commit: 'a1', moved: true } }), {
+    'prs diff': (args) =>
+      args.includes('--since-review')
+        ? envelope({ rows: SINCE_ROWS, since: { commit: 'a1', gone: false, commits: 1 } })
+        : envelope({ rows: PR_ROWS }),
+    'prs draft': () => envelope({ ...DRAFT, receipt: null }),
+  });
+
+test('since my review, an old line takes no comment and leads to all the changes', async () => {
+  const { asked } = await nextRound();
+  expect(labelled('Comment on line 42 (old)')).toBeUndefined();
+  await click(labelled('Why no comment on line 42 (old)'));
+  expect(document.body.textContent).toContain('A comment on an old line needs All changes.');
+  expect(boxes()).toEqual([]);
+  await click(button('Show all changes'));
+  expect(radio('All changes')?.getAttribute('aria-checked')).toBe('true');
+  // One begun there is not on the old line of the same number here.
+  await click(labelled('Comment on line 42 (old)'));
+  await fill(box('Comment on line 42 (old)'), 'Why drop it?');
+  await click(radio('Since your review'));
+  expect(box('Comment on line 42 (old)')?.closest('[role="tabpanel"]')).not.toBeNull();
+  expect(box('Comment on line 42 (old)')?.value).toBe('Why drop it?');
+  expect(asked('draft')).toEqual([]);
+});
+
+test('since my review, a new line is taken only when all the changes show it too', async () => {
+  const { asked } = await nextRound();
+  await click(labelled('Comment on line 7'));
+  await fill(box('Comment on line 7'), 'Why one?');
+  expect(document.body.textContent).toContain(
+    'GitHub takes comments only on what All changes shows, and it does not show this line.',
+  );
+  await save('Comment on line 7');
+  expect(asked('draft')).toEqual([]);
+  expect(box('Comment on line 7')?.value).toBe('Why one?');
+
+  await click(labelled('Comment on line 42'));
+  await fill(box('Comment on line 42'), 'And the height?');
+  await save('Comment on line 42');
+  expect(asked('draft')).toHaveLength(1);
+  expect(asked('draft')[0]).toEqual(expect.arrayContaining(['--line=42', '--side=new']));
 });

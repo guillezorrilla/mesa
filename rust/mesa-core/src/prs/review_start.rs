@@ -15,7 +15,7 @@ use crate::cli::output::{Failure, say_data};
 use crate::prs::reach::Reached;
 
 /// FETCH_MS: a large pull request on a slow remote takes a while.
-const FETCH_SECONDS: u64 = 120;
+pub(super) const FETCH_SECONDS: u64 = 120;
 /// PROMPT_ONLY: what the CLI says of a review session only its prompt guards.
 const PROMPT_ONLY: &str = "guarded by its prompt only (no deny rules for this agent)";
 
@@ -67,7 +67,11 @@ type Record = Map<String, Value>;
 
 /// `reviewsOf`: the PR's review sessions in the project, oldest round first, and the newest one
 /// not over.
-fn reviews_of(call: &Call, project: &str, pr: f64) -> Option<(Vec<Record>, Option<Record>)> {
+pub(super) fn reviews_of(
+    call: &Call,
+    project: &str,
+    pr: f64,
+) -> Option<(Vec<Record>, Option<Record>)> {
     let dir = crate::profile::context::path(call, "sessions")?;
     let mut all: Vec<Record> =
         crate::sessions::record::store::readable(std::path::Path::new(&dir))?
@@ -92,7 +96,7 @@ fn reviews_of(call: &Call, project: &str, pr: f64) -> Option<(Vec<Record>, Optio
 }
 
 /// `roundInProgress`: queued, or its agent working or asking me; not idle and not over.
-fn in_progress(r: &Record) -> bool {
+pub(super) fn in_progress(r: &Record) -> bool {
     !matches!(
         r["lastState"]["state"].as_str(),
         Some("idle" | "done" | "failed" | "stopped")

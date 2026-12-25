@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NoteCount } from '@/features/git/diff/fileList/NoteCount';
 import type { LineSlots } from '@/features/git/diff/GitDiffRows';
 import { isAt, type LineNumbers } from '@/features/git/diff/lines/lineRef';
@@ -6,6 +7,7 @@ import { DiffFileSection, type StackedFile } from '@/features/git/diff/stack/Dif
 import type { OnLine } from '../threads/onLine';
 import { sits } from '../threads/threadPlace';
 import type { PrWriting } from '../writing/usePrWriting';
+import { OldLineAsk, OldLineNote } from './OldLine';
 
 const plusName = (line: number, side: LineSpan['side']) =>
   `Comment on line ${line}${side === 'old' ? ' (old)' : ''}`;
@@ -18,27 +20,49 @@ export function ThreadedFile(props: {
   section: StackedFile;
   notes: readonly OnLine[];
   writing: PrWriting;
+  /**
+   * Shows all the changes; given when these are only those since my review. Their old lines are of
+   * the commit I reviewed, not of the base, so a comment on one would land elsewhere.
+   */
+  onAll?: () => void;
 }) {
-  const { notes, writing } = props;
+  const { notes, writing, onAll } = props;
   const { file } = props.section;
-  const gutter = useLinePick({
+  // The old line that said it needs all the changes.
+  const [asked, ask] = useState<number>();
+  const pick = useLinePick({
     name: plusName,
     title: 'Comment (C). Shift and another plus, or a drag, for several lines',
-    old: true,
-    marked: writing.comments.filter(({ path }) => path === file.path),
+    old: !onAll,
+    marked: writing.comments.filter(
+      ({ path, side }) => path === file.path && !(onAll && side === 'old'),
+    ),
     onPick: (span) => writing.comment(file.path, span),
     onExtend: (side, line) => writing.extend(file.path, side, line),
   });
   const loose = notes.filter(({ place }) => !sits(place, file.rows));
   const placed = notes.filter((note) => !loose.includes(note));
+  const isAsked = ({ oldLine }: LineNumbers) => oldLine !== undefined && oldLine === asked;
   const at = (line: LineNumbers) => placed.filter(({ place }) => isAt(line, place));
   const slots: LineSlots = {
-    held: (line) => at(line).length > 0,
-    gutter,
+    held: (line) => at(line).length > 0 || (onAll !== undefined && isAsked(line)),
+    gutter: (line, side) =>
+      onAll && side === 'old' ? (
+        <OldLineAsk
+          line={line.oldLine}
+          onAsk={() => ask(isAsked(line) ? undefined : line.oldLine)}
+        />
+      ) : (
+        pick(line, side)
+      ),
     below: (line) => {
       const here = at(line);
-      return here.length ? (
-        <div className="px-3">{here.map((note) => note.draw(false))}</div>
+      const says = onAll && isAsked(line);
+      return here.length || says ? (
+        <div className="px-3">
+          {says && <OldLineNote onAll={onAll} />}
+          {here.map((note) => note.draw(false))}
+        </div>
       ) : null;
     },
   };
