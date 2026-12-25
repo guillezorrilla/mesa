@@ -9,6 +9,7 @@ import { Muted } from '@/components/text/Muted';
 import { TRIGGERS } from '@/features/automations/rules/triggers';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { cn } from '@/lib/utils';
 import type { RunTab } from '../activity/useChatTabs';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { lastWords } from '../botActivity';
@@ -31,7 +32,10 @@ function ChatLine(props: {
     <button
       type="button"
       disabled={!props.onOpen}
-      className={`flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:hover:bg-transparent ${props.className ?? ''}`}
+      className={cn(
+        'flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:hover:bg-transparent',
+        props.className,
+      )}
       onClick={props.onOpen}
     >
       {props.icon}
