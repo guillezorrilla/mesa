@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AS_TYPED } from '@/components/ui/asTyped';
 import { SourceError } from '@/features/projects/import/picker/SourceError';
 import { type CommandState, useCommand } from '@/lib/calls/useCommand';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
 import { type Choice, ChoiceRows } from '../ChoiceRows';
 

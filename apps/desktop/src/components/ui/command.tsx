@@ -10,8 +10,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { cn } from '@/lib/utils';
-import { AS_TYPED } from './asTyped';
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (

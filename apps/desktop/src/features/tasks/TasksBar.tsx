@@ -2,13 +2,13 @@ import { ChevronDown, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ChoiceMenuItem } from '@/components/controls/ChoiceMenuItem';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
-import { AS_TYPED } from '@/components/ui/asTyped';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { GROUPINGS, type Grouping } from './list/groupTickets';
 import { LAYOUTS, type Layout } from './scope/useTasksFilter';
 

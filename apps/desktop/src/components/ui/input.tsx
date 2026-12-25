@@ -1,6 +1,6 @@
 import type * as React from 'react';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { cn } from '@/lib/utils';
-import { AS_TYPED } from './asTyped';
 
 function Input({
   className,

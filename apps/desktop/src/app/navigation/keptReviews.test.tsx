@@ -29,11 +29,16 @@ const answered = prRow({
 const other = prRow({ number: 52, title: 'Refuse a long boat' });
 
 /** The app on `prs()`, read again when the window is back after a while. */
-async function app(prs: () => PrRow[] = () => [answered, other]) {
+async function app(
+  prs: () => PrRow[] = () => [answered, other],
+  blocked: () => PrList['blocked'] = () => [],
+) {
   const { bridge } = fakeBridge({
-    prs: () => envelope({ prs: prs(), blocked: [], problems: [], quiet: [] } satisfies PrList),
+    prs: () =>
+      envelope({ prs: prs(), blocked: blocked(), problems: [], quiet: [] } satisfies PrList),
     'prs show': () => envelope(prDetail()),
     'prs diff': () => envelope({ rows: PR_ROWS }),
+    'prs start': () => envelope({ session: 'rev00007', existing: false, mode: 'drafts' }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   const reviews = () => click(byTestId('nav-reviews')[0]);
@@ -80,19 +85,54 @@ test('a pull request comes back with its tab and the words not saved, and takes 
   expect(picked('About')).toBe('true');
 });
 
-test('a pull request that left the list gives way to it', async () => {
+test('a pull request whose review was started comes back, and does not open the session again', async () => {
+  const { byTestId, reviews } = await app();
+  await click(byTestId('pr-row')[0]);
+  // The kept list, hidden, has one on each row.
+  await click(byTestId('start-review').at(-1));
+  const shows = () => byTestId('pr-screen')[0]?.closest('[style*="display: none"]') === null;
+  expect(shows()).toBe(false);
+  await reviews();
+  expect(shows()).toBe(true);
+});
+
+test('a pull request that left the list gives way to it, not one whose tool is signed out', async () => {
   let rows = [answered, other];
-  const { byTestId, reviews } = await app(() => rows);
+  let blocked: PrList['blocked'] = [];
+  const { byTestId, reviews } = await app(
+    () => rows,
+    () => blocked,
+  );
+  let later = 0;
+  const readAgain = async () => {
+    const now = Date.now;
+    later += 10 * 60_000;
+    Date.now = () => now() + later;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    Date.now = now;
+  };
   await click(byTestId('pr-row')[0]);
   await goToSessions();
   await reviews();
   expect(byTestId('pr-screen')).toHaveLength(1);
   await goToSessions();
+  rows = [];
+  blocked = [
+    {
+      project: answered.project,
+      provider: 'github',
+      cli: 'gh',
+      state: 'unauthenticated',
+      next: '',
+    },
+  ];
+  await readAgain();
+  await reviews();
+  expect(byTestId('pr-screen')).toHaveLength(1);
+  await goToSessions();
   rows = [other];
-  const now = Date.now;
-  Date.now = () => now() + 10 * 60_000;
-  await act(async () => void window.dispatchEvent(new Event('focus')));
-  Date.now = now;
+  blocked = [];
+  await readAgain();
   await reviews();
   expect(byTestId('pr-screen')).toHaveLength(0);
   expect(byTestId('pr-row')).toHaveLength(1);

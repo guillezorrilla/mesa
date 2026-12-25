@@ -1,8 +1,9 @@
 import type { ReviewMode } from '@mesa/core';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { useRun } from '@/lib/calls/useCommand';
 import type { PrRef } from '@/lib/client/projects/prs';
+import { useLatest } from '@/lib/useLatest';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { useUsualReview } from './useUsualReview';
 
@@ -23,27 +24,27 @@ export function useStartReview(ref: PrRef) {
   const toast = useToast();
   const { usual, save } = useUsualReview(ref.project);
   const [starting, setStarting] = useState(false);
-  const [session, setSession] = useState<string>();
-  const [note, setNote] = useState<string>();
+  // Only while it still shows: a person who went elsewhere meanwhile stays there. Read when the
+  // start ends, so a screen kept hidden and shown again never opens the session a second time.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  // The latest, as a start ends long after its press.
+  const latest = useLatest(navigate);
+  const open = (id: string) => latest.current?.({ kind: 'session', id });
   /** `always` first keeps `mode` as the project's usual one. */
   const start = async (mode: ReviewMode, always: boolean) => {
-    setSession(undefined);
-    setNote(undefined);
     setStarting(true);
     if (always) await save(mode);
     const started = await run('prs.start', { ...ref, mode });
-    if (started?.existing && started.mode !== mode) setNote(RUNNING[started.mode]);
-    if (started) setSession(started.session);
     setStarting(false);
+    if (!started || !shown.current) return;
+    if (started.existing && started.mode !== mode) toast(RUNNING[started.mode]);
+    open(started.session);
   };
-  const open = (id: string) => navigate?.({ kind: 'session', id });
-  // Only while it still shows: a person who went elsewhere meanwhile stays there.
-  const started = useEffectEvent((id: string) => {
-    if (note) toast(note);
-    open(id);
-  });
-  useEffect(() => {
-    if (session) started(session);
-  }, [session]);
   return { usual, starting, start, open };
 }

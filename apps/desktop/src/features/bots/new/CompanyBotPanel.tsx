@@ -1,8 +1,8 @@
 import { ArrowLeft, Pencil } from 'lucide-react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
-import { AS_TYPED } from '@/components/ui/asTyped';
 import { Button } from '@/components/ui/button';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { BotFileContents } from '../share/BotFileContents';

@@ -4,7 +4,6 @@ import { FileText, Link2Off, Search } from 'lucide-react';
 import { useState } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
-import { AS_TYPED } from '@/components/ui/asTyped';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   NativeSelect,
@@ -12,6 +11,7 @@ import {
   NativeSelectOption,
 } from '@/components/ui/native-select';
 import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { CompanyNoteView } from '../company/CompanyNoteView';
 import { isCompanyPath } from '../company/companyPath';
 import { VaultReader } from './VaultReader';

@@ -1,9 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import { Clock3, Library, ListChecks, Map as MapIcon } from 'lucide-react';
-import { useState } from 'react';
 import { usePendingRuns } from '@/features/automations/runs/usePendingRuns';
-import { prKey } from '@/features/prs/prKey';
-import { type Prs, useSharedPrs } from '@/features/prs/usePrs';
+import { useHasGone } from '@/features/prs/useHasGone';
+import { useSharedPrs } from '@/features/prs/usePrs';
 import { COMMAND_ICONS } from '@/features/search/hitIcon';
 import { isReviews, type ReviewsView, type WorkspaceView } from '@/lib/window/workspaceView';
 
@@ -17,21 +16,6 @@ export type SidebarPlace = {
   count?: number;
   open: () => void;
 };
-
-/**
- * Whether the pull request Reviews was left on has gone from `prs`. One that never was there, of a
- * project's All open PRs, has not, nor has one of a project that could not be read this time.
- */
-function useHasGone(reviews: ReviewsView | undefined, prs: Prs | undefined) {
-  const [listed, setListed] = useState<string>();
-  const list = prs?.list.data;
-  if (reviews?.kind !== 'pr' || !list) return false;
-  const key = prKey(reviews);
-  const isListed = list.prs.some((pr) => prKey(pr) === key);
-  if (isListed && listed !== key) setListed(key);
-  const unread = list.problems.some(({ project }) => project === reviews.project);
-  return !isListed && !unread && listed === key;
-}
 
 /**
  * Where the sidebar goes, the same expanded and collapsed: `main`, the fixed block's rows, and

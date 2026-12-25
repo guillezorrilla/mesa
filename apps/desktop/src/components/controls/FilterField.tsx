@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
-import { AS_TYPED } from '@/components/ui/asTyped';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { cn } from '@/lib/utils';
 
 /** A search field that fits the head of a list. */

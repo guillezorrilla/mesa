@@ -16,10 +16,10 @@ const chosenView = (view: LogsView | undefined): CloudLogsView | undefined =>
   view?.mode ? { mode: view.mode, query: view.query ?? {}, ask: view.ask } : undefined;
 
 /**
- * Logs as the person left it (CONTEXT.md, Cloud Logs): a KeptScreen, so its scroll,
- * selection, open rows, drafts and conversation are as they were; a read younger than FRESH_MS is not made again. Its
- * view (Errors or Explorer, the filters, the conversation) is kept per profile, so the tab opened
- * with no view of its own (the sidebar's Logs) comes back to it, after a restart too.
+ * Logs as the person left it (CONTEXT.md, Cloud Logs): a KeptScreen, so its scroll, selection,
+ * open rows, drafts and conversation are as they were; a read younger than FRESH_MS is not made
+ * again. Its view (Errors or Explorer, the filters, the conversation) is kept per profile, so the
+ * tab opened with no view of its own (the sidebar's Logs) comes back to it, after a restart too.
  */
 export function CloudLogsKeptScreen(props: {
   /** The Logs view in the workspace, undefined while another screen shows. */
