@@ -38,6 +38,7 @@ fn published(call: &Call) -> Result<ExitCode, Failure> {
     )?;
     let review = &caller["review"];
     let at = crate::prs::reach::reached(call, &project)?;
+    let _acting = crate::prs::list::kept::acting(call, &at, number);
     let read = if at.provider == "github" {
         publish_github(&at.repo, number)
     } else {

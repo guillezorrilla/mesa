@@ -20,7 +20,7 @@ export function QueueBar(props: {
   filter: Ref<HTMLInputElement>;
   picker: ReactNode;
 }) {
-  const { list, readAt } = props.prs;
+  const { list, readAt, readAgain, busy } = props.prs;
   const now = useNow();
   return (
     <div className="@container">
@@ -63,9 +63,9 @@ export function QueueBar(props: {
                 ? `Refresh, checked ${timeAgo(new Date(readAt).toISOString(), now)}`
                 : 'Refresh'
             }
-            disabled={list.busy}
-            className={list.busy ? '[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none' : ''}
-            onClick={() => void list.refresh()}
+            disabled={busy}
+            className={busy ? '[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none' : ''}
+            onClick={readAgain}
           />
         </div>
       </div>

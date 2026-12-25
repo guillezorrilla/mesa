@@ -108,7 +108,7 @@ fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(Strin
 
 /// Each pull request of `opened` that waits for my first review, as `mesa prs` puts it in need.
 fn review_asked(provider: &str, repo: &str, opened: &[Value]) -> Result<Vec<Value>, &'static str> {
-    let read = crate::prs::list::read(provider, repo, false);
+    let read = crate::prs::list::read(provider, repo);
     let Listed { me, prs, missing } = read.ok_or("timeout")?.map_err(|(reason, _)| reason)?;
     // One that is missing, or whose comments are, would be new again at the next tick.
     if !missing.is_empty() || prs.iter().any(|pr| pr.facts.no_comments) {
@@ -271,7 +271,7 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
     let mut pulls = Pulls::default();
     for some in ids.chunks(BATCH) {
         let read = batch(repo, some).ok_or("timeout")?;
-        let Batch { prs, missing } = read.map_err(|(reason, _)| reason)?;
+        let Batch { prs, missing, .. } = read.map_err(|(reason, _)| reason)?;
         // Events that are missing now would be new again at the next tick, so the baseline is kept.
         // shortcut: one that never reads keeps its project's rules quiet; keep a baseline for each
         // pull request when that happens.

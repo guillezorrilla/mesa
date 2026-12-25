@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::cli::output::Failure;
 
-/// Why a read failed (`failed`, `invalid-data`) and what the CLI said.
+/// Why a read failed (`failed`, `invalid-data`, `timeout`, `limited`) and what the CLI said.
 pub type ReadFailure = (&'static str, Option<String>);
 
 /// `runJson`'s read of one CLI: its stdout as JSON, else `failed` with what it said (execFile's

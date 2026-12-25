@@ -30,6 +30,7 @@ Flags:
   --project <string>  Only this project
   --all               Also list open PRs that are not for you
   --done              Also list the ones you approved or left drafts on, and the ones you reviewed that closed in the last 7 days
+  --fresh             Read each listed Bitbucket pull request again, not only the ones that changed
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

@@ -5,12 +5,11 @@ use serde_json::{Value, json};
 
 use super::Facts;
 use crate::prs::checks::row::{bitbucket_check, rolled_up};
-use crate::prs::list::pr::Pr;
-use crate::prs::reach::bitbucket::{BATCH, head_of, run_within, unread};
+use crate::prs::reach::bitbucket::{LIMITED, head_of, run_within, unread};
+use crate::prs::reach::failure::ReadFailure;
 use crate::prs::show::bitbucket::{diffstat, known_sum};
 use crate::prs::show::bitbucket_comments::my_drafts;
 use crate::shared::at_once::at_once;
-use crate::shared::formats::js_json::number_text;
 
 /// How many pull requests are read side by side.
 const TOGETHER: usize = 8;
@@ -39,23 +38,26 @@ pub(in crate::prs) fn facts(pr: &Value, me: &str) -> Facts {
     }
 }
 
-/// Whether I may merge in `repo`, on all of `prs`, and the size of each and whether an open one conflicts.
-/// What does not read stays unknown.
-/// shortcut: the first 25 of a repository, so the list ends in time; read more when a person has more waiting.
-pub(in crate::prs) fn read_each<'a>(repo: &str, prs: impl Iterator<Item = &'a mut Pr>) {
-    let mut prs: Vec<&mut Pr> = prs.collect();
-    if prs.is_empty() {
-        return;
-    }
-    std::thread::scope(|s| {
-        let may_merge = s.spawn(|| may_merge(repo));
-        let first = prs.len().min(BATCH);
-        read_first(repo, &mut prs[..first]);
-        let may_merge = may_merge.join().unwrap_or_default();
-        for pr in &mut prs {
-            pr.facts.may_merge = may_merge;
+/// What a pull request that shows is asked for with calls of its own; none for what is not asked.
+pub(in crate::prs) struct Own<'a> {
+    pub number: &'a str,
+    asks: (bool, bool),
+    pub size: Option<Result<[Option<u64>; 3], ReadFailure>>,
+    pub conflict: Option<Result<bool, ReadFailure>>,
+    /// It was asked for, and the limit did not cut it short.
+    pub answered: bool,
+}
+
+impl<'a> Own<'a> {
+    pub fn new(number: &'a str, size: bool, conflict: bool) -> Self {
+        Own {
+            number,
+            asks: (size, conflict),
+            size: None,
+            conflict: None,
+            answered: false,
         }
-    });
+    }
 }
 
 /// The most repositories one look at those I may write to gives.
@@ -63,48 +65,57 @@ const MINE: usize = 100;
 
 /// Whether `repo` is among those its workspace lets me write to; not known when there are more than one
 /// look gives.
-fn may_merge(repo: &str) -> Option<bool> {
-    let workspace = format!("--workspace={}", repo.split('/').next()?);
+pub(in crate::prs) fn may_merge(repo: &str) -> Result<Option<bool>, ReadFailure> {
+    let workspace = format!("--workspace={}", repo.split('/').next().unwrap_or(repo));
     let limit = MINE.to_string();
     let args = ["bitbucket", "repo", "query", "--role", "contributor"];
     let rest = ["--limit", &limit, &workspace];
-    let found = run_within(&[&args[..], &rest].concat(), SECONDS)?.ok()?;
-    let found = found.as_array()?;
+    let found = asked(&[&args[..], &rest].concat())?;
+    let found = found.as_array().ok_or(("invalid-data", None))?;
     let named = |r: &Value| Some(r["full_name"].as_str()?.eq_ignore_ascii_case(repo));
-    match found.iter().any(|r| named(r) == Some(true)) {
+    Ok(match found.iter().any(|r| named(r) == Some(true)) {
         true => Some(true),
         false => (found.len() < MINE).then_some(false),
-    }
+    })
 }
 
-fn read_first(repo: &str, prs: &mut [&mut Pr]) {
-    for some in prs.chunks_mut(TOGETHER) {
-        at_once(some.iter_mut(), |pr| {
-            let n = number_text(pr.number.as_f64().unwrap_or_default());
-            pr.facts.size = size(repo, &n).unwrap_or_default();
-            if pr.state == "open" {
-                pr.facts.conflict = conflict(repo, &n);
-            }
+/// Asks what each of `all` asks for; whether Bitbucket asked Mesa to wait, which ends it.
+pub(in crate::prs) fn read_each(repo: &str, all: &mut [Own]) -> bool {
+    for some in all.chunks_mut(TOGETHER) {
+        at_once(some.iter_mut(), |own| {
+            own.size = own.asks.0.then(|| size(repo, own.number));
+            own.conflict = own.asks.1.then(|| conflict(repo, own.number));
+            own.answered = !matches!(own.size, Some(Err((LIMITED, _))))
+                && !matches!(own.conflict, Some(Err((LIMITED, _))));
         });
+        if some.iter().any(|own| !own.answered) {
+            return true;
+        }
         // Bitbucket that answers for none of them would keep the list waiting for the rest.
-        if some.iter().all(|pr| pr.facts.size == [None; 3]) {
+        if some.iter().all(|own| matches!(own.size, Some(Err(_)))) {
             break;
         }
     }
+    false
 }
 
-fn read(repo: &str, what: &str, n: &str) -> Option<Value> {
-    let args = ["bitbucket", "pull-requests", what, n, "--repo", repo];
-    run_within(&args, SECONDS)?.ok()
+fn asked(args: &[&str]) -> Result<Value, ReadFailure> {
+    run_within(args, SECONDS).unwrap_or(Err(("timeout", None)))
 }
 
-fn size(repo: &str, n: &str) -> Option<[Option<u64>; 3]> {
-    let files = diffstat(&read(repo, "diffstat", n)?)?;
+fn read(repo: &str, what: &str, n: &str) -> Result<Value, ReadFailure> {
+    asked(&["bitbucket", "pull-requests", what, n, "--repo", repo])
+}
+
+fn size(repo: &str, n: &str) -> Result<[Option<u64>; 3], ReadFailure> {
+    let files = diffstat(&read(repo, "diffstat", n)?).ok_or(("invalid-data", None))?;
     let [added, deleted] = ["additions", "deletions"].map(|k| known_sum(&files, k));
-    Some([added, deleted, Some(files.len() as u64)])
+    Ok([added, deleted, Some(files.len() as u64)])
 }
 
 /// Whether any file conflicts.
-pub(in crate::prs) fn conflict(repo: &str, n: &str) -> Option<bool> {
-    Some(!read(repo, "conflicts", n)?.as_array()?.is_empty())
+pub(in crate::prs) fn conflict(repo: &str, n: &str) -> Result<bool, ReadFailure> {
+    let files = read(repo, "conflicts", n)?;
+    let files = files.as_array().ok_or(("invalid-data", None))?;
+    Ok(!files.is_empty())
 }

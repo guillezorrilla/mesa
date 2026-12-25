@@ -27,6 +27,7 @@ fn edited(call: &Call) -> Result<ExitCode, Failure> {
         return Err(Failure::usage("a draft needs --text"));
     }
     let at = crate::prs::reach::reached(call, project)?;
+    let _acting = crate::prs::list::kept::acting(call, &at, number);
     let mut findings = Findings::open(call, project, number)?;
     let edit = || {
         let edited = if at.provider == "github" {

@@ -1,6 +1,7 @@
 import type { PrRow } from '@mesa/core';
 import { createContext, use, useEffect, useEffectEvent } from 'react';
-import { useOptional } from '@/lib/calls/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useOptional, useRun } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
 
 /** How often the list reads itself again. */
@@ -14,7 +15,7 @@ export const myTurn = (prs: readonly PrRow[] = []) => prs.filter((pr) => pr.turn
 /**
  * The Reviews list for every project, or `project`'s: read on mount, on refresh, every 15 minutes,
  * and when the window gains focus with a read over 2 minutes old; with when it was last read and
- * how many PRs are my turn.
+ * how many PRs are my turn. `readAgain`, the person's Refresh, asks for the rows that show again too.
  */
 export function usePrs(args: { project?: string; all?: boolean } = {}) {
   // Optional: before a profile exists there is nothing to list, and that is no failure.
@@ -32,8 +33,17 @@ export function usePrs(args: { project?: string; all?: boolean } = {}) {
       window.removeEventListener('focus', back);
     };
   }, [refresh]);
+  const run = useRun();
+  const { act, acting } = useAct();
+  const readAgain = () =>
+    void act(async () => {
+      // With no list yet there is none to change in place.
+      if (!list.data) return void (await refresh());
+      const data = await run('prs', { ...args, done: true, fresh: true });
+      if (data) list.mutate(() => data);
+    });
   const toAct = myTurn(list.data?.prs);
-  return { list, readAt, toAct };
+  return { list, readAt, toAct, readAgain, busy: list.busy || acting };
 }
 
 export type Prs = ReturnType<typeof usePrs>;

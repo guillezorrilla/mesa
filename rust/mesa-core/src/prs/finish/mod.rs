@@ -35,6 +35,7 @@ fn finished(call: &Call) -> Result<ExitCode, Failure> {
     let given = call.values.value("text").unwrap_or_default();
     let text = Some(given.trim()).filter(|t| !t.is_empty());
     let at = crate::prs::reach::reached(call, project)?;
+    let _acting = crate::prs::list::kept::acting(call, &at, number);
     let mut findings = Findings::open(call, project, number)?;
     let read = crate::prs::show::fetch(&at, number)?;
     let head = read.detail.get("headSha").cloned().unwrap_or_default();
