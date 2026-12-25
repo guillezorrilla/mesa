@@ -25,8 +25,10 @@ export function WritingField(props: {
   waits?: boolean;
   /** Why it cannot be saved as it is. */
   refused?: ReactNode;
-  /** Resolves to why it was not saved, or nothing once it was. */
-  onSave: (text: string) => Promise<string | undefined>;
+  /** Resolves to why it was not saved, blank when it was stopped, or nothing once it was. */
+  onSave: (text: string, stopped: AbortSignal) => Promise<string | undefined>;
+  /** `onSave` ends when it is told to stop, which Cancel does meanwhile. */
+  stops?: boolean;
   onClose: () => void;
   /** Esc, for a field that is more than its words; else it closes. */
   onAway?: () => void;
@@ -52,9 +54,10 @@ export function WritingField(props: {
       busy={save.busy}
       held={props.waits || Boolean(props.refused)}
       failed={props.refused ?? save.failed}
+      onStop={props.stops ? save.stop : undefined}
       onCancel={drop}
       onClose={props.onAway ?? props.onClose}
-      onSave={(words) => void save.run(() => props.onSave(words), drop)}
+      onSave={(words) => void save.run((stopped) => props.onSave(words, stopped), drop)}
     />
   );
 }

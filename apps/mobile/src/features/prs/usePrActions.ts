@@ -17,6 +17,7 @@ import { SLOW_MS } from '../mac/slowCall';
 import { tryCall } from '../mac/tryCall';
 import { useMac } from '../mac/useMac';
 import { mergeAsk, refusedAsk } from './mergeAsk';
+import { startAsk } from './reviewText';
 import { sendText } from './sendText';
 
 /**
@@ -52,16 +53,17 @@ export function usePrActions(pr: { project: string; number: number }, again: () 
     );
   const review = (detail: PhonePrDetail) => {
     if (detail.review) return router.push(`/agents/${detail.review.session}`);
+    const ask = startAsk();
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title: 'Start a review session',
-        message:
-          'Leave as drafts: only you see its comments until you submit them. Post now: the session publishes them as comments when it is done.',
-        options: ['Leave as drafts', 'Post now', 'Cancel'],
-        cancelButtonIndex: 2,
+        message: ask.message,
+        options: [...ask.titles, 'Cancel'],
+        cancelButtonIndex: ask.modes.length,
       },
       (index) => {
-        if (index < 2) void start(index === 1);
+        const mode = ask.modes[index];
+        if (mode) void start(mode === 'post');
       },
     );
   };

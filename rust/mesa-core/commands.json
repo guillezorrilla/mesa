@@ -5195,6 +5195,14 @@
         "summary": {
           "type": "boolean",
           "description": "Write the review's summary from your drafts instead"
+        },
+        "id": {
+          "type": "string",
+          "description": "A name of yours for the question, for --cancel"
+        },
+        "cancel": {
+          "type": "string",
+          "description": "End the question asked with this --id, and its agent with it"
         }
       },
       "example": "mesa prs ask lantern-cove 482 --path src/cart.ts --line 57 --text \"Can this be null?\""

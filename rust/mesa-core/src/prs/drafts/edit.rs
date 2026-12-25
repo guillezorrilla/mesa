@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::prs::drafts::discard::delete_comment;
-use crate::prs::drafts::findings::{Findings, Stand, Words, is_summary};
+use crate::prs::drafts::findings::{Findings, Stand, Words, is_summary, writer};
 use crate::prs::drafts::{DraftInput, create_comment, drafts_bitbucket};
 use crate::prs::list::Failure as ReadFailure;
 use crate::prs::reach::{gh_graphql, unwrap};
@@ -57,6 +57,7 @@ fn edited(call: &Call) -> Result<ExitCode, Failure> {
                 Some(session) => {
                     let words = Words {
                         session: &session,
+                        agent: writer(call, &session),
                         text,
                         score: findings.score(&rows),
                         general: (at.provider == "github").then(|| is_summary(id)),

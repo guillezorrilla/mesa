@@ -65,7 +65,8 @@ export function CommentField(props: {
           hint: busy
             ? `${who} is reading the code. This can take a minute.`
             : 'Only you see the answer',
-          onSave: (text: string) => asks.ask(place, text),
+          onSave: (text: string, stopped: AbortSignal) => asks.ask(place, text, stopped),
+          stops: true,
         }
       : {
           name: `Comment on ${lines.toLowerCase()}`,

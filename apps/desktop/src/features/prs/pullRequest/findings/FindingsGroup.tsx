@@ -1,7 +1,7 @@
 import type { PrDraft } from '@mesa/core';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
-import type { Finding } from '../drafts';
+import { type Finding, writerOf } from '../drafts';
 import type { PrNotes } from '../prNotes';
 import { CommentRow } from '../side/CommentRow';
 import type { PrActs } from '../usePrActs';
@@ -9,6 +9,7 @@ import type { PrActs } from '../usePrActs';
 /** The findings in the column, to decide on without going to each, or all at once. */
 export function FindingsGroup(props: {
   findings: readonly Finding[];
+  /** The project's agent, for one that does not say who it is from. */
   who: string;
   acts: Pick<PrActs, 'keep' | 'keeping'>;
   notes: PrNotes;
@@ -22,9 +23,10 @@ export function FindingsGroup(props: {
   const { findings, acts, notes } = props;
   // One whose lines may be other code now is kept by itself, once looked at.
   const sure = findings.filter(({ outdated }) => !outdated);
+  const writers = [...new Set(findings.map((finding) => writerOf(finding, props.who)))];
   return (
     <FoldGroup
-      name={`From ${props.who}, for you to decide`}
+      name={`From ${writers.join(' and ')}, for you to decide`}
       count={findings.length}
       action={
         sure.length > 0 && (

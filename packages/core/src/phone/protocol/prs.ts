@@ -65,7 +65,7 @@ export const phonePrDetail = phonePr.extend({
   drafts: z.array(phoneDraft),
   /** The live session whose worktree is on the PR's branch, which a failed check is sent to. */
   owner: z.string().nullable(),
-  /** The live review session of this PR: its id, Leave as drafts or Post now, and if at work. */
+  /** The live review session of this PR: its id, whether it leaves drafts or posts, and if at work. */
   review: z.object({ session: z.string(), mode: z.string(), working: z.boolean() }).nullable(),
 });
 export type PhonePrDetail = z.infer<typeof phonePrDetail>;
@@ -83,7 +83,7 @@ export const prsCalls = [
     rev: z.string(),
     from: z.number().int().nonnegative(),
   }),
-  /** Starts a review session; `post` is Post now, under which the session publishes its drafts. */
+  /** Starts a review session; with `post` the session publishes its drafts. */
   z.object({ method: z.literal('prStart'), ...pr, post: z.boolean() }),
   z.object({ method: z.literal('prDiscard'), ...pr, draft: z.string() }),
   /** A reply in one of my threads, left as a Pending draft. */

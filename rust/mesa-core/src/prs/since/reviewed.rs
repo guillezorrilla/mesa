@@ -36,14 +36,20 @@ impl Reviewed {
 
 /// The one of `read`: the provider's when it still names a commit, else Mesa's.
 pub fn last(call: &Call, at: &Reached, number: f64, read: &PrRead) -> Option<Reviewed> {
+    let finish = by_finish(call, &at.project, number);
+    let sent = finish.as_ref().map_or(i64::MIN, |(sent, _)| *sent);
     let provided = match at.provider {
         "github" => read.reviewed.clone(),
-        _ => on_bitbucket(&at.repo, number, read),
+        // A later finish of text alone is no review there, so an older one is not the last.
+        _ => on_bitbucket(&at.repo, number, read)
+            .filter(|(reviewed, _)| *reviewed >= sent)
+            .map(|(_, reviewed)| reviewed),
     };
     if provided.as_ref().is_some_and(|r| r.commit.is_some()) {
         return provided;
     }
-    by_finish(call, &at.project, number)
+    finish
+        .map(|(_, reviewed)| reviewed)
         .or_else(|| by_session(call, &at.project, number, read))
         .or(provided)
 }
@@ -57,15 +63,17 @@ fn finish_file(call: &Call, project: &str, number: f64) -> PathBuf {
 /// Keeps `head` as what I reviewed when I finished: a Bitbucket review of text alone leaves no trace of
 /// it there. The caller holds the pull request's findings, whose folder it is in.
 pub fn finished(call: &Call, project: &str, number: f64, head: &str) -> Result<(), Failure> {
-    let text = pretty(&json!({"head": head}));
+    let text = pretty(&json!({"head": head, "at": state::now_iso()}));
     let file = finish_file(call, project, number);
     state::written(&file, format!("{text}\n").as_bytes(), 0o600)
 }
 
-fn by_finish(call: &Call, project: &str, number: f64) -> Option<Reviewed> {
+/// When I last finished, and on what.
+fn by_finish(call: &Call, project: &str, number: f64) -> Option<(i64, Reviewed)> {
     let kept = state::read_json(&finish_file(call, project, number)).flatten()?;
     let commit = Some(kept["head"].as_str()?.to_owned());
-    Some(Reviewed { commit })
+    let at = kept["at"].as_str().and_then(iso_offset_ms);
+    Some((at.unwrap_or_default(), Reviewed { commit }))
 }
 
 /// From a GitHub pull request's reviews, oldest first.
@@ -89,7 +97,7 @@ fn only_answers(review: &Value) -> bool {
 /// head at the time: my approval, change request or comment in the changes, as one in the conversation
 /// ("will look tomorrow") is no review. None when I wrote nothing on it, or the activity does not say.
 /// shortcut: the newest 100 events; page through them when a review is further back.
-fn on_bitbucket(repo: &str, number: f64, read: &PrRead) -> Option<Reviewed> {
+fn on_bitbucket(repo: &str, number: f64, read: &PrRead) -> Option<(i64, Reviewed)> {
     last_word(&read.pr, &read.me)?;
     let n = number_text(number);
     let activity = [
@@ -104,7 +112,7 @@ fn on_bitbucket(repo: &str, number: f64, read: &PrRead) -> Option<Reviewed> {
     head_at_review(events.as_array()?, &read.me)
 }
 
-fn head_at_review(events: &[Value], me: &str) -> Option<Reviewed> {
+fn head_at_review(events: &[Value], me: &str) -> Option<(i64, Reviewed)> {
     let mine = |by: &Value| user(&by["user"]).as_deref() == Some(me);
     let ms = |at: &Value| at.as_str().and_then(iso_offset_ms);
     let reviewed = events.iter().filter_map(|event| {
@@ -128,9 +136,8 @@ fn head_at_review(events: &[Value], me: &str) -> Option<Reviewed> {
     let (_, commit) = heads
         .filter(|(at, _)| *at <= reviewed)
         .max_by_key(|(at, _)| *at)?;
-    Some(Reviewed {
-        commit: Some(commit.to_owned()),
-    })
+    let commit = Some(commit.to_owned());
+    Some((reviewed, Reviewed { commit }))
 }
 
 /// The head of the newest round Mesa ran that is through. One that began after my last word on the pull

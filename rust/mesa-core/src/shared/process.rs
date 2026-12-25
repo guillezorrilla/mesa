@@ -82,16 +82,18 @@ fn launch(
     input: Option<&[u8]>,
     signal: i32,
 ) -> Option<Launched> {
-    launch_reading(command, seconds, input, signal, u64::MAX)
+    launch_reading(command, seconds, input, signal, u64::MAX, &|| false)
 }
 
 /// `launch` that keeps at most `most` bytes of its output: past them its pipe closes, which ends it.
+/// Once `stopped` says so it is killed as at its timeout.
 fn launch_reading(
     command: &mut Command,
     seconds: u64,
     input: Option<&[u8]>,
     signal: i32,
     most: u64,
+    stopped: &dyn Fn() -> bool,
 ) -> Option<Launched> {
     if let Err(refused) = allowed(command) {
         return Some(Launched::NoStart(refused));
@@ -134,7 +136,7 @@ fn launch_reading(
         if let Some(status) = child.try_wait().ok()? {
             break status;
         }
-        if !killed && start.elapsed() > Duration::from_secs(seconds) {
+        if !killed && (start.elapsed() > Duration::from_secs(seconds) || stopped()) {
             if signal == SIGKILL {
                 // Nothing reads a killed run's output: not waiting on its pipes, which a
                 // descendant may still hold open.
@@ -277,7 +279,7 @@ fn bytes_of(
     most: u64,
 ) -> Option<Option<(bool, Vec<u8>)>> {
     let input = input.map(str::as_bytes);
-    match launch_reading(command, seconds, input, SIGKILL, most)? {
+    match launch_reading(command, seconds, input, SIGKILL, most, &|| false)? {
         Launched::Done(status, out, _) => Some(Some((status.success(), out))),
         Launched::TimedOut(_) => Some(None),
         Launched::NoStart(_) => None,
@@ -444,10 +446,10 @@ pub fn exec_at(
     input: Option<&str>,
     cwd: Option<&str>,
 ) -> Option<Outcome> {
-    exec_with(program, args, seconds, input, cwd, &[])
+    exec_with(program, args, seconds, input, cwd, &[], &|| false)
 }
 
-/// `exec_at` with `env` set on the program's environment.
+/// `exec_at` with `env` set on the program's environment, ended as at its timeout once `stopped` says so.
 pub fn exec_with(
     program: &str,
     args: &[&str],
@@ -455,6 +457,7 @@ pub fn exec_with(
     input: Option<&str>,
     cwd: Option<&str>,
     env: &[(&str, &str)],
+    stopped: &dyn Fn() -> bool,
 ) -> Option<Outcome> {
     const SIGTERM: i32 = 15;
     let file = self::program(program);
@@ -466,7 +469,14 @@ pub fn exec_with(
         cmd.current_dir(cwd);
     }
     Some(
-        match launch(&mut cmd, seconds, input.map(str::as_bytes), SIGTERM)? {
+        match launch_reading(
+            &mut cmd,
+            seconds,
+            input.map(str::as_bytes),
+            SIGTERM,
+            u64::MAX,
+            stopped,
+        )? {
             Launched::NoStart(e) if e.raw_os_error().is_none() => Outcome::Failed(e.to_string()),
             Launched::NoStart(e) => {
                 let code = match e.raw_os_error() {

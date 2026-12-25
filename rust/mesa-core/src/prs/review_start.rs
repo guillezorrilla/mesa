@@ -245,7 +245,7 @@ pub fn start(
         .map(str::to_owned);
     let review = json!({"pr": crate::shared::formats::js_json::number(pr), "round": crate::shared::formats::js_json::number(round), "mode": mode, "head": head});
     let rereview = round > 1.0 && crate::prs::show::my_threads(&detail).next().is_some();
-    let goal = goal(call, pr, mode, rereview)?;
+    let goal = goal(call, pr, mode, rereview);
     let opened = match open(
         call,
         &at,
@@ -354,20 +354,23 @@ fn open(
     )
 }
 
-/// review-prompt.ts `reviewGoal`: the prompt, in the Review voice kept in the profile when set.
-fn goal(call: &Call, pr: f64, mode: &str, rereview: bool) -> Option<String> {
+/// The Review voice kept in the profile, when set.
+pub(super) fn voice(call: &Call) -> Option<String> {
+    let file = crate::profile::context::path_of(call, "prVoice");
+    let text = crate::shared::text_file::read(&file, "review voice").ok()?;
+    let voice = crate::shared::formats::schema::js_trim(&text);
+    (!voice.is_empty()).then(|| voice.to_owned())
+}
+
+/// review-prompt.ts `reviewGoal`: the prompt, in the Review voice when set.
+fn goal(call: &Call, pr: f64, mode: &str, rereview: bool) -> String {
     let n = crate::shared::formats::js_json::number_text(pr);
-    let file = crate::profile::context::path(call, "prVoice")?;
-    let voice = crate::shared::text_file::read(&file, "review voice")
-        .ok()
-        .map(|t| crate::shared::formats::schema::js_trim(&t).to_owned())
-        .filter(|t| !t.is_empty());
     let mut lines = vec![
         format!("Run /code-review on PR #{n}."),
         "Besides bugs, look for code the PR could reuse from the codebase, simpler forms, duplication, and modules doing more than one job.".to_owned(),
         format!("Score each finding 1-10 on how sure you are and how much it matters, and add it as a draft comment with `mesa prs draft {n} --score <1-10> --path <file> --line <n> --text \"...\"`; Mesa drops any under 7. Add a summary with `mesa prs draft {n} --text \"...\"`."),
     ];
-    if let Some(v) = voice {
+    if let Some(v) = voice(call) {
         lines.push("Write every comment in my voice, as described here:".into());
         lines.push(v);
     }
@@ -378,7 +381,7 @@ fn goal(call: &Call, pr: f64, mode: &str, rereview: bool) -> Option<String> {
         lines.push(format!("Then submit them with `mesa prs publish {n}`."));
     }
     lines.push("Comment only through these commands; never approve or merge.".into());
-    Some(lines.join("\n"))
+    lines.join("\n")
 }
 
 /// A git call that must succeed (`mustGit`), given a fetch's time.

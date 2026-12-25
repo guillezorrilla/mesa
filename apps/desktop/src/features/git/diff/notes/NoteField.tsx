@@ -31,6 +31,8 @@ export function NoteField(props: {
   /** Told of each change of the words. */
   onText?: (text: string) => void;
   onSave: (text: string) => void;
+  /** What Cancel does while it is `busy`; without it there is only waiting. */
+  onStop?: () => void;
   onCancel: () => void;
   /** Esc, where that is not the same as Cancel. */
   onClose?: () => void;
@@ -75,7 +77,12 @@ export function NoteField(props: {
       <ErrorLine>{props.failed}</ErrorLine>
       <div className="flex items-center gap-2">
         <span className="mr-auto min-w-0 text-muted-foreground text-xs">{props.hint}</span>
-        <Button size="xs" variant="ghost" disabled={busy} onClick={props.onCancel}>
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={busy && !props.onStop}
+          onClick={busy ? props.onStop : props.onCancel}
+        >
           Cancel
         </Button>
         <Button size="xs" disabled={!canSave} onClick={save}>

@@ -228,7 +228,7 @@ fn name(
         .map(|t| crate::shared::text::redact::whole(t, &home, &secrets))
         .collect();
     let prompt = ask_text(&asked, title.is_some());
-    let reply = crate::agents::ask::ask(call, "claude", "haiku", &prompt, ASK_SECONDS);
+    let reply = crate::agents::ask::ask(call, "claude", "haiku", &prompt, ASK_SECONDS, None);
     let Some(slug) = reply.ok().and_then(|r| slug_name(&r)) else {
         return Some(record);
     };

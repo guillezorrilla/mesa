@@ -1,4 +1,5 @@
 import type { ReviewMode } from '@mesa/core';
+import { REVIEW_WAYS } from '@mesa/core/browser';
 import { type LucideIcon, Send, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -24,25 +25,17 @@ export function ReviewModeMenu(props: {
   const [always, setAlways] = useState(false);
   const way = (mode: ReviewMode) => ({
     testId: `review-mode-${mode}`,
+    title: REVIEW_WAYS[mode].title,
     usual: props.usual === mode,
     onPick: () => props.onPick(mode, always),
   });
   return (
     <div className="w-80">
-      <Way
-        {...way('drafts')}
-        icon={SquarePen}
-        title="Leave drafts for me"
-        text="Only you see them. You keep or discard each one."
-      />
+      <Way {...way('drafts')} icon={SquarePen} text={REVIEW_WAYS.drafts.text(props.host)} />
       <Way
         {...way('post')}
         icon={Send}
-        title="Post the comments directly"
-        text={
-          props.noPost ??
-          `They go on ${props.host} in your name when Claude is done. It never approves.`
-        }
+        text={props.noPost ?? REVIEW_WAYS.post.text(props.host)}
         disabled={Boolean(props.noPost)}
       />
       <DropdownMenuSeparator />

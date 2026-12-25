@@ -1,4 +1,5 @@
 import type { PrDetail, PrDraft, PrFinding } from '@mesa/core';
+import { agentWord } from './asking/agentWord';
 import { hasMoved, type Place } from './threads/threadPlace';
 
 /** The drafts that Finish review sends: mine, and the findings I kept. */
@@ -29,6 +30,10 @@ export function undecided(pr: Pick<PrDetail, 'drafts' | 'heldBack' | 'headSha'>)
       ),
   ];
 }
+
+/** Who wrote it; `who`, the project's agent, when Mesa did not keep that. */
+export const writerOf = ({ finding }: Finding, who: string) =>
+  finding.agent ? agentWord(finding.agent) : who;
 
 /** `findings` with each after the one it answers, as a provider takes no answer to what is not there. */
 export function keepingOrder(findings: readonly Finding[]): Finding[] {

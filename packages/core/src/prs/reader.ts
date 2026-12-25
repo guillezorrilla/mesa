@@ -59,11 +59,13 @@ export type PrDraft = {
 } & PrLines;
 
 /**
- * Which session wrote a finding (`claude` for Claude Code outside Mesa), how it scored it (1 to 10), and
- * when; one held back has the `head` its lines are of.
+ * Which session wrote a finding (`claude` for Claude Code outside Mesa) and its agent, how it scored it
+ * (1 to 10), and when; one held back has the `head` its lines are of.
  */
 export type PrFinding = {
   session: string;
+  /** Not known of one from before Mesa kept it. */
+  agent?: string | null;
   score: number | null;
   at: string;
   head?: string | null;

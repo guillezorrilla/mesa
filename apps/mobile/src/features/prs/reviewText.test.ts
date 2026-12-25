@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { reviewText } from './reviewText';
+import { reviewText, startAsk } from './reviewText';
 
 test('with no review session, the bucket and Start or Re-review', () => {
   expect(reviewText({ bucket: 'need', drafts: [], review: null })).toEqual({
@@ -23,5 +23,14 @@ test('a live review session is opened, and waiting drafts are counted', () => {
   ).toEqual({
     say: 'A review session is at work, leaving drafts. 2 draft comments wait for you to submit.',
     action: 'Open the review session',
+  });
+});
+
+test('a review starts one of two ways, in the words of the desktop', () => {
+  expect(startAsk()).toEqual({
+    modes: ['drafts', 'post'],
+    titles: ['Leave drafts for me', 'Post the comments directly'],
+    message:
+      'Leave drafts for me: Only you see them. You keep or discard each one.\n\nPost the comments directly: They go on the pull request in your name when Claude is done. It never approves.',
   });
 });
