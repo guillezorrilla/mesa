@@ -1,0 +1,74 @@
+import type { PrDetail } from '@mesa/core';
+import type { ReactNode } from 'react';
+import { CenteredState } from '@/components/status/CenteredState';
+import { Button } from '@/components/ui/button';
+import type { DiffFile } from '@/features/git/diff/diffFiles';
+import type { useDiffLook } from '@/features/git/diff/look/useDiffLook';
+import { DiffStack } from '@/features/git/diff/stack/DiffStack';
+import type { DiffStackState } from '@/features/git/diff/stack/useDiffStack';
+import type { CommandState } from '@/lib/calls/useCommand';
+import type { Thread } from '../threads/threadPlace';
+import type { PrThreads } from '../threads/usePrThreads';
+import { WholeFile } from '../wholeFile/WholeFile';
+import { ThreadedFile } from './ThreadedFile';
+
+/** The changes as one diff with every thread on its line, and a file opened whole over them. */
+export function ChangesPane(props: {
+  pr: PrDetail;
+  diff: Pick<CommandState<unknown>, 'data' | 'error' | 'refresh'>;
+  stack: DiffStackState;
+  threads: PrThreads;
+  look: ReturnType<typeof useDiffLook>['look'];
+  renderThread: (thread: Thread, placed: boolean) => ReactNode;
+  /** The file shown whole. */
+  whole?: DiffFile;
+  onWhole: (file: DiffFile | undefined) => void;
+}) {
+  const { pr, diff, stack, threads, whole } = props;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {stack.files.length > 0 ? (
+        // Still there under a whole file, so the reader comes back to the same line.
+        <div inert={Boolean(whole)} className="flex min-h-0 flex-1">
+          <DiffStack
+            stack={stack}
+            // The patch is the provider's own, read once: neither of these can ask for another.
+            look={{ ...props.look, collapse: true, ignoreSpace: false }}
+            layout="inline"
+            onOpenFile={props.onWhole}
+            renderFile={(section) => (
+              <ThreadedFile
+                section={section}
+                threads={threads.all.filter(({ path }) => path === section.file.path)}
+                renderThread={props.renderThread}
+              />
+            )}
+          />
+        </div>
+      ) : diff.error ? (
+        <CenteredState
+          alert
+          message={`Could not read the changes: ${diff.error.message}`}
+          action={
+            <Button size="sm" variant="outline" onClick={() => void diff.refresh()}>
+              Try again
+            </Button>
+          }
+        />
+      ) : (
+        <CenteredState
+          message={
+            !diff.data
+              ? 'Reading the changes...'
+              : pr.files.length
+                ? 'No diff to show for these files.'
+                : 'No changed files.'
+          }
+        />
+      )}
+      {whole && (
+        <WholeFile key={whole.key} pr={pr} file={whole} onClose={() => props.onWhole(undefined)} />
+      )}
+    </div>
+  );
+}

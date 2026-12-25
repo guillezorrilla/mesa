@@ -73,6 +73,6 @@ fn size(repo: &str, n: &str) -> Option<[u64; 3]> {
 }
 
 /// Whether any file conflicts.
-fn conflict(repo: &str, n: &str) -> Option<bool> {
+pub(in crate::prs) fn conflict(repo: &str, n: &str) -> Option<bool> {
     Some(!read(repo, "conflicts", n)?.as_array()?.is_empty())
 }

@@ -1,9 +1,8 @@
 import { Check, Loader2, X } from 'lucide-react';
-import type { StartStep } from '@/lib/calls/runSteps';
 import { cn } from '@/lib/utils';
 
 /** `asks`: it waits for the person. */
-export type StepState = StartStep['state'] | 'asks';
+export type StepState = 'todo' | 'now' | 'done' | 'failed' | 'asks';
 
 /** The small circle before a step: its number (or a dot, so it never looks like a choice), a spinner while it runs, a check, a cross, or a mark that it waits for the person. */
 export function StepMark({ state, n }: { state: StepState; n?: number }) {

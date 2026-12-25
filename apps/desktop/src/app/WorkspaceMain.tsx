@@ -58,9 +58,6 @@ export function WorkspaceMain(props: {
   /** The project Reviews is narrowed to, empty for all. */
   reviewsProject: string;
   onReviewsProject: (project: string) => void;
-  /** Each pull request's detail tab last picked, by project#number. */
-  prTabs?: Record<string, string>;
-  onPrTab?: (key: string, tab: string) => void;
   onNewSession: (preset: SessionPreset) => void;
   onAddProject: (request: ProjectAddRequest) => void;
   onProjectUnregistered: (name: string) => void;
@@ -190,8 +187,13 @@ export function WorkspaceMain(props: {
               number={view.number}
               sessions={props.sessions}
               agent={projects.data?.find((p) => p.name === view.project)?.agent}
-              tab={props.prTabs?.[prKey(view)]}
-              onTab={(tab) => props.onPrTab?.(prKey(view), tab)}
+              at={view.at}
+              onBack={() =>
+                navigate({
+                  kind: 'reviews',
+                  ...(props.reviewsProject ? { project: props.reviewsProject } : {}),
+                })
+              }
             />
           )}
         </ReviewsScreen>

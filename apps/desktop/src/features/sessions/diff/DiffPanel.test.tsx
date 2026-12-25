@@ -79,12 +79,12 @@ test('the session diff lists every changed file in its folder tree, walks them w
   expect(inView()).toBe('Added: notes.txt');
   // A folder closes, the open file's too; k into a closed one opens it, in the tree's order.
   await click(buttons().find((button) => button.textContent === 'src'));
-  expect(listed()).toEqual(['src', 'notes.txt+2 -0A']);
+  expect(listed()).toEqual(['src1 file', 'notes.txt+2 -0A']);
   await press(panel, 'k');
   expect(listed()).toEqual(['src', 'tide.ts+1 -1M', 'notes.txt+2 -0A']);
   expect(inView()).toBe('Modified: src/tide.ts');
   await click(buttons().find((button) => button.textContent === 'src'));
-  expect(listed()).toEqual(['src', 'notes.txt+2 -0A']);
+  expect(listed()).toEqual(['src1 file', 'notes.txt+2 -0A']);
   await press(panel, 'j');
   // The flat list puts each folder beside its name, and is kept.
   await click(buttons().find((button) => button.getAttribute('aria-label') === 'Flat file list'));

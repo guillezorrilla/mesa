@@ -37,12 +37,6 @@ export function useWorkspaceNavigation() {
   const [reviewsProject, setReviewsProject] = useProjectFilter(
     view.kind === 'reviews' ? view : undefined,
   );
-  // Each pull request's detail tab last picked, by project#number, while the app runs.
-  const [prTabs, setPrTabs] = useState<Record<string, string>>({});
-  const setPrTab = useCallback(
-    (key: string, tab: string) => setPrTabs((tabs) => ({ ...tabs, [key]: tab })),
-    [],
-  );
   const [overlay, setOverlay] = useState<Overlay>();
   const [settings, setSettings] = useState<{ category: SettingsCategory; project?: string }>();
   // What the company guide, which fills the window, was opened over.
@@ -124,7 +118,5 @@ export function useWorkspaceNavigation() {
     lastPr,
     reviewsProject,
     setReviewsProject,
-    prTabs,
-    setPrTab,
   };
 }

@@ -1,0 +1,53 @@
+import type { PrDetail } from '@mesa/core';
+import { PR_CLIS } from '@mesa/core/browser';
+import { ArrowLeft } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
+import { Stat } from '@/components/figures/Stat';
+import { PageLink } from '../checks/PageLink';
+import { ChecksFact } from '../list/row/ChecksFact';
+import { PrStateBadge } from '../PrStateBadge';
+
+/** The pull request's title and what it is, the way back to the list, and what can be done with it. */
+export function PrHead(props: {
+  pr: PrDetail;
+  onBack: () => void;
+  /** Its actions. */
+  children: ReactNode;
+}) {
+  const { pr } = props;
+  const failing = pr.checkList.filter(({ state }) => state === 'failing').length;
+  return (
+    <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+      <IconButton
+        label="Back to Reviews"
+        icon={ArrowLeft}
+        data-testid="back-to-reviews"
+        onClick={props.onBack}
+      />
+      <div className="mr-2 min-w-0 flex-1">
+        <h1 className="flex min-w-0 items-center gap-2 text-[15px]">
+          <span title={pr.title} className="min-w-0 truncate font-semibold">
+            {pr.title}
+          </span>
+          <span className="shrink-0 text-muted-foreground tabular-nums">#{pr.number}</span>
+          <PrStateBadge state={pr.state === 'open' && pr.draft ? 'draft' : pr.state} />
+        </h1>
+        <div className="mt-0.5 flex min-w-0 items-center gap-3 text-muted-foreground text-xs">
+          <span className="shrink-0 text-foreground">{pr.author}</span>
+          <span title={`${pr.branch} -> ${pr.base}`} className="min-w-0 truncate font-mono">
+            {pr.branch} {'->'} {pr.base}
+          </span>
+          <Stat added={pr.additions} removed={pr.deletions} />
+          <span className="shrink-0">
+            <ChecksFact named checks={{ state: pr.checks ?? 'none', failing }} />
+          </span>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {props.children}
+        <PageLink href={pr.url} label={`Open on ${PR_CLIS[pr.provider].name}`} />
+      </div>
+    </header>
+  );
+}

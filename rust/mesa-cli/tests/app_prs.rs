@@ -31,6 +31,11 @@ fn prs_diff_json() {
 }
 
 #[test]
+fn prs_file_help() {
+    case("prs-file-help", &["prs", "file", "--help"], 0);
+}
+
+#[test]
 fn prs_discard_help() {
     case("prs-discard-help", &["prs", "discard", "--help"], 0);
 }
@@ -382,12 +387,13 @@ case "$*" in
   *'updatePullRequestReview('*) asked=summary ;;
   *'after: $after'*) asked=page ;;
   *'state mergeable headRefOid'*) asked=merge ;;
+  *'object(expression'*) asked=file ;;
   *autoMergeRequest*) asked=show ;;
   *'pullRequests(states: OPEN'*) asked=list ;;
   *'pending: reviews'*) asked=pending ;;
   *) echo 'fake gh: a query it does not know' >&2; exit 97 ;;
 esac
-printf '%s %s\n' "$asked" "$(printf '%s\n' "$@" | grep -E '^(owner|name|number|review|after|pr|id|path|line|side|startLine|startSide|body)=' | tr '\n' ' ')" >> "$HOME/gh-asked"
+printf '%s %s\n' "$asked" "$(printf '%s\n' "$@" | grep -E '^(owner|name|number|file|review|after|pr|id|path|line|side|startLine|startSide|body)=' | tr '\n' ' ')" >> "$HOME/gh-asked"
 cat "$HOME/gh/$asked.json"
 # What the next read finds once a review is started.
 [ "$asked" != start ] || cp "$HOME/gh/started.json" "$HOME/gh/pending.json"
@@ -411,7 +417,7 @@ fn on_github() -> Live {
     let pr = serde_json::json!({
         "number": 12, "title": "Tide alarms", "url": "https://github.com/acme/lantern-cove/pull/12",
         "headRefName": "feat/tide", "updatedAt": "2026-01-02T09:00:00Z", "state": "OPEN",
-        "author": {"login": "rosa"},
+        "author": {"login": "rosa"}, "isDraft": true, "mergeable": "MERGEABLE",
         "reviewRequests": {"nodes": [{"requestedReviewer": {"login": "me"}}]},
         "reviews": {"nodes": []}, "comments": {"nodes": []},
         "commits": {"nodes": [{"commit": {"committedDate": "2026-01-02T08:00:00Z"}}]},
@@ -483,6 +489,10 @@ fn prs_show_reads_one_pr_in_full() {
     assert_eq!(
         (&data["base"], &data["checks"]),
         (&"main".into(), &"passing".into())
+    );
+    assert_eq!(
+        (&data["draft"], &data["conflict"]),
+        (&true.into(), &false.into())
     );
     assert_eq!(data["files"][0]["path"], "src/tide.rs");
     assert_eq!(data["drafts"], serde_json::json!([]));
@@ -568,7 +578,7 @@ fn prs_show_lists_every_github_thread_in_full() {
         github_thread("T1", json!({"line": 9, "startLine": 7}),
             &[("me", "Off by one", said), ("ann", "Agreed", said), ("rosa", "Fixed", said), ("me", "not sent", "PENDING")]),
         github_thread("T2", json!({}), &[("me", "only mine", "PENDING")])]});
-    let old = json!({"diffSide": "LEFT", "line": null, "isResolved": true, "isOutdated": true});
+    let old = json!({"diffSide": "LEFT", "line": null, "originalLine": 4, "originalStartLine": 3, "isResolved": true, "isOutdated": true});
     let more = json!({"pageInfo": {"hasNextPage": false}, "nodes": [github_thread("T3", old, &[("ann", "Why drop it?", said)])]});
     let page = json!({"data": {"repository": {"pullRequest": {"threads": more}}}});
     pr["conversation"] = json!({"nodes": [{"body": "Nice work", "createdAt": "2026-01-02T12:00:00Z", "author": {"login": "ann"}}]});
@@ -593,14 +603,14 @@ fn prs_show_lists_every_github_thread_in_full() {
     assert_eq!(
         data["threads"],
         json!([
-            {"id": "T1", "author": "me", "mine": true, "path": "src/tide.rs", "line": 9, "from": 7, "side": "new",
+            {"id": "T1", "author": "me", "mine": true, "answered": true, "path": "src/tide.rs", "line": 9, "from": 7, "side": "new",
                 "body": "Off by one", "resolved": false, "outdated": false,
                 "lastReply": {"author": "rosa", "body": "Fixed"},
                 "comments": [{"author": "me", "at": "2026-01-02T10:00:00Z", "body": "Off by one"},
                     {"author": "ann", "at": "2026-01-02T10:01:00Z", "body": "Agreed"},
                     {"author": "rosa", "at": "2026-01-02T10:02:00Z", "body": "Fixed"}],
                 "verdict": {"state": "partly", "round": 2}},
-            {"id": "T3", "author": "ann", "mine": false, "path": "src/tide.rs", "line": null, "from": null, "side": "old",
+            {"id": "T3", "author": "ann", "mine": false, "answered": false, "path": "src/tide.rs", "line": 4, "from": 3, "side": "old",
                 "body": "Why drop it?", "resolved": true, "outdated": true,
                 "comments": [{"author": "ann", "at": "2026-01-02T10:00:00Z", "body": "Why drop it?"}]}]),
         "{shown}"
@@ -762,6 +772,12 @@ fn on_bitbucket() -> Live {
   'whoami '*) echo '{"data": {"accountId": "m1"}}' ;;
   'bitbucket pull-requests get 31 --comments --statuses --repo kelp/lantern-cove '*) cat "$HOME/pr.json" ;;
   'bitbucket pull-requests diffstat 31 '*) echo '[]' ;;
+  'bitbucket pull-requests conflicts 31 '*) echo '[{"path": "src/tide.rs"}]' ;;
+  'bitbucket pull-requests get 31 --repo kelp/lantern-cove '*) echo '{"source": {"commit": {"hash": "4b825dc"}, "repository": {"full_name": "rosa/lantern-cove"}}}' ;;
+  'bitbucket pull-requests get 32 --repo kelp/lantern-cove '*) echo '{"source": {"commit": {"hash": "4b825dc"}, "repository": null}}' ;;
+  'bitbucket repo file src/tide.rs --ref 4b825dc --repo rosa/lantern-cove '*) echo '{"content": "ring();"}' ;;
+  'bitbucket repo file logo.png '*) printf '{"content": "PNG\\u%04d"}' 0 ;;
+  'bitbucket repo file gone.rs '*) echo 'Error: Resource not found. Check that the resource exists.' >&2; exit 1 ;;
   'bitbucket pull-requests comment create '*'--line=900 '*) echo 'inline.to: not in the diff' >&2; exit 1 ;;
   'bitbucket pull-requests comment create '*'--line=901 '*) echo 'Not signed in: run twg login' >&2; exit 1 ;;
   'bitbucket pull-requests comment create '*) echo "$*" >> "$HOME/twg-wrote"; cat "$HOME/made.json" ;;
@@ -829,17 +845,19 @@ fn prs_show_lists_every_bitbucket_thread_in_full() {
     assert_eq!(
         data["threads"],
         json!([
-            {"id": "1", "author": "m1", "mine": true, "path": "src/tide.rs", "line": 7, "from": null, "side": "new",
+            // Answered, but I wrote again since, in the last one.
+            {"id": "1", "author": me, "mine": true, "answered": false, "path": "src/tide.rs", "line": 7, "from": null, "side": "new",
                 "body": "words 1", "resolved": false, "outdated": false,
                 "lastReply": {"author": rosa, "body": "words 3"},
                 "comments": [said(me, 1), said(ann, 2), said(rosa, 3)]},
-            {"id": "4", "author": "a1", "mine": false, "path": "src/tide.rs", "line": 9, "from": 7, "side": "old",
+            {"id": "4", "author": ann, "mine": false, "answered": false, "path": "src/tide.rs", "line": 9, "from": 7, "side": "old",
                 "body": "words 4", "resolved": true, "outdated": true, "comments": [said(ann, 4)]},
             // Its first comment is deleted: my answer stays, in a thread that is not mine.
-            {"id": "5", "author": "m1", "mine": false, "path": "src/tide.rs", "line": 3, "from": null, "side": "new",
+            {"id": "5", "author": me, "mine": false, "answered": false, "path": "src/tide.rs", "line": 3, "from": null, "side": "new",
                 "body": "words 6", "resolved": false, "outdated": false, "comments": [said(me, 6)]}]),
         "{shown}"
     );
+    assert_eq!(data["conflict"], true);
     assert_eq!(data["conversation"], json!([said(ann, 7), said(rosa, 8)]));
     let drafts = data["drafts"].as_array().unwrap();
     let ids: Vec<_> = drafts.iter().map(|d| d["id"].as_str().unwrap()).collect();
@@ -931,6 +949,76 @@ fn prs_edit_draft_replaces_only_my_pending_drafts_on_bitbucket() {
     assert_eq!(live.read("twg-wrote").lines().count(), 2);
 }
 
+/// `prs file` with `path`, its data or its error's words.
+fn file_at(live: &Live, number: &str, path: &str) -> Result<Value, String> {
+    let path = format!("--path={path}");
+    let args = ["prs", "file", "lantern-cove", number, &path, "--json"];
+    let said = live.said(&args, "", &[]);
+    if said["ok"] == true {
+        return Ok(said["data"].clone());
+    }
+    assert_eq!(said["error"]["code"], "usage", "{said}");
+    Err(message(&said).to_owned())
+}
+
+/// `prs file`: a file whole at the pull request's head, and why one is not shown.
+#[test]
+fn prs_file_reads_one_file_at_the_head_on_github() {
+    let live = on_github();
+    let object = |object: Value| {
+        let answer = json!({"data": {"repository": {"object": object}}});
+        live.write("gh/file.json", &answer.to_string());
+    };
+    object(json!({"isBinary": false, "isTruncated": false, "text": "ring();"}));
+    assert_eq!(
+        file_at(&live, "12", "src/tide.rs"),
+        Ok(json!({"path": "src/tide.rs", "text": "ring();"}))
+    );
+    assert_eq!(
+        live.read("gh-asked"),
+        "file owner=acme name=lantern-cove file=refs/pull/12/head:src/tide.rs \n"
+    );
+    for (is, why) in [
+        (
+            json!({"isBinary": true, "isTruncated": true, "text": null}),
+            "tide is not text",
+        ),
+        (
+            json!({"isBinary": false, "isTruncated": true, "text": "ring"}),
+            "tide is larger than 512 KiB, too large to show here",
+        ),
+        // Deleted, then a folder.
+        (Value::Null, "#12 has no file tide at its head"),
+        (json!({}), "#12 has no file tide at its head"),
+    ] {
+        object(is);
+        assert_eq!(file_at(&live, "12", "tide"), Err(why.to_owned()));
+    }
+    let asked = live.read("gh-asked");
+    assert!(file_at(&live, "12", "../tide.rs").is_err());
+    assert_eq!(live.read("gh-asked"), asked);
+}
+
+/// On Bitbucket it is read from the fork the pull request is from, at its head commit.
+#[test]
+fn prs_file_reads_one_file_at_the_head_on_bitbucket() {
+    let live = on_bitbucket();
+    assert_eq!(
+        file_at(&live, "31", "src/tide.rs"),
+        Ok(json!({"path": "src/tide.rs", "text": "ring();"}))
+    );
+    for (path, why) in [
+        ("logo.png", "logo.png is not text"),
+        ("gone.rs", "#31 has no file gone.rs at its head"),
+        ("--repo=x", "--repo=x cannot be read through twg"),
+    ] {
+        assert_eq!(file_at(&live, "31", path), Err(why.to_owned()));
+    }
+    // Its fork was deleted.
+    let gone = "the repository #32 comes from is gone, so its files cannot be read";
+    assert_eq!(file_at(&live, "32", "src/tide.rs"), Err(gone.to_owned()));
+}
+
 const START: [&str; 5] = ["prs", "start", "lantern-cove", "12", "--json"];
 const DEFAULTS: [&str; 4] = ["prs", "defaults", "lantern-cove", "--json"];
 
@@ -983,8 +1071,8 @@ fn started(live: &Live, more: &[&str]) -> String {
 #[test]
 fn prs_defaults_keep_how_reviews_are_left() {
     let live = Live::new();
-    let drafts = serde_json::json!({"review": "drafts"});
-    let post = serde_json::json!({"review": "post"});
+    let drafts = serde_json::json!({"review": "drafts", "bar": 7});
+    let post = serde_json::json!({"review": "post", "bar": 7});
     assert_eq!(live.json(&DEFAULTS, &[])["data"], drafts);
 
     let tickets = ["tickets", "defaults", "lantern-cove", "--json"];

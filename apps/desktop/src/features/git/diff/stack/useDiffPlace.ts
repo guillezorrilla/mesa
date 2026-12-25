@@ -2,6 +2,7 @@ import { type RefObject, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { DiffFile } from '../diffFiles';
 import type { Wanted } from '../GitDiffRows';
+import type { LineRef } from '../lines/lineRef';
 import { type DiffPlace, lastPassed, nextStop, stopAt, stopsOf } from './diffPlace';
 
 /** A file's header stays at the top while its lines pass under it; a change stops below it. */
@@ -29,19 +30,19 @@ export function useDiffPlace(
   const sections = () => [
     ...(scrollerRef.current?.querySelectorAll<HTMLElement>('[data-diff-file]') ?? []),
   ];
-  const align = (to: DiffPlace) => {
+  const align = (to: DiffPlace, line?: LineRef) => {
     const at = scrollerRef.current;
     const section = sections().find((each) => each.dataset.diffFile === to.key);
     if (!at || !section || !jumping.current) return;
     // A line's cells are in the grid, not in its own element, which has no box.
-    const target =
-      to.change === undefined
-        ? undefined
-        : section.querySelector(`[data-change="${to.change}"]`)?.firstElementChild;
+    const drawn = line
+      ? `[data-${line.side ?? 'new'}="${line.line}"]`
+      : to.change !== undefined && `[data-change="${to.change}"]`;
+    const target = drawn ? section.querySelector(drawn)?.firstElementChild : undefined;
     const top = (target ?? section).getBoundingClientRect().top - at.getBoundingClientRect().top;
     at.scrollTop += top - (target ? ROOM : 0);
   };
-  const go = (to: DiffPlace, line?: number) => {
+  const go = (to: DiffPlace, line?: LineRef) => {
     const file = files.find(({ key }) => key === to.key);
     if (!file) return;
     jumping.current = true;
@@ -50,9 +51,9 @@ export function useDiffPlace(
       if ((line !== undefined || to.change !== undefined) && folded(file)) unfold(file);
       setWanted({ key: to.key, lines: { change: to.change, line } });
     });
-    align(to);
+    align(to, line);
     // Lines drawn on the way may be taller than the room held for them.
-    requestAnimationFrame(() => align(to));
+    requestAnimationFrame(() => align(to, line));
   };
   const step = (by: -1 | 1) => {
     const order = files.map((file) => file.key);
@@ -90,7 +91,7 @@ export function useDiffPlace(
     freed: () => {
       jumping.current = false;
     },
-    /** Shows a file from its top, or one of its new-side lines. */
-    show: (key: string, line?: number) => go({ key }, line),
+    /** Shows a file from its top, or one of its lines. */
+    show: (key: string, line?: LineRef) => go({ key }, line),
   };
 }

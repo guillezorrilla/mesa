@@ -51,11 +51,15 @@ export type PrList = {
 
 /** One PR in full (mesa prs show): its row, the detail, every thread, my Pending drafts, its files. */
 export type PrDetail = PrStanding &
+  Pick<PrQueue, 'draft' | 'conflict'> &
   Omit<PrRead, 'me' | 'pr' | 'threads'> & {
     state: PrFacts['state'];
     /** Every thread, mine with the latest verdict a review round gave it (CONTEXT.md, Comment verdict). */
     threads: (PrThread & { verdict?: ThreadVerdict })[];
   };
+
+/** One file as it is at the PR's head (mesa prs file): untrusted text, shown plain. */
+export type PrFileText = { path: string; text: string };
 
 /** One PR's changes (mesa prs diff): its patch, base to head, and the rows the diff views draw. */
 export type PrPatch = { patch: string; rows: DiffRow[] };
