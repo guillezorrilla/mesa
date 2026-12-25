@@ -5,7 +5,9 @@ pub mod bitbucket;
 mod changed;
 pub mod github;
 pub(in crate::prs) mod kept;
+mod last;
 pub mod pr;
+mod project;
 mod text;
 
 use std::process::ExitCode;
@@ -13,12 +15,11 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::say_data;
-use crate::prs::list::pr::{Listed, Pr, Read};
-use crate::prs::reach::failure::brief;
-use crate::prs::reach::projects::providers;
-use crate::prs::reach::provider::{cli_of, probe};
-use crate::prs::setup::setup_row;
+use crate::cli::output::{fail, say_data};
+use crate::prs::list::pr::Read;
+use crate::prs::list::project::Look;
+use crate::prs::reach::projects::{AT_ONCE, providers};
+use crate::shared::at_once::at_most;
 
 /// Who I am in `repo` and its open pull requests, each read whatever is kept of it; `None` for a CLI that
 /// does not answer in time.
@@ -32,117 +33,62 @@ pub fn read(provider: &str, repo: &str) -> Option<Read> {
 /// The buckets, most urgent first.
 const BUCKETS: [&str; 5] = ["need", "updated", "waiting", "other", "done"];
 
-/// What a person reads when Bitbucket answers that Mesa asked too much.
-const WAIT: &str = "Bitbucket asks Mesa to wait. Try again in a minute.";
-
-/// `pr`'s bucket for `me` and its evidence.
-fn standing(pr: &Pr, me: &str) -> (&'static str, Value) {
-    // A time Date.parse reads apart from the ISO form counts as no evidence.
-    crate::prs::queue::bucket::bucket(pr, me).unwrap_or(("other", Value::Null))
-}
-
 /// `list`: each project's PRs that need me, most urgent first, and my own open ones, with `--done` also the
-/// ones I am through with and with `--mine` my own alone; a CLI not ready is blocked, a read that fails a
-/// problem, and one PR that does not read is missing.
+/// ones I am through with and with `--mine` my own alone. With `--kept` as they were last read.
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let rows = match providers(call, call.values.value("project")) {
+    let given = |flag: &str| call.values.given(flag);
+    let only = call.values.value("project");
+    if given("kept") {
+        if ["all", "mine", "fresh"].into_iter().any(given) {
+            let message = "--kept gives the last list as it was read, so it takes only --project";
+            return Some(fail(call.json, "usage", message));
+        }
+        return Some(match last::read(call, only) {
+            Ok((parts, at)) => say(call, &parts, Some(at)),
+            Err(code) => code,
+        });
+    }
+    let rows = match providers(call, only) {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
-    let (all, done) = (call.values.given("all"), call.values.given("done"));
-    let mine = call.values.given("mine");
-    let shows = |pr: &Pr, me: &str| {
-        if pr.author == me {
-            return pr.state == "open";
-        }
-        // A closed one is mine to see when I reviewed it, and one not for me when I left drafts on it.
-        let reviewed = pr.state == "open" || pr.reviews.iter().any(|r| r.0 == me);
-        let drafted = pr.facts.unsent.is_some_and(|n| n > 0);
-        !mine
-            && match standing(pr, me).0 {
-                "done" => done && reviewed,
-                "other" => all || (done && drafted),
-                _ => true,
-            }
+    let look = Look {
+        call,
+        all: given("all"),
+        done: given("done"),
+        mine: given("mine"),
+        asked: Default::default(),
+        waits: Default::default(),
     };
-    // Bitbucket's limit is the account's, so once it is met no other project asks.
-    let mut waits = false;
-    let mut probes: Vec<(&str, Value)> = Vec::new();
-    let (mut prs, mut blocked, mut problems) = (Vec::new(), Vec::new(), Vec::new());
-    let (mut missing, mut quiet) = (Vec::new(), Vec::new());
-    for (name, found, _) in &rows {
-        let Some((provider, repo)) = found else {
-            continue;
-        };
-        let at = match probes.iter().position(|(q, _)| q == provider) {
-            Some(at) => at,
-            None => {
-                probes.push((provider, probe(provider)));
-                probes.len() - 1
-            }
-        };
-        let state = &probes[at].1;
-        if state["state"] != "ready" {
-            blocked.push(setup_row(name, Some((provider, state))));
-            continue;
+    // What Reviews opens with.
+    let keeps = look.done && !look.all && !look.mine;
+    let found = rows.iter().filter_map(|(name, found, _)| {
+        let (provider, repo) = found.as_ref()?;
+        Some((name.as_str(), *provider, repo.as_str()))
+    });
+    let parts = at_most(AT_ONCE, found.clone(), |(name, provider, repo)| {
+        let part = look.project(name, provider, repo);
+        if keeps {
+            last::keep(call, name, &part);
         }
-        let read = match *provider {
-            "bitbucket" => changed::read(&changed::Look {
-                call,
-                repo,
-                done,
-                fresh: call.values.given("fresh"),
-                waits,
-                shows: &shows,
-            }),
-            _ => github::read(repo, done).map(|read| read.map(|listed| (listed, false))),
-        };
-        // A CLI that does not answer in time is a timeout problem.
-        let read = read.unwrap_or(Err(("timeout", None)));
-        let (listed, waited) = match read {
-            Ok(read) => read,
-            Err((reason, detail)) => {
-                let cli = cli_of(provider).0;
-                let reason = match brief(detail) {
-                    Some(d) => format!("{cli} {reason}: {d}"),
-                    None => format!("{cli} {reason}"),
-                };
-                problems.push(json!({"project": name, "reason": reason}));
-                continue;
-            }
-        };
-        let Listed {
-            me,
-            prs: read,
-            missing: left_out,
-        } = listed;
-        waits |= waited;
-        if waited {
-            problems.push(json!({"project": name, "reason": WAIT}));
-        }
-        let mut listed = Vec::new();
-        for pr in read {
-            if shows(&pr, &me) {
-                let (bucket, since) = standing(&pr, &me);
-                listed.push((pr, bucket, since));
-            }
-        }
-        if !left_out.is_empty() {
-            missing.push(json!({"project": name, "reason": text::could_not_read(&left_out)}));
-        } else if listed.is_empty() && !waited {
-            quiet.push(name.clone());
-        }
-        for (pr, bucket, since) in &listed {
-            let mut row = json!({"project": name, "provider": provider, "number": pr.number, "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at, "author": pr.author_name, "bucket": bucket, "since": since,
-                "undecided": crate::prs::drafts::findings::count(call, name, &pr.number)});
-            let place = crate::prs::queue::place(pr, &me, bucket, since);
-            if let (Some(row), Value::Object(place)) = (row.as_object_mut(), place) {
-                row.extend(place);
-            }
-            prs.push(row);
-        }
+        part
+    });
+    if keeps && only.is_none() {
+        last::keep_only(call, &found.map(|(name, _, _)| name).collect::<Vec<_>>());
     }
-    quiet.sort_by(|a, b| crate::shared::text::collate::js_cmp(a, b));
+    Some(say(call, &parts, None))
+}
+
+/// The list made of each project's part; `kept` is when a kept one was read.
+fn say(call: &Call, parts: &[Value], kept: Option<Value>) -> ExitCode {
+    let all = |key: &str| -> Vec<Value> {
+        let of = parts.iter().filter_map(|part| part[key].as_array());
+        of.flatten().cloned().collect()
+    };
+    let (mut prs, mut quiet) = (all("prs"), all("quiet"));
+    let (blocked, problems, missing) = (all("blocked"), all("problems"), all("missing"));
+    let name = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    quiet.sort_by(|a, b| crate::shared::text::collate::js_cmp(&name(a), &name(b)));
     let rank = |b: &Value| BUCKETS.iter().position(|k| b["bucket"] == *k);
     prs.sort_by(|a, b| {
         rank(a).cmp(&rank(b)).then_with(|| {
@@ -150,14 +96,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             crate::shared::text::collate::locale_cmp(x.unwrap_or_default(), y.unwrap_or_default())
         })
     });
-    let none = match mine {
-        true => "You have no open pull requests.",
-        false => "No pull requests need you.",
+    let none = match (&kept, call.values.given("mine")) {
+        (Some(Value::Null), _) => "No list is kept yet.",
+        (_, true) => "You have no open pull requests.",
+        _ => "No pull requests need you.",
     };
     let text = text::text(&prs, &blocked, &[&problems[..], &missing].concat(), none);
     let mut data = json!({"prs": prs, "blocked": blocked, "problems": problems, "quiet": quiet});
     if !missing.is_empty() {
         data["missing"] = json!(missing);
     }
-    Some(say_data(call.json, &data, &text))
+    if let Some(at) = kept {
+        data["readAt"] = at;
+    }
+    say_data(call.json, &data, &text)
 }

@@ -242,6 +242,7 @@ export type { PrDefaults, ReviewMode } from './prs/defaults.js';
 export type { MergeMethod, PrMergeMethod, PrMergeRules } from './prs/merge-methods.js';
 export type { PrAnswer, PrDraft, PrFinding } from './prs/reader.js';
 export type {
+  KeptPrList,
   PrDetail,
   PrFileText,
   PrList,

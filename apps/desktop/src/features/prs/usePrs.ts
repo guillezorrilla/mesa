@@ -3,11 +3,14 @@ import { createContext, use, useEffect, useEffectEvent } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import { useOptional, useRun } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
+import { useKept } from './useKept';
 
 /** How often the list reads itself again. */
 export const PRS_EVERY_MS = 15 * 60_000;
 /** How old the list must be before coming back to the window reads it again. */
 export const PRS_STALE_MS = 2 * 60_000;
+/** How often what is kept is looked at while the list is read, for the projects that are there. */
+export const PRS_LANDING_MS = 1000;
 
 /** How many of `prs` are my turn: what the Reviews list, the sidebar and a project's header count. */
 export const myTurn = (prs: readonly PrRow[] = []) => prs.filter((pr) => pr.turn === 'you').length;
@@ -15,7 +18,8 @@ export const myTurn = (prs: readonly PrRow[] = []) => prs.filter((pr) => pr.turn
 /**
  * The Reviews list for every project, or `project`'s: read on mount, on refresh, every 15 minutes,
  * and when the window gains focus with a read over 2 minutes old; with when it was last read and
- * how many PRs are my turn. `readAgain`, the person's Refresh, asks for the rows that show again too.
+ * how many PRs are my turn. While it is read the last one shows, each project's part as soon as it is
+ * new. `readAgain`, the person's Refresh, asks for the rows that show again too.
  */
 export function usePrs(args: { project?: string; all?: boolean } = {}) {
   // Optional: before a profile exists there is nothing to list, and that is no failure.
@@ -42,8 +46,19 @@ export function usePrs(args: { project?: string; all?: boolean } = {}) {
       const data = await run('prs', { ...args, done: true, fresh: true });
       if (data) list.mutate(() => data);
     });
-  const toAct = myTurn(list.data?.prs);
-  return { list, readAt, toAct, readAgain, busy: list.busy || acting };
+  const busy = list.busy || acting;
+  // Everyone's is not kept.
+  const kept = useKept(busy && !args.all, 'prs.kept', { project: args.project }, PRS_LANDING_MS);
+  // Before the first list is whole there is one to show once it has something.
+  const shows = kept && (kept.readAt !== null || kept.prs.length > 0);
+  const data = shows ? kept : list.data;
+  return {
+    list: { ...list, data },
+    readAt: readAt ?? (kept?.readAt ? Date.parse(kept.readAt) : undefined),
+    toAct: myTurn(data?.prs),
+    readAgain,
+    busy,
+  };
 }
 
 export type Prs = ReturnType<typeof usePrs>;

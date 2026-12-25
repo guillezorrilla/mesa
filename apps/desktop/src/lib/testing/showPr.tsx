@@ -22,9 +22,11 @@ export async function showPr(
     <PrScreen project="storefront" number={477} onBack={() => undefined} {...props} />,
     bridge,
   );
-  /** What each `mesa prs <command>` was given. */
+  /** What each `mesa prs <command>` was given, without the looks at what is kept. */
   const asked = (command: string) =>
-    calls.filter((c) => c[1] === 'prs' && c[2] === command).map((c) => c.slice(3));
+    calls
+      .filter((c) => c[1] === 'prs' && c[2] === command && c[3] !== '--kept')
+      .map((c) => c.slice(3));
   return { byTestId, asked, calls };
 }
 

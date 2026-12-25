@@ -2,6 +2,8 @@
 
 use serde_json::{Value, json};
 
+use crate::shared::programs::cli_state::{cli_state, cli_state_with};
+
 /// PR_CLIS: the CLI, its auth check and how to install it and sign in, per provider.
 pub fn cli_of(
     provider: &str,
@@ -100,17 +102,30 @@ pub fn provider_of(remote: &str) -> Option<(&'static str, String)> {
 
 /// `cliState` of a provider's CLI; one that does not answer in time is unavailable (timeout).
 pub fn probe(provider: &str) -> Value {
-    state_of(provider).unwrap_or_else(|| json!({"state": "unavailable", "reason": "timeout"}))
+    state_of(provider).unwrap_or_else(late)
+}
+
+fn late() -> Value {
+    json!({"state": "unavailable", "reason": "timeout"})
 }
 
 /// The same, none for one that does not answer in time.
 pub fn state_of(provider: &str) -> Option<Value> {
     let (cli, auth, _, _) = cli_of(provider);
-    let mut state = crate::shared::programs::cli_state::cli_state(cli, auth)?;
+    Some(or_works(provider, cli_state(cli, auth)?))
+}
+
+/// `probe` of a CLI whose auth check was run already: whether it is signed in, none when it did not answer.
+pub(super) fn probe_with(provider: &str, signed_in: Option<bool>) -> Value {
+    let state = cli_state_with(cli_of(provider).0, || signed_in);
+    state.map_or_else(late, |state| or_works(provider, state))
+}
+
+fn or_works(provider: &str, mut state: Value) -> Value {
     if state["state"] == "unauthenticated" && crate::code::programs::works(provider) {
         state["state"] = json!("ready");
     }
-    Some(state)
+    state
 }
 
 #[cfg(test)]

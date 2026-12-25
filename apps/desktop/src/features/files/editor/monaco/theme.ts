@@ -53,6 +53,7 @@ export function applyTheme(monaco: Monaco, dark: boolean) {
   const paper = dark ? '#000000' : '#ffffff';
   const name = dark ? NAMES.dark : NAMES.light;
   const accent = token('--state-working');
+  const [added, removed] = [token('--state-idle'), token('--state-failed')];
   monaco.editor.defineTheme(name, {
     base: dark ? 'vs-dark' : 'vs',
     inherit: true,
@@ -85,10 +86,14 @@ export function applyTheme(monaco: Monaco, dark: boolean) {
       'list.activeSelectionBackground': token('--accent', paper),
       'list.activeSelectionForeground': token('--foreground'),
       'list.hoverBackground': token('--accent', paper),
-      'diffEditor.insertedLineBackground': `${token('--state-done')}22`,
-      'diffEditor.insertedTextBackground': `${token('--state-done')}33`,
-      'diffEditor.removedLineBackground': `${token('--state-failed')}22`,
-      'diffEditor.removedTextBackground': `${token('--state-failed')}33`,
+      // As All changes tints its rows, under their numbers too: a line added or removed whole has the
+      // line's tint and the text's, and its numbers the sum of the two.
+      'diffEditor.insertedLineBackground': `${added}14`,
+      'diffEditorGutter.insertedLineBackground': `${added}2c`,
+      'diffEditor.insertedTextBackground': `${added}1a`,
+      'diffEditor.removedLineBackground': `${removed}14`,
+      'diffEditorGutter.removedLineBackground': `${removed}2c`,
+      'diffEditor.removedTextBackground': `${removed}1a`,
       'scrollbar.shadow': '#00000000',
     },
   });

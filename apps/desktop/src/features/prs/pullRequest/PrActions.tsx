@@ -40,6 +40,11 @@ export function PrActions(props: {
   const opened = live && (reviewing(live) || pr.bucket !== 'updated') ? live.id : undefined;
   return (
     <>
+      {acts.kept && (
+        <span role="status" className="text-muted-foreground text-xs">
+          Refreshing...
+        </span>
+      )}
       {round ? (
         <StartReview pr={pr} round={round} live={opened} agent={props.agent} variant="outline" />
       ) : (
@@ -52,13 +57,14 @@ export function PrActions(props: {
       )}
       {/* Where the permission did not read the provider decides; while auto-merge is on, its line has Cancel. */}
       {pr.state === 'open' && pr.mayMerge !== false && !pr.autoMerge && (
-        <MergeButton pr={pr} onMerge={acts.merge} />
+        <MergeButton pr={pr} disabled={acts.kept} onMerge={acts.merge} />
       )}
       {(pr.state === 'open' || pr.drafts.length > 0) && (
         <Button
           size="sm"
           variant={settled ? 'outline' : 'default'}
           data-testid="finish-review"
+          disabled={acts.kept}
           onClick={props.onFinish}
         >
           {pr.mine ? 'Send comments' : settled ? 'Change my answer' : 'Finish review'}

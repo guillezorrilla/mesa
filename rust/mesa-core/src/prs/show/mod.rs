@@ -10,6 +10,7 @@ mod bitbucket_activity;
 pub(super) mod bitbucket_comments;
 mod github;
 mod github_threads;
+mod page;
 mod text;
 
 use std::process::ExitCode;
@@ -53,21 +54,28 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let project = call.one("project")?;
     let number = crate::prs::reach::number(call.one("number")?);
+    if call.values.given("kept") {
+        let kept = page::read(call, project, number);
+        let words = match kept.is_null() {
+            true => "Nothing is kept of it yet.".to_owned(),
+            false => text(&kept),
+        };
+        return Some(say_data(json, &kept, &words));
+    }
     let at = match crate::prs::reach::reach(call, project)? {
         Ok(at) => at,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let mut data = match read(call, &at, number) {
-        Ok(data) => data,
+    let shows = call.name == "prs show";
+    let data = match read_whole(call, &at, number, shows) {
+        Ok((data, _)) => data,
         Err(failure) => return Some(failure.answer(json)),
     };
-    if call.name == "prs drafts" {
+    if !shows {
         let drafts = data["drafts"].clone();
         return Some(say_data(json, &drafts, &draft_lines(&drafts).join("\n")));
     }
-    if at.provider == "bitbucket" && data["state"] == "open" {
-        bitbucket::with_rules(&at.repo, &mut data);
-    }
+    page::keep(call, project, number, &data);
     Some(say_data(json, &data, &text(&data)))
 }
 
@@ -88,11 +96,21 @@ pub(crate) fn fetch(at: &Reached, number: f64) -> Result<PrRead, Failure> {
 
 /// `read`, and the ref on origin a review fetches its head from.
 pub fn read_with(call: &Call, at: &Reached, number: f64) -> Result<(Value, String), Failure> {
-    let mut read = fetch(at, number)?;
-    let events = match at.provider {
-        "github" => Vec::new(),
-        _ => bitbucket_activity::activity(&at.repo, number, &read),
+    read_whole(call, at, number, false)
+}
+
+/// `read_with`; `rules` has Bitbucket asked how it is merged too, which GitHub always says.
+fn read_whole(
+    call: &Call,
+    at: &Reached,
+    number: f64,
+    rules: bool,
+) -> Result<(Value, String), Failure> {
+    let read = match at.provider {
+        "github" => show_github(&at.repo, number).map(|read| (read, Vec::new())),
+        _ => bitbucket::show_whole(&at.repo, number, rules),
     };
+    let (mut read, events) = unwrap(at.cli(), read)?;
     if let Some(said) = read.detail["conversation"].as_array_mut() {
         bitbucket_activity::put_verdicts(said, &events, &read.me);
     }

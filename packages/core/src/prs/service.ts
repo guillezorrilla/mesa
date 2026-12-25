@@ -52,6 +52,9 @@ export type PrList = {
   missing?: { project: string; reason: string }[];
 };
 
+/** The last list as it was kept (mesa prs --kept): `readAt` is null until every project was read once. */
+export type KeptPrList = PrList & { readAt: string | null };
+
 /** One PR in full (mesa prs show): its row, the detail, every thread, my Pending drafts, its files. */
 export type PrDetail = PrStanding &
   Pick<PrQueue, 'draft' | 'conflict' | 'verdict' | 'mayMerge'> &

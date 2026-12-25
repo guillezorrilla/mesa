@@ -2285,7 +2285,8 @@ fn a_row_is_ready_only_for_who_may_merge() {
         ("Kelp/Lantern-Cove", true, "ready"),
     ] {
         bitbucket.write("mine.json", &json!([{"full_name": mine}]).to_string());
-        let listed = of(&bitbucket);
+        // What was asked lately is not asked again without it.
+        let listed = bitbucket.json(&["prs", "--done", "--fresh", "--json"], &[]);
         let approved = row(&listed, 33);
         assert_eq!(approved["mayMerge"], may);
         assert_eq!(approved["turn"], turn, "{listed}");

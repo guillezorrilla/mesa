@@ -162,7 +162,9 @@ export function PrReview(props: {
                   onDiscard={props.onDiscard}
                 />
               )}
-              {tab === 'checks' && <ChecksPanel pr={pr} onChanged={() => void acts.read()} />}
+              {tab === 'checks' && (
+                <ChecksPanel pr={pr} onChanged={() => void (acts.kept || acts.read())} />
+              )}
               {tab === 'about' && (
                 <AboutPanel pr={pr} since={review.since} sessions={props.sessions} />
               )}
@@ -170,7 +172,7 @@ export function PrReview(props: {
           </KeptColumn>
         )}
       </div>
-      {props.finishing && (
+      {props.finishing && !acts.kept && (
         <FinishDialog
           pr={pr}
           asks={asks}

@@ -4955,6 +4955,10 @@
         "fresh": {
           "type": "boolean",
           "description": "Read each listed Bitbucket pull request again, not only the ones that changed"
+        },
+        "kept": {
+          "type": "boolean",
+          "description": "Give the last list with --done as it was read, at once and asking nobody; --json says when in readAt"
         }
       },
       "example": "mesa prs --project lantern-cove"
@@ -4977,6 +4981,12 @@
         "project",
         "number"
       ],
+      "flags": {
+        "kept": {
+          "type": "boolean",
+          "description": "Give the page as it was last read, at once and asking nobody; --json gives null when none is kept"
+        }
+      },
       "example": "mesa prs show lantern-cove 482"
     },
     {

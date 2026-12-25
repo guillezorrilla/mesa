@@ -1,14 +1,17 @@
 //! A Bitbucket repository's pull requests for the Reviews list, asking again only for what changed: one
 //! query says of each when it moved and how many comments it has, and the rest is as it was kept.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::prs::list::bitbucket::found;
-use crate::prs::list::kept::Kept;
+use crate::prs::list::kept::{Kept, Row};
 use crate::prs::list::pr::{Listed, Pr};
-use crate::prs::queue::bitbucket::{Own, may_merge, read_each};
-use crate::prs::reach::bitbucket::{BATCH, LIMITED, batch, me, number_of, unread};
+use crate::prs::queue::bitbucket::{Own, read_each};
+use crate::prs::reach::asked::Asked;
+use crate::prs::reach::bitbucket::{BATCH, LIMITED, batch, number_of, unread};
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::fields::user;
 use crate::shared::at_once::at_once;
@@ -29,26 +32,52 @@ pub(super) struct Look<'a> {
     pub done: bool,
     /// The rows that show are read again, whatever is kept of them.
     pub fresh: bool,
-    /// Bitbucket asked Mesa to wait, so nothing is asked.
-    pub waits: bool,
+    /// Bitbucket asked Mesa to wait, here or in another repository, as the limit is the account's: nothing
+    /// more is asked.
+    pub waits: &'a AtomicBool,
+    pub asked: &'a Asked,
     /// Whether a pull request shows for me.
-    pub shows: &'a dyn Fn(&Pr, &str) -> bool,
+    pub shows: &'a (dyn Fn(&Pr, &str) -> bool + Sync),
+}
+
+impl Look<'_> {
+    fn waits(&self) -> bool {
+        self.waits.load(Ordering::Relaxed)
+    }
 }
 
 /// The pull requests others wrote and my own open ones, and whether Bitbucket asked Mesa to wait: then they
 /// are as they were kept, as far as they could not be read. `None` for a twg that does not answer in time.
 pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
+    let read = read_what_changed(look);
+    if let Some(Ok((_, true))) = read {
+        look.waits.store(true, Ordering::Relaxed);
+    }
+    read
+}
+
+fn read_what_changed(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
     let repo = look.repo;
-    let mut waits = look.waits;
+    let mut waits = look.waits();
     let mut kept = Kept::open(look.call, repo);
-    let states = if look.done { &STATES[..] } else { &STATES[..1] };
-    let (who, lists) = match waits {
+    // One that closes leaves the open ones, so the closed ones are asked for again then, or in time.
+    let asks_closed = look.done && (waits || look.fresh || kept.closed(KEPT_MS).is_none());
+    let states = if asks_closed {
+        &STATES[..]
+    } else {
+        &STATES[..1]
+    };
+    let (who, mut lists): (_, Vec<_>) = match waits {
         true => {
             let none = states.iter().map(|_| Some(Err((LIMITED, None))));
             (Err((LIMITED, None)), none.collect())
         }
         // Both run before either is judged.
-        false => (me(repo), at_once(states.iter(), |state| found(repo, state))),
+        false => std::thread::scope(|s| {
+            let who = s.spawn(|| look.asked.me(repo));
+            let lists = at_once(states.iter(), |state| found(repo, state));
+            (who.join().unwrap_or(Err(("failed", None))), lists)
+        }),
     };
     match who {
         Ok(me) => kept.read_as(&me),
@@ -57,10 +86,25 @@ pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
         Err(failure) => return Some(Err(failure)),
     }
 
-    let rows = match rows(states, lists, &kept, &mut waits)? {
+    let closed = lists.split_off(1);
+    let mut rows = match rows_of(&STATES[..1], lists, &kept, &mut waits)? {
         Ok(rows) => rows,
         Err(failure) => return Some(Err(failure)),
     };
+    let has = |rows: &[Row], n: &str| rows.iter().any(|(one, _)| one == n);
+    if !waits && !kept.numbers("OPEN").iter().all(|n| has(&rows, n)) {
+        kept.put_closed(None);
+    }
+    if look.done {
+        let mut closed = closed_rows(repo, closed, &mut kept, &mut waits);
+        // One that closed between two of the reads is in both.
+        closed.retain(|(n, _)| !has(&rows, n));
+        rows.extend(closed);
+        // One that closed after the closed ones were read is in neither: the next read looks again.
+        if !waits && !kept.numbers("OPEN").iter().all(|n| has(&rows, n)) {
+            kept.put_closed(None);
+        }
+    }
 
     if !waits {
         kept.retain(|n, state| rows.iter().any(|r| r.0 == n) || (!look.done && state != "OPEN"));
@@ -69,6 +113,10 @@ pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
             .filter(|(n, seen)| !still_good(look, &kept, n, seen));
         let moved: Vec<Row> = moved.cloned().collect();
         for some in moved.chunks(BATCH) {
+            if look.waits() {
+                waits = true;
+                break;
+            }
             match read_again(repo, some, &mut kept)? {
                 Ok(()) => kept.save(),
                 Err((LIMITED, _)) => {
@@ -96,12 +144,32 @@ pub(super) fn read(look: &Look) -> Option<Result<(Listed, bool), ReadFailure>> {
     Some(Ok((Listed { me, prs, missing }, waits)))
 }
 
-/// A pull request's number, and what the list says of it: when it moved and its comments.
-type Row = (String, Value);
+/// The closed ones: of `lists`, or when they were not asked for the kept ones, asked for now when those are
+/// not good any more.
+fn closed_rows(
+    repo: &str,
+    lists: Vec<Option<Result<Vec<Value>, ReadFailure>>>,
+    kept: &mut Kept,
+    waits: &mut bool,
+) -> Vec<Row> {
+    let lists = match (lists.is_empty(), kept.closed(KEPT_MS)) {
+        (true, Some(rows)) => return rows,
+        (true, None) if *waits => return Vec::new(),
+        (true, None) => at_once(STATES[1..].iter(), |state| found(repo, state)),
+        _ => lists,
+    };
+    let whole = lists.iter().all(|list| matches!(list, Some(Ok(_))));
+    let rows = rows_of(&STATES[1..], lists, kept, waits);
+    let rows = rows.and_then(Result::ok).unwrap_or_default();
+    if whole {
+        kept.put_closed(Some(&rows));
+    }
+    rows
+}
 
 /// The pull requests in `lists`, one for each of `states`, without my own closed ones; of a list the limit
 /// cut short, the ones that were kept.
-fn rows(
+fn rows_of(
     states: &[&str],
     lists: Vec<Option<Result<Vec<Value>, ReadFailure>>>,
     kept: &Kept,
@@ -139,8 +207,8 @@ fn rows(
     Some(Ok(rows))
 }
 
-/// Reads into `kept` what each of `rows` that shows is asked for by itself, and whether I may merge;
-/// whether Bitbucket asked Mesa to wait.
+/// Reads into `kept` what each of `rows` that shows is asked for by itself, and whether I may merge once
+/// that is as old as a row may be; whether Bitbucket asked Mesa to wait.
 fn read_own(look: &Look, rows: &[Row], kept: &mut Kept) -> bool {
     let shown = |(n, _): &&Row| kept.pr(n).is_some_and(|pr| (look.shows)(&pr, &kept.me));
     let shown: Vec<&Row> = rows.iter().filter(shown).collect();
@@ -154,14 +222,22 @@ fn read_own(look: &Look, rows: &[Row], kept: &mut Kept) -> bool {
             own.push(Own::new(n, size, conflict));
         }
     }
+    let asks_may = look.fresh || kept.may_merge_age() >= SHOWN_MS;
+    if !asks_may && own.is_empty() {
+        return false;
+    }
+    if look.waits() {
+        return true;
+    }
     let (may, mut waits) = std::thread::scope(|s| {
-        let may = s.spawn(|| may_merge(look.repo));
+        let may = asks_may.then(|| s.spawn(|| look.asked.may_merge(look.repo)));
         let waits = read_each(look.repo, &mut own);
-        (may.join().unwrap_or(Ok(None)), waits)
+        (may.map(|may| may.join().unwrap_or(Ok(None))), waits)
     });
     match may {
-        Err((LIMITED, _)) => waits = true,
-        may => kept.may_merge = may.unwrap_or_default(),
+        None => {}
+        Some(Err((LIMITED, _))) => waits = true,
+        Some(may) => kept.may_merges(may),
     }
     for one in own {
         let size = one.size.and_then(Result::ok);

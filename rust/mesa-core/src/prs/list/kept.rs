@@ -9,20 +9,30 @@ use crate::cli::dispatch::Call;
 use crate::prs::list::pr::Pr;
 use crate::prs::reach::Reached;
 use crate::prs::reach::bitbucket::head_of;
+use crate::prs::reach::failure::ReadFailure;
 use crate::shared::formats::js_json::number_text;
 use crate::shared::state::{change_object, now_ms, read_object};
 
-/// `{me, mayMerge, prs: {<number>: {at, seen, raw, size, conflict, asked, acted}}}`.
+/// `{me, mayMerge, mayMergeAt, closed: {at, rows}, prs: {<number>: {at, seen, raw, size, conflict, asked, acted}}}`.
 pub(super) struct Kept {
     file: PathBuf,
     /// When this read began, in ms.
     began: i64,
     pub me: String,
-    pub may_merge: Option<bool>,
+    may_merge: Option<bool>,
+    /// When that was asked, in ms; 0 when it did not read.
+    may_merge_at: i64,
+    /// The list of the closed ones, and when it was read.
+    closed: Value,
+    /// Whether this read changed it: another one may have kept a newer list meanwhile.
+    closed_moved: bool,
     prs: Map<String, Value>,
     /// The numbers this read changed or let go, so that another's work on the file stays.
     changed: Vec<String>,
 }
+
+/// A pull request's number, and what the list says of it: when it moved and its comments.
+pub(super) type Row = (String, Value);
 
 fn file(call: &Call, repo: &str) -> PathBuf {
     Path::new(&crate::profile::context::path_of(call, "prs"))
@@ -62,6 +72,12 @@ impl Kept {
         Kept {
             me: text("me").to_owned(),
             may_merge: all.get("mayMerge").and_then(Value::as_bool),
+            may_merge_at: all
+                .get("mayMergeAt")
+                .and_then(Value::as_i64)
+                .unwrap_or_default(),
+            closed: all.get("closed").cloned().unwrap_or_default(),
+            closed_moved: false,
             prs: prs.cloned().unwrap_or_default(),
             changed: Vec::new(),
             began: now_ms(),
@@ -73,9 +89,34 @@ impl Kept {
     pub fn read_as(&mut self, me: &str) {
         if self.me != me {
             self.me = me.to_owned();
-            self.may_merge = None;
+            (self.may_merge, self.may_merge_at) = (None, 0);
+            self.put_closed(None);
             self.retain(|_, _| false);
         }
+    }
+
+    /// How long ago it was asked whether I may merge, in ms.
+    pub fn may_merge_age(&self) -> i64 {
+        now_ms() - self.may_merge_at
+    }
+
+    /// Keeps whether I may merge, as it was just asked.
+    pub fn may_merges(&mut self, may: Result<Option<bool>, ReadFailure>) {
+        self.may_merge_at = if may.is_ok() { now_ms() } else { 0 };
+        self.may_merge = may.unwrap_or_default();
+    }
+
+    /// The closed ones as the list last said, none when that is `limit` ms ago.
+    pub fn closed(&self, limit: i64) -> Option<Vec<Row>> {
+        let at = self.closed["at"].as_i64()?;
+        let rows = self.closed.get("rows").filter(|_| now_ms() - at < limit)?;
+        serde_json::from_value(rows.clone()).ok()
+    }
+
+    /// Keeps the list of the closed ones; none has it asked again.
+    pub fn put_closed(&mut self, rows: Option<&[Row]>) {
+        self.closed = rows.map_or(Value::Null, |rows| json!({"at": now_ms(), "rows": rows}));
+        self.closed_moved = true;
     }
 
     /// The numbers of those that were in `state`, in twg's word.
@@ -170,6 +211,10 @@ impl Kept {
         change_object(&self.file, |all| {
             all.insert("me".into(), json!(self.me));
             all.insert("mayMerge".into(), json!(self.may_merge));
+            all.insert("mayMergeAt".into(), json!(self.may_merge_at));
+            if self.closed_moved {
+                all.insert("closed".into(), self.closed.clone());
+            }
             let prs = all.entry("prs").or_insert_with(|| json!({}));
             let prs = prs.as_object_mut()?;
             for n in changed {

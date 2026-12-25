@@ -6,6 +6,7 @@ import {
   button,
   choose,
   click,
+  deferred,
   envelope,
   failure,
   fakeBridge,
@@ -21,7 +22,7 @@ import { inside } from '@/lib/testing/showPr';
 import { NavigateContext } from '@/lib/window/useNavigate';
 import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
 import { ReviewsScreen } from '../ReviewsScreen';
-import { PRS_EVERY_MS, PRS_STALE_MS, PrsContext, usePrs } from '../usePrs';
+import { PRS_EVERY_MS, PRS_LANDING_MS, PRS_STALE_MS, PrsContext, usePrs } from '../usePrs';
 
 // Invented projects and people: storefront on GitHub, atlas-api on Bitbucket, pos-bridge without twg.
 
@@ -163,7 +164,8 @@ async function reviews(
     step: (number: number) => row(number)?.querySelector('td:last-child button')?.textContent,
     titles: () => byTestId('queue-group').map((el) => el.querySelector('th')?.textContent),
     tabs: () => [...document.querySelectorAll('[role="tab"]')].map((el) => el.textContent),
-    lists: () => calls.filter((c) => c[1] === 'prs' && (!c[2] || c[2].startsWith('--'))),
+    lists: () =>
+      calls.filter((c) => c[1] === 'prs' && c[2] !== '--kept' && /^(--|$)/.test(c[2] ?? '')),
     asked: (command: string) =>
       calls.filter((c) => c[1] === 'prs' && c[2] === command).map((c) => c.slice(1).join(' ')),
   };
@@ -295,6 +297,63 @@ test('Refresh reads the rows that show again, and the list shows what it says', 
   await refresh();
   expect(lists().slice(1)).toEqual([['--json', 'prs', '--done', '--fresh']]);
   expect(byTestId('queue-row')).toHaveLength(1);
+});
+
+const status = () =>
+  [...document.querySelectorAll('[role="status"]')].map((el) => el.textContent).join(' ');
+
+test('the last list shows at once and says it is refreshing, then the new one takes its place', async () => {
+  const fresh = deferred();
+  const readAt = ago(90);
+  const { byTestId, titles } = await reviews({
+    prs: () => fresh.promise,
+    'prs --kept': () => envelope({ ...LIST, prs: ROWS.slice(0, 2), readAt }),
+  });
+  expect(byTestId('queue-row')).toHaveLength(2);
+  expect(byTestId('queue-loading')).toHaveLength(0);
+  expect(status()).toContain('Refreshing...');
+  await act(async () => fresh.resolve(envelope(LIST)));
+  expect(byTestId('queue-row')).toHaveLength(ROWS.length);
+  expect(titles()[0]).toBe('Your turn5');
+  expect(status()).not.toContain('Refreshing...');
+});
+
+test('the first time, the pull requests of a project show as soon as it is read', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    let prs: PrRow[] = [];
+    const { byTestId } = await reviews({
+      prs: () => new Promise(() => undefined),
+      'prs --kept': () => envelope({ prs, blocked: [], problems: [], quiet: [], readAt: null }),
+    });
+    expect(byTestId('queue-loading')).toHaveLength(1);
+    prs = ROWS.slice(0, 1);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PRS_LANDING_MS)));
+    expect(byTestId('queue-row')).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('no row moves under the pointer: a newer list waits until it is off the rows', async () => {
+  const [fresh, last] = [deferred(), deferred()];
+  const { byTestId } = await reviews({
+    prs: () => fresh.promise,
+    'prs --kept': () => last.promise,
+  });
+  const [box] = byTestId('reviews-list');
+  const point = (type: string) =>
+    act(async () => void box?.dispatchEvent(new MouseEvent(type, { bubbles: true })));
+  // There before the first rows are.
+  await point('pointerover');
+  await act(async () =>
+    last.resolve(envelope({ ...LIST, prs: ROWS.slice(0, 2), readAt: ago(90) })),
+  );
+  await act(async () => fresh.resolve(envelope(LIST)));
+  expect(byTestId('queue-row')).toHaveLength(2);
+  expect(status()).toContain('Updates when the pointer is off the list');
+  await point('pointerout');
+  expect(byTestId('queue-row')).toHaveLength(ROWS.length);
 });
 
 test('J and K move between rows, slash goes to the filter, and typing there moves nothing', async () => {

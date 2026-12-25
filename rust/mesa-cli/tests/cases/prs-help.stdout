@@ -32,6 +32,7 @@ Flags:
   --done              Also list the ones you approved or left drafts on, and the ones you reviewed that closed in the last 7 days
   --mine              List only the open ones you opened yourself
   --fresh             Read each listed Bitbucket pull request again, not only the ones that changed
+  --kept              Give the last list with --done as it was read, at once and asking nobody; --json says when in readAt
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

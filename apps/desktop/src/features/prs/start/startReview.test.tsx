@@ -64,7 +64,8 @@ async function startable(
     calls.filter((c) => c[1] === 'prs' && c[2] === command).map((c) => c.slice(1).join(' '));
   const started = () => asked('start');
   const saved = () => asked('defaults').filter((c) => c.includes('--review'));
-  const shows = () => calls.filter((c) => c[1] === 'prs' && c[2] === 'show').length;
+  const shows = () =>
+    calls.filter((c) => c[1] === 'prs' && c[2] === 'show' && c[3] !== '--kept').length;
   return { byTestId, views, started, saved, shows };
 }
 

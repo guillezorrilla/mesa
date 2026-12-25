@@ -13,6 +13,8 @@ import { DiscardDialog } from './writing/DiscardDialog';
 export function PrPage(props: {
   pr: PrDetail;
   acts: PrActs;
+  /** All its changes, read beside it. */
+  changes: Parameters<typeof usePrReview>[4];
   at?: PrLanding;
   onBack: () => void;
   sessions: readonly TreeRow[];
@@ -21,7 +23,14 @@ export function PrPage(props: {
   const { pr, acts, at, sessions, agent } = props;
   const row = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const review = usePrReview(pr, at === 'finish' ? undefined : at, row, search);
+  const review = usePrReview(
+    pr,
+    at === 'finish' ? undefined : at,
+    row,
+    search,
+    props.changes,
+    acts.kept,
+  );
   // The draft a Discard click asks about: it is deleted on the provider, with no undo.
   const [discarding, setDiscarding] = useState<PrDraft>();
   const [finishing, setFinishing] = useState(at === 'finish');

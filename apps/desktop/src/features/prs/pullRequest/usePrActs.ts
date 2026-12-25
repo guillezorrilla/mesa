@@ -14,8 +14,11 @@ const FINISHED: Record<FinishAs, string> = {
   changes: 'Requested changes on',
 };
 
-/** What is done to the pull request from its screen; `read` reads it again after each. */
-export function usePrActs({ project, number }: PrRef, read: () => Promise<void>) {
+/**
+ * What is done to the pull request from its screen; `read` reads it again after each. `kept` says the
+ * page is an older one, which may have moved since: its Merge and Finish review are off.
+ */
+export function usePrActs({ project, number }: PrRef, read: () => Promise<void>, kept: boolean) {
   const run = useRun();
   const call = useCall();
   const toast = useToast();
@@ -40,6 +43,7 @@ export function usePrActs({ project, number }: PrRef, read: () => Promise<void>)
   };
   return {
     read,
+    kept,
     /** Leaves a draft on lines or in a thread. */
     draft: async (place: DraftPlace, text: string) =>
       written(await call('prs.draft', { project, number, place, text })),

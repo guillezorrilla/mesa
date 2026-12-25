@@ -1,6 +1,7 @@
 //! A registered project reached through its origin remote, and the pull request a command names: what
 //! every `mesa prs` command begins with. Each file here is one way to a provider, or a rule on who asks.
 
+pub(super) mod asked;
 pub mod bitbucket;
 pub mod failure;
 pub mod fields;

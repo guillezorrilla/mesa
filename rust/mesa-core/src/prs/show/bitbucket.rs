@@ -11,36 +11,66 @@ use crate::prs::reach::bitbucket::twg;
 use crate::prs::reach::bitbucket::whole;
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::github::text;
+use crate::prs::show::bitbucket_activity::activity;
 use crate::prs::show::bitbucket_comments::{my_drafts, posted, root_of};
 use crate::prs::show::mark_new;
+use crate::shared::formats::js_json::number_text;
 
-/// `showBitbucket`: who I am and the PR with its comments, and its diffstat, through `twg`.
+/// `showBitbucket`: who I am and the PR with its comments, its diffstat, and whether it conflicts.
 pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
-    let n = crate::shared::formats::js_json::number_text(number);
-    // Read together in core: every read runs before any is judged.
-    let who = crate::prs::reach::bitbucket::me(repo);
-    let got = whole(repo, &n);
-    let stat = twg(&["bitbucket", "pull-requests", "diffstat", &n, "--repo", repo]);
-    let me = who?;
-    let raw = got?;
-    let files = diffstat(&stat?).ok_or(("invalid-data", None))?;
-    let mut read = bitbucket_read(&raw, &me, files).ok_or(("invalid-data", None))?;
+    let mut read = begin(repo, number)?;
     if read.pr.state == "open" {
-        read.pr.facts.conflict = conflict(repo, &n).ok();
+        read.pr.facts.conflict = conflict(repo, &number_text(number)).ok();
     }
     Ok(read)
 }
 
-/// Adds to `data`, an open pull request as `prs show` gives it, how its target branch is merged and what
-/// blocks that.
-pub(super) fn with_rules(repo: &str, data: &mut Value) {
-    let n = data["number"].as_f64().unwrap_or_default();
-    let n = crate::shared::formats::js_json::number_text(n);
-    let base = data["base"].as_str().unwrap_or_default();
-    let draft = data["draft"] == true;
-    let rules = crate::prs::merge::bitbucket::rules(repo, &n, base, draft);
-    data["mayMerge"] = json!(rules.may);
-    data["merge"] = rules.json();
+/// `show_bitbucket` with what happened on it, newest first, and with `rules`, of an open one, how its
+/// target branch is merged and what blocks that. All that needs the first answer is asked at once.
+pub(super) fn show_whole(
+    repo: &str,
+    number: f64,
+    rules: bool,
+) -> Result<(PrRead, Vec<Value>), ReadFailure> {
+    let mut read = begin(repo, number)?;
+    let n = number_text(number);
+    let open = read.pr.state == "open";
+    let base = read.detail["base"].as_str().unwrap_or_default();
+    let draft = read.pr.facts.draft == Some(true);
+    let (conflicts, merge, events) = std::thread::scope(|s| {
+        let conflicts = open.then(|| s.spawn(|| conflict(repo, &n).ok()));
+        let merge = (open && rules)
+            .then(|| s.spawn(|| crate::prs::merge::bitbucket::rules(repo, &n, base, draft)));
+        let events = activity(repo, number, &read);
+        let conflicts = conflicts.and_then(|asked| asked.join().ok()?);
+        (conflicts, merge.and_then(|asked| asked.join().ok()), events)
+    });
+    read.pr.facts.conflict = conflicts;
+    if let Some(merge) = merge {
+        read.pr.facts.may_merge = merge.may;
+        read.detail.insert("merge".into(), merge.json());
+    }
+    Ok((read, events))
+}
+
+/// What needs no other answer: who I am, the PR and its files, side by side.
+fn begin(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
+    let n = &number_text(number);
+    let (who, got, stat) = std::thread::scope(|s| {
+        let who = s.spawn(|| crate::prs::reach::bitbucket::me(repo));
+        let got = s.spawn(|| whole(repo, n));
+        let stat = twg(&["bitbucket", "pull-requests", "diffstat", n, "--repo", repo]);
+        let failed = |_| Err(("failed", None));
+        let (who, got) = (who.join(), got.join());
+        (
+            who.unwrap_or_else(failed),
+            got.unwrap_or_else(|_| Err(("failed", None))),
+            stat,
+        )
+    });
+    let (me, raw) = (who?, got?);
+    let files = diffstat(&stat?).ok_or(("invalid-data", None))?;
+    bitbucket_read(&raw, &me, files).ok_or(("invalid-data", None))
 }
 
 /// Diffstat: each file's path (an added one has no `old`, a deleted one no `new`) and counts, null for one
@@ -100,7 +130,7 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     detail.insert("checks".into(), checks);
     detail.insert("checkList".into(), json!(check_list));
     detail.insert("autoMerge".into(), Value::Null);
-    // Two reads of their own, which only `prs show` makes (`with_rules`).
+    // Two reads of their own, which only `prs show` makes (`show_whole`).
     detail.insert("merge".into(), Value::Null);
     detail.insert("conversation".into(), json!(conversation));
     detail.insert("drafts".into(), json!(drafts));

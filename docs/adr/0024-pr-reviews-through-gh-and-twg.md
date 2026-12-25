@@ -282,3 +282,21 @@ The owner wants agents and bots to merge and resolve with Mesa's commands. This 
 Left open: the guard reads the caller's own record. A session that a review session starts, or hands off to, is a plain session (#803), so it may merge and resolve, as it could before #1715. A command run without `MESA_SESSION_ID` reads as one outside Mesa.
 
 Evidence: `rust/mesa-cli/tests/app_pr_merge.rs` (`an_agent_merges_and_resolves`, `a_review_session_and_an_advisor_neither_merge_nor_resolve`, each on both providers). Fakes only: nothing was merged or resolved on a real pull request.
+
+## Amended 2026-12-25: the list and a pull request open fast (#1732)
+
+The owner waited about 30 s for Reviews and 6 s for a pull request. Nearly all of it was calls to `twg` that waited for each other: one project after the other, each asking who I am first, and seven calls for one pull request in six steps.
+
+- **Once per command.** Who I am on Bitbucket, whether a CLI is ready and where I may write (one look per workspace) are asked once, by whichever project needs them first (`prs/reach/asked.rs`). A read that went well says the CLI is ready, so its version and sign-in are looked at only when one fails. Who I am is never kept between two commands: a sign-in as someone else counts at the next one, and lets go of what was kept for the other account.
+- **Side by side, with a limit.** 8 projects at a time, and never more than 8 `twg` at once in a process, as each start costs half a second of a processor. The number of requests is lower than before, not higher. A 429 in one project stops the others before their next step.
+- **One pull request** is two steps: who I am, itself and its files; then its conflicts, activity, merge checks and target branch.
+- **The closed ones** are asked for again only when one left the open ones, at Refresh, or after an hour. Before, their three queries for each project ran at every read. One opened and closed between two reads can be an hour late in Done.
+- **Whether I may merge** is kept for 10 minutes, as the rows that show are, and asked again by Refresh.
+- **The last answer shows first.** `mesa prs --done` keeps each project's part as soon as it is read (`prs/.list.json`), and `mesa prs show` the page of an open pull request (`prs/<project>/<number>.page.json`, both 0600, a page for 14 days). `--kept` gives them at once and asks nobody. The app shows them while it reads, says so, and holds the rows still while the pointer is over them.
+- **What is kept is only shown.** Merge and Finish review wait on the screen until the pull request was read again, and `mesa prs merge`, `finish` and `resolve` read it from the provider first, as before.
+
+A project that does not read leaves its part of the last list as it was. After a sign-in as someone else, the last list and page show, as the other account's, until the new ones are read. A pull request that does not read shows why, not its kept page. Opened for the first time, it shows its row's facts until the whole page is read, as the screen draws comments, checks and changes together.
+
+A kept page has other people's words, which the kept Bitbucket facts (#1723) do not: it is the page the person opened, in their own profile.
+
+Evidence: `rust/mesa-cli/tests/app_pr_fast.rs` (fakes that take a set time and log when each call begins and ends), `Reviews.test.tsx` and `PrScreen.test.tsx`. With 14 Bitbucket and 4 GitHub projects, 12 pull requests and fakes that take 0.8 s: `mesa prs` from 33.4 s to 2.5 s, `mesa prs --done` again from 34.4 s to 2.6 s (the first time from 43.8 s to 10.1 s), `mesa prs show` from 5.0 s to 1.7 s, and either with `--kept` 0.02 s. What holds the first `--done` is its four queries for each Bitbucket project, as `twg` takes one state at a time. On real projects (15 pull requests), only read, before the closed ones were kept: `mesa prs` from 33.5 s to about 3.3 s, `mesa prs --done` from 30.5 s to 9.9 s, a Bitbucket pull request from 6.4 s to about 3.2 s, and one on GitHub as before, under 1.1 s.
