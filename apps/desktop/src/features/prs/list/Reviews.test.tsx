@@ -366,10 +366,22 @@ test('a list still being read and one that failed each say so, and Retry reads i
   expect(byTestId('queue-row')).toHaveLength(ROWS.length);
 });
 
-test('a pull request shows in place of the list, with the way back to its project', async () => {
+test('Read the answers opens on them, and any other step on the changes', async () => {
+  const { row, views } = await reviews();
+  const press = (number: number) =>
+    click(row(number)?.querySelector<HTMLElement>('td:last-child button') ?? undefined);
+  await press(39);
+  await press(52);
+  expect(views).toEqual([
+    { kind: 'pr', project: 'storefront', number: 39, at: 'answers' },
+    { kind: 'pr', project: 'storefront', number: 52 },
+  ]);
+});
+
+test('a setup shows in place of the list, with the way back to its project', async () => {
   const { byTestId, views } = await reviews(
     {},
-    { view: { kind: 'pr', project: 'storefront', number: 47 }, project: 'storefront' },
+    { view: { kind: 'prs-setup', project: 'storefront' }, project: 'storefront' },
   );
   expect(byTestId('reviews-screen')[0]?.textContent).toContain('The pull request');
   expect(byTestId('queue-row')).toHaveLength(0);

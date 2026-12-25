@@ -25,7 +25,7 @@ export function ChangesBar(props: {
     <div className="flex h-10 shrink-0 items-center gap-1 border-b bg-card px-1.5">
       {props.onFiles && <IconButton label="Show files" icon={PanelLeft} onClick={props.onFiles} />}
       <span className="min-w-0 truncate px-1.5 text-muted-foreground text-xs tabular-nums">
-        {viewed} of {counted(stack.files.length, 'file')} viewed
+        {stack.files.length > 0 && `${viewed} of ${counted(stack.files.length, 'file')} viewed`}
       </span>
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {!stack.narrow && <DiffSteps stack={stack} />}

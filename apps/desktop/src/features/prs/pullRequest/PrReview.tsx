@@ -21,6 +21,8 @@ import { useReviewKeys } from './useReviewKeys';
 
 const FILES = { min: 180, max: 560, initial: 264, step: 32 };
 const SIDE = { min: 240, max: 640, initial: 320, step: 32 };
+/** Laid over the diff it is this wide at most, clear of the files. */
+const SIDE_OVER = 420;
 /** The diff keeps this many pixels between them. */
 const DIFF_MIN = 360;
 
@@ -117,6 +119,11 @@ export function PrReview(props: {
               search={search}
               notesOn={(path) => pr.threads.filter((thread) => thread.path === path).length}
               onHide={() => columns.showFiles(false)}
+              current={whole ?? stack.current}
+              onShow={(key) => {
+                uncover();
+                stack.show(key);
+              }}
               onOpenFile={setWhole}
             />
           </KeptColumn>
@@ -150,7 +157,7 @@ export function PrReview(props: {
             side="right"
             name="mesa.pr.side.width"
             label="Resize comments and details"
-            bounds={SIDE}
+            bounds={columns.sideOver ? { ...SIDE, max: SIDE_OVER } : SIDE}
             keep={DIFF_MIN}
             over={columns.sideOver}
           >

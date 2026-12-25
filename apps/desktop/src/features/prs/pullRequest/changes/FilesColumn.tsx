@@ -21,6 +21,9 @@ export function FilesColumn(props: {
   search: Ref<HTMLInputElement>;
   notesOn: (path: string) => number;
   onHide: () => void;
+  /** The file being read. */
+  current?: DiffFile;
+  onShow: (key: string) => void;
   onOpenFile: (file: DiffFile) => void;
 }) {
   const { files, stack } = props;
@@ -59,9 +62,9 @@ export function FilesColumn(props: {
           files={found}
           tree={stack.tree && (asked ? diffTree(found) : stack.tree)}
           found={asked !== ''}
-          current={stack.current}
+          current={props.current}
           notesOn={props.notesOn}
-          onShow={stack.show}
+          onShow={props.onShow}
           onOpenFile={props.onOpenFile}
         />
       ) : (

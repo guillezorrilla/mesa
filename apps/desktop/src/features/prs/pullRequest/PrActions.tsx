@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { reviewSessionsOf } from '../reviewSessions';
 import { MergeButton } from './MergeButton';
-import { StartReview } from './StartReview';
+import { StartReview } from './start/StartReview';
 import type { PrActs } from './usePrActs';
 
 // The states a review session can be started from.

@@ -314,8 +314,14 @@ test('a file opens whole and read only, and one that cannot says why', async () 
   expect(document.querySelector('[data-testid="whole-file"]')?.textContent).toContain(
     'is not text',
   );
+  // The tree marks it, and a file pressed there is shown in the changes.
+  const marked = () => document.querySelector('[aria-label="Changed files"] [aria-current]');
+  expect(marked()?.getAttribute('title')).toContain('test/edge/cache.test.ts');
   // Said in its place alone, not as an alert too.
   expect(document.body.textContent?.split('is not text')).toHaveLength(2);
+  await click(document.querySelector<HTMLElement>('[title$=": src/edge/cache.ts"]') ?? undefined);
+  expect(document.querySelector('[data-testid="whole-file"]')).toBeNull();
+  expect(marked()?.getAttribute('title')).toContain('src/edge/cache.ts');
 });
 
 test('changes that cannot be read say so with the files as counted, and are read again', async () => {

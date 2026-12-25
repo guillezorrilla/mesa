@@ -33,7 +33,13 @@ export function ThreadedFile(props: {
       rows={file.rows}
       slots={slots}
       before={loose.length ? loose.map((thread) => renderThread(thread, true)) : undefined}
-      actions={threads.length ? <NoteCount count={threads.length} /> : undefined}
+      actions={
+        threads.length ? (
+          <span className="mx-1.5 flex">
+            <NoteCount count={threads.length} />
+          </span>
+        ) : undefined
+      }
     />
   );
 }

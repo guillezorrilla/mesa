@@ -1,6 +1,6 @@
 import type { PrRow } from '@mesa/core';
 import { Button } from '@/components/ui/button';
-import { StartReview } from '../../pullRequest/StartReview';
+import { StartReview } from '../../pullRequest/start/StartReview';
 import type { RowReview } from '../../reviewSessions';
 import { MergeStep } from './MergeStep';
 import { nextStep, ON_THE_PR, type PrStep } from './nextStep';
