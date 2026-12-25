@@ -143,7 +143,7 @@ fn one(entry: &Value, aliases: &[(String, String)]) -> Option<Project> {
 /// The repository in the folder `cwd`, as git's own rules rewrite its address.
 pub fn repo_at(cwd: &str) -> Option<String> {
     let url = crate::git::command::git(cwd, &["remote", "get-url", "origin"])?.ok()?;
-    let (provider, repo) = crate::prs::service::provider_of(&url)?;
+    let (provider, repo) = crate::prs::reach::provider::provider_of(&url)?;
     (provider == "github").then_some(repo)
 }
 

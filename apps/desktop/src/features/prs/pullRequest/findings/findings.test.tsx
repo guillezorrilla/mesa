@@ -12,13 +12,12 @@ import {
   labelled,
   managedRow,
   PR_DRAFTS,
-  PR_ROWS,
   prDetail,
   press,
   radio,
   toastTexts,
 } from '@/lib/testing';
-import { box, card, inside, showPr } from '@/lib/testing/showPr';
+import { box, card, frame, inside, showPr, side, sinceDiff } from '@/lib/testing/showPr';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.useRealTimers());
@@ -35,9 +34,7 @@ const found = (id: string, over: Partial<PrDraft> = {}): PrDraft => ({
 const F1 = found('F1', { line: 41 });
 const F2 = found('F2', { path: 'test/edge/cache.test.ts', line: 1, body: 'No 200 case' });
 const agent = 'claude';
-const group = () =>
-  document.querySelector('[role="tabpanel"]')?.textContent?.split('Open')[0] ?? '';
-const frame = () => act(async () => void (await new Promise((done) => setTimeout(done, 40))));
+const group = () => side().split('Open')[0] ?? '';
 
 test('a finding has its own card with its score, and Keep makes it my comment', async () => {
   let kept = false;
@@ -154,12 +151,7 @@ test('since my review, one on an old line is decided on in all the changes', asy
         reviewed: { commit: 'a1', moved: true },
         drafts: [found('F5', { line: 42, side: 'old' })],
       }),
-    {
-      'prs diff': (args) =>
-        args.includes('--since-review')
-          ? envelope({ rows: SINCE_ROWS, since: { commit: 'a1', gone: false, commits: 1 } })
-          : envelope({ rows: PR_ROWS }),
-    },
+    { 'prs diff': sinceDiff(SINCE_ROWS) },
   );
   expect(card('Finding, cache.ts:42 (old)')).toBeNull();
   await click(button('Decide'));

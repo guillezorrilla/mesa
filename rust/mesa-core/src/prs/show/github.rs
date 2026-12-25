@@ -3,12 +3,15 @@
 
 use serde_json::{Map, Value, json};
 
+use super::PrRead;
 use super::github_threads::{self, THREADS};
-use super::{PrRead, SUMMARY_PREFIX};
+use crate::prs::changes::since::reviewed;
 use crate::prs::checks::row::{github_check, github_rollup, order_checks};
-use crate::prs::list::{Failure as ReadFailure, PR_FACTS, line_of, nodes, text};
-use crate::prs::reach::{gh_graphql, repo_vars};
-use crate::prs::since::reviewed;
+use crate::prs::drafts::place::SUMMARY_PREFIX;
+use crate::prs::list::github::PR_FACTS;
+use crate::prs::reach::failure::ReadFailure;
+use crate::prs::reach::github::{gh_graphql, repo_vars};
+use crate::prs::reach::github::{line_of, nodes, text};
 
 /// github-show.ts's QUERY, PR_FACTS and THREADS appended.
 /// shortcut: the last 100 conversation comments and reviews; page through them when more are missed.
@@ -58,7 +61,7 @@ fn github_read(raw: &Value, threads: &[Value]) -> Option<PrRead> {
     let data = raw.get("data")?;
     let me = text(data.get("viewer")?, "login")?;
     let node = data.get("repository")?.get("pullRequest")?;
-    let pr = crate::prs::list::to_pr(node, &me)?;
+    let pr = crate::prs::list::github::to_pr(node, &me)?;
     let int = |k: &str| {
         node.get(k)
             .filter(|v| v.as_f64().is_some_and(|n| n.fract() == 0.0))

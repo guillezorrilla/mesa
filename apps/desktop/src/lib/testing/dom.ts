@@ -158,6 +158,12 @@ export const radio = (words: string) =>
     (own) => own.textContent === words,
   );
 
+/** A tab by how its words start. */
+export const tab = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((each) =>
+    each.textContent?.startsWith(name),
+  );
+
 /** The first element with that aria-label. */
 export const labelled = (label: string) =>
   document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;

@@ -1,8 +1,8 @@
 import type { PrRow } from '@mesa/core';
 import { Button } from '@/components/ui/button';
-import { StartReview } from '../../pullRequest/start/StartReview';
+import { MergeStep } from '../../merge/MergeStep';
 import type { RowReview } from '../../reviewSessions';
-import { MergeStep } from './MergeStep';
+import { StartReview } from '../../start/StartReview';
 import { nextStep, ON_THE_PR, type PrStep } from './nextStep';
 
 /** A row's one button: its next step, filled only on the row to begin with (`lead`). */

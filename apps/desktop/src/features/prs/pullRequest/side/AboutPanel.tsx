@@ -12,12 +12,12 @@ import { FactList } from '@/components/lists/FactList';
 import { FoldedText } from '@/components/text/FoldedText';
 import { Muted } from '@/components/text/Muted';
 import { Progress } from '@/components/ui/progress';
-import { useCommand } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
 import { CheckList } from '../../checks/CheckList';
 import { reviewSessionsOf } from '../../reviewSessions';
 import { progressWords } from '../notices';
 import { standing } from '../standing';
+import { ReviewRules } from './ReviewRules';
 
 /** What the pull request is: its description, where it stands, its checks, and how it is reviewed. */
 export function AboutPanel(props: {
@@ -86,41 +86,13 @@ const Mono = (props: { children: string }) => (
 
 /** How far the author got with my comments. */
 function CommentProgress({ pr }: { pr: PrDetail }) {
-  const words = progressWords(pr);
-  const { done, of } = threadProgress(pr);
+  const progress = threadProgress(pr);
+  const words = progressWords(progress);
   if (!words) return null;
   return (
     <div className="grid gap-1.5 text-muted-foreground text-xs tabular-nums">
-      <Progress value={(done / of) * 100} aria-label={words} className="h-1.5" />
+      <Progress value={(progress.done / progress.of) * 100} aria-label={words} className="h-1.5" />
       {words}
     </div>
-  );
-}
-
-/** The score a finding needs to be written, and the voice comments are written in. */
-function ReviewRules({ project }: { project: string }) {
-  const defaults = useCommand('prs.defaults', { project });
-  const voice = useCommand('prs.voice');
-  const [all, setAll] = useState(false);
-  return (
-    <>
-      {defaults.data && (
-        <p>A finding is written only from a score of {defaults.data.bar} out of 10.</p>
-      )}
-      {voice.data &&
-        (voice.data.text?.trim() ? (
-          <>
-            <p>Comments are written in your voice:</p>
-            <div className="grid gap-1 text-muted-foreground">
-              <FoldedText text={voice.data.text.trim()} all={all} onAll={setAll} />
-            </div>
-          </>
-        ) : (
-          <Muted className="break-words">
-            No voice yet. Describe how you write in{' '}
-            <code className="break-all font-mono text-xs">{voice.data.path}</code>
-          </Muted>
-        ))}
-    </>
   );
 }

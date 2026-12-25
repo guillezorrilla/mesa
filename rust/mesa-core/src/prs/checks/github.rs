@@ -6,8 +6,10 @@ use super::row::github_check;
 use super::{Found, Which, seconds};
 use crate::bots::asks::mark::is_marked;
 use crate::git::pull_requests::is_from;
-use crate::prs::list::{Failure, https_url, line_of, login, nodes, text};
-use crate::prs::reach::{gh_graphql, repo_vars};
+use crate::prs::reach::failure::ReadFailure;
+use crate::prs::reach::github::{gh_graphql, repo_vars};
+use crate::prs::reach::github::{line_of, login, nodes, text};
+use crate::shared::formats::https_url::https_url;
 
 const BY_BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
@@ -42,7 +44,7 @@ const CHECKED: &str = "fragment Checked on PullRequest {
 }
 ";
 
-pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, Failure> {
+pub(super) fn read(repo: &str, which: &Which) -> Result<Option<Found>, ReadFailure> {
     let (owner, name) = repo_vars(repo);
     let mut strings = vec![("owner", owner), ("name", name)];
     let raw = match which {

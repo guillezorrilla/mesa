@@ -1,16 +1,17 @@
 import type { PrDetail, PrDraft } from '@mesa/core';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
-import { Button } from '@/components/ui/button';
+import { AnswersGroup } from '../asking/AnswersGroup';
 import type { Answer } from '../asking/usePrAsks';
 import { myDrafts } from '../drafts';
 import { FindingsGroup } from '../findings/FindingsGroup';
 import type { PrNotes } from '../prNotes';
+import type { PrReviewState } from '../reading/usePrReview';
 import { CommentText } from '../threads/CommentText';
 import { ThreadState } from '../threads/ThreadState';
 import type { Thread } from '../threads/threadPlace';
 import type { PrActs } from '../usePrActs';
-import type { PrReviewState } from '../usePrReview';
+import { DraftsGroup } from '../writing/DraftsGroup';
 import { CommentRow } from './CommentRow';
 
 /**
@@ -72,6 +73,7 @@ export function CommentsPanel(props: {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-3 py-2">
       {findings.length > 0 && (
         <FindingsGroup
+          pr={pr}
           findings={findings}
           selected={threads.selected}
           who={props.who}
@@ -83,50 +85,15 @@ export function CommentsPanel(props: {
         />
       )}
       {drafts.length > 0 && (
-        <FoldGroup name="Your drafts" count={drafts.length}>
-          <ul>
-            {drafts.map((draft) => {
-              const thread = notes.threadOf(draft);
-              const shown = review.canGoTo(draft);
-              // Nothing else shows this one, so here is where it is changed.
-              if (!thread && !shown) return <li key={draft.id}>{notes.draftCard(draft, true)}</li>;
-              const go = () => (thread ? review.goToThread(thread) : review.goToPlace(draft));
-              return (
-                <li key={draft.id} className="grid justify-items-start">
-                  <CommentRow place={draft} who="You" body={draft.body} onGo={go} />
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="ml-0.5 text-muted-foreground"
-                    onClick={() => props.onDiscard(draft)}
-                  >
-                    Discard
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        </FoldGroup>
+        <DraftsGroup
+          pr={pr}
+          drafts={drafts}
+          review={review}
+          notes={notes}
+          onDiscard={props.onDiscard}
+        />
       )}
-      {answers.length > 0 && (
-        <FoldGroup name="Answers to you" count={answers.length}>
-          <ul>
-            {answers.map((answer) => (
-              <li key={answer.id}>
-                {review.canGoTo(answer.place) ? (
-                  <CommentRow
-                    place={answer.place}
-                    body={answer.question}
-                    onGo={() => review.goToPlace(answer.place)}
-                  />
-                ) : (
-                  notes.answerCard(answer, true)
-                )}
-              </li>
-            ))}
-          </ul>
-        </FoldGroup>
-      )}
+      {answers.length > 0 && <AnswersGroup answers={answers} review={review} notes={notes} />}
       {open.length > 0 && (
         <FoldGroup name="Open" count={open.length}>
           <ul>{open.map(row)}</ul>

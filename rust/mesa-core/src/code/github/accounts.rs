@@ -16,7 +16,7 @@ pub struct One {
 
 /// All of them; none from a gh that cannot list them.
 pub fn all() -> Option<Vec<One>> {
-    let status = crate::prs::accounts::status()?;
+    let status = crate::prs::setup::accounts::status()?;
     let all = status["hosts"]["github.com"].as_array();
     let one = |one: &serde_json::Value| {
         Some(One {

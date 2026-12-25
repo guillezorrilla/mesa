@@ -128,13 +128,17 @@ impl Pull {
     pub fn comment(&self, text: &str) -> Result<Option<String>, Failure> {
         let number = crate::shared::formats::js_json::number_text(self.number);
         if self.at.provider != "github" {
-            let input = crate::prs::drafts::DraftInput {
+            let input = crate::prs::drafts::input::DraftInput {
                 text,
                 ..Default::default()
             };
-            let made =
-                crate::prs::drafts::create_comment(&self.at.repo, self.number, &input, false);
-            return crate::prs::reach::unwrap(self.at.cli(), made).map(|_| None);
+            let made = crate::prs::drafts::bitbucket::create_comment(
+                &self.at.repo,
+                self.number,
+                &input,
+                false,
+            );
+            return crate::prs::reach::failure::unwrap(self.at.cli(), made).map(|_| None);
         }
         let args = [
             "pr",
@@ -147,7 +151,7 @@ impl Pull {
         ];
         let made = gh(&self.at.repo, &args, "comment")?;
         let link = made.trim();
-        Ok(crate::prs::list::https_url(link).then(|| link.to_owned()))
+        Ok(crate::shared::formats::https_url::https_url(link).then(|| link.to_owned()))
     }
 }
 
@@ -179,11 +183,7 @@ pub(crate) fn linked(at: &Reached, text: &str) -> Option<f64> {
 
 /// The open pull request of `at` on `branch`; none also when the forge does not answer.
 pub(crate) fn open_on(at: &Reached, branch: &str) -> Option<f64> {
-    let read = match at.provider {
-        "github" => crate::prs::list::read(&at.repo, false),
-        _ => crate::prs::bitbucket::read(&at.repo, false),
-    };
-    let (_, prs) = read?.ok()?;
+    let (_, prs) = crate::prs::list::read(at.provider, &at.repo, false)?.ok()?;
     prs.iter().find(|pr| pr.branch == branch)?.number.as_f64()
 }
 

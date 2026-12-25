@@ -4,10 +4,11 @@
 use serde_json::{Value, json};
 
 use super::Facts;
-use crate::prs::bitbucket::{BATCH, my_drafts, twg_within};
 use crate::prs::checks::row::{bitbucket_check, rolled_up};
-use crate::prs::list::Pr;
-use crate::prs::show::diffstat;
+use crate::prs::list::pr::Pr;
+use crate::prs::reach::bitbucket::{BATCH, run_within};
+use crate::prs::show::bitbucket::diffstat;
+use crate::prs::show::bitbucket_comments::my_drafts;
 use crate::shared::at_once::at_once;
 use crate::shared::formats::js_json::number_text;
 
@@ -63,7 +64,7 @@ pub(in crate::prs) fn read_each<'a>(repo: &str, prs: impl Iterator<Item = &'a mu
 
 fn read(repo: &str, what: &str, n: &str) -> Option<Value> {
     let args = ["bitbucket", "pull-requests", what, n, "--repo", repo];
-    twg_within(&args, SECONDS)?.ok()
+    run_within(&args, SECONDS)?.ok()
 }
 
 fn size(repo: &str, n: &str) -> Option<[u64; 3]> {

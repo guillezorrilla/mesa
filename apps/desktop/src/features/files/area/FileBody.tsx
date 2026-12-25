@@ -1,5 +1,6 @@
 import { type RefObject, Suspense } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
 import { Button } from '@/components/ui/button';
 import { useCommand, useLook } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
@@ -38,18 +39,7 @@ export function FileBody(props: {
   const { id } = tab;
   useEvery(() => tabs.check(id, look), CHECK_MS);
   const buffer = useFileBuffer(tabs, id);
-  if (tab.error)
-    return (
-      <CenteredState
-        alert
-        message={tab.error}
-        action={
-          <Button size="sm" variant="outline" onClick={() => void tabs.reload(id)}>
-            Try again
-          </Button>
-        }
-      />
-    );
+  if (tab.error) return <RetryState message={tab.error} onRetry={() => void tabs.reload(id)} />;
   if (tab.viewed)
     return (
       <Suspense fallback={OPENING}>

@@ -2,6 +2,7 @@
 //! the schemas a value is checked by.
 
 pub mod base64url;
+pub mod https_url;
 pub mod js_json;
 pub mod schema;
 pub mod toml;

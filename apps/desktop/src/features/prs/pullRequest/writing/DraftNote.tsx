@@ -1,6 +1,7 @@
 import type { PrDetail, PrDraft } from '@mesa/core';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { PlaceTag } from '../threads/PlaceTag';
 import { shortPlace } from '../threads/threadPlace';
 import type { PrActs } from '../usePrActs';
 import { EditField } from './EditField';
@@ -29,11 +30,7 @@ export function DraftNote(props: {
       )}
     >
       <div className="flex items-center gap-2">
-        {props.placed && (
-          <span className="min-w-0 truncate font-mono text-muted-foreground text-xs">
-            {shortPlace(draft)}
-          </span>
-        )}
+        {props.placed && <PlaceTag place={draft} />}
         <span className="shrink-0 font-medium text-[13px]">You</span>
         <span className="min-w-0 flex-1 truncate text-state-idle text-xs">
           Draft, only you see it

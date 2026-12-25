@@ -14,7 +14,7 @@ fn moment(at: &Value) -> Option<&str> {
     (at.ends_with("+00:00") || at.ends_with('Z')).then(|| at.get(..19))?
 }
 
-/// Who `person` is. Every answer has this id; the account's, which `prs::bitbucket::user` takes first, is
+/// Who `person` is. Every answer has this id; the account's, which `prs::reach::fields::user` takes first, is
 /// missing in some, and one person with two ids could approve their own change.
 pub(super) fn uuid(person: &Value) -> Option<&str> {
     person["uuid"].as_str()

@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::prs::service;
+use crate::prs::reach::provider;
 use crate::sources::fetch::Sources;
 
 /// The state of `need` for a bot on `project`: what it is called, whether it is `ready`, and when it is not
@@ -27,7 +27,7 @@ fn state(call: &Call, need: &str, project: Option<&str>) -> Value {
     if need == "forge" {
         return match crate::prs::reach::reach(call, project) {
             Some(Ok(at)) => {
-                let probe = service::probe(at.provider);
+                let probe = provider::probe(at.provider);
                 let label = match at.provider {
                     "github" => "GitHub",
                     _ => "Bitbucket",
@@ -35,7 +35,7 @@ fn state(call: &Call, need: &str, project: Option<&str>) -> Value {
                 if probe["state"] == "ready" {
                     return ready(label);
                 }
-                let row = service::setup_row(project, Some((at.provider, &probe)));
+                let row = crate::prs::setup::setup_row(project, Some((at.provider, &probe)));
                 let why = match probe["state"].as_str() {
                     Some("missing") => format!("{} is not installed", at.cli()),
                     Some("unauthenticated") => format!("{} is not signed in", at.cli()),

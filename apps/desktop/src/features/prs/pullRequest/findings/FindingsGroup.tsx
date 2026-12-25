@@ -1,13 +1,14 @@
-import type { PrDraft } from '@mesa/core';
+import type { PrDetail, PrDraft } from '@mesa/core';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
-import { type Finding, writerOf } from '../drafts';
+import { type Finding, threadOf, writerOf } from '../drafts';
 import type { PrNotes } from '../prNotes';
 import { CommentRow } from '../side/CommentRow';
 import type { PrActs } from '../usePrActs';
 
 /** The findings in the column, to decide on without going to each, or all at once. */
 export function FindingsGroup(props: {
+  pr: PrDetail;
   findings: readonly Finding[];
   /** The project's agent, for one that does not say who it is from. */
   who: string;
@@ -45,7 +46,7 @@ export function FindingsGroup(props: {
       <ul>
         {findings.map((finding) => {
           // Nothing else shows this one, so here is where it is decided on.
-          if (!notes.threadOf(finding) && !props.canGoTo(finding))
+          if (!threadOf(props.pr, finding) && !props.canGoTo(finding))
             return <li key={finding.id}>{notes.findingCard(finding, true)}</li>;
           return (
             <li key={finding.id} className="pb-1.5">

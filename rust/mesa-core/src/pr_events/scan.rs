@@ -157,7 +157,7 @@ pub fn scan(call: &Call) -> Result<(Vec<Value>, Scan), Failure> {
 /// `scanPrEvents`: one `gh pr list` per project, then one `gh pr view` and one `gh api` per
 /// matched open pull request; a call that fails is a problem of its project or pull request.
 fn scan_prs(watches: &[Watch], told: &Told) -> Option<Scan> {
-    let gh = crate::prs::service::state_of("github")?;
+    let gh = crate::prs::reach::provider::state_of("github")?;
     let mut found = Scan {
         gh,
         events: Vec::new(),
@@ -458,7 +458,7 @@ pub fn failing_key(session: &str, project: &str, pr: &str, check: &str) -> Strin
 /// `linkOr`: `value` when it is an HTTPS link, else `fallback`.
 pub(crate) fn link_or(value: Option<&String>, fallback: &Value) -> Value {
     match value {
-        Some(v) if crate::prs::list::https_url(v) => json!(v),
+        Some(v) if crate::shared::formats::https_url::https_url(v) => json!(v),
         _ => fallback.clone(),
     }
 }

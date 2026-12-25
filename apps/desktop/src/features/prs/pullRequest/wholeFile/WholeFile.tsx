@@ -4,6 +4,7 @@ import { Children, type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
 import { Button } from '@/components/ui/button';
 import { CodeEditor } from '@/features/files/editor/CodeEditor';
 import { useEditorSettings } from '@/features/files/editor/useEditorSettings';
@@ -70,15 +71,7 @@ export function WholeFile(props: {
       ) : read.error.code === 'usage' ? (
         <CenteredState message={read.error.message} />
       ) : (
-        <CenteredState
-          alert
-          message={read.error.message}
-          action={
-            <Button size="sm" variant="outline" onClick={retry}>
-              Try again
-            </Button>
-          }
-        />
+        <RetryState message={read.error.message} onRetry={retry} />
       )}
     </section>
   );

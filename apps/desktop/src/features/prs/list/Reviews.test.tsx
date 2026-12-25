@@ -14,6 +14,7 @@ import {
   press,
   prRow,
   renderWithMesa,
+  tab,
 } from '@/lib/testing';
 import { NavigateContext } from '@/lib/window/useNavigate';
 import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
@@ -165,10 +166,6 @@ async function reviews(
       calls.filter((c) => c[1] === 'prs' && c[2] === command).map((c) => c.slice(1).join(' ')),
   };
 }
-const tab = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) =>
-    el.textContent?.startsWith(name),
-  );
 const filter = () =>
   document.querySelector<HTMLInputElement>('[aria-label="Filter pull requests"]') ?? undefined;
 

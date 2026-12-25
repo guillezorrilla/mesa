@@ -93,7 +93,8 @@ fn merged(call: &Call) -> ExitCode {
         }
         None => None,
     };
-    if let Err(failure) = crate::prs::reach::not_in_a_review(call, "merge; a person merges") {
+    if let Err(failure) = crate::prs::reach::guard::not_in_a_review(call, "merge; a person merges")
+    {
         return failure.answer(json);
     }
     // targetOf: a URL's project is the one whose origin is its repo.
@@ -305,8 +306,8 @@ fn merge_state(raw: &Value) -> Option<(String, String, Value, String)> {
 }
 
 /// `projects()`: each registered project's provider and repo, from its origin.
-fn projects(call: &Call) -> Result<crate::prs::service::Providers, ExitCode> {
-    crate::prs::service::projects(call, None)
+fn projects(call: &Call) -> Result<crate::prs::reach::projects::Providers, ExitCode> {
+    crate::prs::reach::projects::projects(call, None)
         .unwrap_or_else(|| Err(unsure(call.json, "the projects' remotes")))
 }
 
@@ -330,7 +331,7 @@ fn url_target(call: &Call, url: &str) -> Result<(String, f64), ExitCode> {
             && !probed.contains(p)
         {
             // The probe's own outcome does not change which project is named.
-            let _ = crate::prs::service::state_of(p);
+            let _ = crate::prs::reach::provider::state_of(p);
             probed.push(p);
         }
     }

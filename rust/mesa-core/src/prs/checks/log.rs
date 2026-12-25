@@ -7,8 +7,10 @@ use serde_json::json;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::prs::list::{Failure as ReadFailure, stdout_of};
-use crate::prs::reach::{Reached, twg, unwrap};
+use crate::prs::reach::Reached;
+use crate::prs::reach::bitbucket::twg;
+use crate::prs::reach::failure::unwrap;
+use crate::prs::reach::failure::{ReadFailure, stdout_of};
 
 /// The most lines a log is given with, its last ones.
 const MOST: usize = 2_000;

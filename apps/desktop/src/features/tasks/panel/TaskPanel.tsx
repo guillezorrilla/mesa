@@ -1,7 +1,6 @@
 import type { ComponentProps } from 'react';
-import { ResizeHandle } from '@/components/layout/ResizeHandle';
+import { useKeptEdge } from '@/components/layout/useKeptEdge';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { useKeptWidth } from '@/lib/window/useKeptWidth';
 import { rowId, ticketRow } from '../list/rowId';
 import { TicketSheet } from './TicketSheet';
 
@@ -23,8 +22,13 @@ export function TaskPanel({
   /** How wide Tasks is, 0 until measured. */
   room: number;
 }) {
-  const bounds = room ? { ...PANEL_WIDTH, initial: Math.round(room / 2) } : PANEL_WIDTH;
-  const [width, setWidth] = useKeptWidth('mesa.tasks.panel.width', bounds);
+  const { width, maxWidth, handle } = useKeptEdge({
+    name: 'mesa.tasks.panel.width',
+    label: 'Resize ticket',
+    edge: 'left',
+    bounds: room ? { ...PANEL_WIDTH, initial: Math.round(room / 2) } : PANEL_WIDTH,
+    keep: LIST_MIN,
+  });
   return (
     <Dialog open={open} onOpenChange={(next) => !next && sheet.onClose()}>
       <DialogContent
@@ -32,7 +36,7 @@ export function TaskPanel({
         aria-describedby={undefined}
         showCloseButton={false}
         className="inset-y-2 right-2 left-auto flex max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-xl p-0 shadow-2xl data-[state=open]:zoom-in-100 data-[state=closed]:zoom-out-100 data-[state=open]:slide-in-from-right-8 data-[state=closed]:slide-out-to-right-8 sm:max-w-none"
-        style={{ width, maxWidth: `calc(100% - ${LIST_MIN}px)` }}
+        style={{ width, maxWidth }}
         // Not its first control, the resize edge.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -43,14 +47,7 @@ export function TaskPanel({
           ticketRow(rowId(sheet.ticket))?.focus();
         }}
       >
-        <ResizeHandle
-          label="Resize ticket"
-          edge="left"
-          width={width}
-          bounds={bounds}
-          keep={LIST_MIN}
-          onWidth={setWidth}
-        />
+        {handle}
         <TicketSheet {...sheet} />
       </DialogContent>
     </Dialog>

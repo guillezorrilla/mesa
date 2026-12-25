@@ -10,11 +10,11 @@ import { FilesColumn } from './changes/FilesColumn';
 import { FinishDialog } from './finish/FinishDialog';
 import { PrNotices } from './PrNotices';
 import { prNotes } from './prNotes';
+import { type ReviewLanding, usePrReview } from './reading/usePrReview';
 import { AboutPanel } from './side/AboutPanel';
 import { CommentsPanel } from './side/CommentsPanel';
 import { SideColumn } from './side/SideColumn';
 import type { PrActs } from './usePrActs';
-import { type ReviewLanding, usePrReview } from './usePrReview';
 import { usePrWriting } from './writing/usePrWriting';
 
 const FILES = { min: 180, max: 560, initial: 264, step: 32 };

@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::prs::reach::{gh_graphql, unwrap};
+use crate::prs::reach::failure::unwrap;
+use crate::prs::reach::github::gh_graphql;
+use crate::prs::receipt::receipt;
 
 const RESOLVE: &str = "mutation($thread: ID!) {
   resolveReviewThread(input: {threadId: $thread}) { thread { id isResolved } }
@@ -35,15 +37,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let word = if resolved { "Resolved" } else { "Reopened" };
     let n = crate::shared::formats::js_json::number_text(number);
-    let action = crate::receipts::write::Action {
-        kind_type: "action",
-        kind: "connection",
-        summary: format!("{word} a thread on {project} #{n}"),
-        project: Some(project.to_owned()),
-        inputs: json!({"project": project, "number": crate::shared::formats::js_json::number(number), "thread": thread, "resolved": resolved}),
-        outputs: json!({"provider": "github"}),
-        ..Default::default()
-    };
+    let action = receipt(
+        project,
+        number,
+        format!("{word} a thread on {project} #{n}"),
+        json!({"thread": thread, "resolved": resolved}),
+        json!({"provider": "github"}),
+    );
     let kept = crate::receipts::write::record(call, action)?;
     let text = format!("{word} {}", done["thread"].as_str().unwrap_or_default());
     Some(crate::receipts::write::recorded(json, done, &text, kept))
@@ -58,7 +58,8 @@ fn resolve(
     thread: &str,
     resolved: bool,
 ) -> Option<Result<Value, Failure>> {
-    if let Err(failure) = crate::prs::reach::not_in_a_review(call, "resolve threads; a person does")
+    if let Err(failure) =
+        crate::prs::reach::guard::not_in_a_review(call, "resolve threads; a person does")
     {
         return Some(Err(failure));
     }

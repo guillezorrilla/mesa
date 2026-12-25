@@ -12,6 +12,7 @@ import {
   MessageSquare,
   SquarePen,
 } from 'lucide-react';
+import { failWords } from '../../checks/failingChecks';
 import type { RowReview } from '../../reviewSessions';
 import { I_SAID } from '../../verdictWords';
 
@@ -26,7 +27,7 @@ const QUIET = 'text-muted-foreground';
 /** My approval, and what keeps the pull request from being ready. */
 function approved({ checks }: PrRow) {
   if (checks?.state === 'failing' && checks.failing > 0)
-    return `${I_SAID.approved}, and ${counted(checks.failing, 'check')} ${checks.failing === 1 ? 'fails' : 'fail'}`;
+    return `${I_SAID.approved}, and ${failWords(checks.failing)}`;
   if (checks?.state === 'failing') return `${I_SAID.approved}, and its checks fail`;
   if (checks?.state === 'pending') return `${I_SAID.approved}, and its checks are running`;
   // Core holds it back from ready only for a fact the provider did not give.

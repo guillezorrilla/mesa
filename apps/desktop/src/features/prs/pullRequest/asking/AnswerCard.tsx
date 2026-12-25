@@ -1,6 +1,7 @@
 import { Bot } from 'lucide-react';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Button } from '@/components/ui/button';
+import { PlaceTag } from '../threads/PlaceTag';
 import { shortPlace } from '../threads/threadPlace';
 import { agentWord } from './agentWord';
 import type { Answer } from './usePrAsks';
@@ -22,11 +23,7 @@ export function AnswerCard(props: {
     >
       <div className="flex flex-wrap items-center gap-x-2">
         <Bot aria-hidden className="size-4 shrink-0 text-primary" />
-        {props.placed && (
-          <span className="min-w-0 truncate font-mono text-muted-foreground text-xs">
-            {shortPlace(place)}
-          </span>
-        )}
+        {props.placed && <PlaceTag place={place} />}
         <span className="font-medium text-[13px]">{agentWord(agent)} answered</span>
         <span className="ml-auto text-muted-foreground text-xs">Only you see this</span>
       </div>

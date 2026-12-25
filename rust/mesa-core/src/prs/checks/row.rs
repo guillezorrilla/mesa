@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::prs::list::text;
+use crate::prs::reach::github::text;
 
 /// `orderChecks`: failing, pending, passing, skipped; by name within.
 pub(in crate::prs) fn order_checks(mut checks: Vec<Value>) -> Vec<Value> {
@@ -26,7 +26,9 @@ pub(in crate::prs) fn order_checks(mut checks: Vec<Value>) -> Vec<Value> {
 /// A check with its link when it is one plain HTTPS link (`checkLink`).
 pub(in crate::prs) fn check(name: &str, state: &str, url: Option<&str>) -> Value {
     let mut c = json!({"name": name, "state": state});
-    if let Some(url) = url.filter(|u| !u.is_empty() && crate::prs::list::https_url(u)) {
+    if let Some(url) =
+        url.filter(|u| !u.is_empty() && crate::shared::formats::https_url::https_url(u))
+    {
         c["url"] = json!(url);
     }
     c

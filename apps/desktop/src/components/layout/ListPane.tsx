@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { useKeptWidth } from '@/lib/window/useKeptWidth';
-import { ResizeHandle } from './ResizeHandle';
+import { useKeptEdge } from './useKeptEdge';
 
 const LIST_WIDTH = { min: 220, max: 560, initial: 288, step: 16 };
 /** What stays for what is picked in the list, in pixels. */
@@ -20,17 +19,18 @@ export function ListPane(props: {
   ownScroll?: boolean;
   children: ReactNode;
 }) {
-  const bounds = { ...LIST_WIDTH, initial: props.initial ?? LIST_WIDTH.initial };
-  const [width, setWidth] = useKeptWidth(
-    `mesa.${props.label.toLowerCase().replaceAll(' ', '-')}.list.width`,
-    bounds,
-  );
+  const { width, maxWidth, handle } = useKeptEdge({
+    name: `mesa.${props.label.toLowerCase().replaceAll(' ', '-')}.list.width`,
+    label: `Resize ${props.label} list`,
+    edge: 'right',
+    bounds: { ...LIST_WIDTH, initial: props.initial ?? LIST_WIDTH.initial },
+    keep: PICKED_MIN,
+  });
   return (
     <section
       aria-label={props.label}
       className="relative flex shrink-0 border-r"
-      // The cap holds when the window shrinks after a drag.
-      style={{ width, maxWidth: `calc(100% - ${PICKED_MIN}px)` }}
+      style={{ width, maxWidth }}
     >
       <div
         className={cn(
@@ -43,14 +43,7 @@ export function ListPane(props: {
       >
         {props.children}
       </div>
-      <ResizeHandle
-        label={`Resize ${props.label} list`}
-        edge="right"
-        width={width}
-        bounds={bounds}
-        keep={PICKED_MIN}
-        onWidth={setWidth}
-      />
+      {handle}
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { counted } from '@mesa/core/browser';
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { failingChecks, failWords } from '../../checks/failingChecks';
 import { undecided } from '../drafts';
 
 /** What to know before a review is sent: a check that fails under an approval, and what stays behind. */
@@ -13,7 +14,7 @@ export function FinishWarnings(props: {
   onDecide: () => void;
 }) {
   const { pr } = props;
-  const failing = pr.checkList.filter(({ state }) => state === 'failing').length;
+  const failing = failingChecks(pr);
   const findings = undecided(pr).length;
   const fails = props.approving && pr.checks === 'failing';
   if (!fails && !findings) return null;
@@ -22,7 +23,7 @@ export function FinishWarnings(props: {
       {fails && (
         <Warning>
           {failing
-            ? `${counted(failing, 'check')} ${failing === 1 ? 'fails' : 'fail'} on what you approve.`
+            ? `${failWords(failing)} on what you approve.`
             : 'Its checks fail on what you approve.'}
         </Warning>
       )}

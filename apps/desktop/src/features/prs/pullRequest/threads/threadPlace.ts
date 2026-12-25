@@ -40,7 +40,7 @@ export function diffOrder<T extends Place>(items: readonly T[], files: readonly 
   const inFiles = files.flatMap((file) =>
     items
       .filter((item) => item.path === file.path)
-      .map((item) => ({ item, at: sits(item, file.rows) ? rowOf(item, file.rows) : -1 }))
+      .map((item) => ({ item, at: item.outdated ? -1 : rowOf(item, file.rows) }))
       .sort((a, b) => a.at - b.at)
       .map(({ item }) => item),
   );

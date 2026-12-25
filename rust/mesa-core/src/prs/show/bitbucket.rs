@@ -4,17 +4,20 @@
 use serde_json::{Map, Value, json};
 
 use super::PrRead;
-use crate::prs::bitbucket::{my_drafts, posted, root_of, whole};
 use crate::prs::checks::row::{bitbucket_check, order_checks, rolled_up};
-use crate::prs::list::{Failure as ReadFailure, Pr, last_word, text};
+use crate::prs::list::pr::{Pr, last_word};
 use crate::prs::queue::{answered, bitbucket::conflict};
-use crate::prs::reach::twg;
+use crate::prs::reach::bitbucket::twg;
+use crate::prs::reach::bitbucket::whole;
+use crate::prs::reach::failure::ReadFailure;
+use crate::prs::reach::github::text;
+use crate::prs::show::bitbucket_comments::{my_drafts, posted, root_of};
 
 /// `showBitbucket`: who I am and the PR with its comments, and its diffstat, through `twg`.
 pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
     let n = crate::shared::formats::js_json::number_text(number);
     // Read together in core: every read runs before any is judged.
-    let who = crate::prs::bitbucket::me(repo);
+    let who = crate::prs::reach::bitbucket::me(repo);
     let got = whole(repo, &n);
     let stat = twg(&["bitbucket", "pull-requests", "diffstat", &n, "--repo", repo]);
     let me = who?;
@@ -43,7 +46,7 @@ pub fn diffstat(raw: &Value) -> Option<Vec<Value>> {
 }
 
 fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
-    let pr = crate::prs::bitbucket::facts(raw, me)?;
+    let pr = crate::prs::list::bitbucket::facts(raw, me)?;
     let all = raw.get("_comments")?.as_array()?;
     let (threads, conversation) = said(all, me, &pr)?;
     let drafts: Vec<Value> = my_drafts(all, me).map(draft_of).collect::<Option<_>>()?;
@@ -91,7 +94,7 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
 }
 
 fn user(comment: &Value) -> Option<String> {
-    crate::prs::bitbucket::user(comment.get("user")?)
+    crate::prs::reach::fields::user(comment.get("user")?)
 }
 
 /// What others see of `all` the comments: every inline thread with all its answers, and what sits on

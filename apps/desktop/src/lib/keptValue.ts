@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
+import { followers } from './followers';
 
 // ponytail: kept in this machine's localStorage, a convenience; another device starts fresh.
 
@@ -12,11 +13,7 @@ export const readKept = (key: string) => {
 };
 
 /** Told of every write, for the readers that follow a key (useKeptLive). */
-const followers = new Set<() => void>();
-const follow = (told: () => void) => {
-  followers.add(told);
-  return () => void followers.delete(told);
-};
+const { follow, tell } = followers();
 
 /** Keeps `value` under `key`, or forgets it when undefined. */
 export const writeKept = (key: string, value: string | undefined) => {
@@ -26,7 +23,7 @@ export const writeKept = (key: string, value: string | undefined) => {
   } catch {
     // Storage refused (a private window, say): the value still holds in memory until the app quits.
   }
-  for (const told of followers) told();
+  tell();
 };
 
 /** The value kept under `key` as it is now, whoever in this window wrote it last. */

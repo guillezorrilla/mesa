@@ -2,7 +2,7 @@ import type { PrDetail, PrSince } from '@mesa/core';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
-import { prNotices } from './notices';
+import { type Notice, prNotices } from './notices';
 
 /** The lines under the head: what to know of the pull request, each with the way to act on it. */
 export function PrNotices(props: {
@@ -16,35 +16,33 @@ export function PrNotices(props: {
   /** Opens Finish review. */
   onFinish: () => void;
 }) {
-  const { pr, onAnswers, onDecide, onFinish } = props;
+  const { pr } = props;
+  const ways: Partial<Record<Notice['kind'], [label: string, act?: () => void]>> = {
+    unsent: ['Finish review', props.onFinish],
+    findings: ['Decide', props.onDecide],
+    news: ['Read the answers', props.onAnswers],
+  };
   const notices = prNotices(pr, useNow(), props.since);
   if (!notices.length) return null;
   return (
     <ul data-testid="pr-status" className="shrink-0">
-      {notices.map(({ kind, icon: Icon, tone, text }) => (
-        <li
-          key={kind}
-          className={cn('flex min-h-10 items-center gap-2.5 border-b px-4 py-1 text-sm', tone)}
-        >
-          <Icon aria-hidden className="size-4 shrink-0" />
-          <span className="min-w-0 flex-1 text-foreground">{text}</span>
-          {kind === 'unsent' && (
-            <Button size="xs" variant="outline" className="text-foreground" onClick={onFinish}>
-              Finish review
-            </Button>
-          )}
-          {kind === 'findings' && onDecide && (
-            <Button size="xs" variant="outline" className="text-foreground" onClick={onDecide}>
-              Decide
-            </Button>
-          )}
-          {kind === 'news' && onAnswers && (
-            <Button size="xs" variant="outline" className="text-foreground" onClick={onAnswers}>
-              Read the answers
-            </Button>
-          )}
-        </li>
-      ))}
+      {notices.map(({ kind, icon: Icon, tone, text }) => {
+        const [label, act] = ways[kind] ?? [];
+        return (
+          <li
+            key={kind}
+            className={cn('flex min-h-10 items-center gap-2.5 border-b px-4 py-1 text-sm', tone)}
+          >
+            <Icon aria-hidden className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 text-foreground">{text}</span>
+            {act && (
+              <Button size="xs" variant="outline" className="text-foreground" onClick={act}>
+                {label}
+              </Button>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

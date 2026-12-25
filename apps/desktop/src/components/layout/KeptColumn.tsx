@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { useKeptWidth, type WidthBounds } from '@/lib/window/useKeptWidth';
-import { ResizeHandle } from './ResizeHandle';
+import type { WidthBounds } from '@/lib/window/useKeptWidth';
+import { useKeptEdge } from './useKeptEdge';
 
 const SIDE = {
   left: { edge: 'right', beside: 'border-r', over: 'left-0' },
@@ -22,9 +22,9 @@ export function KeptColumn(props: {
   over?: boolean;
   children: ReactNode;
 }) {
-  const { bounds, keep, over } = props;
-  const [width, setWidth] = useKeptWidth(props.name, bounds);
+  const { name, label, bounds, keep, over } = props;
   const side = SIDE[props.side];
+  const { width, maxWidth, handle } = useKeptEdge({ name, label, edge: side.edge, bounds, keep });
   return (
     <div
       className={cn(
@@ -32,25 +32,13 @@ export function KeptColumn(props: {
         side.beside,
         over ? cn('absolute inset-y-0 z-20 shadow-lg', side.over) : 'relative',
       )}
-      // The cap holds when the room shrinks after a drag (a narrower panel). Beside a third column,
-      // both give way down to their least.
+      // Beside a third column, both give way down to their least.
       style={
-        over
-          ? { width: '85%', maxWidth: bounds.max }
-          : { width, minWidth: bounds.min, maxWidth: `calc(100% - ${keep}px)` }
+        over ? { width: '85%', maxWidth: bounds.max } : { width, minWidth: bounds.min, maxWidth }
       }
     >
       {props.children}
-      {!over && (
-        <ResizeHandle
-          label={props.label}
-          edge={side.edge}
-          width={width}
-          bounds={bounds}
-          keep={keep}
-          onWidth={setWidth}
-        />
-      )}
+      {!over && handle}
     </div>
   );
 }
