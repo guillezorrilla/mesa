@@ -25,10 +25,10 @@ export function ChangesBar(props: {
   const viewed = stack.files.filter(stack.isViewed).length;
   const comments = counted(threads.stops.length, 'comment');
   return (
-    <div className="flex h-10 shrink-0 items-center gap-1 border-b bg-card px-1.5">
+    <div className="@container flex h-10 shrink-0 items-center gap-1 border-b bg-card px-1.5">
       {props.onFiles && <IconButton label="Show files" icon={PanelLeft} onClick={props.onFiles} />}
       {props.which}
-      <span className="min-w-0 truncate px-1.5 text-muted-foreground text-xs tabular-nums">
+      <span className="min-w-0 truncate px-1.5 text-muted-foreground text-xs tabular-nums @max-md:hidden">
         {stack.files.length > 0 && `${viewed} of ${counted(stack.files.length, 'file')} viewed`}
       </span>
       <div className="ml-auto flex shrink-0 items-center gap-2">

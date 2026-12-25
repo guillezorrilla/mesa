@@ -39,7 +39,11 @@ export function ChangedFileFace(props: {
       <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
         {props.isNew && <NewMark />}
         {props.notes ? <NoteCount count={props.notes} /> : null}
-        {file.added + file.removed > 0 && <Stat added={file.added} removed={file.removed} />}
+        {file.added + file.removed > 0 && (
+          <span className="@max-[14rem]:hidden">
+            <Stat added={file.added} removed={file.removed} />
+          </span>
+        )}
         <span className={cn('w-[1ch] text-center font-mono text-xs font-semibold', tone)}>
           {file.status === '?' ? 'U' : file.status === 'U' ? '!' : file.status}
         </span>
