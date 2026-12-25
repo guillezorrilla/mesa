@@ -13,7 +13,7 @@ export function UsageScope(props: {
   return (
     <select
       aria-label="Usage scope"
-      className="h-7 max-w-56 rounded-md border bg-card px-2 text-xs text-foreground"
+      className="h-7 max-w-56 rounded-md border border-input bg-card px-2 text-xs text-foreground"
       value={props.value}
       onChange={(event) => props.onChange(event.target.value)}
     >

@@ -33,7 +33,10 @@ export function TeamChips(props: {
               )}
             >
               <span
-                className="rounded-[5px] bg-tracker-linear px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-background"
+                className={cn(
+                  'rounded-[5px] bg-tracker-linear px-1.5 py-0.5 font-mono text-[10.5px] font-medium',
+                  team.color ? 'text-white' : 'text-background',
+                )}
                 style={team.color ? { backgroundColor: team.color } : undefined}
               >
                 {team.key}

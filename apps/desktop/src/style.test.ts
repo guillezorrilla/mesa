@@ -161,3 +161,32 @@ test('each surface is a step from the next, and hover from picked, in both theme
   expect(step(dark, 'popover', 'card')).toBeGreaterThanOrEqual(0.05);
   expect(step(light, 'popover', 'border')).toBeGreaterThanOrEqual(0.12);
 });
+
+test('no two states share a colour, in any mode', () => {
+  const lab = ([L, C, h]: Colour) =>
+    [L, C * Math.cos((h * Math.PI) / 180), C * Math.sin((h * Math.PI) / 180)] as const;
+  const alike = Object.entries(MODES).flatMap(([mode, set]) =>
+    STATES.flatMap((one, at) =>
+      STATES.slice(at + 1).flatMap((other) => {
+        const colours = set as Record<string, Colour>;
+        const [x, y] = [lab(colours[one] as Colour), lab(colours[other] as Colour)];
+        const apart = Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+        return apart < 0.04 ? [`${mode}: ${one} and ${other} ${apart.toFixed(3)}`] : [];
+      }),
+    ),
+  );
+  expect(alike).toEqual([]);
+});
+
+test('white words read on the destructive button, at rest and under the pointer', () => {
+  const white: Rgb = [1, 1, 1];
+  const fill = (set: Record<string, Colour>, alpha: number) =>
+    over(rgb(set.destructive as Colour), alpha, rgb(set.background as Colour));
+  for (const [set, alpha] of [
+    [light, 1],
+    [light, 0.9],
+    [dark, 0.6],
+    [dark, 0.5],
+  ] as const)
+    expect(contrast(white, fill(set, alpha))).toBeGreaterThanOrEqual(4.5);
+});

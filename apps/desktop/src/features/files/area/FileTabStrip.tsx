@@ -88,7 +88,7 @@ export function FileTabStrip(props: {
                 <div
                   className={cn(
                     // One piece: the tab and its X draw no ground, focus ring or line of their own.
-                    'group/tab relative flex shrink-0 items-center border-r has-[[role=tab]:focus-visible]:ring-[3px] has-[[role=tab]:focus-visible]:ring-ring/50 has-[[role=tab]:focus-visible]:ring-inset',
+                    'group/tab relative flex shrink-0 items-center border-r has-[[role=tab]:focus-visible]:ring-[3px] has-[[role=tab]:focus-visible]:ring-ring/80 has-[[role=tab]:focus-visible]:ring-inset',
                     on
                       ? 'bg-background before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-state-working'
                       : 'text-muted-foreground hover:bg-accent/50',

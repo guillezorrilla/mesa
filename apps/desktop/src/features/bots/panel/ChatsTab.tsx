@@ -80,7 +80,7 @@ export function ChatsTab(props: {
     return (
       <li key={run.id}>
         <ChatLine
-          className={run.id === props.shownRun ? 'bg-picked' : undefined}
+          className={run.id === props.shownRun ? 'bg-picked hover:bg-picked' : undefined}
           icon={
             <Icon
               aria-hidden
@@ -100,7 +100,7 @@ export function ChatsTab(props: {
   return (
     <div className="space-y-3 px-2 py-3">
       <ChatLine
-        className={props.shownRun ? undefined : 'bg-picked'}
+        className={props.shownRun ? undefined : 'bg-picked hover:bg-picked'}
         icon={<BotAvatar avatar={bot.avatar} size={24} />}
         title="Home chat"
         said={lastWords(home)}

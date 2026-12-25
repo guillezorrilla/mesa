@@ -7,7 +7,7 @@ const LOOK: Record<FileStatus, { letter?: string; word: string; tone: string }> 
   untracked: { letter: 'U', word: 'Untracked', tone: 'text-state-idle' },
   deleted: { letter: 'D', word: 'Deleted', tone: 'text-state-failed' },
   conflicted: { letter: '!', word: 'Conflicted', tone: 'text-state-failed' },
-  ignored: { word: 'Ignored', tone: 'text-muted-foreground opacity-70' },
+  ignored: { word: 'Ignored', tone: 'text-muted-foreground' },
 };
 
 /** Whether all of a file's change is staged. */

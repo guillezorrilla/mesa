@@ -88,7 +88,7 @@ export function ViewPicker(props: {
         placeholder={`Search ${what}`}
         value={typed}
         onChange={(event) => setTyped(event.currentTarget.value)}
-        className="rounded-md border bg-background px-3 py-1.5 text-sm"
+        className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
       />
       <List search={search} picked={props.picked} onPick={props.onPick} />
     </div>

@@ -44,7 +44,10 @@ export function SavedViews(props: {
           <Button
             variant="outline"
             size="sm"
-            className={cn('max-w-64 font-normal', filter.view && 'border-primary bg-picked')}
+            className={cn(
+              'max-w-64 font-normal',
+              filter.view && 'border-primary bg-picked hover:bg-picked',
+            )}
             data-testid="saved-views"
           >
             <Bookmark aria-hidden className="text-muted-foreground" />

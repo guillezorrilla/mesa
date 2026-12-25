@@ -27,7 +27,7 @@ function Toggle(props: {
       aria-pressed={props.on}
       disabled={props.disabled}
       title={props.title}
-      className="font-normal aria-pressed:border-primary aria-pressed:bg-picked"
+      className="font-normal"
       onClick={() => props.onChange(!props.on)}
     >
       {props.on && <Check aria-hidden />}
