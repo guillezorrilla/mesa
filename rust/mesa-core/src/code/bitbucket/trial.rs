@@ -14,6 +14,8 @@ pub enum Wrong {
     Refused,
     /// The permission it lacks.
     Lacks(&'static str),
+    /// It was made without scopes, and Bitbucket takes none of those.
+    NoScopes,
 }
 
 fn twg(env: &Env, args: &[&str]) -> Option<Ran> {
@@ -69,6 +71,8 @@ pub fn tried(
     if said["ok"] != true {
         return Err(match said["status"].as_str() {
             Some("forbidden") => Wrong::Lacks("read:user:bitbucket"),
+            // Bitbucket has one answer for a wrong token and one with no scopes, so this is only when it says more.
+            _ if said.to_string().to_lowercase().contains("without scopes") => Wrong::NoScopes,
             _ => Wrong::Refused,
         });
     }

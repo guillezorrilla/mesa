@@ -7,9 +7,11 @@ import type { StepState } from '@/components/steps/StepMark';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
-import { MachinePage } from '../dialog/MachinePage';
-import { MoveTick } from './MoveTick';
-import { idOf, partsLine, projectsLine } from './moveText';
+import { MachinePage } from '../../dialog/MachinePage';
+import { useHold } from '../../dialog/useHold';
+import { MoveTick } from '../MoveTick';
+import { idOf, stepsOf, stepText } from '../moveText';
+import { useBeats } from './useBeats';
 import type { CopyState } from './useCopy';
 
 /** The copy, from the check to the last file. It stops only for what the person decides; closed, it goes on. */
@@ -20,22 +22,43 @@ export function CopyPage(props: {
   state: CopyState | undefined;
   /** The copy that runs, as the journal has it. */
   move: MachineMove | undefined;
+  /** It ended just now, and all went well. */
+  arrived: boolean;
   /** What stopped the files on their way. */
   error: string | undefined;
   onDecide: (take: string[]) => void;
   onAgain: () => void;
   onBack: () => void;
+  onNext: () => void;
   onClose: () => void;
 }) {
-  const { name, choice, state, error } = props;
-  const progress = props.move?.progress;
+  const { name, choice, state, move, arrived, error } = props;
   const copies = !state || state.at === 'copy';
   const plan = state && 'plan' in state ? state.plan : undefined;
-  const parts = choice ? partsLine(choice.without) : '';
-  const running: StepState = error ? 'failed' : 'now';
-  // The projects go between the other parts, whose last are the settings.
-  const project = !parts || progress?.at.startsWith('project:');
-  const projectsDone = progress?.at === 'settings';
+  // Until this copy is in the journal, what is there is of an earlier one.
+  const copying = move?.state === 'copying';
+  const [begun, setBegun] = useState(copying);
+  if (!begun && copying) setBegun(true);
+  const said = copies && (arrived || begun) ? (move?.steps ?? []) : [];
+  const steps = said.length ? said.map(({ step }) => step) : choice ? stepsOf(choice) : [];
+  const ended = said.filter((each) => each.state === 'done').length;
+  // One that failed at its very end failed at its last step.
+  const done = arrived ? steps.length : error ? Math.min(ended, steps.length - 1) : ended;
+  const beats = useBeats(done);
+  // Why it stopped does not wait.
+  const shown = error ? done : beats;
+  const over = arrived && shown === steps.length;
+  const runs = copies && !error && !arrived;
+  useHold(
+    runs ? 'goes-on' : (state?.at === 'check' || state?.at === 'asks') && 'asks',
+    `The copy to ${name} goes on. Find it in Settings, Machines: Agents and your work.`,
+  );
+  const progress = runs ? move?.progress : undefined;
+  const stateOf = (index: number): StepState => {
+    if (!copies || index > shown) return 'todo';
+    if (index < shown) return 'done';
+    return error ? 'failed' : 'now';
+  };
   const why = (message: string | undefined) => (
     <>
       <ErrorLine className="[overflow-wrap:anywhere]">{message}</ErrorLine>
@@ -46,22 +69,22 @@ export function CopyPage(props: {
   );
   return (
     <MachinePage
-      title={`Copying to ${name}`}
-      line="You can go on working on this Mac."
+      title={over ? 'Everything arrived' : `Copying to ${name}`}
+      line={over ? 'This Mac still has all of it.' : 'You can go on working on this Mac.'}
       foot={
         <div className="flex items-center justify-end gap-3">
-          {copies && !error && progress && (
+          {progress && (
             <Muted size="xs" role="status" className="tabular-nums">
               {formatBytes(progress.done)} of {formatBytes(progress.all)}
             </Muted>
           )}
-          {copies && !error ? (
-            <Button variant="outline" onClick={props.onClose}>
-              Close, and let it go on
+          {arrived ? (
+            <Button disabled={!over} onClick={props.onNext}>
+              Continue
             </Button>
           ) : (
-            <Button variant="outline" onClick={props.onBack}>
-              Stop
+            <Button variant="outline" onClick={runs ? props.onClose : props.onBack}>
+              {runs ? 'Close, and let it go on' : 'Stop'}
             </Button>
           )}
         </div>
@@ -88,28 +111,14 @@ export function CopyPage(props: {
             {state?.at === 'asks' && <Asks asks={plan.asks} onDecide={props.onDecide} />}
           </StepLine>
         )}
-        {choice && choice.projects.length > 0 && (
-          <StepLine
-            state={!copies ? 'todo' : projectsDone ? 'done' : project ? running : 'todo'}
-            title={`Copy ${projectsLine(choice)}`}
-            line="Whole folders, with git history and changes not committed yet."
-          >
-            {error && project && why(error)}
-          </StepLine>
-        )}
-        {parts && (
-          <StepLine
-            state={!copies || (error && project) ? 'todo' : running}
-            title={`Copy ${parts}`}
-          >
-            {error && copies && !project && why(error)}
-          </StepLine>
-        )}
-        <StepLine
-          state="todo"
-          title="Compare every file"
-          line="Nothing is removed from this Mac."
-        />
+        {steps.map((step, index) => {
+          const now = stateOf(index);
+          return (
+            <StepLine key={step} state={now} {...stepText(step, choice)}>
+              {now === 'failed' && why(error)}
+            </StepLine>
+          );
+        })}
       </ul>
     </MachinePage>
   );

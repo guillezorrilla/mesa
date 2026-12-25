@@ -10,14 +10,15 @@ fn terminator(c: char) -> bool {
 
 /// The state a screen tail shows, for `agent`.
 pub fn state(agent: &str, tail: &str) -> Option<&'static str> {
+    if super::first_page::shows(agent, tail) {
+        return Some("waiting-question");
+    }
     match agent {
         "claude" => claude_state(tail),
         "codex" => codex_state(tail),
         "antigravity" => {
             let lower = tail.to_lowercase();
-            if lower.contains("do you trust the contents of this project?") {
-                Some("waiting-question")
-            } else if lower.contains("requesting permission for:") {
+            if lower.contains("requesting permission for:") {
                 Some("waiting-permission")
             // Its footer while a turn runs, 1.2's and 1.6's.
             } else if lower.contains("generating..") || lower.contains("esc to cancel") {
@@ -222,8 +223,6 @@ fn codex_state(tail: &str) -> Option<&'static str> {
     let lower = tail.to_lowercase();
     let shows = |texts: &[&str]| texts.iter().any(|t| lower.contains(t));
     if shows(&[
-        "do you trust the contents of this directory?",
-        "trust this folder?",
         "hooks need review",
         "choose working directory to resume this session",
     ]) {
@@ -252,6 +251,24 @@ fn codex_state(tail: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_first_page_waits_for_the_person() {
+        for (agent, page) in [
+            (
+                "claude",
+                "Choose the text style that looks best\nTo change this later, run /theme",
+            ),
+            ("codex", "Do you trust the contents of this directory?"),
+            (
+                "antigravity",
+                "Choose your color scheme\n> 1. Terminal\n? for shortcuts",
+            ),
+            ("antigravity", "Terms of Service & Data Use\n> Continue"),
+        ] {
+            assert_eq!(state(agent, page), Some("waiting-question"), "{page}");
+        }
+    }
 
     #[test]
     fn reads_claude_screens() {

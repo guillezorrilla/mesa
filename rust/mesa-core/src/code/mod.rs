@@ -5,7 +5,7 @@ mod account;
 pub mod bitbucket;
 pub mod command;
 mod credential;
-mod github;
+pub(crate) mod github;
 pub mod hosts;
 pub mod identity;
 mod notes;

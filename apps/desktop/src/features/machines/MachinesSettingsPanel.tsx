@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 import { aboutMac, PlaceContext, usePlace } from '@/lib/place/usePlace';
+import { useEvery } from '@/lib/time/useEvery';
 import { askMac } from './askMac';
 import { CLOUDS } from './cloud/clouds';
+import { NOW_MS } from './cloud/useCloud';
 import { MachineRow } from './MachineRow';
 import { OutLink } from './OutLink';
 
@@ -28,6 +30,9 @@ export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
         read.ok && setCopied(read.data.flatMap(({ state, to }) => (state === 'undone' ? [] : to))),
     );
   }, [mac]);
+  // One is being made or deleted, maybe with its window closed; between two parts nothing is said of it.
+  const works = machines.some(({ cloud }) => cloud?.now || cloud?.at);
+  useEvery(place.refreshKnown, works ? NOW_MS : undefined);
   return (
     <PlaceContext value={aboutMac(place)}>
       <SettingSection

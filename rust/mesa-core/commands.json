@@ -78,6 +78,22 @@
       "example": "mesa agents sign-in claude --json"
     },
     {
+      "name": "agents trust",
+      "summary": "Answer once for all agents on this computer whether they run in your projects' folders without asking first: projects, or ask to be asked for each folder (mesa machines setup --trust runs it from a Mac)",
+      "args": [
+        "answer"
+      ],
+      "example": "mesa agents trust projects"
+    },
+    {
+      "name": "agents welcome",
+      "summary": "Show an agent's own first questions, such as its terms, in this terminal until you answered them (mesa machines welcome runs it from a Mac)",
+      "args": [
+        "agent"
+      ],
+      "example": "mesa agents welcome antigravity"
+    },
+    {
       "name": "archive",
       "summary": "End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed",
       "args": [
@@ -1948,6 +1964,14 @@
         "operation"
       ],
       "example": "mesa code credential get"
+    },
+    {
+      "name": "code gh",
+      "summary": "Run gh as the account the repository of this folder uses, on a machine with more than one GitHub account; the gh that Mesa puts on the PATH there runs it, not a person",
+      "args": [
+        "words..."
+      ],
+      "example": "mesa code gh -- pr list"
     },
     {
       "name": "commands",
@@ -6284,7 +6308,7 @@
     },
     {
       "name": "machines setup",
-      "summary": "List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; it changes nothing on the machine",
+      "summary": "List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; without --trust it changes nothing on the machine",
       "args": [
         "name"
       ],
@@ -6296,6 +6320,10 @@
         "unskip": {
           "type": "string",
           "description": "Take a step in again"
+        },
+        "trust": {
+          "type": "string",
+          "description": "Whether agents there run in your projects' folders without asking first: projects, or ask"
         }
       },
       "example": "mesa machines setup tide-pool --json"
@@ -6310,8 +6338,17 @@
       "example": "mesa machines sign-in tide-pool claude"
     },
     {
+      "name": "machines welcome",
+      "summary": "Show the first questions of an agent that is signed in on a machine, such as its terms, in this terminal, where you answer them yourself",
+      "args": [
+        "name",
+        "agent"
+      ],
+      "example": "mesa machines welcome tide-pool antigravity"
+    },
+    {
       "name": "machines code",
-      "summary": "Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own",
+      "summary": "Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own. Git there gets this Mac's name and email for commits when it has none",
       "args": [
         "name"
       ],

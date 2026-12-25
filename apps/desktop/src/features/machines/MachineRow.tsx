@@ -15,6 +15,7 @@ import { SettingRow } from '@/features/settings/SettingRow';
 import type { Place } from '@/lib/place/usePlace';
 import { CLOUDS } from './cloud/clouds';
 import { DeleteAsk } from './cloud/DeleteAsk';
+import { MachineAccounts } from './code/MachineAccounts';
 import { MachineState } from './MachineState';
 import { RulesNote } from './RulesNote';
 import { TestResult } from './TestResult';
@@ -23,7 +24,8 @@ import { VaultCopyNote } from './VaultCopyNote';
 
 const wayOf = ({ address, alias, name, cloud, profile }: Machine) => {
   const at = cloud && CLOUDS[cloud.id];
-  if (cloud?.at) return `Not finished at ${at?.short}. It may cost money until you delete it.`;
+  if (cloud?.at)
+    return `${cloud.now ?? `Not finished at ${at?.short}`}. It may cost money until you delete it.`;
   if (at) return `${at.name}, kept until you delete it. Profile ${profile}`;
   const way = address ?? (alias === name ? 'In your SSH config' : `${alias} in your SSH config`);
   return `${way}. Profile ${profile}`;
@@ -46,7 +48,7 @@ export function MachineRow(props: {
   const { name } = machine;
   const cloud = machine.cloud && CLOUDS[machine.cloud.id];
   const { acting, doing, tried, ...acts } = useMachineActs(name, place, props.onRemoved);
-  const [asking, setAsking] = useState<'remove' | 'delete'>();
+  const [asking, setAsking] = useState<'remove' | 'delete' | 'accounts'>();
   const unfinished = Boolean(machine.cloud?.at);
   /** What the red button does: Mesa deletes only a machine it made. */
   const ends = cloud ? 'delete' : 'remove';
@@ -127,6 +129,9 @@ export function MachineRow(props: {
                   <DropdownMenuItem onSelect={opens(place.code)}>
                     Connect your code
                   </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setAsking('accounts')}>
+                    Accounts of its projects
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={act(acts.test)}>Test the connection</DropdownMenuItem>
                 </>
               )}
@@ -177,6 +182,9 @@ export function MachineRow(props: {
           )}
           {tried?.said && <Muted role="status">{tried.said}</Muted>}
           <ErrorLine>{tried?.error}</ErrorLine>
+          {asking === 'accounts' && (
+            <MachineAccounts name={name} onClose={() => setAsking(undefined)} />
+          )}
           {asking === 'delete' && cloud && (
             <DeleteAsk
               name={name}

@@ -9,7 +9,7 @@ const LOOK_MS = 1000;
 
 /**
  * The move of this Mac to the machine `name`, as the Mac's journal has it, so a window that was closed
- * finds it again. `copy` runs it, and ends when it ended, with whether it went well.
+ * finds it again. `copy` runs it, and ends when it ended; `error` says why it did not go well.
  */
 export function useMachineMove(name: string) {
   const { mac, changed } = usePlace();
@@ -40,7 +40,6 @@ export function useMachineMove(name: string) {
     changed(name);
     await look();
     setCopying(false);
-    return answer.ok;
   };
   return { move: read?.move, loaded: !!read, unread, busy, error, look, copy };
 }

@@ -5,6 +5,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use super::github::typed;
 use super::hosts::Host;
 use crate::agents::sign_in::talk::Why;
 use crate::shared::net::http::download;
@@ -100,9 +101,14 @@ impl Drop for Work {
     }
 }
 
-/// The program of `file` in ~/.local/bin, whole or not at all.
+/// The program of `file` in ~/.local/bin, whole or not at all. gh is there by a link, which Mesa's own can take the
+/// place of (github/typed.rs).
 fn put(name: &str, file: &[u8], inside: Option<&str>) -> Option<()> {
-    let folder = Path::new(&crate::profile::context::home()).join(".local/bin");
+    let own = typed::program();
+    let folder = match name {
+        "gh" => own.parent()?.to_owned(),
+        _ => Path::new(&crate::profile::context::home()).join(".local/bin"),
+    };
     std::fs::create_dir_all(&folder).ok()?;
     let work = Work(folder.join(format!(".mesa-{name}-{}", std::process::id())));
     std::fs::create_dir(&work.0).ok()?;
@@ -122,7 +128,15 @@ fn put(name: &str, file: &[u8], inside: Option<&str>) -> Option<()> {
     };
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).ok()?;
     // Fails where one is, which a person put there meanwhile.
-    std::fs::hard_link(&program, folder.join(name)).ok()
+    match (std::fs::hard_link(&program, folder.join(name)), name) {
+        // One of Mesa's whose link is gone.
+        (Err(e), "gh") if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        (done, _) => done.ok()?,
+    }
+    if name == "gh" {
+        typed::place(false)?;
+    }
+    Some(())
 }
 
 #[cfg(test)]

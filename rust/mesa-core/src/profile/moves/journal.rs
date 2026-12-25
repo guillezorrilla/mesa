@@ -98,6 +98,8 @@ pub(super) struct OnMachine {
     pub mark: Option<String>,
     /// The machine keeps the receipts that came with the vault out of its Audit log.
     pub held: bool,
+    /// What the last copy did, in its order, as a window shows it (machine/progress.rs).
+    pub steps: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

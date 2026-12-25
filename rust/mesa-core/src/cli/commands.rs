@@ -627,6 +627,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "machines terminal"
         | "machines setup"
         | "machines sign-in"
+        | "machines welcome"
         | "machines code"
         | "machines vault new"
         | "machines vault send"
@@ -638,7 +639,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "machines moves use"
         | "machines arrive" => crate::machines::command::answer(call),
         "code" | "code sign-in" | "code sign-out" | "code use" | "code identity"
-        | "code credential" => crate::code::command::answer(call),
+        | "code credential" | "code gh" => crate::code::command::answer(call),
         "phone beta" => crate::phone::beta::answer(call),
         "phone push-test" => crate::phone::push::test(call),
         "phone push" => crate::phone::push::push(call),
@@ -742,6 +743,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "agents" => crate::agents::capabilities::answer(call),
         "agents accounts" => Some(crate::agents::sign_in::command::accounts(call)),
         "agents sign-in" => Some(crate::agents::sign_in::command::sign_in(call)),
+        "agents trust" => Some(crate::agents::first_run::trust::answer(call)),
+        "agents welcome" => Some(crate::agents::first_run::welcome::answer(call)),
         "agents models" => Some(crate::agents::models::answer(call)),
         "awake" | "sleep" => crate::sessions::ops::answer(call),
         "resize" => crate::sessions::record::lookups::session(call, call.arg("session"))

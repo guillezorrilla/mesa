@@ -52,6 +52,8 @@ pub fn sign_in(call: &Call) -> ExitCode {
     let done = super::run::sign_in(way, &talk);
     if done.is_ok() {
         hooks();
+        crate::agents::first_run::trust::noted(way.agent);
+        super::default_agent::settle(call);
         crate::usage::polling::signed_in(call, way.agent);
     }
     talk.say(&Said::End(done));

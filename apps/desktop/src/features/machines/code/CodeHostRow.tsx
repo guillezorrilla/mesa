@@ -6,9 +6,8 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useSignIn } from '../signIn/useSignIn';
 import { CodeAccounts } from './CodeAccounts';
-import { CodeProjects } from './CodeProjects';
 import { HostSignIn } from './HostSignIn';
-import { SignOut } from './SignOut';
+import { UnreadProjects } from './UnreadProjects';
 
 type Known = Exclude<CodeHost, { id: null }>;
 
@@ -28,8 +27,6 @@ export function CodeHostRow(props: {
   onDone: () => Promise<unknown>;
   /** Signs it out, of one account where there are more, and says why when it could not. */
   onOut: (account?: string) => Promise<string | undefined>;
-  /** Has a project use an account, and says why when it cannot. */
-  onChoose: (project: string, account: string) => Promise<string | undefined>;
 }) {
   const { machine, terminal, host } = props;
   const terms = host.installed ? [] : host.terms;
@@ -45,10 +42,15 @@ export function CodeHostRow(props: {
   const done = host.state === 'signed-in';
   const resting = state.at === 'idle' || state.at === 'failed';
   const moreRests = more.state.at === 'idle' || more.state.at === 'failed';
-  const several = host.accounts.length > 1 ? host.accounts : undefined;
   const onAdd = done && host.id === 'github' && moreRests ? more.start : undefined;
   /** There is an account to leave, whether or not all of it works. */
-  const account = resting && moreRests && ['signed-in', 'ended', 'unfinished'].includes(host.state);
+  const left = resting && ['signed-in', 'ended', 'unfinished'].includes(host.state);
+  const several = host.accounts.length > 1;
+  const accounts = host.accounts.length
+    ? host.accounts
+    : [{ name: host.account ?? host.name, ended: false, made: true }];
+  // Before the sign-in every project waits for it, which needs no word.
+  const unread = done ? host.projects.filter(({ ok }) => !ok) : [];
   const label = terms.length
     ? 'Agree and sign in'
     : state.at === 'failed'
@@ -61,11 +63,8 @@ export function CodeHostRow(props: {
       <div className="flex min-h-8 items-center justify-between gap-3">
         <p className="font-medium text-sm">{host.name}</p>
         {done && (
-          <p className="flex min-w-0 items-center gap-1.5 text-sm text-state-idle">
-            <CircleCheck aria-hidden className="size-4 shrink-0" />
-            <span className="truncate">
-              Signed in{!several && host.account && ` as ${host.account}`}
-            </span>
+          <p className="flex items-center gap-1.5 text-sm text-state-idle">
+            <CircleCheck aria-hidden className="size-4 shrink-0" /> Signed in
           </p>
         )}
         {!done && resting && (
@@ -78,9 +77,7 @@ export function CodeHostRow(props: {
         <>
           {LINES[host.state] && <p className="text-sm">{LINES[host.state]}</p>}
           {host.id === 'bitbucket' && (
-            <Muted size="xs">
-              You make one token and paste it here with your email. It is for git and pull requests.
-            </Muted>
+            <Muted size="xs">You make one token in your browser and paste it here.</Muted>
           )}
           {terms.length > 0 && (
             <Muted size="xs">
@@ -105,28 +102,38 @@ export function CodeHostRow(props: {
           byHand={host}
         />
       )}
-      {done && several && (
-        <CodeAccounts machine={machine} accounts={several} onAdd={onAdd} onOut={props.onOut} />
+      {left && (
+        <CodeAccounts
+          accounts={accounts}
+          onAgain={onAdd}
+          onOut={(account) => props.onOut(several ? account : undefined)}
+        />
       )}
-      <CodeProjects
+      <UnreadProjects
         host={host}
         machine={machine}
-        accounts={several}
-        onChoose={props.onChoose}
+        projects={unread}
         onAdd={onAdd}
+        onLook={() => void props.onDone()}
       />
-      {done && host.extra === false && (
-        <div className="flex items-center justify-between gap-3">
+      {onAdd && !unread.some(({ why }) => why === 'no-access') && (
+        <Button size="sm" variant="outline" onClick={onAdd}>
+          Add another account
+        </Button>
+      )}
+      {done && host.extra !== null && moreRests && (
+        <div className="flex min-h-8 items-center justify-between gap-3">
           <Muted size="xs">
-            Optional: a sign-in to Atlassian adds Jira, Confluence, and twg typed by you or an
-            agent.
+            {host.extra
+              ? 'Jira and Confluence are signed in too.'
+              : 'Jira and Confluence need one more sign-in. You can skip it.'}
           </Muted>
-          {moreRests && (
+          {!host.extra && (
             <Button
               size="sm"
-              variant="outline"
-              className="shrink-0"
-              aria-label="Sign in to Atlassian"
+              variant="ghost"
+              className="-mr-3 shrink-0"
+              aria-label="Sign in to Jira and Confluence"
               onClick={more.start}
             >
               Sign in
@@ -134,24 +141,8 @@ export function CodeHostRow(props: {
           )}
         </div>
       )}
-      {done && host.extra && (
-        <Muted size="xs">
-          Signed in to Atlassian too, for Jira, Confluence, and twg typed by you or an agent.
-        </Muted>
-      )}
       {done && (
         <HostSignIn state={more.state} onGive={more.give} machine={machine} terminal={terminal} />
-      )}
-      {account && (
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <ExternalLink href={host.manage}>Limit or take back the access</ExternalLink>
-          {!several && <SignOut of={host.name} onOut={() => props.onOut()} />}
-          {onAdd && !host.projects.some(({ why }) => why === 'no-access') && (
-            <Button size="sm" variant="ghost" onClick={onAdd}>
-              Add another account
-            </Button>
-          )}
-        </div>
       )}
     </li>
   );

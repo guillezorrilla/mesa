@@ -5,6 +5,7 @@
 
 pub mod accounts;
 pub mod command;
+pub mod default_agent;
 pub mod hidden_terminal;
 pub mod run;
 pub mod talk;

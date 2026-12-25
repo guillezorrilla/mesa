@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { use, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
@@ -7,8 +7,10 @@ import { useAct } from '@/lib/calls/useAct';
 import { usePlace } from '@/lib/place/usePlace';
 import { askMac } from '../askMac';
 import { MachinePage } from '../dialog/MachinePage';
+import { HoldContext } from '../dialog/useHold';
 import { RulesNote } from '../RulesNote';
 import { LookAgain } from '../setup/LookAgain';
+import { TrustAsk } from '../setup/TrustAsk';
 import type { useSetup } from '../setup/useSetup';
 import { AgentRows } from '../signIn/AgentRows';
 import { agentsOf } from '../signIn/agents';
@@ -35,10 +37,13 @@ export function ReadyPage(props: {
   const { setup, error, looking, look } = props.state;
   const { mac, known, changed } = usePlace();
   const { acting, act } = useAct();
+  const { first } = use(HoldContext);
   const [failed, setFailed] = useState<string>();
   const step = (id: string) => setup?.steps.find((each) => each.id === id);
   const works = ['mesa', 'tools', 'stay'].every((id) => step(id)?.state === 'done');
   const empty = step('vault')?.state !== 'done';
+  const agents = agentsOf(setup?.steps);
+  const trust = step('trust');
   const leave = onOpen ?? onClose;
   const start = () =>
     void act(async () => {
@@ -52,7 +57,7 @@ export function ReadyPage(props: {
       return undefined;
     });
   const open = (
-    <Button variant={moved ? 'default' : 'outline'} disabled={acting} onClick={leave}>
+    <Button variant={moved ? 'default' : 'outline'} disabled={acting} onClick={() => first(leave)}>
       {onOpen ? `Open ${name}` : 'Close'}
     </Button>
   );
@@ -70,19 +75,19 @@ export function ReadyPage(props: {
             <ErrorLine>{failed}</ErrorLine>
             <div className="flex justify-end gap-2">
               {moved && (
-                <Button variant="outline" onClick={props.onMore}>
+                <Button variant="outline" onClick={() => first(props.onMore)}>
                   Copy more
                 </Button>
               )}
               {empty ? (
-                <Button variant="outline" disabled={acting} onClick={start}>
+                <Button variant="outline" disabled={acting} onClick={() => first(start)}>
                   {acting ? 'Starting' : 'Start empty'}
                 </Button>
               ) : (
                 open
               )}
               {!moved && (
-                <Button disabled={acting || !choice.ready} onClick={props.onCopy}>
+                <Button disabled={acting || !choice.ready} onClick={() => first(props.onCopy)}>
                   {choice.whole ? 'Copy everything' : 'Copy these'}
                 </Button>
               )}
@@ -109,10 +114,13 @@ export function ReadyPage(props: {
             <AgentRows
               machine={name}
               terminal={setup?.terminal ?? ''}
-              steps={agentsOf(setup?.steps)}
+              steps={agents}
               onDone={look}
             />
           </section>
+          {trust?.state === 'todo' && agents.some(({ state }) => state === 'done') && (
+            <TrustAsk machine={name} step={trust} onDone={look} />
+          )}
           {!moved && <BringWork name={name} choice={choice} />}
         </>
       )}

@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::github::typed;
 use super::hosts::{Host, starts};
 use super::notes::{Notes, entries};
 use crate::shared::process::shell_word;
@@ -81,7 +82,7 @@ fn rules(host: &Host, notes: &Notes) -> Option<Vec<(String, String)>> {
     let mut helper = format!("{} code credential", shell_word(mesa.to_str()?));
     // It asks gh, which a login shell may not have on its PATH.
     if host.token.is_none()
-        && let Some(gh) = crate::shared::programs::which::find(host.tool)
+        && let Some(gh) = typed::real()
     {
         helper = format!(
             "PATH={}:\"$PATH\" {helper}",
@@ -116,6 +117,10 @@ pub fn change(host: &Host, with: impl FnOnce(&mut Notes)) -> Option<()> {
     crate::shared::state::locked(&file, || {
         let mut notes = Notes::of(host);
         with(&mut notes);
+        if host.token.is_none() {
+            // Without it gh typed there uses its active account, as before.
+            let _ = typed::place(notes.several());
+        }
         let mut text = entries(&rules(host, &notes)?);
         text.push_str(&entries(notes.all()));
         if std::fs::read_to_string(&file).is_ok_and(|now| now == text) {
@@ -147,6 +152,9 @@ pub fn renew() {
 
 /// Takes them away; none when that failed.
 pub fn remove(host: &Host) -> Option<()> {
+    if host.token.is_none() {
+        typed::place(false)?;
+    }
     let file = file(host);
     let path = file.to_string_lossy();
     if included(&path) {

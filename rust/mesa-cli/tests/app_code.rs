@@ -147,27 +147,46 @@ fn a_project_with_a_way_of_its_own_is_not_an_ended_sign_in() {
 }
 
 #[test]
-fn a_name_and_an_email_are_offered_and_set_only_when_asked() {
+fn a_name_and_an_email_that_the_person_gives_are_set() {
     let hosts = Hosts::new(
         "https://github.com/tide/cove.git",
         "https://github.com/tide/cove.git",
     );
-    hosts.two.mac.write(
-        ".gitconfig",
-        "[user]\n\tname = Ada Reef\n\temail = ada@example.com\n",
-    );
-    let said = hosts.code(&[]);
-    assert_eq!(
-        said["data"]["identity"],
-        json!({"name": null, "email": null})
-    );
-    assert_eq!(said["data"]["identityHere"]["email"], "ada@example.com");
-    assert!(!hosts.there().home.join(".gitconfig").exists());
     let bad = hosts.code(&["--commit-name", "Ada\nReef"]);
     assert_eq!(bad["ok"], false, "{bad}");
     hosts.code(&["--commit-name", "Ada", "--commit-email", "ada@example.com"]);
     let set = hosts.code(&[])["data"]["identity"].clone();
     assert_eq!(set, json!({"name": "Ada", "email": "ada@example.com"}));
+}
+
+#[test]
+fn the_name_of_this_mac_goes_there_and_what_git_has_there_stays() {
+    let cove = "https://github.com/tide/cove.git";
+    for own in ["", "[user]\n\tname = Kelp\n"] {
+        let hosts = Hosts::new(cove, cove);
+        hosts.two.mac.write(
+            ".gitconfig",
+            "[user]\n\tname = Ada Reef\n\temail = ada@example.com\n",
+        );
+        if !own.is_empty() {
+            hosts.there().write(".gitconfig", own);
+        }
+        // An agent that looks gives nothing.
+        hosts.two.mac.run(
+            &["machines", "code", "tide", "--json"],
+            "",
+            &[("MESA_SESSION_ID", "aa000001")],
+        );
+        assert!(
+            !std::fs::read_to_string(hosts.there().home.join(".gitconfig"))
+                .unwrap_or_default()
+                .contains("ada@example.com")
+        );
+        let set = hosts.code(&[])["data"]["identity"].clone();
+        // What git has there stays.
+        let name = if own.is_empty() { "Ada Reef" } else { "Kelp" };
+        assert_eq!(set, json!({"name": name, "email": "ada@example.com"}));
+    }
 }
 
 #[test]

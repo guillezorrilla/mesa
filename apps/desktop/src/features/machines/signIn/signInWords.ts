@@ -18,6 +18,14 @@ const REASONS: Record<string, string> = {
 /** Why a sign-in did not come to its end. */
 export const reasonOf = (reason: string | null) => REASONS[reason ?? ''] ?? REASONS.refused;
 
+/** Why a token was not taken. Bitbucket says the same of one without permissions as of a wrong one, mostly. */
+export const notTaken = (lacks: string | null | undefined) => {
+  if (lacks === 'scopes')
+    return 'That token has no permissions. Press "Create API token with scopes" and make another.';
+  if (lacks) return `That token does not have ${lacks}. Make another with all of these.`;
+  return 'That email and token were not accepted. Look at both. A token made without scopes does not work either: make one with "Create API token with scopes".';
+};
+
 /** What it does while the person waits. */
 export const BUSY: Partial<Record<SignInState['at'], string>> = {
   starting: 'Starting',

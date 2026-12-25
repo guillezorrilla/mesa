@@ -1,6 +1,6 @@
 //! Which GitHub account a repository of this machine uses, where there is more than one: the one that can read
-//! it, found by a read alone and kept (notes.rs). Where several can, the one its address points to, and else the
-//! person says.
+//! it, found by a read alone and kept (notes.rs). Where several can, the one its address points to, and else gh's
+//! active one; the person can say another.
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -23,8 +23,6 @@ const READS: Duration = Duration::from_secs(10);
 /// Why no account is given.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Stuck {
-    /// More than one can read it.
-    Several,
     Nobody,
     /// GitHub or gh did not answer.
     Silent,
@@ -33,16 +31,13 @@ pub enum Stuck {
 impl Stuck {
     pub fn words(self, repo: &str) -> String {
         match self {
-            Stuck::Several => format!(
-                "more than one GitHub account of this machine can read {repo}: choose one with mesa code use {repo} <account>"
-            ),
             Stuck::Nobody => format!("no GitHub account of this machine can read {repo}"),
             Stuck::Silent => format!("GitHub did not say which account can read {repo}"),
         }
     }
 }
 
-/// The accounts that can read a repository.
+/// The accounts that can read a repository, gh's active one first.
 pub struct Readers {
     pub names: Vec<String>,
     /// One of them could not be asked.
@@ -71,8 +66,10 @@ pub fn readers(host: &Host, repo: &str, all: &[One]) -> Readers {
         (one.name.as_str(), read)
     });
     let can = asked.iter().filter(|(_, tried)| *tried == Tried::Reached);
+    let mut names: Vec<String> = can.map(|(name, _)| (*name).to_owned()).collect();
+    names.sort_by_key(|name| !all.iter().any(|one| one.active && one.name == *name));
     Readers {
-        names: can.map(|(name, _)| (*name).to_owned()).collect(),
+        names,
         silent: all.iter().any(|one| one.login == Login::Unknown)
             || asked
                 .iter()
@@ -105,13 +102,12 @@ pub fn settle(
         let mut names = readers.names.iter();
         names.find(|name| name.eq_ignore_ascii_case(point))
     };
-    match readers.names.as_slice() {
-        [] if readers.silent => Err(Stuck::Silent),
-        [] => Err(Stuck::Nobody),
-        [one] => Ok(one.clone()),
-        _ => {
+    match readers.names.first() {
+        None if readers.silent => Err(Stuck::Silent),
+        None => Err(Stuck::Nobody),
+        Some(first) => {
             let mut points = points.into_iter().flatten();
-            points.find_map(named).cloned().ok_or(Stuck::Several)
+            Ok(points.find_map(named).unwrap_or(first).clone())
         }
     }
 }

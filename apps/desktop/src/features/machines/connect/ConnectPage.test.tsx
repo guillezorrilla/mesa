@@ -175,7 +175,7 @@ test('the install shows its command and runs in the window after a press, up to 
   await click(button('Run it'));
   // The page names the machine, never the command.
   expect(machines.calls).toEqual(['install on my-machine']);
-  expect(byTestId('install-terminal')).toHaveLength(1);
+  expect(byTestId('machine-terminal')).toHaveLength(1);
   expect(button('Run it')).toBeUndefined();
   await act(async () => terms.exit('install'));
   expect(text()).toContain('It did not finish');

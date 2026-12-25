@@ -83,6 +83,10 @@ export const machinesCommands = {
   'machines.test': one<MachineTest>('test'),
   'machines.remove': one<MachineRemoved>('remove'),
   'machines.setup': one<MachineSetup>('setup'),
+  /** The person's answer for all agents there: run in the projects' folders without asking first, or ask. */
+  'machines.trust': commandWith<Named & { answer: 'projects' | 'ask' }, MachineSetup>(
+    ({ name, answer }) => ['machines', 'setup', `--trust=${answer}`, '--', name],
+  ),
   /** `also` is the address of a project that is not there yet. */
   'machines.code': commandWith<Named & { also?: string | undefined }, MachineCode>(
     ({ name, also }) => ['machines', 'code', ...(also ? [`--also=${also}`] : []), '--', name],

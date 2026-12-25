@@ -124,6 +124,9 @@ pub fn init(call: &Call) -> Option<ExitCode> {
         Ok(done) => done,
         Err(failure) => return Some(failure.answer(json)),
     };
+    if created && call.values.value("agent").is_none() {
+        crate::agents::sign_in::default_agent::settle(call);
+    }
     let dir = &paths["root"];
     let text = if created {
         format!(

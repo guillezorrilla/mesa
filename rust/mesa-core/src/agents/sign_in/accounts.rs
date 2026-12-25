@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::ways::WAYS;
 use crate::agents::command::{binary, label};
+use crate::agents::first_run::{trust, welcome};
 use crate::shared::process::run;
 
 /// Claude Code's account as `claude auth status --json` reports it: signed in, and its plan.
@@ -30,11 +31,15 @@ pub fn all() -> Vec<Value> {
             scope.spawn(|| {
                 let there = binary(way.agent)
                     .is_some_and(|(program, _)| crate::shared::programs::which::on_path(program));
+                let signed_in = there.then(|| signed_in(way.agent)).flatten();
                 json!({
                     "agent": way.agent,
                     "name": label(way.agent),
                     "installed": there,
-                    "signedIn": there.then(|| signed_in(way.agent)).flatten(),
+                    "signedIn": signed_in,
+                    // Pages of its own that the person has not answered, and what they said of folders.
+                    "asks": signed_in == Some(true) && welcome::asks(way.agent),
+                    "trust": trust::answered(),
                 })
             })
         });

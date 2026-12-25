@@ -42,3 +42,7 @@ A guide told a person how to make a machine at Google: about twenty steps in thr
 `rust/mesa-cli/tests/app_machine_google.rs`, with a stand-in for `gcloud` that keeps what is made and every call: what runs before Create, each refusal, a cut at each command, a project with other things in it, a rule of an organization, a key Google does not say, deletion, and a deletion that cannot be read.
 
 **Not run at Google yet.** From Google's docs of 2026-12-24, and not all of it is in them: the form of the guest attributes, the texts of refusals, and whether the billing commands need a service turned on first.
+
+## Amended 2026-12-24: what the cloud does now, and a window that was closed (#1687)
+
+While Mesa has a cloud make or delete something, `mesa machines list --json` says it in the machine's `cloud.now`. The line is in a file with the number of the process that waits, `~/.mesa/.machine-now/<name>`, so one that ended says nothing. Making a machine goes on after its window was closed, part by part, and a second call for the same machine waits up to 20 minutes for the first to end before it looks. Each part still looks for what is there before it makes something.

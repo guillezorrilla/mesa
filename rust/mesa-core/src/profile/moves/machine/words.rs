@@ -158,6 +158,9 @@ pub(super) fn moves(data: &Value) -> String {
         if row["progress"].is_object() {
             let (done, all) = (&row["progress"]["done"], &row["progress"]["all"]);
             line.push_str(&format!("  {} of {}", size(done), size(all)));
+            if row["progress"]["at"] == super::progress::COMPARE {
+                line.push_str(", comparing every file");
+            }
         }
         line
     };

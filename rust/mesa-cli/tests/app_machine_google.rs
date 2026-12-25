@@ -56,10 +56,25 @@ fn a_machine_is_made_part_by_part_and_deleted_whole() {
         assert!(reads.iter().any(|read| call.starts_with(read)), "{call}");
     }
     assert_eq!(google.machines()[0]["cloud"]["at"], "network");
+    // What the cloud does is said for as long as the process that has it do so is there.
+    assert_eq!(google.machines()[0]["cloud"]["now"], Value::Null);
+    let name = google.machines()[0]["name"].as_str().unwrap().to_owned();
+    let now = |pid: u32| {
+        mac.write(
+            &format!(".mesa/.machine-now/{name}"),
+            &format!("{pid} Making its network"),
+        )
+    };
+    now(std::process::id());
+    assert_eq!(google.machines()[0]["cloud"]["now"], "Making its network");
+    now(i32::MAX as u32);
+    assert_eq!(google.machines()[0]["cloud"]["now"], Value::Null);
 
     let parts: Vec<Value> = (0..4).map(|_| google.go(&[])).collect();
     let ats: Vec<&str> = parts.iter().map(|said| at(said).0).collect();
     assert_eq!(ats, ["create", "connect", "install", "done"], "{parts:?}");
+    // A window that comes back as the closed one ends finds it ready.
+    assert_eq!(at(&google.go(&["--go-on"])).0, "done");
     let calls = google.calls();
     let made = calls
         .iter()

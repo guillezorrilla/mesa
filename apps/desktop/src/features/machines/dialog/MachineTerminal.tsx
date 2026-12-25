@@ -5,17 +5,22 @@ import '@xterm/xterm/css/xterm.css';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { xtermColors } from '@/features/terminal/xtermColors';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
+import type { MachineHost } from '@/lib/bridge/platform';
 import { useInterfaceDark } from '@/lib/window/useInterfaceDark';
 
-/** What installs Mesa on `machine`, as it runs. The person types their password for sudo in it, and nothing else reads it. */
-export function InstallTerminal(props: { machine: string; onExit: () => void }) {
-  const { machine } = props;
+/** A command on a machine that asks the person something only they answer, such as their password for sudo or an agent's terms. Nothing else reads what they type. */
+export function MachineTerminal(props: {
+  /** Starts it, and gives the id of its terminal. */
+  open: (machines: MachineHost, cols: number, rows: number) => Promise<string>;
+  onExit: () => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const { terminal, machines } = usePlatform();
   const dark = useInterfaceDark();
   const palette = terminalPalette({ theme: DEFAULT_TERMINAL_PREFERENCES.theme }, dark);
   const colors = useEffectEvent(() => xtermColors(palette));
   const onExit = useEffectEvent(props.onExit);
+  const start = useEffectEvent(props.open);
   useEffect(() => {
     const el = host.current;
     if (!el) return;
@@ -36,7 +41,7 @@ export function InstallTerminal(props: { machine: string; onExit: () => void }) 
       if (id) terminal.write(id, data).catch(() => {});
     });
     (async () => {
-      const opened = await machines.install(machine, term.cols, term.rows);
+      const opened = await start(machines, term.cols, term.rows);
       offs.push(await terminal.onData(opened, (chunk) => term.write(chunk)));
       offs.push(
         await terminal.onExit(opened, () => {
@@ -63,11 +68,11 @@ export function InstallTerminal(props: { machine: string; onExit: () => void }) 
       if (id) terminal.close(id);
       term.dispose();
     };
-  }, [terminal, machines, machine]);
+  }, [terminal, machines]);
   return (
     <div
       ref={host}
-      data-testid="install-terminal"
+      data-testid="machine-terminal"
       className="terminal-host h-52 overflow-hidden rounded-md border p-2"
       style={{ background: palette.background }}
     />

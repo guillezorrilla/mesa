@@ -59,7 +59,6 @@ impl Project {
     fn why(&self, works: bool) -> Option<&'static str> {
         let unknown = self.alias.as_ref() == Some(&self.host);
         Some(match self.tried {
-            _ if self.stuck == Some(Stuck::Several) => "choose",
             Tried::Reached => return None,
             _ if self.stuck == Some(Stuck::Silent) => "no-answer",
             Tried::NoSuchHost if self.alias.is_some() => "alias",

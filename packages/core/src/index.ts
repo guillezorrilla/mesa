@@ -209,6 +209,7 @@ export type {
   MachineMoveEnd,
   MachineMovePart,
   MachineMovePlan,
+  MachineMoveStep,
   MachineMoveUse,
 } from './machines/move.js';
 export type { MapSaved } from './map/service.js';

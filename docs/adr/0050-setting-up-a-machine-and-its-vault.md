@@ -1,6 +1,6 @@
 # ADR-0050: A machine is set up from the Mac, and its vault is copied back by git over the same SSH alias
 
-Status: accepted, amends ADR-0048 (what crosses SSH), amended by ADR-0057 (code hosts are signed in to the same way). Amended by ADR-0055: the app installs after a yes, in a terminal in its window, and the services are set up without a question.
+Status: accepted, amended 2026-12-24, amends ADR-0048 (what crosses SSH), amended by ADR-0057 (code hosts are signed in to the same way). Amended by ADR-0055: the app installs after a yes, in a terminal in its window, and the services are set up without a question.
 Date: 2026-12-23
 
 ## Context
@@ -32,3 +32,15 @@ It moves only what changed, checks what it received, and tells an edit from an o
 ## Evidence
 
 On 2026-12-23, in a local container (Ubuntu 24.04, systemd, OpenSSH) with a throwaway profile and an invented agent, the app's screens went from no Mesa to a session. A note saved there was on the Mac after 2.6, 3.0 and 3.1 s. An edit in the copy stopped it, with both versions kept. What the real agents print (Claude Code 2.1.357, Antigravity 1.6.3, Codex 0.180.0) was read in a container up to the address; no real account was signed in.
+
+## Amended 2026-12-24: the first session is not held by an agent's own first pages (#1687)
+
+An agent that was signed in and never opened asks things before it works: its colours, its maker's notes and terms, and whether it trusts a folder. On a machine nobody sees those pages, and the session looked idle.
+
+- **What is only a taste Mesa sets**, and never over what is there: Claude Code's theme follows the terminal.
+- **Trust is the person's, asked once.** The setup has a step more, "Your projects' folders", shown once an agent is signed in: `mesa machines setup <name> --trust projects|ask`, on the machine `mesa agents trust`. The question carries what Claude Code's own notes say, that agents make mistakes and run code, so its answer ends those notes too. Only after `projects` does Mesa write a folder into an agent's own list, for that project and the worktree as a session starts, and an entry that is there stays as it is. After `ask` each agent asks for itself. No trust comes from the Mac, and a session cannot answer.
+- **Terms are read and answered on the agent's own page.** Antigravity has them after its sign-in. Mesa opens it in a terminal in the window (`mesa machines welcome`), and types nothing.
+- **A session on such a page needs the person.** Its screen is read as `waiting-question`, not idle.
+- **The default agent is one that is signed in.** After a sign-in on a machine, and once its profile is made or copied, when the profile's default agent is not signed in there and another is, that one becomes the default. The profile on the Mac is not changed.
+
+Read off Claude Code 2.1.358, Codex 0.180.0 and Antigravity 1.6.4 in a container, with invented keys. Antigravity's pages after its sign-in were not reached, and are known by their titles alone. Between two local containers over real SSH, a real Claude Code with an invented key opened in a project and in a new worktree straight at its goal, and one with nothing answered was read as waiting for the person. When an agent changes its pages, they show in the session, which says that it needs the person.

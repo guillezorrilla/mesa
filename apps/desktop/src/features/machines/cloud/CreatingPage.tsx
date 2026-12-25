@@ -16,7 +16,7 @@ export function CreatingPage({ name, making }: { name: string; making: Making })
   const at = PARTS.indexOf(making.part);
   const lines: Record<CloudPart, readonly [title: string, line: string]> = {
     network: ['Close the network', `Only ${making.cloud.only} may reach it.`],
-    create: [`Create ${name}`, 'Usually about a minute.'],
+    create: [`Create ${name}`, 'With a disk of its own.'],
     connect: ['Connect this Mac to it', 'With a key made only for this machine.'],
     install: ['Install Mesa on it', 'With tmux and git.'],
   };
@@ -35,7 +35,7 @@ export function CreatingPage({ name, making }: { name: string; making: Making })
           <Muted size="xs">
             {stopping
               ? 'It ends what it is doing, then deletes what was made.'
-              : `You can close this and go on later in Settings, Machines.${at > 0 && stand?.machine !== 'none' ? ' It costs money until you delete it.' : ''}`}
+              : `${busy ? 'It goes on when you close this. Settings, Machines shows it.' : 'You can close this and go on later in Settings, Machines.'}${at > 0 && stand?.machine !== 'none' ? ' It costs money until you delete it.' : ''}`}
           </Muted>
           <div className="flex items-center justify-end gap-2">
             <Button variant="outline" disabled={stopping} onClick={making.stop}>
@@ -53,8 +53,14 @@ export function CreatingPage({ name, making }: { name: string; making: Making })
         {PARTS.map((part, index) => {
           const [title, line] = lines[part];
           const state = stateOf(index);
+          const doing = `${making.now ? `${making.now}.` : line} This can take some minutes.`;
           return (
-            <StepLine key={part} state={state} title={title} line={state !== 'todo' && line}>
+            <StepLine
+              key={part}
+              state={state}
+              title={title}
+              line={state === 'now' ? doing : state !== 'todo' && line}
+            >
               {state === 'asks' && stand?.needs === 'yes' && (
                 <Trust stand={stand} onYes={(trust) => making.goOn({ trust })} />
               )}

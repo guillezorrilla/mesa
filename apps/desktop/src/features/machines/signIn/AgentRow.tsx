@@ -1,9 +1,12 @@
 import type { SetupStep } from '@mesa/core';
 import { CircleCheck } from 'lucide-react';
+import { useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { MachineTerminal } from '../dialog/MachineTerminal';
+import { useHold } from '../dialog/useHold';
 import { RemoteCommand } from './RemoteCommand';
 import { SignInAsks } from './SignInAsks';
 import { BUSY, reasonOf } from './signInWords';
@@ -23,7 +26,11 @@ export function AgentRow(props: {
     (machines) => machines.signIn(machine, step.id),
     props.onDone,
   );
-  const done = step.state === 'done';
+  /** Its own questions, answered in its own window there: each press opens a new one. */
+  const [asked, setAsked] = useState({ run: 0, open: false });
+  useHold(asked.open && 'asks');
+  // One with questions of its own is signed in too.
+  const done = step.state === 'done' || step.asks;
   const resting = state.at === 'idle' || state.at === 'failed';
   const busy = BUSY[state.at];
   return (
@@ -46,6 +53,34 @@ export function AgentRow(props: {
           </Button>
         )}
       </div>
+      {step.asks && (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <Muted size="xs">{step.line}</Muted>
+            {!asked.open && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0"
+                aria-label={`Answer the questions of ${step.title}`}
+                onClick={() => setAsked({ run: asked.run + 1, open: true })}
+              >
+                Answer them
+              </Button>
+            )}
+          </div>
+          {asked.open && (
+            <MachineTerminal
+              key={asked.run}
+              open={(machines, cols, rows) => machines.welcome(machine, step.id, cols, rows)}
+              onExit={() => {
+                setAsked({ ...asked, open: false });
+                void props.onDone();
+              }}
+            />
+          )}
+        </>
+      )}
       {!done && <SignInAsks state={state} onGive={give} />}
       {!done && state.at === 'failed' && (
         <>

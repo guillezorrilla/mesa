@@ -1,7 +1,6 @@
 import type { CodeAccount, CodeProject } from '@mesa/core';
 import { startTransition, useActionState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
-import { Muted } from '@/components/text/Muted';
 import { NativeSelect } from '@/components/ui/native-select';
 
 /** The account a project uses, to change; one that cannot read it is refused, and that is said. */
@@ -18,12 +17,7 @@ export function ProjectAccount(props: {
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 text-xs">
-          <p className="break-words">{project.name}</p>
-          {project.why === 'choose' && (
-            <Muted size="xs">More than one account can read it. Choose the one it uses.</Muted>
-          )}
-        </div>
+        <p className="min-w-0 break-words text-sm">{project.name}</p>
         <div className="w-44 shrink-0">
           <NativeSelect
             size="sm"
@@ -32,11 +26,6 @@ export function ProjectAccount(props: {
             disabled={choosing}
             onChange={({ target }) => startTransition(() => choose(target.value))}
           >
-            {!project.account && (
-              <option value="" disabled hidden>
-                Choose an account
-              </option>
-            )}
             {accounts.map(({ name }) => (
               <option key={name} value={name}>
                 {name}

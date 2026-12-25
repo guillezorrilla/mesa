@@ -1,6 +1,6 @@
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { MachinePage } from '../dialog/MachinePage';
+import { MachinePage } from '../../dialog/MachinePage';
 
 /** A copy, or the undo of one, that was cut off before: go on with it. */
 export function CopyStoppedPage(props: {

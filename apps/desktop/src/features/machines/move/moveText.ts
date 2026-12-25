@@ -1,4 +1,4 @@
-import type { MachineMovePart } from '@mesa/core';
+import type { MachineMovePart, MachineMoveStep } from '@mesa/core';
 import { listed } from '@/features/profile/move/moveWords';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 
@@ -24,6 +24,34 @@ export const PARTS: readonly {
   },
   { part: 'vault', title: 'Notes', line: 'The whole vault.' },
 ];
+
+/** What a copy does, in the order in which it does it. */
+const STEPS: readonly { step: MachineMoveStep; title: string; line?: string }[] = [
+  { step: 'vault', title: 'Copy your notes' },
+  { step: 'session', title: 'Copy your sessions' },
+  {
+    step: 'project',
+    title: 'Copy your projects',
+    line: 'Whole folders, with git history and changes not committed yet.',
+  },
+  { step: 'settings', title: 'Copy bots, automations, settings and skills' },
+  { step: 'compare', title: 'Compare every file', line: 'Nothing is removed from this Mac.' },
+];
+
+/** The steps of a copy of `choice`, before the move itself has said them. */
+export const stepsOf = ({ projects, without }: MachineMoveChoice) =>
+  STEPS.map(({ step }) => step).filter((step) => {
+    if (step === 'project') return projects.length > 0;
+    return !without.some((part) => part === step || (part === 'sessions' && step === 'session'));
+  });
+
+/** How one step is named; `choice` says which projects. */
+export const stepText = (step: MachineMoveStep, choice: MachineMoveChoice | undefined) => {
+  const text = STEPS.find((each) => each.step === step);
+  const title =
+    step === 'project' && choice ? `Copy ${projectsLine(choice)}` : (text?.title ?? step);
+  return { title, line: text?.line };
+};
 
 /** "sessions, bots, automations and settings, notes": those that go. */
 export const partsLine = (without: readonly MachineMovePart[]) =>

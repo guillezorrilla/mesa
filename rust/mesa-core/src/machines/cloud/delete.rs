@@ -8,6 +8,7 @@ use serde_json::json;
 
 use super::lost::lost;
 use super::made::{At, Made};
+use super::now::{self, Now};
 use super::stand::link_json;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -19,6 +20,9 @@ use crate::machines::vault_copy::Copy;
 
 pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::context::person_only("Deleting a machine")?;
+    if call.values.given("yes") {
+        now::over(call.arg("name"));
+    }
     let machine = store::find(call.arg("name"))?;
     let name = &machine.name;
     let Some(made) = machine.made.clone() else {
@@ -41,6 +45,8 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let project = made.project.clone();
     let page = cloud.page(&made);
     let ours = made.project_made;
+    let _now = Now::of(name);
+    now::says(name, "Shutting the machine down and deleting it");
     let (state, why, mut message, link) = match cloud.gone(name, made.clone()) {
         Ok(left) => {
             forget(call, &machine, &made)?;

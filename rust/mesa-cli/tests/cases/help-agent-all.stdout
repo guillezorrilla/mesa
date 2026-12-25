@@ -63,6 +63,18 @@ Sign an agent in on this Linux machine, installing it when it is not there: it p
 
 Example: `mesa agents sign-in claude --json`
 
+### `mesa agents trust <answer>`
+
+Answer once for all agents on this computer whether they run in your projects' folders without asking first: projects, or ask to be asked for each folder (mesa machines setup --trust runs it from a Mac)
+
+Example: `mesa agents trust projects`
+
+### `mesa agents welcome <agent>`
+
+Show an agent's own first questions, such as its terms, in this terminal until you answered them (mesa machines welcome runs it from a Mac)
+
+Example: `mesa agents welcome antigravity`
+
 ## archive
 
 ### `mesa archive <session> [more...]`
@@ -1067,6 +1079,12 @@ Example: `mesa code identity --name "Ada Reef" --email ada@example.com`
 Answer git, which asks it on stdin, for GitHub and Bitbucket over https alone; git runs it, not a person
 
 Example: `mesa code credential get`
+
+### `mesa code gh [words...]`
+
+Run gh as the account the repository of this folder uses, on a machine with more than one GitHub account; the gh that Mesa puts on the PATH there runs it, not a person
+
+Example: `mesa code gh -- pr list`
 
 ## commands
 
@@ -3410,12 +3428,13 @@ Run a command in a terminal on a machine (the app runs a session's attach argv t
 
 Example: `mesa machines terminal tide-pool -- tmux ls`
 
-### `mesa machines setup <name> [--skip <string>] [--unskip <string>]`
+### `mesa machines setup <name> [--skip <string>] [--unskip <string>] [--trust <string>]`
 
-List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; it changes nothing on the machine
+List what a machine still needs, each step with its state read off the machine and, for one that needs a person, the command to run there; without --trust it changes nothing on the machine
 
 - `--skip <string>`: Leave a step out: restart, claude, antigravity, codex, project, copy or phone
 - `--unskip <string>`: Take a step in again
+- `--trust <string>`: Whether agents there run in your projects' folders without asking first: projects, or ask
 
 Example: `mesa machines setup tide-pool --json`
 
@@ -3425,9 +3444,15 @@ Sign an agent in on a machine: its page opens in this Mac's browser, and the cod
 
 Example: `mesa machines sign-in tide-pool claude`
 
+### `mesa machines welcome <name> <agent>`
+
+Show the first questions of an agent that is signed in on a machine, such as its terms, in this terminal, where you answer them yourself
+
+Example: `mesa machines welcome tide-pool antigravity`
+
 ### `mesa machines code <name> [--sign-in <string>] [--agree] [--another] [--atlassian] [--sign-out <string>] [--use <string>] [--account <string>] [--also <string>] [--commit-name <string>] [--commit-email <string>]`
 
-Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own
+Show the hosts a machine's projects have their code at and whether it is signed in to each, or sign it in or out: the host's page opens in this Mac's browser, and the sign-in is the machine's own. Git there gets this Mac's name and email for commits when it has none
 
 - `--sign-in <string>`: Sign the machine in to this host: github or bitbucket
 - `--agree`: With --sign-in: you agree to the terms of the host's program, which bitbucket needs

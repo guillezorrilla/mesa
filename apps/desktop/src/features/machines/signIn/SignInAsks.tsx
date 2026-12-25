@@ -6,6 +6,8 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { notTaken } from './signInWords';
+import { TokenSteps } from './TokenSteps';
 import type { SignInState } from './useSignIn';
 
 /** What a sign-in waits for the person to do: a code to type in the browser, one to paste here, a choice. */
@@ -37,24 +39,11 @@ export function SignInAsks({
     return (
       <Paste
         key="token"
-        label="Your browser opened the page that makes a token. Give it these permissions, then paste it here once."
-        wrong={
-          state.again &&
-          (state.lacks
-            ? `That token does not have ${state.lacks}. Make another with all of these.`
-            : 'That email and token were not accepted. Look at both, or make another token.')
-        }
+        label="Your email at Atlassian, and the token"
+        intro={<TokenSteps url={state.url} scopes={state.scopes} uses={state.uses} />}
+        wrong={state.again && notTaken(state.lacks)}
         onGive={(token) => onGive(`${email.trim()} ${token}`)}
-        again={again}
       >
-        <ul aria-label="Permissions" className="space-y-0.5 text-xs">
-          {state.scopes.map((scope, index) => (
-            <li key={scope} className="select-text">
-              <span className="font-mono">{scope}</span>{' '}
-              <span className="text-muted-foreground">{state.uses[index]}</span>
-            </li>
-          ))}
-        </ul>
         <Input
           type="email"
           aria-label="Your Atlassian email"
@@ -90,7 +79,9 @@ export function SignInAsks({
 function Paste(props: {
   label: string;
   wrong: string | false;
-  again: ReactNode;
+  /** What comes before the field. */
+  intro?: ReactNode;
+  again?: ReactNode;
   onGive: (text: string) => void;
   children?: ReactNode;
 }) {
@@ -107,6 +98,7 @@ function Paste(props: {
   };
   return (
     <form className="space-y-2" onSubmit={paste}>
+      {props.intro}
       <Label htmlFor={id} className="font-normal leading-normal">
         {props.label}
       </Label>
@@ -122,10 +114,10 @@ function Paste(props: {
           spellCheck={false}
           required
         />
-        <Button type="submit">Continue</Button>
+        <Button type="submit">{props.children ? 'Sign in' : 'Continue'}</Button>
       </div>
       {props.wrong && <ErrorLine>{props.wrong}</ErrorLine>}
-      <p className="text-xs">{props.again}</p>
+      {props.again && <p className="text-xs">{props.again}</p>}
     </form>
   );
 }

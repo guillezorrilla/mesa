@@ -9,12 +9,12 @@ import { MachinePage } from '../dialog/MachinePage';
 import { LookAgain } from '../setup/LookAgain';
 import { useSetup } from '../setup/useSetup';
 import { agentsOf } from '../signIn/agents';
-import { CopyPage } from './CopyPage';
-import { CopyStoppedPage } from './CopyStoppedPage';
+import { CopyPage } from './copy/CopyPage';
+import { CopyStoppedPage } from './copy/CopyStoppedPage';
+import { useCopy } from './copy/useCopy';
 import { MovedPage } from './MovedPage';
 import { ReadyPage } from './ReadyPage';
 import { useChoice } from './useChoice';
-import { useCopy } from './useCopy';
 import { useMachineMove } from './useMachineMove';
 import { useMoveEnds } from './useMoveEnds';
 
@@ -28,6 +28,8 @@ const chosen = ({ projects, without, take }: MachineMove): MachineMoveChoice => 
 export function WorkPage(
   props: PageProps & {
     name: string;
+    /** Its code was connected just now. */
+    coded?: boolean | undefined;
     /** Shows the machine; none while the window shows it already. */
     onOpen: (() => void) | undefined;
     onClose: () => void;
@@ -40,18 +42,30 @@ export function WorkPage(
   const { move, loaded, unread, busy, error, look, copy } = useMachineMove(name);
   /** The person copies again, over what is there. */
   const [more, setMore] = useState(false);
-  const files = useCopy({ name, copy, onCopied: () => over() });
+  const files = useCopy({ name, copy });
+  /** A copy ran while the window was open: its end is shown, and the person goes on from there. */
+  const [watched, setWatched] = useState(false);
+  if (busy && !watched) setWatched(true);
   const leave = props.onOpen ?? onClose;
   const next = () => {
-    // Without an agent nothing goes on there: the page that signs in to one comes first.
-    if (agentsOf(setup.setup?.steps).some(({ state }) => state === 'done')) leave();
+    const steps = setup.setup?.steps;
+    // Without an agent nothing goes on there, and one that may not run in the folders waits in each: the page that asks comes first.
+    if (
+      agentsOf(steps).some(({ state }) => state === 'done') &&
+      !steps?.some(({ id, state }) => id === 'trust' && state === 'todo')
+    )
+      leave();
   };
   const ends = useMoveEnds({ name, onChanged: look, onUsed: next });
   const [seen, setSeen] = useState(false);
   /** The sign-ins to where the code is come before the person goes over: bots there need them. */
-  const [coded, setCoded] = useState(false);
-  const over = () => {
+  const [coded, setCoded] = useState(props.coded ?? false);
+  const leaveCopy = () => {
     files.leave();
+    setWatched(false);
+  };
+  const over = () => {
+    leaveCopy();
     setMore(false);
     // What came now may need another host.
     setCoded(false);
@@ -63,17 +77,25 @@ export function WorkPage(
         {!unread && <Working>One moment.</Working>}
       </MachinePage>
     );
-  if (busy || files.state)
+  const arrived =
+    watched &&
+    !busy &&
+    !error &&
+    move?.state === 'copied' &&
+    (!files.state || files.state.at === 'copy');
+  if (busy || files.state || arrived)
     return (
       <CopyPage
         name={name}
         choice={files.choice ?? (move && chosen(move))}
         state={files.state}
         move={move}
+        arrived={arrived}
         error={error}
         onDecide={files.decide}
         onAgain={files.again}
-        onBack={files.leave}
+        onBack={leaveCopy}
+        onNext={over}
         onClose={onClose}
       />
     );
@@ -88,7 +110,7 @@ export function WorkPage(
     );
   const failed = ends.used && !seen ? ends.used : undefined;
   if (move?.state === 'copied' && !more && !move.used && move.projects.length > 0 && !coded)
-    return <CodePage name={name} next="Go on" onNext={() => setCoded(true)} />;
+    return <CodePage name={name} next="Continue" skips onNext={() => setCoded(true)} />;
   if (move?.state === 'copied' && !more && (!move.used || failed))
     return (
       <MovedPage
