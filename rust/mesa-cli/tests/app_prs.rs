@@ -758,6 +758,7 @@ fn on_bitbucket() -> Live {
   'bitbucket pull-requests get 31 --comments --statuses --repo kelp/lantern-cove '*) cat "$HOME/pr.json" ;;
   'bitbucket pull-requests diffstat 31 '*) echo '[]' ;;
   'bitbucket pull-requests comment create '*'--line=900 '*) echo 'inline.to: not in the diff' >&2; exit 1 ;;
+  'bitbucket pull-requests comment create '*'--line=901 '*) echo 'Not signed in: run twg login' >&2; exit 1 ;;
   'bitbucket pull-requests comment create '*) echo "$*" >> "$HOME/twg-wrote"; cat "$HOME/made.json" ;;
   'bitbucket pull-requests comment delete '*) echo "$*" >> "$HOME/twg-wrote"; echo '{"deleted": true}' ;;
   *) echo "fake twg: refused $*" >&2; exit 97 ;;
@@ -883,6 +884,13 @@ fn prs_draft_takes_a_range_and_the_old_side_on_bitbucket() {
     assert!(
         why.starts_with("Bitbucket did not take a comment on src/tide.rs:900: inline.to"),
         "{why}"
+    );
+    // Another failure keeps its own words, and where to fix it.
+    let failed = draft(&["--line=901"]);
+    assert_eq!(failed["error"]["code"], "internal", "{failed}");
+    assert!(
+        message(&failed).contains("Not signed in: run twg login; see mesa prs setup"),
+        "{failed}"
     );
 }
 

@@ -13,7 +13,7 @@ export type PrHead = {
 };
 
 /** One comment as others see it: provider text, untrusted, shown plain. */
-export type PrComment = { author: string; at: string; body: string };
+export type ThreadComment = { author: string; at: string; body: string };
 
 /** The lines a comment sits on; no line when the diff no longer shows it, or it is on the file. */
 type PrLines = {
@@ -38,7 +38,7 @@ export type PrThread = {
   /** The code it was about has changed since. */
   outdated: boolean;
   /** Every comment, the first one included, oldest first. */
-  comments: PrComment[];
+  comments: ThreadComment[];
   /** The PR author's newest answer, if any. */
   lastReply?: { author: string; body: string };
 } & PrLines;
@@ -83,7 +83,7 @@ export type PrRead = {
   /** Every inline thread, mine and others'. */
   threads: PrThread[];
   /** What was said on no line, reviews' own words included, oldest first. */
-  conversation: PrComment[];
+  conversation: ThreadComment[];
   drafts: PrDraft[];
   files: PrFile[];
 };

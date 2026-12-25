@@ -239,9 +239,28 @@ fn leave(at: &Reached, number: f64, input: &DraftInput) -> Result<Value, Failure
     unwrap(at.cli(), read)
 }
 
+/// Whether a CLI's failure is about the place: the provider judged the request, or names it. A
+/// sign-in or network failure is not, nor is a run that said nothing (its text is the command).
+/// shortcut: read from the words, as neither CLI gives a code; add a word when one is missed.
+fn about_place(detail: &str) -> bool {
+    const WORDS: [&str; 9] = [
+        "line", "lines", "path", "diff", "inline", "hunk", "position", "400", "422",
+    ];
+    !detail.starts_with("Command failed")
+        && detail
+            .to_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| WORDS.contains(&word))
+}
+
 /// A provider's refusal of the place an inline draft names, said as one; another failure as it is.
 fn not_taken(provider: &str, input: &DraftInput, (reason, detail): ReadFailure) -> ReadFailure {
-    if input.path.is_none() || !matches!(reason, "failed" | "refused") {
+    let judged = match reason {
+        "refused" => true,
+        "failed" => detail.as_deref().is_some_and(about_place),
+        _ => false,
+    };
+    if input.path.is_none() || !judged {
         return (reason, detail);
     }
     let place = input.place();
