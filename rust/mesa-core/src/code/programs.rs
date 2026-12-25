@@ -5,7 +5,11 @@ use super::account::{self, Login};
 use super::hosts::{Host, by_id};
 use super::notes::Notes;
 use super::{bitbucket, github::choice};
+use crate::shared::at_once::Turns;
 use crate::shared::process::{Ran, run, run_in, run_input_env};
+
+/// Each start of twg takes half a second of a processor, so more side by side than this end no sooner.
+static TWG: Turns = Turns::new(8);
 
 /// What has gh use the account of `repo`.
 fn token_of(repo: &str) -> Result<Option<String>, String> {
@@ -50,6 +54,7 @@ pub fn gh_in(cwd: &str, args: &[String], seconds: u64) -> Option<Ran> {
 
 /// `twg`, for Bitbucket.
 pub fn twg(args: &[&str], seconds: u64) -> Option<Ran> {
+    let _turn = TWG.take();
     match bitbucket::env() {
         None => run("twg", args, seconds),
         Some(env) => bitbucket::run(&env, args, seconds),

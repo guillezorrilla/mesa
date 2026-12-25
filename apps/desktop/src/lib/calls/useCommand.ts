@@ -198,7 +198,7 @@ export function useCommand<K extends CommandName>(
   name: K,
   ...args: CallArgs<K>
 ): CommandState<DataOf<K>> {
-  return useRead(true, name, ...args);
+  return useRead({ toastMissing: true }, name, ...args);
 }
 
 /**
@@ -209,11 +209,20 @@ export function useOptional<K extends CommandName>(
   name: K,
   ...args: CallArgs<K>
 ): CommandState<DataOf<K>> {
-  return useRead(false, name, ...args);
+  return useRead({ toastMissing: false }, name, ...args);
+}
+
+/** useCommand that reads only while `on`: for a read that another one's answer decides on. */
+export function useCommandWhen<K extends CommandName>(
+  on: boolean,
+  name: K,
+  ...args: CallArgs<K>
+): CommandState<DataOf<K>> {
+  return useRead({ toastMissing: true, on }, name, ...args);
 }
 
 function useRead<K extends CommandName>(
-  toastMissing: boolean,
+  { toastMissing, on = true }: { toastMissing: boolean; on?: boolean },
   name: K,
   ...args: CallArgs<K>
 ): CommandState<DataOf<K>> {
@@ -325,6 +334,7 @@ function useRead<K extends CommandName>(
   const { reads } = usePlace();
   const lastReads = useRef(reads);
   useEffect(() => {
+    if (!on) return;
     const at = repliedAtOf(client).get(key);
     const same = lastReads.current === reads;
     lastReads.current = reads;
@@ -333,7 +343,7 @@ function useRead<K extends CommandName>(
     return () => {
       request.current++;
     };
-  }, [refresh, client, key, freshFor, reads]);
+  }, [on, refresh, client, key, freshFor, reads]);
 
   return {
     data: state.key === key ? state.data : (cached.get(key) as DataOf<K> | undefined),

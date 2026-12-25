@@ -114,8 +114,12 @@ pub fn me(repo: &str) -> Result<String, ReadFailure> {
     if let Some(me) = crate::code::bitbucket::me(repo) {
         return Ok(me);
     }
-    let who = run(&["whoami"]).unwrap_or(Err(("timeout", None)))?;
-    me_of(&who).ok_or(("invalid-data", None))
+    whoami()
+}
+
+/// Who twg is signed in as.
+pub(super) fn whoami() -> Result<String, ReadFailure> {
+    me_of(&twg(&["whoami"])?).ok_or(("invalid-data", None))
 }
 
 /// The account id of `twg whoami`'s answer.

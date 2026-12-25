@@ -15,6 +15,7 @@ import { QueueSkeleton } from './QueueSkeleton';
 import { QueueTable } from './QueueTable';
 import { type QueueTab, queueGroups } from './queueGroups';
 import { QueueRow } from './row/QueueRow';
+import { useHeld } from './useHeld';
 import { useQueueKeys } from './useQueueKeys';
 
 /** What is looked at in the queue, kept by the screen while a pull request shows in its place. */
@@ -52,16 +53,17 @@ export function ReviewsQueue(
   },
 ) {
   const { prs, look, onLook } = props;
-  const { data, error, refresh } = prs.list;
+  const { error, refresh } = prs.list;
+  const { shown: data, waits, enter, leave, through } = useHeld(prs.list.data);
   const filter = useRef<HTMLInputElement>(null);
   // Put back by hand: the app's web view forgets the scroll of a hidden container-query box.
   const { scroller, keep } = useScrollPlace(useRef<Place | null>(null));
   useQueueKeys(scroller, filter);
   const shared = useSharedPrs();
   /** After a step here, for the counts and the list of every project too when this is one's. */
-  const changed = async () => {
+  const changed = () => {
     if (shared !== prs) void shared?.list.refresh();
-    await refresh();
+    return through(refresh);
   };
   const { tabs, groups } = queueGroups(data?.prs ?? [], look.tab, look.query);
   return (
@@ -69,6 +71,7 @@ export function ReviewsQueue(
       <div className="px-6">
         <QueueBar
           prs={prs}
+          waits={waits}
           tabs={props.everyone ? tabs : tabs.filter(({ key }) => key !== 'everyone')}
           tab={look.tab}
           onTab={(tab) => onLook({ ...look, tab })}
@@ -81,6 +84,8 @@ export function ReviewsQueue(
       <div
         ref={scroller}
         onScroll={keep}
+        onPointerEnter={enter}
+        onPointerLeave={leave}
         role="tabpanel"
         aria-label="Pull requests"
         data-testid="reviews-list"

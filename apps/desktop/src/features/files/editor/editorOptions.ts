@@ -10,6 +10,9 @@ export const editorOptions = (settings: EditorSettings) =>
     wordWrap: settings.wordWrap ? 'on' : 'off',
     automaticLayout: true,
     minimap: { enabled: false },
+    // Nothing of Mesa's is drawn there, so it would be an empty strip.
+    glyphMargin: false,
+    lineNumbersMinChars: 3,
     scrollBeyondLastLine: false,
     renderLineHighlight: 'all',
     overviewRulerLanes: 0,

@@ -25,6 +25,9 @@ export function usePrReview(
   at: ReviewLanding | undefined,
   row: RefObject<HTMLElement | null>,
   search: RefObject<HTMLInputElement | null>,
+  /** All its changes, and whether `pr` is the kept page still. */
+  all: Parameters<typeof usePrChanges>[2],
+  kept: boolean,
 ) {
   const columns = usePrColumns(row, at === 'checks');
   const [tab, setTab] = useState<SideTab>(at === 'checks' ? 'checks' : 'comments');
@@ -33,7 +36,7 @@ export function usePrReview(
     setTab(to);
     columns.showSide(true);
   };
-  const changes = usePrChanges(pr, at === 'changed' ? 'since' : 'all');
+  const changes = usePrChanges(pr, at === 'changed' ? 'since' : 'all', all, kept);
   const { diff, view } = changes;
   // Viewed on its own in each: the same file is another change in the other.
   const place = `pr:${pr.project}:${pr.number}${view === 'since' ? ':since' : ''}`;

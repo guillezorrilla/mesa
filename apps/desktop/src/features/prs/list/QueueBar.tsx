@@ -12,6 +12,8 @@ import type { QueueTab, queueGroups } from './queueGroups';
 /** The Reviews list's head: its tabs with their counts, the filter, the project picker and Refresh. */
 export function QueueBar(props: {
   prs: Prs;
+  /** A newer list is there, held back while the pointer is over the rows. */
+  waits: boolean;
   tabs: ReturnType<typeof queueGroups>['tabs'];
   tab: QueueTab;
   onTab: (tab: QueueTab) => void;
@@ -46,6 +48,11 @@ export function QueueBar(props: {
           )}
         />
         <div className="ml-auto flex min-w-64 flex-1 items-center justify-end gap-2">
+          <span role="status" className="truncate text-muted-foreground text-xs">
+            {props.waits
+              ? 'Updates when the pointer is off the list'
+              : busy && list.data && 'Refreshing...'}
+          </span>
           <FilterField
             ref={props.filter}
             label="Filter pull requests"

@@ -1,5 +1,6 @@
 import type {
   CheckLog,
+  KeptPrList,
   MergeMethod,
   PrAnswer,
   PrChecks,
@@ -78,6 +79,12 @@ export const prsCommands = {
       ...(fresh ? ['--fresh'] : []),
     ],
   ),
+  /** The list of `prs` with `done` as it was last read, at once; each project's part changes as it is read. */
+  'prs.kept': commandWith<{ project?: string }, KeptPrList>(({ project }) => [
+    'prs',
+    '--kept',
+    ...(project ? ['--project', project] : []),
+  ]),
   /** Each project's (or `project`'s) PR provider and whether its CLI (gh, twg) is installed and signed in. */
   'prs.setup': commandWith<{ project?: string }, PrSetupRow[]>(({ project }) => [
     'prs',
@@ -88,6 +95,15 @@ export const prsCommands = {
   'prs.show': commandWith<PrRef, PrDetail>(({ project, number }) => [
     'prs',
     'show',
+    '--',
+    project,
+    String(number),
+  ]),
+  /** The PR as `prs.show` last gave it, at once; null when none is kept. */
+  'prs.showKept': commandWith<PrRef, PrDetail | null>(({ project, number }) => [
+    'prs',
+    'show',
+    '--kept',
     '--',
     project,
     String(number),
