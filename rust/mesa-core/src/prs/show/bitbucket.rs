@@ -39,45 +39,8 @@ pub fn diffstat(raw: &Value) -> Option<Vec<Value>> {
 
 fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     let pr = crate::prs::bitbucket::facts(raw, me)?;
-    let author_id = pr.author.clone();
-    let id_text = |v: &Value| v.as_f64().map(crate::shared::formats::js_json::number_text);
-    let user = |c: &Value| crate::prs::bitbucket::user(c.get("user")?);
     let all = raw.get("_comments")?.as_array()?;
-    let posted = posted(all);
-    let ms = |c: &Value| {
-        c["created_on"]
-            .as_str()
-            .and_then(crate::shared::formats::schema::iso_offset_ms)
-    };
-    let mut last: Vec<(Value, &Value)> = Vec::new();
-    for c in &posted {
-        if c["parent"].is_null() || user(c)? != author_id {
-            continue;
-        }
-        let root = root_of(all, &c["id"]);
-        match last.iter_mut().find(|(r, _)| *r == root) {
-            Some(seen) => {
-                if ms(c).zip(ms(seen.1)).is_some_and(|(a, b)| a > b) {
-                    seen.1 = c;
-                }
-            }
-            None => last.push((root, c)),
-        }
-    }
-    let mut threads = Vec::new();
-    for c in &posted {
-        if !c["inline"].is_object() || !c["parent"].is_null() {
-            continue;
-        }
-        let mut row = json!({"id": id_text(&c["id"])?, "author": user(c)?, "path": c["inline"]["path"],
-            "line": match &c["inline"]["to"] { Value::Null => Value::Null, v => v.clone() },
-            "body": c["content"]["raw"], "resolved": !c["resolution"].is_null()});
-        if let Some((_, reply)) = last.iter().find(|(r, _)| *r == c["id"]) {
-            row["lastReply"] =
-                json!({"author": reply["user"]["display_name"], "body": reply["content"]["raw"]});
-        }
-        threads.push(row);
-    }
+    let (threads, conversation) = said(all, me, &pr.author)?;
     let drafts: Vec<Value> = my_drafts(all, me).map(draft_of).collect::<Option<_>>()?;
     let check_list: Vec<Value> = raw["_statuses"]
         .as_array()
@@ -103,6 +66,7 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     detail.insert("checks".into(), checks);
     detail.insert("checkList".into(), json!(check_list));
     detail.insert("autoMerge".into(), Value::Null);
+    detail.insert("conversation".into(), json!(conversation));
     detail.insert("drafts".into(), json!(drafts));
     detail.insert("files".into(), json!(files));
     Some(PrRead {
@@ -113,14 +77,82 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     })
 }
 
+fn user(comment: &Value) -> Option<String> {
+    crate::prs::bitbucket::user(comment.get("user")?)
+}
+
+/// What others see of `all` the comments: every inline thread with all its answers, and what sits on
+/// no line. `author` wrote the pull request.
+fn said(all: &[Value], me: &str, author: &str) -> Option<(Vec<Value>, Vec<Value>)> {
+    let mut groups: Vec<(Value, Vec<&Value>)> = Vec::new();
+    for c in posted(all) {
+        let root = root_of(all, &c["id"]);
+        match groups.iter_mut().find(|(id, _)| *id == root) {
+            Some((_, group)) => group.push(c),
+            None => groups.push((root, vec![c])),
+        }
+    }
+    let ms = |c: &Value| {
+        c["created_on"]
+            .as_str()
+            .and_then(crate::shared::formats::schema::iso_offset_ms)
+    };
+    let comment = |c: &&Value| json!({"author": c["user"]["display_name"], "at": c["created_on"], "body": c["content"]["raw"]});
+    let (mut threads, mut conversation) = (Vec::new(), Vec::new());
+    for (id, mut group) in groups {
+        group.sort_by_key(|c| ms(c));
+        let first = group[0];
+        // The comment a thread began with can be deleted, its answers left.
+        let root = all.iter().find(|c| c["id"] == id).unwrap_or(first);
+        if !root["inline"].is_object() {
+            conversation.extend(group);
+            continue;
+        }
+        let (line, from, side) = lines(&root["inline"]);
+        // Bitbucket's API sends `outdated` without documenting it: a missing one is not outdated.
+        let mut row = json!({"id": id.as_f64().map(crate::shared::formats::js_json::number_text)?,
+            "author": user(first)?, "mine": first["id"] == id && user(first)? == me,
+            "path": root["inline"]["path"], "line": line, "from": from, "side": side,
+            "body": first["content"]["raw"], "resolved": !root["resolution"].is_null(),
+            "outdated": root["inline"]["outdated"] == true});
+        let reply = group[1..]
+            .iter()
+            .rfind(|c| user(c).as_deref() == Some(author));
+        if let Some(reply) = reply {
+            row["lastReply"] =
+                json!({"author": reply["user"]["display_name"], "body": reply["content"]["raw"]});
+        }
+        row["comments"] = json!(group.iter().map(comment).collect::<Vec<_>>());
+        threads.push(row);
+    }
+    conversation.sort_by_key(|c| ms(c));
+    Some((threads, conversation.iter().map(comment).collect()))
+}
+
+/// A comment's line, the first line of its range (null on one line), and the version they are of:
+/// `old` only for a removed line, as one both versions have names its new number too.
+fn lines(inline: &Value) -> (Value, Value, &'static str) {
+    let (line, first, side) = if inline["to"].is_null() && !inline["from"].is_null() {
+        (&inline["from"], &inline["start_from"], "old")
+    } else {
+        (&inline["to"], &inline["start_to"], "new")
+    };
+    let first = if first == line { &Value::Null } else { first };
+    (line.clone(), first.clone(), side)
+}
+
 /// bitbucket-pr.ts `draftOf`: a comment as a draft; no inline anchor is the summary, a parent
 /// makes it a reply.
 pub fn draft_of(c: &Value) -> Option<Value> {
     let id = crate::shared::formats::js_json::number_text(c.get("id")?.as_f64()?);
     let inline = c.get("inline").filter(|i| i.is_object());
+    let (line, from, side) = inline.map_or((Value::Null, Value::Null, None), |i| {
+        let (line, from, side) = lines(i);
+        (line, from, Some(side))
+    });
     let mut d = json!({"id": id,
         "path": inline.map_or(Value::Null, |i| i["path"].clone()),
-        "line": inline.map_or(Value::Null, |i| match &i["to"] { Value::Null => Value::Null, v => v.clone() }),
+        "line": line, "from": from, "side": side,
         "body": c.get("content")?.get("raw")?.as_str()?});
     if let Some(parent) = c
         .get("parent")

@@ -74,10 +74,15 @@ pub fn reach(call: &Call, project: &str) -> Option<Result<Reached, Failure>> {
     }))
 }
 
-/// `unwrap`: a read's value, or its failure naming the CLI and where to fix it.
+/// `unwrap`: a read's value, or its failure naming the CLI and where to fix it. `refused` is what
+/// was asked, not the CLI: its detail is the whole message.
 pub fn unwrap<T>(cli: &str, read: Result<T, ReadFailure>) -> Result<T, Failure> {
     read.map_err(|(reason, detail)| {
-        let detail = detail.filter(|d| !d.is_empty()).map(|d| format!(": {d}"));
+        let detail = detail.filter(|d| !d.is_empty());
+        if reason == "refused" {
+            return Failure::usage(detail.unwrap_or_default());
+        }
+        let detail = detail.map(|d| format!(": {d}"));
         let detail = detail.unwrap_or_default();
         Failure::internal(format!("{cli} {reason}{detail}; see mesa prs setup"))
     })

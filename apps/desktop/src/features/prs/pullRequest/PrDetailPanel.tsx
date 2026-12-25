@@ -12,7 +12,7 @@ type DetailTab = (typeof TABS)[number];
 
 /** Drafts when there are any, else my comments when there are any, else the files. */
 const firstTab = (pr: PrDetail): DetailTab =>
-  pr.drafts.length ? 'drafts' : pr.threads.length ? 'comments' : 'files';
+  pr.drafts.length ? 'drafts' : pr.threads.some((t) => t.mine) ? 'comments' : 'files';
 
 /**
  * The PR's detail under its status: my threads with the author's last reply, my Pending drafts
@@ -28,6 +28,7 @@ export function PrDetailPanel(props: {
   onTab?: (tab: DetailTab) => void;
 }) {
   const { pr } = props;
+  const mine = pr.threads.filter((t) => t.mine);
   const [chosen, setChosen] = useState<DetailTab | undefined>(() =>
     TABS.find((name) => name === props.tab),
   );
@@ -43,7 +44,7 @@ export function PrDetailPanel(props: {
     </>
   );
   const tabs = [
-    ['comments', counted('Your comments', pr.threads.length)],
+    ['comments', counted('Your comments', mine.length)],
     ['drafts', counted('Drafts', pr.drafts.length)],
     ['files', counted('Files', pr.files.length)],
   ] as const;
@@ -57,7 +58,7 @@ export function PrDetailPanel(props: {
         className="border-b"
       />
       <div role="tabpanel" data-testid={`pr-tab-${tab}`}>
-        {tab === 'comments' && <PrCommentsTab threads={pr.threads} onResolve={props.onResolve} />}
+        {tab === 'comments' && <PrCommentsTab threads={mine} onResolve={props.onResolve} />}
         {tab === 'drafts' &&
           (pr.drafts.length ? (
             pr.drafts.map((d) => (

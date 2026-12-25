@@ -93,6 +93,16 @@ A comment or a log goes to an agent only when the person asks: `mesa prs send <s
 
 Evidence: `rust/mesa-cli/tests/app_pr_checks.rs` (GitHub checks and log, no pull request, a Bitbucket pull request with a failing pipeline and its step's log, a comment and a log sent fenced), `rust/mesa-cli/tests/app_pr_create.rs` (made on each provider, and the refusals), `apps/desktop/src/features/sessions/pane/checks/ChecksColumn.test.tsx` and `pane/git/GitPanel.test.tsx`. Fakes only: neither the Bitbucket step log nor its bot accounts were read from a real pipeline.
 
+## Amended 2026-12-25: every thread, ranges, and an edited draft (#1694)
+
+`mesa prs show --json` lists every inline thread in `threads` with all its comments, not only mine with the last reply, and what sits on no line in `conversation`. One list with `mine` on each, rather than a second list, so a thread has one shape; what is about the person (progress, verdicts, the next round's prompt, the phone) keeps to `mine`. GitHub's threads are paged by the hundred. The words are untrusted: they are given as data, the CLI's text and the phone show only the person's own threads as before, and none of them goes in a prompt.
+
+`mesa prs draft` takes `--from` (a range's first line) and `--side old`. Mesa does not judge a place itself, as each provider has its own rule for lines outside the diff: it asks, and says the provider's refusal as one. GitHub answers such a place with a null thread; the pending review started for it is then deleted if it is still empty, as GitHub takes no summary in a review started without one.
+
+`mesa prs edit-draft` changes one of my Pending drafts, checked as a discard checks it. GitHub edits it in place (`updatePullRequestReviewComment`, or `updatePullRequestReview` for the summary). Bitbucket's `comment update` "modifies a live comment" by twg's own help, which does not say that a pending one stays pending; a draft posted by mistake cannot be taken back, so Mesa makes a pending copy on the same lines first and deletes the old one after. A draft that another of my drafts answers is refused there, as the answer would lose what it answers.
+
+Evidence: `rust/mesa-cli/tests/app_prs.rs` (both providers with fakes: threads in full over two pages, verdicts on mine only, a deleted first comment, ranges and old lines, a refused place, an edit's order of calls, a posted comment and another person's draft refused). The fields were checked against GitHub's schema, Bitbucket's published one (`inline.start_from`, `start_to`) and `twg` 1.6.0's help. Not run on a real pull request; Bitbucket sends `inline.outdated` without documenting it, so a thread without it reads as not outdated. twg's words for a refused place were not seen either: a failure that names the line, the path or the diff is said as a refused place, and any other (a sign-in, the network) as itself. A GitHub thread is read to its first 100 comments, the conversation to its last 100.
+
 ## Amended 2026-12-25: the list is a queue (#1693)
 
 A row of `mesa prs` also says whose turn it is and why, decided in `rust/mesa-core/src/prs/queue/` from the bucket (CONTEXT.md, Review bucket), with its threads, checks, reviewers, size, conflict and my unsent drafts. A fact the provider did not give is null and never fails the list, and a pull request is `ready` only on facts that are known.

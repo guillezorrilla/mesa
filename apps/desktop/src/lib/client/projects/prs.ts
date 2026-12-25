@@ -49,7 +49,7 @@ export const prsCommands = {
     'setup',
     ...(project ? ['--project', project] : []),
   ]),
-  /** One PR in full: where it stands for me, my threads, my Pending drafts, and its files. */
+  /** One PR in full: where it stands for me, everyone's threads, my Pending drafts, and its files. */
   'prs.show': commandWith<PrRef, PrDetail>(({ project, number }) => [
     'prs',
     'show',
