@@ -514,7 +514,7 @@ test('an idle review session the author has news since offers Re-review, which a
 
 test('a review already running elsewhere is opened, not started again; a failed start stays, with Back', async () => {
   const running = await startable(detail({ bucket: 'need' }), {
-    start: () => envelope({ session: 'rev00007', existing: true }),
+    start: () => envelope({ session: 'rev00007', existing: true, mode: 'drafts' }),
   });
   await click(running.byTestId('start-review')[0]);
   expect(running.views).toEqual([{ kind: 'session', id: 'rev00007' }]);
@@ -535,7 +535,7 @@ test('posting waits for the project: disabled with Loading project until its age
   expect(document.body.textContent).toContain('Loading project');
 });
 
-test('posting on a PR whose drafts review is running opens it and says it will not post', async () => {
+test('a review already running the other way is opened, and the screen says how it leaves its comments', async () => {
   const { byTestId, views } = await startable(detail(), {
     start: () => envelope({ session: 'rev00007', existing: true, mode: 'drafts' }),
   });
@@ -543,6 +543,12 @@ test('posting on a PR whose drafts review is running opens it and says it will n
   await click(byTestId('review-mode-post')[0]);
   expect(views).toEqual([{ kind: 'session', id: 'rev00007' }]);
   expect(document.body.textContent).toContain('so its comments are not posted');
+
+  const posting = await startable(detail(), {
+    start: () => envelope({ session: 'rev00008', existing: true, mode: 'post' }),
+  });
+  await click(posting.byTestId('start-review').at(-1));
+  expect(document.body.textContent).toContain('so they are not left as drafts');
 });
 
 test('a PR that is not for me offers no Start review', async () => {

@@ -1,10 +1,8 @@
-import type { SessionReview } from '@mesa/core';
+import type { ReviewMode } from '@mesa/core';
 import { Play } from 'lucide-react';
 import { SplitButton } from '@/components/controls/SplitButton';
 import { Button } from '@/components/ui/button';
 import { ReviewModeMenu } from './ReviewModeMenu';
-
-type Mode = SessionReview['mode'];
 
 const FACE = {
   first: { drafts: 'Start review', post: 'Review and post' },
@@ -21,13 +19,13 @@ export function ReviewStartButton(props: {
   /** The live review session of this PR, if one runs. */
   live?: string;
   /** What the project's reviews usually do; undefined while it is read. */
-  usual?: Mode;
+  usual?: ReviewMode;
   /** The provider's name. */
   host: string;
   /** Why posting is off (only Claude review sessions may post); none when it is offered. */
   noPost?: string;
   /** `always` also keeps `mode` as the project's usual one. */
-  onStart: (mode: Mode, always: boolean) => void;
+  onStart: (mode: ReviewMode, always: boolean) => void;
   onOpen: (session: string) => void;
 }) {
   const { live, usual } = props;

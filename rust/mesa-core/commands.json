@@ -5164,7 +5164,7 @@
     },
     {
       "name": "prs publish",
-      "summary": "Post your pending drafts on a pull request as comments; only from a review session started with --post, never an approval; in a session, the number alone",
+      "summary": "Post your pending drafts on a pull request as comments; only from a review session started to post, never an approval; in a session, the number alone",
       "args": [
         "project",
         "number?"

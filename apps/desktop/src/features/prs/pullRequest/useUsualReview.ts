@@ -1,4 +1,4 @@
-import type { SessionReview } from '@mesa/core';
+import type { ReviewMode } from '@mesa/core';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 
 /**
@@ -8,7 +8,7 @@ import { useCommand, useRun } from '@/lib/calls/useCommand';
 export function useUsualReview(project: string) {
   const read = useCommand('prs.defaults', { project });
   const run = useRun();
-  const save = async (review: SessionReview['mode']) => {
+  const save = async (review: ReviewMode) => {
     const saved = await run('prs.defaults', { project, review });
     if (saved) read.mutate(() => saved);
   };

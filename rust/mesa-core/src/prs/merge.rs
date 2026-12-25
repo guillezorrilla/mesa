@@ -93,14 +93,8 @@ fn merged(call: &Call) -> ExitCode {
         }
         None => None,
     };
-    if session.as_ref().is_some_and(|s| {
-        crate::shared::formats::js_json::truthy(s.get("review").unwrap_or(&Value::Null))
-    }) {
-        let message = format!(
-            "review session {} cannot merge; a person merges",
-            text("id").unwrap_or_default()
-        );
-        return usage_error(json, &message);
+    if let Err(failure) = crate::prs::reach::not_in_a_review(call, "merge; a person merges") {
+        return failure.answer(json);
     }
     // targetOf: a URL's project is the one whose origin is its repo.
     let (project, number) = match named {

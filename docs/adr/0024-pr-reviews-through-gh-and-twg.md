@@ -98,9 +98,9 @@ Evidence: `rust/mesa-cli/tests/app_pr_checks.rs` (GitHub checks and log, no pull
 Post now was a yes for one start, behind the arrow of Start review. The owner wants both (2026-12-25): a choice per project, which a review bot will follow later, and a choice per pull request for the person. So a project has a Usual review choice (CONTEXT.md), drafts or post, drafts until the person changes it: `mesa prs defaults <project> [--review drafts|post]`, or the tick in the menu of Start review. `mesa prs start` follows it; `--drafts` and `--post` are the choice for one start, and its answer says which mode ran.
 
 - It is kept in the profile, in `tickets.yaml` with the project's Ticket start defaults, not in `mesa.yaml` with its overrides (ADR-0013): posting is done in the person's name, so a repository, or a teammate's commit, never chooses it.
-- A review session cannot change it, as it reads untrusted pull request text.
+- A review session cannot change it, as it reads untrusted pull request text, nor can an advisor.
 - The refusals above stand for a usual post too. Over the person's unsent drafts, or with an agent other than Claude, the start is refused with the reason and never quietly leaves drafts.
-- The app passes the mode its button names, and the phone the one the person picked, so what is pressed is what runs even when the project's choice changed meanwhile.
+- The app passes the mode its button names, and the phone the one the person picked, so a new review runs as it was pressed even when the project's choice changed meanwhile. One already running the other way is opened as it is, and the PR screen says so.
 - A resumed or forked review still drops back to drafts, and a publish is still a comment, never an approval or a merge.
 
 Evidence: `rust/mesa-cli/tests/app_prs.rs` (the choice read, set and refused to a review session, apart from the ticket defaults; a start with nothing set, with a usual post, and with `--drafts` over it; `--drafts` with `--post` refused; a usual post refused over a pending draft and for Codex, with no session made), `apps/desktop/src/features/prs/pullRequest/ReviewStartButton.test.tsx` and `PrScreen.test.tsx`. Fakes only: no review was posted to a real pull request.

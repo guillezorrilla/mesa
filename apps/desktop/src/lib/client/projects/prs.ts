@@ -10,6 +10,7 @@ import type {
   PrSetupRow,
   Recorded,
   ReviewDelivery,
+  ReviewMode,
   ReviewVoice,
   SessionReview,
 } from '@mesa/core';
@@ -119,7 +120,7 @@ export const prsCommands = {
    * says whether it leaves drafts or posts its comments once written (core refuses a post for
    * non-Claude agents).
    */
-  'prs.start': commandWith<PrRef & { mode: SessionReview['mode'] }, ReviewStarted>(
+  'prs.start': commandWith<PrRef & { mode: ReviewMode }, ReviewStarted>(
     ({ project, number, mode }) => ['prs', 'start', `--${mode}`, '--', project, String(number)],
   ),
   /** What the project's reviews usually do with their comments; `review` changes it. */

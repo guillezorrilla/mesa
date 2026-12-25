@@ -26,7 +26,6 @@ import { PrDetailPanel } from './PrDetailPanel';
 import { PrStatusPanel } from './PrStatusPanel';
 import { ReviewStartButton } from './ReviewStartButton';
 import { useStartReview } from './useStartReview';
-import { useUsualReview } from './useUsualReview';
 
 // The states a review session can be started from; done and drafts-waiting have their own step.
 const ROUND: Partial<Record<PrDetail['bucket'], 'first' | 'next'>> = {
@@ -61,7 +60,6 @@ export function PrScreen(
   const navigate = useNavigate();
   const pr = show.data;
   const review = useStartReview({ project: props.project, number: props.number });
-  const { usual, save } = useUsualReview(props.project);
   // The draft a Discard click asks about: it is deleted on the provider, with no undo.
   const [discarding, setDiscarding] = useState<PrDraft>();
   if (!pr) return <Muted>{show.error ? show.error.message : 'Reading the pull request...'}</Muted>;
@@ -92,7 +90,7 @@ export function PrScreen(
     <ReviewStartButton
       round={round}
       live={opened?.id}
-      usual={usual}
+      usual={review.usual}
       host={PR_CLIS[pr.provider].name}
       noPost={
         canPost(props.agent)
@@ -101,10 +99,7 @@ export function PrScreen(
             ? 'Loading project'
             : `Posting needs Claude; ${pr.project} reviews with ${props.agent ?? 'no agent'}.`
       }
-      onStart={async (mode, always) => {
-        if (always) await save(mode);
-        await review.start(mode, step);
-      }}
+      onStart={(mode, always) => void review.start(mode, always, step)}
       onOpen={open}
     />
   );

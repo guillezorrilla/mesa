@@ -1,4 +1,4 @@
-import type { SessionReview } from '@mesa/core';
+import type { ReviewMode } from '@mesa/core';
 import { type LucideIcon, Send, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -8,23 +8,21 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
-type Mode = SessionReview['mode'];
-
 /**
  * The two ways a review can leave its comments, the project's usual one marked: picking one starts
  * the review that way, and with the tick keeps it as the usual one. The tick goes with the menu, so
  * it is off each time the menu opens.
  */
 export function ReviewModeMenu(props: {
-  usual?: Mode;
+  usual?: ReviewMode;
   /** The provider the comments go on: GitHub or Bitbucket. */
   host: string;
   /** Why posting is off; none when it is offered. */
   noPost?: string;
-  onPick: (mode: Mode, always: boolean) => void;
+  onPick: (mode: ReviewMode, always: boolean) => void;
 }) {
   const [always, setAlways] = useState(false);
-  const way = (mode: Mode) => ({
+  const way = (mode: ReviewMode) => ({
     testId: `review-mode-${mode}`,
     usual: props.usual === mode,
     onPick: () => props.onPick(mode, always),
@@ -50,6 +48,8 @@ export function ReviewModeMenu(props: {
       <DropdownMenuSeparator />
       <DropdownMenuCheckboxItem
         data-testid="review-mode-always"
+        // A box around the tick, so an empty one reads as one to tick.
+        className="before:absolute before:left-2 before:size-4 before:rounded-sm before:border before:border-muted-foreground"
         checked={always}
         onCheckedChange={setAlways}
         // The tick is for the pick that follows, so the menu stays open.
