@@ -96,20 +96,18 @@ fn pr(call: &Call, target: &[&str]) -> Result<Value, String> {
     let pr = command(call, &["prs", "show"], target)?;
     let rows = board(call)?;
     let project = target[0];
-    let threads: Vec<Value> = pr["threads"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    // Only mine, and of each only what the phone draws.
+    let threads: Vec<Value> = crate::prs::show::my_threads(&pr)
         .map(|t| {
-            let mut t = t.clone();
-            let verdict = t.as_object_mut().and_then(|m| {
-                m.shift_remove("author");
-                m.shift_remove("verdict")
-            });
-            if let Some(v) = verdict.filter(crate::shared::formats::js_json::truthy) {
-                t["verdict"] = v["state"].clone();
+            let mut mine = json!({"id": t["id"], "path": t["path"], "line": t["line"],
+                "body": t["body"], "resolved": t["resolved"]});
+            if t["lastReply"].is_object() {
+                mine["lastReply"] = t["lastReply"].clone();
             }
-            t
+            if let Some(state) = t["verdict"]["state"].as_str() {
+                mine["verdict"] = json!(state);
+            }
+            mine
         })
         .collect();
     let drafts: Vec<Value> = pr["drafts"]

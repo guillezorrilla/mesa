@@ -36,13 +36,14 @@ export const prStatus = (pr: { bucket: Bucket; drafts: readonly unknown[] }): 'd
  */
 export function threadProgress(pr: {
   since: Pick<Since, 'resolved' | 'threads'>;
-  threads: readonly { resolved: boolean; verdict?: { state: string } }[];
+  threads: readonly { mine: boolean; resolved: boolean; verdict?: { state: string } }[];
 }): { done: number; of: number; by: 'verdicts' | 'resolved' } {
-  if (!pr.threads.some((t) => t.verdict))
+  const mine = pr.threads.filter((t) => t.mine);
+  if (!mine.some((t) => t.verdict))
     return { done: pr.since.resolved, of: pr.since.threads, by: 'resolved' };
   // A thread the re-review gave no verdict counts by the provider: resolved is addressed.
-  const done = pr.threads.filter((t) => (t.verdict ? t.verdict.state !== 'not' : t.resolved));
-  return { done: done.length, of: pr.threads.length, by: 'verdicts' };
+  const done = mine.filter((t) => (t.verdict ? t.verdict.state !== 'not' : t.resolved));
+  return { done: done.length, of: mine.length, by: 'verdicts' };
 }
 
 /**
@@ -57,6 +58,17 @@ export type Since = {
   threads: number;
 };
 
-/** Where a comment sits, as people read it: `path:line`, the file alone, or the review summary. */
-export const commentPlace = (c: { path: string | null; line: number | null }) =>
-  c.path ? `${c.path}${c.line ? `:${c.line}` : ''}` : 'Review summary';
+/**
+ * Where a comment sits, as people read it: `path:line` (`path:first-last` for a range, and `(old)`
+ * for the old version), the file alone, or the review summary.
+ */
+export function commentPlace(c: {
+  path: string | null;
+  line: number | null;
+  from?: number | null;
+  side?: 'new' | 'old' | null;
+}) {
+  if (!c.path) return 'Review summary';
+  if (!c.line) return c.path;
+  return `${c.path}:${c.from ? `${c.from}-` : ''}${c.line}${c.side === 'old' ? ' (old)' : ''}`;
+}
