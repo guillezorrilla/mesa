@@ -25,7 +25,7 @@ export function BranchPicker({ branch }: { branch: GitColumnState['branch'] }) {
           aria-label={`Branch ${name ?? 'Detached HEAD'}`}
           title={name}
           disabled={acting}
-          className="flex min-h-8 min-w-0 items-center gap-1.5 rounded-md font-mono text-xs outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="flex min-h-8 min-w-0 items-center gap-1.5 rounded-md font-mono text-xs outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80"
         >
           <GitBranch aria-hidden className="size-4 shrink-0 text-state-working" />
           <span className="truncate">{name ?? 'Detached HEAD'}</span>

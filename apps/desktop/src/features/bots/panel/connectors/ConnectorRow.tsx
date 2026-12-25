@@ -28,7 +28,7 @@ export function ConnectorRow(props: {
           type="button"
           aria-expanded={open}
           aria-controls={id}
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 py-2 text-left text-sm outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 py-2 text-left text-sm outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/80 focus-visible:after:ring-inset"
           onClick={() => setOpen(!open)}
         >
           <span className="font-medium">{props.name}</span>

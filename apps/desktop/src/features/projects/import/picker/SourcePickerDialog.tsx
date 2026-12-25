@@ -59,7 +59,7 @@ export function SourcePickerDialog(props: {
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <FolderTree aria-hidden className="size-5 text-ring" />
+            <FolderTree aria-hidden className="size-5 text-muted-foreground" />
             Browse {props.label}
           </DialogTitle>
           <DialogDescription>

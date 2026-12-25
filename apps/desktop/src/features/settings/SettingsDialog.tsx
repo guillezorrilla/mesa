@@ -166,7 +166,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
     <>
       <div className="flex items-center justify-between border-b px-5 py-3">
         <DialogTitle className="flex items-center gap-3 text-lg font-medium">
-          <Settings aria-hidden className="size-5 text-state-waiting" /> Settings
+          <Settings aria-hidden className="size-5 text-muted-foreground" /> Settings
         </DialogTitle>
         <DialogDescription className="sr-only">
           Profile settings, saved through mesa config set.
@@ -174,7 +174,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
         <IconButton label="Close settings" icon={X} onClick={() => props.onOpenChange(false)} />
       </div>
       <div className="grid min-h-0 grid-cols-[18rem_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col border-r">
+        <aside className="flex min-h-0 flex-col border-r bg-sidebar">
           <div className="border-b px-5 py-4">
             <p className="truncate text-sm font-semibold">
               Profile: {profile.data?.profile ?? '...'}
@@ -185,7 +185,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
             </Muted>
           </div>
           <div className="p-3">
-            <label className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2">
+            <label className="flex items-center gap-2 rounded-lg border border-input bg-background px-3 py-2">
               <Search aria-hidden className="size-4 text-muted-foreground" />
               <input
                 {...AS_TYPED}
@@ -206,7 +206,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
                   <button
                     type="button"
                     aria-current={open ? 'page' : undefined}
-                    className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+                    className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground aria-[current=page]:bg-picked aria-[current=page]:text-foreground"
                     onClick={() => show(entry.id)}
                   >
                     <entry.icon aria-hidden className="size-4" />

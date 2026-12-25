@@ -7,7 +7,7 @@ import {
   offeredName,
 } from '@mesa/core/browser';
 import type { PickerItem } from '@/components/controls/PickerList';
-import { AgentMark } from '@/features/usage/AgentLabel';
+import { AgentMark } from '@/components/figures/AgentMark';
 
 /** The model an agent is set to, by the id it is listed under. */
 const ownModel = (offered: AgentModels | undefined) =>

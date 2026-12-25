@@ -22,7 +22,7 @@ export function TicketAssignees({ read }: { read: ReturnType<typeof useTicketDet
       {!mine && (
         <button
           type="button"
-          className="rounded-sm text-primary outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+          className="rounded-sm text-primary outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/80 disabled:opacity-50"
           disabled={acting}
           onClick={assign}
         >

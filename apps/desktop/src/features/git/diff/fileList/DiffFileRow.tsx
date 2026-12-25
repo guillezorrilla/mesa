@@ -30,7 +30,7 @@ export function DiffFileRow(props: {
       style={{ paddingLeft: props.indent }}
       className={cn(
         'flex w-full items-center gap-2 px-3 py-1 text-left text-sm hover:bg-accent/50',
-        current && 'bg-accent hover:bg-accent',
+        current && 'bg-picked hover:bg-picked',
       )}
       onClick={() => props.onShow(file.key)}
       {...treeRow(file.key)}

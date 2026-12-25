@@ -45,7 +45,7 @@ export function StatusMenu({ ticket, onPick }: Picks) {
           type="button"
           title="Change status"
           data-testid="ticket-status"
-          className="inline-flex h-8 max-w-full items-center gap-2 rounded-full border bg-foreground/4 px-2.5 font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="inline-flex h-8 max-w-full items-center gap-2 rounded-full border bg-foreground/4 px-2.5 font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/80"
         >
           <StatusLabel name={ticket.status} category={ticket.category} color={ticket.color} />
           <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />

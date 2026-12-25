@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 const LOOK = {
   line: '-mb-px rounded-t-sm border-b-2 border-transparent pb-2.5 aria-selected:border-foreground aria-selected:font-medium',
-  pill: 'h-8 rounded-md px-3 aria-selected:bg-accent',
+  pill: 'h-8 rounded-md px-3 aria-selected:bg-picked',
 };
 
 /**
@@ -32,7 +32,7 @@ export function TabLine<T extends string>(props: {
           role="tab"
           aria-selected={props.value === tab}
           className={cn(
-            'whitespace-nowrap text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-selected:text-foreground',
+            'whitespace-nowrap text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80 aria-selected:text-foreground',
             LOOK[look],
           )}
           onClick={() => props.onChange(tab)}

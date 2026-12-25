@@ -29,11 +29,14 @@ export function TeamChips(props: {
               onClick={() => props.onPick(team)}
               className={cn(
                 'inline-flex h-8 items-center gap-2 rounded-lg border pr-3 pl-1.5 text-sm',
-                props.picked === team.id && 'border-primary bg-accent',
+                props.picked === team.id && 'border-primary bg-picked',
               )}
             >
               <span
-                className="rounded-[5px] bg-tracker-linear px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-white"
+                className={cn(
+                  'rounded-[5px] bg-tracker-linear px-1.5 py-0.5 font-mono text-[10.5px] font-medium',
+                  team.color ? 'text-white' : 'text-background',
+                )}
                 style={team.color ? { backgroundColor: team.color } : undefined}
               >
                 {team.key}

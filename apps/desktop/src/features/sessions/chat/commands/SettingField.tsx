@@ -100,7 +100,7 @@ export function SettingField(props: {
         )}
       </div>
       {atDefault ? (
-        <span className="text-[11px] text-muted-foreground/80">Default</span>
+        <span className="text-[11px] text-muted-foreground">Default</span>
       ) : (
         setting.fallback !== undefined && (
           <IconButton

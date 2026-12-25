@@ -81,7 +81,7 @@ export function RenderedFile(props: {
             data-testid="markdown-preview"
             // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys scroll it.
             tabIndex={0}
-            className="min-h-0 flex-1 overflow-auto px-6 py-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+            className="min-h-0 flex-1 overflow-auto px-6 py-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80 focus-visible:ring-inset"
             onScroll={() => {
               keepPlace();
               outline.onScroll();

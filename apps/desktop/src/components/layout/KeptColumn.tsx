@@ -29,7 +29,7 @@ export function KeptColumn(props: {
   return (
     <div
       className={cn(
-        'flex min-h-0 flex-col bg-card',
+        'flex min-h-0 flex-col bg-panel',
         side.beside,
         over ? cn('absolute inset-y-0 z-20 shadow-lg', side.over) : 'relative',
       )}

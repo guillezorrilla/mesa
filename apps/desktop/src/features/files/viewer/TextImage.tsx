@@ -6,7 +6,7 @@ export function TextImage(props: { bytes: string; type: string; alt: string; onO
     <button
       type="button"
       title="Open the image"
-      className="inline-block max-w-full rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="inline-block max-w-full rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80"
       onClick={props.onOpen}
     >
       <BytesImage

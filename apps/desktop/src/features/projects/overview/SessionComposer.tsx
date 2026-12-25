@@ -98,7 +98,7 @@ export function SessionComposer(props: {
     <form
       {...foldOnLeave}
       data-testid="project-session-form"
-      className="rounded-xl border bg-card/45 px-4 py-3 transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/20 motion-reduce:transition-none"
+      className="rounded-xl border border-input bg-card/45 px-4 py-3 transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/80 motion-reduce:transition-none"
       onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;

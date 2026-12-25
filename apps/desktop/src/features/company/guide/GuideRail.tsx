@@ -96,7 +96,7 @@ function StepButton(props: {
       disabled={step.state === 'locked'}
       onClick={props.onClick}
       className={cn(
-        'flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-55',
+        'flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80 disabled:opacity-55',
         current ? 'bg-card shadow-sm' : 'enabled:hover:bg-accent',
       )}
     >

@@ -109,9 +109,9 @@ export function SessionCard(props: {
   );
   const fill = cn(
     'bg-card/40',
-    chosen && 'bg-accent',
+    chosen && 'bg-picked hover:bg-picked',
     selected && 'bg-ring/15',
-    unread && 'bg-state-unread/25',
+    unread && 'bg-state-unread/15',
   );
   return (
     <div className={cn('group relative mb-1', !live && 'opacity-60')}>
@@ -128,7 +128,7 @@ export function SessionCard(props: {
             // The unread fill wins over the selection's, whose border still marks the card.
             frame,
             fill,
-            unread && 'hover:bg-state-unread/35',
+            unread && 'hover:bg-state-unread/20',
             crew && 'rounded-b-none border-b-0',
           )}
           data-unread={unread || undefined}

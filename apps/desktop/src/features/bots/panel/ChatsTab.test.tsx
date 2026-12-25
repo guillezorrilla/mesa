@@ -47,7 +47,7 @@ test("its Home chat, its Slack threads and its rules' runs, newest first, each o
   await click(rows[1]?.querySelector('button') ?? undefined);
   expect(runs[0]?.[0]).toBe('aaaaaaaa');
   expect(runs[0]?.[1]).toMatchObject({ id: 'old', name: 'morning-digest' });
-  expect(button('Home chat', panel())?.className).toContain(' bg-accent');
+  expect(button('Home chat', panel())?.className).toContain('bg-picked');
   // Its Home chat shows the chat itself, not the run left open beside it.
   await click(button('Home chat', panel()));
   expect(runs[1]).toEqual(['aaaaaaaa']);

@@ -633,6 +633,10 @@ test('the header agent swaps a fresh session in place', async () => {
     ['Swap to codex', false],
     ['antigravity Not installed', true],
   ]);
+  expect(items.map((item) => item.querySelector('[data-logo]')?.getAttribute('data-logo'))).toEqual(
+    ['claude', 'codex', 'antigravity'],
+  );
+  expect(switcher?.querySelector('[data-logo="claude"]')).toBeTruthy();
   await click(menuItem('Swap to codex'));
   expect(calls).toContainEqual(['--json', 'swap', '--', 'aaaaaaaa', 'codex']);
   expect(toastTexts(byTestId)).toEqual([]);

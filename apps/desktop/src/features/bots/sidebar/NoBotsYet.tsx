@@ -46,7 +46,7 @@ export function NoBotsYet({ bots }: { bots: Bots }) {
             aria-label={`New bot: ${name}`}
             title={pitch}
             onClick={() => bots.openDialog({ kind: 'new', template: id })}
-            className="flex w-full items-center gap-2.5 rounded-md border border-dashed px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+            className="flex w-full items-center gap-2.5 rounded-md border border-dashed px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/80 disabled:pointer-events-none disabled:opacity-50"
           >
             <BotAvatar avatar={avatar ?? DEFAULT_AVATAR} size={24} />
             <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -56,7 +56,7 @@ export function NoBotsYet({ bots }: { bots: Bots }) {
         <button
           type="button"
           onClick={() => bots.openDialog({ kind: 'new' })}
-          className="rounded-sm px-2 py-1 text-muted-foreground text-xs outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+          className="rounded-sm px-2 py-1 text-muted-foreground text-xs outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/80 disabled:pointer-events-none disabled:opacity-50"
         >
           All templates
         </button>

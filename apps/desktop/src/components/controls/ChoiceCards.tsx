@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 /** A choice in a card, around its radio or as a button that is pressed. Only the picked one has the colour: hover and keyboard focus stay grey. */
 export const CHOICE_CARD =
-  'rounded-lg border bg-card/60 px-4 has-[[data-state=checked]]:border-state-waiting has-[[data-state=checked]]:bg-state-waiting/10 aria-pressed:border-state-waiting aria-pressed:bg-state-waiting/10';
+  'rounded-lg border bg-card/60 px-4 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-picked/50 aria-pressed:border-primary aria-pressed:bg-picked/50';
 
 /** One of a few choices, each with a line under it. */
 export function ChoiceCards<Id extends string>(props: {

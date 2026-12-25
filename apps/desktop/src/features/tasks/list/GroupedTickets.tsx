@@ -57,7 +57,7 @@ export function GroupedTickets(props: {
                 className={cn('size-3 transition-transform', !open && '-rotate-90')}
               />
               <span className="inline-block first-letter:uppercase">{group.name}</span>
-              <span className="text-muted-foreground/70 tabular-nums">{group.rows.length}</span>
+              <span className="text-muted-foreground tabular-nums">{group.rows.length}</span>
             </button>
             {open &&
               group.rows.map((ticket) => (
@@ -69,7 +69,7 @@ export function GroupedTickets(props: {
                   data-testid="ticket-row"
                   aria-selected={rowId(ticket) === props.selected}
                   className={cn(
-                    'grid w-full items-center text-left hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 aria-selected:bg-accent',
+                    'grid w-full items-center text-left hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 aria-selected:bg-picked',
                     props.rowClassName,
                   )}
                   onClick={() => props.onSelect(ticket)}

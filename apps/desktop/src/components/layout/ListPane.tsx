@@ -30,7 +30,7 @@ export function ListPane(props: {
   return (
     <section
       aria-label={props.label}
-      className="relative flex shrink-0 border-r"
+      className="relative flex shrink-0 border-r bg-panel"
       style={{ width, maxWidth }}
     >
       <div

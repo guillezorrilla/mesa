@@ -197,7 +197,7 @@ export function VaultBrowser({
         )}
       </form>
       <div className="flex min-h-0 flex-1">
-        <ListPane label="Vault items" className="bg-card p-0">
+        <ListPane label="Vault items" className="p-0">
           {query ? (
             <VaultSearchResults
               looks={looks}

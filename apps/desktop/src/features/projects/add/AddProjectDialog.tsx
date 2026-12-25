@@ -26,7 +26,7 @@ export function AddProjectDialog(props: {
       testId="add-project-dialog"
       title={
         <span className="flex items-center gap-2">
-          <FolderPlus aria-hidden className="size-5 text-ring" />
+          <FolderPlus aria-hidden className="size-5 text-muted-foreground" />
           Add project
         </span>
       }

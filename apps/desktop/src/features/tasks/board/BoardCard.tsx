@@ -31,7 +31,7 @@ export function BoardCard(props: {
       {...listeners}
       onClick={props.onOpen}
       className={cn(
-        'grid gap-2 rounded-md border bg-card p-3 text-left outline-none hover:border-foreground/20 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-current:border-ring',
+        'grid gap-2 rounded-md border bg-card p-3 text-left outline-none hover:border-foreground/20 focus-visible:ring-[3px] focus-visible:ring-ring/80 aria-current:border-ring',
         isDragging && 'relative z-20 cursor-grabbing opacity-95 shadow-lg',
       )}
       style={

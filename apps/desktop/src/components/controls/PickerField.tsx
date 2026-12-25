@@ -66,7 +66,7 @@ export function PickerField(
           aria-keyshortcuts={props.hotkey}
           title={words}
           className={cn(
-            'w-full min-w-0 justify-start gap-2.5 font-normal text-[13px] aria-expanded:bg-accent',
+            'w-full min-w-0 justify-start border-input gap-2.5 font-normal text-[13px] aria-expanded:bg-accent',
             props.compact && 'h-8',
             framed ? 'px-3' : 'px-2 has-[>svg]:px-2',
           )}

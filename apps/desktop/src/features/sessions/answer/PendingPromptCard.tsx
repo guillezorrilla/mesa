@@ -14,7 +14,7 @@ import { usePendingPrompt } from './usePendingPrompt';
 
 /** A plan's box: it scrolls past about half the window. */
 const PLAN =
-  'max-h-[45vh] overflow-y-auto rounded-md border px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
+  'max-h-[45vh] overflow-y-auto rounded-md border px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/80';
 
 /**
  * The prompt a waiting session asks, as a card above the composer, laid out as orca's (#1222): an
@@ -117,7 +117,7 @@ export function PendingPromptCard(props: {
               aria-label={option.label}
               aria-describedby={`${prompt.id}-${option.id}`}
               aria-busy={pressed === option.id}
-              className="flex items-start gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+              className="flex items-start gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/80 disabled:opacity-50"
               onClick={() => void pick(option)}
             >
               <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded border text-muted-foreground text-xs tabular-nums">

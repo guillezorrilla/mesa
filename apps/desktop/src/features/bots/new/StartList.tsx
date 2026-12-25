@@ -22,8 +22,8 @@ export function StartList({ bot }: { bot: NewBot }) {
         aria-current={current || undefined}
         onClick={() => bot.choose(to)}
         className={cn(
-          'flex min-h-9 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50',
-          current && 'bg-accent font-semibold hover:bg-accent',
+          'flex min-h-9 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/80',
+          current && 'bg-picked font-semibold hover:bg-picked',
         )}
       >
         {icon}

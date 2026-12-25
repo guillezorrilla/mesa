@@ -1,6 +1,6 @@
 import type { AgentLimits } from '@mesa/core';
 import { limitStatusText } from '@mesa/core/browser';
-import { AgentMark } from '../AgentLabel';
+import { AgentMark } from '@/components/figures/AgentMark';
 import { soonestReset, tightestOf, windowsShown } from '../limits/agentLimits';
 import { LimitBar } from '../limits/LimitBar';
 import { LimitNotes } from '../limits/LimitNotes';

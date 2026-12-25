@@ -5,7 +5,7 @@ export function CountPill(props: { count: number; className?: string }) {
   return (
     <span
       className={cn(
-        'rounded-full bg-state-waiting/20 px-1.5 text-xs text-state-waiting',
+        'rounded-full bg-state-waiting/15 px-1.5 text-xs text-state-waiting',
         props.className,
       )}
     >

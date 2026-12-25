@@ -72,7 +72,7 @@ export function CostAlerts(props: {
               <label htmlFor={`usage-${key}`} className="text-xs font-medium text-muted-foreground">
                 {label}
               </label>
-              <div className="flex items-center rounded-md border bg-card px-2 focus-within:ring-1 focus-within:ring-ring">
+              <div className="flex items-center rounded-md border border-input bg-card px-2 focus-within:ring-1 focus-within:ring-ring">
                 <span className="text-xs text-muted-foreground">$</span>
                 <input
                   id={`usage-${key}`}

@@ -45,7 +45,7 @@ export function InstructionsPanel(props: {
             <Card className={selected?.id === row.id ? 'border-ring' : 'hover:border-ring/70'}>
               <CardContent className="space-y-2 p-4">
                 <div className="flex items-center gap-2">
-                  <FileText aria-hidden className="size-4 text-ring" />
+                  <FileText aria-hidden className="size-4 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate font-medium">{row.name}</span>
                   <Badge variant="outline" className="capitalize">
                     {row.scope}

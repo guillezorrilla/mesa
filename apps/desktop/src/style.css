@@ -18,41 +18,48 @@
   --radius: 0.5rem;
   --background: oklch(0.985 0.002 250);
   --foreground: oklch(0.2 0.01 250);
-  /* The window's frame (the sidebar and the bars round a session): a step off the background. */
-  --sidebar: oklch(0.955 0.004 250);
+  /* The window's frame: the sidebar and the bars round a session, the furthest off the background. */
+  --sidebar: oklch(0.94 0.006 250);
+  /* A pane or list beside the content: between the background and the frame. */
+  --panel: oklch(0.965 0.004 250);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.2 0.01 250);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.2 0.01 250);
   --primary: oklch(0.25 0.02 250);
   --primary-foreground: oklch(0.98 0 0);
-  --secondary: oklch(0.95 0.005 250);
+  --secondary: oklch(0.92 0.006 250);
   --secondary-foreground: oklch(0.25 0.02 250);
-  --muted: oklch(0.95 0.005 250);
+  --muted: oklch(0.92 0.006 250);
   /* What a switch's picked option is raised off: seen on the background and on a card. */
-  --track: oklch(0.95 0.005 250);
-  --muted-foreground: oklch(0.5 0.015 250);
-  --accent: oklch(0.94 0.008 250);
+  --track: oklch(0.93 0.006 250);
+  --muted-foreground: oklch(0.455 0.015 250);
+  /* What the pointer or the arrows are on; `picked` is what is chosen, a step further. */
+  --accent: oklch(0.908 0.009 250);
+  --picked: oklch(0.87 0.014 250);
   --accent-foreground: oklch(0.25 0.02 250);
-  --destructive: oklch(0.58 0.22 27);
-  --border: oklch(0.9 0.008 250);
-  --input: oklch(0.88 0.008 250);
-  --ring: oklch(0.7 0.14 70);
-  --archive-foreground: oklch(0.18 0.01 70);
-  --state-working: oklch(0.55 0.13 250);
-  /* State colours read as text and icons on the card and the background: each clears 4.5:1 (stateTone.test.ts). */
-  --state-waiting: oklch(0.56 0.14 65);
-  --state-idle: oklch(0.535 0.12 165);
+  --destructive: oklch(0.485 0.185 27);
+  --border: oklch(0.875 0.01 250);
+  --input: oklch(0.6 0.015 250);
+  --ring: oklch(0.52 0.125 62);
+  --archive-foreground: oklch(0.98 0 0);
+  --state-working: oklch(0.47 0.135 250);
+  /* State colours read as text and icons on every surface: each clears 4.5:1 (style.test.ts). */
+  --state-waiting: oklch(0.48 0.112 56);
+  --state-idle: oklch(0.455 0.095 165);
   /* An unread session's card: a stronger green than idle (CONTEXT.md, Unread). */
-  --state-unread: oklch(0.62 0.19 150);
-  --state-done: oklch(0.53 0.16 145);
-  --state-failed: oklch(0.58 0.2 27);
+  --state-unread: oklch(0.58 0.18 150);
+  --state-done: oklch(0.45 0.135 145);
+  --state-failed: oklch(0.485 0.18 27);
   /* A tracker's tint, and GitHub's open and closed states. */
-  --tracker-github: oklch(0.53 0.14 150);
-  --tracker-clickup: oklch(0.58 0.21 355);
-  --tracker-linear: oklch(0.52 0.16 277);
-  --issue-open: oklch(0.55 0.14 150);
-  --issue-closed: oklch(0.52 0.17 300);
+  --tracker-github: oklch(0.455 0.115 150);
+  --tracker-clickup: oklch(0.485 0.175 355);
+  --tracker-linear: oklch(0.475 0.155 277);
+  --issue-open: oklch(0.455 0.115 150);
+  --issue-closed: oklch(0.48 0.165 300);
+  /* The agents' own brand colours, for their logos alone. */
+  --agent-claude: #d97757;
+  --agent-antigravity: #4285f4;
   /* Chart series, in fixed order: validated for colour-vision deficiency on this surface. */
   --series-1: #2a78d6;
   --series-2: #eb6834;
@@ -66,38 +73,40 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: oklch(0.105 0.005 250);
-  --foreground: oklch(0.93 0.005 250);
-  --sidebar: oklch(0.15 0.007 250);
-  --card: oklch(0.17 0.008 250);
-  --card-foreground: oklch(0.93 0.005 250);
-  --popover: oklch(0.185 0.008 250);
-  --popover-foreground: oklch(0.93 0.005 250);
-  --primary: oklch(0.93 0.005 250);
+  --background: oklch(0.14 0.005 250);
+  --foreground: oklch(0.95 0.004 250);
+  --sidebar: oklch(0.245 0.009 250);
+  --panel: oklch(0.18 0.007 250);
+  --card: oklch(0.21 0.008 250);
+  --card-foreground: oklch(0.95 0.004 250);
+  --popover: oklch(0.27 0.01 250);
+  --popover-foreground: oklch(0.95 0.004 250);
+  --primary: oklch(0.95 0.004 250);
   --primary-foreground: oklch(0.2 0.01 250);
-  --secondary: oklch(0.21 0.008 250);
-  --secondary-foreground: oklch(0.93 0.005 250);
-  --muted: oklch(0.19 0.008 250);
-  --track: oklch(0.137 0.006 250);
-  --muted-foreground: oklch(0.68 0.012 250);
-  --accent: oklch(0.22 0.01 250);
-  --accent-foreground: oklch(0.93 0.005 250);
-  --destructive: oklch(0.66 0.2 25);
-  --border: oklch(0.245 0.009 250);
-  --input: oklch(0.27 0.009 250);
+  --secondary: oklch(0.29 0.01 250);
+  --secondary-foreground: oklch(0.95 0.004 250);
+  --muted: oklch(0.285 0.01 250);
+  --track: oklch(0.17 0.007 250);
+  --muted-foreground: oklch(0.76 0.012 250);
+  --accent: oklch(0.315 0.011 250);
+  --picked: oklch(0.37 0.015 250);
+  --accent-foreground: oklch(0.95 0.004 250);
+  --destructive: oklch(0.765 0.135 25);
+  --border: oklch(0.33 0.01 250);
+  --input: oklch(0.585 0.012 250);
   --ring: oklch(0.78 0.15 70);
   --archive-foreground: oklch(0.18 0.01 70);
-  --state-working: oklch(0.7 0.12 250);
-  --state-waiting: oklch(0.82 0.16 75);
-  --state-idle: oklch(0.72 0.12 165);
-  --state-unread: oklch(0.76 0.19 150);
-  --state-done: oklch(0.74 0.17 145);
-  --state-failed: oklch(0.7 0.18 25);
-  --tracker-github: oklch(0.72 0.14 150);
-  --tracker-clickup: oklch(0.72 0.17 355);
-  --tracker-linear: oklch(0.7 0.13 277);
-  --issue-open: oklch(0.5 0.13 150);
-  --issue-closed: oklch(0.5 0.16 300);
+  --state-working: oklch(0.76 0.105 250);
+  --state-waiting: oklch(0.83 0.16 75);
+  --state-idle: oklch(0.76 0.12 165);
+  --state-unread: oklch(0.78 0.19 150);
+  --state-done: oklch(0.77 0.17 145);
+  --state-failed: oklch(0.765 0.137 25);
+  --tracker-github: oklch(0.76 0.14 150);
+  --tracker-clickup: oklch(0.765 0.13 355);
+  --tracker-linear: oklch(0.76 0.105 277);
+  --issue-open: oklch(0.76 0.14 150);
+  --issue-closed: oklch(0.76 0.13 300);
   --series-1: #3987e5;
   --series-2: #d95926;
   --series-3: #199e70;
@@ -117,29 +126,34 @@
 }
 
 :root[data-color-vision="red-green"] {
-  --state-idle: oklch(0.72 0.12 240);
+  --state-idle: oklch(0.85 0.08 240);
   --state-unread: oklch(0.66 0.17 240);
-  --state-failed: oklch(0.65 0.18 335);
+  --state-failed: oklch(0.765 0.137 335);
 }
 
 :root[data-color-vision="blue-yellow"] {
-  --state-working: oklch(0.65 0.13 165);
-  --state-waiting: oklch(0.67 0.15 30);
+  --state-working: oklch(0.76 0.12 165);
+  --state-waiting: oklch(0.85 0.11 60);
   /* Working took the green, so done takes the blue. */
-  --state-done: oklch(0.7 0.12 250);
+  --state-done: oklch(0.76 0.105 250);
   --state-unread: oklch(0.62 0.2 335);
+  --state-idle: oklch(0.85 0.1 165);
+  --state-failed: oklch(0.765 0.137 15);
 }
 
 /* The light theme's colour-vision colours, dark enough to read on its card. */
 :root:not([data-theme="dark"])[data-color-vision="red-green"] {
-  --state-idle: oklch(0.545 0.12 240);
-  --state-failed: oklch(0.575 0.18 335);
+  --state-idle: oklch(0.38 0.1 240);
+  --state-unread: oklch(0.58 0.17 240);
+  --state-failed: oklch(0.485 0.165 335);
 }
 
 :root:not([data-theme="dark"])[data-color-vision="blue-yellow"] {
-  --state-working: oklch(0.53 0.13 165);
-  --state-waiting: oklch(0.565 0.15 30);
-  --state-done: oklch(0.55 0.13 250);
+  --state-working: oklch(0.45 0.095 165);
+  --state-waiting: oklch(0.472 0.112 56);
+  --state-done: oklch(0.47 0.125 250);
+  --state-idle: oklch(0.38 0.08 165);
+  --state-failed: oklch(0.45 0.17 15);
 }
 
 @theme inline {
@@ -152,6 +166,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-sidebar: var(--sidebar);
+  --color-panel: var(--panel);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
@@ -164,6 +179,7 @@
   --color-track: var(--track);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
+  --color-picked: var(--picked);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
@@ -179,13 +195,15 @@
   --color-tracker-github: var(--tracker-github);
   --color-tracker-clickup: var(--tracker-clickup);
   --color-tracker-linear: var(--tracker-linear);
+  --color-agent-claude: var(--agent-claude);
+  --color-agent-antigravity: var(--agent-antigravity);
   --color-issue-open: var(--issue-open);
   --color-issue-closed: var(--issue-closed);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   /* The app is one window-sized shell; the document itself never scrolls or rubber-bands. */
   html,

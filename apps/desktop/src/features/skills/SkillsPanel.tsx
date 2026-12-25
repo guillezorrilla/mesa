@@ -68,7 +68,7 @@ export function SkillsPanel(props: {
               aria-pressed={tab === name}
               className={cn(
                 'rounded-full px-3 py-1 text-sm capitalize text-muted-foreground hover:text-foreground',
-                'aria-pressed:bg-accent aria-pressed:text-foreground',
+                'aria-pressed:bg-picked aria-pressed:text-foreground',
               )}
               onClick={() => setTab(name)}
             >

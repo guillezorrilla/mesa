@@ -39,7 +39,7 @@ export function FileHistory(props: {
         </span>
       </div>
       <div className="flex min-h-0 flex-1">
-        <ListPane label="Git history" initial={440} ownScroll className="bg-card">
+        <ListPane label="Git history" initial={440} ownScroll>
           <div className="flex h-11 items-center gap-1 border-b pr-2 pl-3 text-sm">
             <span className="shrink-0 text-muted-foreground">History of</span>
             <CutStartText text={path} className="font-medium" />

@@ -14,7 +14,7 @@ export function SlashMenu(props: {
       {(c) => (
         <>
           <span className="font-mono">{invocation(c.name)}</span>
-          {c.argumentHint && <span className="text-muted-foreground/70">{c.argumentHint}</span>}
+          {c.argumentHint && <span className="text-muted-foreground">{c.argumentHint}</span>}
           <span className="ml-auto truncate text-muted-foreground">{c.description}</span>
         </>
       )}

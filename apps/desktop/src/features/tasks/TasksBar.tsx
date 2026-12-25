@@ -1,4 +1,4 @@
-import { ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ChoiceMenuItem } from '@/components/controls/ChoiceMenuItem';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
@@ -22,14 +22,15 @@ function Toggle(props: {
 }) {
   return (
     <Button
-      variant="ghost"
+      variant="outline"
       size="sm"
       aria-pressed={props.on}
       disabled={props.disabled}
       title={props.title}
-      className="font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+      className="font-normal"
       onClick={() => props.onChange(!props.on)}
     >
+      {props.on && <Check aria-hidden />}
       {props.children}
     </Button>
   );
@@ -53,7 +54,7 @@ export function TasksBar(props: {
   onQuery: (query: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-1 px-3 py-2">
+    <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
       {props.views}
       <Toggle on={props.withSession} onChange={props.onWithSession}>
         Has a session
@@ -75,12 +76,7 @@ export function TasksBar(props: {
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="font-normal text-muted-foreground"
-            data-testid="group-by"
-          >
+          <Button variant="outline" size="sm" className="font-normal" data-testid="group-by">
             Group: {GROUPINGS[props.grouping]}
             <ChevronDown aria-hidden />
           </Button>
@@ -106,7 +102,7 @@ export function TasksBar(props: {
       </span>
       <label
         htmlFor="tasks-search"
-        className="mr-2 ml-auto flex h-8 min-w-48 max-w-72 flex-1 items-center gap-2 rounded-md border bg-background px-2.5 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+        className="mr-2 ml-auto flex h-8 min-w-48 max-w-72 flex-1 items-center gap-2 rounded-md border border-input bg-background px-2.5 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/80"
       >
         <Search aria-hidden className="size-3.5 text-muted-foreground" />
         <input

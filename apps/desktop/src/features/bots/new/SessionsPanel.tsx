@@ -85,7 +85,7 @@ function FoundBot(props: { suggestion: BotSuggestion; onOpen: () => void }) {
         type="button"
         data-testid="found-bot"
         onClick={props.onOpen}
-        className="group flex w-full items-center gap-4 px-4 py-3.5 text-left outline-none hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+        className="group flex w-full items-center gap-4 px-4 py-3.5 text-left outline-none hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/80 focus-visible:ring-inset"
       >
         <BotAvatar avatar={template.avatar ?? DEFAULT_AVATAR} size={48} />
         <span className="min-w-0 flex-1 space-y-1">

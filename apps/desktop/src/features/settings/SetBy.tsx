@@ -8,7 +8,7 @@ export function SetByLine(props: { name: string; show: () => void }) {
       <Lock role="img" aria-label="Locked" aria-hidden={false} className="size-3" />
       <button
         type="button"
-        className="rounded-sm underline decoration-border underline-offset-4 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="rounded-sm underline decoration-border underline-offset-4 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80"
         onClick={props.show}
       >
         Set by {props.name}

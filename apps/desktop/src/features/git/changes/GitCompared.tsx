@@ -39,7 +39,7 @@ export function GitCompared(props: {
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
       <div className="flex min-h-0 flex-1" onKeyDown={stack.onKeyDown}>
-        <ListPane label="Git changes" ownScroll className="bg-card">
+        <ListPane label="Git changes" ownScroll>
           <div className="flex items-center gap-2 border-b py-1 pr-2 pl-3 text-xs text-muted-foreground">
             {counted(files.length, 'file')}
             <span className="ml-auto" />

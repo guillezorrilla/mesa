@@ -113,7 +113,7 @@ function Item(props: {
   return (
     <DropdownMenuItem
       aria-current={props.current || undefined}
-      className={props.current ? 'bg-accent' : undefined}
+      className={props.current ? 'bg-picked' : undefined}
       onSelect={props.onSelect}
     >
       {props.picture ?? <props.icon aria-hidden className="size-4 shrink-0" />}
