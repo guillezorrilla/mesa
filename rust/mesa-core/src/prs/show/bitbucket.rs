@@ -23,7 +23,7 @@ pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
 }
 
 /// Diffstat: each file's path (an added one has no `old`, a deleted one no `new`) and counts.
-fn diffstat(raw: &Value) -> Option<Vec<Value>> {
+pub fn diffstat(raw: &Value) -> Option<Vec<Value>> {
     raw.as_array()?
         .iter()
         .map(|f| {

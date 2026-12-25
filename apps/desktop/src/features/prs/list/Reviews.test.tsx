@@ -9,6 +9,7 @@ import {
   fakeBridge,
   fakePlatform,
   managedRow,
+  prRow,
   renderWithMesa,
 } from '@/lib/testing';
 import { liveReviews } from '../reviewSessions';
@@ -26,19 +27,18 @@ const pr = (
   number: number,
   bucket: PrRow['bucket'],
   over: Partial<PrRow> = {},
-): PrRow => ({
-  project,
-  provider: project === 'atlas-api' ? 'bitbucket' : 'github',
-  number,
-  title: `Change ${number}`,
-  url: `https://example.test/${project}/pull/${number}`,
-  branch: `feat/${number}`,
-  author: 'Dana Ruiz',
-  updatedAt: ago(30),
-  bucket,
-  since: { lastWord: null, commits: 0, replies: 0, resolved: 0, threads: 0 },
-  ...over,
-});
+): PrRow =>
+  prRow({
+    project,
+    provider: project === 'atlas-api' ? 'bitbucket' : 'github',
+    number,
+    title: `Change ${number}`,
+    url: `https://example.test/${project}/pull/${number}`,
+    branch: `feat/${number}`,
+    updatedAt: ago(30),
+    bucket,
+    ...over,
+  });
 const blocked: PrSetupRow = {
   project: 'pos-bridge',
   provider: 'bitbucket',

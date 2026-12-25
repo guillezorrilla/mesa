@@ -306,12 +306,7 @@ fn merge_state(raw: &Value) -> Option<(String, String, Value, String)> {
             r => rollups.push(Some(r.as_object()?.get("state")?.as_str()?)),
         }
     }
-    let checks = match rollups.first().copied().flatten() {
-        Some("SUCCESS") => json!("passing"),
-        Some("FAILURE" | "ERROR") => json!("failing"),
-        Some("PENDING" | "EXPECTED") => json!("pending"),
-        _ => Value::Null,
-    };
+    let checks = crate::prs::checks::row::github_rollup(rollups.first().copied().flatten());
     Some((state.to_lowercase(), mergeable.to_lowercase(), checks, head))
 }
 

@@ -240,14 +240,14 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &Value::Array(data), &text))
 }
 
-/// `list`: each project's PRs that need me, most urgent first; a CLI not ready is blocked, a read
-/// that fails a problem.
+/// `list`: each project's PRs that need me, most urgent first, with `--done` also the ones I am through
+/// with; a CLI not ready is blocked, a read that fails a problem.
 pub fn list(call: &Call) -> Option<ExitCode> {
     let rows = match providers(call, call.values.value("project")) {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
-    let all = call.values.given("all");
+    let (all, done) = (call.values.given("all"), call.values.given("done"));
     let mut probes: Vec<(&str, Value)> = Vec::new();
     let (mut prs, mut blocked, mut problems, mut quiet) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -268,9 +268,9 @@ pub fn list(call: &Call) -> Option<ExitCode> {
             continue;
         }
         let read = if *provider == "github" {
-            crate::prs::list::read(repo)
+            crate::prs::list::read(repo, done)
         } else {
-            crate::prs::bitbucket::read(repo)
+            crate::prs::bitbucket::read(repo, done)
         };
         // A CLI that does not answer in time is a timeout problem.
         let read = read.unwrap_or(Err(("timeout", None)));
@@ -286,26 +286,33 @@ pub fn list(call: &Call) -> Option<ExitCode> {
                 continue;
             }
         };
-        let before = prs.len();
-        for pr in &read {
-            if pr.author == me {
-                continue;
-            }
+        let mut listed = Vec::new();
+        for pr in read {
             // A time Date.parse reads apart from the ISO form counts as no evidence.
             let (bucket, since) =
-                crate::prs::list::bucket(pr, &me).unwrap_or(("other", Value::Null));
-            if bucket == "done" || (bucket == "other" && !all) {
+                crate::prs::list::bucket(&pr, &me).unwrap_or(("other", Value::Null));
+            let mine = pr.author == me;
+            // One that is closed is mine to see when I reviewed it.
+            let through = done && (pr.state == "open" || pr.reviews.iter().any(|r| r.0 == me));
+            if mine || (bucket == "done" && !through) || (bucket == "other" && !all) {
                 continue;
             }
-            let row = json!({"project": name, "provider": provider, "number": pr.number, "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at, "author": pr.author_name, "bucket": bucket, "since": since});
-            prs.push(row);
+            listed.push((pr, bucket, since));
         }
-        if prs.len() == before {
+        if *provider == "bitbucket" {
+            crate::prs::queue::bitbucket::read_each(repo, listed.iter_mut().map(|l| &mut l.0));
+        }
+        if listed.is_empty() {
             quiet.push(name.clone());
+        }
+        for (pr, bucket, since) in &listed {
+            let mut row = json!({"project": name, "provider": provider, "number": pr.number, "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at, "author": pr.author_name, "bucket": bucket, "since": since});
+            crate::prs::queue::place(&mut row, pr, &me);
+            prs.push(row);
         }
     }
     quiet.sort_by(|a, b| crate::shared::text::collate::js_cmp(a, b));
-    let rank = |b: &Value| BUCKETS.iter().position(|(k, _)| b["bucket"] == *k);
+    let rank = |b: &Value| BUCKETS.iter().position(|k| b["bucket"] == *k);
     prs.sort_by(|a, b| {
         rank(a).cmp(&rank(b)).then_with(|| {
             let (x, y) = (b["updatedAt"].as_str(), a["updatedAt"].as_str());
@@ -316,10 +323,6 @@ pub fn list(call: &Call) -> Option<ExitCode> {
     let cells: Vec<Vec<String>> = prs
         .iter()
         .map(|p| {
-            let label = BUCKETS
-                .iter()
-                .find(|(k, _)| p["bucket"] == *k)
-                .map_or("", |(_, l)| l);
             let since = &p["since"];
             let n = |k: &str| since[k].as_u64().unwrap_or_default();
             let evidence = if p["bucket"] == "updated" {
@@ -345,7 +348,7 @@ pub fn list(call: &Call) -> Option<ExitCode> {
             vec![
                 s(p, "project"),
                 format!("#{}", p["number"]),
-                label.to_owned(),
+                crate::prs::queue::words(p),
                 s(p, "author"),
                 evidence,
                 s(p, "title"),
@@ -379,13 +382,8 @@ pub fn list(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &data, &lines.join("\n")))
 }
 
-/// BUCKET_LABELS: the listed buckets, most urgent first, with their headings.
-const BUCKETS: [(&str, &str); 4] = [
-    ("need", "Needs your review"),
-    ("updated", "Updated since your review"),
-    ("waiting", "Waiting on the author"),
-    ("other", "Not for you"),
-];
+/// The buckets, most urgent first.
+const BUCKETS: [&str; 5] = ["need", "updated", "waiting", "other", "done"];
 
 #[cfg(test)]
 mod tests {

@@ -4943,6 +4943,10 @@
         "all": {
           "type": "boolean",
           "description": "Also list open PRs that are not for you"
+        },
+        "done": {
+          "type": "boolean",
+          "description": "Also list the PRs you approved, and the ones you reviewed that were merged or closed in the last 7 days"
         }
       },
       "example": "mesa prs --project lantern-cove"

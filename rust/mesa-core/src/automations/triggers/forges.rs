@@ -107,8 +107,8 @@ fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(Strin
 /// Each pull request of `opened` that waits for my first review, as `mesa prs` puts it in need.
 fn review_asked(provider: &str, repo: &str, opened: &[Value]) -> Result<Vec<Value>, &'static str> {
     let read = match provider {
-        "github" => crate::prs::list::read(repo),
-        _ => crate::prs::bitbucket::read(repo),
+        "github" => crate::prs::list::read(repo, false),
+        _ => crate::prs::bitbucket::read(repo, false),
     };
     let (me, prs) = read.ok_or("timeout")?.map_err(|(reason, _)| reason)?;
     let waits = |n: &Value| {
