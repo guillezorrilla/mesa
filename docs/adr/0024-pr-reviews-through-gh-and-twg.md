@@ -268,9 +268,11 @@ Evidence: `rust/mesa-cli/tests/app_pr_list.rs` (a fake `twg` that counts its cal
 The owner wants agents and bots to merge and resolve with Mesa's commands. This replaces "Only a person" of #1715.
 
 - **Who.** A plain session, a bot's session and Claude Code outside Mesa run `mesa prs merge` and `mesa prs resolve` (with `--reopen`), on GitHub and Bitbucket. In a session of a project, `mesa prs merge <number>` is enough.
-- **Who not.** A review session, as it reads untrusted pull request text, and an advisor, whose verdict is all it has, are refused before a provider call. Their deny rules stay. A session of another profile than the one the command names is refused too, as Mesa cannot tell there whether it reviews.
+- **Who not.** A review session, as it reads untrusted pull request text, and an advisor, whose verdict is all it has, are refused before a provider call. Their deny rules stay. A session of another profile than the one the command names is refused too, as Mesa cannot tell there whether it reviews; `mesa prs defaults --review` has the same guard, so it refuses one as well.
 - **What stays a person's:** finishing a review, approving, and deciding on findings.
 - **The checks are the same for everyone:** who may merge, the allowed methods, the moved head, and the refusal of a conflict, a failing check or a blocking rule until `--yes`.
 - **The receipt** of a merge or a resolve has the session that did it as `actor`. Claude Code outside Mesa has no session, so its receipt has none.
+
+Left open: the guard reads the caller's own record. A session that a review session starts, or hands off to, is a plain session (#803), so it may merge and resolve, as it could before #1715. A command run without `MESA_SESSION_ID` reads as one outside Mesa.
 
 Evidence: `rust/mesa-cli/tests/app_pr_merge.rs` (`an_agent_merges_and_resolves`, `a_review_session_and_an_advisor_neither_merge_nor_resolve`, each on both providers). Fakes only: nothing was merged or resolved on a real pull request.

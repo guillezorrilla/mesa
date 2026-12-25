@@ -283,10 +283,10 @@ fn bitbucket_threads_are_resolved_and_opened_again() {
 fn threads_on_github() -> Live {
     let live = on_github();
     let on = json!({"data": {"node": {"pullRequest": {"number": 12, "repository": {"nameWithOwner": "acme/lantern-cove"}}}}});
-    let done = |name: &str, resolved: bool| json!({"data": {name: {"thread": {"id": "1", "isResolved": resolved}}}});
+    let answer = |name: &str, resolved: bool| json!({"data": {name: {"thread": {"id": "1", "isResolved": resolved}}}});
     let (resolved, reopened) = (
-        done("resolveReviewThread", true),
-        done("unresolveReviewThread", false),
+        answer("resolveReviewThread", true),
+        answer("unresolveReviewThread", false),
     );
     also(
         &live,
@@ -365,6 +365,7 @@ fn a_review_session_and_an_advisor_neither_merge_nor_resolve() {
                 &["prs", "merge", "lantern-cove", number, "--yes"][..],
                 &["prs", "resolve", "lantern-cove", number, "1"],
                 &["prs", "resolve", "lantern-cove", number, "1", "--reopen"],
+                &["prs", "defaults", "lantern-cove", "--review", "post"],
             ] {
                 let args = [args, &["--profile", "default", "--json"]].concat();
                 let refused = live.said(&args, "", &agent);
