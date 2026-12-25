@@ -323,6 +323,18 @@ test('Merge asks first, squashes, and reads the list again', async () => {
   expect(byTestId('merge-pr-dialog')).toHaveLength(0);
 });
 
+test('a merge in one project reads the list of every project again too', async () => {
+  const { byTestId, lists } = await reviews(
+    { 'prs merge': () => envelope({ number: 55, receipt: null }) },
+    { project: 'storefront' },
+  );
+  const every = () => lists().filter((c) => !c.includes('--project')).length;
+  const before = every();
+  await click(byTestId('step-merge')[0]);
+  await click(byTestId('confirm-merge-pr')[0]);
+  expect(every()).toBe(before + 1);
+});
+
 test('a signed out CLI keeps its set up line, also with nothing else to show', async () => {
   const { byTestId, views } = await reviews({
     prs: () =>
