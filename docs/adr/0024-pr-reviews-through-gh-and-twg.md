@@ -162,7 +162,22 @@ The PR screen writes Pending drafts on lines and in threads and finishes the rev
 
 - What is being written is kept on this Mac, per profile and pull request, from the first key until it is saved or cancelled: a refresh, a visit elsewhere, a failed save and a failed finish leave it. A comment remembers the head its lines are of: after a push it waits for the person to say it is still there. The verdict is not kept, so an approval is picked each time.
 - On Since your review the old lines are of the reviewed commit, not of the base, so a comment on one would land on another line: an old line there leads to All changes instead. A new line is looked for in all the changes before a comment on it can be saved, as that diff is the one the provider takes comments on.
-- An undecided finding has no card and no Edit there until #1700. Finish review counts it apart, with the ones held back, as not sent.
+- An undecided finding is not a draft of the person's there. Finish review counts it apart, with the ones held back, as not sent. Its own card came with #1700, below.
 - `mesa prs show --json` gives my `verdict` by the list's rule, so the screen says it after a finish.
 
 Evidence: `apps/desktop/src/features/prs/pullRequest/writing/writing.test.tsx`, `rust/mesa-cli/tests/app_prs.rs` (`prs_show_says_my_verdict`), and the app on a throwaway profile with faked providers. No comment or review was sent to a real pull request.
+
+## Amended 2026-12-25: deciding on findings, and asking about a line (#1700)
+
+The PR screen shows each undecided finding on its line, or in the thread it answers, with its score, and Keep as my comment, Edit and Discard, which are `mesa prs keep`, `edit-draft` and `discard`. While a review session of the pull request works, the screen reads it again every 10 seconds, and once more when the session is through. A finding held back names the head its lines are of (`finding.head` in `mesa prs show --json`): after a push it is on no line, as the same number may be other code.
+
+`mesa prs ask <project> <number>` puts a question about lines (`--path --line [--from] [--side] --text`), or the summary of my review from my own drafts (`--summary`), to the agent the project reviews with, on its subscription (ADR-0004). What it needs is read first and given to it, as untrusted text in fences: the lines, the file around them, its changes and the threads there. The agent is held to answering by how it is started, not by its prompt (`rust/mesa-core/src/agents/ask.rs`):
+
+- Claude Code runs with no tools at all (`--tools ""`), no MCP servers and no settings, so no hooks and no plugins.
+- Codex has no switch for every tool. Its shell is off, and its sandbox denies every file and the network to what stays. `--strict-config` makes a Codex that does not know one of these settings refuse to run.
+- Antigravity has no such switch, so an ask in its projects is refused with the reason, and the app does not offer it.
+- It is no Mesa session: no record, no tmux window, no transcript (`--no-session-persistence`, `--ephemeral`). Claude Code lists even such a run among its running sessions, which the board reads, so asks run in a folder of their own, `~/.mesa/<profile>/asks`, and the board leaves that folder out. Naming a session by itself goes the same way.
+
+Mesa keeps no answer and writes no receipt; the app keeps one on this Mac until the person closes it or makes it a comment. Nothing is sent by an ask. One that fails or takes over 120 seconds says so where the question is, and the question stays.
+
+Evidence: `rust/mesa-cli/tests/app_prs.rs` (`prs_ask_*`: the arguments each agent is held by, the fences, no session, record or provider write, each failure), `findings/findings.test.tsx` and `asking/asking.test.tsx` in `apps/desktop/src/features/prs/pullRequest/`. On 2026-12-25 both CLIs were run for real with these arguments and invented text: Claude Code started with an empty list of tools and MCP servers, wrote no file and left no transcript; Codex 0.179.0 could not write a file, list a folder or read `/etc/hosts`. No finding was decided on a real pull request.

@@ -5,7 +5,8 @@ import { type Place, shortPlace } from '../threads/threadPlace';
 /** One comment in the column: where it is and how it starts; pressing it goes there. */
 export function CommentRow(props: {
   place: Place;
-  who: string;
+  /** Who said it, when its group does not. */
+  who?: string;
   body: string;
   /** The one last gone to, kept in sight. */
   selected?: boolean;
@@ -41,7 +42,8 @@ export function CommentRow(props: {
         {props.state}
       </span>
       <span className="line-clamp-3 break-words text-[13px] leading-snug">
-        <span className="font-medium">{props.who}</span> {props.body}
+        {props.who && <span className="font-medium">{props.who} </span>}
+        {props.body}
       </span>
       {props.note && <span className="text-muted-foreground text-xs">{props.note}</span>}
     </button>

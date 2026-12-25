@@ -1,18 +1,22 @@
 import type { PrDetail } from '@mesa/core';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { lineLabel } from '@/features/git/diff/notes/lineLabel';
 import { endsOf } from '@/features/git/diff/notes/useLinePick';
 import type { LinesPlace } from '@/lib/client/projects/prs';
+import type { PrAsks } from '../asking/usePrAsks';
 import type { PrActs } from '../usePrActs';
 import { SinceField } from './SinceField';
 import type { LineComment, PrWriting } from './usePrWriting';
+import { useSave } from './useSave';
 import { WritingField } from './WritingField';
 
-/** A new comment on lines of a file. */
+/** A new comment on lines of a file, or a question to the agent about them. */
 export function CommentField(props: {
   pr: PrDetail;
   acts: Pick<PrActs, 'draft'>;
   writing: PrWriting;
+  asks: Pick<PrAsks, 'who' | 'ask'>;
   comment: LineComment;
   /** It is on no line shown, so it says its own place. */
   placed?: boolean;
@@ -21,22 +25,53 @@ export function CommentField(props: {
   /** Its line is one of the changes since my review. */
   since?: boolean;
 }) {
-  const { pr, writing, comment } = props;
+  const { pr, writing, asks, comment } = props;
   const { id, path, side, head } = comment;
   const { first, last } = endsOf(comment);
   const lines = lineLabel(first, last, side);
   const place: LinesPlace = { path, line: last, side, ...(last > first ? { from: first } : {}) };
+  const { busy, clear } = useSave(pr, id);
+  // A question kept from when the project had an agent to ask is a comment now.
+  const who = comment.ask ? asks.who : undefined;
   const field = {
     pr,
     id,
-    name: `Comment on ${lines.toLowerCase()}`,
     label: props.placed ? `${path}, ${lines.toLowerCase()}` : lines,
-    placeholder: `A comment for ${pr.author}`,
-    save: 'Add draft',
-    hint: props.hint ? 'Shift and another plus for several lines' : undefined,
+    choice: asks.who && (
+      <SegmentedControl
+        label="What this is"
+        options={[
+          ['comment', 'Comment'],
+          ['ask', `Ask ${asks.who}`],
+        ]}
+        value={who ? 'ask' : 'comment'}
+        disabled={busy}
+        onChange={(to) => {
+          clear();
+          writing.setAsk(id, to === 'ask');
+        }}
+      />
+    ),
+    initial: comment.initial,
     focus: writing.fresh === id,
-    onSave: (text: string) => props.acts.draft(place, text),
     onClose: () => writing.close(id),
+    ...(who
+      ? {
+          name: `Ask about ${lines.toLowerCase()}`,
+          placeholder: 'What do you want to know about this code?',
+          save: busy ? 'Asking' : 'Ask',
+          hint: busy
+            ? `${who} is reading the code. This can take a minute.`
+            : 'Only you see the answer',
+          onSave: (text: string) => asks.ask(place, text),
+        }
+      : {
+          name: `Comment on ${lines.toLowerCase()}`,
+          placeholder: `A comment for ${pr.author}`,
+          save: 'Add draft',
+          hint: props.hint ? 'Shift and another plus for several lines' : undefined,
+          onSave: (text: string) => props.acts.draft(place, text),
+        }),
   };
   // After a push the same number may be another line, which only the person can tell.
   if (head && pr.headSha && head !== pr.headSha)
@@ -50,7 +85,7 @@ export function CommentField(props: {
               size="xs"
               variant="outline"
               className="text-foreground"
-              onClick={() => writing.comment(path, comment)}
+              onClick={() => writing.comment(path, comment, { id })}
             >
               Keep it here
             </Button>
@@ -58,5 +93,9 @@ export function CommentField(props: {
         }
       />
     );
-  return props.since ? <SinceField {...field} place={place} /> : <WritingField {...field} />;
+  return props.since && !who ? (
+    <SinceField {...field} place={place} />
+  ) : (
+    <WritingField {...field} />
+  );
 }

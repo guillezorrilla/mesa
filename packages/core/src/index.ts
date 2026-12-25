@@ -240,7 +240,7 @@ export type { Bucket } from './prs/buckets.js';
 export type { CheckedRun, CheckLog, PrChecks, PrComment, PrCreated } from './prs/checks.js';
 export type { PrDefaults, ReviewMode } from './prs/defaults.js';
 export type { MergeMethod } from './prs/merge-methods.js';
-export type { PrDraft } from './prs/reader.js';
+export type { PrAnswer, PrDraft, PrFinding } from './prs/reader.js';
 export type {
   PrDetail,
   PrFileText,

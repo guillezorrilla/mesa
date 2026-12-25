@@ -2805,6 +2805,19 @@ Delete one of your pending draft comments on a pull request, or an agent's findi
 
 Example: `mesa prs discard lantern-cove 482 PRRC_kwDOA1`
 
+### `mesa prs ask <project> <number> [--text <string>] [--path <string>] [--line <string>] [--from <string>] [--side <string>] [--summary]`
+
+Ask the project's agent about lines of a pull request, or for your review's summary from your own drafts; it can only answer: it writes no file or comment and leaves no session, and only you see it
+
+- `--text <string>`: Your question, with --path and --line
+- `--path <string>`: The file the lines are in
+- `--line <string>`: The line, or the last one of a range
+- `--from <string>`: The first line of a range that ends at --line
+- `--side <string>`: The version the lines are of, new (default) or old, for a removed line
+- `--summary`: Write the review's summary from your drafts instead
+
+Example: `mesa prs ask lantern-cove 482 --path src/cart.ts --line 57 --text "Can this be null?"`
+
 ### `mesa prs keep <project> <number> <id>`
 
 Make an agent's finding on a pull request your own draft, so prs finish sends it; one held back is left as a pending draft again; a person does this, never an agent

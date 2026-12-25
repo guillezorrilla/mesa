@@ -5165,6 +5165,41 @@
       "example": "mesa prs discard lantern-cove 482 PRRC_kwDOA1"
     },
     {
+      "name": "prs ask",
+      "summary": "Ask the project's agent about lines of a pull request, or for your review's summary from your own drafts; it can only answer: it writes no file or comment and leaves no session, and only you see it",
+      "args": [
+        "project",
+        "number"
+      ],
+      "flags": {
+        "text": {
+          "type": "string",
+          "description": "Your question, with --path and --line"
+        },
+        "path": {
+          "type": "string",
+          "description": "The file the lines are in"
+        },
+        "line": {
+          "type": "string",
+          "description": "The line, or the last one of a range"
+        },
+        "from": {
+          "type": "string",
+          "description": "The first line of a range that ends at --line"
+        },
+        "side": {
+          "type": "string",
+          "description": "The version the lines are of, new (default) or old, for a removed line"
+        },
+        "summary": {
+          "type": "boolean",
+          "description": "Write the review's summary from your drafts instead"
+        }
+      },
+      "example": "mesa prs ask lantern-cove 482 --path src/cart.ts --line 57 --text \"Can this be null?\""
+    },
+    {
       "name": "prs keep",
       "summary": "Make an agent's finding on a pull request your own draft, so prs finish sends it; one held back is left as a pending draft again; a person does this, never an agent",
       "args": [

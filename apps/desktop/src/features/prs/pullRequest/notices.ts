@@ -78,7 +78,7 @@ export function prNotices(pr: PrDetail, now: number, since?: PrSince | null): No
       text: `${counted(mine, 'draft comment')} ${one ? 'is' : 'are'} waiting on ${PR_CLIS[pr.provider].name}. Only you can see ${one ? 'it' : 'them'} until you finish the review.`,
     });
   }
-  const findings = undecided(pr);
+  const findings = undecided(pr).length;
   if (findings)
     notices.push({
       kind: 'findings',

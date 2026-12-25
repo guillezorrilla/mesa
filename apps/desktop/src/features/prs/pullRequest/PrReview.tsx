@@ -2,9 +2,12 @@ import type { PrDetail, PrDraft, TreeRow } from '@mesa/core';
 import { useRef } from 'react';
 import { KeptColumn } from '@/components/layout/KeptColumn';
 import { useDiffLook } from '@/features/git/diff/look/useDiffLook';
+import { agentWord } from './asking/agentWord';
+import { usePrAsks } from './asking/usePrAsks';
 import { ChangesBar } from './changes/ChangesBar';
 import { ChangesPane } from './changes/ChangesPane';
 import { FilesColumn } from './changes/FilesColumn';
+import { FinishDialog } from './finish/FinishDialog';
 import { PrNotices } from './PrNotices';
 import { prNotes } from './prNotes';
 import { AboutPanel } from './side/AboutPanel';
@@ -25,12 +28,15 @@ const DIFF_MIN = 360;
 export function PrReview(props: {
   pr: PrDetail;
   /** Where to land, once the changes are read. */
-  at?: 'answers';
+  at?: 'answers' | 'decide';
   acts: PrActs;
   sessions: readonly TreeRow[];
+  /** The project's agent; undefined until it is read. */
+  agent: string | null | undefined;
   onDiscard: (draft: PrDraft) => void;
-  /** Opens Finish review. */
-  onFinish: () => void;
+  /** Finish review is open. */
+  finishing: boolean;
+  onFinishing: (open: boolean) => void;
 }) {
   const { pr, acts } = props;
   const row = useRef<HTMLDivElement>(null);
@@ -40,11 +46,15 @@ export function PrReview(props: {
   const { columns, stack, threads, tab } = review;
   const { room } = stack;
   const writing = usePrWriting(pr);
+  const asks = usePrAsks(pr, props.agent);
+  const who = agentWord(props.agent);
   const notes = prNotes({
     pr,
     acts,
     threads,
     writing,
+    asks,
+    who,
     shows: review.shows,
     since: review.view === 'since',
     whole: review.whole?.path,
@@ -56,7 +66,8 @@ export function PrReview(props: {
         pr={pr}
         since={review.since}
         onAnswers={review.answers}
-        onFinish={props.onFinish}
+        onDecide={review.decide}
+        onFinish={() => props.onFinishing(true)}
       />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
       <div ref={row} onKeyDown={stack.onKeyDown} className="relative flex min-h-0 flex-1">
@@ -125,18 +136,19 @@ export function PrReview(props: {
             <SideColumn
               tab={tab}
               onTab={review.setTab}
-              comments={pr.threads.length + pr.drafts.length + pr.conversation.length}
+              comments={
+                pr.threads.length + pr.drafts.length + pr.heldBack.length + pr.conversation.length
+              }
               onHide={() => columns.showSide(false)}
             >
               {tab === 'comments' ? (
                 <CommentsPanel
                   pr={pr}
-                  threads={threads}
+                  acts={acts}
+                  who={who}
+                  review={review}
                   notes={notes}
-                  inDiff={review.inDiff}
-                  onGo={review.goToThread}
-                  onGoToDraft={review.goToPlace}
-                  canGoTo={review.canGoTo}
+                  answers={asks.answers}
                   onDiscard={props.onDiscard}
                 />
               ) : (
@@ -146,6 +158,18 @@ export function PrReview(props: {
           </KeptColumn>
         )}
       </div>
+      {props.finishing && (
+        <FinishDialog
+          pr={pr}
+          asks={asks}
+          onFinish={acts.finish}
+          onDecide={() => {
+            props.onFinishing(false);
+            review.decide?.();
+          }}
+          onClose={() => props.onFinishing(false)}
+        />
+      )}
     </>
   );
 }

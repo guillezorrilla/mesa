@@ -3,8 +3,8 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { shortPlace } from '../threads/threadPlace';
 import type { PrActs } from '../usePrActs';
+import { EditField } from './EditField';
 import { editId, type PrWriting } from './usePrWriting';
-import { WritingField } from './WritingField';
 
 /** A draft of mine: that only I see it, its words, and the ways to change and discard it. */
 export function DraftNote(props: {
@@ -20,21 +20,7 @@ export function DraftNote(props: {
 }) {
   const { draft, writing } = props;
   const id = editId(draft.id);
-  if (writing.isOpen(id))
-    return (
-      <WritingField
-        pr={props.pr}
-        id={id}
-        name={`Edit draft on ${shortPlace(draft)}`}
-        label="Edit your draft"
-        placeholder="Your comment"
-        initial={draft.body}
-        save="Save draft"
-        focus={writing.fresh === id}
-        onSave={(text) => props.acts.editDraft(draft.id, text)}
-        onClose={() => writing.close(id)}
-      />
-    );
+  if (writing.isOpen(id)) return <EditField {...props} />;
   return (
     <article
       aria-label={`Your draft, ${shortPlace(draft)}`}

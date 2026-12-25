@@ -15,6 +15,7 @@ export function WritingField(props: {
   /** Names it for readers. */
   name: string;
   label: string;
+  choice?: ReactNode;
   placeholder: string;
   initial?: string;
   save: string;
@@ -39,6 +40,7 @@ export function WritingField(props: {
     <NoteField
       name={props.name}
       label={props.label}
+      choice={props.choice}
       placeholder={props.placeholder}
       save={props.save}
       hint={props.hint}

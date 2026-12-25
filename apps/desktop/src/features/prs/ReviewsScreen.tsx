@@ -72,7 +72,7 @@ export function ReviewsScreen(props: {
         kind: 'pr',
         project: pr.project,
         number: pr.number,
-        ...(step === 'answers' || step === 'finish' ? { at: step } : {}),
+        ...(step === 'answers' || step === 'decide' || step === 'finish' ? { at: step } : {}),
       }),
     onSetup: (row) => onView({ kind: 'prs-setup', project: row.project }),
   };

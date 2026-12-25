@@ -1,9 +1,11 @@
 import type { MergeMethod, Result } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
+import { useState } from 'react';
 import { said, useToast, warningOf } from '@/components/status/Toast';
 import { useCall, useRun } from '@/lib/calls/useCommand';
 import type { DraftPlace, FinishAs, PrRef } from '@/lib/client/projects/prs';
 import { useSharedPrs } from '../usePrs';
+import { type Finding, keepingOrder } from './drafts';
 
 const FINISHED: Record<FinishAs, string> = {
   comment: 'Commented on',
@@ -17,6 +19,7 @@ export function usePrActs({ project, number }: PrRef, read: () => Promise<void>)
   const call = useCall();
   const toast = useToast();
   const listed = useSharedPrs();
+  const [keeping, setKeeping] = useState(false);
   // My drafts and a merge change whose turn it is, so the Reviews list is read again too.
   const changed = async () => {
     void listed?.list.refresh();
@@ -39,6 +42,23 @@ export function usePrActs({ project, number }: PrRef, read: () => Promise<void>)
       written(await call('prs.draft', { project, number, place, text })),
     editDraft: async (id: string, text: string) =>
       written(await call('prs.editDraft', { project, number, id, text })),
+    /** Findings are being made mine. */
+    keeping,
+    /** Makes `findings` my own drafts, one after the other, and says which ones did not become so. */
+    keep: async (findings: readonly Finding[]) => {
+      setKeeping(true);
+      const failed: string[] = [];
+      for (const { id } of keepingOrder(findings)) {
+        const result = await call('prs.keep', { project, number, id });
+        if (!result.ok) failed.push(result.error.message);
+      }
+      await changed();
+      setKeeping(false);
+      const [why] = failed;
+      if (!why) return;
+      const some = `${failed.length} of ${findings.length} findings were not kept: ${why}`;
+      toast(findings.length > 1 ? some : why);
+    },
     /** Sends my review, and says so; resolves to why not when it did not go. */
     finish: async (as: FinishAs, text: string) => {
       const result = await call('prs.finish', { project, number, as, text });

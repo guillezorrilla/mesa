@@ -13,6 +13,8 @@ export function NoteField(props: {
   name: string;
   /** What it is on, at its top: `Line 3`, `Lines 3-5`, `File`. */
   label: string;
+  /** At the end of that line: what else it can be. */
+  choice?: ReactNode;
   placeholder: string;
   initial?: string;
   /** What its button says. */
@@ -48,7 +50,10 @@ export function NoteField(props: {
   };
   return (
     <div className="my-1.5 grid max-w-3xl gap-2 rounded-md border border-state-waiting/60 bg-background p-2.5 font-sans">
-      <p className="font-medium text-[13px]">{props.label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 break-words font-medium text-[13px]">{props.label}</p>
+        {props.choice}
+      </div>
       <Textarea
         ref={box}
         aria-label={props.name}

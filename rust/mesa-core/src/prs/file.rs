@@ -32,7 +32,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 /// The file's path in the repository, and its text.
-fn text(at: &Reached, number: f64, path: &str) -> Result<(String, String), Failure> {
+pub(crate) fn text(at: &Reached, number: f64, path: &str) -> Result<(String, String), Failure> {
     let path = git_path::port::relative_file_path(path.to_owned()).map_err(Failure::usage)?;
     let n = number_text(number.trunc());
     let read = if at.provider == "github" {

@@ -107,7 +107,8 @@ fn finished(call: &Call) -> Result<ExitCode, Failure> {
     let sorted = findings.sort(&drafts);
     allowed(&at, &read, &n, verdict, text, &sorted)?;
 
-    findings.hold(&sorted)?;
+    let head = read.detail.get("headSha").cloned().unwrap_or_default();
+    findings.hold(&sorted, &head)?;
     let held = sorted.undecided.len();
     let sent = clear(&at, number, &sorted).and_then(|()| match at.provider {
         "github" => send_github(&at.repo, number, verdict, text, &sorted.mine),

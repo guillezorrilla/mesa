@@ -8,7 +8,15 @@ import { prKey } from '../../prKey';
  * A comment being written on lines of a file, named by the line it was begun on; `head` is the
  * pull request's head those lines are of.
  */
-export type LineComment = LineSpan & { id: string; path: string; head?: string };
+export type LineComment = LineSpan & {
+  id: string;
+  path: string;
+  head?: string;
+  /** Its words are a question to the agent, not a comment. */
+  ask?: boolean;
+  /** The words it was begun with. */
+  initial?: string;
+};
 /** The fields that are open: comments on lines, the last one begun last, and answers and edits by id. */
 type Open = { comments: LineComment[]; others: string[] };
 
@@ -26,13 +34,20 @@ export function usePrWriting(pr: PrRef & { headSha?: string }) {
   const [open, change] = useProfileKeptLive<Open>('pr-writing', prKey(pr), NONE);
   // The one opened last in this visit, which takes the keyboard; one kept from before does not.
   const [fresh, setFresh] = useState<string>();
-  /** Opens a field on lines of `path`; one begun on the same line takes these lines. */
-  const comment = (path: string, { side, from, to }: LineSpan) => {
-    const id = `comment:${side}:${from}:${path}`;
+  /**
+   * Opens a field on lines of `path`; one begun on the same line, or the one `begun` names, takes these
+   * lines and stays what it was.
+   */
+  const comment = (
+    path: string,
+    { side, from, to }: LineSpan,
+    begun: Partial<Pick<LineComment, 'id' | 'head' | 'initial'>> = {},
+  ) => {
+    const { id = `comment:${side}:${from}:${path}`, head = pr.headSha, initial } = begun;
     change(({ comments, others }) => ({
       comments: [
         ...comments.filter((each) => each.id !== id),
-        { side, from, to, id, path, ...(pr.headSha ? { head: pr.headSha } : {}) },
+        { initial, ...comments.find((each) => each.id === id), side, from, to, id, path, head },
       ],
       others,
     }));
@@ -45,7 +60,15 @@ export function usePrWriting(pr: PrRef & { headSha?: string }) {
     /** Takes the lines up to `line` into the comment last begun on that side of `path`. */
     extend: (path: string, side: LineSpan['side'], line: number) => {
       const last = open.comments.filter((each) => each.path === path && each.side === side).at(-1);
-      comment(path, { side, from: last?.from ?? line, to: line });
+      comment(path, { side, from: last?.from ?? line, to: line }, { id: last?.id });
+    },
+    /** Makes a comment being written a question to the agent, or a comment again. */
+    setAsk: (id: string, ask: boolean) => {
+      change(({ comments, others }) => ({
+        comments: comments.map((each) => (each.id === id ? { ...each, ask } : each)),
+        others,
+      }));
+      setFresh(id);
     },
     /** Whether an answer or an edit is being written. */
     isOpen: (id: string) => open.others.includes(id),
