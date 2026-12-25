@@ -15,7 +15,7 @@ export function RowSubject(props: { pr: PrRow; review?: RowReview; onOpen: () =>
       type="button"
       data-testid="pr-row"
       {...ROW_OPENER}
-      className="flex w-full min-w-0 items-center gap-3 rounded-md p-1 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="flex w-full min-w-0 items-center gap-3 rounded-md p-1 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80"
       onClick={props.onOpen}
     >
       <PersonAvatar name={pr.author} className="size-8 text-xs" />

@@ -38,7 +38,7 @@ export function ThreadCard(props: {
           <button
             type="button"
             aria-expanded={open}
-            className="-ml-1.5 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="-ml-1.5 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80"
             onClick={() => props.onOpen(!open)}
           >
             <Chevron aria-hidden className="size-4 shrink-0 text-muted-foreground" />

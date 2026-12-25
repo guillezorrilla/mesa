@@ -32,7 +32,7 @@ export function CommentRow(props: {
       title={place.path ?? undefined}
       className={cn(
         'relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2.5 rounded-md px-2 py-2.5 hover:bg-accent/50',
-        selected && 'bg-accent',
+        selected && 'bg-picked hover:bg-picked',
       )}
     >
       {props.face}
@@ -55,7 +55,7 @@ export function CommentRow(props: {
         type="button"
         aria-labelledby={id}
         aria-current={selected || undefined}
-        className="absolute inset-0 rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="absolute inset-0 rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80"
         onClick={props.onGo}
       />
       {props.children && (

@@ -61,7 +61,7 @@ export function ChecksFact(
       title="Show the checks"
       className={cn(
         look,
-        'rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/80',
       )}
       onClick={onOpen}
     >

@@ -63,7 +63,7 @@ export function CheckRow(props: {
             type="button"
             aria-expanded={open}
             aria-controls={id}
-            className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/80"
             onClick={() => setOpen(!open)}
           >
             {label}
