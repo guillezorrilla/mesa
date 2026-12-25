@@ -1,6 +1,5 @@
 import type { ReviewMode } from '@mesa/core';
 import { useState } from 'react';
-import { runSteps, type StartStep } from '@/lib/calls/runSteps';
 import { useRun } from '@/lib/calls/useCommand';
 import type { PrRef } from '@/lib/client/projects/prs';
 import { useUsualReview } from './useUsualReview';
@@ -14,37 +13,24 @@ const RUNNING: Record<ReviewMode, string> = {
 /**
  * Starts a review session on the PR, or finds the one running: one `mesa prs start`, which reads
  * the PR (with my last comments on a re-review), checks out its head and opens the session.
- * `steps` is what StartProgress shows; it opens `session` on its own once done. `note` says when
- * the review already running leaves its comments the other way than was asked.
+ * `note` says when the review already running leaves its comments the other way than was asked.
  */
 export function useStartReview(ref: PrRef) {
   const run = useRun();
   const { usual, save } = useUsualReview(ref.project);
-  const [steps, setSteps] = useState<StartStep[]>();
+  const [starting, setStarting] = useState(false);
   const [session, setSession] = useState<string>();
   const [note, setNote] = useState<string>();
-  /**
-   * Starts the review as `label` says the one step does; `always` first keeps `mode` as the
-   * project's usual one, inside the step, so nothing can be started twice meanwhile.
-   */
-  const start = (mode: ReviewMode, always: boolean, label: string) => {
+  /** `always` first keeps `mode` as the project's usual one. */
+  const start = async (mode: ReviewMode, always: boolean) => {
     setSession(undefined);
     setNote(undefined);
-    return runSteps(
-      [
-        {
-          label,
-          run: async () => {
-            if (always) await save(mode);
-            const started = await run('prs.start', { ...ref, mode });
-            if (started?.existing && started.mode !== mode) setNote(RUNNING[started.mode]);
-            if (started) setSession(started.session);
-            return started;
-          },
-        },
-      ],
-      setSteps,
-    );
+    setStarting(true);
+    if (always) await save(mode);
+    const started = await run('prs.start', { ...ref, mode });
+    if (started?.existing && started.mode !== mode) setNote(RUNNING[started.mode]);
+    if (started) setSession(started.session);
+    setStarting(false);
   };
-  return { usual, steps, session, note, start, reset: () => setSteps(undefined) };
+  return { usual, starting, session, note, start };
 }

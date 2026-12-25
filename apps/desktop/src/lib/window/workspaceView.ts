@@ -53,7 +53,11 @@ export type WorkspaceView =
   /** Cloud Logs in a mode, picked by `query`; Ask showing conversation `ask` when given. */
   | { kind: 'logs'; mode?: CloudMode; query?: CloudFilters; ask?: string; prompt?: string }
   /** One pull request's detail, in the place of the Reviews list. */
-  | ({ kind: 'pr' } & PrRef);
+  | ({
+      kind: 'pr';
+      /** Where on it to land: the first new answer to my comments; its changes when not said. */
+      at?: 'answers';
+    } & PrRef);
 
 /** The views Reviews shows: its list alone, one pull request, or a provider's setup. */
 export type ReviewsView = Extract<WorkspaceView, { kind: 'reviews' | 'pr' | 'prs-setup' }>;

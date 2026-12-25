@@ -13,13 +13,16 @@ export function AutoMergeLine(props: { method: MergeMethod; onCancel: () => Prom
       return undefined;
     });
   return (
-    <div data-testid="auto-merge-on" className="flex items-center gap-2">
-      <span className="inline-flex items-center gap-1.5 text-foreground text-sm">
-        <Clock aria-hidden className="size-3.5 text-primary" />
-        Merges when checks pass · {MERGE_LABELS[props.method]}
+    <div
+      data-testid="auto-merge-on"
+      className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b px-4 py-1"
+    >
+      <span className="inline-flex items-center gap-2.5 text-sm">
+        <Clock aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        Merges when checks pass ({MERGE_LABELS[props.method]})
       </span>
       <Button
-        size="sm"
+        size="xs"
         variant="outline"
         data-testid="cancel-auto-merge"
         disabled={acting}

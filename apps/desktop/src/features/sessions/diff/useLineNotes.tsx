@@ -99,37 +99,39 @@ export function useLineNotes(path: string, rows: DiffRow[], notes: DiffNotes) {
     }
   };
   const slots: LineSlots = {
-    held: new Set([...mine.filter(placed).map((n) => n.end), ...(draft ? [draft.end] : [])]),
-    gutter: (n) => (
-      <span
-        className={cn(
-          'absolute inset-y-0 left-0 flex items-center',
-          range && n >= range.line && n <= range.end && 'right-0 bg-state-working/20',
-        )}
-        onPointerOver={() => drag && drag.to !== n && setDrag({ ...drag, to: n })}
-      >
-        <button
-          type="button"
-          aria-label={`Add note on line ${n}`}
-          title="Add note (c; drag or Shift+arrows for several lines)"
-          data-note-line={n}
-          onKeyDown={onKey(n)}
-          className="ml-0.5 grid size-4 place-items-center rounded-sm bg-state-working text-background opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100"
-          onPointerDown={(event) => {
-            event.preventDefault();
-            setDrag({ from: n, to: n });
-          }}
-          // A keyboard press, or a click the drag listener missed: this line, or the drag.
-          onClick={() => {
-            setDraft(spanOf(drag ?? { from: n, to: n }));
-            setDrag(undefined);
-          }}
+    held: ({ newLine: n }) =>
+      n !== undefined && (draft?.end === n || mine.some((note) => placed(note) && note.end === n)),
+    gutter: ({ newLine: n }) =>
+      n !== undefined && (
+        <span
+          className={cn(
+            'absolute inset-y-0 left-0 flex items-center',
+            range && n >= range.line && n <= range.end && 'right-0 bg-state-working/20',
+          )}
+          onPointerOver={() => drag && drag.to !== n && setDrag({ ...drag, to: n })}
         >
-          <Plus aria-hidden className="size-3" />
-        </button>
-      </span>
-    ),
-    below: (n) => {
+          <button
+            type="button"
+            aria-label={`Add note on line ${n}`}
+            title="Add note (c; drag or Shift+arrows for several lines)"
+            data-note-line={n}
+            onKeyDown={onKey(n)}
+            className="ml-0.5 grid size-4 place-items-center rounded-sm bg-state-working text-background opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100"
+            onPointerDown={(event) => {
+              event.preventDefault();
+              setDrag({ from: n, to: n });
+            }}
+            // A keyboard press, or a click the drag listener missed: this line, or the drag.
+            onClick={() => {
+              setDraft(spanOf(drag ?? { from: n, to: n }));
+              setDrag(undefined);
+            }}
+          >
+            <Plus aria-hidden className="size-3" />
+          </button>
+        </span>
+      ),
+    below: ({ newLine: n }) => {
       const here = mine.filter((note) => placed(note) && note.end === n);
       const writing = draft && draft.line > 0 && draft.end === n;
       if (!here.length && !writing) return null;

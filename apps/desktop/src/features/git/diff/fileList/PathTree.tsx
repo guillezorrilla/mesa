@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { TreeFolderRow } from '@/components/lists/TreeFolderRow';
 import { useToggleSet } from '@/lib/useToggleSet';
-import type { DiffTreeNode } from './diffTree';
+import { type DiffTreeNode, treeOrder } from './diffTree';
 import { treeRow } from './treeKeys';
 
 /** A row's left padding at `depth`: a chevron's width a level, past the list's own 12px. */
@@ -17,6 +17,10 @@ export function PathTree<T extends { path: string }>(props: {
   tree: DiffTreeNode<T>[];
   current?: string | undefined;
   renderFile: (file: T, indent: number) => ReactNode;
+  /** Shows every folder open, as for what a search found; those closed come back closed after. */
+  allOpen?: boolean;
+  /** What a closed folder's row says of the files inside. */
+  closedNote?: (files: T[]) => ReactNode;
 }) {
   const { current, renderFile } = props;
   const [closed, toggle, setClosed] = useToggleSet();
@@ -31,7 +35,7 @@ export function PathTree<T extends { path: string }>(props: {
     nodes.map((node) => {
       if (node.kind === 'file')
         return <li key={node.file.path}>{renderFile(node.file, indent(depth))}</li>;
-      const expanded = !closed.has(node.path);
+      const expanded = props.allOpen || !closed.has(node.path);
       return (
         <li key={`${node.path}/`}>
           <TreeFolderRow
@@ -39,6 +43,7 @@ export function PathTree<T extends { path: string }>(props: {
             expanded={expanded}
             indent={indent(depth) - CHEVRON_SHIFT}
             title={node.path}
+            trailing={expanded ? undefined : props.closedNote?.(treeOrder(node.children))}
             className="py-1 pr-3 text-muted-foreground"
             onClick={() => toggle(node.path)}
             {...treeRow()}

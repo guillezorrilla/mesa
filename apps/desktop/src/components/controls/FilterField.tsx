@@ -30,6 +30,12 @@ export function FilterField(props: {
         placeholder={props.placeholder}
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !props.value) return;
+          // It clears the search alone, not the dialog around it too.
+          event.stopPropagation();
+          props.onChange('');
+        }}
       />
       {!props.value && props.hint}
     </label>

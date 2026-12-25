@@ -30,7 +30,8 @@ export function CheckRow(props: {
   check: CheckedRun;
   project: string;
   provider: PrChecks['provider'];
-  agent: SendToAgent;
+  /** With none, a check's log is not offered. */
+  agent?: SendToAgent;
 }) {
   const { check, project, provider, agent } = props;
   const { icon: Icon, tone, word } = STATE[check.state];
@@ -38,7 +39,7 @@ export function CheckRow(props: {
   const [chosen, setOpen] = useState<boolean>();
   const open = chosen ?? (check.state === 'failing' && steps.length > 0);
   const id = useId();
-  const opens = steps.length > 0 || check.log !== undefined;
+  const opens = steps.length > 0 || (agent !== undefined && check.log !== undefined);
   const Chevron = open ? ChevronDown : ChevronRight;
   const label = (
     <>
@@ -79,7 +80,7 @@ export function CheckRow(props: {
       </div>
       {open && (
         <div id={id}>
-          {check.log && (
+          {agent && check.log && (
             <CheckLog
               project={project}
               log={check.log}

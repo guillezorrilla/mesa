@@ -39,13 +39,17 @@ export function DiffLine(props: {
   slots?: LineSlots | undefined;
 }) {
   const { line, slots, look } = props;
-  const n = line.newLine;
-  const gutter = slots && n !== undefined ? slots.gutter(n) : null;
-  const below = slots && n !== undefined ? slots.below(n) : null;
+  const gutter = slots?.gutter?.(line);
+  const below = slots?.below(line);
   const Cells = look.side ? SideCells : InlineCells;
   return (
     // Contents, so its cells stay in the grid while a hover anywhere on the line shows the gutter.
-    <div className="group/line contents" data-change={props.change}>
+    <div
+      className="group/line contents"
+      data-change={props.change}
+      data-old={line.oldLine}
+      data-new={line.newLine}
+    >
       <Cells line={line} look={look} gutter={gutter} />
       {below && <div className="col-span-full">{below}</div>}
     </div>

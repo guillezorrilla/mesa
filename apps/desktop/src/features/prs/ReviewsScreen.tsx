@@ -27,6 +27,13 @@ export function ReviewsScreen(props: {
   const prs = useSharedPrs();
   const list = prs?.list.data;
   const [look, setLook] = useState<QueueLook>({ tab: 'all', query: '' });
+  // A pull request has the whole screen, and its own way back in its head.
+  if (view.kind === 'pr')
+    return (
+      <div data-testid="reviews-screen" className="h-full">
+        {props.children}
+      </div>
+    );
   if (view.kind !== 'reviews')
     return (
       <div data-testid="reviews-screen" className="h-full overflow-auto px-6 pt-3 pb-5">
@@ -60,7 +67,13 @@ export function ReviewsScreen(props: {
     ),
     sessions: props.sessions,
     agentOf: (name) => props.projects?.find((row) => row.name === name)?.agent,
-    onOpen: (pr) => onView({ kind: 'pr', project: pr.project, number: pr.number }),
+    onOpen: (pr, step) =>
+      onView({
+        kind: 'pr',
+        project: pr.project,
+        number: pr.number,
+        ...(step === 'answers' ? { at: 'answers' } : {}),
+      }),
     onSetup: (row) => onView({ kind: 'prs-setup', project: row.project }),
   };
   return (
