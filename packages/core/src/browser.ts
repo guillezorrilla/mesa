@@ -117,14 +117,7 @@ export {
 } from './profile/terminal-palettes.js';
 export { repositoryUrl } from './projects/project-url.js';
 export { moveSession, orderSessions, withSessionOrder } from './projects/session-order.js';
-export {
-  actionable,
-  BUCKET_LABELS,
-  bucketRank,
-  commentPlace,
-  prStatus,
-  threadProgress,
-} from './prs/buckets.js';
+export { commentPlace, prStatus, threadProgress } from './prs/buckets.js';
 export { MERGE_LABELS, MERGE_METHODS } from './prs/merge-methods.js';
 export { PR_CLIS } from './prs/provider.js';
 export { PROMPT_ONLY, promptGuarded } from './prs/review-guard.js';

@@ -10,7 +10,10 @@ export function useUsualReview(project: string) {
   const run = useRun();
   const save = async (review: ReviewMode) => {
     const saved = await run('prs.defaults', { project, review });
-    if (saved) read.mutate(() => saved);
+    if (!saved) return;
+    read.mutate(() => saved);
+    // The other rows of the Reviews list on this project too.
+    void read.refreshEverywhere();
   };
   const usual = read.data?.review ?? (read.error ? 'drafts' : undefined);
   return { usual, save };

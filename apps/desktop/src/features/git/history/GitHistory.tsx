@@ -1,11 +1,11 @@
 import type { GitGraphCommit } from '@mesa/core';
 import { ChartNoAxesColumn, GitCompareArrows } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { FilterField } from '../changes/FilterField';
 import { DiffViewMenu } from '../diff/look/DiffViewMenu';
 import { useDiffLook } from '../diff/look/useDiffLook';
 import type { OpenFile } from '../diff/stack/DiffStack';
