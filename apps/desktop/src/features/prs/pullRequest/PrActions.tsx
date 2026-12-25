@@ -3,6 +3,7 @@ import { reviewing } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { reviewSessionsOf } from '../reviewSessions';
+import { myDrafts } from './drafts';
 import { MergeButton } from './MergeButton';
 import { StartReview } from './start/StartReview';
 import type { PrActs } from './usePrActs';
@@ -26,7 +27,7 @@ export function PrActions(props: {
 }) {
   const { pr, acts } = props;
   const navigate = useNavigate();
-  const mine = pr.drafts.filter((draft) => !draft.finding).length;
+  const mine = myDrafts(pr).length;
   const { live } = reviewSessionsOf(props.sessions, pr);
   const round = ROUND[pr.bucket];
   // An idle round the author has news since is not opened as is: Re-review asks prs start, which

@@ -18,14 +18,15 @@ export function PrHead(props: {
   const { pr } = props;
   const failing = pr.checkList.filter(({ state }) => state === 'failing').length;
   return (
-    <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+    // In a narrow window the actions go under the title.
+    <header className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
       <IconButton
         label="Back to Reviews"
         icon={ArrowLeft}
         data-testid="back-to-reviews"
         onClick={props.onBack}
       />
-      <div className="mr-2 min-w-0 flex-1">
+      <div className="mr-2 min-w-72 flex-1 basis-0">
         <h1 className="flex min-w-0 items-center gap-2 text-[15px]">
           <span title={pr.title} className="min-w-0 truncate font-semibold">
             {pr.title}
@@ -44,7 +45,7 @@ export function PrHead(props: {
           </span>
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         {props.children}
         <PageLink href={pr.url} label={`Open on ${PR_CLIS[pr.provider].name}`} />
       </div>

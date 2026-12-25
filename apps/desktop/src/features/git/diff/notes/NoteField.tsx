@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Kbd } from '@/components/text/Kbd';
 import { Button } from '@/components/ui/button';
@@ -23,7 +23,7 @@ export function NoteField(props: {
   /** Its words can be written, but not saved now. */
   held?: boolean;
   /** Why the last save did not go through, or one cannot. */
-  failed?: string;
+  failed?: ReactNode;
   /** Takes the keyboard as it shows; it does unless told not to. */
   focus?: boolean;
   /** Told of each change of the words. */
@@ -64,7 +64,7 @@ export function NoteField(props: {
           // The diff's own keys (j, k, Escape) stay out of a note being written.
           event.stopPropagation();
           if (event.key === 'Enter' && event.metaKey) save();
-          if (event.key === 'Escape') onClose();
+          if (event.key === 'Escape' && !busy) onClose();
         }}
       />
       <ErrorLine>{props.failed}</ErrorLine>

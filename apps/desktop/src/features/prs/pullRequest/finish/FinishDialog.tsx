@@ -5,9 +5,10 @@ import { ChoiceCards } from '@/components/controls/ChoiceCards';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Textarea } from '@/components/ui/textarea';
-import { useAct } from '@/lib/calls/useAct';
 import type { FinishAs } from '@/lib/client/projects/prs';
+import { myDrafts } from '../drafts';
 import { useKeptText } from '../writing/useKeptText';
+import { useSave } from '../writing/useSave';
 import { FinishWarnings } from './FinishWarnings';
 
 const VERDICTS = [
@@ -36,23 +37,18 @@ export function FinishDialog(props: {
   // Never kept: an approval is picked each time.
   const [as, setAs] = useState<FinishAs>('comment');
   const [text, keep] = useKeptText(pr, 'finish');
-  const [failed, setFailed] = useState<string>();
-  const { act, acting } = useAct();
-  const mine = pr.drafts.filter((draft) => !draft.finding).length;
+  const { busy, failed, run } = useSave(pr, 'finish');
+  const mine = myDrafts(pr).length;
   const empty = as !== 'approve' && !text.trim() && mine === 0;
   const host = PR_CLIS[pr.provider].name;
   const send = () =>
-    act(async () => {
-      setFailed(undefined);
-      const why = await props.onFinish(as, text);
-      if (why !== undefined) {
-        setFailed(why);
-        return undefined;
-      }
-      keep(undefined);
-      onClose();
-      return undefined;
-    });
+    run(
+      () => props.onFinish(as, text),
+      () => {
+        keep(undefined);
+        onClose();
+      },
+    );
   return (
     <ActionDialog
       testId="finish-review-dialog"
@@ -66,20 +62,20 @@ export function FinishDialog(props: {
       note={empty ? 'Write a few words, or comment on a line first.' : undefined}
       cancel="Not yet"
       submit={{
-        label: acting ? 'Sending' : SEND[as],
+        label: busy ? 'Sending' : SEND[as],
         testId: 'confirm-finish-review',
-        disabled: acting || empty,
+        disabled: busy || empty,
       }}
       onSubmit={() => void send()}
       // While it is sent there is an answer to wait for.
-      onCancel={() => !acting && onClose()}
+      onCancel={() => !busy && onClose()}
     >
       <ChoiceCards label="Your verdict" value={as} choices={VERDICTS} onChange={setAs} />
       <Textarea
         aria-label="Your words"
         placeholder={`A few words for ${pr.author}, if you like`}
         value={text}
-        readOnly={acting}
+        readOnly={busy}
         className="max-h-60 min-h-24 text-sm"
         onChange={(event) => keep(event.target.value)}
       />

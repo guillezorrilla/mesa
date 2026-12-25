@@ -162,12 +162,7 @@ fn text(d: &Value) -> String {
     let status = if !drafts.is_empty() {
         let count = drafts.len();
         let plural = if count == 1 { "" } else { "s" };
-        let submit = if d["provider"] == "github" {
-            "Submit on GitHub"
-        } else {
-            "Finish review in Bitbucket"
-        };
-        format!("{count} pending draft{plural}: {submit}")
+        format!("{count} pending draft{plural}: mesa prs finish sends yours")
     } else {
         match d["bucket"].as_str().unwrap_or_default() {
             _ if d["reviewed"]["moved"] == true => "Updated since your review",

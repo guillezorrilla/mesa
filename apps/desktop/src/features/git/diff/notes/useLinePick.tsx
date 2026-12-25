@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useEffectEvent, useState } from 'react';
 import { cn } from '@/lib/utils';
 import type { LineSlots } from '../GitDiffRows';
 import type { LineRef } from '../lines/lineRef';
+import { GutterButton } from './GutterButton';
 
 type Side = NonNullable<LineRef['side']>;
 /** Lines of one side of a file, from the one picked first to the last, whichever way that went. */
@@ -100,14 +101,14 @@ export function useLinePick(options: {
           drag && drag.side === side && drag.to !== n && setDrag({ ...drag, to: n })
         }
       >
-        <button
-          type="button"
-          aria-label={options.name(n, side)}
+        <GutterButton
+          label={options.name(n, side)}
+          icon={Plus}
           title={options.title}
           data-note-line={n}
           data-note-side={side}
           onKeyDown={onKey(side, n)}
-          className="ml-0.5 grid size-4 place-items-center rounded-sm bg-state-working text-background opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100"
+          className="bg-state-working text-background"
           onPointerDown={(event) => {
             event.preventDefault();
             if (!(event.shiftKey && onExtend)) setDrag(here);
@@ -118,9 +119,7 @@ export function useLinePick(options: {
             onPick(drag ?? here);
             setDrag(undefined);
           }}
-        >
-          <Plus aria-hidden className="size-3" />
-        </button>
+        />
       </span>
     );
   };

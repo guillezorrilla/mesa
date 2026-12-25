@@ -50,6 +50,7 @@ export function ThreadedFile(props: {
       onAll && side === 'old' ? (
         <OldLineAsk
           line={line.oldLine}
+          asked={isAsked(line)}
           onAsk={() => ask(isAsked(line) ? undefined : line.oldLine)}
         />
       ) : (

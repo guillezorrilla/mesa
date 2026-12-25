@@ -6,11 +6,11 @@ import { ChangesBar } from './changes/ChangesBar';
 import { ChangesPane } from './changes/ChangesPane';
 import { FilesColumn } from './changes/FilesColumn';
 import { PrNotices } from './PrNotices';
+import { prNotes } from './prNotes';
 import { AboutPanel } from './side/AboutPanel';
 import { CommentsPanel } from './side/CommentsPanel';
 import { SideColumn } from './side/SideColumn';
 import type { PrActs } from './usePrActs';
-import { usePrNotes } from './usePrNotes';
 import { usePrReview } from './usePrReview';
 import { usePrWriting } from './writing/usePrWriting';
 
@@ -40,12 +40,13 @@ export function PrReview(props: {
   const { columns, stack, threads, tab } = review;
   const { room } = stack;
   const writing = usePrWriting(pr);
-  const notes = usePrNotes({
+  const notes = prNotes({
     pr,
     acts,
     threads,
     writing,
     shows: review.shows,
+    since: review.view === 'since',
     whole: review.whole?.path,
     onDiscard: props.onDiscard,
   });
@@ -72,9 +73,7 @@ export function PrReview(props: {
               files={review.view === 'since' && review.diff.data ? [] : pr.files}
               stack={stack}
               search={search}
-              notesOn={(path) =>
-                notes.on(path, review.view === 'since').filter(({ counts }) => counts).length
-              }
+              notesOn={(path) => notes.on(path).filter(({ counts }) => counts).length}
               onHide={() => columns.showFiles(false)}
               current={review.current}
               onShow={review.showFile}
@@ -98,6 +97,9 @@ export function PrReview(props: {
             onFiles={columns.files ? undefined : () => columns.showFiles(true)}
             onSide={columns.side ? undefined : () => columns.showSide(true)}
           />
+          {review.diff.data && notes.adrift.length > 0 && (
+            <div className="max-h-1/2 shrink-0 overflow-y-auto border-b px-3">{notes.adrift}</div>
+          )}
           <ChangesPane
             pr={pr}
             view={review.view}
@@ -126,11 +128,6 @@ export function PrReview(props: {
               comments={pr.threads.length + pr.drafts.length + pr.conversation.length}
               onHide={() => columns.showSide(false)}
             >
-              {review.diff.data && notes.adrift.length > 0 && (
-                <div className="px-3">
-                  {notes.adrift.map((comment) => notes.commentField(comment, { placed: true }))}
-                </div>
-              )}
               {tab === 'comments' ? (
                 <CommentsPanel
                   pr={pr}

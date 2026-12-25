@@ -5,6 +5,7 @@ import { beforeEach, expect, test } from 'vitest';
 import {
   button,
   click,
+  deferred,
   diffMeta,
   envelope,
   failure,
@@ -156,7 +157,7 @@ test('a reply is a draft in its thread', async () => {
   ]);
   expect(thread()?.textContent).toContain('Draft, only you see it');
   expect(thread()?.textContent).toContain('A minute.');
-  expect(card('Your draft, cache.ts:40 (old)')).toBeNull();
+  expect(thread()?.contains(card('Your draft, cache.ts:40 (old)'))).toBe(true);
 });
 
 test('a draft is edited where it is, a finding is left as it was, and Discard asks', async () => {
@@ -318,7 +319,7 @@ test('since my review, an old line takes no comment and leads to all the changes
   await click(labelled('Comment on line 42 (old)'));
   await fill(box('Comment on line 42 (old)'), 'Why drop it?');
   await click(radio('Since your review'));
-  expect(box('Comment on line 42 (old)')?.closest('[role="tabpanel"]')).not.toBeNull();
+  expect(document.body.textContent).toContain('src/edge/cache.ts, line 42 (old)');
   expect(box('Comment on line 42 (old)')?.value).toBe('Why drop it?');
   expect(asked('draft')).toEqual([]);
 });
@@ -339,4 +340,54 @@ test('since my review, a new line is taken only when all the changes show it too
   await save('Comment on line 42');
   expect(asked('draft')).toHaveLength(1);
   expect(asked('draft')[0]).toEqual(expect.arrayContaining(['--line=42', '--side=new']));
+});
+
+test('after a push a comment waits until I say its line is still the one', async () => {
+  let headSha = 'a1';
+  const answers = { 'prs draft': () => envelope({ ...DRAFT, receipt: null }) };
+  await show(() => prDetail({ headSha }), answers);
+  await click(labelled('Comment on line 42'));
+  await fill(box('Comment on line 42'), 'And the height?');
+  headSha = 'b2';
+  const { asked } = await show(() => prDetail({ headSha }), answers);
+  expect(document.body.textContent).toContain('The branch changed since you began this');
+  await save('Comment on line 42');
+  expect(asked('draft')).toEqual([]);
+  await click(button('Keep it here'));
+  expect(box('Comment on line 42')?.value).toBe('And the height?');
+  await save('Comment on line 42');
+  expect(asked('draft')).toHaveLength(1);
+});
+
+test('a comment being saved is not sent twice when its field is drawn elsewhere, and says why it failed', async () => {
+  const reply = deferred();
+  const { asked } = await show(() => prDetail({ reviewed: { commit: 'a1', moved: true } }), {
+    'prs diff': (args) =>
+      args.includes('--since-review')
+        ? envelope({ rows: SINCE_ROWS, since: { commit: 'a1', gone: false, commits: 1 } })
+        : envelope({ rows: PR_ROWS }),
+    'prs draft': () => reply.promise,
+  });
+  await click(labelled('Comment on line 42'));
+  await fill(box('Comment on line 42'), 'And the height?');
+  await save('Comment on line 42');
+  await click(radio('All changes'));
+  expect(box('Comment on line 42')?.readOnly).toBe(true);
+  await save('Comment on line 42');
+  expect(asked('draft')).toHaveLength(1);
+  await act(async () => reply.resolve(failure('GitHub did not answer', 'internal')));
+  expect(document.body.textContent).toContain('GitHub did not answer');
+  expect(box('Comment on line 42')?.value).toBe('And the height?');
+});
+
+test('what waits on the provider counts my drafts, and says findings apart', async () => {
+  const finding = { session: 'rev00001', score: 8, at: '2026-12-25T00:00:00Z' };
+  const { byTestId } = await show(() =>
+    prDetail({ drafts: [{ ...DRAFT, finding }], verdict: 'approved' }),
+  );
+  const status = byTestId('pr-status')[0]?.textContent;
+  expect(status).not.toContain('draft comment');
+  expect(status).toContain('1 finding from the agent is not decided yet. Only you can see it.');
+  // Its author pushed since, which does not hide what I said.
+  expect(status).toContain('You approved it. lee-park pushed 3 commits');
 });

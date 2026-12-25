@@ -2,11 +2,11 @@ import type { PrDetail, PrDraft } from '@mesa/core';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import type { PrNotes } from '../prNotes';
 import { CommentText } from '../threads/CommentText';
 import { ThreadState } from '../threads/ThreadState';
 import type { Thread } from '../threads/threadPlace';
 import type { PrThreads } from '../threads/usePrThreads';
-import type { PrNotes } from '../usePrNotes';
 import { CommentRow } from './CommentRow';
 
 /** Every comment on the pull request: my unsent drafts, the threads, and what is on no line. */

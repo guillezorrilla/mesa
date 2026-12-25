@@ -6,7 +6,7 @@ import type { useDiffLook } from '@/features/git/diff/look/useDiffLook';
 import { DiffStack } from '@/features/git/diff/stack/DiffStack';
 import type { DiffStackState } from '@/features/git/diff/stack/useDiffStack';
 import type { CommandState } from '@/lib/calls/useCommand';
-import type { PrNotes } from '../usePrNotes';
+import type { PrNotes } from '../prNotes';
 import { WholeFile } from '../wholeFile/WholeFile';
 import type { PrWriting } from '../writing/usePrWriting';
 import { ThreadedFile } from './ThreadedFile';
@@ -42,7 +42,7 @@ export function ChangesPane(props: {
             renderFile={(section) => (
               <ThreadedFile
                 section={section}
-                notes={notes.on(section.file.path, props.view === 'since')}
+                notes={notes.on(section.file.path)}
                 writing={writing}
                 onAll={props.view === 'since' ? () => props.onAll(section.file.path) : undefined}
               />
@@ -80,9 +80,7 @@ export function ChangesPane(props: {
           onComment={(line) => writing.comment(whole.path, { side: 'new', from: line, to: line })}
           onClose={() => props.onWhole(undefined)}
         >
-          {writing.comments
-            .filter(({ path, side }) => path === whole.path && side === 'new')
-            .map((comment) => notes.commentField(comment))}
+          {notes.onWhole}
         </WholeFile>
       )}
     </div>

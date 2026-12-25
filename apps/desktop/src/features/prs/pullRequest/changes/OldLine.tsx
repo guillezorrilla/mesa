@@ -1,19 +1,24 @@
 import { Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { GutterButton } from '@/features/git/diff/notes/GutterButton';
 
 /** In place of the + on an old line of the changes since my review: says why it has none. */
-export function OldLineAsk(props: { line: number | undefined; onAsk: () => void }) {
+export function OldLineAsk(props: {
+  line: number | undefined;
+  /** Its note shows. */
+  asked: boolean;
+  onAsk: () => void;
+}) {
   return (
     <span className="absolute inset-y-0 left-0 flex items-center">
-      <button
-        type="button"
-        aria-label={`Why no comment on line ${props.line} (old)`}
+      <GutterButton
+        label={`Why no comment on line ${props.line} (old)`}
+        icon={Info}
         title="A comment on an old line needs All changes"
-        className="ml-0.5 grid size-4 place-items-center rounded-sm bg-muted text-foreground opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100"
+        aria-expanded={props.asked}
+        className="bg-muted text-foreground"
         onClick={props.onAsk}
-      >
-        <Info aria-hidden className="size-3" />
-      </button>
+      />
     </span>
   );
 }

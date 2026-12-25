@@ -158,9 +158,9 @@ Evidence: `rust/mesa-cli/tests/app_prs.rs` on real git repositories (a merge of 
 
 ## Amended 2026-12-25: writing in the app (#1699)
 
-The PR screen writes Pending drafts on lines and in threads and finishes the review, through `mesa prs draft`, `edit-draft` and `finish`; it has no rule of its own for a place, and shows a provider's refusal where the words are.
+The PR screen writes Pending drafts on lines and in threads and finishes the review, through `mesa prs draft`, `edit-draft` and `finish`; except on Since your review it has no rule of its own for a place, and shows a provider's refusal where the words are.
 
-- What is being written is kept on this Mac, per profile and pull request, from the first key until it is saved or cancelled: a refresh, a visit elsewhere, a failed save and a failed finish leave it. The verdict is not kept, so an approval is picked each time.
+- What is being written is kept on this Mac, per profile and pull request, from the first key until it is saved or cancelled: a refresh, a visit elsewhere, a failed save and a failed finish leave it. A comment remembers the head its lines are of: after a push it waits for the person to say it is still there. The verdict is not kept, so an approval is picked each time.
 - On Since your review the old lines are of the reviewed commit, not of the base, so a comment on one would land on another line: an old line there leads to All changes instead. A new line is looked for in all the changes before a comment on it can be saved, as that diff is the one the provider takes comments on.
 - An undecided finding has no card and no Edit there until #1700. Finish review counts it apart, with the ones held back, as not sent.
 - `mesa prs show --json` gives my `verdict` by the list's rule, so the screen says it after a finish.
