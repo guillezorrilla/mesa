@@ -53,7 +53,7 @@ export function ExplorerResultsPanel(props: {
     />
   );
   return (
-    <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-2">
+    <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-2">
       <ExplorerChart
         entries={older.entries}
         filters={props.filters}
@@ -61,6 +61,15 @@ export function ExplorerResultsPanel(props: {
         olderBusy={older.busy}
         volume={props.volume}
       />
+      <header className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <h3 className="text-sm font-semibold">
+          {older.entries.length.toLocaleString()}{' '}
+          {older.entries.length === 1 ? 'log entry' : 'log entries'}
+        </h3>
+        <span className="text-xs text-muted-foreground">
+          Select entries to ask about them or start a fix
+        </span>
+      </header>
       <div
         ref={list}
         className={cn(

@@ -12,7 +12,6 @@ export type EntryActions = {
   onSelect: (entry: CloudLogEntry) => void;
   onShow: (entry: CloudLogEntry) => void;
   onHide: (entry: CloudLogEntry) => void;
-  onAsk: (entry: CloudLogEntry) => void;
   onFix: (entry: CloudLogEntry) => void;
   onCopy: (entry: CloudLogEntry, format: CopyFormat) => void;
   onCopyText: (text: string, what: string) => void;
