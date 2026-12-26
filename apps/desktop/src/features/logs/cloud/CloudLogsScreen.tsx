@@ -17,7 +17,7 @@ import { restoredFilters } from './restoredFilters';
 import { CloudSetupPanel } from './setup/CloudSetupPanel';
 import type { CloudLogsView } from './types';
 import { useCloudLogsConfig } from './useCloudLogsConfig';
-import { CloudQueryLibrary } from './views/CloudLogsSection';
+import { CloudQueryLibrary } from './views/CloudQueryLibrary';
 import { SaveViewDialog } from './views/SaveViewDialog';
 
 /**
