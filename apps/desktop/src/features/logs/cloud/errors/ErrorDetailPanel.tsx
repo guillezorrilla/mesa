@@ -10,7 +10,7 @@ import {
   splitMessage,
   startedAfter,
 } from '@mesa/core/browser';
-import { ExternalLink, MessageSquareText, Rocket, Wrench } from 'lucide-react';
+import { ExternalLink, MessageSquareText, Rocket, ScanSearch, Wrench } from 'lucide-react';
 import { ExternalLink as Link } from '@/components/controls/ExternalLink';
 import { CountPill } from '@/components/figures/CountPill';
 import { Sparkline } from '@/components/figures/Sparkline';
@@ -69,20 +69,25 @@ export function ErrorDetailPanel(props: {
   // The range the chart spans, as core counts it: `since` back from now.
   const now = useNow();
   const from = Date.parse(sinceTime(props.filters.since ?? '1h', new Date(now)));
+  const occurrences = {
+    env: props.filters.env,
+    since: props.filters.since,
+    all: props.filters.all,
+    projects: [group.project],
+    filter: query,
+  };
   const explore = (extra?: string) =>
     props.onExplore({
-      ...props.filters,
-      projects: [group.project],
-      services: undefined,
+      ...occurrences,
       filter: extra ? `${query} AND ${extra}` : query,
     });
   return (
-    <article aria-label="Error detail" className="grid content-start gap-6 p-6">
+    <article
+      aria-label="Error detail"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5 p-5"
+    >
       <header className="grid gap-2">
-        <h2
-          className="font-mono text-[13px] font-semibold [overflow-wrap:anywhere]"
-          title={group.message}
-        >
+        <h2 className="text-base font-semibold [overflow-wrap:anywhere]" title={group.message}>
           {plainTitle(group.message)}
         </h2>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -95,8 +100,8 @@ export function ErrorDetailPanel(props: {
             <ServiceDot key={service} service={service} colorKey={`${group.project}/${service}`} />
           ))}
           <span>{group.project}</span>
-          <span>first {dayTime(group.firstSeen, now)}</span>
-          <span>last {dayTime(group.lastSeen, now)}</span>
+          <span>First seen {dayTime(group.firstSeen, now) || 'unknown'}</span>
+          <span>Last seen {dayTime(group.lastSeen, now) || 'unknown'}</span>
           {group.reported && (
             <span>{group.reported.count.toLocaleString()} in all envs (Error Reporting)</span>
           )}
@@ -107,6 +112,9 @@ export function ErrorDetailPanel(props: {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <Button size="sm" className="h-7" onClick={() => explore()}>
+            <ScanSearch aria-hidden /> View in Logs Explorer
+          </Button>
           <Button size="sm" variant="outline" className="h-7" onClick={() => props.onAsk(group)}>
             <MessageSquareText aria-hidden /> Ask about this
           </Button>
@@ -222,7 +230,7 @@ export function ErrorDetailPanel(props: {
         </Section>
       )}
       <Section title="Occurrences">
-        <ErrorOccurrencesPanel group={group} filters={props.filters} onExplore={() => explore()} />
+        <ErrorOccurrencesPanel group={group} filters={occurrences} />
       </Section>
     </article>
   );
