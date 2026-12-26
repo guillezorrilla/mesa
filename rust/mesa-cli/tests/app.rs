@@ -1,5 +1,5 @@
 //! The app cases, one program for all of them: `mesa`'s commands run as a person runs them. A program a
-//! file would build `common` once each, and leave cores idle while each ends its longest case.
+//! file would build `common` once each, and leave cores idle while each ends its longest case. A new file goes in the list here; `verify.sh` fails on one that is not.
 #![cfg(debug_assertions)]
 
 mod common;
@@ -194,16 +194,3 @@ mod app_windows;
 mod app_worker;
 mod app_workflow;
 mod app_worktrees;
-
-/// A file that is not in the list above would not run, and nothing would say so.
-#[test]
-fn every_file_of_cases_is_in_this_program() {
-    let here = include_str!("app.rs");
-    let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests")).unwrap();
-    for file in files {
-        let name = file.unwrap().file_name().into_string().unwrap();
-        if let Some(name) = name.strip_suffix(".rs").filter(|name| *name != "app") {
-            assert!(here.contains(&format!("\nmod {name};\n")), "{name}");
-        }
-    }
-}

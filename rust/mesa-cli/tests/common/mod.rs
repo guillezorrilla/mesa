@@ -994,7 +994,7 @@ fn write(path: &Path, text: &str) {
 
 /// A program at `path` that runs `body`, kept beside it as `<path>.sh`. The program is a link to one
 /// starter for the whole test process: macOS checks a file the first time it runs, which takes
-/// longer than most of what a case runs.
+/// longer than most of what a case runs. Replace one with `Live::tool`: to write into it changes all.
 fn script(path: &Path, body: &str) {
     static STARTER: OnceLock<PathBuf> = OnceLock::new();
     let starter = STARTER.get_or_init(|| {

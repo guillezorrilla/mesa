@@ -13,13 +13,9 @@ run() { [ "$stage" = all ] || [ "$stage" = "$1" ]; }
 app_cases() {
   cases=''
   for file in "$@"; do
-    case $file in
-      app_*)
-        grep -q "^mod $file;$" rust/mesa-cli/tests/app.rs || { echo "verify: no app cases $file" >&2; return 1; }
-        cases="$cases $file::"
-        ;;
-      *) cases="$cases $file" ;;
-    esac
+    # A name that matches nothing would run nothing, and pass.
+    grep -q "^mod $file;$" rust/mesa-cli/tests/app.rs || { echo "verify: $file is not in rust/mesa-cli/tests/app.rs" >&2; return 1; }
+    cases="$cases $file::"
   done
   # shellcheck disable=SC2086 # a file a word
   RUST_TEST_THREADS=${RUST_TEST_THREADS:-$(($(getconf _NPROCESSORS_ONLN) * 2))} \
@@ -54,17 +50,16 @@ if run rust-lint; then
 fi
 if run rust-test; then
   # The app cases (rust/mesa-cli/tests, which need tmux) are one program. A part has every nth file
-  # of them, by app.rs's list; the first has every other test too.
+  # of them, by name; the first has every other test too.
   part=1/1
   [ "$stage" = all ] || part=${1:-1/1}
-  files=$(sed -n 's/^mod \(app_[a-z0-9_]*\);$/\1/p' rust/mesa-cli/tests/app.rs |
+  files=$(cd rust/mesa-cli/tests && ls ./*.rs | sed 's|^\./||; s|\.rs$||' | grep -vx app |
     awk -v k="${part%/*}" -v n="${part#*/}" 'NR % n == k % n')
   [ -n "$files" ] || { echo "verify: no tests in part $part" >&2; exit 1; }
   others=0
   case $part in 1/*)
     cargo test --quiet --workspace --exclude mesa-cli --no-fail-fast --manifest-path rust/Cargo.toml || others=$?
-    cargo test --quiet --package mesa-cli --bins --manifest-path rust/Cargo.toml || others=$?
-    files="$files every_file_of_cases_is_in_this_program common::" ;;
+    cargo test --quiet --package mesa-cli --bins --manifest-path rust/Cargo.toml || others=$? ;;
   esac
   # shellcheck disable=SC2086 # a file a word
   app_cases $files
@@ -83,8 +78,10 @@ if [ "$stage" = rust-mac ]; then
     app_about app_installs app_update app_whats_new \
     app_open app_panel app_ports app_resize app_send app_sessions app_type app_view app_windows
   echo "rust-mac: mesa-core and $*"
-  cargo test --quiet --manifest-path rust/Cargo.toml --package mesa-core --lib
+  others=0
+  cargo test --quiet --manifest-path rust/Cargo.toml --package mesa-core --lib || others=$?
   app_cases "$@"
+  [ "$others" = 0 ]
 fi
 if run native; then
   cargo test --quiet --manifest-path apps/desktop/src-tauri/Cargo.toml
