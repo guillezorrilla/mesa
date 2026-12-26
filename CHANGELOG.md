@@ -2,6 +2,20 @@
 
 Each version's changes, newest first, in the [Keep a Changelog](https://keepachangelog.com/) style: Added, Changed and Fixed. Each user-visible pull request adds a change file under [changes/](changes/README.md), and `pnpm release:version` collects them into the version's section, which the release publishes as its notes and Mesa shows in its Notifications menu ([docs/release.md](docs/release.md)). To reword a note, edit its change file, not the bump pull request. Sections up to 0.2.11 were written from pull request titles and stay as they were.
 
+## 1.3.0 - 2026-12-26
+
+### Changed
+
+- Clearer colours in light and dark: the sidebar, the side panes, cards and menus each have their own shade, text and state colours are easier to read, and what is picked no longer looks like what the pointer is on. Groups of buttons and the Tasks filters look like controls, and a session's agent menu shows each agent's logo. (#1733)
+- A file's Changes view looks like All changes: no empty strip on the left, quieter colours that run under the line numbers, and room between the plus or minus and the code. The file editor's line numbers take less room too. (#1734)
+- Clearer colours in Reviews: the comment you are on stands out from the one under the pointer, and the keyboard's focus is easier to see. (#1736)
+- Reviews and a pull request open at once with what Mesa last read, and refresh in place several times faster, as Mesa asks GitHub and Bitbucket about your projects side by side. (#1734)
+- Search fields, small icon buttons and pickers look the same across the app, and an icon button names itself under the pointer. (#1735)
+
+### Fixed
+
+- Copy log path, after a project check fails, copies the path in the Mac app. (#1735)
+
 ## 1.2.0 - 2026-12-25
 
 ### Added
