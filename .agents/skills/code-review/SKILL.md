@@ -57,7 +57,7 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 ### 4. Spawn both sub-agents in parallel
 
-Start each with `model: "sonnet"`: a review reads a diff against a short brief, and without a model it runs on the session's own, usually Opus.
+Choose both reviewers from the current agent's available models. Use a less expensive model from the same provider when it can handle the diff and the brief. Otherwise use the current model. Pass the selected model explicitly when spawning each reviewer. If the agent only supports inheritance, inherit the current model. Never switch providers for a review.
 
 **Standards sub-agent prompt** should include:
 
