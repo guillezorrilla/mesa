@@ -189,6 +189,45 @@ fn a_session_stopped_in_its_sleep_comes_back_in_the_mode_it_slept_in() {
     assert!(argv.contains("--permission-mode default"), "{argv}");
 }
 
+/// A Structured Claude session with no messages yet switches to Terminal with its own session id.
+#[test]
+fn a_claude_chat_without_a_transcript_switches_to_terminal_with_its_session_id() {
+    let id = "c0dea017";
+    let live = Live::new();
+    live.tool(
+        "claude",
+        r#"case "$1" in --version) echo '2.1.357 (Claude Code)'; exit 0 ;; agents) echo '[]'; exit 0 ;; esac
+printf '%s ' "$@" >> "$HOME/argv"; echo >> "$HOME/argv"
+exec sleep 60"#,
+    );
+    let window = live.window("exec sleep 60");
+    let stays = [
+        "-L",
+        "mesa-default",
+        "set-option",
+        "-g",
+        "remain-on-exit",
+        "on",
+    ];
+    assert!(live.tmux(&stays).status.success());
+    live.session(
+        id,
+        json!({
+            "view": "structured",
+            "tmux": {"socket": "mesa", "session": "mesa", "window": window},
+            "agentSessionId": CONVERSATION,
+        }),
+    );
+    let said = live.json(&["sessions", "view", id, "terminal", "--json"], &[]);
+    assert_eq!(said["ok"], true, "{said}");
+    let argv = once(&live, "argv", "--session-id");
+    assert!(
+        argv.contains(&format!("--session-id {CONVERSATION}")),
+        "{argv}"
+    );
+    assert!(!argv.contains("--resume"), "{argv}");
+}
+
 /// Woken while it is still falling asleep: the old window goes, and the sleep leaves the new one.
 #[test]
 fn a_session_woken_as_it_falls_asleep_has_one_window_and_stays() {

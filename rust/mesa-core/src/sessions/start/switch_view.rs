@@ -89,21 +89,14 @@ fn switch(
             "runs in Claude's background mode, which has no views",
         ));
     }
-    let Some(conversation) = text("agentSessionId").filter(|s| !s.is_empty()) else {
-        return Err(refuse(if agent == "claude" {
-            "has no Claude session id to resume"
-        } else {
-            "has no conversation yet; send it a message first"
-        }));
-    };
-    let transcript = match agent.as_str() {
-        "claude" => crate::usage::readers::transcript("claude", conversation).flatten(),
+    let conversation = text("agentSessionId").filter(|s| !s.is_empty());
+    if agent == "claude" && conversation.is_none() {
+        return Err(refuse("has no Claude session id to resume"));
+    }
+    let transcript = match (agent.as_str(), conversation) {
+        ("claude", Some(id)) => crate::usage::readers::transcript("claude", id).flatten(),
         _ => None,
     };
-    // `claude --resume` needs a transcript; the host starts a new conversation without one.
-    if to == "terminal" && agent == "claude" && transcript.is_none() {
-        return Err(refuse("has no conversation yet; send it a message first"));
-    }
     // Refused before the TUI stops: the host's `claude -p` would fail on it and end the session.
     if to == "structured"
         && transcript.is_some_and(|t| {
@@ -195,6 +188,7 @@ fn switch(
             .map_err(tmux)?;
         // shortcut: Codex and Antigravity list no processes, so their stop is the pane's.
         if agent == "claude"
+            && let Some(conversation) = conversation
             && let Some(pid) = crate::sessions::native::discover::claude_gone(conversation)
                 .ok_or_else(|| lost("claude's listing does not read"))?
         {
@@ -204,12 +198,37 @@ fn switch(
             )));
         }
         gone.set(true);
+        // An Antigravity terminal's log may name its conversation before a board poll saved it.
+        let discovered = (agent == "antigravity" && conversation.is_none())
+            .then(|| {
+                crate::hooks::antigravity::first_conversation(&format!("{}/{id}.agy.log", ctx.logs))
+            })
+            .flatten();
         // Stamped once the old process is gone, so its SessionEnd falls before it.
         let stopped = crate::shared::state::now_iso();
         let record = crate::sessions::record::store::edit(sessions, &id, |current| {
             current.insert("view".into(), json!(to));
             if let Some(mode) = &mode {
                 current.insert("agentMode".into(), json!(mode));
+            }
+            if let Some(sid) = &discovered
+                && current
+                    .get("agentSessionId")
+                    .and_then(Value::as_str)
+                    .is_none_or(str::is_empty)
+            {
+                current.insert("agentSessionId".into(), json!(sid));
+            }
+            // Codex writes a thread down at its first message; an empty Chat thread cannot resume in Terminal.
+            if to == "terminal"
+                && agent == "codex"
+                && let Some(sid) = current
+                    .get("agentSessionId")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                && crate::usage::readers::transcript("codex", sid) == Some(None)
+            {
+                current.shift_remove("agentSessionId");
             }
             // Idle from now, as after a wake: the new process's hooks speak next.
             let mut state = current["lastState"].clone();
@@ -223,6 +242,17 @@ fn switch(
             true
         })
         .ok_or_else(|| lost("its record was not written"))?;
+        let resume_id = record
+            .get("agentSessionId")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .filter(|s| {
+                agent != "claude"
+                    || crate::usage::readers::transcript("claude", s)
+                        .flatten()
+                        .is_some()
+            })
+            .map(str::to_owned);
         start_in_place(
             call,
             ctx,
@@ -230,7 +260,7 @@ fn switch(
             record,
             dir.as_deref(),
             &folder,
-            conversation,
+            resume_id.as_deref(),
         )
         .ok_or_else(|| lost("its agent's start could not be prepared"))?
         .map_err(refusal)
@@ -261,8 +291,9 @@ fn switch(
     }
 }
 
-/// `startSession` in place with `resumeCommand` of `found`: its start's warning, or core's
-/// refusal; `None` for a step that could not be taken.
+/// `startSession` in place with `resumeCommand` when `conversation` exists, else a fresh
+/// `startCommand` (with no goal): its start's warning, or core's refusal; `None` for a step that
+/// could not be taken.
 fn start_in_place(
     call: &Call,
     ctx: &Ctx,
@@ -270,7 +301,7 @@ fn start_in_place(
     record: Map<String, Value>,
     dir: Option<&str>,
     folder: &str,
-    conversation: &str,
+    conversation: Option<&str>,
 ) -> Option<Result<Option<String>, crate::sessions::start::launch::Refusal>> {
     let text = |k: &str| found.get(k).and_then(Value::as_str);
     let agent = text("agent")?;
@@ -292,16 +323,34 @@ fn start_in_place(
         reads: reads.as_deref(),
     };
     let command = |r: &Map<String, Value>| {
-        let resume = agents::Resume {
-            id: r.get("id")?.as_str()?,
-            logs: &ctx.logs,
-            conversation,
-            folder,
-            mode: text("mode"),
-            dirs: &dirs,
-            disallowed: &deny,
-        };
-        agents::resume_command(agent, &launch, &resume)
+        let id = r.get("id")?.as_str()?;
+        let mode = text("mode");
+        match conversation {
+            Some(conversation) => {
+                let resume = agents::Resume {
+                    id,
+                    logs: &ctx.logs,
+                    conversation,
+                    folder,
+                    mode,
+                    dirs: &dirs,
+                    disallowed: &deny,
+                };
+                agents::resume_command(agent, &launch, &resume)
+            }
+            None => {
+                let start = agents::Start {
+                    id,
+                    logs: &ctx.logs,
+                    agent_session_id: r.get("agentSessionId").and_then(Value::as_str),
+                    goal: None,
+                    mode,
+                    disallowed: &deny,
+                    dirs: &dirs,
+                };
+                agents::start_command(agent, &launch, &start)
+            }
+        }
     };
     let start = crate::sessions::start::launch::Start {
         carried,
