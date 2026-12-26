@@ -55,7 +55,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let project = call.one("project")?;
     let number = crate::prs::reach::number(call.one("number")?);
     if call.values.given("kept") {
-        let kept = page::read(call, project, number);
+        let mut kept = page::read(call, project, number);
+        if !kept.is_null() {
+            crate::prs::sessions::put(call, [&mut kept]);
+        }
         let words = match kept.is_null() {
             true => "Nothing is kept of it yet.".to_owned(),
             false => text(&kept),
@@ -67,7 +70,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(failure) => return Some(failure.answer(json)),
     };
     let shows = call.name == "prs show";
-    let data = match read_whole(call, &at, number, shows) {
+    let mut data = match read_whole(call, &at, number, shows) {
         Ok((data, _)) => data,
         Err(failure) => return Some(failure.answer(json)),
     };
@@ -76,6 +79,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(say_data(json, &drafts, &draft_lines(&drafts).join("\n")));
     }
     page::keep(call, project, number, &data);
+    crate::prs::sessions::put(call, [&mut data]);
     Some(say_data(json, &data, &text(&data)))
 }
 

@@ -224,12 +224,14 @@ fn open(
         },
         None => None,
     };
-    let by_bot = match crate::bots::crew::Crew::load(call) {
-        Ok(crew) => crew.caller_bot().is_some(),
+    let crew = match crate::bots::crew::Crew::load(call) {
+        Ok(crew) => crew,
         Err(failure) => return Some(Err(failure)),
     };
-    // A review a bot starts reports to it, whoever started the round before.
-    let parent = parent.filter(|_| !by_bot);
+    let by_bot = crew.caller_bot().is_some();
+    // A review a bot starts reports to it, whoever started the round before, and one the person
+    // starts after a bot's round is not that bot's.
+    let parent = parent.filter(|id| !by_bot && crew.bot_of(id).is_none());
     let o = crate::sessions::start::open::Open {
         worker: false,
         project: Some(&at.project),

@@ -63,7 +63,7 @@ pub fn draft(call: &Call) -> Option<ExitCode> {
         };
         let words = Words {
             session: &session,
-            agent: writer(call, &session),
+            by: writer(call, &session),
             text: input.text,
             score: score.map_or(Value::Null, |s| json!(s as i64)),
             general: Some(input.path.is_none() && input.reply_to.is_none()),

@@ -4,7 +4,8 @@ import { RetryState } from '@/components/status/RetryState';
 import type { Place } from '@/features/files/tabs/places';
 import { useScrollPlace } from '@/features/files/viewer/scrollPlace';
 import { prKey } from '../prKey';
-import { rowReview } from '../reviewSessions';
+import { rowReview, sessionsBehind } from '../reviewSessions';
+import { SessionFact } from '../SessionFact';
 import { type Prs, useSharedPrs } from '../usePrs';
 import { NextStepButton } from './next/NextStepButton';
 import type { PrStep } from './next/nextStep';
@@ -122,6 +123,12 @@ export function ReviewsQueue(
                     key={prKey(pr)}
                     pr={pr}
                     review={review}
+                    session={
+                      <SessionFact
+                        sessions={sessionsBehind(props.sessions, pr)}
+                        board={props.sessions}
+                      />
+                    }
                     onOpen={() => open('open')}
                     onChecks={() => open('checks')}
                   >

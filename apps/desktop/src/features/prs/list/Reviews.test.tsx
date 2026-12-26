@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { PrDetail, PrList, PrRow, PrSetupRow, TreeRow } from '@mesa/core';
+import type { PrDetail, PrList, PrRow, PrSession, PrSetupRow, TreeRow } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
@@ -212,7 +212,7 @@ test('each row says whose turn it is, why, and its one next step', async () => {
 test('a row has its comments, checks, other reviewers, size and badges, and Unknown for one not given', async () => {
   const { row } = await reviews();
   const cells = (number: number) =>
-    [...(row(number)?.querySelectorAll('td') ?? [])].slice(1, 5).map((el) => el.textContent);
+    [...(row(number)?.querySelectorAll('td') ?? [])].slice(2, 6).map((el) => el.textContent);
   expect(cells(39).slice(0, 2)).toEqual(['2 open2 new', 'Pass']);
   expect(cells(39)[2]).toContain('Sam Reyes approved');
   expect(cells(39)[2]).toContain('Ann Moor asked for changes');
@@ -241,6 +241,77 @@ test('a review session says what it does, then leaves its findings to decide on'
     'Claude Code reviewed it, 2 findings to decide on',
     'Decide',
   ]);
+});
+
+const session = (over: Partial<PrSession> = {}): PrSession => ({
+  id: 'ho000001',
+  name: 'Tide watch',
+  agent: 'claude',
+  bot: 'tide-scout',
+  as: 'findings',
+  ...over,
+});
+/** The list with `over` on some rows, by number. */
+const listWith = (over: Record<number, Partial<PrRow>>) => () =>
+  envelope({ ...LIST, prs: ROWS.map((row) => ({ ...row, ...over[row.number] })) });
+
+test('the Session column names who is behind a pull request with its state now, and opens it', async () => {
+  const home = managedRow('ho000001', {
+    project: 'storefront',
+    bot: 'tide-scout',
+    home: true,
+    lastState: { state: 'working', confidence: 0.95, at: ago(1), source: 'hook' },
+  } as Partial<ReturnType<typeof managedRow>>);
+  const gone = session({ id: 'gone0001', gone: true });
+  const old = session({ id: 'aaaa0001', name: 'Tide alarms', as: 'branch', ended: 'stopped' });
+  const { bot: _, ...mine } = old;
+  const { row, reason, step, views } = await reviews(
+    {
+      prs: listWith({
+        49: { unsent: 3, undecided: 3, sessions: [session(), { ...mine, as: 'review' }] },
+        39: { sessions: [gone] },
+        36: { turn: 'mine', reason: 'changes', sessions: [mine] },
+      }),
+    },
+    { sessions: [home] },
+  );
+  const cell = (number: number) => row(number)?.querySelectorAll('td')[1];
+  expect(document.querySelectorAll('thead th')[1]?.textContent).toBe('Session');
+  expect(cell(49)?.textContent).toBe('Tide scoutWorking+1Tide alarms');
+  // It works on something: that is no word of this pull request being read.
+  expect([reason(49), step(49)]).toEqual([
+    'Tide scout reviewed it, 3 findings to decide on',
+    'Decide',
+  ]);
+  expect(cell(39)?.textContent).toBe('Tide scout');
+  expect(cell(39)?.querySelector('button')).toBeNull();
+  expect(cell(47)?.textContent).toBe('');
+  await click(cell(49)?.querySelector('button') ?? undefined);
+  expect(views).toEqual([{ kind: 'session', id: 'ho000001' }]);
+  await click(tab('Yours'));
+  expect(cell(36)?.textContent).toBe('Tide alarmsStopped');
+});
+
+// The width is the browser's to apply: here, that the head and each row fold as one, no cell left out.
+test('in a narrow window the Session column folds with the others, under the title', async () => {
+  const { row } = await reviews();
+  const folds = (el: Element | null | undefined) =>
+    [...(el?.classList ?? [])].filter((name) => name.startsWith('@max-['));
+  const head = document.querySelector('thead tr');
+  expect(folds(head).length).toBeGreaterThan(0);
+  expect(folds(row(47))).toEqual(folds(head));
+  const cells = [...(row(47)?.querySelectorAll('td') ?? [])];
+  expect(cells).toHaveLength(head?.children.length ?? 0);
+  expect(cells.map((cell) => folds(cell).length > 0)).toEqual(cells.map(() => true));
+  // Session starts the second line, below the title.
+  expect(folds(cells[1])).toEqual(expect.arrayContaining(folds(cells[2])));
+});
+
+test('a review a bot started since the list was read shows at once, by the name of the bot', async () => {
+  const started = { ...review('cccccccc', 47, 'working'), bot: 'tide-scout' };
+  const { row, reason } = await reviews({}, { sessions: [started] });
+  expect(reason(47)).toBe('Tide scout is reading the changes');
+  expect(row(47)?.querySelectorAll('td')[1]?.textContent).toBe('Tide scoutWorking');
 });
 
 test('the tabs and the filter narrow the rows, and no match says so with a way back', async () => {
