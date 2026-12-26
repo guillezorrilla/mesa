@@ -32,18 +32,26 @@ enum Write {
     Record(String, Value),
     /// sessions/listing.json, as keptListing writes it.
     Listing(String),
-    /// pr-branches.json's value (withPullRequests' saveCache).
-    Prs(Value),
 }
 
 /// The rows of `mesa sessions` in `scope` (board, all or archived), as boardLook gives them, or
 /// the tmux failure that fails the look.
 pub fn rows(call: &Call, scope: &str) -> Option<Result<Vec<Value>, Failed>> {
-    look(call, scope, true)
+    look(call, scope, true, true)
+}
+
+/// All sessions for callers that need their current state but never display a PR.
+pub(crate) fn states(call: &Call) -> Option<Result<Vec<Value>, Failed>> {
+    look(call, "all", true, false)
 }
 
 /// One look; with `reconcile`, the exits and queued starts it finds due follow it.
-fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, Failed>> {
+fn look(
+    call: &Call,
+    scope: &str,
+    reconcile: bool,
+    with_prs: bool,
+) -> Option<Result<Vec<Value>, Failed>> {
     let registry_file = crate::profile::context::path(call, "registry")?;
     let registry = match crate::projects::registry::registry_read(Path::new(&registry_file)) {
         Ok(registry) => registry,
@@ -431,10 +439,11 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         });
     }
     let (rows, counted) = line_counts(call, &root, &registry, config.is_some(), managed)?;
-    let (rows, prs) = pull_requests(&root, &registry, rows, now_ms);
-    if let Some(prs) = prs {
-        writes.push(Write::Prs(prs));
-    }
+    let rows = if with_prs {
+        pull_requests(&root, &registry, rows, now_ms)
+    } else {
+        rows
+    };
     let (latest, asking) = match crew_reports(call)? {
         Ok(reports) => reports,
         Err(failure) => return Some(Err(failure.into())),
@@ -459,7 +468,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         *row = crate::shared::formats::js_json::normalize(row);
     }
     if late.is_some() {
-        writes.retain(|write| matches!(write, Write::Prs(_)));
+        writes.clear();
     }
     // Every write. A file another process holds locked is not waited for or written (store.update
     // with wait: false): this look still shows what it learned, and the next one tries again.
@@ -467,7 +476,6 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         let file = match &write {
             Write::Record(id, _) => sessions.join(format!("{id}.json")),
             Write::Listing(_) => listing_file.clone(),
-            Write::Prs(_) => root.join("pr-branches.json"),
         };
         match write {
             Write::Listing(text) => {
@@ -483,12 +491,6 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
                     let mut next = raw.clone();
                     merge_into(&mut next, before, &value);
                     crate::shared::state::Change::Next(Value::Object(next), ())
-                });
-            }
-            Write::Prs(value) => {
-                let value = crate::shared::formats::js_json::normalize(&value);
-                let _ = crate::shared::state::change_json_now::<(), ()>(&file, |_| {
-                    crate::shared::state::Change::Next(value, ())
                 });
             }
         }
@@ -516,7 +518,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         }
     }
     if changed {
-        look(call, scope, false)
+        look(call, scope, false, with_prs)
     } else {
         Some(Ok(rows))
     }

@@ -171,7 +171,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(code) = crate::sessions::record::lookups::session(call, id) {
         return Some(code);
     }
-    let rows = match crate::sessions::board::look::rows(call, "all")? {
+    let rows = match crate::sessions::board::look::states(call)? {
         Ok(rows) => rows,
         Err(failed) => return Some(failed.print(call.json)),
     };
