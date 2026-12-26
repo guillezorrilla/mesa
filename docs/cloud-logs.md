@@ -10,7 +10,7 @@ Open **Cloud logs** in the sidebar. Choose your Google Cloud projects on first u
 
 The menu beside **Query library** shows the agent for both tabs. **Mesa default** follows your profile. Pick Claude Code, Codex or Antigravity CLI to override it for Cloud logs on this Mac. Choose **Mesa default** again to follow changes to your profile.
 
-The choice applies to the next question, summary, query draft or session you start here. A follow-up includes earlier turns, even if you switch agents. Start a new conversation to keep the previous exchange separate. Claude streams its answer and can read mapped project code and run additional read-only log queries. Codex and Antigravity answer from the supplied log context and conversation when the run finishes. To investigate the code with either agent, choose **Fix in session**.
+The choice applies to the next question, summary, query draft or session you start here. A follow-up includes earlier turns, even if you switch agents. Start a new conversation to keep the previous exchange separate. Claude streams its answer and can read mapped project code and run additional read-only log queries. Codex and Antigravity answer from the supplied log context and conversation when the run finishes. If Antigravity skips the workspace hook that guards log access, Mesa withholds the logs and rejects the answer. Choose another agent in the menu. To investigate the code with any agent, choose **Fix in session**.
 
 On the command line, pass `--agent codex`, `--agent antigravity` (also `agy`) or `--agent claude` to `mesa logs ask`, `mesa logs query` or `mesa logs session`. The menu only changes the desktop preference.
 
