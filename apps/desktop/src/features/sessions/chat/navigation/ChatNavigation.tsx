@@ -7,11 +7,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ReadingDialog } from '../reading/ReadingDialog';
 import { ChatReading } from '../reading/reading';
-import type { turns } from './history';
+import type { Turn } from './history';
 import { TurnMinimap } from './TurnMinimap';
 import type { useChatFind } from './useChatFind';
-
-type Turn = ReturnType<typeof turns>[number];
 
 export function ChatNavigation(props: {
   turns: Turn[];

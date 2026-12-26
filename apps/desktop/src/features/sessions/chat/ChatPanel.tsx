@@ -21,18 +21,13 @@ import { SessionControlsPanel } from './controls/SessionControlsPanel';
 import { CrewChat } from './crew/CrewChat';
 import { CrewStrip } from './crew/CrewStrip';
 import { ChatMessages } from './messages/ChatMessages';
-import { YOU } from './messages/ChatRow';
-import { HeldMessages } from './messages/HeldMessages';
+import { PendingMessages } from './messages/PendingMessages';
 import { SharedPart } from './messages/SharedPart';
 import { useCopyCode } from './messages/useCopyCode';
 import { ChatNavigation } from './navigation/ChatNavigation';
-import { turns, useHistory, useRows } from './navigation/history';
-import { useChatFind } from './navigation/useChatFind';
-import { useChatJump } from './navigation/useChatJump';
-import { useReadingPosition, useSettledReply } from './navigation/useReadingPosition';
+import { useTranscript } from './navigation/useTranscript';
 import { ChatReading, useChatReading } from './reading/reading';
 import { type ChatRead, useChat } from './useChat';
-import { useChatScroll } from './useChatScroll';
 import { useFollowedChat } from './useFollowedChat';
 import { PlanProgress } from './work/PlanProgress';
 
@@ -116,19 +111,15 @@ function TranscriptChat(props: ChatPanelProps) {
   return <ChatView {...props} read={useChat(props.sessionId, props.sent)} />;
 }
 
-/** Whether `prompt` is a slash command, which shows with its output rather than as a bubble. */
-const isCommand = (prompt: string) => /^\/\S/.test(prompt.trimStart());
-
-function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { cards?: boolean } }) {
+function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
   const { error, sending, loadingOlder } = read;
-  const [searching, showFind] = useState(false);
-  const history = useHistory(props.sessionId, read.chat, searching);
-  const { chat } = history;
-  const transcript = useRows(
-    { ...read, chat },
+  const { chat, transcript, scroll, navigation, announcement, reveal, divider } = useTranscript(
+    props.sessionId,
+    read,
     props.row?.lastState.state === 'working',
     props.run?.id,
   );
+  const { scroller, fresh, onScroll, toBottom, keepBottom, readOlder } = scroll;
   const { settings } = use(ChatReading);
   const column = cn(
     COLUMN,
@@ -138,34 +129,15 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         ? 'max-w-[78rem]'
         : undefined,
   );
-  const announcement = useSettledReply(read.chat?.messages, transcript.rows);
   const copy = useCopyCode();
   const messages = chat?.messages ?? [];
   /** It goes on from a share, whose conversation comes before its own first message. */
   const shared = Boolean(props.row?.managed && props.row.shareFiles) && !props.run;
-  const codex = props.row?.managed && props.row.agent === 'codex';
   const composer = useRef<HTMLTextAreaElement>(null);
   const interrupt = useInterrupt(props.row);
   const focusComposer = () => composer.current?.focus();
   /** The footer's model menu, which `/model` opens in a Structured chat. */
   const [modelOpen, setModelOpen] = useState(false);
-  // The last item's text too: a reply growing on the live stream keeps the view at the bottom.
-  const last = messages.at(-1);
-  const newest = `${props.run?.id}:${chat?.activity?.length}:${last?.id}:${last && 'text' in last ? last.text.length : 0}:${sending?.at}`;
-  const scroll = useChatScroll(
-    { ...read, chat, older: props.run ? () => {} : read.older },
-    newest,
-    transcript.rows,
-  );
-  const { scroller, fresh, onScroll, toBottom, keepBottom, readOlder } = scroll;
-  const find = useChatFind(transcript.rows, scroll.list, scroll.jump, searching, showFind);
-  const reveal = useChatJump(scroll.list, transcript.rows, scroll.jump, history.request);
-  const divider = useReadingPosition(
-    props.run ? `${props.sessionId}.${props.run.id}` : props.sessionId,
-    transcript.rows,
-    scroll.atBottom,
-    scroll.first,
-  );
   const actions = useMessageActions(
     props.sessionId,
     { ...read, chat },
@@ -185,15 +157,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         {announcement && <span key={announcement.id}>{announcement.text}</span>}
       </div>
       <div className="relative flex flex-1 flex-col min-h-0">
-        <ChatNavigation
-          turns={turns(transcript.rows)}
-          first={scroll.first}
-          jump={(id) => scroll.jump(id, 0)}
-          searching={searching}
-          find={find}
-          loading={history.loading}
-          retry={history.error ? () => void history.refresh() : undefined}
-        />
+        <ChatNavigation {...navigation} />
         <section
           ref={scroller}
           data-scroller
@@ -237,27 +201,14 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
               onFocusComposer={focusComposer}
             />
             <ol className="flex flex-col gap-6 empty:hidden">
-              {!props.run && props.row?.managed && props.row.home && (
-                <HeldMessages sessionId={props.sessionId} sent={props.sent} />
+              {!props.run && (
+                <PendingMessages
+                  sessionId={props.sessionId}
+                  row={props.row}
+                  sent={props.sent}
+                  sending={sending}
+                />
               )}
-              {!props.run &&
-                sending &&
-                (isCommand(sending.prompt) ? (
-                  <li className="flex opacity-60">
-                    <div className="flex w-full items-center gap-2 rounded-lg border bg-card px-3 py-2">
-                      <code className="font-mono text-sm">{sending.prompt.trim()}</code>
-                      <Muted size="xs">Running</Muted>
-                    </div>
-                  </li>
-                ) : (
-                  <li className="flex flex-col items-end gap-1 opacity-60">
-                    <div className={YOU}>{sending.prompt}</div>
-                    {/* Mid-turn Codex takes it at once; the others hold it. */}
-                    <Muted size="xs">
-                      {props.row?.lastState.state === 'working' && !codex ? 'Queued' : 'Sending'}
-                    </Muted>
-                  </li>
-                ))}
             </ol>
           </div>
           {chat && !shared && !messages.length && !sending && !chat.activity?.length && (
@@ -300,7 +251,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         <CrewStrip />
         {!props.run && <PlanProgress messages={messages} />}
         <MessageTools />
-        {!props.run && chat?.queue?.length ? (
+        {!props.run && chat ? (
           <QueueStack
             session={props.sessionId}
             chat={chat}

@@ -1,59 +1,17 @@
-import type { ChatQueued, GuardrailCheck, SessionChat } from '@mesa/core';
+import type { ChatQueued, SessionChat } from '@mesa/core';
 import { Pencil, X } from 'lucide-react';
-import { use, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { useAct } from '@/lib/calls/useAct';
-import { useCall } from '@/lib/calls/useCommand';
-import { useKept } from '@/lib/keptValue';
-import { GuardrailDialog, guardrailOf } from '../../dialogs/GuardrailDialog';
-import { MessageContext } from '../actions/useMessageActions';
+import { GuardrailDialog } from '../../dialogs/GuardrailDialog';
+import { midTurn } from './delivery';
+import { useQueuedMessage } from './useQueuedMessage';
 
-type Delivery = 'convert' | 'deliver';
 type Props = { session: string; chat: SessionChat; working: boolean; blocked: boolean };
 function Pending({ session, chat, working, blocked, message }: Props & { message: ChatQueued }) {
-  const [draft, setEdit] = useKept(`${use(MessageContext)?.key}.edit.${message.id}`);
-  const edit = message.editing ? (draft ?? message.text) : undefined;
-  const [ask, confirm] = useState<{
-    check: GuardrailCheck;
-    action: Delivery;
-    original: ChatQueued;
-  }>();
-  const [error, setError] = useState<string>();
-  const { acting, act } = useAct();
-  const call = useCall();
-  const change = (action: 'edit' | 'cancel' | 'begin' | 'back' | Delivery, original?: ChatQueued) =>
-    void act(async () => {
-      const result = await call('chat.submit', {
-        action: action === 'begin' || action === 'back' ? 'edit' : action,
-        session,
-        yes: Boolean(original),
-        message: original ?? {
-          ...message,
-          editing: action === 'begin',
-          text: action === 'edit' ? (edit ?? message.text) : message.text,
-        },
-      });
-      confirm(undefined);
-      if (!result.ok) {
-        const check = guardrailOf(result.error);
-        if (
-          check?.verdict === 'ask' &&
-          !original &&
-          (action === 'convert' || action === 'deliver')
-        ) {
-          confirm({ check, action, original: message });
-          return;
-        }
-        setError(result.error.message);
-        return;
-      }
-      if (action !== 'begin') setEdit(undefined);
-      setError(undefined);
-      return;
-    });
+  const { edit, setEdit, acting, change, error, ask, confirm } = useQueuedMessage(session, message);
+  const sendNow = working ? midTurn[chat.delivery ?? 'midTurn'] : undefined;
   return (
     <li className="flex flex-wrap items-center gap-1 border-border/60 border-b py-1 text-xs last:border-0">
       {edit === undefined ? (
@@ -73,14 +31,14 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
       )}
       {edit === undefined ? (
         <>
-          {(!working || chat.delivery !== 'next') && (
+          {sendNow?.action !== 'queue' && (
             <Button
               size="sm"
               variant="ghost"
               disabled={blocked || acting}
               onClick={() => change(working ? 'convert' : 'deliver')}
             >
-              {!working ? 'Send now' : chat.delivery === 'steer' ? 'Steer' : 'Send mid-turn'}
+              {sendNow?.label ?? 'Send now'}
             </Button>
           )}
           <IconButton
