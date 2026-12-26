@@ -27,6 +27,7 @@ import { FieldsPanel } from './fields/FieldsPanel';
 import { useFieldsPane } from './fields/useFieldsPane';
 import { LogSearchField } from './LogSearchField';
 import { QueryField } from './QueryField';
+import { searchScope } from './searchQuery';
 import { useExplorerQuery } from './useExplorerQuery';
 import { useServiceKinds } from './useServiceKinds';
 import { ViewFilterChips } from './ViewFilterChips';
@@ -54,22 +55,10 @@ export function CloudExplorerPanel(props: {
   const read = useOptional('logs.gcp', props.filters);
   const { copy, copyText } = useCloudCopy();
   const cloudSession = useCloudSession(props.filters.env, props.onSession);
-  const { query, setQuery, ran, written, edited, apply, run, add, setClause, write } =
+  const { query, setQuery, ran, written, edited, apply, run, runEditor, add, setClause, write } =
     useExplorerQuery(props.filters, props.onFilters);
   const pane = useFieldsPane();
-  const {
-    env,
-    services,
-    since,
-    all,
-    projects,
-    text,
-    severity,
-    trace,
-    filter,
-    fields: facets,
-    metric,
-  } = props.filters;
+  const { text, severity, trace, filter, fields: facets, metric } = props.filters;
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [focus, setFocus] = useState<string>();
   const [keptOpen, keepOpen] = useLogsKept('explorer.claude', false);
@@ -168,11 +157,7 @@ export function CloudExplorerPanel(props: {
           <span className="shrink-0 text-xs text-state-waiting">Query not run</span>
         )}
         {(text || severity || trace || filter || facets || metric) && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => apply({ env, services, since, all, projects })}
-          >
+          <Button size="sm" variant="ghost" onClick={() => apply(searchScope(props.filters))}>
             Clear filters
           </Button>
         )}
@@ -207,7 +192,7 @@ export function CloudExplorerPanel(props: {
           written={written}
           edited={edited}
           onChange={setQuery}
-          onRun={run}
+          onRun={runEditor}
           onWords={write}
         />
       )}

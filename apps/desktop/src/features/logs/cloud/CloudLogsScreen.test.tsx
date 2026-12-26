@@ -108,6 +108,11 @@ function KeptHarness() {
 const keptBridge = () =>
   fakeBridge({
     config: () => config(GCP),
+    'logs queries': (_, stdin) =>
+      envelope({
+        recent: JSON.parse(stdin ?? '[]'),
+        suggested: [{ name: 'Errors and above', query: { severity: 'error' } }],
+      }),
     'logs asks': () => envelope({ asks: [] }),
     'logs errors': () => envelope({ env: 'beta', warnings: [], groups: GROUPS, incidents: [] }),
     'logs gcp': (args) =>
@@ -899,8 +904,17 @@ test('Explorer: literal search, recent and suggested queries run without asking 
   expect(lastRead(calls)).toContain('--severity=error');
   expect(search?.value).toBe('');
   await click(button('Query library'));
+  expect(button('severity>=ERROR')).toBeDefined();
   await click(button('what failed?'));
   await attached();
   expect(lastRead(calls)).toEqual(expect.arrayContaining(['--text=what failed?', '--since=6h']));
   expect(reads(calls, 'ask')).toBe(0);
+  await click(button('Show query'));
+  const editor = q<HTMLTextAreaElement>('[aria-label="Query"]');
+  expect(editor?.value).toBe('"what failed?"');
+  await fill(editor, 'severity>=WARNING');
+  await click(q('button[title="Run (Cmd+Enter)"]'));
+  await attached();
+  expect(lastRead(calls)).toContain('--severity=warning');
+  expect(search?.value).toBe('');
 });

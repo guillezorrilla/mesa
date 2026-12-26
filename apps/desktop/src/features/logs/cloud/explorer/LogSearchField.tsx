@@ -17,7 +17,7 @@ export function LogSearchField(props: {
   editor: boolean;
   busy: boolean;
   onSearch: (filters: CloudFilters) => void;
-  onAsk: (question: string) => void;
+  onAsk: (question: string) => Promise<boolean>;
 }) {
   const { filters } = props;
   const [mode, setMode] = useState('auto');
@@ -29,10 +29,9 @@ export function LogSearchField(props: {
     <form
       aria-label="Search logs"
       className="flex min-w-0 items-center gap-2 [&_[data-slot=native-select-wrapper]]:w-auto"
-      onSubmit={(event) => {
-        event.preventDefault();
+      action={async () => {
         if (ask) {
-          if (value && !props.busy) props.onAsk(value);
+          if (value && !props.busy) await props.onAsk(value);
         } else props.onSearch({ ...filters, text: value || undefined });
       }}
     >

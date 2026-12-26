@@ -40,7 +40,7 @@ export function CloudLogsScreen(props: {
   const { mode } = props;
   // Keep recent searches in this window only, within the configured projects.
   const [recent, setRecent] = useResetState<CloudFilters[]>([], gcp?.projects.join(','));
-  const search = (query: CloudFilters) => {
+  const remember = (query: CloudFilters) => {
     const { text, severity, filter } = query;
     const next = { text, severity, filter };
     if (text || severity || filter) {
@@ -53,7 +53,6 @@ export function CloudLogsScreen(props: {
         ].slice(0, 5),
       );
     }
-    go({ query });
   };
   // Kept filters a setup change made stale (a removed env or project) fall back: the view is
   // rewritten once with what is left, and a note says what changed until the next choice.
@@ -79,7 +78,10 @@ export function CloudLogsScreen(props: {
     <CloudQueryLibrary
       view={{ mode, query: restored.filters, ask: props.ask }}
       recent={recent}
-      onView={props.onView}
+      onView={(view) => {
+        if (!view.ask) remember(view.query);
+        props.onView(view);
+      }}
     />
   );
   if (!gcp)
@@ -153,7 +155,10 @@ export function CloudLogsScreen(props: {
           conversation={asks.data?.asks.find((a) => a.id === props.ask)}
           draft={props.prompt}
           showConversation={Boolean(props.ask || props.prompt)}
-          onFilters={search}
+          onFilters={(query) => {
+            remember(query);
+            go({ query });
+          }}
           onAsked={(asked) => {
             void asks.refreshEverywhere();
             go({ ask: asked.conversation, prompt: undefined });
