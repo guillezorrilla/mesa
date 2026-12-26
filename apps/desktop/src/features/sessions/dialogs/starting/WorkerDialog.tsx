@@ -1,4 +1,4 @@
-import type { SessionModel } from '@mesa/core';
+import type { Agent, SessionModel } from '@mesa/core';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Label } from '@/components/ui/label';
@@ -19,6 +19,7 @@ const EFFORTS = [
 /** Starts a worker of a session (`mesa worker`): its task, in a new worktree, briefed to report. */
 export function WorkerDialog(props: {
   sessionId: string;
+  parentAgent: Agent | 'terminal';
   project: string;
   /** The bot the session is of, whose agent and worker model its workers take. */
   bot?: string | undefined;
@@ -30,7 +31,8 @@ export function WorkerDialog(props: {
   const bots = useOptional('bots.list').data;
   const bot = props.bot ? bots?.find(({ name }) => name === props.bot) : undefined;
   const own = useDefaultAgent(props.project);
-  const agent = bot?.agent ?? own ?? 'claude';
+  const agent =
+    bot?.agent ?? (props.parentAgent === 'terminal' ? own : props.parentAgent) ?? 'claude';
   const model = picked ?? bot?.workerModel ?? '';
   const select = (name: string, label: string, options: readonly (readonly [string, string])[]) => (
     <div className="grid gap-2">

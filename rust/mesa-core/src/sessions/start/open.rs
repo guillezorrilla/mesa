@@ -615,9 +615,17 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
             Err(failure) => return Some(Opened::Refused(failure)),
         },
     };
-    // launchAgent: asked, else the project's, else the profile's default; then its probe.
+    let above = match parent.as_deref() {
+        Some(id) => find(&ctx, id)?,
+        None => None,
+    };
+    let parent_agent = above
+        .as_ref()
+        .and_then(|r| r["agent"].as_str())
+        .filter(|agent| agents::binary(agent).is_some());
     let agent = o
         .agent
+        .or(parent_agent)
         .or_else(|| selected.as_ref().and_then(|(_, p)| p["agent"].as_str()))
         .or_else(|| ctx.config["defaultAgent"].as_str())?
         .to_owned();
@@ -631,15 +639,8 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         return refuse(why.code, &why.message);
     }
     // What a session started from a share starts asks as much as it does.
-    let above = || {
-        parent
-            .as_deref()
-            .map(|p| find(&ctx, p))
-            .unwrap_or_default()
-            .flatten()
-    };
     let shared = o.share.is_some()
-        || above().is_some_and(|r| {
+        || above.as_ref().is_some_and(|r| {
             r.get("permissionMode")
                 .is_some_and(|m| m == permission_modes::SHARED)
         });
