@@ -17,7 +17,7 @@ import {
 } from './layout.mjs';
 import './docs.mjs';
 import './changelog.mjs';
-import { film, icon } from './media.mjs';
+import { demo, icon, walkthrough } from './media.mjs';
 import { bots, catalogue, directory, enterprise, heading, icons, thread } from './showcase.mjs';
 
 const getMac = `<a class="button" href="${download}Mesa_universal.dmg"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v13m-6-6 6 6 6-6M4 15v6h16v-6"/></svg>Download for Mac</a>`;
@@ -72,14 +72,14 @@ page(
 </div></section>
 <section class="tour wrap" aria-label="Product tour">
 <div class="switches">${tour.map((f, i) => `<button type="button" aria-pressed="${i === 0}" aria-controls="tour-${f.id}">${i === 0 ? '<img src="/img/scout.svg" width="20" height="20" alt="">' : icon(icons[f.id])}${f.name}</button>`).join('')}</div>
-${tour.map((f, i) => `<figure id="tour-${f.id}" ${i ? 'hidden' : ''}>${screen(f.shot, !i)}<figcaption>${f.title} <a href="${url(f.id)}">Explore ${f.name}</a></figcaption></figure>`).join('')}</section>
+${tour.map((f, i) => `<figure id="tour-${f.id}" ${i ? 'hidden' : ''}>${['bots', 'logs'].includes(f.id) ? demo(f.shot, !i) : screen(f.shot)}<figcaption>${f.title} <a href="${url(f.id)}">Explore ${f.name}</a></figcaption></figure>`).join('')}</section>
 <div class="wrap">
-<div class="platforms"><a href="#watch">${icon('CirclePlay')} Watch Scout</a><span>Free for macOS 14+</span><a href="/download#linux">Linux CLI</a><a href="/download#iphone">iPhone beta</a></div>
+<div class="platforms"><a href="#watch">${icon('ChartNoAxesCombined')} Follow the fix</a><span>Free for macOS 14+</span><a href="/download#linux">Linux CLI</a><a href="/download#iphone">iPhone beta</a></div>
 <section id="bots" class="story"><div><h2>One mention starts the investigation.</h2>
 <p>Scout checks the logs and finds 412 failed requests. A deploy dropped the zero from a station code. The fix depends on a decision the team made months ago.</p>
 <a href="/docs/bots#connect-slack">Connect a bot to Slack</a></div>
 ${thread}</section>
-<section class="demo"><h2>See what Scout checked.</h2><p class="lede">Scout runs Claude Code, Codex or Antigravity with your sign-in. Inspect the files it read and the goals behind its next move.</p>${film('scout')}<a href="/bots">See how Scout works</a></section>
+<section class="demo"><h2>From a failed request to a fix.</h2><p class="lede">Compare the error groups, inspect the stack trace and send the evidence to Claude Code, Codex or Antigravity in the right project.</p>${walkthrough('logs')}<a href="/features/logs">Explore Cloud logs</a></section>
 <section id="memory" class="story reverse"><div><h2>Every agent remembers your project.</h2>
 <p>Your team saved the reason station IDs must stay stable. Claude Code can use it today. Codex can pick it up tomorrow. The notes are Markdown files you own.</p><a href="/features/vault">Explore project memory</a></div>${screen('vault')}</section>
 <section id="iphone" class="story"><div><h2>Your turn, wherever you are.</h2><p>Check the patch on your iPhone. Answer a permission request, leave a note on a line or see how much of your plan remains. The work stays on your Mac.</p><a href="/features/iphone">Meet Mesa for iPhone</a></div>${phones}</section>
@@ -116,7 +116,7 @@ for (const f of features) {
       f.intro,
       `<div class="actions"><a class="button" href="${guide}">Read the guide</a><a href="/download">Get Mesa</a></div>`,
     ) +
-      `<div class="wrap feature">${f.id === 'logs' ? film('investigate') : screen(f.shot, true)}<div class="steps prose">${details}</div><div class="actions"><a href="${guide}">${f.name} documentation</a><a href="/features">All features</a></div></div>`,
+      `<div class="wrap feature">${f.id === 'logs' ? walkthrough('logs') : screen(f.shot, true)}<div class="steps prose">${details}</div><div class="actions"><a href="${guide}">${f.name} documentation</a><a href="/features">All features</a></div></div>`,
   );
 }
 

@@ -19,10 +19,22 @@ test('published pages, screenshots and docs search results link to existing dest
     if (url.hash) expect(page, source).toContain('id="' + url.hash.slice(1) + '"');
   };
   for (const [path, page] of pages) {
-    for (const [, href] of page.matchAll(/(?:href|src|poster)="([^"]+)"/g)) check(href, path);
+    for (const [, href] of page.matchAll(/(?:href|src|srcset)="([^"]+)"/g)) check(href, path);
   }
   for (const [, href] of read('README.md').matchAll(/https:\/\/mesaai\.dev(\/[^)"\s]*)/g))
     check(href, '/');
+  for (const [demo, feature] of [
+    ['scout', '/bots'],
+    ['investigate', '/features/logs'],
+  ]) {
+    const gif = '/demo/' + demo + '.gif';
+    const source = '<source media="(prefers-reduced-motion: no-preference)" srcset="' + gif + '">';
+    for (const path of ['/', feature]) expect(pages.get(path), path).toContain(source);
+    const data = readFileSync('site' + gif);
+    expect(data.subarray(0, 6).toString()).toBe('GIF89a');
+    // The Netscape loop extension uses zero for infinite playback.
+    expect(data.includes('NETSCAPE2.0\x03\x01\x00\x00')).toBe(true);
+  }
   const results = JSON.parse(read('site/docs/search.json'));
   for (const { href } of results) check(href, '/docs');
   expect(results).toContainEqual(

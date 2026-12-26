@@ -1,6 +1,6 @@
 import { groups } from './chapters.mjs';
 import { htmlEscape, md, page, screen, write } from './layout.mjs';
-import { film, icon } from './media.mjs';
+import { icon, walkthrough } from './media.mjs';
 
 const docs = groups.flatMap(([, items]) => items);
 const path = (id) => (id === 'start' ? '/docs' : '/docs/' + id);
@@ -48,7 +48,7 @@ const pictures = {
   worktrees: [null, 'worktrees'],
   notifications: ['notifications'],
   decisions: ['models', null, 'proof'],
-  'company-people': ['library'],
+  'company-people': ['welcome', 'library'],
   'company-setup': ['enterprise'],
   history: [null, 'vault'],
   drafts: ['reviews'],
@@ -172,7 +172,7 @@ ${id === 'start' ? '<p>Run your first coding session on your Mac, or jump straig
 ${toc ? `<details class="mobile-toc"><summary>On this page</summary><nav aria-label="Jump to section">${toc}</nav></details>` : ''}
 ${content}
 ${related ? `<div class="related"><strong>Related commands</strong>${related}</div>` : ''}
-${id === 'logs' ? film('investigate') : id === 'bots' ? film('scout') : ''}
+${id === 'logs' ? walkthrough('logs') : id === 'bots' ? walkthrough('bots') : ''}
 <nav class="pager" aria-label="More guides">${pager(docs[i - 1], 'Previous')}${pager(docs[i + 1], 'Next')}</nav></article>
 <nav class="outline" aria-label="On this page"><b>On this page</b>${toc}</nav></div>`,
   );

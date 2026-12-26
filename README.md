@@ -22,7 +22,7 @@
 
 ## Bots and Slack
 
-[![Scout reports 24 passing tests and asks whether to open a pull request. The bot's Home panel shows its work list and weekly budget.](site/img/bots.webp)](https://mesaai.dev/bots)
+<a href="https://mesaai.dev/bots"><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/img/bots.webp"><img src="site/demo/scout.gif" alt="Scout opens the commands behind a reply, checks goals and looks up a forecast in Chat."></picture></a>
 
 > **Maya in #incidents** &nbsp; @Mesa scout Why did forecasts disappear after the deploy?
 

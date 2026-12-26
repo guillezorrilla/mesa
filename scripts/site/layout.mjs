@@ -70,6 +70,9 @@ ${footer}
 
 export const alt = {
   agents: 'Coding Agents settings with permission choices for headless runs.',
+  organization: 'Resume company setup for Lantern Cove in Settings under Organization.',
+  welcome:
+    "Mesa shows Lantern Cove's rules, which work the audit log records and what it leaves out.",
   library: 'The Company library panel for joining or starting a private library.',
   notifications: 'Notification Center and session event settings.',
   editor: 'Files settings for opening files and configuring the editor.',

@@ -16,6 +16,24 @@ for (const button of switches) {
   });
 }
 
+for (const loop of document.querySelectorAll('.loop')) {
+  const source = loop.querySelector('source');
+  const button = loop.querySelector('button');
+  const motion = matchMedia(source.media);
+  function reset() {
+    source.media = motion.media;
+    button.hidden = false;
+    button.textContent = motion.matches ? 'Show still' : 'Play demo';
+  }
+  button.addEventListener('click', () => {
+    const playing = matchMedia(source.media).matches;
+    source.media = playing ? 'not all' : 'all';
+    button.textContent = playing ? 'Play demo' : 'Show still';
+  });
+  motion.addEventListener('change', reset);
+  reset();
+}
+
 for (const link of document.querySelectorAll('.screen')) {
   link.addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return;

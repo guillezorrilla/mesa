@@ -1,6 +1,6 @@
 import { features } from './features.mjs';
 import { page, screen, url } from './layout.mjs';
-import { film, icon } from './media.mjs';
+import { icon, walkthrough } from './media.mjs';
 
 export const icons = {
   bots: 'Bot',
@@ -70,7 +70,7 @@ export function directory() {
 }
 export function bots() {
   const body = `<section class="wrap lead"><div><h1>Give Scout a job in Slack.</h1><p>Ask a question in a channel. Your bot works in a project on your machine and brings the answer back to the thread.</p><div class="actions"><a class="button" href="/docs/bots">Create a bot</a><a href="/docs/slack">Connect Slack</a></div></div>${thread}</section>
- <div class="wrap"><h2>Inside Scout's workspace</h2><p class="lede">Expand the commands behind the answer. Check the goal it serves, the next scheduled run and how much of the weekly budget remains.</p>${film('scout')}
+ <div class="wrap"><h2>Inside Scout's workspace</h2><p class="lede">Expand the commands behind the answer. Check the goal it serves, the next scheduled run and how much of the weekly budget remains.</p>${walkthrough('bots')}
  ${story('A goal that lasts beyond one conversation', 'Give Scout a milestone, such as two weeks of clean imports. Each new reading updates the chart. Open a report to see what changed between runs.', '/docs/goals', 'Set a goal', screen('goals'))}
  ${story('Decide when it wakes up', 'Use a heartbeat to advance a goal, a check-in to take a reading or an automation to react to a ticket. Pause a bot when its work needs a second look.', '/docs/goals#schedule-a-check-in', 'Schedule a check-in', screen('schedule'), true)}
  ${story('Choose who can ask', 'Connect your own Slack app. Start with just yourself and allow specific teammates by member ID. A request runs with the access of the signed-in agent.', '/docs/slack', 'Set up a Slack app', screen('slack'))}
@@ -89,34 +89,35 @@ export function bots() {
   page('/bots', 'Bots and Slack', byId('bots').intro, body);
 }
 export function enterprise() {
-  const contact = '<a href="mailto:support@mesaai.dev" class="button">Talk to us</a>';
+  const contact =
+    '<a href="mailto:support@mesaai.dev?subject=Mesa%20Enterprise" class="button">Contact Mesa</a>';
   const limits = [
     [
-      'Agent access',
-      'Choose which coding agents people can start and when they ask for approval. Your existing provider accounts stay in use.',
-      'company-setup',
-      'Agent rules',
+      'Agent permissions',
+      'Let engineers use Claude Code and Codex, require approval before changes and tighten checks on risky commands.',
+      'company-setup#the-agents-own-settings',
+      'Agent settings',
       'SlidersHorizontal',
     ],
     [
       'Work sign-in',
-      'Check a work identity before someone starts a session. Review provider support before a pilot.',
+      'Require engineers to sign in with their work account before starting a session. Test your identity provider during setup.',
       'company-sign-in',
       'Identity providers',
       'KeyRound',
     ],
     [
-      'Session sharing',
-      'Limit links to your organization, permit anyone with a link or disable sharing. Review storage options separately.',
+      'Session links',
+      'Keep shared sessions inside your company, allow anyone with the link to open them or turn sharing off.',
       'sharing',
       'Sharing options',
       'Share2',
     ],
     [
       'Audit log',
-      'Record activity such as project names and commands. Prompts and replies stay out of the log.',
+      'Record projects, branches, Mesa commands, decisions and costs for the work profile. The log excludes prompts, replies, notes and file contents.',
       'audit-log',
-      'See recorded fields',
+      'Recorded fields',
       'ScrollText',
     ],
   ];
@@ -125,25 +126,45 @@ export function enterprise() {
     'Enterprise',
     byId('enterprise').intro,
     `<div class="wrap">
- <section class="lead"><div><h1>Mesa for your engineering team</h1><p>Share a library of skills and bots. Set rules for managed Macs and let developers see what their organization controls.</p><div class="actions">${contact}<a href="/docs/company-setup">Deployment guide</a></div></div>${screen('enterprise', true)}</section>
- <section class="policy-list"><h2>What you can enforce</h2><p class="lede">Choose the controls your company needs. Deliver them with your device management system.</p>
- ${limits.map(([name, desc, id, cta, symbol]) => `<div><h3>${icon(symbol, 22)}${name}</h3><p>${desc}</p><a href="/docs/${id}">${cta}</a></div>`).join('')}</section>
- ${story('A shared library in your repository', 'Invite teammates to a private GitHub or Bitbucket library. Review proposed changes in pull requests. Each developer can choose which shared bots to use.', '/docs/company-people', 'What developers see', screen('library'), true)}
- ${story('Pilot on one Mac first', 'Generate a configuration in Settings, inspect the file and test it with your identity provider. Validate it on a pilot device before you deploy it more broadly.', '/docs/company-setup#not-tried-for-real', 'Check rollout limits', screen('agents'))}
+ <section class="lead company"><div><h1>Set the rules for coding agents across your team.</h1>
+ <p>Share the bots and skills your engineers rely on. On managed Macs, choose which agents can run, when they need approval and whether to record activity.</p>
+ <div class="actions">${contact}<a href="#pilot">Plan a pilot</a></div></div>
+ <div class="work-mac">
+ <div class="switches"><button type="button" aria-pressed="true" aria-controls="developer">${icon('Laptop')}Developer view</button><button type="button" aria-pressed="false" aria-controls="admin">${icon('SlidersHorizontal')}IT setup</button></div>
+ <figure id="developer"><div>${screen('welcome', true)}</div><figcaption>Mesa explains the audit log before the first session.</figcaption></figure>
+ <figure id="admin" hidden><div>${screen('enterprise')}</div><figcaption>IT chooses which agents can run and when they ask first.</figcaption></figure></div></section>
+ <section class="story reverse"><div><h2>Write your review checklist once.</h2>
+ <p>Turn it into a skill in a private GitHub or Bitbucket repository. When a teammate adds a check for database migrations, review the change in a pull request. Once you merge it, Mesa automatically checks and installs the update on each participating Mac.</p>
+ <p>Invite a new hire with one link. They get the same skills and can choose which bots to use, even without device management.</p>
+ <a href="/docs/company-setup#shared-skills">Set up a shared library ${icon('ArrowRight')}</a></div>
+ <ol class="library-flow">
+ <li>${icon('GitPullRequest', 22)}<div>Check migrations for a rollback plan<small>Proposed change to the review skill</small></div></li>
+ <li>${icon('BookLock', 22)}<div>Company library<small>Approved version in your private repository</small></div></li>
+ <li><img src="/img/scout.svg" width="26" height="26" alt=""><div>Scout reviews the next pull request<small>Uses the updated checklist on a teammate's Mac</small></div></li>
+ </ol></section>
+ <section class="policy-list"><h2>What IT can enforce on a work Mac</h2><p class="lede">Pick the controls you need. Use your Mac management system to deliver them. Developers can see which settings IT has locked inside Mesa.</p>
+ ${limits.map(([name, desc, id, cta, symbol]) => `<div><h3>${icon(symbol, 22)}${name}</h3><p>${desc}</p><a href="/docs/${id}">${cta} ${icon('ArrowUpRight', 16)}</a></div>`).join('')}</section>
+ <section id="pilot" class="story"><div><h2>Try it on one Mac first.</h2><p>Start in Settings &gt; Organization. Preview what developers will see, export the configuration and have IT install it on a test Mac.</p>
+ <p>The exported file still needs testing with a live device management service. Check sign-in, sharing and the audit record before rolling it out.</p>
+ <a href="/docs/company-setup#not-tried-for-real">Review rollout limits ${icon('ArrowRight')}</a></div>${screen('organization')}</section>
  ${faq([
    [
-     'Do we need device management?',
-     'A team can use the shared library on its own. Enforced settings require managed Macs.',
+     'Does joining a library give my company access to my sessions?',
+     'No. Joining gives you shared skills and bots. A company that wants an audit log must configure it separately on managed Macs.',
+   ],
+   [
+     'Can people see what gets recorded?',
+     'Yes. Mesa explains the fields and profiles on first launch and in Settings > Organization. The setup guide uses a separate work profile. Its scheduler sends the record hourly, even when the window is closed.',
+   ],
+   [
+     'Do these rules apply outside Mesa?',
+     'They apply to agents started through Mesa on the managed Mac. Configure other terminals, provider accounts and separate Linux hosts independently.',
    ],
    [
      'Can we run our own Broker?',
      'Yes, in your Cloudflare account. Plan to pair phones and reconnect ticket tools. Phone push notifications require the hosted Broker.',
    ],
-   [
-     'Where do policies apply?',
-     'Inside Mesa on managed Macs. Configure provider controls, separate Linux hosts and other terminals independently.',
-   ],
  ])}
- <div class="close"><h2>Plan a pilot.</h2>${contact}</div></div>`,
+ <div class="close"><h2>Discuss your rollout with us.</h2>${contact}</div></div>`,
   );
 }
