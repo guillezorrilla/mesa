@@ -270,4 +270,32 @@ fn chat_inspectable_work() {
     assert_eq!(steps[2]["output"], "aa11bb22");
     assert_eq!(steps[0]["id"], "stream:0:0:thought");
     assert_eq!(steps[1]["id"], "stream:0:1:thought");
+
+    // Rollouts may omit item ids. Keep public summaries distinct without inspecting encrypted content.
+    live.session(
+        id,
+        json!({"agent":"codex","agentSessionId":native,"endedAt":"2026-01-01T10:10:00.000Z"}),
+    );
+    let mut rollout = String::new();
+    for (n,payload) in [
+        json!({"type":"reasoning","summary":[{"text":"Again"}]}),
+        json!({"type":"reasoning","summary":[],"encrypted_content":"ignored"}),
+        json!({"type":"web_search_call","action":{"query":"lamp"}}),
+        json!({"type":"reasoning","summary":[{"text":"Again"}]}),
+        json!({"type":"message","role":"assistant","content":[{"type":"output_text","text":"Ready"}]}),
+    ].into_iter().enumerate(){
+        let line = json!({"timestamp":format!("2026-01-01T10:00:0{n}.000Z"),"type":"response_item","payload":payload});
+        rollout += &format!("{line}\n");
+    }
+    live.write(
+        &format!(".codex/sessions/2026/01/01/rollout-2026-01-01T10-00-00-{native}.jsonl"),
+        &rollout,
+    );
+    let native_codex = snapshot();
+    let steps = &native_codex[0]["steps"];
+    assert_eq!(steps[0]["thinking"], "Again");
+    assert_ne!(steps[0]["id"], steps[2]["id"]);
+    assert_eq!(steps[1]["input"], r#"{"query":"lamp"}"#);
+    assert_eq!(steps.as_array().unwrap().len(), 3);
+    assert_eq!(native_codex, snapshot());
 }

@@ -57,15 +57,11 @@ pub(super) fn codex_events(entry: &Map<String, Value>) -> Option<Vec<Event>> {
                 output: printed.to_owned(),
             }]
         }
-        Some("web_search_call") if !field("id").is_empty() => {
+        Some("web_search_call") => {
             let query = payload.get("action").and_then(|a| a.get("query"));
-            vec![Event::Start(tool(
-                field("id"),
-                "web",
-                "web_search",
-                first_line(query),
-                "done",
-            ))]
+            let mut step = tool(field("id"), "web", "web_search", first_line(query), "done");
+            step.inspect = Inspection::input(&payload["action"]);
+            vec![Event::Start(step)]
         }
         Some("reasoning") => {
             let summary = match payload.get("summary") {
@@ -76,7 +72,7 @@ pub(super) fn codex_events(entry: &Map<String, Value>) -> Option<Vec<Event>> {
                     .join("\n\n"),
                 _ => String::new(),
             };
-            if js_trim(&summary).is_empty() || field("id").is_empty() {
+            if js_trim(&summary).is_empty() {
                 return none;
             }
             vec![Event::Start(Step {

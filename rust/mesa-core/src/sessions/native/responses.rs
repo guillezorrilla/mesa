@@ -7,7 +7,6 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::agents::reading::turns::{Step, StepKind};
 use crate::cli::dispatch::Call;
@@ -57,10 +56,7 @@ pub struct Responses {
 }
 
 fn sha(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::shared::hash::sha256(text.as_bytes())
 }
 
 /// `text.slice(0, MAX_TEXT)`.

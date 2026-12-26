@@ -159,6 +159,14 @@ pub fn turns(lines: &[String], agent: &str, with_steps: bool) -> Option<(Vec<Mes
         for event in events {
             match event {
                 Event::Start(mut step) => {
+                    // A rollout can omit an item id, and a Claude block can lack its parent uuid.
+                    if step.id.is_empty()
+                        || (step.id.starts_with(':')
+                            && matches!(step.kind, StepKind::Thought { .. }))
+                    {
+                        step.id
+                            .insert_str(0, &crate::shared::hash::sha256(line.as_bytes()));
+                    }
                     let at = entry.as_ref().and_then(|e| e.get("timestamp"));
                     step.at = at.and_then(Value::as_str).map(str::to_owned);
                     by_id.insert(step.id.clone(), steps.len());
