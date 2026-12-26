@@ -1,7 +1,6 @@
 //! The app cases of the pull request check (ADR-0039): an advisor's verdict on the pull requests of other bots.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{advisor_log, done, home_of, inside, once, refused, set, with_claude};
 use common::{Live, case};

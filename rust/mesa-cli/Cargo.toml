@@ -3,11 +3,17 @@ name = "mesa-cli"
 version = "0.1.0"
 edition = "2024"
 publish = false
+# Every app case is in the one program below, by its list of files.
+autotests = false
 description = "The mesa binary: argv routed to mesa-core"
 
 [[bin]]
 name = "mesa"
 path = "src/main.rs"
+
+[[test]]
+name = "app"
+path = "tests/app.rs"
 
 [dependencies]
 clap = "4"

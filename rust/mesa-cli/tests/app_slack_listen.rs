@@ -1,9 +1,7 @@
 //! `mesa slack serve` against the fake Socket Mode server of tests/common/slack.rs.
-#![cfg(debug_assertions)]
 
 // Only common::Live: the recorded cases' half of the harness goes unused here.
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::slack::{Slack, mention};
 use common::{Live, until};

@@ -1,10 +1,8 @@
 //! The app cases of a machine (ADR-0048): `mesa machines` and `mesa --machine <name>`, over a fake
 //! `ssh` that runs this same binary in another invented home through a shell, as sshd would, or
 //! refuses, drops or hands back.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::Stdio;

@@ -1,9 +1,7 @@
 //! `mesa library move`: the library copied to the other host with its history, and the Macs that go there, or
 //! do not.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::company::{Company, SKILL, URL, skill};
 use serde_json::json;

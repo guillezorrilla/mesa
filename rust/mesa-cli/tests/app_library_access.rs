@@ -1,9 +1,7 @@
 //! `mesa library access`: who may open the library's repository at GitHub, found by name, and someone new
 //! invited by a work email, which is said to cost a seat before it is sent.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::company::{Company, REPO};
 use serde_json::{Value, json};

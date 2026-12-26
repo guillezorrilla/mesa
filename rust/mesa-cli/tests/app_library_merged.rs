@@ -1,9 +1,7 @@
 //! `mesa library` where the host's pull requests decide, the default (ADR-0042): what is merged into the
 //! main branch reaches this Mac, only forward, and only what a library may hold.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::company::{Company, REPO, SKILL, URL, skill};
 use serde_json::{Value, json};

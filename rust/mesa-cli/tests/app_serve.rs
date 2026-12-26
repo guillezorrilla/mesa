@@ -1,10 +1,8 @@
 //! `mesa serve`, the Command server (ADR-0030, ADR-0032), driven as the app drives it: a call on
 //! its stdin and a `mesa` start forwarded over the profile's Command socket.
-#![cfg(debug_assertions)]
 
 // Only common::Live: the recorded cases' half of the harness goes unused here.
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;

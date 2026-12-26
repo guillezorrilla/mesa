@@ -1,9 +1,7 @@
 //! `mesa library look` and `adopt`: a repository that has Skills already, looked at and then used where it
 //! is, by a pull request, or copied to a new one.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::company::{Company, REPO, URL, skill};
 use serde_json::{Value, json};

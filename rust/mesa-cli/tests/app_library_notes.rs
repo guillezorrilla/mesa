@@ -1,9 +1,7 @@
 //! The company's notes: found by `mesa vault search`, `read` and `context` beside the person's own, never
 //! written, and proposed with `mesa library propose-note`.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::bots::refused;
 use common::company::{Company, LINK, SKILL, skill};

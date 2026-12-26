@@ -1,9 +1,7 @@
 //! What the company locks of sharing (ADR-0043): off, or in its own bucket alone, and what becomes of
 //! the shares made before.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bucket::{ACCESS, HOST, S3, SECRET};

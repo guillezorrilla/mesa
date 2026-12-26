@@ -1,7 +1,6 @@
 //! The app cases of a bot's goals, milestones and readings (ADR-0039).
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{brief, chat, done, inside, refused, scout, with_claude};
 use common::{Live, case};

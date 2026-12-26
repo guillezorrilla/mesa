@@ -1,9 +1,7 @@
 //! `mesa library` for who runs one: starting it, its people and their keys, against fakes of GitHub's
 //! API, the Secure Enclave and ssh-keygen (tests/common/company.rs), and a git repository on this Mac.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::company::{Company, REPO, URL};
 use common::touch::Touch;

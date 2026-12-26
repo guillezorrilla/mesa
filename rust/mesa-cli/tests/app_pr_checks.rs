@@ -1,8 +1,7 @@
 //! The app cases of `mesa prs checks`, `prs log` and `prs send`: a pull request's checks, their logs
 //! and its comments, on GitHub (a fake gh) and on Bitbucket (a fake twg).
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::{Live, case, message, until};
 use serde_json::{Value, json};

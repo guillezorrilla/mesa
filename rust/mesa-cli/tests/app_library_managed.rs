@@ -1,9 +1,7 @@
 //! `mesa library` on a Mac whose company names its library in the Managed config (ADR-0043): the profiles
 //! it lists join by themselves, their person cannot leave or join another, and it can be turned off.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::company::{Company, SKILL, URL, skill};
 use serde_json::{Value, json};

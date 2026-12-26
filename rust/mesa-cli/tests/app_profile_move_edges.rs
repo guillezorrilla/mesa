@@ -1,9 +1,7 @@
 //! The app cases of `mesa profile move` where one thing hangs on another: what a note shows, a bot the
 //! target has already, a view two projects follow, and two moves of one project.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::moves::{four_projects, go, holds_nothing_else, keys, moved, note, target, tree};

@@ -1,9 +1,7 @@
 //! The app cases of `mesa profile move` into a profile of a company: what is said before anything goes in,
 //! and that its Audit log leaves out what was before the move until the person says otherwise.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::audit::{actions, lines, text_in};

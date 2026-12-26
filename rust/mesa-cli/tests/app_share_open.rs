@@ -1,8 +1,6 @@
 //! `mesa open --from-share`: a session that goes on from another person's.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::share::{ID, Store, conversation, nowhere_but_the_keychain, refused};
 use common::{Live, message, until};

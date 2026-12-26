@@ -1,8 +1,6 @@
 //! What Mesa says and does on a Linux machine that it does otherwise on a Mac (ADR-0048, ADR-0049).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::systemd::linux;
 use common::{Live, chmod, http, message};

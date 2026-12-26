@@ -1,10 +1,8 @@
 //! Where `mesa files open` opens a file, and what the editor reads and saves, driven through the
 //! binary in the fixture home.
-#![cfg(debug_assertions)]
 
 // Only common::Live: the recorded cases' half of the harness goes unused here.
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::{Live, message};
 use serde_json::{Value, json};

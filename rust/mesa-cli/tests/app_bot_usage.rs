@@ -1,7 +1,6 @@
 //! The app cases of what a bot costs (ADR-0039), over a usage ledger of its sessions.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{goal, hook, later, refused, scheduled, scout, set, tick, with_claude};
 use common::{Live, case};

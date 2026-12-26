@@ -1,8 +1,7 @@
 //! The app cases of what a session asks its advisor (ADR-0039): who has one, its questions and its
 //! plan, what is left to the person, and what they correct.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{
     advisor_log, argv, done, home_of, inside, mesa, once, opened, record, refused, set, with_claude,

@@ -1,9 +1,7 @@
 //! The Managed config from the outside: what the company locks, and what a file Mesa cannot trust
 //! stops (ADR-0043). Each case's Mac has its own managed file (tests/common).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bots::{CLAUDE, opened, refused, with_claude};

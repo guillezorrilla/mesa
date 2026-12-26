@@ -1,8 +1,6 @@
 //! The secrets on Linux (ADR-0049): files only their owner can open, and what is refused.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::PathBuf;

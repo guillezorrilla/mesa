@@ -1,9 +1,7 @@
 //! The app cases of setting up a machine (ADR-0050): the list of steps, and an agent's sign-in with fake
 //! agents.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 

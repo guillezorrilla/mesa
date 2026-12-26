@@ -73,8 +73,9 @@ case "$1 $2" in
   'api graphql')
     # Whose token it is run with, and for which repository.
     for one in "$in"/*; do [ "$GH_TOKEN" != "$(cat "$one")" ] || active="${one##*/} by token"; done
-    # In one write, as projects are asked at the same time.
-    echo "api $active: $*" | paste -sd ' ' - >> "$HOME/gh.api"
+    # On one line without the query, so in one write: projects are asked at the same time.
+    said=; for one in "$@"; do case "$one" in query=*) ;; *) said="$said $one" ;; esac; done
+    echo "api $active:$said" >> "$HOME/gh.api"
     echo '{"data":{"viewer":{"login":"pebble"},"repository":{"pullRequests":{"nodes":[]}}}}' ;;
   *) exit 9 ;;
 esac

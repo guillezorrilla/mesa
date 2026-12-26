@@ -1,9 +1,7 @@
 //! The app cases of `mesa profile move`: two of four projects copied to another profile, the original
 //! removed, the copy taken back, and what goes wrong on the way (ADR-0047).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::bots::refused;
 use common::moves::{

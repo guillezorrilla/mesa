@@ -1,8 +1,6 @@
 //! The app cases of what a machine's projects need of their hosts (ADR-0057), and of the programs put there.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::code_hosts::Hosts;
 use common::http;

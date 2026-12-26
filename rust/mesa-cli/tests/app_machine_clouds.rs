@@ -1,9 +1,7 @@
 //! The app cases of a machine Mesa makes at Amazon or Microsoft and deletes (ADR-0060), over a fake `aws` and `az`.
 //! The real ones were never run here: what they say is by their docs, and what those leave out is a guess.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::clouds::{At, REEF, at, says};
 use common::door::PRINT;

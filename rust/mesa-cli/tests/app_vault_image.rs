@@ -1,9 +1,7 @@
 //! An image of the vault as `mesa vault read` gives it, for the app to show.
-#![cfg(debug_assertions)]
 
 // Only common::Live: the recorded cases' half of the harness goes unused here.
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 

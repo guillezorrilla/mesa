@@ -1,9 +1,7 @@
 //! What `mesa sessions` reads of a Codex session from its last hook, its rollout and its pane:
 //! one case per way a state stuck on codex-cli 0.177.4 (#1469), recorded live, content invented.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use serde_json::{Value, json};

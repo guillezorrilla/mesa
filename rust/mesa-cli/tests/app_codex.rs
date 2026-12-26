@@ -1,9 +1,7 @@
 //! Structured Codex sessions over a fake Codex's app-server: what it asks a person, its model, effort
 //! and plan mode, images and slash commands; and what its shell is told of the session.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bots::{mesa, once, record, refused};

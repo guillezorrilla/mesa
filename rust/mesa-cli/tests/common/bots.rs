@@ -115,7 +115,7 @@ pub fn inside(id: &str) -> [(&str, &str); 2] {
 
 /// The words claude started session `id` with, one a line.
 pub fn argv(live: &Live, id: &str) -> String {
-    once(live, &format!("argv-{id}"), "--allowedTools")
+    once(live, &format!("argv-{id}"), "\n")
 }
 
 /// What session `id`'s Chat was told first: its bot's brief.

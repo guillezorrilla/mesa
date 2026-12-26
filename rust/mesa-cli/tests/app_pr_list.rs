@@ -1,9 +1,7 @@
 //! The app cases of what `mesa prs` asks Bitbucket for: a fake twg that counts its calls, and what is
 //! kept of each pull request between two reads.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use serde_json::{Value, json};

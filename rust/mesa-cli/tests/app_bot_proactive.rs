@@ -1,7 +1,6 @@
 //! The app cases of a bot's Heartbeat, check-ins and reports (ADR-0039).
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{
     chat, goal, hook, inside, later, once, refused, runs, scheduled, scout, set, tick, with_claude,

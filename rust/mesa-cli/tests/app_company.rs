@@ -1,8 +1,6 @@
 //! `mesa company`: the answers of each part, the file made of them and what a Mac does with it.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
