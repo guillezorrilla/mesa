@@ -28,9 +28,9 @@ fn view_no_terminal_json() {
 const CONVERSATION: &str = "5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e11";
 const AUTO: &str = "⏵⏵ auto mode on (shift+tab to cycle)";
 
-/// A Claude Code in a terminal whose screen ends in `footer`, and whose hooks named `auto`; each `claude` that starts
-/// writes its arguments to `argv` and stays.
-fn in_terminal(id: &str, footer: &str, fields: serde_json::Value) -> Live {
+/// A `Live` with a fake `claude` that logs its argv and a window running `command` with
+/// `remain-on-exit` enabled.
+fn claude_window(command: &str) -> (Live, String) {
     let live = Live::new();
     live.tool(
         "claude",
@@ -38,6 +38,26 @@ fn in_terminal(id: &str, footer: &str, fields: serde_json::Value) -> Live {
 printf '%s ' "$@" >> "$HOME/argv"; echo >> "$HOME/argv"
 exec sleep 60"#,
     );
+    let window = live.window(command);
+    let stays = [
+        "-L",
+        "mesa-default",
+        "set-option",
+        "-g",
+        "remain-on-exit",
+        "on",
+    ];
+    assert!(live.tmux(&stays).status.success());
+    (live, window)
+}
+
+/// A Claude Code in a terminal whose screen ends in `footer`, and whose hooks named `auto`; each `claude` that starts
+/// writes its arguments to `argv` and stays.
+fn in_terminal(id: &str, footer: &str, fields: serde_json::Value) -> Live {
+    // As Mesa opens one: it takes /exit, and stays once its agent is gone. No shell, as a stop types
+    // nothing in one; it quits between two of the stop's looks, so tmux's hook tells first.
+    let quits = "exec perl -e '<STDIN>; select undef, undef, undef, 0.3'";
+    let (live, window) = claude_window(&format!("echo '{footer}'; {quits}"));
     live.write(
         &format!(".claude/projects/-lantern/{CONVERSATION}.jsonl"),
         "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Add a lantern\"}}\n",
@@ -49,19 +69,6 @@ exec sleep 60"#,
         &format!(".mesa/default/sessions/events/{id}.jsonl"),
         &format!("{event}\n"),
     );
-    // As Mesa opens one: it takes /exit, and stays once its agent is gone. No shell, as a stop types
-    // nothing in one; it quits between two of the stop's looks, so tmux's hook tells first.
-    let quits = "exec perl -e '<STDIN>; select undef, undef, undef, 0.3'";
-    let window = live.window(&format!("echo '{footer}'; {quits}"));
-    let stays = [
-        "-L",
-        "mesa-default",
-        "set-option",
-        "-g",
-        "remain-on-exit",
-        "on",
-    ];
-    assert!(live.tmux(&stays).status.success());
     let mut record = fields;
     record["tmux"] = json!({"socket": "mesa", "session": "mesa", "window": window});
     record["agentSessionId"] = json!(CONVERSATION);
@@ -185,6 +192,29 @@ fn a_session_stopped_in_its_sleep_comes_back_in_the_mode_it_slept_in() {
     assert_eq!(said["ok"], true, "{said}");
     let argv = once(&live, "argv", "--resume");
     assert!(argv.contains("--permission-mode default"), "{argv}");
+}
+
+/// A Structured Claude session with no messages yet switches to Terminal with its own session id.
+#[test]
+fn a_claude_chat_without_a_transcript_switches_to_terminal_with_its_session_id() {
+    let id = "c0dea017";
+    let (live, window) = claude_window("exec sleep 60");
+    live.session(
+        id,
+        json!({
+            "view": "structured",
+            "tmux": {"socket": "mesa", "session": "mesa", "window": window},
+            "agentSessionId": CONVERSATION,
+        }),
+    );
+    let said = live.json(&["sessions", "view", id, "terminal", "--json"], &[]);
+    assert_eq!(said["ok"], true, "{said}");
+    let argv = once(&live, "argv", "--session-id");
+    assert!(
+        argv.contains(&format!("--session-id {CONVERSATION}")),
+        "{argv}"
+    );
+    assert!(!argv.contains("--resume"), "{argv}");
 }
 
 /// Woken while it is still falling asleep: the old window goes, and the sleep leaves the new one.

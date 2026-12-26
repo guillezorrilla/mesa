@@ -67,7 +67,6 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
               projects={props.projects}
               acting={acting}
               pane={pane.button}
-              onFindFile={pane.quickOpen.show}
               onProject={props.onProject}
               onSessions={props.onSessions}
               onSwap={commands.swap}

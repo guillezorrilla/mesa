@@ -435,3 +435,55 @@ fn its_shell_knows_the_session_in_either_view() {
         }
     }
 }
+
+#[test]
+fn a_codex_session_switches_between_terminal_and_chat_before_its_first_message() {
+    let live = home();
+    let id = opened(&live, "terminal");
+    assert!(record(&live, &id)["agentSessionId"].is_null());
+    let switched = mesa(&live, &["sessions", "view", &id, "structured"], &[]);
+    assert_eq!(switched["switched"], true, "{switched}");
+    assert_eq!(switched["view"], "structured", "{switched}");
+    let lines = sent(&live, &id, "thread/start");
+    assert!(lines.iter().any(|l| l["method"] == "thread/start"));
+    let controls = until(&live, &["sessions", "controls", &id], |c| {
+        c["model"] == "gpt-9-tern"
+    });
+    assert_eq!(controls["model"], "gpt-9-tern", "{controls}");
+    assert_eq!(
+        record(&live, &id)["agentSessionId"],
+        "01a27c19-5f92-7100-adb6-05484cabc3f9"
+    );
+
+    // No rollout was written yet: switching back to Terminal drops the unpersisted id and starts fresh.
+    let back = mesa(&live, &["sessions", "view", &id, "terminal"], &[]);
+    assert_eq!(back["switched"], true, "{back}");
+    assert_eq!(back["view"], "terminal", "{back}");
+    assert!(record(&live, &id)["agentSessionId"].is_null());
+    let argv = once(&live, &format!("argv-{id}"), "--no-daemon");
+    assert!(!argv.contains("\nresume\n"), "{argv}");
+}
+
+#[test]
+fn a_codex_terminal_resumes_its_unpolled_rollout_when_switching_to_chat() {
+    let live = home();
+    let id = opened(&live, "terminal");
+    once(&live, &format!("argv-{id}"), "--no-daemon");
+    let thread = "01a27c19-5f92-7100-adb6-05484cabc3f9";
+    let cwd = live.home.join("code/lantern-cove").display().to_string();
+    let started = record(&live, &id)["startedAt"].as_str().unwrap().to_owned();
+    let meta = json!({
+        "type": "session_meta",
+        "payload": {"id": thread, "timestamp": started, "originator": "codex-tui", "cwd": cwd}
+    });
+    live.write(
+        &format!(".codex/sessions/2026/01/01/rollout-2026-01-01T10-00-00-{thread}.jsonl"),
+        &format!("{meta}\n"),
+    );
+    let switched = mesa(&live, &["sessions", "view", &id, "structured"], &[]);
+    assert_eq!(switched["switched"], true, "{switched}");
+    assert_eq!(record(&live, &id)["agentSessionId"], thread);
+    let lines = sent(&live, &id, "thread/resume");
+    let resumed = lines.iter().find(|l| l["method"] == "thread/resume");
+    assert_eq!(resumed.unwrap()["params"]["threadId"], thread);
+}

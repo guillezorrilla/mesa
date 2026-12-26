@@ -485,6 +485,55 @@ fn a_bots_modes_are_antigravitys() {
 }
 
 #[test]
+fn a_terminal_session_switches_to_chat_before_its_first_message() {
+    let live = home();
+    let id = opened(&live, &["--view", "terminal"]);
+    assert!(record(&live, &id)["agentSessionId"].is_null());
+    let switched = mesa(&live, &["sessions", "view", &id, "structured"], &[]);
+    assert_eq!(switched["switched"], true, "{switched}");
+    assert_eq!(switched["view"], "structured", "{switched}");
+    let opened = once(&live, &format!("opened-{id}"), "session/new");
+    assert!(opened.contains(r#""method":"session/new""#), "{opened}");
+    let controls = until(&live, &["sessions", "controls", &id], |c| {
+        c["models"][0] == "gemini-neon"
+    });
+    assert_eq!(controls["models"][0], "gemini-neon", "{controls}");
+    assert_eq!(record(&live, &id)["agentSessionId"], CONVERSATION);
+    mesa(&live, &["send", &id, "Count the boats"], &[]);
+    chat_says(&live, &id, "Counted 3 boats");
+}
+
+#[test]
+fn a_terminal_session_resumes_the_conversation_in_its_log_when_switching_to_chat() {
+    let live = home();
+    let id = opened(&live, &["--view", "terminal"]);
+    once(&live, &format!("argv-{id}"), "--log-file");
+    live.write(
+        &format!(".mesa/default/sessions/logs/{id}.agy.log"),
+        &format!("Created conversation {CONVERSATION}\n"),
+    );
+    let switched = mesa(&live, &["sessions", "view", &id, "structured"], &[]);
+    assert_eq!(switched["switched"], true, "{switched}");
+    assert_eq!(record(&live, &id)["agentSessionId"], CONVERSATION);
+    let opened = once(&live, &format!("opened-{id}"), "session/resume");
+    assert!(opened.contains(CONVERSATION), "{opened}");
+}
+
+#[test]
+fn a_switch_to_chat_does_not_resend_the_goal() {
+    let live = home();
+    let id = opened(&live, &["--view", "terminal", "--goal", "Count the boats"]);
+    once(&live, &format!("argv-{id}"), "--prompt-interactive");
+    let switched = mesa(&live, &["sessions", "view", &id, "structured"], &[]);
+    assert_eq!(switched["switched"], true, "{switched}");
+    until(&live, &["sessions", "controls", &id], |c| {
+        c["models"][0] == "gemini-neon"
+    });
+    let chat = mesa(&live, &["chat", &id], &[]);
+    assert_eq!(chat["messages"], json!([]), "{chat}");
+}
+
+#[test]
 fn a_worker_is_briefed_and_reports_to_its_parent() {
     let live = home();
     let parent = opened(
