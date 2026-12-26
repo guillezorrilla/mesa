@@ -129,8 +129,8 @@ export function CloudLogsScreen(props: {
       )}
       {mode === 'errors' && env !== undefined && env !== ALL_ENVS && (
         <Muted size="xs" className="-mt-2">
-          Errors in {env}, grouped from its logs; New, Back again and all-env counts from Error
-          Reporting.
+          Errors in {env}, grouped from its logs. Google Cloud reports New and Back again across all
+          environments.
         </Muted>
       )}
       <KeptScreen shown={mode === 'errors'}>

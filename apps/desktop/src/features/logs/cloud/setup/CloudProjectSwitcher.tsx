@@ -81,7 +81,8 @@ function SwitchDialog(props: { gcp: GcpLogs; onClose: () => void; onSwitched: ()
         <DialogHeader>
           <DialogTitle>Select projects</DialogTitle>
           <DialogDescription>
-            The GCP projects Cloud Logs reads together. A name alone switches to just that project.
+            Select several projects to read them together, or choose a project name to read only
+            that project.
           </DialogDescription>
         </DialogHeader>
         <CloudProjectPicker
