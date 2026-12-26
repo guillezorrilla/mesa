@@ -14,7 +14,6 @@ use super::http;
 const HEAD: &str = r#"C=@C@
 line=$(printf '%s ' "$@" | tr '\n' ' ')
 echo "$line" >>"$C/calls"
-env | grep -E '^(AWS_|AZURE_)' >"$C/env"
 opt() { local f=$1; shift; while [ $# -gt 0 ]; do [ "$1" = "$f" ] && { printf '%s' "$2"; return; }; shift; done; }
 no() { echo "$1" >&2; exit 254; }
 if [ -f "$C/fails" ]; then
@@ -113,6 +112,18 @@ esac
 
 pub const REEF: &str =
     r#"{"id":"s-1","state":"Enabled","name":"Reef","user":{"name":"otter@tide.example"}}"#;
+
+// With --yes the longest path is network, create, connect, install, done.
+pub fn until_stopped(mut go: impl FnMut() -> Value) -> Value {
+    for _ in 0..5 {
+        let said = go();
+        assert!(said["at"] != "sign-in", "nobody is signed in: {said}");
+        if said["at"] == "done" || said.get("why").is_some() || said.get("needs").is_some() {
+            return said;
+        }
+    }
+    panic!("machine creation did not stop in five steps");
+}
 
 /// Where a run stands: its part, what it asks, and what stopped it.
 pub fn at(said: &Value) -> (&str, &str, &str) {
@@ -247,13 +258,7 @@ impl At {
 
     /// Goes on until it stops, asks or is done.
     pub fn all(&self, more: &[&str]) -> Value {
-        loop {
-            let said = self.go(more);
-            assert!(said["at"] != "sign-in", "nobody is signed in: {said}");
-            if said["at"] == "done" || said.get("why").is_some() || said.get("needs").is_some() {
-                return said;
-            }
-        }
+        until_stopped(|| self.go(more))
     }
 
     pub fn delete(&self) -> Value {
@@ -265,8 +270,7 @@ impl At {
         self.set("cut", call);
         let args = [args, &["--json"]].concat();
         let cut = (0..5).any(|_| self.door.mac.run(&args, "", &self.env()).0.is_none());
-        self.unset("cut");
-        cut
+        cut && !self.folder.join("cut").exists()
     }
 
     pub fn machines(&self) -> Value {

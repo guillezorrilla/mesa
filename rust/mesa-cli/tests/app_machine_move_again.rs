@@ -190,39 +190,36 @@ fn a_name_does_not_reach_the_terminal_as_a_command() {
 
 #[test]
 fn a_large_file_goes_on_where_it_was_cut_off() {
-    let two = two();
+    let two = common::machines::Two::bare(common::Live::new());
+    let path = "code/lantern-cove/large.bin";
     let large: Vec<u8> = (0..9_000_000u32)
         .map(|n| (n.wrapping_mul(n) >> 7) as u8)
         .collect();
-    std::fs::write(odd(&two.mac).join("large.bin"), &large).unwrap();
+    std::fs::write(two.mac.home.join(path), &large).unwrap();
     let part = || {
         let all = std::fs::read_dir(two.there.home.join(".mesa/default/moves"));
         let all = all.into_iter().flatten().flatten();
         let mut all = all.filter(|e| e.path().extension().is_some_and(|e| e == "part"));
         all.next().map_or(0, |e| e.metadata().unwrap().len())
     };
-    let mut parts = vec![0];
-    // From just before the large file's turn: each round copies the rest again.
-    for lines in 18..60 {
-        two.mode(&format!("cut{lines}"));
-        if two.mac.said(&MOVE, "", &[])["ok"] == true {
-            break;
-        }
-        let now = part();
-        let placed = odd(&two.there).join("large.bin").exists();
+    let mut copied = 0;
+    for _ in 0..2 {
+        two.mode("cutpart");
+        let said = two.mac.said(&MOVE, "", &[]);
         assert!(
-            placed || now >= *parts.last().unwrap(),
-            "{now} after {parts:?}"
+            message(&said).contains("connection to tide was lost"),
+            "{said}"
         );
-        parts.push(now);
-        // Cut off twice in the middle of it.
-        if parts.iter().filter(|n| **n > 0).count() > 1 {
-            break;
-        }
+        let now = part();
+        assert!(
+            now > copied && now < large.len() as u64,
+            "{now} after {copied}"
+        );
+        assert!(!two.there.home.join(path).exists());
+        copied = now;
     }
     two.answers();
     go(&two, &[]);
-    assert!(parts.iter().any(|n| *n > 0), "{parts:?}");
-    assert!(std::fs::read(odd(&two.there).join("large.bin")).unwrap() == large);
+    assert!(std::fs::read(two.there.home.join(path)).unwrap() == large);
     assert_eq!(part(), 0);
 }

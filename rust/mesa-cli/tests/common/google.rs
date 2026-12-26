@@ -9,9 +9,8 @@ use serde_json::Value;
 use super::door::{Door, KEY};
 
 const GCLOUD: &str = r#"G=@GOOGLE@
-touch "$G/fails"
 echo "$*" >>"$G/calls"
-env | grep -E '^(CLOUDSDK_|GOOGLE_APP)' >"$G/env"
+[ -f "$G/account" ] || env | grep -E '^(CLOUDSDK_|GOOGLE_APP)' >"$G/env"
 flag() { local f=$1 a; shift; for a in "$@"; do case $a in "$f="*) printf '%s' "${a#*=}"; return ;; esac; done; }
 no() { echo "ERROR: (gcloud.$(echo "$1" | tr ' ' .)) $2" >&2; exit 1; }
 what="$1 $2 $3 $4"
@@ -19,9 +18,11 @@ p=$G/projects/$(flag --project "$@")
 one() { [ -f "$1" ] && cat "$1"; }
 all() { local first=1 f; printf '['; for f in "$@"; do [ -f "$f" ] || continue; [ $first ] || printf ','; first=; cat "$f"; done; echo ']'; }
 # A line of `fails`: the start of a call, then what Google says to it.
-while IFS='|' read -r call said; do
-  [ -n "$call" ] && case "$*" in "$call"*) no "$2" "$said" ;; esac
-done <"$G/fails"
+if [ -f "$G/fails" ]; then
+  while IFS='|' read -r call said; do
+    [ -n "$call" ] && case "$*" in "$call"*) no "$2" "$said" ;; esac
+  done <"$G/fails"
+fi
 case "$1" in auth) ;; *) [ -f "$G/account" ] || no auth "Your current active account [x] does not have any valid credentials" ;; esac
 # A cut: the call is done, or not even that, and Mesa's process ends with it.
 cut() { [ -f "$G/cut" ] && case "$ARGS" in "$(cat "$G/cut")"*) rm "$G/cut"; kill -9 $PPID; exit 1 ;; esac; }
@@ -128,13 +129,7 @@ impl Google {
 
     /// Goes on until it stops, asks or is done.
     pub fn all(&self, more: &[&str]) -> Value {
-        loop {
-            let said = self.go(more);
-            assert!(said["at"] != "sign-in", "nobody is signed in: {said}");
-            if said["at"] == "done" || said.get("why").is_some() || said.get("needs").is_some() {
-                return said;
-            }
-        }
+        super::clouds::until_stopped(|| self.go(more))
     }
 
     pub fn delete(&self) -> Value {
