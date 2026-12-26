@@ -2,7 +2,7 @@
 //! branch and the marks brought here, and a commit or a mark sent.
 
 use crate::library::host::Host;
-use crate::library::repo::{APPROVED, MAIN, MARKS, ROLES, Repo, SETTINGS, number};
+use crate::library::repo::{MAIN, MARK_KINDS, MARKS, Repo, SETTINGS, number};
 use crate::library::way::Way;
 use crate::shared::process::Ran;
 
@@ -74,9 +74,13 @@ impl Repo {
         if self.way == Way::PullRequests {
             return Ok(());
         }
-        // Roles last, so they are never older than the versions they answer for.
-        for kind in [APPROVED, ROLES] {
-            self.tidy(kind);
+        self.tidy();
+        self.fetch_marks(url)
+    }
+
+    /// A fresh join has only the branch so far and no local tags to tidy.
+    pub fn fetch_marks(&self, url: &str) -> Result<(), String> {
+        for kind in MARK_KINDS {
             let ran = self.bring_ref(url, &format!("refs/tags/{kind}*:{MARKS}{kind}*"));
             if !ran.is_some_and(|ran| ran.ok) && !self.has_all(url, kind) {
                 return Err(format!("not all of its marks {kind}* could be read"));
@@ -102,12 +106,14 @@ impl Repo {
     }
 
     /// Without what is no mark, as `approved-7/x`, which would keep `approved-7` from arriving.
-    fn tidy(&self, kind: &str) {
+    fn tidy(&self) {
         let refs = self.text(&["for-each-ref", "--format=%(refname)", MARKS]);
         let refs = refs.unwrap_or_default();
         let odd = refs.lines().filter(|name| {
             let name = name.strip_prefix(MARKS).unwrap_or_default();
-            name.starts_with(kind) && number(name, kind).is_none()
+            MARK_KINDS
+                .iter()
+                .any(|kind| name.starts_with(kind) && number(name, kind).is_none())
         });
         for name in odd {
             let _ = self.text(&["update-ref", "-d", name]);

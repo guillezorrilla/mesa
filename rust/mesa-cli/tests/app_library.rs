@@ -907,3 +907,30 @@ fn an_old_name_that_is_not_utf_8_stops_no_join_and_signs_nothing() {
     assert_eq!(state["refused"].as_array().unwrap().len(), 1, "{state}");
     assert!(company.says().contains("0.3 m"));
 }
+
+#[test]
+fn bounds_git_calls_for_signed_join_and_take() {
+    let company = Company::new();
+    company.live.tool(
+        "git",
+        r#"case "$1" in --git-dir=*) echo "$*" >> "$HOME/git-calls" ;; esac
+exec /usr/bin/git "$@"
+"#,
+    );
+    let calls = || company.live.read("git-calls").lines().count();
+    company.join();
+    let join = calls();
+    for number in 2..=3 {
+        let commit = company.push(
+            BO,
+            "Update",
+            &[(SKILL, &skill(&format!("Margin {number}.")))],
+        );
+        company.approve(number, &commit, &company.ada);
+    }
+    company.live.write("git-calls", "");
+    company.takes(3);
+    let take = calls();
+    assert!((1..=10).contains(&join), "join ran git {join} times");
+    assert!((1..=18).contains(&take), "take ran git {take} times");
+}
