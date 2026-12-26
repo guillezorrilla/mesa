@@ -134,6 +134,11 @@ fn picked(before: &[Value]) -> &[Value] {
 fn reconcile(history: &mut [Value], live: &[Value]) {
     for (old, new) in history.iter_mut().zip(live) {
         old["id"] = new["id"].clone();
+        for key in ["sendId", "forkPoint"] {
+            if let Some(v) = new.get(key) {
+                old[key] = v.clone();
+            }
+        }
         if let Some(footer) = new["footer"].as_object() {
             for (key, value) in footer {
                 old["footer"][key] = value.clone();

@@ -35,6 +35,7 @@ pub struct Launch<'a> {
     /// Continue `session_id`'s conversation rather than start one.
     pub resume: bool,
     /// The conversation to go on in a copy of; `session_id` is the copy's, when Mesa picks it.
+    pub fork_point: Option<&'a str>,
     pub fork: Option<&'a str>,
     pub args: Vec<String>,
     /// What Antigravity's session starts with that `args` cannot say; the conversation and the
@@ -68,6 +69,7 @@ struct Codex {
     resume: Option<String>,
     /// `resume` is the thread to fork.
     fork: bool,
+    fork_point: Option<String>,
     requests: u64,
     thread_id: Option<String>,
     turn_id: Option<String>,
@@ -78,6 +80,8 @@ struct Codex {
     awaiting: HashMap<String, Value>,
     /// Each steer by its request id, sent again if Codex refuses it.
     steers: HashMap<String, Message>,
+    /// Explicit Chat steers get a verdict instead of an automatic retry.
+    verdicts: HashMap<String, std::sync::mpsc::Sender<bool>>,
     /// The model, effort, approval policy and sandbox the next turn starts with.
     overrides: Map<String, Value>,
     /// The model and effort its thread opened with, which a collaboration mode has to name.
@@ -142,6 +146,9 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         .to_vec();
         if let Some(source) = launch.fork {
             args.extend(["--resume", source, "--fork-session"].map(str::to_owned));
+            if let Some(point) = launch.fork_point {
+                args.extend(["--resume-session-at", point].map(str::to_owned));
+            }
         }
         if let Some(id) = launch.session_id.filter(|s| !s.is_empty()) {
             let flag = if launch.resume {
@@ -185,6 +192,7 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
             cwd,
             resume,
             fork,
+            fork_point: launch.fork_point.map(str::to_owned),
             ..Codex::default()
         })
     });
@@ -283,6 +291,20 @@ impl Runner {
                 self.write(&json!({"type": "user", "message": {"role": "user", "content": text}}))
             }
         }
+    }
+
+    pub fn steer(&self, text: &str, images: &[String]) -> Option<std::sync::mpsc::Receiver<bool>> {
+        let mut c = self.codex()?;
+        let input = Message {
+            text: text.into(),
+            images: images.to_vec(),
+        }
+        .input();
+        let params = json!({"threadId": c.thread_id.as_ref()?, "expectedTurnId":c.turn_id.as_ref()?, "input":input});
+        let (send, recv) = std::sync::mpsc::channel();
+        let id = self.request(&mut c, "turn/steer", params);
+        c.verdicts.insert(id, send);
+        Some(recv)
     }
 
     fn codex_send(&self, c: &mut Codex, message: Message) {
@@ -561,11 +583,19 @@ impl Runner {
                     };
                     match c.resume.clone() {
                         Some(thread) => {
-                            self.request(c, method, json!({"threadId": thread, "cwd": cwd}))
+                            let mut params = json!({"threadId": thread, "cwd": cwd});
+                            if let Some(point) = &c.fork_point {
+                                params["lastTurnId"] = json!(point);
+                            }
+                            self.request(c, method, params)
                         }
                         None => self.request(c, "thread/start", json!({"cwd": cwd})),
                     };
                 } else if method == "turn/steer" {
+                    if let Some(verdict) = c.verdicts.remove(&text("id")) {
+                        let _ = verdict.send(ok);
+                        return;
+                    }
                     let steered = c.steers.remove(&text("id"));
                     // Refused as the turn ended: the message starts the next one; mid-turn it waits.
                     if let Some(steered) = steered.filter(|_| !ok) {

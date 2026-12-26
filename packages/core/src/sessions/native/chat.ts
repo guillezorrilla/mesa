@@ -10,11 +10,15 @@ import type { ChatFileEdit } from './file-edits.js';
 export type ChatMessage = {
   /** The prompt id shared by a turn. Older clients and shared conversations omit it. */
   turnId?: string;
+  /** Only present for a completed native turn that supports a bounded fork. */
+  forkPoint?: string;
+  sendId?: string;
   footer?: {
     model?: string;
     elapsedMs?: number;
     error?: string;
     resetsAt?: string;
+    repeated?: number;
     usage?: {
       inputTokens?: number;
       outputTokens?: number;
@@ -113,8 +117,26 @@ export type ChatActivity =
       url?: string;
     };
 
+export type ChatAttachment = {
+  name: string;
+  path: string;
+  session: string;
+  profile: string;
+  revision?: string | null;
+};
+export type ChatQueued = {
+  id: string;
+  text: string;
+  files: ChatAttachment[];
+  editing?: boolean;
+  error?: string;
+};
+
 /** A session's chat as `mesa chat` prints it: oldest first, how many, and whether older replies exist. */
 export type SessionChat = {
+  profile?: string;
+  delivery?: 'steer' | 'midTurn' | 'next';
+  queue?: ChatQueued[];
   messages: ChatItem[];
   count: number;
   more: boolean;

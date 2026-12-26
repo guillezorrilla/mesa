@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { ChatItem, ChatMessage, ChatRun, SessionChat, SharedConversation } from '@mesa/core';
 import { act } from 'react';
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { type Bots, BotsContext } from '@/features/bots/useBots';
 import {
   asking,
@@ -18,6 +18,8 @@ import {
 } from '@/lib/testing';
 import { ChatPanel } from './ChatPanel';
 import { transcriptHolds } from './useChat';
+
+beforeEach(() => localStorage.clear());
 
 const at = '2026-09-28T12:00:00.000Z';
 const said = (from: ChatMessage['from'], text: string, id = text): ChatMessage => ({

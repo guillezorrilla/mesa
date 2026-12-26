@@ -19,7 +19,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if let Some(code) = crate::sessions::record::lookups::session(call, id) {
         return Some(code);
     }
-    Some(forked(call, config, id).unwrap_or_else(|f| f.answer(call.json)))
+    Some(forked(call, config, id, None).unwrap_or_else(|f| f.answer(call.json)))
 }
 
 /// A launch helper that could not settle what it read (a record, a file or git that does not
@@ -53,7 +53,12 @@ fn head_base(repo: &str, folder: &str, branch: &str) -> Result<Option<String>, F
 }
 
 /// `forkSession` and the CLI's answer.
-fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
+pub(crate) fn forked(
+    call: &Call,
+    config: Value,
+    id: &str,
+    point: Option<(&str, &str, &str)>,
+) -> Result<ExitCode, Failure> {
     let json = call.json;
     let branch = call.values.value("branch");
     let base = call.values.value("base");
@@ -90,6 +95,11 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
         let message = format!("session {id} has no native conversation ID to fork");
         return Err(Failure::new("not_found", message));
     };
+    if let Some((_, _, conversation)) = point
+        && (!structured || !matches!(agent.as_str(), "claude" | "codex") || conversation != native)
+    {
+        return Err(Failure::usage("This conversation cannot fork at that turn"));
+    }
     // Codex writes a thread down at its first message.
     if agent == "codex"
         && structured
@@ -224,6 +234,10 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
     if structured {
         fields.insert("view".into(), json!("structured"));
         fields.insert("forkOf".into(), json!(native));
+        if let Some((at, cut, _)) = point {
+            fields.insert("forkPoint".into(), json!(at));
+            fields.insert("forkCut".into(), json!(cut));
+        }
         if agent == "claude" {
             let own = crate::shared::state::uuid().ok_or_else(|| unsure("a random id"))?;
             fields.insert("agentSessionId".into(), json!(own));

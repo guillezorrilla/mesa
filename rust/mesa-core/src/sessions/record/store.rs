@@ -80,6 +80,8 @@ fn fields() -> Vec<(&'static str, S)> {
         ("background", only(true.into())),
         ("agentSessionId", o(text())),
         ("forkOf", o(text())),
+        ("forkPoint", o(text())),
+        ("forkCut", o(text())),
         ("view", o(Enum(&["terminal", "structured"]))),
         ("goal", o(text())),
         ("brief", only(true.into())),

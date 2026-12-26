@@ -509,12 +509,16 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
         stats: Default::default(),
         turn_start: 0,
     };
+    let mut last_uuid: Option<String> = None;
     for (at, sent, event) in entries(lines)? {
         let kind = sent.as_ref().and_then(|s| s["type"].as_str());
         if let Some(sent) = &sent {
             let said = said(sent);
             if kind == Some("user") && !said.is_empty() {
                 s.sent(&said, &at);
+                if let Some(id) = sent.get("sendId") {
+                    s.items.last_mut()?["sendId"] = id.clone();
+                }
             } else if kind == Some("allow") && agent == "codex" {
                 s.answered(sent, &at);
             } else if kind == Some("model") && agent == "claude" {
@@ -544,7 +548,23 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
                 s.claude(&e, &at)?;
             }
             if matches!(e["type"].as_str(), Some("turn_completed" | "result")) {
+                let point = match agent {
+                    "codex" => event["params"]["turn"]["id"].as_str(),
+                    "claude" => last_uuid.as_deref(),
+                    _ => None,
+                };
+                if let Some(point) = point.filter(|p| !p.is_empty())
+                    && let Some(reply) = s.items[s.turn_start..]
+                        .iter_mut()
+                        .rev()
+                        .find(|m| m["from"] == "agent")
+                {
+                    reply["forkPoint"] = json!(point);
+                }
+                last_uuid = None;
                 s.settle(&at);
+            } else if agent == "claude" && e["type"] == "assistant" && e["sidechain"] != true {
+                last_uuid = event["uuid"].as_str().map(str::to_owned);
             }
         }
     }

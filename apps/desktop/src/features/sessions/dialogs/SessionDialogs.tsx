@@ -1,5 +1,6 @@
 import type { Agent, GuardrailCheck, ManagedRow, SessionImage, TreeRow } from '@mesa/core';
 import type { Company } from '@/features/organization/company';
+import type { ChatSubmission } from '../selected/prompt/useSessionPrompt';
 import { ShareDialog } from '../share/ShareDialog';
 import type { SessionCommands } from '../useSessionCommands';
 import { ArchiveDialog } from './ending/ArchiveDialog';
@@ -42,6 +43,7 @@ export type OpenDialog =
       form: HTMLFormElement;
       check: GuardrailCheck;
       image?: SessionImage;
+      submission?: ChatSubmission;
     };
 
 /** Renders Sessions' open dialog, whose confirm runs its command. */
@@ -74,6 +76,7 @@ export function SessionDialogs({
     form: HTMLFormElement,
     yes: boolean,
     image?: SessionImage,
+    submission?: ChatSubmission,
   ) => void;
   onClose: () => void;
 }) {
@@ -144,7 +147,7 @@ export function SessionDialogs({
           onConfirm={() =>
             dialog.image && selectedSession !== dialog.id
               ? onClose()
-              : onSend(dialog.id, dialog.prompt, dialog.form, true, dialog.image)
+              : onSend(dialog.id, dialog.prompt, dialog.form, true, dialog.image, dialog.submission)
           }
           onCancel={onClose}
         />

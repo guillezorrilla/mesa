@@ -24,6 +24,7 @@ export function followed(
     const { suggestion: _old, ...rest } = chat;
     return line.text ? { ...rest, suggestion: line.text } : rest;
   }
+  if (line.type === 'queue' && chat) return { ...chat, queue: line.queue };
   if (line.type === 'activity' && chat) return { ...chat, activity: line.activity };
   if (line.type !== 'item' || !chat) return chat;
   const at = chat.messages.findIndex((item) => item.id === line.item.id);

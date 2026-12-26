@@ -146,7 +146,7 @@ pub fn sent(
 }
 
 /// `sent`, held for a bot that is paused, with its options given.
-fn sent_as(
+pub(super) fn sent_as(
     call: &Call,
     id: &str,
     prompt: &str,
@@ -191,6 +191,9 @@ pub struct Flags<'a> {
     /// What waited for a paused bot, typed as it is resumed: checked when it was held.
     pub resumes: bool,
     /// The image files a Structured session's agent is given with the prompt.
+    /// A Chat submission, correlated with the journal independently of its words.
+    pub send_id: Option<&'a str>,
+    pub delivery: Option<&'a str>,
     pub images: &'a [String],
 }
 
@@ -250,6 +253,8 @@ pub fn sent_with(
         asks,
         answered,
         resumes,
+        send_id,
+        delivery,
         images,
     } = flags;
     // Whoever sends: a hook and a delivery come past no gate.
@@ -399,6 +404,11 @@ pub fn sent_with(
     let project = r["project"].as_str()?;
     let scope = (project != GENERAL_PROJECT).then_some(project);
     let structured = r["view"] == "structured";
+    if send_id.is_some() && !structured {
+        return Some(Err(Refused::Failed(Failure::usage(
+            "Chat delivery requires Structured view",
+        ))));
+    }
     let hosts = crate::profile::context::path(call, "hosts")?;
     let socket = crate::sessions::window::tmux::socket(call)?;
     let target = (
@@ -508,6 +518,10 @@ pub fn sent_with(
     if structured {
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         let mut request = json!({"type": "send", "text": text});
+        if let Some(send_id) = send_id {
+            request["sendId"] = json!(send_id);
+            request["delivery"] = json!(delivery.unwrap_or("send"));
+        }
         if !images.is_empty() {
             request["images"] = json!(images);
         }
