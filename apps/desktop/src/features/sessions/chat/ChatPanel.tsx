@@ -2,6 +2,7 @@ import type { Config, SessionImage, TreeRow } from '@mesa/core';
 import { exited, sessionFolder, takesImage } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
 import { type Ref, useRef, useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import type { RunTab } from '@/features/bots/activity/useChatTabs';
@@ -211,11 +212,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
             />
           )
         )}
-        {props.refused && (
-          <p role="alert" className="px-2 text-destructive text-xs">
-            {props.refused}
-          </p>
-        )}
+        {props.refused && <ErrorLine className="px-2 text-xs">{props.refused}</ErrorLine>}
         <AdvisorWait row={props.row} />
         <CrewStrip />
         <ChatComposer

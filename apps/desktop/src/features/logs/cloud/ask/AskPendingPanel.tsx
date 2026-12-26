@@ -1,5 +1,5 @@
-import { LoaderCircle } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 
 /**
  * The turn being answered: the question, and the answer as it streams in, kept in view, or what
@@ -24,7 +24,7 @@ export function AskPendingPanel(props: { question: string; text: string }) {
         </p>
       ) : (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+          <Spinner className="size-3.5" />
           Reading the range, its errors and the code
         </p>
       )}

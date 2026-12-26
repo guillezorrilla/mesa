@@ -1,6 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { useState } from 'react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { useRefreshOnStamp } from '@/lib/calls/useRefreshOnStamp';
 import { useNow } from '@/lib/time/useNow';
@@ -74,11 +75,7 @@ export function CrewPanel(props: {
           }}
           onAnswered={answered}
         />
-        {gateRefused && (
-          <p role="alert" className="mx-3 text-xs text-state-failed">
-            {gateRefused}
-          </p>
-        )}
+        {gateRefused && <ErrorLine className="mx-3 text-xs">{gateRefused}</ErrorLine>}
         {!rows ? (
           <Muted className="px-3 py-2">{crew.error ? 'Could not read the crew' : 'Reading'}</Muted>
         ) : !cards.length ? (

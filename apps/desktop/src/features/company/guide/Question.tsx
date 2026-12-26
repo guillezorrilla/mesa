@@ -1,6 +1,6 @@
-import { Loader2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Notice } from '@/components/status/Notice';
+import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { CompanyGuide } from './useCompanyGuide';
@@ -90,7 +90,7 @@ export function Question(props: {
           data-testid="step-next"
           disabled={props.disabled || busy}
         >
-          {busy && <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />}
+          {busy && <Spinner />}
           {busy ? (props.working ?? props.next) : props.next}
         </Button>
       </footer>

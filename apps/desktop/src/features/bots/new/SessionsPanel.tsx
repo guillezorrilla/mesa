@@ -1,7 +1,8 @@
 import type { BotSuggestion, BotSuggestions } from '@mesa/core';
 import { counted, money } from '@mesa/core/browser';
-import { ChevronRight, Clock, History, Loader2, Zap } from 'lucide-react';
+import { ChevronRight, Clock, History, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
@@ -126,7 +127,7 @@ function LookButton({ bot: { look }, again }: { bot: NewBot; again?: boolean }) 
       disabled={look.looking}
       onClick={() => void look.start()}
     >
-      {look.looking && <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />}
+      {look.looking && <Spinner />}
       {look.looking ? 'Reading the goals...' : again ? 'Look again' : 'Look at my sessions'}
     </Button>
   );

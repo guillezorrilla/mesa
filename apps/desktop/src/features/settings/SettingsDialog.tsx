@@ -44,7 +44,8 @@ export function SettingsDialog(props: {
           if (!(at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement)) return;
           if ((at.type === 'search' && at.value) || 'changed' in at.dataset) event.preventDefault();
         }}
-        className="grid h-[85vh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden bg-card p-0 sm:max-w-5xl"
+        size="window"
+        className="grid h-[85vh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden bg-card p-0"
       >
         <SettingsBody {...props} />
       </DialogContent>

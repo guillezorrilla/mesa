@@ -1,6 +1,6 @@
 import type { PrDetail } from '@mesa/core';
 import { PR_CLIS } from '@mesa/core/browser';
-import { Loader2 } from 'lucide-react';
+import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { noPost } from './noPost';
 import { type ReviewRound, ReviewStartButton } from './ReviewStartButton';
@@ -22,7 +22,7 @@ export function StartReview(props: {
   if (review.starting)
     return (
       <Button size="sm" variant={variant} className="min-w-28" disabled>
-        <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
+        <Spinner />
         Starting
       </Button>
     );

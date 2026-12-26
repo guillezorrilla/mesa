@@ -1,5 +1,6 @@
 import type { ItemNeed } from '@mesa/core';
 import { useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { PendingPromptCard } from '@/features/sessions/answer/PendingPromptCard';
 import { WorkerQuestionField } from '@/features/sessions/crew/questions/WorkerQuestionField';
 import { GateOptions } from '@/features/tasks/GateOptions';
@@ -42,11 +43,7 @@ export function NeedAnswer(props: {
           return onDone();
         }}
       />
-      {refused && (
-        <p role="alert" className="text-destructive text-xs">
-          {refused}
-        </p>
-      )}
+      {refused && <ErrorLine className="text-xs">{refused}</ErrorLine>}
     </div>
   );
 }

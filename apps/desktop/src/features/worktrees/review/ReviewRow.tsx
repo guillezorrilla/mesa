@@ -1,7 +1,9 @@
 import type { StaleWorktree } from '@mesa/core';
 import { counted, daysSince, timeAgo } from '@mesa/core/browser';
-import { Check, GitMerge, GitPullRequest, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { Check, GitMerge, GitPullRequest, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useNow } from '@/lib/time/useNow';
@@ -49,7 +51,7 @@ export function ReviewRow(props: {
         {phase === 'gone' ? (
           <Check aria-hidden className="size-4 text-state-idle" />
         ) : phase === 'going' ? (
-          <LoaderCircle aria-hidden className="size-4 animate-spin text-muted-foreground" />
+          <Spinner className="size-4 text-muted-foreground" />
         ) : failed !== undefined ? (
           <TriangleAlert aria-hidden className="size-4 text-destructive" />
         ) : (
@@ -68,7 +70,7 @@ export function ReviewRow(props: {
         ) : phase === 'going' ? (
           <Detail>Removing...</Detail>
         ) : failed !== undefined ? (
-          <p className="text-xs text-destructive [overflow-wrap:anywhere]">Not removed: {failed}</p>
+          <ErrorLine className="text-xs">Not removed: {failed}</ErrorLine>
         ) : (
           <Detail>
             <Why aria-hidden className="size-3.5 shrink-0 text-state-idle" />

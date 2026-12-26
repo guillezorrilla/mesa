@@ -1,4 +1,5 @@
 import type { ManagedRow } from '@mesa/core';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import {
   Dialog,
@@ -55,7 +56,7 @@ export function ShareDialog(props: {
     );
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-      <DialogContent data-testid="share-dialog" className="sm:max-w-xl">
+      <DialogContent data-testid="share-dialog" size="medium">
         <DialogHeader>
           <DialogTitle>Share session</DialogTitle>
           <DialogDescription>A read-only copy of this session, by link.</DialogDescription>
@@ -65,9 +66,7 @@ export function ShareDialog(props: {
             {off}
           </p>
         ) : shares.error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {shares.error.message}
-          </p>
+          <ErrorLine>{shares.error.message}</ErrorLine>
         ) : (
           <Muted role="status">Reading your shares...</Muted>
         )}

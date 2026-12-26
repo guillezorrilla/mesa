@@ -1,7 +1,8 @@
 import type { PrSetupRow } from '@mesa/core';
-import { Loader2, SquareTerminal } from 'lucide-react';
+import { SquareTerminal } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Spinner } from '@/components/status/Spinner';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -58,7 +59,7 @@ export function NoOriginPanel(props: {
       )}
       <div className="flex justify-end gap-2">
         <Button variant="outline" disabled={props.checking} onClick={props.onCheck}>
-          {props.checking && <Loader2 aria-hidden className="animate-spin" />}
+          {props.checking && <Spinner />}
           Check again
         </Button>
         <Button disabled={!command} onClick={() => command && props.onRun(command)}>

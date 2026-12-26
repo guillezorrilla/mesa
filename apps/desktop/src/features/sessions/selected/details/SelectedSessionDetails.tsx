@@ -7,6 +7,7 @@ import {
   sessionFolder,
 } from '@mesa/core/browser';
 import { ChevronDown } from 'lucide-react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
@@ -226,7 +227,7 @@ export function SelectedSessionDetails(props: { row: ManagedRow; projectPath?: s
               Reading session...
             </Muted>
           )}
-          {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+          {error && <ErrorLine className="mt-2 text-xs">{error}</ErrorLine>}
           {opened && (
             <div className="mt-3 max-h-64 overflow-auto">
               <KnowledgeContext session={row.id} />

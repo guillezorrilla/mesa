@@ -3,16 +3,9 @@ import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { RetryState } from '@/components/status/RetryState';
 import { WorkingState } from '@/components/status/WorkingState';
-import {
-  DIALOG_WIDTH,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
-import { cn } from '@/lib/utils';
 import { PlanLimitsSection } from './limits/PlanLimitsSection';
 import { usePlanLimits } from './limits/usePlanLimits';
 import { CostAlerts } from './spend/CostAlerts';
@@ -33,7 +26,8 @@ export function UsageDialog(props: {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
         data-testid="usage-panel"
-        className={cn('gap-0 overflow-hidden bg-card p-0', DIALOG_WIDTH.large)}
+        size="large"
+        className="gap-0 overflow-hidden bg-card p-0"
       >
         <UsageBody onSession={props.onSession} />
       </DialogContent>

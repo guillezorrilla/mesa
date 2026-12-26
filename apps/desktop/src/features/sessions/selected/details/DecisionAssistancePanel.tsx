@@ -1,5 +1,6 @@
 import type { SiteMode } from '@mesa/core';
 import { measuredText, shortAgo } from '@mesa/core/browser';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,7 +29,7 @@ export function DecisionAssistancePanel(props: { session: string }) {
   const { status, error, preview, acting, setOn, showPreview } = useSessionDecisions(props.session);
   const openSettings = useOpenSettings();
 
-  if (error) return <p className="text-xs text-destructive">{error}</p>;
+  if (error) return <ErrorLine className="text-xs">{error}</ErrorLine>;
   if (!status) return <Muted size="xs">Reading decision assistance...</Muted>;
   const noModel = status.model === 'none';
   return (
@@ -94,7 +95,7 @@ export function DecisionAssistancePanel(props: { session: string }) {
           <Button size="sm" variant="outline" disabled={acting} onClick={showPreview}>
             Preview context
           </Button>
-          {preview?.error && <p className="text-destructive">{preview.error}</p>}
+          {preview?.error && <ErrorLine>{preview.error}</ErrorLine>}
           {preview?.context && (
             <div data-testid="session-context-preview" className="grid gap-1">
               <p>{preview.context.advice}</p>

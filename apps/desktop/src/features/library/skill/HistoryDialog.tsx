@@ -31,7 +31,8 @@ export function HistoryDialog(props: {
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent
         data-testid="library-history"
-        className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-3xl"
+        size="large"
+        className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)]"
       >
         <DialogHeader>
           <DialogTitle>History of {skill}</DialogTitle>

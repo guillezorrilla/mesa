@@ -3,14 +3,7 @@ import { DEFAULT_SHORTCUTS, FIXED_SHORTCUTS } from '@mesa/core/browser';
 import { useState } from 'react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
-import {
-  DIALOG_WIDTH,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { CustomShortcut } from './CustomShortcut';
 import { ShortcutRow } from './ShortcutRow';
 import { CUSTOM, FILE_AREA, PROJECT, SIDE_PANE } from './shortcutNames';
@@ -40,7 +33,8 @@ export function KeyboardShortcutsDialog(props: {
           event.preventDefault();
           setRecording(undefined);
         }}
-        className={cn('gap-0 overflow-hidden bg-card p-0', DIALOG_WIDTH.large)}
+        size="large"
+        className="gap-0 overflow-hidden bg-card p-0"
       >
         <div className="flex min-h-15 items-center border-b py-3 pr-14 pl-6">
           <DialogTitle>Keyboard shortcuts</DialogTitle>

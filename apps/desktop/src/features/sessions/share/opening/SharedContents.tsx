@@ -3,6 +3,7 @@ import { agentLabel, counted, GENERAL_PROJECT, projectLabel } from '@mesa/core/b
 import { Bot, CopyPlus, Folder, MessagesSquare, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { useToast, warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -232,13 +233,9 @@ export function SharedContents(props: {
         />
       )}
       {refused && (
-        <p
-          role="alert"
-          data-testid="shared-refused"
-          className="whitespace-pre-wrap break-words text-sm text-destructive"
-        >
+        <ErrorLine data-testid="shared-refused" className="whitespace-pre-wrap">
           {refused}
-        </p>
+        </ErrorLine>
       )}
       {refused && hooksOff && (
         <Button

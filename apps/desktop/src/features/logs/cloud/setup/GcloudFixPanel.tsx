@@ -1,9 +1,10 @@
 import type { GcloudAction } from '@mesa/core';
 import { LOGIN_COMMAND } from '@mesa/core/browser';
-import { LoaderCircle, LogIn, Power, SquareTerminal, X } from 'lucide-react';
+import { LogIn, Power, SquareTerminal, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { CopyField } from '@/components/controls/CopyField';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { useCall, useRun } from '@/lib/calls/useCommand';
 
@@ -54,7 +55,7 @@ export function GcloudFixPanel(props: {
   if (props.action === 'login' && state.step === 'signing')
     return (
       <div className="flex items-center gap-2" role="status">
-        <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+        <Spinner className="size-3.5" />
         <span>Finish signing in in your browser</span>
         <Button
           size="sm"

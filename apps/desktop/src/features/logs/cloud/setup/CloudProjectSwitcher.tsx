@@ -76,7 +76,8 @@ function SwitchDialog(props: { gcp: GcpLogs; onClose: () => void; onSwitched: ()
     <Dialog open onOpenChange={(next) => !next && props.onClose()}>
       <DialogContent
         data-testid="cloud-project-switcher"
-        className="max-h-[calc(100dvh-2rem)] sm:max-w-5xl"
+        size="window"
+        className="max-h-[calc(100dvh-2rem)]"
       >
         <DialogHeader>
           <DialogTitle>Select projects</DialogTitle>

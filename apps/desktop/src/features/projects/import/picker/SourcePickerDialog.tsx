@@ -2,6 +2,7 @@ import type { SourceId } from '@mesa/core';
 import { NOTES_MAX_ITEMS } from '@mesa/core/browser';
 import { Play, Search } from 'lucide-react';
 import { useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -60,7 +61,8 @@ export function SourcePickerDialog(props: {
       <DialogContent
         setup
         data-testid="source-picker-dialog"
-        className="flex max-h-[calc(100vh-2rem)] flex-col sm:max-w-3xl"
+        size="large"
+        className="flex max-h-[calc(100vh-2rem)] flex-col"
       >
         <DialogHeader>
           <DialogTitle>Browse {props.label}</DialogTitle>
@@ -101,10 +103,10 @@ export function SourcePickerDialog(props: {
           />
         </div>
         {tooMany && (
-          <p data-testid="too-many" className="text-destructive text-sm">
+          <ErrorLine data-testid="too-many">
             Write notes takes at most {NOTES_MAX_ITEMS} items in one import: untick some, or turn
             Write notes off.
-          </p>
+          </ErrorLine>
         )}
         <DialogFooter className="items-center gap-3 sm:justify-between">
           <span data-testid="picked-count" className="text-muted-foreground text-sm">

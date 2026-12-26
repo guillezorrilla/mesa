@@ -1,7 +1,8 @@
 import type { PendingPrompt, PromptOption } from '@mesa/core';
 import { promptTitle, typedAnswerHint } from '@mesa/core/browser';
-import { Loader2, MessageCircleQuestion, ShieldQuestion } from 'lucide-react';
+import { MessageCircleQuestion, ShieldQuestion } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { Kbd } from '@/components/text/Kbd';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
@@ -121,11 +122,7 @@ export function PendingPromptCard(props: {
               onClick={() => void pick(option)}
             >
               <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded border text-muted-foreground text-xs tabular-nums">
-                {pressed === option.id ? (
-                  <Loader2 aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  i + 1
-                )}
+                {pressed === option.id ? <Spinner className="size-3" /> : i + 1}
               </span>
               <span className="grid gap-0.5">
                 <span className="font-medium">{option.label}</span>
@@ -148,9 +145,7 @@ export function PendingPromptCard(props: {
               aria-busy={pressed === option.id}
               onClick={() => void pick(option)}
             >
-              {pressed === option.id && (
-                <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
-              )}
+              {pressed === option.id && <Spinner />}
               {option.label}
               <Kbd className="ml-1 opacity-70">{i + 1}</Kbd>
             </Button>

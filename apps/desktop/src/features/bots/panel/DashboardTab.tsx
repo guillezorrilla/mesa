@@ -2,6 +2,7 @@ import type { DashboardVersion } from '@mesa/core';
 import { useState } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { useToast } from '@/components/status/Toast';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
@@ -60,11 +61,7 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
           />
         )}
         {data?.kept?.at && <Muted size="xs">Kept {day(data.kept.at, now)}</Muted>}
-        {error && !data && (
-          <p role="alert" className="text-destructive text-sm">
-            {error.message}
-          </p>
-        )}
+        {error && !data && <ErrorLine>{error.message}</ErrorLine>}
         {version ? (
           <div data-testid="bot-dashboard" className={PROSE}>
             <MarkdownView

@@ -1,7 +1,8 @@
 import type { SessionControls } from '@mesa/core';
-import { Gauge, Loader2 } from 'lucide-react';
+import { Gauge } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
+import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { resetText } from '@/features/usage/limits/limitText';
@@ -55,9 +56,7 @@ export function UsagePopover(props: { controls: SessionControls; onCheck: () => 
               void props.onCheck().finally(() => setChecking(false));
             }}
           >
-            {checking && (
-              <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
-            )}
+            {checking && <Spinner />}
             Check usage
           </Button>
         )}

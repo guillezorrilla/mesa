@@ -177,7 +177,7 @@ test('an improvement says what changed, what was kept, and asks a yes for each t
   // What this Mesa does not know can only be left out.
   expect(named('No, leave it out: budget')).toBeDefined();
   expect(button('Add budget')).toBeUndefined();
-  expect(button('Got it')).toBeUndefined();
+  expect(button('Done')).toBeUndefined();
   await click(button('Add Friday summary'));
   expect(last()).toEqual(['library', 'accept', '--', 'tide-watch', 'c1']);
   expect(text()).toContain('switched off');
@@ -191,7 +191,7 @@ test('a bot taken out of the library stays, and says so once', async () => {
   const last = await card({ ...news, gone: true, version: null, changed: [], kept: [], waits: [] });
   expect(text()).toContain('Lantern Cove took this bot out of its library');
   expect(text()).toContain('is yours from now on');
-  await click(button('Got it'));
+  await click(button('Done'));
   expect(last()).toEqual(['library', 'leave-out', '--', 'tide-watch']);
 });
 

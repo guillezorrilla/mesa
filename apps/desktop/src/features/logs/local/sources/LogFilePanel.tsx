@@ -2,6 +2,7 @@ import { sourceId } from '@mesa/core/browser';
 import { FileText, FolderOpen, Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { CutStartText } from '@/components/text/CutStartText';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -100,11 +101,7 @@ export function LogFilePanel(props: { project: string; onFound: (source: string)
             Add
           </Button>
         </div>
-        {error && (
-          <p role="alert" className="text-xs text-state-failed">
-            {error}
-          </p>
-        )}
+        {error && <ErrorLine className="text-xs">{error}</ErrorLine>}
       </section>
     </div>
   );

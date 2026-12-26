@@ -1,5 +1,6 @@
 import type { ShareStore, ShareStoreTest } from '@mesa/core';
 import { type ReactNode, useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
@@ -87,11 +88,7 @@ export function BucketFacts(props: { store: ShareStore; onSetUp: (start: Start) 
           Set up again
         </Button>
       </div>
-      {failure && (
-        <p role="alert" className="pt-3 text-destructive">
-          {failure}
-        </p>
-      )}
+      {failure && <ErrorLine className="pt-3">{failure}</ErrorLine>}
       {tested && (
         <div className="pt-3">
           <BucketChecks tested={tested} />

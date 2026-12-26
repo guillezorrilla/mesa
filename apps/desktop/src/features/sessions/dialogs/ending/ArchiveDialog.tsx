@@ -1,7 +1,7 @@
 import type { ManagedRow } from '@mesa/core';
 import { exited, recoverable, sessionTitle } from '@mesa/core/browser';
-import { LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -34,13 +34,11 @@ export function ArchiveDialog(props: {
   // Which button started the action that `disabled` says runs, so it shows the spinner.
   const [pressed, setPressed] = useState<'archive' | 'delete'>();
   const spinner = (button: 'archive' | 'delete') =>
-    props.disabled && pressed === button ? (
-      <LoaderCircle aria-hidden className="animate-spin" />
-    ) : null;
+    props.disabled && pressed === button ? <Spinner /> : null;
   const verb = dismiss ? 'Dismiss' : 'Archive';
   return (
     <Dialog open onOpenChange={(open) => !open && props.onCancel()}>
-      <DialogContent data-testid="archive-dialog" className="sm:max-w-md">
+      <DialogContent data-testid="archive-dialog" size="small">
         <DialogHeader>
           <DialogTitle>
             {several ? `${verb} ${rows.length} sessions?` : `${verb} this session?`}

@@ -1,6 +1,7 @@
 import type { Shortcuts } from '@mesa/core';
 import { Pencil } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { ShortcutRow } from './ShortcutRow';
 import { useRecordShortcut } from './useRecordShortcut';
 
@@ -40,11 +41,7 @@ export function CustomShortcut(props: {
           />
         )}
       </ShortcutRow>
-      {error && (
-        <p role="alert" className="pb-2 text-xs text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <ErrorLine className="pb-2 text-xs">{error}</ErrorLine>}
     </div>
   );
 }

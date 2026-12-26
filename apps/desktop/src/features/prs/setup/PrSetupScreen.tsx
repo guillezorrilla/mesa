@@ -1,11 +1,12 @@
 import { PR_CLIS } from '@mesa/core/browser';
-import { Copy, Loader2, SquareTerminal } from 'lucide-react';
+import { Copy, SquareTerminal } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Notice } from '@/components/status/Notice';
 import { RetryState } from '@/components/status/RetryState';
+import { Spinner } from '@/components/status/Spinner';
 import { Working } from '@/components/status/Working';
 import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Muted } from '@/components/text/Muted';
@@ -95,11 +96,11 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
       // Without Homebrew, Install would only fail again: checking for the CLI is the next step.
       action: noBrew ? (
         <Button size="sm" disabled={setup.busy} onClick={() => void setup.refresh()}>
-          {setup.busy && <Loader2 aria-hidden className="animate-spin" />}Check again
+          {setup.busy && <Spinner />}Check again
         </Button>
       ) : (
         <Button size="sm" disabled={busy} onClick={() => void install(cli.cli)}>
-          {busy && <Loader2 aria-hidden className="animate-spin" />}Install
+          {busy && <Spinner />}Install
         </Button>
       ),
     },
@@ -161,7 +162,7 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
         ),
       action: (
         <Button size="sm" disabled={busy} onClick={() => void check(cli.cli)}>
-          {busy && <Loader2 aria-hidden className="animate-spin" />}
+          {busy && <Spinner />}
           {checked === undefined || checked === 'ok' ? 'Check' : 'Try again'}
         </Button>
       ),

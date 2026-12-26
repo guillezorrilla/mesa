@@ -1,4 +1,5 @@
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
+import { Spinner } from '@/components/status/Spinner';
 import { cn } from '@/lib/utils';
 
 /** `asks`: it waits for the person. */
@@ -20,7 +21,7 @@ export function StepMark({ state, n }: { state: StepState; n?: number }) {
       {state === 'done' && <Check className="size-3" />}
       {state === 'failed' && <X className="size-3" />}
       {state === 'asks' && '!'}
-      {state === 'now' && <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />}
+      {state === 'now' && <Spinner className="size-3" />}
       {state === 'todo' && (n ?? <span className="size-1.5 rounded-full bg-muted-foreground/60" />)}
     </span>
   );

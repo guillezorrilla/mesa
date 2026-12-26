@@ -25,7 +25,8 @@ export function TicketSettingsDialog(props: {
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent
         data-testid="ticket-settings-dialog"
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
+        size="small"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         <DialogHeader>
           <DialogTitle>Ticket settings</DialogTitle>

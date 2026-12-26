@@ -1,6 +1,7 @@
 import type { Bot } from '@mesa/core';
 import { shortAgo } from '@mesa/core/browser';
-import { ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Spinner } from '@/components/status/Spinner';
 import { StartingSessions } from '@/features/sessions/start/StartingSessions';
 import { useUnreadContext } from '@/features/sessions/useUnread';
 import { useKept } from '@/lib/keptValue';
@@ -93,7 +94,7 @@ export function BotRow(props: {
               title={`${working} at work`}
               className="flex items-center gap-1 text-state-working"
             >
-              <LoaderCircle aria-hidden className="size-3 motion-safe:animate-spin" /> {working}
+              <Spinner className="size-3" /> {working}
             </span>
           ) : (
             lastAt && shortAgo(lastAt, now)
