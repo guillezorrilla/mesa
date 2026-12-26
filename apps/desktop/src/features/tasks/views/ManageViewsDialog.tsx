@@ -42,7 +42,7 @@ export function ManageViewsDialog(props: {
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent
         data-testid="manage-views-dialog"
-        className="sm:max-w-lg"
+        className="sm:max-w-xl"
         // Opening must not put a name in edit mode, its text selected for one key to replace.
         onOpenAutoFocus={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {

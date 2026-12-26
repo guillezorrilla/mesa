@@ -1,7 +1,10 @@
 import { counted } from '@mesa/core/browser';
+import { CircleCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Stat } from '@/components/figures/Stat';
-import { Muted } from '@/components/text/Muted';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
 import type { DiffLook } from '../diff/look/diffLook';
 import { DiffStack, type OpenFile } from '../diff/stack/DiffStack';
 import { DiffSteps } from '../diff/stack/DiffSteps';
@@ -61,13 +64,23 @@ export function GitComparison(props: {
             />
           </>
         ) : (
-          <Muted className="grid flex-1 place-items-center px-6 text-center">
-            {data
-              ? 'No file changes here.'
-              : compared.error
-                ? `Could not read the changes: ${compared.error.message}`
-                : 'Reading changes...'}
-          </Muted>
+          <div className="grid flex-1">
+            {data ? (
+              <CenteredState
+                icon={CircleCheck}
+                title="No file changes"
+                message="Nothing in the files is different here."
+              />
+            ) : compared.error ? (
+              <RetryState
+                title="The changes could not be read"
+                message={compared.error.message}
+                onRetry={compared.refresh}
+              />
+            ) : (
+              <WorkingState>Reading the changes</WorkingState>
+            )}
+          </div>
         )}
       </div>
     </section>

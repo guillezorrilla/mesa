@@ -512,7 +512,7 @@ test('with none to show, the ones that did not read are not said to need nothing
   );
 });
 
-test('a list still being read and one that failed each say so, and Retry reads it again', async () => {
+test('a list still being read and one that failed each say so, and Try again reads it again', async () => {
   const waiting = await reviews({ prs: () => new Promise(() => undefined) });
   expect(waiting.byTestId('queue-loading')).toHaveLength(1);
 
@@ -522,7 +522,7 @@ test('a list still being read and one that failed each say so, and Retry reads i
   });
   expect(byTestId('reviews-list')[0]?.textContent).toContain('the vault is locked');
   fails = false;
-  await click(button('Retry'));
+  await click(button('Try again'));
   expect(byTestId('queue-row')).toHaveLength(ROWS.length);
 });
 

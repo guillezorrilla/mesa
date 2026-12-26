@@ -1,6 +1,6 @@
 import type { SourceId } from '@mesa/core';
 import { NOTES_MAX_ITEMS } from '@mesa/core/browser';
-import { FolderTree, Play, Search } from 'lucide-react';
+import { Play, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -54,14 +54,12 @@ export function SourcePickerDialog(props: {
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent
+        setup
         data-testid="source-picker-dialog"
-        className="flex max-h-[calc(100vh-2rem)] flex-col sm:max-w-2xl"
+        className="flex max-h-[calc(100vh-2rem)] flex-col sm:max-w-3xl"
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FolderTree aria-hidden className="size-5 text-muted-foreground" />
-            Browse {props.label}
-          </DialogTitle>
+          <DialogTitle>Browse {props.label}</DialogTitle>
           <DialogDescription>
             Tick the pages and issues to import into {props.project}.
           </DialogDescription>

@@ -79,6 +79,9 @@ test('a paired profile shows when it paired and offers Unpair, which ends it', a
   expect(row()?.textContent).toContain('Phone paired');
   expect(row()?.textContent).toContain('phone last seen');
   await click(button('Unpair'));
+  await click(
+    document.querySelector<HTMLElement>('[data-testid="unpair-phone-sure"]') ?? undefined,
+  );
   expect(calls).toContainEqual(expect.arrayContaining(['phone', 'unpair']));
   expect(row()?.textContent).toContain('Pair phone');
 });

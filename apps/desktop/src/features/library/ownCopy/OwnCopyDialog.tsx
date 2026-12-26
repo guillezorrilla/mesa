@@ -23,7 +23,7 @@ export function OwnCopyDialog(props: {
       testId="library-own-copy"
       title={`Use your version of ${skill}?`}
       description={`This Mac then uses it in place of ${library.name}'s. Nothing is sent.`}
-      size="list"
+      size="medium"
       submit={{ label: 'Use it', testId: 'library-use-copy', disabled: acting || !diff }}
       onSubmit={() =>
         void act(async () => {

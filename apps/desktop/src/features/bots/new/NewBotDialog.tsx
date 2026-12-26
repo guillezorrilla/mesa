@@ -87,7 +87,7 @@ export function NewBotDialog(props: {
                 />
               )}
             </div>
-            <Button type="button" variant="ghost" className="ml-auto" onClick={cancel}>
+            <Button type="button" variant="outline" className="ml-auto" onClick={cancel}>
               Cancel
             </Button>
             <Button type="submit" data-testid="new-bot-create" disabled={acting || !bot.ready}>

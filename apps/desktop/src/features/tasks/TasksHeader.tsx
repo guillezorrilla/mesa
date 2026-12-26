@@ -26,7 +26,7 @@ export function TasksHeader(props: {
   const [settings, setSettings] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-5 py-2.5">
-      <h2 className="font-semibold text-[15px]">Tasks</h2>
+      <h2 className="font-semibold text-xl tracking-tight">Tasks</h2>
       <SegmentedControl
         label="Tracker"
         value={tracker ?? 'all'}

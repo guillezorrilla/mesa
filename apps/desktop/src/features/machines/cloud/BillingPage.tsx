@@ -1,6 +1,6 @@
 import type { CloudStand } from '@mesa/core';
 import { useState } from 'react';
-import { ErrorLine } from '@/components/status/ErrorLine';
+import { Notice } from '@/components/status/Notice';
 import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -19,31 +19,33 @@ export function BillingPage(props: { stand: CloudStand; making: Making; onBack: 
       title={none ? `${short} needs a way to pay` : `Create a machine at ${short}`}
       line="Step 1 of 3"
       onBack={props.onBack}
+      out="Cancel"
       foot={
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            disabled={making.busy}
-            onClick={() => {
-              setLooked(false);
-              making.look({ signIn: true });
-            }}
-          >
-            Use another account
-          </Button>
-          <Button
-            disabled={making.busy}
-            onClick={() => {
-              setLooked(true);
-              making.look();
-            }}
-          >
-            {making.busy ? 'Looking' : none ? 'I added it, look again' : 'Look again'}
-          </Button>
-        </div>
+        <Button
+          disabled={making.busy}
+          onClick={() => {
+            setLooked(true);
+            making.look();
+          }}
+        >
+          {making.busy ? 'Looking...' : none ? 'I added it, look again' : 'Look again'}
+        </Button>
       }
     >
-      <p className="wrap-anywhere text-sm">{stand.message}</p>
+      <div className="space-y-2">
+        <p className="wrap-anywhere text-sm">{stand.message}</p>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={making.busy}
+          onClick={() => {
+            setLooked(false);
+            making.look({ signIn: true });
+          }}
+        >
+          Use another account
+        </Button>
+      </div>
       {none && stand.link && (
         <>
           <ol className="space-y-4">
@@ -65,12 +67,17 @@ export function BillingPage(props: { stand: CloudStand; making: Making; onBack: 
           {payNote && <Muted size="xs">{payNote}</Muted>}
         </>
       )}
-      <ErrorLine>
-        {making.error?.message ??
-          (looked && none && !making.busy
-            ? `${short} does not show an active one yet. It can take a minute, so look again.`
-            : undefined)}
-      </ErrorLine>
+      {making.error ? (
+        <Notice title={`${short} could not be asked`}>{making.error.message}</Notice>
+      ) : (
+        looked &&
+        none &&
+        !making.busy && (
+          <Notice tone="warning" title={`${short} does not show an active one yet`}>
+            It can take a minute, so look again.
+          </Notice>
+        )
+      )}
     </MachinePage>
   );
 }

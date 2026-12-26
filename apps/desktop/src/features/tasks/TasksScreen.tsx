@@ -1,8 +1,11 @@
 import type { ListedTicket, ProjectRow, TreeRow } from '@mesa/core';
 import { reportedState } from '@mesa/core/browser';
+import { ListTodo, Plug, SearchX, Unplug } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { RetryAlert } from '@/components/status/RetryAlert';
-import { Muted } from '@/components/text/Muted';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
+import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
 import { useElementWidth } from '@/lib/window/useElementSize';
@@ -81,24 +84,46 @@ export function TasksScreen(props: {
 
   const move = useMoveTicket(list.place);
   const readAll = () => {
-    list.refresh();
-    void scopes.refreshEverywhere();
-    void sources.refresh();
+    return Promise.all([list.refresh(), scopes.refreshEverywhere(), sources.refresh()]);
   };
   const trackers = list.trackers ?? [];
   const github = scopes.data?.trackers.find((entry) => entry.tracker === 'github');
   const noRepos = github !== undefined && !github.error && github.scopes.length === 0;
   const more = trackers.some((entry) => entry.more);
   const read = trackers.filter((entry) => !neverConnected(entry, sources.data?.sources));
+  const undo = (label: string, onClick: () => void) => (
+    <Button size="sm" variant="outline" onClick={onClick}>
+      {label}
+    </Button>
+  );
   const empty = !read.length
-    ? 'Connect a tracker to see its tickets here.'
+    ? {
+        icon: Plug,
+        title: 'No tracker connected',
+        message: 'Connect a tracker above to see its tickets here.',
+      }
     : read.every((entry) => entry.error)
-      ? 'Its tickets did not read.'
+      ? { icon: Unplug, title: 'No tickets to show', message: 'Above is what each tracker needs.' }
       : words && all.length
-        ? `No ticket matches${more ? ' among those read so far' : ''}.`
+        ? {
+            icon: SearchX,
+            title: `No ticket matches${more ? ' among those read so far' : ''}`,
+            message: 'Try a title or a key.',
+            action: undo('Clear the search', () => setQuery('')),
+          }
         : withSession
-          ? 'No session is working on a ticket here.'
-          : 'No open tickets here.';
+          ? {
+              icon: ListTodo,
+              title: 'No session is working on a ticket here',
+              message: 'Start one from a ticket, and the ticket shows here.',
+              action: undo('Show every ticket', () => setWithSession(false)),
+            }
+          : {
+              icon: ListTodo,
+              title: 'No open tickets here',
+              message: 'New ones show up here once their tracker has them.',
+              ...(mine && !view ? { action: undo("Show everyone's", () => setMine(false)) } : {}),
+            };
   return (
     <section
       ref={screen}
@@ -149,18 +174,21 @@ export function TasksScreen(props: {
         ) : tickets.length > 0 ? (
           <TaskList tickets={tickets} grouping={filter.grouping} opened={selected} onOpen={show} />
         ) : list.trackers ? (
-          <Muted className="border-t px-5 py-10 text-center">{empty}</Muted>
+          <div className="grid h-4/5 border-t">
+            <CenteredState {...empty} />
+          </div>
         ) : list.error ? (
-          <RetryAlert
-            className="mx-5 w-auto"
-            title="The tickets did not read"
-            message={list.error.message}
-            onRetry={list.refresh}
-          />
+          <div className="grid h-4/5 border-t">
+            <RetryState
+              title="The tickets could not be read"
+              message={list.error.message}
+              onRetry={readAll}
+            />
+          </div>
         ) : (
-          <Muted role="status" className="border-t px-5 py-10 text-center">
-            Reading your trackers...
-          </Muted>
+          <div className="grid h-4/5 border-t">
+            <WorkingState>Reading your trackers</WorkingState>
+          </div>
         )}
         <MoreTickets trackers={trackers} reading={list.reading} onMore={list.loadMore} />
       </div>

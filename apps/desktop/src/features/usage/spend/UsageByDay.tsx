@@ -13,7 +13,7 @@ export function UsageByDay(props: { daily: UsageReport['daily'] }) {
   if (!days.length) return null;
   return (
     <section aria-label="Daily usage and cost">
-      <SectionLabel className="mb-2">Daily usage &amp; cost</SectionLabel>
+      <SectionLabel className="mb-2">Daily usage and cost</SectionLabel>
       <div className="divide-y rounded-lg border bg-background">
         {days.map((day) => {
           const expanded = open.has(day.day);

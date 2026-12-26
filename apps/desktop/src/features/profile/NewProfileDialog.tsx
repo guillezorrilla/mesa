@@ -1,5 +1,5 @@
 import { profileVault } from '@mesa/core/browser';
-import { FolderOpen, UserPlus } from 'lucide-react';
+import { FolderOpen } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Muted } from '@/components/text/Muted';
@@ -38,12 +38,7 @@ export function NewProfileDialog(props: {
   return (
     <ActionDialog
       testId="new-profile-dialog"
-      title={
-        <span className="flex items-center gap-2">
-          <UserPlus aria-hidden className="size-5 text-muted-foreground" />
-          New profile
-        </span>
-      }
+      title="New profile"
       description="A separate Mesa with its own projects, sessions, vault and keys."
       submit={{ label: 'Create and switch', testId: 'create-profile', disabled: acting || !ready }}
       onCancel={() => !acting && props.onCancel()}

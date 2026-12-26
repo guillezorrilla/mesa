@@ -1,4 +1,4 @@
-import { FolderOpen, FolderPlus, Plus } from 'lucide-react';
+import { FolderOpen, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ActionDialog } from '@/components/layout/ActionDialog';
@@ -24,12 +24,7 @@ export function AddProjectDialog(props: {
   return (
     <ActionDialog
       testId="add-project-dialog"
-      title={
-        <span className="flex items-center gap-2">
-          <FolderPlus aria-hidden className="size-5 text-muted-foreground" />
-          Add project
-        </span>
-      }
+      title="Add project"
       description={
         machine
           ? `Give the path of a project folder that is on ${machine}.`

@@ -1,10 +1,10 @@
 import type { MachineTest } from '@mesa/core';
 import { CircleCheck, TriangleAlert } from 'lucide-react';
-import { Muted } from '@/components/text/Muted';
+import { Working } from '@/components/status/Working';
 
 /** What a test found; nothing yet while it runs. */
 export function TestResult({ test }: { test: MachineTest | undefined }) {
-  if (!test) return <Muted role="status">Trying it.</Muted>;
+  if (!test) return <Working>Trying it</Working>;
   return (
     <p role="status" data-testid="machine-test" className="flex gap-2 text-sm">
       {test.ok ? (

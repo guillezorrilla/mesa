@@ -43,7 +43,7 @@ export function ExportBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
       testId="export-bot-dialog"
       title={`Export ${botLabel(bot.name)}`}
       description="A file another person can import. Its memory, chats, reports, readings and permission mode stay here."
-      size="wide"
+      size="medium"
       submit={{
         label: 'Choose a folder...',
         testId: 'export-bot',

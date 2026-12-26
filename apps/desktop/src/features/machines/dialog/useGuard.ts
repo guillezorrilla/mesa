@@ -2,9 +2,9 @@ import { type FormEvent, useCallback, useRef, useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 
 /**
- * Keeps the machine window from closing by a slip: while something in it needs the person, Escape and a click
- * outside do nothing, and the X asks first, as does what goes to another page. What goes on without the window
- * is said as it closes.
+ * Asks before the machine window ends what needs the person: the X and the buttons that leave, and what goes to
+ * another page. Escape and a click outside never close it (`setup`). What goes on without the window is said as
+ * it closes.
  */
 export function useGuard(onClose: () => void) {
   const toast = useToast();
@@ -37,10 +37,6 @@ export function useGuard(onClose: () => void) {
       typed.current.clear();
       setAsked(undefined);
       asked?.go();
-    },
-    /** For Escape and a click outside. */
-    onSlip: (event: Event) => {
-      if (needed()) event.preventDefault();
     },
     /** Remembers the fields that something was typed in. */
     onInput: ({ target }: FormEvent) => {

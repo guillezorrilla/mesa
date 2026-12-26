@@ -1,10 +1,9 @@
 import type { MachineMove, MachineMovePlan } from '@mesa/core';
 import { formatBytes, upperFirst } from '@mesa/core/browser';
 import { useState } from 'react';
-import { ErrorLine } from '@/components/status/ErrorLine';
+import { Notice } from '@/components/status/Notice';
 import { StepLine } from '@/components/steps/StepLine';
 import type { StepState } from '@/components/steps/StepMark';
-import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 import { MachinePage } from '../../dialog/MachinePage';
@@ -60,34 +59,36 @@ export function CopyPage(props: {
     return error ? 'failed' : 'now';
   };
   const why = (message: string | undefined) => (
-    <>
-      <ErrorLine className="[overflow-wrap:anywhere]">{message}</ErrorLine>
-      <Button size="sm" variant="outline" onClick={props.onAgain}>
-        Try again
-      </Button>
-    </>
+    <Notice title="This did not work" onRetry={props.onAgain}>
+      {message}
+    </Notice>
   );
   return (
     <MachinePage
       title={over ? 'Everything arrived' : `Copying to ${name}`}
       line={over ? 'This Mac still has all of it.' : 'You can go on working on this Mac.'}
+      note={
+        runs && (
+          <span className="flex justify-between gap-3">
+            It goes on when you close this.
+            {progress && (
+              <span role="status" className="tabular-nums">
+                {formatBytes(progress.done)} of {formatBytes(progress.all)}
+              </span>
+            )}
+          </span>
+        )
+      }
       foot={
-        <div className="flex items-center justify-end gap-3">
-          {progress && (
-            <Muted size="xs" role="status" className="tabular-nums">
-              {formatBytes(progress.done)} of {formatBytes(progress.all)}
-            </Muted>
-          )}
-          {arrived ? (
-            <Button disabled={!over} onClick={props.onNext}>
-              Continue
-            </Button>
-          ) : (
-            <Button variant="outline" onClick={runs ? props.onClose : props.onBack}>
-              {runs ? 'Close, and let it go on' : 'Stop'}
-            </Button>
-          )}
-        </div>
+        arrived ? (
+          <Button disabled={!over} onClick={props.onNext}>
+            Continue
+          </Button>
+        ) : (
+          <Button variant="outline" onClick={runs ? props.onClose : props.onBack}>
+            {runs ? 'Close' : 'Stop'}
+          </Button>
+        )
       }
     >
       <ul className="space-y-4" aria-live="polite">

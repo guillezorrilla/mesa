@@ -325,7 +325,7 @@ test('sidebar opens Map without creating a missing saved map', async () => {
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('map');
-  expect(byTestId('map-screen')[0]?.textContent).toContain('No map yet. Use Update map.');
+  expect(byTestId('map-screen')[0]?.textContent).toContain('No map yet');
   expect(calls.some((args) => args[1] === 'map')).toBe(false);
 });
 

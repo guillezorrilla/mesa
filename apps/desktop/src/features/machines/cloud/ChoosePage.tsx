@@ -1,6 +1,7 @@
 import type { CloudStand } from '@mesa/core';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import { Notice } from '@/components/status/Notice';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,15 +50,12 @@ export function ChoosePage(props: {
       title={`Create a machine at ${making.cloud.short}`}
       line="Step 2 of 3"
       onBack={props.onBack}
+      note="It costs money until you delete it. Create also installs Mesa on it, with tmux and git."
+      out="Cancel"
       foot={
-        <div className="flex items-center justify-between gap-3">
-          <Muted size="xs">
-            It costs money until you delete it. Create also installs Mesa on it, with tmux and git.
-          </Muted>
-          <Button type="submit" form={form} disabled={making.busy}>
-            {making.busy ? 'Starting' : 'Create'}
-          </Button>
-        </div>
+        <Button type="submit" form={form} disabled={making.busy}>
+          {making.busy ? 'Starting...' : 'Create'}
+        </Button>
       }
     >
       <form id={form} className="space-y-5" onSubmit={create} noValidate>
@@ -137,8 +135,9 @@ export function ChoosePage(props: {
           Signed in as {choices.account}
         </Muted>
         <Button
-          size="xs"
-          variant="ghost"
+          size="sm"
+          variant="outline"
+          className="shrink-0"
           disabled={making.busy}
           onClick={() => making.look({ signIn: true })}
         >
@@ -152,8 +151,14 @@ export function ChoosePage(props: {
         </Muted>
       )}
       <RulesNotice company={choices.company} />
-      <ErrorLine className="wrap-anywhere">{making.error?.message ?? refused?.message}</ErrorLine>
-      {refused?.link && <OutLink link={refused.link} />}
+      {(making.error || refused) && (
+        <Notice
+          title="It was not created"
+          action={refused?.link && <OutLink link={refused.link} />}
+        >
+          {making.error?.message ?? refused?.message}
+        </Notice>
+      )}
     </MachinePage>
   );
 }

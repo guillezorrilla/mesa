@@ -13,11 +13,7 @@ export function UndoneStep(props: { name: string; end: MachineMoveEnd; onClose: 
     <MachinePage
       title={end.stays.length ? 'Not everything was removed' : 'Copy undone'}
       line="This Mac still has everything."
-      foot={
-        <div className="flex justify-end">
-          <Button onClick={onClose}>Close</Button>
-        </div>
-      }
+      foot={<Button onClick={onClose}>Done</Button>}
     >
       {end.stays.length > 0 && <MoveList name={`Stays on ${name}`} open items={end.stays} />}
       {paused.length > 0 && <Muted>Still paused on this Mac: {listed(paused)}.</Muted>}

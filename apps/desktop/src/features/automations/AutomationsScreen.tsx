@@ -38,11 +38,6 @@ export function AutomationsScreen(props: {
         </div>
       </PageHeader>
       <AutomationRulesPanel automations={automations} project={project || undefined} />
-      {scheduler.error && (
-        <p role="alert" className="text-destructive">
-          {scheduler.error.message}
-        </p>
-      )}
       {scheduler.data && (
         <>
           <AutomationRunsPanel

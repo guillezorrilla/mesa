@@ -2,10 +2,22 @@
 
 import { XIcon } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import type * as React from 'react';
+import * as React from 'react';
 import { useWords } from '@/lib/place/words';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
+
+/** The four widths a dialog has: a question, a form or list, something to read, a workspace. */
+export const DIALOG_WIDTH = {
+  small: 'sm:max-w-md',
+  medium: 'sm:max-w-xl',
+  large: 'sm:max-w-3xl',
+  window: 'sm:max-w-5xl',
+};
+const onToast = (event: { target: EventTarget | null; detail?: { originalEvent?: Event } }) =>
+  ((event.detail?.originalEvent?.target ?? event.target) as Element | null)?.closest?.(
+    '[data-toasts]',
+  );
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -43,15 +55,53 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  onInteractOutside,
+  onEscapeKeyDown,
+  setup = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  /** It keeps track of something: only its buttons and its X leave it, never Escape or a click outside. */
+  setup?: boolean;
 }) {
+  const before = React.useRef<Element | null>(null);
+  const own = React.useRef<HTMLDivElement>(null);
+  /** So does a setup drawn inside it, as in Settings; a question over that setup is a dialog of its own, and goes. */
+  const stays = () => setup || !!own.current?.querySelector('[data-setup]');
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <DialogPrimitive.Content
+        ref={own}
         data-slot="dialog-content"
+        onOpenAutoFocus={(event) => {
+          before.current = document.activeElement;
+          onOpenAutoFocus?.(event);
+          const first = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
+            '[data-first-focus]',
+          );
+          if (!first) return;
+          event.preventDefault();
+          first.focus();
+        }}
+        // Focus goes back to what opened it.
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          event.preventDefault();
+          (before.current as HTMLElement | null)?.focus?.();
+        }}
+        // A notice over the dialog is not outside of it.
+        onInteractOutside={(event) => {
+          if (stays() || onToast(event)) event.preventDefault();
+          onInteractOutside?.(event);
+        }}
+        onEscapeKeyDown={(event) => {
+          if (stays()) event.preventDefault();
+          onEscapeKeyDown?.(event);
+        }}
         className={cn(
           'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg',
           className,
@@ -62,7 +112,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="absolute top-3.5 right-3.5 grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80 [&_svg]:size-4"
           >
             <XIcon />
             <span className="sr-only">Close</span>
@@ -77,7 +127,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn('flex flex-col gap-2 text-center sm:text-left', className)}
+      className={cn('flex flex-col gap-1 text-left', className)}
       {...props}
     />
   );
@@ -115,7 +165,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-lg leading-none font-semibold', className)}
+      className={cn('pr-8 text-lg leading-snug font-semibold [overflow-wrap:anywhere]', className)}
       {...props}
     >
       {useWords()(children)}

@@ -41,7 +41,7 @@ export function MergeDialog(props: {
   return (
     <ActionDialog
       testId="merge-pr-dialog"
-      size="wide"
+      size="medium"
       title={
         auto
           ? `Merge #${pr.number} into ${pr.base} when checks pass?`
@@ -53,7 +53,6 @@ export function MergeDialog(props: {
           {mergeSays(pr, method, auto)}
         </>
       }
-      cancel="Not yet"
       submit={{
         label: held.length ? 'Try anyway' : yes ? 'Merge anyway' : label,
         testId: 'confirm-merge-pr',

@@ -19,6 +19,7 @@ export function useFileCommits(target: { project: string; checkout?: string }, p
     pages,
     read: log.data !== undefined,
     error: log.error,
+    refresh: log.refresh,
     shown: pages.commits[at],
     paths: [...new Set(names)],
     pick: setPicked,

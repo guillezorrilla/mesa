@@ -1,10 +1,12 @@
 import type { GitGraphCommit } from '@mesa/core';
-import { ChartNoAxesColumn, GitCompareArrows } from 'lucide-react';
+import { ChartNoAxesColumn, GitCommitHorizontal, GitCompareArrows } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { ListPane } from '@/components/layout/ListPane';
-import { Muted } from '@/components/text/Muted';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { DiffViewMenu } from '../diff/look/DiffViewMenu';
 import { useDiffLook } from '../diff/look/useDiffLook';
@@ -129,13 +131,23 @@ export function GitHistory(props: {
             ) : pages.commits.length ? (
               <CommitList pages={pages} graph {...list} />
             ) : (
-              <Muted className="p-4">
-                {graph.data
-                  ? 'No commits yet.'
-                  : graph.error
-                    ? `Could not read the history: ${graph.error.message}`
-                    : 'Loading commits...'}
-              </Muted>
+              <div className="grid h-full">
+                {graph.data ? (
+                  <CenteredState
+                    icon={GitCommitHorizontal}
+                    title="No commits yet"
+                    message="The first one shows here."
+                  />
+                ) : graph.error ? (
+                  <RetryState
+                    title="The history could not be read"
+                    message={graph.error.message}
+                    onRetry={history.refresh}
+                  />
+                ) : (
+                  <WorkingState>Reading the commits</WorkingState>
+                )}
+              </div>
             )}
           </section>
         </ListPane>

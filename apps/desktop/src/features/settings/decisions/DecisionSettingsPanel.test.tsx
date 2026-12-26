@@ -281,6 +281,9 @@ test('a connected model offers Use, then Replace, Stop using and Disconnect in i
 
   await click(menu());
   await click(menuItem('Disconnect'));
+  await click(
+    document.querySelector<HTMLElement>('[data-testid="disconnect-model-sure"]') ?? undefined,
+  );
   expect(calls).toContainEqual(['--json', 'decisions', 'key', 'remove', '--', 'cloudflare']);
   expect(clef()?.textContent).toContain('Not connected · free daily allowance');
 });

@@ -1,6 +1,7 @@
 import type { MachineConnect } from '@mesa/core';
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import { Notice } from '@/components/status/Notice';
 import { StepLine } from '@/components/steps/StepLine';
 import type { StepState } from '@/components/steps/StepMark';
 import { Muted } from '@/components/text/Muted';
@@ -20,7 +21,6 @@ export function ConnectPage(props: {
   to: string;
   onBack: () => void;
   onDone: (name: string) => void;
-  onClose: () => void;
 }) {
   const { stand, error, busy, go } = useConnect(props.to, props.onDone);
   /** The install that runs in the window, or ran: each press starts a new one. */
@@ -50,23 +50,12 @@ export function ConnectPage(props: {
     install: ['Install Mesa on it', 'With tmux and git. Sessions go on after you sign out.'],
     check: ['Check that all works'],
   };
-  const again = (
-    <Button size="sm" variant="outline" onClick={() => go()}>
-      Try again
-    </Button>
-  );
   return (
     <MachinePage
       title={`Connecting ${stand?.name ?? to}`}
       line="Mesa does the work and stops only when it needs you."
       onBack={props.onBack}
-      foot={
-        <div className="flex justify-end">
-          <Button variant="outline" onClick={props.onClose}>
-            Cancel
-          </Button>
-        </div>
-      }
+      out="Cancel"
     >
       <ul className="space-y-4" aria-live="polite">
         {STEPS.map((step, index) => {
@@ -75,12 +64,9 @@ export function ConnectPage(props: {
           return (
             <StepLine key={step} state={state} title={title} line={state === 'done' && done}>
               {state === 'failed' && (
-                <>
-                  <ErrorLine className="[overflow-wrap:anywhere]">
-                    {error ?? stand?.message}
-                  </ErrorLine>
-                  {again}
-                </>
+                <Notice title="This did not work" onRetry={() => go()}>
+                  {error ?? stand?.message}
+                </Notice>
               )}
               {state === 'asks' && stand?.needs === 'yes' && (
                 <Trust stand={stand} onYes={(trust) => go({ trust })} />

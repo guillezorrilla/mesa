@@ -2,7 +2,8 @@ import { GitCompareArrows, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
-import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
 import { Kbd } from '@/components/text/Kbd';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -41,7 +42,15 @@ export function GitColumn(props: {
   const [form, setForm] = useState(false);
   const [discarding, setDiscarding] = useState<DiscardRequest>();
   if (!status)
-    return <CenteredState message={git.status.error?.message ?? 'Reading the changes...'} />;
+    return git.status.error ? (
+      <RetryState
+        title="The changes could not be read"
+        message={git.status.error.message}
+        onRetry={git.changed}
+      />
+    ) : (
+      <WorkingState>Reading the changes</WorkingState>
+    );
   const open = (key: string) => {
     const file = files.find((each) => each.key === key);
     if (file) onOpenFile(file, false);

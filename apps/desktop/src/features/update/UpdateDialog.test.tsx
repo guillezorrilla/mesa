@@ -44,7 +44,7 @@ const button = (label: string) =>
     b.textContent?.includes(label),
   );
 
-test('a downloaded update shows the dialog; Later hides it and Install installs', async () => {
+test('a downloaded update shows the dialog; Not now hides it and Install installs', async () => {
   const { byTestId, calls, push } = await render(<UpdateDialog />);
   expect(byTestId('update-ready')).toEqual([]);
   await push({ phase: 'downloading', version: '0.1.0-beta.5' });
@@ -54,7 +54,7 @@ test('a downloaded update shows the dialog; Later hides it and Install installs'
   expect(dialog?.textContent).toContain('Update Mesa');
   expect(dialog?.textContent).toContain('v0.1.0-beta.5 is ready to install.');
   expect(dialog?.textContent).toContain('Active sessions will not be interrupted.');
-  await click(button('Later'));
+  await click(button('Not now'));
   expect(calls).toEqual(['later']);
   expect(byTestId('update-ready')).toEqual([]);
   // A manual check shows it again.
@@ -110,7 +110,7 @@ test('a revoked build that cannot update itself offers the download page', async
   expect(calls).toEqual(['openPage']);
 });
 
-test('the profile menu checks for updates and keeps an Update ready entry after Later', async () => {
+test('the profile menu checks for updates and keeps an Update ready entry after Not now', async () => {
   const { byTestId, calls, push } = await render(
     <ProfileMenu ref={createRef()} doctor={undefined} onSettings={() => {}} />,
   );

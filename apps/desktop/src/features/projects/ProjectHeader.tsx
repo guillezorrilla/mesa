@@ -31,7 +31,7 @@ export function ProjectHeader(props: {
     <div className="flex items-center gap-2">
       <Folder aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
-        <h2 className="truncate font-semibold text-lg tracking-tight">{project.label}</h2>
+        <h2 className="truncate font-semibold text-xl tracking-tight">{project.label}</h2>
         <p className="sr-only">
           {project.name} · {project.path}
         </p>

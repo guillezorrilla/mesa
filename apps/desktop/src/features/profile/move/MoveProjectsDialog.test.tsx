@@ -398,7 +398,7 @@ test('projects that cannot be read are said, and can be read again', async () =>
   expect(words()).toContain('the list is damaged');
   unread = false;
   const retry = [...document.querySelectorAll('button')].find((own) =>
-    own.textContent?.includes('Retry'),
+    own.textContent?.includes('Try again'),
   );
   await click(retry);
   expect(byId('move-project-all')).toBeDefined();

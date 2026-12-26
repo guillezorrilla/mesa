@@ -136,7 +136,7 @@ test('a failed project lookup displays its error and retries instead of pretendi
   failed = false;
   await click(
     [...document.querySelectorAll<HTMLElement>('button')].find(
-      (button) => button.textContent === 'Retry projects',
+      (button) => button.textContent === 'Try again',
     ),
   );
   expect(byTestId('empty-add-project')).toHaveLength(1);

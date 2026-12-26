@@ -148,7 +148,13 @@ const SETUP = {
 } as const;
 const LINE = 'mesa-bucket:aws:tide-pool:lantern-secret:end';
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-const next = (byTestId: (id: string) => HTMLElement[]) => click(byTestId('bucket-next')[0]);
+/** A closed part of the setup keeps what was typed in it, so only the open one's button counts. */
+const inOpen = (all: Iterable<HTMLElement>) => [...all].find((at) => !at.closest('[hidden]'));
+const nextButton = (byTestId: (id: string) => HTMLElement[]) =>
+  inOpen(byTestId('bucket-next')) as HTMLButtonElement;
+const next = (byTestId: (id: string) => HTMLElement[]) => click(nextButton(byTestId));
+const back = () =>
+  click(inOpen([...document.querySelectorAll('button')].filter((b) => b.textContent === 'Back')));
 const pick = (id: string) =>
   click(document.querySelector<HTMLElement>(`[data-testid="choice-${id}"]`) ?? undefined);
 beforeEach(() => void vi.useFakeTimers());
@@ -177,16 +183,16 @@ test('a new bucket is one command and one paste, whose secret goes on stdin alon
   ]);
   expect(byTestId('bucket-makes')[0]?.textContent).toContain('A private bucket');
   // Its own name is taken once the command ran, which does not stop anyone who goes back.
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Back'));
+  await back();
   await wait(450);
-  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(false);
+  expect(nextButton(byTestId).disabled).toBe(false);
   await next(byTestId);
   await next(byTestId);
-  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
+  expect(nextButton(byTestId).disabled).toBe(true);
   await fill('bucket-paste', 'mesa-bucket:open');
   await next(byTestId);
   expect(byTestId('bucket-wrong')[0]?.textContent).toContain('Everyone can open this bucket');
-  expect(byTestId('bucket-next')[0]?.textContent).toBe('Check again');
+  expect(nextButton(byTestId).textContent).toBe('Check again');
   await fill('bucket-paste', LINE);
   await next(byTestId);
   expect(stdin).toEqual(['mesa-bucket:open', LINE]);
@@ -206,7 +212,7 @@ test('a provider without a terminal is one page at a time, and a wrong key leads
   await next(byTestId);
   await next(byTestId);
   await next(byTestId);
-  const steps = () => byTestId('bucket-steps')[0]?.textContent;
+  const steps = () => byTestId('bucket-setup')[0]?.textContent;
   expect(steps()).toContain('Make the bucket (1 of 2)');
   await next(byTestId);
   expect(steps()).toContain('Make the key (2 of 2)');
@@ -224,17 +230,17 @@ test('a refused option opens More options and says why, and another store has th
   await next(byTestId);
   await fill('bucket-name', 'lantern');
   await wait(450);
-  expect(byTestId('bucket-steps')[0]?.textContent).toContain('Try tide-2');
-  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Back'));
+  expect(byTestId('bucket-setup')[0]?.textContent).toContain('Try tide-2');
+  expect(nextButton(byTestId).disabled).toBe(true);
+  await back();
   await pick('have');
   await next(byTestId);
-  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
+  expect(nextButton(byTestId).disabled).toBe(true);
   await fill('bucket-name', 'bad');
   await next(byTestId);
   expect(shareCalls().at(-1)).toContain('--have');
   expect(document.getElementById('bucket-days')).not.toBeNull();
-  expect(byTestId('bucket-steps')[0]?.textContent).toContain('A number of days from 8 to 365');
+  expect(byTestId('bucket-setup')[0]?.textContent).toContain('A number of days from 8 to 365');
   await click(document.querySelector<HTMLElement>('[aria-label="Back to Sharing"]') ?? undefined);
   await click(radio('store-own'));
   await pick('other');
@@ -284,6 +290,7 @@ test('every share is listed with Copy and Stop sharing, an expired one with Dele
   expect(second?.textContent).toContain('Expired');
   expect(second?.querySelectorAll('button')).toHaveLength(1);
   await click(first?.querySelector<HTMLElement>('[aria-label^="Stop sharing"]') ?? undefined);
+  await click(byTestId('stop-sharing-sure')[0]);
   expect(shareCalls()).toContainEqual(['remove', '--', 'a'.repeat(22)]);
   expect(byTestId('share-row')).toHaveLength(1);
 });

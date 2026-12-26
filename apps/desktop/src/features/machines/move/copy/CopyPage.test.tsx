@@ -48,7 +48,7 @@ test('everything goes in one press, and only a file that may hold keys waits for
   await arrives();
   // No project has its code at a host here, so that page is skipped.
   expect(text()).toContain('Every copy was compared, and matches.');
-  expect(text()).toContain('Not yet, I want to look first');
+  expect(text()).toContain('Not now, I want to look first');
 });
 
 test('what is left out does not go, and a file goes only when the person says so', async () => {
@@ -115,7 +115,7 @@ test('a copy that runs shows how far it is', async () => {
     'Copy bots, automations, settings and skills: none',
     'Compare every file: none',
   ]);
-  await click(button('Close, and let it go on'));
+  await click(button('Close'));
   // It needs nobody, so nothing is asked, and it is said where to find it.
   expect(document.querySelector('[data-testid="machine-stop"]')).toBeNull();
   expect(document.querySelector('[data-testid="toast"]')?.textContent).toContain(

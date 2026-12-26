@@ -1,8 +1,7 @@
 import { Copy, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
 import { WorkspaceBar } from '@/components/status/WorkspaceBar';
 import { Button } from '@/components/ui/button';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCopied } from '@/lib/bridge/useCopied';
 import type { CommandError } from '@/lib/calls/useCommand';
 import { unusable } from './company';
 
@@ -15,8 +14,7 @@ export function ManagedBar(props: {
   busy: boolean;
   onCheck: () => void;
 }) {
-  const { clipboard } = usePlatform();
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopied();
   const { error } = props;
   if (!error || !unusable(error)) return null;
   const details = [
@@ -34,7 +32,7 @@ export function ManagedBar(props: {
       text="Mesa cannot use them, so you cannot start a session. What is running keeps running."
       detail={error.message}
     >
-      <Button size="sm" onClick={() => void clipboard.write(details).then(() => setCopied(true))}>
+      <Button size="sm" onClick={() => copy(details)}>
         <Copy aria-hidden /> {copied ? 'Copied' : 'Copy details for IT'}
       </Button>
       <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onCheck}>

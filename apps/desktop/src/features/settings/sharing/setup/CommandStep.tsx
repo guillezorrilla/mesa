@@ -5,7 +5,7 @@ import { ExternalLink } from '@/components/controls/ExternalLink';
 import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Muted } from '@/components/text/Muted';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCopied } from '@/lib/bridge/useCopied';
 import { MakesList } from './MakesList';
 import { StepFoot } from './StepFoot';
 import type { BucketSetupState } from './useBucketSetup';
@@ -13,8 +13,7 @@ import type { BucketSetupState } from './useBucketSetup';
 /** What the one command makes, in plain words, before it is copied, and where to paste it. */
 export function CommandStep(props: { setup: BucketSetupState; guide: ShareGuide }) {
   const { setup, guide } = props;
-  const { clipboard } = usePlatform();
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopied();
   const [whole, setWhole] = useState(false);
   const { command, terminal } = guide;
   if (!command || !terminal) return null;
@@ -27,11 +26,7 @@ export function CommandStep(props: { setup: BucketSetupState; guide: ShareGuide 
           n={1}
           title="Copy the command"
           action={
-            <Button
-              size="sm"
-              data-testid="bucket-copy"
-              onClick={() => void clipboard.write(command).then(() => setCopied(true))}
-            >
+            <Button size="sm" data-testid="bucket-copy" onClick={() => copy(command)}>
               {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? 'Copied' : 'Copy'}
             </Button>
           }

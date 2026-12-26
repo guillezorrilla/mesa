@@ -38,19 +38,20 @@ export function CodePage(props: {
     <MachinePage
       title="Connect your code"
       line={`${name} gets a sign-in of its own. Nothing of this Mac's sign-ins or keys goes there.`}
+      note={
+        connected &&
+        unread > 0 && (
+          <span role="status">
+            {unread === 1
+              ? '1 project cannot reach its code yet.'
+              : `${unread} projects cannot reach their code yet.`}
+          </span>
+        )
+      }
       foot={
-        <div className="flex items-center justify-end gap-3">
-          {connected && unread > 0 && (
-            <Muted size="xs" role="status">
-              {unread === 1
-                ? '1 project cannot reach its code yet'
-                : `${unread} projects cannot reach their code yet`}
-            </Muted>
-          )}
-          <Button variant={goesOn ? 'default' : 'outline'} onClick={() => first(onNext)}>
-            {goesOn ? props.next : 'Skip for now'}
-          </Button>
-        </div>
+        <Button variant={goesOn ? 'default' : 'outline'} onClick={() => first(onNext)}>
+          {goesOn ? props.next : 'Skip'}
+        </Button>
       }
     >
       <LookAgain error={error} looking={looking} onLook={() => void look()} />

@@ -58,7 +58,7 @@ export function TeamFiles(props: {
             <Button
               type="button"
               size="sm"
-              variant="ghost"
+              variant="outline"
               disabled={acting}
               onClick={() => setRemoving(each)}
             >

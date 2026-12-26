@@ -13,6 +13,17 @@ import {
   Zap,
 } from 'lucide-react';
 
+/** The three parts of a move (ADR-0047), which its dialogs list under each other. */
+export const MOVE_PARTS = [
+  { id: 'choose', title: 'Choose what goes, and where' },
+  {
+    id: 'check',
+    title: 'Check it, and copy',
+    line: 'The originals stay here, and your code is not touched.',
+  },
+  { id: 'copied', title: 'Keep both, or remove the originals' },
+] as const;
+
 /** Each kind of thing that can move: its icon, its name, and what the summary counts it as. */
 const KINDS: Record<string, { icon: LucideIcon; name: string; as?: string }> = {
   project: { icon: FolderGit2, name: 'Project', as: 'project' },

@@ -90,7 +90,7 @@ export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: ()
           testId="library-invite"
           title={`Invite someone to ${name}`}
           description={`Access is given on ${library.host}, and the link brings them in.`}
-          size="wide"
+          size="medium"
           finished
           submit={{ label: 'Done', testId: 'library-invite-done', disabled: false }}
           onSubmit={() => setInvited(undefined)}

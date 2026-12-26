@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { useTypedGuard } from '@/lib/window/useTypedGuard';
 
 /**
  * The frame of New bot and Edit bot: one form in two columns, what the bot is at the left and its
@@ -16,12 +17,20 @@ export function BotDialogFrame(props: {
   onSubmit: () => void;
   onCancel: () => void;
   children: ReactNode;
+  /** Something other than text changed. */
+  dirty?: boolean;
+  /** Hands out the way out that asks first. */
+  buttons?: (cancel: () => void) => ReactNode;
 }) {
+  const guard = useTypedGuard(() => Boolean(props.dirty));
+  const cancel = () => guard.leave(props.onCancel);
   return (
-    <Dialog open onOpenChange={(open) => !open && props.onCancel()}>
+    <Dialog open onOpenChange={(open) => !open && cancel()}>
       <DialogContent
+        setup
         data-testid={props.testId}
-        className="h-[min(42rem,calc(100dvh-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(55rem,calc(100%-2rem))]"
+        {...guard.watch}
+        className="h-[min(42rem,calc(100dvh-2rem))] gap-0 overflow-hidden p-0 sm:max-w-5xl"
       >
         <form
           className="grid min-h-0 grid-cols-[minmax(11rem,16rem)_minmax(0,1fr)]"
@@ -30,20 +39,22 @@ export function BotDialogFrame(props: {
             props.onSubmit();
           }}
         >
-          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto border-r bg-card p-5">
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto border-r bg-panel p-5">
             <DialogTitle>{props.title}</DialogTitle>
             <DialogDescription className="sr-only">{props.description}</DialogDescription>
             {props.left}
           </div>
           <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto]">
             <div className="min-h-0 overflow-y-auto p-6 pr-12">{props.children}</div>
-            {props.footer && (
+            {(props.footer || props.buttons) && (
               <div className="flex flex-wrap items-center gap-2 border-t px-6 py-3">
                 {props.footer}
+                {props.buttons?.(cancel)}
               </div>
             )}
           </div>
         </form>
+        {guard.ask}
       </DialogContent>
     </Dialog>
   );

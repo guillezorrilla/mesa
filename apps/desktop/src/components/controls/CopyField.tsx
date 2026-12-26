@@ -1,7 +1,7 @@
 import { Check, Copy } from 'lucide-react';
-import { useState } from 'react';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCopied } from '@/lib/bridge/useCopied';
 import { cn } from '@/lib/utils';
+import { ErrorLine } from '../status/ErrorLine';
 import { CutStartText } from '../text/CutStartText';
 import { Button } from '../ui/button';
 
@@ -16,42 +16,49 @@ export function CopyField(props: {
   multiline?: boolean;
   onCopied?: () => void;
 }) {
-  const { clipboard } = usePlatform();
-  const [copied, setCopied] = useState(false);
+  const { copied, failed, copy } = useCopied();
   const { value } = props;
   return (
-    <div className="flex min-w-0 items-start gap-1 rounded-md border bg-muted/40 py-1 pr-1 pl-2.5">
-      {props.multiline ? (
-        <pre
-          data-testid={props.testId}
-          onCopy={props.onCopied}
-          // Wrapped, so a long line shows whole rather than cut at the right.
-          className="min-w-0 flex-1 whitespace-pre-wrap break-all py-1 font-mono text-xs"
+    <div className="grid min-w-0 gap-1">
+      <div className="flex min-w-0 items-start gap-1 rounded-md border bg-muted/40 py-1 pr-1 pl-2.5">
+        {props.multiline ? (
+          <pre
+            data-testid={props.testId}
+            onCopy={props.onCopied}
+            // Wrapped, so a long line shows whole rather than cut at the right.
+            className="min-w-0 flex-1 whitespace-pre-wrap break-all py-1 font-mono text-xs"
+          >
+            {value ?? '...'}
+          </pre>
+        ) : (
+          <CutStartText
+            text={value}
+            testId={props.testId}
+            onCopy={props.onCopied}
+            className="self-center"
+          />
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          className={cn('min-w-22 justify-start', props.multiline && 'mt-0.5')}
+          disabled={!value}
+          onClick={() => {
+            if (!value) return;
+            props.onCopied?.();
+            copy(value);
+          }}
         >
-          {value ?? '...'}
-        </pre>
-      ) : (
-        <CutStartText
-          text={value}
-          testId={props.testId}
-          onCopy={props.onCopied}
-          className="self-center"
-        />
-      )}
-      <Button
-        size="sm"
-        variant="ghost"
-        className={cn(props.multiline && 'mt-0.5')}
-        disabled={!value}
-        onClick={() => {
-          if (!value) return;
-          props.onCopied?.();
-          void clipboard.write(value).then(() => setCopied(true));
-        }}
-      >
-        {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-        {copied ? 'Copied' : 'Copy'}
-      </Button>
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+        <span role="status" className="sr-only">
+          {copied && 'Copied'}
+        </span>
+      </div>
+      <ErrorLine className="text-xs">
+        {failed && 'It could not be copied. Select the text and copy it.'}
+      </ErrorLine>
     </div>
   );
 }

@@ -250,9 +250,7 @@ export function WorkspaceMain(props: {
       )}
       {view.kind === 'help' && <HelpScreen />}
       {view.kind === 'about' && <AboutScreen />}
-      {view.kind === 'prompts' && (
-        <SavedPromptsScreen prompts={prompts.data} onChanged={() => void prompts.refresh()} />
-      )}
+      {view.kind === 'prompts' && <SavedPromptsScreen />}
       {view.kind === 'automations' && <AutomationsScreen opened={view} />}
       {view.kind === 'backup' && <BackupScreen />}
       {view.kind === 'company' && <CompanyGuideScreen onClose={props.onCloseGuide} />}

@@ -1,11 +1,20 @@
-import { DollarSign, RefreshCw, X } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
-import { Muted } from '@/components/text/Muted';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
+import {
+  DIALOG_WIDTH,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
+import { cn } from '@/lib/utils';
 import { PlanLimitsSection } from './limits/PlanLimitsSection';
+import { usePlanLimits } from './limits/usePlanLimits';
 import { CostAlerts } from './spend/CostAlerts';
 import { UsageByAgent } from './spend/UsageByAgent';
 import { UsageByDay } from './spend/UsageByDay';
@@ -24,17 +33,16 @@ export function UsageDialog(props: {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
         data-testid="usage-panel"
-        showCloseButton={false}
-        className="gap-0 overflow-hidden bg-card p-0 sm:max-w-3xl"
+        className={cn('gap-0 overflow-hidden bg-card p-0', DIALOG_WIDTH.large)}
       >
-        <UsageBody onClose={() => props.onOpenChange(false)} onSession={props.onSession} />
+        <UsageBody onSession={props.onSession} />
       </DialogContent>
     </Dialog>
   );
 }
 
 /** Mounted only while the dialog is open, so the report is read when it is shown. */
-function UsageBody(props: { onClose: () => void; onSession: (id: string) => void }) {
+function UsageBody(props: { onSession: (id: string) => void }) {
   const [session, setSession] = useState('');
   const [days, setDays] = useState<ChartDays>(30);
   const [mode, setMode] = useState<ChartMode>('cost');
@@ -42,16 +50,17 @@ function UsageBody(props: { onClose: () => void; onSession: (id: string) => void
   const [kept, setKept] = useState<string[]>([]);
   const usage = useCommand('usage.list', { session: session || undefined });
   const config = useCommand('config.get');
+  const limits = usePlanLimits();
   const report = usage.data;
   const updated = useReadAt(report);
+  const failed = report ? undefined : usage.error?.message;
+  // Both not read for one reason: said once, and Try again reads both.
+  const both = failed !== undefined && limits.failed === failed;
   const retained = report && !session ? [...new Set(report.rows.map((row) => row.session))] : kept;
   return (
     <>
-      <div className="flex items-center justify-between border-b p-4">
-        <DialogTitle className="flex items-center gap-3 font-semibold">
-          <DollarSign aria-hidden className="size-5 text-state-idle" />
-          Usage &amp; Estimated Costs
-        </DialogTitle>
+      <div className="flex min-h-15 items-center justify-between gap-3 border-b py-3 pr-14 pl-6">
+        <DialogTitle className="pr-0">Usage and estimated costs</DialogTitle>
         <span className="flex items-center gap-2">
           <UsageScope
             value={session}
@@ -68,15 +77,22 @@ function UsageBody(props: { onClose: () => void; onSession: (id: string) => void
             className={usage.busy ? '[&_svg]:animate-spin' : undefined}
             onClick={() => void usage.refresh()}
           />
-          <IconButton label="Close" icon={X} onClick={props.onClose} />
         </span>
       </div>
-      <div className="max-h-[70vh] space-y-4 overflow-y-auto p-4">
-        {!session && <PlanLimitsSection />}
+      <div className="max-h-[70vh] space-y-4 overflow-y-auto px-6 py-4">
+        {!session && !both && <PlanLimitsSection limits={limits} />}
         {!report && (
-          <Muted className="py-12 text-center">
-            {usage.busy ? 'Loading cost data...' : 'No usage data found'}
-          </Muted>
+          <div className="grid min-h-60">
+            {failed ? (
+              <RetryState
+                title="Your usage could not be read"
+                message={failed}
+                onRetry={() => Promise.all([usage.refresh(), both && limits.reload()])}
+              />
+            ) : (
+              <WorkingState>Reading your usage</WorkingState>
+            )}
+          </div>
         )}
         {report && (
           <>

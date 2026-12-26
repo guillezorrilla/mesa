@@ -25,6 +25,8 @@ export function usePlanLimits(everyMs?: number) {
   return {
     agents: limits.data?.agents,
     loading: !limits.data && limits.busy,
+    /** Why there are none to show. */
+    failed: limits.data ? undefined : limits.error?.message,
     refreshing,
     refreshAll,
     /** Reads the limits again in every reader, asking no provider. */

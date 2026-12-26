@@ -1,5 +1,5 @@
 import type { MachineMoveUse } from '@mesa/core';
-import { ErrorLine } from '@/components/status/ErrorLine';
+import { Notice } from '@/components/status/Notice';
 import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -27,15 +27,13 @@ export function MovedPage(props: {
       title={`${name} has your work`}
       line="Every copy was compared, and matches."
       foot={
-        <div className="flex justify-end">
-          {used ? (
-            <Button onClick={props.onNext}>Go on</Button>
-          ) : (
-            <Button variant="outline" disabled={acting} onClick={props.onMore}>
-              Copy more
-            </Button>
-          )}
-        </div>
+        used ? (
+          <Button onClick={props.onNext}>Go on</Button>
+        ) : (
+          <Button variant="outline" disabled={acting} onClick={props.onMore}>
+            Copy more
+          </Button>
+        )
       }
     >
       {used ? (
@@ -54,14 +52,14 @@ export function MovedPage(props: {
               onGo={props.onUse}
             />
             <GoRow
-              title="Not yet, I want to look first"
+              title="Not now, I want to look first"
               line={`This Mac goes on as before. They stay paused on ${name}.`}
               disabled={acting}
               onGo={props.onLater}
             />
           </RowGroup>
           {acting && <Working>Pausing here first, then starting there.</Working>}
-          <ErrorLine>{props.error}</ErrorLine>
+          {props.error && <Notice title="This did not work">{props.error}</Notice>}
         </>
       )}
       <Muted size="xs">You can undo the copy in Settings, Machines.</Muted>

@@ -1,5 +1,6 @@
 import type { SystemOneProvider } from '@mesa/core/browser';
 import { useState } from 'react';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Muted } from '@/components/text/Muted';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
@@ -21,6 +22,7 @@ export function DecisionSettingsPanel() {
   const { acting, act } = useAct();
   // The model whose Connect dialog is open, and whether it was connected already (Replace).
   const [connecting, setConnecting] = useState<{ model: SystemOneProvider; replacing: boolean }>();
+  const [leaving, setLeaving] = useState<SystemOneProvider>();
   const { model, cloudflareAccount, experimental } = config.decisions;
   const changed = async () => {
     await Promise.all([keys.refresh(), reload()]);
@@ -48,15 +50,31 @@ export function DecisionSettingsPanel() {
           acting={acting}
           onConnect={() => setConnecting({ model: hosted, replacing: rowOf(hosted)?.set === true })}
           onUse={(use) => runThen(() => run('decisions.use', { model: use ? hosted : 'none' }))}
-          onDisconnect={() =>
-            runThen(() => run('decisions.keys.remove', { provider: MODELS[hosted].provider }))
-          }
+          onDisconnect={() => setLeaving(hosted)}
         />
       ))}
       {model === 'none' && (
         <Muted size="xs" data-testid="decisions-rules-only" className="px-1 pt-1">
           No model in use: Mesa decides with its own rules.
         </Muted>
+      )}
+      {leaving && (
+        <ActionDialog
+          testId="disconnect-model"
+          title={`Disconnect ${MODELS[leaving].label}?`}
+          description="Its key is deleted from this Mac, and Mesa decides with its own rules until you connect a model again."
+          submit={{
+            label: 'Disconnect',
+            testId: 'disconnect-model-sure',
+            disabled: acting,
+            variant: 'destructive',
+          }}
+          onSubmit={() => {
+            setLeaving(undefined);
+            runThen(() => run('decisions.keys.remove', { provider: MODELS[leaving].provider }));
+          }}
+          onCancel={() => setLeaving(undefined)}
+        />
       )}
       {connecting && (
         <ConnectModelDialog

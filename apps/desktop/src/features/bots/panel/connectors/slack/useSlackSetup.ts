@@ -29,6 +29,8 @@ export function useSlackSetup(props: {
   const { act, acting } = useAct();
   const [steps, setSteps] = useState<readonly Step[]>(slack.connected ? TOKENS : STEPS);
   const [at, setAt] = useState(0);
+  /** The furthest step that can be opened: another answer to an earlier one closes what came of it. */
+  const [reached, setReached] = useState(0);
   const step = steps[at] ?? 'app';
   const last = at === steps.length - 1;
   const [good, setGoods] = useState<Record<TokenName, boolean>>({ app: false, bot: false });
@@ -39,6 +41,7 @@ export function useSlackSetup(props: {
   const go = (to: number) => {
     setFailure(undefined);
     setAt(to);
+    setReached((last) => Math.max(last, to));
   };
   const connect = async (app: HTMLInputElement, bot: HTMLInputElement) => {
     const sent = { app: app.value.trim(), bot: bot.value.trim(), me };
@@ -48,6 +51,7 @@ export function useSlackSetup(props: {
     if (!result.ok) {
       setSteps(AGAIN);
       setAt(0);
+      setReached(0);
       setFailure(`${result.error.message}. Paste both tokens again.`);
       return undefined;
     }
@@ -80,21 +84,28 @@ export function useSlackSetup(props: {
         if (idsOf(listed) !== idsOf(people) && !listed.some(({ id }) => id === me)) setMe('');
         setPeople(listed);
       }
-      setAt(at + 1);
+      go(at + 1);
       return undefined;
     });
 
   const given = step === 'app' || step === 'bot' ? good[step] : step !== 'me' || me !== '';
-  const setGood = (name: TokenName, is: boolean) => setGoods((now) => ({ ...now, [name]: is }));
+  const setGood = (name: TokenName, is: boolean) => {
+    setGoods((now) => ({ ...now, [name]: is }));
+    setReached(at);
+  };
   return {
     steps,
     at,
+    reached,
     step,
     last,
     given,
     setGood,
     me,
-    setMe,
+    setMe: (id: string) => {
+      setMe(id);
+      if (!id) setReached(at);
+    },
     people,
     page,
     failure,

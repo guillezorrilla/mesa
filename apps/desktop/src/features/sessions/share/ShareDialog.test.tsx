@@ -268,6 +268,8 @@ test('a shared session updates under its link and stops', async () => {
   expect(sent()).toEqual([['--json', 'share', 'update', '--yes', '--', row.id]]);
   expect(text()).toContain('No new turns since you shared');
   await click(byTestId('share-stop')[0]);
+  expect(calls).not.toContainEqual(['--json', 'share', 'remove', '--', ID]);
+  await click(byTestId('stop-sharing-sure')[0]);
   expect(calls).toContainEqual(['--json', 'share', 'remove', '--', ID]);
   expect(closed).toEqual([true]);
   expect(JSON.stringify(calls)).not.toContain('KKKK');

@@ -27,7 +27,7 @@ export function SettingRow(props: {
   const words = useWords();
   const Icon = props.icon;
   return (
-    <div data-setting-row hidden={!matches} className="rounded-lg border bg-card/60 px-4 py-3">
+    <div data-setting-row hidden={!matches} className="px-4 py-3">
       <div className="flex items-center gap-3">
         {Icon && (
           <Icon

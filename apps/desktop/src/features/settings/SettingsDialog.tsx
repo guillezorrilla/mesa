@@ -1,6 +1,6 @@
 import type { DoctorReport } from '@mesa/core';
-import { ChevronDown, ChevronRight, CircleCheck, Settings, X } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, ChevronRight, CircleCheck, X } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { type Message, warningOf } from '@/components/status/Toast';
@@ -14,6 +14,7 @@ import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { LiveActions } from '@/lib/place/LiveActions';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
+import { useTypedGuard } from '@/lib/window/useTypedGuard';
 import { AgentSettingsPanel } from './agents/AgentSettingsPanel';
 import { CATEGORIES, type SettingsCategory } from './categories';
 import { ConnectionSettingsPanel } from './connections/ConnectionSettingsPanel';
@@ -56,6 +57,18 @@ export function SettingsDialog(props: {
       <DialogContent
         data-testid="settings"
         showCloseButton={false}
+        // Escape first leaves the field it is in: a search empties, typed text goes back.
+        onEscapeKeyDown={(event) => {
+          const at = event.target;
+          if (!(at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement)) return;
+          if (
+            ['checkbox', 'radio', 'range'].includes(at.type) ||
+            (at.type === 'search' && !at.value)
+          )
+            return;
+          event.preventDefault();
+          if (at.type !== 'search') at.blur();
+        }}
         className="grid h-[85vh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden bg-card p-0 sm:max-w-5xl"
       >
         <SettingsBody {...props} />
@@ -72,6 +85,10 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
   const { machine } = usePlace();
   const run = useRun();
   const { acting, act } = useAct();
+  const [saved, setSaved] = useState(0);
+  const pane = useRef<HTMLDivElement>(null);
+  // A setup on the page (your own bucket) is dropped by leaving the page.
+  const guard = useTypedGuard(() => !!pane.current?.querySelector('[data-setup=started]'));
   const saveAll = (fields: readonly (readonly [string, unknown])[]) =>
     void act(async () => {
       // A save's warning (a setup written as one command string, #1033) stays until dismissed.
@@ -83,6 +100,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
       }
       await config.refresh();
       props.onChanged();
+      setSaved((n) => n + 1);
       return warned;
     });
   const save = (path: string, value: unknown) => saveAll([[path, value]]);
@@ -95,13 +113,23 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
     props.onNavigate(to);
   };
   const show = (next: SettingsCategory, section?: string) => {
+    if (next !== category) return guard.leave(() => turn(next, section));
+    turn(next, section);
+  };
+  const turn = (next: SettingsCategory, section?: string) => {
+    guard.stay();
     setQuery('');
     setCategory(next);
-    requestAnimationFrame(() =>
-      document
-        .getElementById(section ? `settings-${section}` : 'settings-content')
-        ?.scrollIntoView({ block: 'start' }),
-    );
+    // Only the page scrolls: scrollIntoView would move the window's own head away.
+    requestAnimationFrame(() => {
+      const at = pane.current;
+      const to = section ? at?.querySelector(`#settings-${section}`) : undefined;
+      at?.scrollTo({
+        top: to
+          ? to.getBoundingClientRect().top - at.getBoundingClientRect().top + at.scrollTop - 16
+          : 0,
+      });
+    });
   };
   const page = (id: SettingsCategory) =>
     ({
@@ -164,14 +192,27 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
   const current = categories.find((entry) => entry.id === category) ?? categories[0];
   return (
     <>
+      {guard.ask}
       <div className="flex items-center justify-between border-b px-5 py-3">
-        <DialogTitle className="flex items-center gap-3 text-lg font-medium">
-          <Settings aria-hidden className="size-5 text-muted-foreground" /> Settings
-        </DialogTitle>
+        <DialogTitle>Settings</DialogTitle>
         <DialogDescription className="sr-only">
           Profile settings, saved through mesa config set.
         </DialogDescription>
-        <IconButton label="Close settings" icon={X} onClick={() => props.onOpenChange(false)} />
+        <span role="status" className="ml-auto mr-3 text-muted-foreground text-xs">
+          {saved > 0 && (
+            <span
+              key={saved}
+              className="fade-out fill-mode-forwards flex animate-out items-center gap-1.5 delay-1500 duration-300"
+            >
+              <CircleCheck aria-hidden className="size-3.5 text-state-idle" /> Saved
+            </span>
+          )}
+        </span>
+        <IconButton
+          label="Close settings"
+          icon={X}
+          onClick={() => guard.leave(() => props.onOpenChange(false))}
+        />
       </div>
       <div className="grid min-h-0 grid-cols-[18rem_minmax(0,1fr)]">
         <aside className="flex min-h-0 flex-col border-r bg-sidebar">
@@ -189,7 +230,14 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
               label="Search settings"
               placeholder="Search settings"
               value={query}
-              onChange={setQuery}
+              onChange={(next) =>
+                query
+                  ? setQuery(next)
+                  : guard.leave(() => {
+                      guard.stay();
+                      setQuery(next);
+                    })
+              }
               className="py-2"
             />
           </div>
@@ -235,7 +283,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
             Doctor: {props.doctor ? props.doctor.summary : 'checking...'}
           </Muted>
         </aside>
-        <div id="settings-content" className="min-h-0 overflow-y-auto">
+        <div id="settings-content" ref={pane} className="min-h-0 overflow-y-auto">
           {unusable(config.error) ? (
             <Muted className="p-6">
               No setting can be changed until your IT team fixes Mesa's settings on this Mac.

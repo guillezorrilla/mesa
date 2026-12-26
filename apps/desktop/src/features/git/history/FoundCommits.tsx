@@ -1,6 +1,9 @@
 import type { GitGraphCommit } from '@mesa/core';
+import { SearchX } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Muted } from '@/components/text/Muted';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import type { CommitMenu } from './actions/CommitMenuItems';
 import { CommitList } from './CommitList';
@@ -20,11 +23,28 @@ export function FoundCommits(props: {
   const pages = usePages(found.data, found.data, (skip) => run('git.log', { ...read, skip }));
   if (!found.data)
     return (
-      <Muted className="p-4">
-        {found.error ? `Could not search: ${found.error.message}` : 'Searching...'}
-      </Muted>
+      <div className="grid h-full">
+        {found.error ? (
+          <RetryState
+            title="The history could not be searched"
+            message={found.error.message}
+            onRetry={found.refresh}
+          />
+        ) : (
+          <WorkingState>Searching</WorkingState>
+        )}
+      </div>
     );
-  if (!pages.commits.length) return <Muted className="p-4">No commit matches.</Muted>;
+  if (!pages.commits.length)
+    return (
+      <div className="grid h-full">
+        <CenteredState
+          icon={SearchX}
+          title="No commit matches"
+          message="Try a word of its message, its author or a path."
+        />
+      </div>
+    );
   return (
     <CommitList
       pages={pages}

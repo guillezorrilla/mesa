@@ -1,6 +1,7 @@
 import type { ClickupSavedView, ViewQuery } from '@mesa/core';
 import { useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { useCommand } from '@/lib/calls/useCommand';
 import type { FollowDialogProps } from '../../tracker/trackers';
 import { FollowDialogFrame } from '../FollowDialogFrame';
@@ -47,7 +48,9 @@ export function FollowClickupDialog(props: FollowDialogProps) {
       view={view}
       name={name}
       words={{ query: 'the request Mesa sends', extra: ', subtasks included' }}
-      waiting={locations.data ? 'Pick what to follow.' : 'Reading ClickUp...'}
+      waiting={
+        locations.data ? 'Pick what to follow.' : locations.error ? '' : 'Reading ClickUp...'
+      }
       labels={{ mine: 'Only tasks assigned to me', hideDone: 'Hide closed tasks' }}
       {...toggles}
       disabled={acting || !view}
@@ -62,12 +65,20 @@ export function FollowClickupDialog(props: FollowDialogProps) {
         className="w-fit"
       />
       {mode === 'location' ? (
-        locations.data && (
+        locations.data ? (
           <ClickupLocationTree
             workspaces={locations.data.workspaces}
             picked={location}
             onPick={setLocation}
           />
+        ) : (
+          locations.error && (
+            <RetryAlert
+              title="ClickUp could not be read"
+              message={locations.error.message}
+              onRetry={locations.refresh}
+            />
+          )
         )
       ) : (
         <ClickupSavedViews picked={savedView} onPick={setSavedView} />

@@ -20,6 +20,11 @@ export function UsageScope(props: {
         onChange={(event) => props.onChange(event.target.value)}
       >
         <NativeSelectOption value="">All sessions</NativeSelectOption>
+        {!sessions.data && sessions.error && (
+          <NativeSelectOption disabled value="unread">
+            Your sessions could not be read
+          </NativeSelectOption>
+        )}
         {live.map((row) => (
           <NativeSelectOption key={row.id} value={row.id}>
             {sessionLabel(row)} ({row.id})

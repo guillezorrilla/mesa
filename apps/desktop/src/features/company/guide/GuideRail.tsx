@@ -52,7 +52,7 @@ export function GuideRail(props: {
           )}
           {['Decide', 'Check', 'Send'].map((part) => (
             <section key={part} aria-label={part} className="mb-4">
-              <h3 className="mb-1 px-2 font-medium text-muted-foreground text-xs">{part}</h3>
+              <h3 className="mb-1 px-2 font-medium text-sm">{part}</h3>
               <ol>
                 {steps.map(
                   (each, index) =>

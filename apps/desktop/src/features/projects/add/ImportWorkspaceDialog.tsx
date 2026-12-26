@@ -1,5 +1,5 @@
 import type { DiscoveredProject } from '@mesa/core';
-import { FolderOpen, FolderSearch } from 'lucide-react';
+import { FolderOpen } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { warningOf } from '@/components/status/Toast';
@@ -37,6 +37,7 @@ export function ImportWorkspaceDialog(props: {
   return (
     <Dialog open onOpenChange={(open) => !open && !acting && props.onCancel()}>
       <DialogContent
+        setup
         data-testid="import-workspace-dialog"
         className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-xl"
         onCloseAutoFocus={
@@ -49,10 +50,7 @@ export function ImportWorkspaceDialog(props: {
         }
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FolderSearch aria-hidden className="size-5 text-muted-foreground" />
-            Import a workspace
-          </DialogTitle>
+          <DialogTitle>Import a workspace</DialogTitle>
           <DialogDescription>
             Scan a folder, then choose which projects to import.
           </DialogDescription>

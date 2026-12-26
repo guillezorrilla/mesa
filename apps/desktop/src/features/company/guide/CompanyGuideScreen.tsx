@@ -1,7 +1,8 @@
 import type { CompanySetup } from '@mesa/core';
 import { useState } from 'react';
-import { Muted } from '@/components/text/Muted';
+import { RetryState } from '@/components/status/RetryState';
 import { GuideRail } from './GuideRail';
+import { Middle } from './Middle';
 import { CheckStep } from './steps/CheckStep';
 import { CompanyStep } from './steps/CompanyStep';
 import { EndStep } from './steps/EndStep';
@@ -34,7 +35,16 @@ function Guide(props: Props) {
   const { team, onClose } = props;
   const guide = useCompanyGuide(team);
   const { setup, step } = guide;
-  if (!setup) return <Muted>{guide.error?.message ?? 'Opening the guide...'}</Muted>;
+  if (!setup)
+    return guide.error ? (
+      <RetryState
+        title="The guide did not open"
+        message={guide.error.message}
+        onRetry={() => void guide.refresh()}
+      />
+    ) : (
+      <Middle>Opening the guide</Middle>
+    );
   return (
     // It fills the window, past the padding other screens keep.
     <section

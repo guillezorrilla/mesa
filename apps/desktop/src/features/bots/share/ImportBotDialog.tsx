@@ -45,7 +45,7 @@ export function ImportBotDialog(props: {
       testId="import-bot-dialog"
       title="Import a bot"
       description="Makes a bot from a file of another. Its rules and check-ins start switched off, and it asks before it acts."
-      size="wide"
+      size="medium"
       submit={{
         label: 'Import',
         testId: 'import-bot',

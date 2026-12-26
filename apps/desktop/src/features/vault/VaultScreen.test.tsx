@@ -925,7 +925,7 @@ test('switching the profile clears the list, the selection, and the search at on
 
   await act(async () => use(other.bridge));
   expect(showsFirst()).toEqual([]);
-  expect(byTestId('vault-panel')[0]?.textContent).toContain('Reading the vault...');
+  expect(byTestId('vault-panel')[0]?.textContent).toContain('Reading the vault');
   expect([byTestId('vault-result'), byTestId('vault-item'), byTestId('vault-file')]).toEqual([
     [],
     [],
