@@ -96,6 +96,7 @@ fn say(call: &Call, parts: &[Value], kept: Option<Value>) -> ExitCode {
             crate::shared::text::collate::locale_cmp(x.unwrap_or_default(), y.unwrap_or_default())
         })
     });
+    crate::prs::sessions::put(call, &mut prs);
     let none = match (&kept, call.values.given("mine")) {
         (Some(Value::Null), _) => "No list is kept yet.",
         (_, true) => "You have no open pull requests.",

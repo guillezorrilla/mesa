@@ -6,6 +6,11 @@ use crate::cli::dispatch::Call;
 
 pub(crate) type Record = Map<String, Value>;
 
+/// Whether the session of `record` reviews the pull request `pr` of `project`.
+pub(crate) fn is_of(record: &Value, project: &str, pr: f64) -> bool {
+    record["project"] == project && record["review"]["pr"].as_f64() == Some(pr)
+}
+
 /// `reviewsOf`: the PR's review sessions in the project, oldest round first, and the newest one
 /// not over.
 pub(crate) fn reviews_of(
@@ -17,10 +22,9 @@ pub(crate) fn reviews_of(
     let mut all: Vec<Record> =
         crate::sessions::record::store::readable(std::path::Path::new(&dir))?
             .into_iter()
-            .filter(|r| {
-                r.get("project").and_then(Value::as_str) == Some(project)
-                    && r.get("review").and_then(|v| v["pr"].as_f64()) == Some(pr)
-            })
+            .map(Value::Object)
+            .filter(|r| is_of(r, project, pr))
+            .filter_map(|r| r.as_object().cloned())
             .collect();
     let round = |r: &Record| {
         r.get("review")

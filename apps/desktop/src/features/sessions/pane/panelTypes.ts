@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { OpenRun } from '@/features/bots/panel/ChatsTab';
 import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTab } from '@/features/files/tabs/tab';
+import type { CheckoutWork } from '@/features/git/branch/useCheckoutBranch';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
 import type { BranchPr } from '@/features/prs/checks/useBranchPr';
 import type { Platform } from '@/lib/bridge/platform';
@@ -29,6 +30,9 @@ export type PanelTarget = {
   searchTarget?: FileAsked;
 };
 
+/** What a panel's icon wears: a count, or a dot at 0, and the words for it. */
+export type PanelMark = { count: number; says: string };
+
 /** What says whether a session can show a panel. */
 export type PanelFacts = {
   row: TreeRow;
@@ -42,6 +46,8 @@ export type PanelFacts = {
   branch: string | undefined;
   /** That branch's open pull request. */
   pr: BranchPr | undefined;
+  /** The work in its checkout, once it is read. */
+  work?: CheckoutWork | undefined;
 };
 
 /** What a panel's content is drawn from. */
@@ -81,10 +87,15 @@ export type SidePanel = {
   available: (facts: PanelFacts) => boolean;
   /** Something new to see in it, in words; its button wears a dot. */
   alert?: (facts: PanelFacts) => string | undefined;
+  /** How much waits in it, on its icon. */
+  mark?: (facts: PanelFacts) => PanelMark | undefined;
   render: (context: PanelContext) => ReactNode;
   /** Lets go of what it holds outside the page, once it is closed for `session`. */
   closed?: (session: string, platform: Platform) => void;
 };
 
 /** A panel as the switch and the menu list it, by its own name and picture. */
-export type ListedPanel = SidePanel & { picture?: ReactNode };
+export type ListedPanel = SidePanel & {
+  picture?: ReactNode;
+  marked?: PanelMark | undefined;
+};

@@ -343,6 +343,21 @@ test('Checks follows the branch the checkout is on now, in the project folder to
   expect(asked.every((args) => args.includes('--branch=feat/kelp'))).toBe(true);
 });
 
+test('the Git icon counts the changed files, and says when commits are only ahead', async () => {
+  let changes = [{ path: 'reef.ts' }, { path: 'kelp.ts' }];
+  const { bridge: mesa } = fakeBridge({
+    'git status': () => envelope({ branch: 'feat/kelp', changes, operation: null }),
+    'git branches': () => envelope({ branches: [], default: 'origin/main', ahead: 2 }),
+  });
+  await renderWithMesa(<Screen />, mesa);
+  await show('files');
+  expect(switched()).toContain('Git, 2 changed files');
+  expect(labelled('Git, 2 changed files')?.textContent).toBe('2');
+  changes = [];
+  await show('search');
+  expect(switched()).toContain('Git, 2 commits ahead');
+});
+
 test('a session with a worker, or with tasks of its own, has a Crew', async () => {
   await renderWithMesa(<Screen row={{ children: ['cccccccc'] } as never} />, bridge().bridge);
   await show('diff');

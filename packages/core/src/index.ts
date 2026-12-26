@@ -248,6 +248,7 @@ export type {
   PrList,
   PrPatch,
   PrRow,
+  PrSession,
   PrSetupRow,
   PrSince,
 } from './prs/service.js';

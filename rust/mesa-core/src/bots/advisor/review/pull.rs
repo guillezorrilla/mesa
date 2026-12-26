@@ -100,7 +100,7 @@ impl Pull {
 
     /// The session that wrote it; none for one no session of this profile works on.
     pub fn author(&self, config: &Value, crew: &Crew) -> Option<Value> {
-        let record = crew.on_branch(self.project(), self.text("branch"))?;
+        let record = crew.author(self.project(), self.text("branch"))?;
         Some(runner(config, crew, record))
     }
 

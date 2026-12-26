@@ -483,4 +483,6 @@ export const sessionsCommands = {
     ({ project, query }) => ['history', 'search', '--', project, query],
   ),
   'sessions.all': command<TreeRow[]>('sessions', '--all', '--tree', '--full'),
+  // The same with the bots' own, for one that left the board.
+  'sessions.past': command<TreeRow[]>('sessions', '--all', '--tree', '--bots', '--full'),
 };

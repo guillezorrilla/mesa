@@ -19,6 +19,8 @@ import {
   tab,
 } from '@/lib/testing';
 import { cards, commentRow, showPr, side, status } from '@/lib/testing/showPr';
+import { NavigateContext } from '@/lib/window/useNavigate';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 
 beforeEach(() => localStorage.clear());
 
@@ -39,6 +41,22 @@ test('About has the description, where it stands, the bar and the voice', async 
     'Short, and kind.',
   ])
     expect(side()).toContain(words);
+});
+
+test('About names the session behind it as the list does, and opens it', async () => {
+  const views: WorkspaceView[] = [];
+  const session = { id: 'ho000001', name: 'Tide watch', agent: 'claude', bot: 'tide-scout' };
+  const { byTestId } = await showPr(
+    () => prDetail({ sessions: [{ ...session, as: 'findings', ended: 'done' }] }),
+    {},
+    {},
+    (screen) => <NavigateContext value={(view) => views.push(view)}>{screen}</NavigateContext>,
+  );
+  await click(tab('About'));
+  const [fact] = byTestId('pr-session');
+  expect(fact?.textContent).toBe('Tide scoutDone');
+  await click(fact?.querySelector('button') ?? undefined);
+  expect(views).toEqual([{ kind: 'session', id: 'ho000001' }]);
 });
 
 test('one line shows at a time: the answers until each was gone to, then the next most useful', async () => {

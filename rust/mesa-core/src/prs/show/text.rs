@@ -50,9 +50,12 @@ pub(crate) fn text(d: &Value) -> String {
             s(&d["base"])
         ),
         s(&d["url"]),
-        String::new(),
-        "Your threads:".into(),
     ];
+    let sessions = crate::prs::sessions::words(d);
+    if !sessions.is_empty() {
+        lines.push(format!("Session: {sessions}"));
+    }
+    lines.extend([String::new(), "Your threads:".into()]);
     let threads: Vec<&Value> = my_threads(d).collect();
     if threads.is_empty() {
         lines.push("  none".into());

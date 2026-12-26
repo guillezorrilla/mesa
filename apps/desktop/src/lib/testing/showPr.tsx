@@ -1,5 +1,5 @@
 import type { DiffRow, PrDetail, PrSince } from '@mesa/core';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { PrScreen } from '@/features/prs/pullRequest/PrScreen';
 import { click, press } from './dom';
 import { fakeBridge } from './fakeBridge';
@@ -12,6 +12,7 @@ export async function showPr(
   pr: () => PrDetail,
   more: Parameters<typeof fakeBridge>[0] = {},
   props: Partial<Parameters<typeof PrScreen>[0]> = {},
+  within = (screen: ReactNode) => screen,
 ) {
   const { bridge, calls } = fakeBridge({
     'prs show': () => envelope(pr()),
@@ -19,7 +20,7 @@ export async function showPr(
     ...more,
   });
   const byTestId = await renderWithMesa(
-    <PrScreen project="storefront" number={477} onBack={() => undefined} {...props} />,
+    within(<PrScreen project="storefront" number={477} onBack={() => undefined} {...props} />),
     bridge,
   );
   /** What each `mesa prs <command>` was given, without the looks at what is kept. */

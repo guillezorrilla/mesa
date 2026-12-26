@@ -22,6 +22,7 @@ import { useSessionPrompt } from './selected/prompt/useSessionPrompt';
 import type { SharingRules } from './share/shareWords';
 import { useTerminalPanels } from './terminals/useTerminalPanels';
 import { useLookForSelected } from './useLookForSelected';
+import { usePastSession } from './usePastSession';
 import { useSelectionVersion } from './useSelectionVersion';
 import { useSessionAct } from './useSessionAct';
 import { useSessionCommands } from './useSessionCommands';
@@ -60,17 +61,21 @@ export type SessionsScreenProps = {
 
 /** The Sessions screen's state: its rows, the selected session's view and pane, and its dialogs. */
 export function useSessionsScreen(props: SessionsScreenProps) {
-  const { data, loaded, look } = useSessions(props.names);
+  const { data: board, loaded, look } = useSessions(props.names);
   const rowsChanged = useEffectEvent((rows: TreeRow[]) => props.onRowsChange?.(rows));
   useEffect(() => {
-    if (data) rowsChanged(data);
-  }, [data]);
+    if (board) rowsChanged(board);
+  }, [board]);
   const firstLoaded = useEffectEvent(() => props.onLoaded?.());
   useEffect(() => {
     if (loaded) firstLoaded();
   }, [loaded]);
   const [dialog, setDialog] = useState<OpenDialog>();
-  const looked = useLookForSelected(props.selectedSession, data, look);
+  const lookedFor = useLookForSelected(props.selectedSession, board, look);
+  const missing = lookedFor && !board?.some((row) => row.id === props.selectedSession);
+  const past = usePastSession(missing ? props.selectedSession : undefined);
+  const looked = lookedFor && (!missing || past !== undefined);
+  const data = board && past?.row ? [...board, past.row] : board;
   useDialogRequest(props.archiveSessionRequest, data, 'archive', setDialog);
   useDialogRequest(props.dependencySessionRequest, data, 'dependency', setDialog);
   useDialogRequest(props.shareSessionRequest, data, 'share', setDialog);

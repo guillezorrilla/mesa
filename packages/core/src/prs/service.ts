@@ -1,5 +1,6 @@
 import type { DiffRow } from '../git/diff.js';
 import type { CliState } from '../lib/cli-state.js';
+import type { SessionState } from '../sessions/record/states.js';
 import type { Bucket, PrFacts, Since } from './buckets.js';
 import type { PrMergeRules } from './merge-methods.js';
 import type { PrProvider } from './provider.js';
@@ -26,6 +27,21 @@ export type PrSetupRow = {
   create?: string;
 };
 
+/** A session behind a PR: a review of it, one that left findings on it, or one on the branch of mine. */
+export type PrSession = {
+  id: string;
+  /** Absent for one that is gone and whose name was not kept. */
+  name?: string;
+  agent: string | null;
+  /** The bot it belongs to, by name. */
+  bot?: string;
+  as: 'review' | 'findings' | 'branch';
+  /** Its last state, once it ended; what a session does now, the board knows. */
+  ended?: SessionState;
+  /** Its record was removed: there is nothing to open. */
+  gone?: true;
+};
+
 /** A PR and where it stands for me (CONTEXT.md, Review bucket). */
 type PrStanding = Omit<PrHead, 'authorName'> & {
   project: string;
@@ -34,6 +50,8 @@ type PrStanding = Omit<PrHead, 'authorName'> & {
   /** `done` in the list only with `--done`. */
   bucket: Bucket;
   since: Since;
+  /** The sessions behind it, newest first; absent without any. */
+  sessions?: PrSession[];
 };
 
 /** One PR in the Reviews list, with its place in the queue. */
