@@ -2,6 +2,25 @@
 
 Each version's changes, newest first, in the [Keep a Changelog](https://keepachangelog.com/) style: Added, Changed and Fixed. Each user-visible pull request adds a change file under [changes/](changes/README.md), and `pnpm release:version` collects them into the version's section, which the release publishes as its notes and Mesa shows in its Notifications menu ([docs/release.md](docs/release.md)). To reword a note, edit its change file, not the bump pull request. Sections up to 0.2.11 were written from pull request titles and stay as they were.
 
+## 1.4.0 - 2026-12-26
+
+### Added
+
+- Git icon count: the Git icon beside a session shows how many files changed, or a dot when everything is committed but the branch is ahead. (#1744)
+- A Session column in Reviews: each pull request names the bot or session that reviews it, left findings on it or, for your own, works on its branch, with what it does now, and a click opens it. A bot's review is said by the bot's name. (#1743)
+
+### Changed
+
+- Logs is in the sidebar under Automations, one click away, where it was in the More menu before. (#1744)
+- One design for every dialog, setup, settings page and notice: a setup shows its parts under each other, buttons keep one order and one set of words, and anything that could not be read says why, with Try again. (#1746)
+- One spinner, one look for a refused field or action, and four dialog widths across the app. (#1750)
+- Setups stay open: Escape and a click outside no longer close one, and a dialog asks before it drops what you typed. Stop sharing, Unpair and Disconnect ask first too. (#1746)
+
+### Fixed
+
+- What a bot works on itself shows under In progress on its Home, where it stayed under Planned until it was closed. (#1741)
+- A bot can start a review: when an automation asks it to, it opens the same review session as Start review does, and is told when the review is done. (#1741)
+
 ## 1.3.0 - 2026-12-26
 
 ### Changed
