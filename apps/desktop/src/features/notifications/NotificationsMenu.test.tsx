@@ -1,9 +1,18 @@
 // @vitest-environment happy-dom
 import type { DoctorReport, InboxItem } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
-import { useState } from 'react';
+import { act, useState } from 'react';
 import { expect, test } from 'vitest';
-import { click, envelope, failure, fakeBridge, renderWithMesa, toastTexts } from '@/lib/testing';
+import { OpenSettingsContext } from '@/features/settings/useOpenSettings';
+import {
+  click,
+  deferred,
+  envelope,
+  failure,
+  fakeBridge,
+  renderWithMesa,
+  toastTexts,
+} from '@/lib/testing';
 import { NotificationsMenu } from './NotificationsMenu';
 
 const hooks: InboxItem = {
@@ -457,4 +466,164 @@ test('a gate notice shows its question and one button per option; a click resolv
   expect(document.querySelector('[role="alert"]')?.textContent).toBe(
     'gate g-metres00 was resolved',
   );
+});
+
+test('a plan limit notice shows its bar, opens Usage, and says whether sessions continue after the reset', async () => {
+  const limit: InboxItem = {
+    id: '2026-09-23T11:00:00.000Z:limit',
+    session: '',
+    at: '2026-09-23T11:00:00.000Z',
+    kind: 'limit',
+    title: 'Claude Opus weekly limit at 82%, resets Sat 6pm',
+    percent: 82,
+    read: false,
+    target: { kind: 'usage' },
+  };
+  const { bridge } = fakeBridge({
+    notifications: () => envelope([limit]),
+    'notifications read': () => envelope({ id: limit.id, read: true }),
+  });
+  const opened: string[] = [];
+  const byTestId = await renderWithMesa(
+    <NotificationsMenu
+      open
+      onOpenChange={() => {}}
+      onSession={() => {}}
+      onDoctor={() => {}}
+      onAutomations={() => {}}
+      onUsage={() => opened.push('usage')}
+      onSettings={() => {}}
+      onRecheck={async () => {}}
+    />,
+    bridge,
+  );
+  const panel = byTestId('inbox-panel')[0];
+  expect(panel?.textContent).toContain('Claude Opus weekly limit at 82%, resets Sat 6pm');
+  expect(panel?.textContent).toContain('Continue after reset: off');
+  const bar = panel?.querySelector('[aria-label="82% used"]');
+  expect(bar?.className).toContain('bg-state-waiting');
+  await click(button('Open Usage'));
+  expect(opened).toEqual(['usage']);
+});
+
+test('a cleanup notice names the branches that went and links to its setting', async () => {
+  const cleaned: InboxItem = {
+    id: '2026-09-23T11:00:00.000Z:cleanup',
+    session: '',
+    at: '2026-09-23T11:00:00.000Z',
+    kind: 'cleanup',
+    title: 'Cleaned 2 worktrees in lantern-cove, freed 2.1 GB',
+    detail: 'feat/tide, fix/buoy',
+    read: false,
+    target: { kind: 'inbox' },
+  };
+  const { bridge } = fakeBridge({ notifications: () => envelope([cleaned]) });
+  const opened: string[] = [];
+  const byTestId = await renderWithMesa(
+    <OpenSettingsContext value={(category) => opened.push(category)}>
+      <NotificationsMenu
+        open
+        onOpenChange={() => {}}
+        onSession={() => {}}
+        onDoctor={() => {}}
+        onAutomations={() => {}}
+        onSettings={() => {}}
+        onRecheck={async () => {}}
+      />
+    </OpenSettingsContext>,
+    bridge,
+  );
+  const panel = byTestId('inbox-panel')[0];
+  expect(panel?.textContent).toContain('Cleaned 2 worktrees in lantern-cove, freed 2.1 GB');
+  expect(panel?.textContent).toContain('feat/tide, fix/buoy');
+  await click(button('Cleanup settings'));
+  expect(opened).toEqual(['git']);
+});
+
+test('a notice of someone who asked from Slack allows them, and goes', async () => {
+  const channel = 'https://lantern-cove.slack.com/archives/C0COVE';
+  const stranger: InboxItem = {
+    id: '2026-09-23T11:00:00.000Z:slack:Ev0001',
+    session: '',
+    at: '2026-09-23T11:00:00.000Z',
+    kind: 'automation',
+    title: 'Pebble (U0PEBBLE) asked from Slack, but may not',
+    slack: { channel, allow: 'U0PEBBLE' },
+    read: false,
+    target: { kind: 'inbox' },
+  };
+  let allowed = false;
+  const { bridge, calls } = fakeBridge({
+    notifications: () => envelope(allowed ? [] : [stranger]),
+    'slack askers': () => {
+      allowed = true;
+      return envelope({ asker: { id: 'U0PEBBLE' }, allowed: true, changed: true });
+    },
+  });
+  const byTestId = await renderWithMesa(
+    <NotificationsMenu
+      open
+      onOpenChange={() => {}}
+      onSession={() => {}}
+      onDoctor={() => {}}
+      onAutomations={() => {}}
+      onSettings={() => {}}
+      onRecheck={async () => {}}
+    />,
+    bridge,
+  );
+  const row = byTestId('inbox-item')[0];
+  expect(row?.querySelector('a')?.getAttribute('href')).toBe(channel);
+  expect(row?.textContent).not.toContain('Review automation');
+  await click(button('Allow'));
+  expect(calls.find((args) => args[1] === 'slack')).toEqual([
+    '--json',
+    'slack',
+    'askers',
+    'add',
+    'U0PEBBLE',
+  ]);
+  expect(byTestId('inbox-item')).toHaveLength(0);
+});
+
+test('a gate refused after the menu closed says why when it opens again, until it closes', async () => {
+  const gate: InboxItem = {
+    ...finished,
+    kind: 'gate',
+    title: 'Metres or feet?',
+    gate: { id: 'g-metres00', options: ['metres', 'feet'], question: 'Metres or feet?' },
+  };
+  const reply = deferred();
+  const { bridge } = fakeBridge({
+    notifications: () => envelope([gate]),
+    'gates resolve': () => reply.promise,
+  });
+  function Menu() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen((last) => !last)}>
+          Toggle
+        </button>
+        <NotificationsMenu
+          open={open}
+          onOpenChange={() => {}}
+          onSession={() => {}}
+          onDoctor={() => {}}
+          onAutomations={() => {}}
+          onSettings={() => {}}
+          onRecheck={async () => {}}
+        />
+      </>
+    );
+  }
+  const byTestId = await renderWithMesa(<Menu />, bridge);
+  await click(button('metres'));
+  await click(button('Toggle'));
+  await act(async () => reply.resolve(failure('gate g-metres00 was resolved')));
+  await click(button('Toggle'));
+  expect(byTestId('inbox-panel')[0]?.textContent).toContain('gate g-metres00 was resolved');
+  await click(button('Toggle'));
+  await click(button('Toggle'));
+  expect(byTestId('inbox-panel')[0]?.textContent).not.toContain('gate g-metres00 was resolved');
 });

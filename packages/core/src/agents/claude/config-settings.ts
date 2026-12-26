@@ -2,6 +2,7 @@
 // and Claude Code's value when none is saved. The names, and the defaults where one is fixed, are
 // what claude 2.1.325's own /config panel shows. The keys themselves still come from the agent at
 // run time (usage-form.ts); a key this table does not know gets a name from the key, in Other.
+import { upperFirst } from '../../lib/format.js';
 
 /** The topics of the settings list, in the order they show. */
 export const CONFIG_GROUPS = [
@@ -275,7 +276,7 @@ export function readableName(value: string): string {
     .replace(/[_.-]+/g, ' ')
     .trim()
     .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return upperFirst(words);
 }
 
 /**

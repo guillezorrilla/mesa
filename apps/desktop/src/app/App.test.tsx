@@ -8,32 +8,43 @@ import {
 } from '@mesa/core/browser';
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { CONFIRMATION_MS } from '@/components/Toast';
+import { CONFIRMATION_MS } from '@/components/status/Toast';
+import { areaOf } from '@/features/sessions/pane/useSidePanel';
 import {
   asking,
   busy,
+  button,
   choose,
   click,
   deferred,
+  diffMeta,
+  editorConfig,
   envelope,
   failure,
   fakeBridge,
   fakePlatform,
   fakeSessionEvents,
   fakeTerminals,
+  fileListing,
   fill,
   foreignRow,
+  goToSessions,
   impactReport,
   managedRow,
-  nativeResponse,
+  menuItems,
+  openMore,
   PROJECTS,
+  pick,
   press,
   renderWithMesa,
   report,
   searchFor,
+  sessionAction,
+  textFound,
   toasts,
   toastTexts,
 } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 import { App } from './App';
 
 /** Opens the open project's tab `name`. */
@@ -43,28 +54,24 @@ const openTab = (name: string) =>
       (tab) => tab.textContent === name,
     ),
   );
-/** Opens the selected session's Replies pane and returns it. */
-const openReplies = async () => {
+/** Opens a part of the open project's Settings tab: skills, instructions or automations. */
+const openPart = async (id: string) => {
+  await openTab('settings');
   await click(
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent?.trim() === 'Replies',
-    ),
+    document.querySelector<HTMLElement>(`[data-testid="project-settings-${id}"]`) ?? undefined,
   );
-  return document.querySelector('aside[aria-label="Replies"]') as HTMLElement;
 };
+/** Opens the Vault screen on the open project, from its page. */
+const openProjectVault = () =>
+  click(document.querySelector<HTMLElement>('[data-testid="project-vault-link"]') ?? undefined);
 const openProject = async (byTestId: (id: string) => HTMLElement[], index = 0) => {
-  await click(
-    [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
-      (tab) => tab.textContent === 'Projects',
-    ),
-  );
   await click(byTestId('sidebar-project')[index]);
 };
 
 // The sidebar keeps its width in localStorage; each test starts from the default.
 beforeEach(() => localStorage.clear());
 
-test('sidebar opens a project workspace and its Skills tab', async () => {
+test('sidebar opens a project workspace and its skills in Settings', async () => {
   const { bridge } = fakeBridge({
     projects: () => envelope(PROJECTS),
     sessions: () => envelope([managedRow('aaaaaaaa')]),
@@ -77,24 +84,8 @@ test('sidebar opens a project workspace and its Skills tab', async () => {
     [...document.querySelectorAll('nav[aria-label="lantern-cove tabs"] button')].map(
       (tab) => tab.textContent,
     ),
-  ).toEqual([
-    'overview',
-    'Context',
-    'tickets',
-    'reviews',
-    'git',
-    'files',
-    'vault',
-    'impact',
-    'skills',
-    'instructions',
-    'automations',
-  ]);
-  await click(
-    [...(byTestId('project-workspace')[0]?.querySelectorAll('button') ?? [])].find(
-      (button) => button.textContent?.toLowerCase() === 'skills',
-    ),
-  );
+  ).toEqual(['overview', 'Context', 'git', 'files', 'settings']);
+  await openPart('skills');
   expect(byTestId('project-workspace')[0]?.textContent).toContain('No skills found.');
   await click(
     [...(byTestId('skills-workspace')[0]?.querySelectorAll('button') ?? [])].find(
@@ -102,11 +93,6 @@ test('sidebar opens a project workspace and its Skills tab', async () => {
     ),
   );
   expect(byTestId('doctor-panel')).toHaveLength(1);
-  await click(
-    [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
-      (tab) => tab.textContent === 'Projects',
-    ),
-  );
   await click(byTestId('sidebar-project')[0]);
   await click(byTestId('project-sort')[0]);
   expect(byTestId('projects-screen')).toHaveLength(0);
@@ -192,7 +178,7 @@ test('the sidebar Automations button counts runs waiting for approval', async ()
   const byTestId = await renderWithMesa(<App />, bridge);
   const automations = byTestId('nav-automations')[0];
   expect(automations?.getAttribute('aria-label')).toBe('Automations, 2 waiting');
-  expect(automations?.textContent).toBe('2');
+  expect(automations?.textContent).toBe('Automations2');
 });
 
 test('Settings > Keyboard Shortcuts opens the shortcuts dialog', async () => {
@@ -201,7 +187,7 @@ test('Settings > Keyboard Shortcuts opens the shortcuts dialog', async () => {
   await click(
     [
       ...document.querySelectorAll<HTMLButtonElement>('[aria-label="Settings categories"] button'),
-    ].find((button) => button.textContent === 'Terminal & Editor'),
+    ].find((button) => button.textContent === 'Terminal'),
   );
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -284,6 +270,28 @@ test('the sidebar Add project menu keeps the selected project open and refreshes
   expect(document.activeElement).toBe(addTrigger);
 });
 
+test('a session of a project registered outside the app shows under it once the projects are read again', async () => {
+  let reads = 0;
+  const { bridge } = fakeBridge({
+    projects: () => {
+      reads++;
+      const sunset = { ...PROJECTS[0], name: 'sunset', label: 'sunset', path: '/src/sunset' };
+      return envelope(reads === 1 ? PROJECTS : [...PROJECTS, sunset]);
+    },
+    sessions: () =>
+      envelope([
+        managedRow('aaaaaaaa', { project: 'sunset' }),
+        managedRow('bbbbbbbb', { project: 'gone' }),
+      ]),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  expect(
+    byTestId('sidebar-project').some((element) => element.textContent?.includes('sunset')),
+  ).toBe(true);
+  // A name that stays unknown is asked for once, not on every look.
+  expect(reads).toBeLessThan(6);
+});
+
 test('the sidebar Add project menu finds projects from native sessions', async () => {
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
@@ -316,9 +324,17 @@ test('sidebar opens Map without creating a missing saved map', async () => {
     'vault list': () => envelope({ vault: '/h/vault', total: 0, items: [] }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-map')[0]);
-  expect(byTestId('map-screen')[0]?.textContent).toContain('No map yet. Use Update map.');
+  await openMore('map');
+  expect(byTestId('map-screen')[0]?.textContent).toContain('No map yet');
   expect(calls.some((args) => args[1] === 'map')).toBe(false);
+});
+
+test('the title bar opens the Office, where the board sessions sit', async () => {
+  const { bridge } = fakeBridge({});
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await click(byTestId('nav-office')[0]);
+  expect(byTestId('office-screen')).toHaveLength(1);
+  expect(byTestId('nav-office')[0]?.getAttribute('aria-current')).toBe('page');
 });
 
 test('the title bar opens Impact from its first shortcut, before Cost; the sidebar has none', async () => {
@@ -338,7 +354,7 @@ test('the title bar opens Impact from its first shortcut, before Cost; the sideb
   expect(calls).toContainEqual(['--json', 'impact', '--days', '7']);
 });
 
-test('project Skills and Instructions tabs preview and save only through their checked commands', async () => {
+test('project Skills and Instructions in Settings preview and save only through their checked commands', async () => {
   const skillId = '/src/lantern-cove/.claude/skills/sunset-map';
   const instructionId = '/src/lantern-cove/AGENTS.md';
   const revision = 'a'.repeat(64);
@@ -399,11 +415,7 @@ test('project Skills and Instructions tabs preview and save only through their c
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click(
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent === 'skills',
-    ),
-  );
+  await openPart('skills');
   expect(byTestId('skills-workspace')[0]?.textContent).toContain('sunset-map');
   expect(byTestId('skills-workspace')[0]?.textContent).not.toContain('Run skill');
   await click(
@@ -418,15 +430,9 @@ test('project Skills and Instructions tabs preview and save only through their c
       ...(byTestId('skills-workspace')[0]?.querySelectorAll<HTMLButtonElement>('button') ?? []),
     ].find((b) => b.textContent?.trim() === 'Edit'),
   );
-  expect((byTestId('file-editor-text')[0] as HTMLTextAreaElement).value).toBe('# Sunset map\n');
-  await act(async () => {
-    const editor = byTestId('file-editor-text')[0] as HTMLTextAreaElement;
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
-      editor,
-      '# Updated map\n',
-    );
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const skill = await shownEditor();
+  expect(skill.text()).toBe('# Sunset map\n');
+  await skill.type('# Updated map\n');
   await click(
     [
       ...(byTestId('skills-workspace')[0]?.querySelectorAll<HTMLButtonElement>('button') ?? []),
@@ -446,11 +452,7 @@ test('project Skills and Instructions tabs preview and save only through their c
     '--',
     skillId,
   ]);
-  await click(
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent === 'instructions',
-    ),
-  );
+  await click(byTestId('project-settings-instructions')[0]);
   expect(byTestId('instructions-workspace')[0]?.textContent).toContain('AGENTS.md');
   await click(
     [
@@ -458,7 +460,7 @@ test('project Skills and Instructions tabs preview and save only through their c
         []),
     ].find((b) => b.textContent?.includes('AGENTS.md')),
   );
-  expect((byTestId('file-editor-text')[0] as HTMLTextAreaElement).value).toBe('# Instructions\n');
+  expect((await shownEditor()).text()).toBe('# Instructions\n');
   expect(calls).toContainEqual([
     '--json',
     'instructions',
@@ -479,7 +481,7 @@ test('a project folder that is not a Git repository opens without a Git badge or
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
   expect(
-    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(5)')?.textContent,
+    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(3)')?.textContent,
   ).toBe('git');
   expect(toasts(byTestId)).toEqual([]);
 });
@@ -511,11 +513,7 @@ test('project Skills scope filters show how many skills each holds', async () =>
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click(
-    [...(byTestId('project-workspace')[0]?.querySelectorAll('button') ?? [])].find(
-      (button) => button.textContent === 'skills',
-    ),
-  );
+  await openPart('skills');
   const scopes = () => [
     ...(byTestId('skills-workspace')[0]?.querySelectorAll<HTMLButtonElement>('fieldset button') ??
       []),
@@ -561,11 +559,7 @@ test('project Skills can enable a shipped skill through the project policy and s
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click(
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent === 'skills',
-    ),
-  );
+  await openPart('skills');
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('fieldset button')].find((b) =>
       b.textContent?.startsWith('mesa'),
@@ -622,7 +616,7 @@ test('project Skills does not offer to disable a skill inherited from the profil
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'skills'));
+  await openPart('skills');
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('fieldset button')].find((b) =>
       b.textContent?.startsWith('mesa'),
@@ -667,7 +661,7 @@ test('project Skills leaves agent-guidelines to Settings while sessions.guidelin
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'skills'));
+  await openPart('skills');
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('fieldset button')].find((b) =>
       b.textContent?.startsWith('mesa'),
@@ -716,7 +710,7 @@ test('project Skills lists the vault and Obsidian skills Mesa ships, with their 
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'skills'));
+  await openPart('skills');
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('fieldset button')].find((b) =>
       b.textContent?.startsWith('mesa'),
@@ -849,6 +843,7 @@ test('project and session show scoped decisions and note changes with exact Obsi
               ? [change]
               : [],
       ),
+    'vault list': () => envelope({ vault: '/h/vault', total: 0, items: [] }),
     'vault open': () => envelope({ opened: true, method: 'uri', target: 'obsidian://open' }),
   });
   const byTestId = await renderWithMesa(
@@ -857,7 +852,7 @@ test('project and session show scoped decisions and note changes with exact Obsi
     fakePlatform({ terminal: fakeTerminals().host }),
   );
   await openProject(byTestId);
-  await openTab('vault');
+  await openProjectVault();
   expect(byTestId('knowledge-context')[0]?.textContent).toContain(
     'The migration must stay reversible',
   );
@@ -868,14 +863,18 @@ test('project and session show scoped decisions and note changes with exact Obsi
     ) ?? undefined,
   );
   expect(calls).toContainEqual(['--json', 'vault', 'open', '--', 'projects/lantern-cove.md']);
-  await openTab('overview');
+  await openProject(byTestId);
   await click(byTestId('project-active-session')[0]);
-  await click(document.querySelector('[aria-label="Session actions"]') as HTMLElement);
+  const details = document.querySelector('[aria-label="Session details"]')?.closest('details');
+  await act(async () => {
+    if (details) details.open = true;
+    details?.dispatchEvent(new Event('toggle'));
+  });
   expect(byTestId('knowledge-context')[0]?.textContent).toContain('Chose the release plan');
   expect(byTestId('knowledge-context')[0]?.textContent).not.toContain('Updated project brief');
 });
 
-test("a note in the project's vault overview opens in the Vault screen, selected", async () => {
+test("a note in the project's vault overview opens in the browser below it, selected", async () => {
   const note = {
     path: 'wiki/currents.md',
     kind: 'markdown',
@@ -910,7 +909,7 @@ test("a note in the project's vault overview opens in the Vault screen, selected
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  await openTab('vault');
+  await openProjectVault();
   await click(byTestId('vault-overview-note')[0]);
   expect(byTestId('vault-panel')).toHaveLength(1);
   expect(byTestId('vault-item')[0]?.querySelector('[data-fact="Path"]')?.textContent).toBe(
@@ -939,7 +938,8 @@ test('project Git tab reads selected checkout status through the CLI bridge', as
         path: 'changed.txt',
         patch: '@@ -1 +1 @@\n-old\n+new\n',
         rows: [
-          { kind: 'meta', left: '@@ -1 +1 @@', right: '@@ -1 +1 @@' },
+          diffMeta('diff --git a/changed.txt b/changed.txt'),
+          diffMeta('@@ -1 +1 @@'),
           { kind: 'change', left: 'old', right: 'new', oldLine: 1, newLine: 1 },
         ],
       }),
@@ -959,10 +959,16 @@ test('project Git tab reads selected checkout status through the CLI bridge', as
   expect(document.querySelector('[aria-label="Changed files"]')?.textContent).toContain(
     'changed.txt',
   );
-  // The first change opens on its own, side by side, against the whole file, its hunk band first.
+  // Every change is there, side by side, its hunk's band first.
   expect(byTestId('git-side-diff')[0]?.textContent).toBe('@@ -1,1 +1,1 @@Stage hunk1old1new');
-  expect(calls.some((args) => args.includes('diff') && args.includes('--full'))).toBe(true);
-  await click(document.querySelector<HTMLButtonElement>('[aria-label="Inline diff"]') ?? undefined);
+  await click(
+    document.querySelector<HTMLElement>('[aria-label="How the diff looks"]') ?? undefined,
+  );
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find(
+      (item) => item.textContent === 'Side by side',
+    ),
+  );
   expect(byTestId('git-inline-diff')[0]?.textContent).toBe('@@ -1,1 +1,1 @@Stage hunk1-old1+new');
   expect(calls.some((args) => args.includes('status') && args.includes('lantern-cove'))).toBe(true);
   const checkout = document.querySelector<HTMLSelectElement>('[aria-label="Checkout"]');
@@ -984,26 +990,23 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
   const checkout = { project: 'lantern-cove', path: '/src/lantern-cove', registered: true };
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
-    'files tree': () =>
-      envelope({
-        checkout,
-        entries: [
-          { path: 'docs', kind: 'directory', depth: 0 },
-          { path: 'docs/guide.md', kind: 'file', depth: 1 },
-        ],
-        truncated: false,
-      }),
-    'files read': () =>
+    'files list': fileListing(() => [
+      { path: 'docs', kind: 'directory' },
+      { path: 'docs/guide.md', kind: 'file' },
+    ]),
+    'files read': (args) =>
       envelope({
         checkout,
         path: 'docs/guide.md',
-        text,
         revision,
-        lines: text.split('\n').length,
-        targetLine: 2,
+        ...(args.includes(revision)
+          ? { unchanged: true }
+          : { text, lines: text.split('\n').length }),
       }),
-    'files write': (args) => {
-      text = (args.find((arg) => arg.startsWith('--text=')) ?? '').slice(7);
+    // Saved by hand, so the edit is still unsaved when the page is left.
+    config: editorConfig({ autosave: false, markdown: 'source' }),
+    'files write': (_, stdin) => {
+      text = stdin ?? '';
       revision = 'b'.repeat(64);
       return envelope({
         checkout,
@@ -1013,14 +1016,6 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
         receipt: null,
       });
     },
-    'files search': () =>
-      envelope({
-        checkout,
-        query: 'second',
-        mode: 'content',
-        hits: [{ path: 'docs/guide.md', line: 2, preview: 'second line' }],
-        truncated: false,
-      }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
@@ -1042,27 +1037,18 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
       (button) => button.textContent === 'guide.md',
     ),
   );
-  expect((byTestId('file-editor-text')[0] as HTMLTextAreaElement).value).toBe(text);
-  await act(async () => {
-    const editor = byTestId('file-editor-text')[0] as HTMLTextAreaElement;
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
-      editor,
-      '# Edited\n<script>alert(1)</script>\n![remote](https://example.com/track.png)',
-    );
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const guide = await shownEditor();
+  expect(guide.text()).toBe(text);
+  await guide.type('# Edited\n<script>alert(1)</script>\n![remote](https://example.com/track.png)');
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent === 'git',
     ),
   );
-  expect(byTestId('file-leave-dialog')).toHaveLength(1);
-  await click(
-    [
-      ...document.querySelectorAll<HTMLButtonElement>('[data-testid="file-leave-dialog"] button'),
-    ].find((button) => button.textContent === 'Cancel'),
-  );
-  expect(byTestId('files-workspace')).toHaveLength(1);
+  // Another tab of the project keeps the edit, so it does not ask.
+  expect(byTestId('file-leave-dialog')).toHaveLength(0);
+  await openTab('files');
+  expect((await shownEditor()).text()).toContain('# Edited');
   await click(byTestId('project-sort')[0]);
   await click(
     [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
@@ -1071,7 +1057,7 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
   );
   expect(byTestId('files-workspace')).toHaveLength(1);
   expect(byTestId('file-navigation-dialog')).toHaveLength(0);
-  await click(byTestId('nav-doctor')[0]);
+  await openMore('doctor');
   expect(byTestId('file-navigation-dialog')).toHaveLength(1);
   await click(
     [
@@ -1083,7 +1069,7 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
   expect(byTestId('files-workspace')).toHaveLength(1);
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent === 'Preview',
+      (button) => button.textContent === 'Rendered',
     ),
   );
   expect(byTestId('markdown-preview')[0]?.querySelector('h1')?.textContent).toBe('Edited');
@@ -1099,8 +1085,8 @@ test('project Files tab edits through the bridge, previews inert Markdown, and p
     ),
   ).toBe(true);
   expect(text).toContain('# Edited');
-  await click(document.querySelector<HTMLButtonElement>('[aria-label="Close"]') ?? undefined);
-  expect(byTestId('file-editor-text')).toHaveLength(0);
+  await click(document.querySelector<HTMLElement>('[aria-label="Close guide.md"]') ?? undefined);
+  expect(document.querySelector('[aria-label="Open files"] [role="tab"]')).toBeNull();
 });
 
 test('project Files tab searches, jumps to an exact line, and exposes checked file mutations', async () => {
@@ -1109,15 +1095,10 @@ test('project Files tab searches, jumps to an exact line, and exposes checked fi
   const revision = 'a'.repeat(64);
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
-    'files tree': () =>
-      envelope({
-        checkout,
-        entries: [
-          { path: 'docs', kind: 'directory', depth: 0 },
-          ...[...files.keys()].map((path) => ({ path, kind: 'file', depth: 1 })),
-        ],
-        truncated: false,
-      }),
+    'files list': fileListing(() => [
+      { path: 'docs', kind: 'directory' },
+      ...[...files.keys()].map((path) => ({ path, kind: 'file' as const })),
+    ]),
     'files read': (args) => {
       const path = args.at(-1) ?? '';
       const text = files.get(path) ?? '';
@@ -1132,12 +1113,12 @@ test('project Files tab searches, jumps to an exact line, and exposes checked fi
       });
     },
     'files search': () =>
-      envelope({
-        checkout,
-        query: 'second',
-        mode: 'content',
-        hits: [{ path: 'docs/guide.md', line: 2, preview: 'second line' }],
-        truncated: false,
+      textFound('docs/guide.md', {
+        line: 2,
+        column: 1,
+        length: 6,
+        text: 'second line',
+        ranges: [[0, 6]],
       }),
     'files create': (args) => {
       const path = args.at(-1) ?? '';
@@ -1182,24 +1163,21 @@ test('project Files tab searches, jumps to an exact line, and exposes checked fi
       (button) => button.textContent === 'Search',
     ),
   );
-  await choose(document.querySelector('[aria-label="File search mode"]') ?? undefined, 'content');
   await act(async () => {
-    const input = document.querySelector<HTMLInputElement>('[aria-label="Search files"]');
+    const input = document.querySelector<HTMLInputElement>('[aria-label="Search in files"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
       input,
       'second',
     );
     input?.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await click(
-    document.querySelector<HTMLButtonElement>('[aria-label="Run file search"]') ?? undefined,
-  );
-  await click(
+  const found = () =>
     document.querySelector<HTMLButtonElement>(
       '[aria-label="File search results"] button:nth-child(2)',
-    ) ?? undefined,
-  );
-  expect((byTestId('file-editor-text')[0] as HTMLTextAreaElement).selectionStart).toBe(6);
+    );
+  await vi.waitFor(() => expect(found()).not.toBeNull());
+  await click(found() ?? undefined);
+  expect((await shownEditor()).line()).toBe(2);
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
       (button) => button.textContent === 'Files',
@@ -1217,25 +1195,29 @@ test('project Files tab searches, jumps to an exact line, and exposes checked fi
   expect(
     calls.some(
       (args) =>
-        args[1] === 'files' && args[2] === 'read' && args.includes('--line') && args.includes('2'),
+        args[1] === 'files' && args[2] === 'open' && args.includes('--line') && args.includes('2'),
     ),
   ).toBe(true);
+  const tabMenu = async (label: string) => {
+    await click(document.querySelector<HTMLElement>('[aria-label="Tab menu"]') ?? undefined);
+    await click(menuItems().find((item) => item.textContent === label));
+  };
   await click(document.querySelector<HTMLButtonElement>('[aria-label="Create file"]') ?? undefined);
   (document.querySelector('#new-file-path') as HTMLInputElement).value = 'docs/new.md';
   await click(byTestId('confirm-file-create')[0]);
   expect(files.has('docs/new.md')).toBe(true);
-  await click(document.querySelector<HTMLButtonElement>('[aria-label="Rename"]') ?? undefined);
+  await tabMenu('Rename');
   (document.querySelector('#rename-file-path') as HTMLInputElement).value = 'docs/renamed.md';
   await click(byTestId('confirm-file-rename')[0]);
   expect(files.has('docs/renamed.md')).toBe(true);
-  await click(document.querySelector<HTMLButtonElement>('[aria-label="Delete"]') ?? undefined);
+  await tabMenu('Delete');
   await click(
     [
       ...document.querySelectorAll<HTMLButtonElement>('[data-testid="file-delete-dialog"] button'),
     ].find((button) => button.textContent === 'Cancel'),
   );
   expect(files.has('docs/renamed.md')).toBe(true);
-  await click(document.querySelector<HTMLButtonElement>('[aria-label="Delete"]') ?? undefined);
+  await tabMenu('Delete');
   await click(byTestId('confirm-file-delete')[0]);
   expect(files.has('docs/renamed.md')).toBe(false);
 });
@@ -1297,7 +1279,7 @@ test('project Git actions stage, unstage and commit through the CLI bridge', asy
   );
   // The tab badge recounts after the commit.
   expect(
-    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(5)')?.textContent,
+    document.querySelector('nav[aria-label="lantern-cove tabs"] button:nth-child(3)')?.textContent,
   ).toBe('git');
   expect(calls.some((args) => args.includes('commit') && args.includes('--message=Add note'))).toBe(
     true,
@@ -1465,7 +1447,7 @@ test('project Git remote panel shows its upstream and confirms an explicit push'
   expect(document.querySelectorAll('[aria-label="Git stashes"]')).toHaveLength(1);
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Git status"] button')].find(
-      (button) => button.textContent === 'Graph',
+      (button) => button.textContent === 'History',
     ),
   );
   expect(document.querySelectorAll('[aria-label="Git graph"]')).toHaveLength(1);
@@ -1524,7 +1506,7 @@ test('project Git graph filters a branch and compares a selected commit', async 
   );
   await click(
     [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Git status"] button')].find(
-      (button) => button.textContent === 'Graph',
+      (button) => button.textContent === 'History',
     ),
   );
   expect(document.querySelector('[aria-label="Commits"]')?.textContent).toContain('Main commit');
@@ -1560,7 +1542,7 @@ test('project Git graph filters a branch and compares a selected commit', async 
   ).toBe(true);
 });
 
-test('Sessions and Projects tabs keep the same live session and expand the goal composer in place', async () => {
+test('a session and its project page keep the same live session and expand the goal composer in place', async () => {
   const terms = fakeTerminals();
   const { bridge } = fakeBridge({
     projects: () => envelope(PROJECTS),
@@ -1595,14 +1577,6 @@ test('Sessions and Projects tabs keep the same live session and expand the goal 
     resize: (args) => envelope({ session: args[3], target: 'x', cols: 80, rows: 24 }),
   });
   const byTestId = await renderWithMesa(<App />, bridge, fakePlatform({ terminal: terms.host }));
-  const tabs = () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-  expect(
-    tabs()
-      .find((tab) => tab.textContent?.includes('Sessions'))
-      ?.getAttribute('aria-selected'),
-  ).toBe('true');
-  await click(tabs().find((tab) => tab.textContent?.includes('Projects')));
-  expect(byTestId('projects-screen')).toHaveLength(0);
   await click(byTestId('sidebar-project')[0]);
   expect(byTestId('project-workspace')).toHaveLength(1);
   expect(byTestId('project-active-session')).toHaveLength(2);
@@ -1617,19 +1591,9 @@ test('Sessions and Projects tabs keep the same live session and expand the goal 
   expect(document.querySelector('#session-location')?.closest('[inert]')).toBeNull();
   await click(byTestId('project-active-session')[0]);
   expect(byTestId('terminal-aaaaaaaa')).toHaveLength(1);
-  expect(
-    tabs()
-      .find((tab) => tab.textContent?.includes('Sessions'))
-      ?.getAttribute('aria-selected'),
-  ).toBe('true');
-  await click(tabs().find((tab) => tab.textContent?.includes('Projects')));
   await openProject(byTestId, 1);
   expect(byTestId('project-workspace')[0]?.textContent).toContain('tide');
-  await click(tabs().find((tab) => tab.textContent?.includes('Sessions')));
-  // Projects goes back to the project last shown, with none picked.
-  await click(tabs().find((tab) => tab.textContent?.includes('Projects')));
   expect(byTestId('selected-session')).toHaveLength(0);
-  expect(byTestId('project-workspace')[0]?.textContent).toContain('tide');
 });
 
 test('Sessions selects a newly discovered managed session after initially seeing only foreign rows', async () => {
@@ -1691,8 +1655,8 @@ test('sidebar selects an exact session and keeps its terminal alive across navig
     'aaaaaaaa',
     'bbbbbbbb',
   ]);
-  await click(byTestId('nav-doctor')[0]);
-  await click(document.querySelector<HTMLElement>('[role="tab"]') ?? byTestId('nav-sessions')[0]);
+  await openMore('doctor');
+  await goToSessions();
   await click(byTestId('sidebar-session')[1]);
   expect(byTestId('terminal-bbbbbbbb')).toHaveLength(1);
   expect(terms.calls.filter((call) => call[0] === 'close')).toEqual([]);
@@ -2036,198 +2000,6 @@ test('selected-session image preview can be removed or sent only to the selected
   expect(document.querySelector('img[alt="Selected image: invented.png"]')).toBeNull();
 });
 
-test('selected session reviews an exact native response passage beside its running terminal', async () => {
-  const row = nativeResponse('A violet otter.', 'a');
-  const preview = {
-    id: 'c'.repeat(64),
-    target: 'aaaaaaaa',
-    source: row.source,
-    revision: row.revision,
-    passage: 'violet otter',
-    comment: 'Check this claim.',
-    prompt: 'Review this exact passage',
-  };
-  const { bridge, calls } = fakeBridge({
-    projects: () => envelope(PROJECTS),
-    sessions: () => envelope([managedRow('aaaaaaaa')]),
-    'review responses': () => envelope({ rows: [row], reviews: [], truncated: false }),
-    'review preview': () => envelope(preview),
-    'review send': () => envelope({ id: preview.id, target: 'aaaaaaaa', status: 'delivered' }),
-  });
-  const platform = fakePlatform();
-  const byTestId = await renderWithMesa(<App />, bridge, platform);
-  const review = await openReplies();
-  expect(byTestId('terminal-panel')).toHaveLength(1);
-  expect(review.textContent).toContain('A violet otter.');
-  await click(review.querySelector('[aria-label="Copy reply"]') as HTMLElement);
-  expect(platform.pasteboard).toEqual(['A violet otter.']);
-  await click(
-    [...review.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent === 'A violet otter.',
-    ),
-  );
-  expect(review.querySelector('#review-response-text')).toBeNull();
-  await click(
-    [...review.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent?.trim() === 'Comment',
-    ),
-  );
-  const passage = review.querySelector('#review-response-text') as HTMLTextAreaElement;
-  await act(async () => {
-    passage.focus();
-    passage.setSelectionRange(2, 14);
-    passage.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'ArrowRight' }));
-  });
-  const comment = review.querySelector('#review-comment') as HTMLTextAreaElement;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
-      comment,
-      'Check this claim.',
-    );
-    comment.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  expect(review.textContent).toContain('Selected characters: 12');
-  expect(comment.value).toBe('Check this claim.');
-  const previewButton = [...review.querySelectorAll<HTMLButtonElement>('button')].find(
-    (button) => button.textContent === 'Preview review',
-  );
-  expect(previewButton?.disabled).toBe(false);
-  await click(previewButton);
-  expect(byTestId('response-review-preview')[0]?.textContent).toContain(preview.prompt);
-  await click(
-    [...review.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
-      button.textContent?.includes('Send review'),
-    ),
-  );
-  expect(
-    calls.some(
-      (args) =>
-        args[1] === 'review' &&
-        args[2] === 'send' &&
-        args.includes('--selection-profile') &&
-        args.includes('aaaaaaaa'),
-    ),
-  ).toBe(true);
-  expect(byTestId('response-review-preview')[0]?.textContent).toContain('Delivered');
-});
-
-test('a reply shows its first two lines and its blocks, each copied on its own, and opens in place, staying open when pressed again', async () => {
-  const rows = [
-    nativeResponse('First line.\nSecond line.\nThird line.', 'a', {
-      blocks: ['Hi team,\nthe lantern ships.', 'pnpm verify'],
-    }),
-    nativeResponse('Older.', 'c'),
-  ];
-  const { bridge } = fakeBridge({
-    projects: () => envelope(PROJECTS),
-    sessions: () => envelope([managedRow('aaaaaaaa')]),
-    'review responses': () => envelope({ rows, reviews: [], truncated: false }),
-  });
-  const platform = fakePlatform();
-  await renderWithMesa(<App />, bridge, platform);
-  const review = await openReplies();
-  const heads = () => [...review.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')];
-  expect(heads().map((head) => head.textContent)).toEqual(['First line.\nSecond line.', 'Older.']);
-  expect([...review.querySelectorAll('pre')].map((block) => block.textContent)).toEqual([
-    'Hi team,\nthe lantern ships.',
-    'pnpm verify',
-  ]);
-  await click(review.querySelector('[aria-label="Copy block 2"]') as HTMLElement);
-  await click(review.querySelector('[aria-label="Copy block 1"]') as HTMLElement);
-  expect(platform.pasteboard).toEqual(['pnpm verify', 'Hi team,\nthe lantern ships.']);
-  const comments = () =>
-    [...review.querySelectorAll<HTMLButtonElement>('button')].filter(
-      (button) => button.textContent?.trim() === 'Comment',
-    );
-  const openRow = () => comments()[0]?.closest('div.border');
-  await click(heads()[1]);
-  expect(heads().map((head) => head.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
-  expect(openRow()?.contains(heads()[1] ?? null)).toBe(true);
-  await click(heads()[1]);
-  expect(heads()[1]?.getAttribute('aria-expanded')).toBe('true');
-  await click(heads()[0]);
-  expect(openRow()?.contains(heads()[0] ?? null)).toBe(true);
-  expect(comments()).toHaveLength(1);
-});
-
-test('selected session reviews a Git hunk beside its running terminal', async () => {
-  const change = {
-    profile: 'default',
-    session: 'aaaaaaaa',
-    project: 'lantern-cove',
-    checkout: '/tmp/lantern-cove',
-    path: 'review.txt',
-    staged: false,
-    base: 'a'.repeat(40),
-    source: 'b'.repeat(64),
-    revision: 'c'.repeat(64),
-    hunks: [{ index: 0, header: '@@ -1 +1 @@', text: '@@ -1 +1 @@\n-before\n+after\n' }],
-  };
-  const preview = {
-    id: 'd'.repeat(64),
-    target: 'aaaaaaaa',
-    source: change.source,
-    revision: change.revision,
-    passage: change.hunks[0]?.text,
-    comment: 'Please check this edit.',
-    prompt: 'Review this exact Git hunk',
-    path: change.path,
-    base: change.base,
-    staged: false,
-  };
-  const { bridge, calls } = fakeBridge({
-    projects: () => envelope(PROJECTS),
-    sessions: () => envelope([managedRow('aaaaaaaa')]),
-    'review responses': () => envelope({ rows: [], reviews: [], truncated: false }),
-    'git status': () =>
-      envelope({
-        checkout: { project: 'lantern-cove', path: '/tmp/lantern-cove', registered: true },
-        branch: 'main',
-        changes: [{ path: 'review.txt', index: ' ', workingTree: 'M' }],
-      }),
-    'review changes': () => envelope(change),
-    'review change-preview': () => envelope(preview),
-    'review change-send': () =>
-      envelope({ id: preview.id, target: 'aaaaaaaa', status: 'delivered' }),
-  });
-  const byTestId = await renderWithMesa(<App />, bridge);
-  const review = await openReplies();
-  await click(
-    [...review.querySelectorAll('button')].find((button) => button.textContent === 'Changes'),
-  );
-  await click(
-    [...review.querySelectorAll('button')].find((button) => button.textContent === 'review.txt'),
-  );
-  await click(
-    [...review.querySelectorAll('button')].find((button) => button.textContent === '@@ -1 +1 @@'),
-  );
-  const comment = review.querySelector('#change-review-comment') as HTMLTextAreaElement;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
-      comment,
-      'Please check this edit.',
-    );
-    comment.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await click(
-    [...review.querySelectorAll('button')].find(
-      (button) => button.textContent === 'Preview review',
-    ),
-  );
-  expect(byTestId('change-review-preview')[0]?.textContent).toContain(preview.prompt);
-  await click(
-    [...review.querySelectorAll('button')].find((button) =>
-      button.textContent?.includes('Send review'),
-    ),
-  );
-  expect(
-    calls.some(
-      (args) => args[1] === 'review' && args[2] === 'change-send' && args.includes('aaaaaaaa'),
-    ),
-  ).toBe(true);
-  expect(byTestId('terminal-panel')).toHaveLength(1);
-});
-
 test('switching sessions while the image picker is open discards the old selection', async () => {
   let chooseFile!: (path: string) => void;
   const file = new Promise<string>((resolve) => {
@@ -2350,10 +2122,12 @@ test('Sessions offers restore or dismiss for saved runs whose terminal ended', a
 
 test('launch restores the sessions a restart ended; Restore all brings back the rest', async () => {
   const item = (id: string) => ({ id, ok: true, result: managedRow(`${id}-next`) });
+  let back = false;
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
     sessions: () =>
       envelope([
+        ...(back ? [managedRow('aaaaaaaa-next', { goal: 'Oil the hinges' })] : []),
         managedRow('aaaaaaaa', {
           alive: false,
           lastState: {
@@ -2364,8 +2138,9 @@ test('launch restores the sessions a restart ended; Restore all brings back the 
           },
         }),
       ]),
-    'resume --all': (args) =>
-      envelope({
+    'resume --all': (args) => {
+      back = !args.includes('--interrupted');
+      return envelope({
         items: args.includes('--interrupted')
           ? [item('bbbbbbbb'), item('cccccccc')]
           : [
@@ -2376,7 +2151,8 @@ test('launch restores the sessions a restart ended; Restore all brings back the 
                 error: { code: 'not_found', message: 'its folder is gone' },
               },
             ],
-      }),
+      });
+    },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   expect(calls).toContainEqual(['--json', 'resume', '--all', '--interrupted']);
@@ -2389,6 +2165,8 @@ test('launch restores the sessions a restart ended; Restore all brings back the 
   );
   expect(calls).toContainEqual(['--json', 'resume', '--all']);
   expect(toasts(byTestId)).toContainEqual(['alert', 'Restored 1 session\nits folder is gone']);
+  // The pane showed the ended one, and goes on with the session it came back as.
+  expect(document.querySelector('main')?.textContent).toContain('Oil the hinges');
 });
 
 test('Recoverable says Restoring while the launch restore runs, and offers Restore all after', async () => {
@@ -2430,8 +2208,7 @@ test('project Overview starts worktree goals and quick empty sessions through me
   await openProject(byTestId);
   const form = byTestId('project-session-form')[0] as HTMLFormElement;
   await act(async () => (byTestId('project-goal')[0] as HTMLTextAreaElement).focus());
-  const agent = [...form.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-  await click(agent[1]);
+  await pick(form.querySelector<HTMLElement>('#project-agent'), 'GPT-9-Gull');
   (byTestId('project-goal')[0] as HTMLTextAreaElement).value = 'Review the API\nThen test it';
   await choose(form.querySelector('#session-location') as HTMLElement, 'worktree');
   (byTestId('project-branch')[0] as HTMLInputElement).value = 'feature/api';
@@ -2442,6 +2219,7 @@ test('project Overview starts worktree goals and quick empty sessions through me
     '--no-parent',
     '--agent',
     'codex',
+    '--model=gpt-9-gull',
     '--goal=Review the API\nThen test it',
     '--branch=feature/api',
     '--',
@@ -2506,45 +2284,87 @@ test('a plain terminal opens in Sessions without coding-agent send or handoff co
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   expect(byTestId('terminal-term0001')).toHaveLength(1);
-  await click(document.querySelector('[aria-label="Session actions"]') as HTMLElement);
+  await sessionAction();
+  expect(menuItems().map((item) => item.textContent)).not.toContain('Send a message');
   expect(document.querySelector('[aria-label="Prompt for term0001"]')).toBeNull();
-  await click(document.querySelector<HTMLElement>('[role="tab"]') ?? byTestId('nav-sessions')[0]);
+  await goToSessions();
   expect(byTestId('session-send')).toHaveLength(0);
   expect(byTestId('session-handoff')).toHaveLength(0);
 });
 
-test('project session menu offers three real launch paths and closes after choosing one', async () => {
+/** Picks `item` in the menu the button named `menu` opens. */
+async function pickIn(menu: string, item: string) {
+  await click(document.querySelector<HTMLElement>(`[aria-label="${menu}"]`) ?? undefined);
+  await click(menuItems().find((each) => each.textContent === item));
+}
+/** What each `mesa open` of `calls` was given. */
+const opened = (calls: string[][]) =>
+  calls.filter((args) => args[1] === 'open').map((args) => args.slice(2));
+
+test("a project's + starts a session in its own worktree or a terminal at once, and opens the start chooser", async () => {
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
-    open: () => envelope(managedRow('term0001', { kind: 'terminal', agent: 'terminal' })),
+    open: (args) =>
+      envelope(
+        managedRow(
+          'bbbbbbbb',
+          args.includes('--terminal') ? { kind: 'terminal', agent: 'terminal' } : {},
+        ),
+      ),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  const menu = document.querySelector('[aria-label="New session in lantern-cove"]') as HTMLElement;
-  await click(menu);
-  const options = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  expect(options.map((button) => button.textContent)).toEqual([
-    'New session',
-    'New terminal session',
-    'New worktree session',
-  ]);
-  await click(options[1]);
-  expect(menu.getAttribute('aria-expanded')).toBe('false');
-  expect(calls).toContainEqual([
-    '--json',
-    'open',
-    '--no-parent',
-    '--terminal',
-    '--',
-    'lantern-cove',
-  ]);
+  const plus = 'New session in lantern-cove';
+  await pickIn(plus, 'New session with options...');
+  expect(byTestId('start-chooser')[0]?.textContent).toContain('lantern-cove');
+  await click(button('Cancel'));
+  expect(byTestId('start-chooser')).toHaveLength(0);
+  expect(opened(calls)).toEqual([]);
+  await pickIn(plus, 'New session');
+  expect(byTestId('start-chooser')).toHaveLength(0);
   expect(byTestId('selected-session')).toHaveLength(1);
+  const terminal = ['--no-parent', '--terminal', '--', 'lantern-cove'];
+  await pickIn(plus, 'New terminal');
+  await pickIn('Actions for lantern-cove', 'New terminal session');
+  expect(opened(calls)).toEqual([
+    ['--no-parent', '--worktree', '--', 'lantern-cove'],
+    terminal,
+    terminal,
+  ]);
+});
+
+test("a project's + starts in the folder of one that is no Git repository, and says any other refusal", async () => {
+  let git = failure('/src/lantern-cove is not the top folder of a Git repository', 'usage');
+  const { bridge, calls } = fakeBridge({
+    projects: () => envelope(PROJECTS),
+    'git status': () => git,
+    open: (args) =>
+      args.includes('--worktree')
+        ? failure('lantern-cove cannot have a worktree', 'usage')
+        : envelope(managedRow('bbbbbbbb')),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  const start = () => pickIn('New session in lantern-cove', 'New session');
+  const refused = ['--no-parent', '--worktree', '--', 'lantern-cove'];
+  await start();
+  expect(opened(calls)).toEqual([refused, ['--no-parent', '--', 'lantern-cove']]);
+  expect(byTestId('selected-session')).toHaveLength(1);
+  expect(document.body.textContent).not.toContain('cannot have a worktree');
+  git = failure('Git did not answer', 'internal');
+  await start();
+  expect(opened(calls)).toHaveLength(3);
+  expect(document.body.textContent).toContain('lantern-cove cannot have a worktree');
 });
 
 test('global New session offers General without a registered project', async () => {
   const generalRow = managedRow('gener001', { project: '__mesa_general__', cwd: '/h' });
   const { bridge, calls } = fakeBridge({
     projects: () => envelope([]),
-    config: () => envelope({ defaultAgent: 'codex', shortcuts: DEFAULT_SHORTCUTS }),
+    config: () =>
+      envelope({
+        defaultAgent: 'codex',
+        shortcuts: DEFAULT_SHORTCUTS,
+        terminal: DEFAULT_TERMINAL_PREFERENCES,
+      }),
     sessions: () => envelope([generalRow]),
     open: () =>
       envelope({
@@ -2592,13 +2412,7 @@ test('selected session actions launch a child terminal and a worker with its tas
     worker: () => envelope(managedRow('child002', { parent: 'parent01' })),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  const actions = () => document.querySelector('[aria-label="Session actions"]') as HTMLElement;
-  await click(actions());
-  await click(
-    [...(actions().parentElement?.querySelectorAll('button') ?? [])].find((button) =>
-      button.textContent?.includes('New terminal session'),
-    ),
-  );
+  await sessionAction('New terminal here');
   expect(calls).toContainEqual([
     '--json',
     'open',
@@ -2610,10 +2424,8 @@ test('selected session actions launch a child terminal and a worker with its tas
   ]);
 
   await click(byTestId('sidebar-session')[0]);
-  await click(actions());
-  const childStart = [...(actions().parentElement?.querySelectorAll('button') ?? [])].find(
-    (button) => button.textContent?.includes('New worker'),
-  );
+  await sessionAction();
+  const childStart = menuItems().find((item) => item.textContent === 'New worker');
   expect(childStart?.title).toBe('Its news comes back to this session as child reports');
   await click(childStart);
   const dialog = byTestId('worker-dialog')[0];
@@ -2624,6 +2436,7 @@ test('selected session actions launch a child terminal and a worker with its tas
   expect(calls).toContainEqual([
     '--json',
     'worker',
+    '--full',
     '--parent',
     parent.id,
     '--',
@@ -2645,17 +2458,10 @@ test('selected session can fork its native conversation in place or into a workt
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  const actions = () => document.querySelector('[aria-label="Session actions"]') as HTMLElement;
-  const action = (label: string) =>
-    [...(actions().parentElement?.querySelectorAll('button') ?? [])].find((button) =>
-      button.textContent?.includes(label),
-    );
-  await click(actions());
-  await click(action('Fork session'));
+  await sessionAction('Fork');
   expect(calls).toContainEqual(['--json', 'fork', '--', source.id]);
   await click(byTestId('sidebar-session')[0]);
-  await click(actions());
-  await click(action('Fork into worktree'));
+  await sessionAction('Fork into a new branch');
   expect(byTestId('fork-dialog')).toHaveLength(1);
   (byTestId('fork-branch')[0] as HTMLInputElement).value = 'try/fork';
   await click(byTestId('fork-submit')[0]);
@@ -2673,12 +2479,9 @@ test('a session across several projects offers only a fork into worktrees', asyn
     sessions: () => envelope([source]),
   });
   await renderWithMesa(<App />, bridge);
-  const actions = () => document.querySelector('[aria-label="Session actions"]') as HTMLElement;
-  await click(actions());
-  const labels = [...(actions().parentElement?.querySelectorAll('button') ?? [])].map((button) =>
-    button.textContent?.trim(),
-  );
-  expect(labels.filter((label) => label?.includes('Fork'))).toEqual(['Fork into worktree']);
+  await sessionAction();
+  const labels = menuItems().map((item) => item.textContent);
+  expect(labels.filter((label) => label?.includes('Fork'))).toEqual(['Fork into a new branch']);
 });
 
 test('project controls update profile presentation and leave the slug available when hidden', async () => {
@@ -2706,18 +2509,18 @@ test('project controls update profile presentation and leave the slug available 
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  const action = (label: string) =>
-    [...(byTestId('project-menu')[0]?.parentElement?.querySelectorAll('button') ?? [])].find(
-      (button) => button.textContent?.includes(label),
-    );
-  await click(action('Rename display label'));
+  const act = async (label: string) => {
+    await click(byTestId('project-menu')[0]);
+    await click(menuItems().find((item) => item.textContent === label));
+  };
+  await act('Rename display label');
   (document.querySelector('#project-label') as HTMLInputElement).value = 'Lantern Cove';
   await click(byTestId('save-project-label')[0]);
   expect(byTestId('project-workspace')[0]?.textContent).toContain('Lantern Cove');
   expect(byTestId('project-workspace')[0]?.textContent).toContain(
     'lantern-cove · /src/lantern-cove',
   );
-  await click(action('Pin project'));
+  await act('Pin project');
   expect(calls).toContainEqual([
     '--json',
     'projects',
@@ -2727,11 +2530,11 @@ test('project controls update profile presentation and leave the slug available 
     '--',
     'lantern-cove',
   ]);
-  await click(action('Hide project'));
+  await act('Hide project');
   expect(byTestId('sidebar-project').map((element) => element.textContent)).toEqual(['tide']);
   expect(byTestId('project-workspace')).toHaveLength(1);
   expect(byTestId('projects-screen')).toHaveLength(0);
-  await click(action('Unregister project'));
+  await act('Unregister project');
   expect(byTestId('project-unregister-dialog')).toHaveLength(1);
   await click(byTestId('confirm-unregister-project')[0]);
   expect(calls).toContainEqual(['--json', 'unregister', '--', 'lantern-cove']);
@@ -2769,7 +2572,6 @@ test('a sidebar project right-click offers the project actions, and unregisterin
         }),
       );
     });
-  const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   await rightClick(0);
   await click(menuItems().find((item) => item.textContent === 'Pin project'));
   expect(calls).toContainEqual([
@@ -2783,16 +2585,19 @@ test('a sidebar project right-click offers the project actions, and unregisterin
   ]);
   await rightClick(1);
   const items = menuItems();
-  const buttons = byTestId('project-menu')[0]?.parentElement?.querySelectorAll('button') ?? [];
-  expect(items.map((item) => item.textContent)).toEqual(
-    [...buttons].map((button) => button.textContent),
-  );
   expect(items.map((item) => item.textContent)).toEqual([
+    'New terminal session',
+    'Add context',
+    'Reviews',
+    'Vault',
+    'Automations',
+    'Project settings',
     'Rename display label',
     'Pin project',
     'Hide project',
     'Move up',
     'Move down',
+    'Move to another profile',
     'Unregister project',
   ]);
   await click(items.at(-1));
@@ -2854,7 +2659,9 @@ test('Search Mesa offers Search vault for typed text, which opens the Vault scre
   expect(byTestId('palette-hit').map((hit) => hit.dataset.value)).toEqual(['vault:harbour lights']);
   await press(input, 'Enter');
   expect(byTestId('vault-panel')).toHaveLength(1);
-  expect(document.querySelector<HTMLInputElement>('#vault-search')?.value).toBe('harbour lights');
+  expect(
+    document.querySelector<HTMLInputElement>('[aria-label="Vault browser"] [type="search"]')?.value,
+  ).toBe('harbour lights');
   expect(calls).toContainEqual(['--json', 'vault', 'search', '--', 'harbour lights']);
   expect(byTestId('vault-results-said')[0]?.textContent).toBe('No items match "harbour lights".');
 });
@@ -2924,10 +2731,24 @@ test('shortcut settings validate conflicts and update the active profile key', a
       childReports: true,
       reportHoldSeconds: 120,
       sleepAfterMinutes: 0,
+      workerSleepMinutes: 0,
       guidelines: true,
       keepAwake: 'off',
+      coordinatorAllows: false,
+      continueAfterLimit: false,
+      botView: 'structured',
+      autoName: true,
     },
-    usage: { dailyAlertUsd: 0, weeklyAlertUsd: 0, monthlyAlertUsd: 0 },
+    sharing: { enabled: true, store: 'mesa' },
+    usage: {
+      dailyAlertUsd: 0,
+      weeklyAlertUsd: 0,
+      monthlyAlertUsd: 0,
+      limitWarnAt: 80,
+      limits: { antigravity: 'on' },
+      polling: { claude: 'on', codex: 'on' },
+      prices: {},
+    },
     sidebar: { tabStyle: 'compact' },
     logs: {
       panel: true,
@@ -2957,6 +2778,9 @@ test('shortcut settings validate conflicts and update the active profile key', a
       discovery: 'complete',
       decisionTip: 'dismissed',
       phoneBeta: 'dismissed',
+      botsTour: 'dismissed',
+      chatTip: 'dismissed',
+      slackTip: 'dismissed',
     },
     appearance: {
       theme: 'system',
@@ -2966,9 +2790,22 @@ test('shortcut settings validate conflicts and update the active profile key', a
       fileTreeFontSize: 14,
       density: 'comfortable',
       colorVision: 'normal',
+      statusBar: true,
+      statusBarLayout: 'compact',
+      statusBarPercent: 'used',
+      statusBarHidden: [],
     },
     terminal: { app: 'Terminal', ...DEFAULT_TERMINAL_PREFERENCES },
-    editor: { fontSize: 13, tabSize: 2, wordWrap: false, vim: false, external: [] },
+    editor: {
+      openIn: 'mesa',
+      autosave: true,
+      fontSize: 13,
+      tabSize: 2,
+      wordWrap: true,
+      markdown: 'rendered',
+      vim: false,
+      external: [],
+    },
     worktrees: {
       location: 'profile',
       fetch: false,
@@ -2978,6 +2815,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       setupWhile: 'block',
       teardown: [],
       deleteBranch: false,
+      cleanupAfterDays: 0,
     },
     shortcuts,
     projects: { sort: 'name' },
@@ -3000,7 +2838,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-shortcuts')[0]);
+  await openMore('shortcuts');
   await click(
     document.querySelector<HTMLButtonElement>('[aria-label="Customize Command palette"]') ??
       undefined,
@@ -3025,13 +2863,15 @@ test('shortcut settings validate conflicts and update the active profile key', a
   expect(said()).toBe('Already used by Go to file.');
   expect(calls.some((args) => args[2] === 'set')).toBe(false);
   await record('j');
-  expect(calls).toContainEqual(['--json', 'config', 'set', '--', 'shortcuts.search', '"Mod+J"']);
+  expect(said()).toBe('Already used by Move between the session and the pane.');
+  await record('g');
+  expect(calls).toContainEqual(['--json', 'config', 'set', '--', 'shortcuts.search', '"Mod+G"']);
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }));
   });
   expect(byTestId('command-palette')).toHaveLength(0);
   await act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', metaKey: true }));
   });
   expect(byTestId('command-palette')).toHaveLength(1);
 });
@@ -3100,10 +2940,50 @@ test('palette inserts a saved multiline prompt in the selected session without s
   );
   const field = document.querySelector('textarea[name="prompt"]') as HTMLTextAreaElement;
   expect(field.value).toBe(text);
-  // Where the person can see it: the Session actions holding the field open, the field focused.
-  expect(field.closest('details')?.open).toBe(true);
+  // Where the person can see it: the message box open, the field focused.
+  expect(field.checkVisibility()).toBe(true);
   expect(document.activeElement).toBe(field);
   expect(calls.some((args) => args.includes('send'))).toBe(false);
+});
+
+test('quitting asks about edits not saved, then warns, and a cancel at either keeps them', async () => {
+  let requestClose: ((event: { preventDefault: () => void }) => void) | undefined;
+  let closes = 0;
+  const platform = fakePlatform({
+    lifecycle: {
+      onCloseRequested: async (handler) => {
+        requestClose = handler;
+        return () => {};
+      },
+      close: async () => {
+        closes++;
+      },
+    },
+  });
+  const { bridge } = fakeBridge({
+    config: editorConfig({ autosave: false, markdown: 'source' }),
+    sessions: () => envelope([managedRow('aaaaaaaa')]),
+    'files read': () =>
+      envelope({ path: 'reef.md', text: 'saved', revision: 'a'.repeat(64), lines: 1 }),
+  });
+  const { key } = areaOf('aaaaaaaa', managedRow('aaaaaaaa').project ?? '');
+  localStorage.setItem(
+    key,
+    JSON.stringify({ tabs: [{ path: 'reef.md' }], active: 'file::reef.md' }),
+  );
+  const byTestId = await renderWithMesa(<App />, bridge, platform);
+  await (await shownEditor()).type('edited');
+  const request = () => act(async () => requestClose?.({ preventDefault: () => {} }));
+  await request();
+  expect(byTestId('quit-dialog')).toHaveLength(0);
+  await click(byTestId('confirm-file-navigation')[0]);
+  await click(byTestId('quit-dialog')[0]?.querySelector('button') ?? undefined);
+  expect(closes).toBe(0);
+  expect((await shownEditor()).text()).toBe('edited');
+  await request();
+  await click(byTestId('confirm-file-navigation')[0]);
+  await click(byTestId('confirm-quit')[0]);
+  expect(closes).toBe(1);
 });
 
 test('quitting can be cancelled, and a failed close-time backup keeps the app open', async () => {
@@ -3140,10 +3020,42 @@ test('quitting can be cancelled, and a failed close-time backup keeps the app op
   await click(byTestId('confirm-quit')[0]);
   expect(closes).toBe(0);
   expect(byTestId('quit-dialog')).toHaveLength(1);
+  // It says so and can be left without one, or cancelled and tried again.
+  expect(byTestId('confirm-quit')[0]?.textContent).toBe('Quit without a backup');
+  await click(byTestId('quit-dialog')[0]?.querySelector('button') ?? undefined);
   backupFails = false;
+  await request();
   await click(byTestId('confirm-quit')[0]);
   expect(closes).toBe(1);
   expect(calls.filter((args) => args.includes('backup'))).toHaveLength(2);
+  backupFails = true;
+  await request();
+  await click(byTestId('confirm-quit')[0]);
+  await click(byTestId('confirm-quit')[0]);
+  expect(closes).toBe(2);
+});
+
+test("on a new Mac the company's page comes before the setup, with no profile yet", async () => {
+  const { bridge } = fakeBridge({
+    config: () => failure('config.yaml not found', 'not_found'),
+    'company welcome': () =>
+      envelope({
+        managed: true,
+        seen: false,
+        company: 'Larkfield',
+        sets: ['Agents ask before they act'],
+        sees: [],
+        hides: ['What you ask an agent, or its answers'],
+        record: false,
+        signIn: false,
+        will: [],
+        sends: null,
+        needs: { recordKey: null, shareKey: false },
+      }),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  expect(byTestId('onboarding')).toHaveLength(1);
+  expect(byTestId('company-welcome')).toHaveLength(1);
 });
 
 test('onboarding resumes at its step and runs again from Settings without starting an agent', async () => {
@@ -3165,13 +3077,19 @@ test('onboarding resumes at its step and runs again from Settings without starti
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  expect(byTestId('onboarding-step')[0]?.textContent).toBe('Projects');
-  await click(byTestId('nav-doctor')[0]);
+  expect(
+    document.querySelector('[data-testid="step-section"] button[aria-expanded="true"]')
+      ?.textContent,
+  ).toBe('3Your projects and conversations');
+  await openMore('doctor');
   expect(byTestId('onboarding')).toHaveLength(0);
   await click(byTestId('open-settings')[0]);
   const buttons = (testId: string) => [...(byTestId(testId)[0]?.querySelectorAll('button') ?? [])];
   await click(buttons('settings').find((button) => button.textContent === 'Run again'));
-  expect(byTestId('onboarding-step')[0]?.textContent).toBe('Requirements');
+  expect(
+    document.querySelector('[data-testid="step-section"] button[aria-expanded="true"]')
+      ?.textContent,
+  ).toBe('2What sessions need');
   expect(calls.some((args) => args.includes('open'))).toBe(false);
 });
 
@@ -3199,7 +3117,7 @@ test('the avatar shows the profile and doctor verdict, without vault details or 
   expect(byTestId('doctor-health')[0]?.dataset.health).toBe('unhealthy');
 });
 
-test('every distinct failure shows once in the toast', async () => {
+test('a failure shows once in the toast, and a missing profile not at all: the first run says so', async () => {
   const notInit = failure('config.yaml not found; run mesa init --vault <path>');
   const { bridge } = fakeBridge({
     config: () => notInit,
@@ -3210,10 +3128,7 @@ test('every distinct failure shows once in the toast', async () => {
     },
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  expect(toastTexts(byTestId).sort()).toEqual([
-    'config.yaml not found; run mesa init --vault <path>',
-    'mesa exited with code 1: boom',
-  ]);
+  expect(toastTexts(byTestId)).toEqual(['mesa exited with code 1: boom']);
 });
 
 test('Open in Obsidian runs mesa vault open; a failure shows in the toast', async () => {
@@ -3223,7 +3138,7 @@ test('Open in Obsidian runs mesa vault open; a failure shows in the toast', asyn
       envelope({ opened: true, method: 'uri', target: 'obsidian://open?vault=vault' }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  await click(byTestId('nav-vault')[0]);
+  await openMore('vault');
   await click(byTestId('open-vault')[0]);
   expect(calls).toContainEqual(['--json', 'vault', 'open']);
   expect(byTestId('toast')).toHaveLength(0);
@@ -3236,15 +3151,14 @@ test('Open in Obsidian runs mesa vault open; a failure shows in the toast', asyn
       ),
   });
   const again = await renderWithMesa(<App />, unknown.bridge);
-  await click(again('nav-vault')[0]);
+  await openMore('vault');
   await click(again('open-vault')[0]);
   expect(again('toast')[0]?.textContent).toContain('Open folder as vault');
 });
 
 /** Sends through the selected session's actions. */
 async function send(prompt: string) {
-  const summary = document.querySelector<HTMLElement>('[aria-label="Session actions"]');
-  if (!summary?.closest('details')?.open) await click(summary ?? undefined);
+  await sessionAction('Send a message');
   const field = document.querySelector<HTMLTextAreaElement>('[aria-label="Prompt for aaaaaaaa"]');
   if (!field) throw new Error('Missing selected session prompt');
   field.value = prompt;
@@ -3519,8 +3433,7 @@ test('the sidebar Vault destination opens the vault inventory', async () => {
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   expect(byTestId('vault-panel')).toEqual([]);
-  await click(byTestId('nav-vault')[0]);
-  expect(byTestId('nav-vault')[0]?.getAttribute('aria-current')).toBe('page');
+  await openMore('vault');
   expect(byTestId('vault-panel')[0]?.textContent).toContain('1 item in /h/vault');
   expect(byTestId('vault-file').map((row) => row.dataset.kind)).toEqual(['markdown']);
 });
@@ -3550,7 +3463,6 @@ test('project sorting reorders sidebar folders without replacing the current wor
   );
   expect(calls).toContainEqual(['--json', 'projects', '--sort', 'most-visited']);
   expect(byTestId('projects-screen')).toHaveLength(0);
-  expect(byTestId('nav-projects')).toHaveLength(0);
 });
 
 test('selecting projects under the saved recent sort records visits but never reorders the sidebar; a picked sort is saved', async () => {
@@ -3588,7 +3500,7 @@ test('selecting projects under the saved recent sort records visits but never re
   expect(calls).toContainEqual(['--json', 'projects', '--sort', 'name']);
 });
 
-test('the visual alert badges the Dock and dots the Sessions tab with the waiting count', async () => {
+test('the visual alert badges the Dock with the waiting count', async () => {
   vi.useFakeTimers();
   try {
     const base = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
@@ -3616,20 +3528,16 @@ test('the visual alert badges the Dock and dots the Sessions tab with the waitin
     const events = fakeSessionEvents();
     const platform = fakePlatform({ sessions: events.host });
     const byTestId = await renderWithMesa(<App />, bridge, platform);
-    const dot = () => byTestId('sessions-waiting')[0]?.getAttribute('aria-label');
     const poll = () => act(async () => events.push());
     expect(platform.badges.at(-1)).toBe(2);
-    expect(dot()).toBe('2 waiting for input');
 
     rows = [busy];
     await poll();
     expect(platform.badges.at(-1)).toBe(0);
-    expect(dot()).toBeUndefined();
 
     rows = [asking, busy];
     await poll();
     expect(platform.badges.at(-1)).toBe(1);
-    expect(dot()).toBe('1 waiting for input');
 
     await click(byTestId('open-settings')[0]);
     await click(
@@ -3649,10 +3557,53 @@ test('the visual alert badges the Dock and dots the Sessions tab with the waitin
       'false',
     ]);
     expect(platform.badges.at(-1)).toBe(0);
-    expect(dot()).toBeUndefined();
     // Off stays off as sessions keep waiting.
     await poll();
     expect(platform.badges.at(-1)).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+/** The app over one limited session, with sessions.continueAfterLimit `on`, a minute after start. */
+async function limitedApp(on: boolean) {
+  const healthy = (await fakeBridge().bridge(['--json', 'config'])) as { data: Config };
+  const { bridge, calls } = fakeBridge({
+    config: () =>
+      envelope({ ...healthy.data, sessions: { ...healthy.data.sessions, continueAfterLimit: on } }),
+    sessions: () =>
+      envelope([
+        managedRow('aaaaaaaa', {
+          limited: { at: '2026-09-25T12:00:00.000Z', resets: '2026-09-25T13:00:00.000Z' },
+        }),
+      ]),
+    'sessions continue-limited': () => envelope({ sessions: [] }),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await act(async () => vi.advanceTimersByTime(60_000));
+  return {
+    badge: byTestId('session-limited')[0]?.textContent,
+    runs: calls.filter((a) => a[1] === 'sessions' && a[2] === 'continue-limited').length,
+  };
+}
+
+test('with sessions.continueAfterLimit on, the minute pass continues limited sessions', async () => {
+  vi.useFakeTimers();
+  try {
+    const { badge, runs } = await limitedApp(true);
+    expect(runs).toBe(2);
+    expect(badge).toMatch(/^Limit, resumes /);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('with sessions.continueAfterLimit off, nothing is sent and the badge still shows', async () => {
+  vi.useFakeTimers();
+  try {
+    const { badge, runs } = await limitedApp(false);
+    expect(runs).toBe(0);
+    expect(badge).toMatch(/^Limit, resumes /);
   } finally {
     vi.useRealTimers();
   }
@@ -3748,29 +3699,43 @@ test('with sessions.childReports on (the default), the app delivers child report
   }
 });
 
-test('the Sessions and Projects tabs go back to the session and project last shown, on its tab', async () => {
+test('a held child report goes out as its hold ends, before the next interval', async () => {
+  vi.useFakeTimers();
+  try {
+    let heldUntil: string | undefined = new Date(Date.now() + 20_000).toISOString();
+    const { bridge, calls } = fakeBridge({
+      'reports --deliver': () =>
+        envelope({ deliveries: [], held: heldUntil ? [{ kind: 'done', heldUntil }] : [] }),
+    });
+    const delivered = () =>
+      calls.filter((args) => args[1] === 'reports' && args[2] === '--deliver').length;
+    await renderWithMesa(<App />, bridge);
+    const before = delivered();
+    heldUntil = undefined;
+    await act(async () => vi.advanceTimersByTime(19_000));
+    expect(delivered()).toBe(before);
+    await act(async () => vi.advanceTimersByTime(2_000));
+    expect(delivered()).toBe(before + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('a project opened again from the sidebar shows the tab it was left on', async () => {
   const { bridge } = fakeBridge({
     projects: () => envelope(PROJECTS),
     sessions: () => envelope([managedRow('aaaaaaaa'), managedRow('bbbbbbbb')]),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
-  const sidebarTab = (label: string) =>
-    click(
-      [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((tab) =>
-        tab.textContent?.startsWith(label),
-      ),
-    );
-  // The second session, then a project's Git tab.
   await click(byTestId('sidebar-session')[1]);
   expect(byTestId('selected-session')[0]?.textContent).toContain('bbbbbbbb');
   await openProject(byTestId);
   await click(
     [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === 'git'),
   );
-  await sidebarTab('Sessions');
+  await click(byTestId('sidebar-session')[1]);
   expect(byTestId('selected-session')[0]?.textContent).toContain('bbbbbbbb');
-  // Projects opens that project again, on Git, with no project picked.
-  await sidebarTab('Projects');
+  await openProject(byTestId);
   expect(byTestId('project-workspace')).toHaveLength(1);
   expect(
     [...document.querySelectorAll<HTMLElement>('[aria-current="page"]')].map((e) => e.textContent),
@@ -3871,12 +3836,6 @@ test('worktree cards start a session in a worktree, recycle it, and remove one w
     'lantern-cove',
     '/h/feature',
   ]);
-  // Nothing stale: Cleanup waits.
-  expect(
-    [...document.querySelectorAll<HTMLButtonElement>('button')]
-      .find((b) => b.textContent === 'Cleanup')
-      ?.hasAttribute('disabled'),
-  ).toBe(true);
 });
 
 test('a worktree card shows its state: a session in it, its changes or clean, commits ahead, and age', async () => {
@@ -3919,9 +3878,9 @@ test('a worktree card shows its state: a session in it, its changes or clean, co
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openProject(byTestId);
-  const [, busy, edits, tidy] = byTestId('worktree-card');
+  const [, busy, edits, tidy] = byTestId('worktree-row');
   expect(busy?.textContent).toContain('busy+3');
-  expect(busy?.textContent).toContain('created 1h ago');
+  expect(busy?.textContent).toContain('1h ago');
   expect(busy?.querySelector('[data-testid="worktree-status"]')?.textContent).toBe('working');
   // A session runs there: no New session; a click opens it.
   expect(document.querySelector('[aria-label="New session in busy"]')).toBeNull();
@@ -3965,10 +3924,10 @@ test.each(['global', 'project'])(
       bridge,
       fakePlatform({ folder: '/h/changed-vault' }),
     );
-    if (view === 'global') await click(byTestId('nav-vault')[0]);
+    if (view === 'global') await openMore('vault');
     else {
       await openProject(byTestId);
-      await openTab('vault');
+      await openProjectVault();
     }
     const content = () =>
       byTestId(view === 'global' ? 'vault-panel' : 'vault-overview')[0]?.textContent;
@@ -3984,13 +3943,16 @@ test.each(['global', 'project'])(
   },
 );
 
-test('the empty project Vault opens its existing Import tab', async () => {
+test("an empty project vault leads to the project's Context tab", async () => {
   const byTestId = await renderWithMesa(
     <App />,
-    fakeBridge({ projects: () => envelope(PROJECTS) }).bridge,
+    fakeBridge({
+      projects: () => envelope(PROJECTS),
+      'vault list': () => envelope({ vault: '/h/vault', total: 0, items: [] }),
+    }).bridge,
   );
   await openProject(byTestId);
-  await openTab('vault');
+  await openProjectVault();
   await click(
     [...document.querySelectorAll('button')].find((button) =>
       button.textContent?.includes('Import context'),
@@ -4010,6 +3972,7 @@ test('switching to an unreadable vault hides the former project notes and histor
       config = { ...config, vault: JSON.parse(args.at(-1) ?? 'null') };
       return envelope({ path: 'vault', value: config.vault, receipt: null });
     },
+    'vault list': () => envelope({ vault: config.vault, total: 0, items: [] }),
     'vault context': () =>
       config.vault === '/h/vault'
         ? envelope({
@@ -4048,7 +4011,7 @@ test('switching to an unreadable vault hides the former project notes and histor
   });
   const byTestId = await renderWithMesa(<App />, bridge, fakePlatform({ folder: '/h/unreadable' }));
   await openProject(byTestId);
-  await openTab('vault');
+  await openProjectVault();
   expect(document.body.textContent).toContain('Previous vault note');
   expect(document.body.textContent).toContain('Previous vault decision');
   await click(byTestId('open-settings')[0]);

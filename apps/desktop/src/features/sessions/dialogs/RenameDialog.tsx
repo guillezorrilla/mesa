@@ -1,4 +1,4 @@
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 

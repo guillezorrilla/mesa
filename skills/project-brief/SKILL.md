@@ -1,6 +1,6 @@
 ---
 name: project-brief
-description: Describe a registered Mesa project from its README, mesa.yaml, and twenty recent commits for a vault project brief.
+description: Describes a registered Mesa project from its README, mesa.yaml and twenty recent commits, for its Project hub in the vault. Use when asked for a project brief, with `mesa run project-brief`.
 allowed-tools: Read, Bash(git log:*)
 ---
 
@@ -19,14 +19,3 @@ Return Markdown with these exact headings, followed by concise, concrete content
 ## Open threads
 
 Return only the generated sections. Mesa writes the vault note and its frontmatter. Do not write files or include `<!-- keep -->` markers in your output.
-
-A person can keep a section across reruns by wrapping it with two identical markers in the existing note:
-
-```markdown
-<!-- keep -->
-## My notes
-Remember to check the staging account.
-<!-- keep -->
-```
-
-Mesa preserves the full marked block byte-for-byte and in order after the refreshed generated sections. An unmatched or altered marker stops the update until the person fixes the note.

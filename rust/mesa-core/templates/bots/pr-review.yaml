@@ -1,0 +1,33 @@
+id: pr-review
+group: Code
+name: Pull request review
+pitch: Reads each pull request that asks for your review, before you do.
+purpose: >-
+  Read the pull requests of this project that ask for my review, and tell me what I need to look at
+  myself before I approve one.
+does:
+  - Reads the whole change and the issue it closes
+  - Drafts its comments on the lines they are about, for you to post
+  - Tells you in its chat what needs your own eyes
+goals:
+  - text: No pull request waits on my review without a first read
+    milestones:
+      - text: Every review asked of me is read the same day
+        measure: pull requests waiting for a first read
+        target: "0"
+rules:
+  - name: review-asked
+    note: Reads it and drafts comments for you
+    when: pr
+    pr: review-asked
+    prompt: >-
+      My review is asked on this pull request. Read its description, the issue it closes and its
+      diff with mesa prs show and mesa prs diff. Keep what would break something, what the issue asks for and
+      the change misses, and what a reader would get wrong. Draft each as a comment on its line with
+      mesa prs draft; never post, approve or merge. Then tell me in three lines whether it is ready
+      for me and where to look first.
+checkIns:
+  weekly: 0 9 * * 5
+permissionMode: trust
+needs: [forge]
+avatar: fox-purple

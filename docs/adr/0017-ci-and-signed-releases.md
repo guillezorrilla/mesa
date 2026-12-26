@@ -1,6 +1,6 @@
 # ADR-0017: CI on GitHub Actions, one version, and signed releases with the CLI inside the app
 
-Status: accepted
+Status: accepted, amended (below) and 2026-12-23 (mesa for Linux, ADR-0049)
 Date: 2026-10-02
 
 ## Context
@@ -50,3 +50,58 @@ Evidence: `scripts/release/notes.test.ts` (grouping, pull request lookup, stable
 ## Amendment 2026-11-13: parallel CI stages and an advanced CodeQL workflow (#1106)
 
 `verify` was one `macos-latest` job of about 11 min 20 s (PR #1101's run: 1 min 40 s setup, 50 s lint and build, 7 min 8 s vitest, 30 s expo-doctor, 25 s cargo test, 50 s swift test), and CodeQL's default setup analysed Swift on every pull request for 13 to 18 min, of which its autobuild spent about 14 searching the repo before building the one Swift package. macOS runners are also the scarce ones (five at once for the account), so a queue of pull requests waited on them. The stages now run in parallel and only `native` takes a Mac (CI section above); vitest's files run about four times faster on Linux, the lock-wait tests most (`send.test.ts` 35 s on macOS, 9 s on Linux). CodeQL builds the Swift package itself (`swift build --package-path apps/mobile/targets/notifications`). Measured times are in PR #1108.
+
+## Amendment 2026-12-15: the Rust checks on Linux, a Mac only for Mac code
+
+A pull request waited on `native`, the one job that needs a macOS runner. On 2026-12-15, 5 of its last 19 jobs got no runner within GitHub's 15 minutes and were cancelled, which failed `verify` ("The job was not acquired by Runner of type hosted"); the ones that ran took 5 to 9 minutes, while every other job took under 2.
+
+`rust-lint` (fmt, clippy) and `rust-test` (every test of the `rust/` workspace) now run on `ubuntu-latest`. The whole workspace passes there: it runs Mac tools by name, and its tests fake them. `native` (the Tauri crate, the push extension, and the Rust tests again on macOS) runs on every push to main and release, and on a pull request only when `mac-changed` finds a file in its list: `src-tauri`, the Swift targets, the files their tests read, the Rust modules that are Mac-specific, and the CI scripts. `verify` accepts a skipped `native` only when `mac-changed` succeeded and found none; a list that cannot be read fails it. A newer push to main cancels the run before it, so merges do not queue for Macs.
+
+The limit: a Rust change outside that list that breaks only on macOS is found on main, after the merge, not on its pull request. A module that starts to depend on macOS goes in the list. The owner's Mac is not used as a runner: the repo is public, and a pull request could run code on it.
+
+## Amendment 2026-12-22: a Mac only when it is needed, and only the Mac parts on a pull request (#1585)
+
+This replaces what the amendment of 2026-12-15 says about when `native` runs and about a list that cannot be read. On a pull request that touched Mac code, `native` took 16.9 min (run 51210043242), 855 s of it the whole Rust suite that Linux runs in the same pull request. On main, 4 of the last 5 `native` jobs looked at got no Mac within GitHub's 15 minutes.
+
+`mac-changed` in `ci.yml` now answers with a `scope`:
+
+| What runs | On the Mac |
+|---|---|
+| A pull request without Mac code | nothing (`none`) |
+| A pull request with a file in `MAC_PATHS` | `verify native` and `verify rust-mac`: mesa-core's unit tests and the app cases of the Mac parts (`mac`) |
+| A push to main that changed Rust, Mac code or CI itself | `verify native` and the whole suite (`all`) |
+| Any other push to main | nothing (`none`) |
+| A release, a run by hand, or a list that cannot be read | the whole suite (`all`) |
+
+Linux still runs the whole suite every time. The paths have one owner, `MAC_PATHS`, and the app cases one, the `rust-mac` stage of `scripts/verify.sh`, where cargo fails on a name that is no test. `verify` accepts a skipped `native` only for `none`. A push to main is compared with the last green run on main, not with the push before it, so what a replaced or failed run left unchecked is checked by the next one. A release by hand (`pnpm release:publish`) does not go through CI, as before.
+
+`native-retry.yml` runs a `native` job on main again, 3 times at most, when GitHub cancelled it with no runner and no step, and only while no newer push is there to check the same changes. A job that had a Mac is never retried. It checks out nothing and holds `actions: write` alone.
+
+Measured on `macos-latest` (3 cores, 7 GB) on 2026-12-22:
+
+- The short job on a pull request took 7.2 min (run 51227387379): 66 s for `native` and 248 s for `rust-mac`, 108 s of that building.
+- The built suite, one test binary after another, took 708 s and passed. Side by side it took 413 to 475 s with 3 at once and 356 to 427 s with 6, but a test failed in 1 of 3 rounds with 3 and in both with 6, a different one each time but for one (run 51225504104). It stays one after another. The whole suite is therefore no faster than before; it runs less often.
+
+The limit is the one of 2026-12-15, a little wider: a change that breaks only on macOS, in a test outside `rust-mac`, is found on main.
+
+## Amendment 2026-12-23: rust-test in four parts
+
+`rust-test` took 6.7 to 7.5 minutes and was the slowest check of a pull request: about 110 s of building, then 190 test programs one after another for 290 to 320 s. It now runs as four jobs, `verify.sh rust-test 1/4` to `4/4`. A part has every fourth test file by name, read from cargo, so a new file is in one without a list to keep, and it builds only its own; the first has the unit and doc tests too. Side by side on one machine stays ruled out (the amendment of 2026-12-22): here each part has a machine of its own. Three parts would have split the same files unevenly, 75, 141 and 96 s, against 63 to 90 s with four. `rust-lint` and each part stop after 10 minutes, as a test that hung had run for 20 (run 51441959100).
+
+## Amendment 2026-12-25: the app cases are one test program (#1730)
+
+`native` on main took 28 to 32 minutes, 25 of them `rust-test`: 215 test programs, one after another. A program leaves cores idle while its longest case ends, and each of the 190 files of app cases built `common` again.
+
+The Mac's failures on main were looked at one by one. None was a fault of Mesa on macOS:
+
+| Run | What failed | Why |
+|---|---|---|
+| 51424396621, 51449458671, 51464109351, 51474793706 | `the_phones_listener_is_a_unit_while_a_phone_is_paired` | The case compared a name that Mesa cuts to 64 characters with the runner's own, which is longer. Fixed in #1614. |
+| 51641917403 | `a_named_bot_is_set_up_in_its_first_chat` | It read the bot's brief while the stand-in for claude was still writing it. The brief now comes in one move. |
+| 51450376380 | no step | GitHub lost the runner while the job was being set up; no test had started. |
+
+This replaces what the amendments of 2026-12-22 and 2026-12-23 say about one test program after another and about how the parts are made. Side by side was ruled out as a case failed in most rounds, a different one each time. Then 3 to 6 programs each ran a case for every core, up to 18 cases on 3 cores; now one pool holds all cases to two for each core. The unsteady ones it showed waited for too little or wrote a file in pieces, and are mended.
+
+The app cases are now one program, `rust/mesa-cli/tests/app.rs`, which names each file; `verify.sh` fails on a file that is not named there. `verify.sh` runs two cases for each core, as half of a case is waiting for a program it started, and picks files by their module. The parts of `rust-test` take every nth file by name, and the first has the tests of the other crates.
+
+Measured on a Mac with 12 cores: building the workspace's tests with 3 jobs took 78 s before and 32 to 62 s after. The program's 2,149 cases took 689 s with 3 threads and 326 to 370 s with 6, about 1,100 s of processor time each. That processor time is the limit: a case of the company library runs git up to 490 times, and starting a program costs macOS several times what it costs Linux. Three cores cannot run the whole suite in 5 minutes. Tried and left out: optimising Mesa's crates for tests (32 s of building became 118 s) and only their dependencies (no gain).

@@ -1,9 +1,8 @@
-import { FieldRow } from '../FieldRow';
-import type { TicketFieldsProps } from '../ticketFields';
+import { counted } from '@mesa/core/browser';
+import { FieldRow, NONE } from '../panel/FieldRow';
+import type { TicketFieldsProps } from '../panel/ticketFields';
 import { cycleDates } from './cycleDates';
 import { LinearPriority } from './LinearPriority';
-
-const none = <span className="text-muted-foreground">None</span>;
 
 /**
  * Linear's fields after Status and Assignee: priority with Linear's icon, labels, cycle with its
@@ -45,13 +44,13 @@ export function LinearTicketFields({ ticket, detail }: TicketFieldsProps<'linear
             <span className="text-muted-foreground">{cycleDates(detail.cycle)}</span>
           </>
         ) : (
-          none
+          NONE
         )}
       </FieldRow>
       <FieldRow name="Estimate">
-        {estimate === undefined ? none : `${estimate} point${estimate === 1 ? '' : 's'}`}
+        {estimate === undefined ? NONE : counted(estimate, 'point')}
       </FieldRow>
-      <FieldRow name="Project">{detail.project ?? none}</FieldRow>
+      <FieldRow name="Project">{detail.project ?? NONE}</FieldRow>
     </>
   );
 }

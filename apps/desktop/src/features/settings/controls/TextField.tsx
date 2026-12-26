@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useResetState } from '@/lib/useResetState';
+import { Held } from '../Held';
 import { useSettings } from '../useSettings';
 
 /**
@@ -9,6 +11,8 @@ import { useSettings } from '../useSettings';
  */
 export function TextField(props: {
   id: string;
+  /** Its key in the config, when a company may set it. */
+  path?: string;
   value: string;
   placeholder?: string;
   className?: string;
@@ -18,12 +22,8 @@ export function TextField(props: {
   onSave: (value: unknown) => void;
 }) {
   const { acting } = useSettings();
-  const [draft, setDraft] = useState(props.value);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    setDraft(props.value);
-    setError('');
-  }, [props.value]);
+  const [draft, setDraft] = useResetState(props.value, props.value);
+  const [error, setError] = useResetState('', props.value);
   const commit = () => {
     if (draft === props.value) return;
     const parsed = props.parse ? props.parse(draft) : { value: draft };
@@ -37,35 +37,44 @@ export function TextField(props: {
     disabled: acting,
     'aria-invalid': Boolean(error),
     onBlur: commit,
+    // The window around it stays on this Escape, which puts the text back.
+    'data-changed': draft !== props.value || undefined,
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDraft(props.value);
+        setError('');
+      } else if (event.key === 'Enter' && !props.multiline) commit();
+    },
   };
   return (
-    <span className="block">
-      {props.multiline ? (
-        <Textarea
-          {...field}
-          rows={3}
-          className={props.className ?? 'w-full font-mono text-xs'}
-          onChange={(event) => {
-            setDraft(event.currentTarget.value);
-            setError('');
-          }}
-        />
-      ) : (
-        <Input
-          {...field}
-          className={props.className ?? 'w-64 font-mono text-xs'}
-          onChange={(event) => {
-            setDraft(event.currentTarget.value);
-            setError('');
-          }}
-          onKeyDown={(event) => event.key === 'Enter' && commit()}
-        />
-      )}
-      {error && (
-        <span role="alert" className="mt-1 block text-xs text-destructive">
-          {error}
-        </span>
-      )}
-    </span>
+    <Held id={props.id} path={props.path} value={props.value || 'Empty'}>
+      <span className="block">
+        {props.multiline ? (
+          <Textarea
+            {...field}
+            rows={3}
+            className={props.className ?? 'w-full font-mono text-xs'}
+            onChange={(event) => {
+              setDraft(event.currentTarget.value);
+              setError('');
+            }}
+          />
+        ) : (
+          <Input
+            {...field}
+            className={props.className ?? 'w-64 font-mono text-xs'}
+            onChange={(event) => {
+              setDraft(event.currentTarget.value);
+              setError('');
+            }}
+          />
+        )}
+        {error && (
+          <span role="alert" className="mt-1 block text-xs text-destructive">
+            {error}
+          </span>
+        )}
+      </span>
+    </Held>
   );
 }

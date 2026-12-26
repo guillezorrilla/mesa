@@ -3,8 +3,8 @@
 import type { VaultItem, VaultRead } from '@mesa/core';
 import { act, useState } from 'react';
 import { expect, test } from 'vitest';
+import { MesaRoot } from '@/lib/bridge/MesaRoot';
 import type { Bridge } from '@/lib/client';
-import { MesaRoot } from '@/lib/MesaRoot';
 import {
   click,
   deferred,
@@ -107,23 +107,14 @@ test('Update explicitly regenerates and rereads, a no-op refreshes, and a failed
 
 test('missing, empty and malformed saved maps are explicit and do not cause regeneration', async () => {
   for (const [extra, message] of [
-    [
-      { 'vault list': () => envelope({ vault: '/h/vault', total: 0, items: [] }) },
-      'No map yet. Use Update map.',
-    ],
-    [
-      { 'vault read': () => envelope({ ...read, canvas: { nodes: [], edges: [] } }) },
-      'No map yet. Use Update map.',
-    ],
-    [
-      { 'vault read': () => envelope({ ...read, canvas: null }) },
-      'Map unavailable: invalid Canvas geometry or references',
-    ],
+    [{ 'vault list': () => envelope({ vault: '/h/vault', total: 0, items: [] }) }, 'No map yet'],
+    [{ 'vault read': () => envelope({ ...read, canvas: { nodes: [], edges: [] } }) }, 'No map yet'],
+    [{ 'vault read': () => envelope({ ...read, canvas: null }) }, 'The map cannot be shown'],
     // A map not made yet is a state; any other failure says why.
-    [{ 'vault read': () => failure('map was removed') }, 'No map yet. Use Update map.'],
+    [{ 'vault read': () => failure('map was removed') }, 'No map yet'],
     [
       { 'vault read': () => failure('map is unreadable', 'internal') },
-      'Map unavailable: map is unreadable',
+      'The map could not be readmap is unreadable',
     ],
   ] as const) {
     const { bridge, calls } = fakeBridge({ ...answers, ...extra });
@@ -156,13 +147,13 @@ test('a profile change clears old map content immediately and ignores the old pr
   expect(body()).toContain('Chart shoals');
   await act(async () => window.dispatchEvent(new Event('focus')));
   await act(async () => use(other.bridge));
-  expect(body()).toContain('Reading vault...');
+  expect(body()).toContain('Reading the vault');
   expect(body()).not.toContain('Chart shoals');
   await act(async () => {
     pending.resolve(envelope(read));
     otherLook.resolve(envelope({ vault: '/h/other-vault', total: 0, items: [] }));
   });
-  expect(body()).toContain('No map yet. Use Update map.');
+  expect(body()).toContain('No map yet');
   expect(body()).not.toContain('Lantern Cove');
 });
 

@@ -2,22 +2,12 @@ import { z } from 'zod';
 import { type Http, readJson } from '../lib/http.js';
 import { MesaError } from '../lib/result.js';
 import type { Account, Site } from './connection.js';
-import type { ItemRef } from './items.js';
 
 /** GitHub's REST API. */
 export const GITHUB_API = 'https://api.github.com';
 
 /** Where GitHub items open on the web. */
 export const GITHUB_WEB = 'https://github.com';
-
-/**
- * Where the person installs Mesa's GitHub App on more orgs or repos (or changes which repos it
- * may read): Mesa reads only the repos it is installed on.
- */
-export const GITHUB_INSTALL_URL = `${GITHUB_WEB}/apps/mesa-for-tickets/installations/new`;
-
-/** Where GitHub's links point (links.ts). */
-export const GITHUB_HOSTS = ['github.com', 'www.github.com'];
 
 /** The REST API version Mesa reads, and the media type GitHub asks for. */
 const HEADERS = {
@@ -78,8 +68,6 @@ const userSchema = z.object({
   name: z.string().nullish(),
   email: z.string().nullish(),
 });
-/** The signed-in GitHub user as the API names them. */
-export type GithubUser = z.infer<typeof userSchema>;
 
 /** The signed-in GitHub user, with their login. */
 export const githubUser = (get: Http) => githubCall(get, '/user', userSchema, 'GitHub /user');
@@ -109,16 +97,7 @@ export type GithubIssueRef = { owner: string; repo: string; number: number };
 
 const OWNER = '[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?';
 const REPO = '[A-Za-z0-9._-]+';
-const KEY = new RegExp(`^(${OWNER})/(${REPO})#(\\d+)$`);
-const ITEM = new RegExp(`^(${OWNER})/(${REPO})/(\\d+)$`);
-const ISSUE_PATH = new RegExp(`^/(${OWNER})/(${REPO})/issues/(\\d+)/?$`);
-const PULL_PATH = new RegExp(`^/(${OWNER})/(${REPO})/pull/(\\d+)/?$`);
 const REPO_NAME = new RegExp(`^${OWNER}/${REPO}$`);
-
-const issueOf = (match: RegExpExecArray | null): GithubIssueRef | undefined =>
-  match?.[1] && match[2] && match[3]
-    ? { owner: match[1], repo: match[2], number: Number(match[3]) }
-    : undefined;
 
 /** Whether `name` is a repo's full name, owner/repo. */
 export const isRepoName = (name: string) => REPO_NAME.test(name);
@@ -126,33 +105,6 @@ export const isRepoName = (name: string) => REPO_NAME.test(name);
 /** A GitHub issue's ticket key, owner/repo#123. */
 export const githubKey = (issue: GithubIssueRef) => `${issue.owner}/${issue.repo}#${issue.number}`;
 
-/** The issue a ticket key (owner/repo#123) names; undefined when it is none. */
-export const parseGithubKey = (key: string) => issueOf(KEY.exec(key.trim()));
-
-/** The issue an imported item's id (owner/repo/123, its folder under raw/github/) names. */
-export const parseGithubItem = (id: string) => issueOf(ITEM.exec(id));
-
-/** The issue a github.com URL names (/owner/repo/issues/123); undefined when it is none. */
-export const githubIssueLink = (url: URL) => issueOf(ISSUE_PATH.exec(url.pathname));
-
-/** The pull request a github.com URL names (/owner/repo/pull/123); undefined when it is none. */
-export const githubPullLink = (url: URL) => issueOf(PULL_PATH.exec(url.pathname));
-
 /** An issue's page on GitHub. */
 export const githubIssueUrl = (issue: GithubIssueRef) =>
   `${GITHUB_WEB}/${issue.owner}/${issue.repo}/issues/${issue.number}`;
-
-/** The item an issue is: its folder raw/github/<owner>/<repo>/<number>/, its canonical URL. */
-export const githubRef = (issue: GithubIssueRef): ItemRef => ({
-  source: 'github',
-  id: `${issue.owner}/${issue.repo}/${issue.number}`,
-  url: githubIssueUrl(issue),
-});
-
-const REMOTE = new RegExp(`github\\.com[:/](${OWNER})/(${REPO}?)(?:\\.git)?/?$`);
-
-/** The repo (owner/repo) a git remote URL on github.com names, https or ssh; undefined for another host. */
-export function repoOfRemote(url: string): string | undefined {
-  const match = REMOTE.exec(url.trim());
-  return match?.[1] && match[2] ? `${match[1]}/${match[2]}` : undefined;
-}

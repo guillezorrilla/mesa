@@ -1,7 +1,7 @@
 import type { CopyFormat } from '@mesa/core';
 import { Copy } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { SplitButton } from '@/components/SplitButton';
+import { SplitButton } from '@/components/controls/SplitButton';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 
 /**

@@ -5,9 +5,14 @@ mod events;
 mod follow;
 mod gate;
 mod install_location;
+mod machines;
+mod main_only;
 mod menu;
 mod notifications;
+mod offline;
+mod preview;
 mod profile;
+mod quit;
 mod server;
 mod shell_path;
 mod terminal;
@@ -20,13 +25,37 @@ use tauri_plugin_window_state::StateFlags;
 
 /// Runs `mesa <args>` with the current environment (MESA_PROFILE included, profile.rs), `stdin` on its stdin
 /// when given (a secret, never argv), and returns its envelope: through the Command server
-/// (server.rs, ADR-0030), else spawned.
+/// (server.rs, ADR-0030), else spawned. With a `machine`, there and nowhere else (machines/).
 #[tauri::command]
-async fn run_mesa(args: Vec<String>, stdin: Option<String>) -> Result<Value, String> {
+async fn run_mesa(
+    app: tauri::AppHandle,
+    args: Vec<String>,
+    stdin: Option<String>,
+    machine: Option<String>,
+    limit_ms: Option<u64>,
+) -> Result<Value, String> {
     // Off the main thread so a slow command never freezes the window.
-    tauri::async_runtime::spawn_blocking(move || server::run(&args, stdin.as_deref()))
-        .await
-        .map_err(|e| format!("run_mesa task failed: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        mesa_on(&app, machine, &args, stdin.as_deref(), limit_ms)
+    })
+    .await
+    .map_err(|e| format!("run_mesa task failed: {e}"))?
+}
+
+/// `mesa <args>` on `machine` when one is given, else here.
+fn mesa_on<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    machine: Option<String>,
+    args: &[String],
+    stdin: Option<&str>,
+    limit_ms: Option<u64>,
+) -> Result<Value, String> {
+    match machine {
+        Some(machine) => app
+            .state::<machines::Machines>()
+            .run(&machine, args, stdin, limit_ms),
+        None => server::run(args, stdin, limit_ms),
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -59,7 +88,13 @@ pub fn run() {
         .manage(awake::Awake::default())
         .manage(terminal::Terms::default())
         .manage(follow::Follows::default())
+        .manage(events::FileWatches::default())
+        .manage(machines::Machines::default())
         .manage(updater::Updates::default())
+        .manage(preview::Previews::default())
+        .manage(quit::Closing::default())
+        .on_window_event(quit::watch)
+        .register_asynchronous_uri_scheme_protocol(preview::SCHEME, preview::serve)
         .setup(move |app| {
             menu::install(app)?;
             install_location::warn(app.handle());
@@ -95,21 +130,29 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(main_only::main_only(tauri::generate_handler![
             run_mesa,
+            machines::machine_show,
+            machines::machine_connect,
             awake::awake_hold,
             awake::awake_release,
             profile::profile_switch,
             terminal::term_open,
+            terminal::install_open,
+            terminal::welcome_open,
             terminal::term_write,
             terminal::term_resize,
             terminal::term_ready,
             terminal::term_close,
             terminal::clipboard_write,
             follow::follow_open,
+            follow::sign_in_open,
+            follow::code_sign_in_open,
             follow::follow_ready,
             follow::follow_write,
             follow::follow_close,
+            events::files_watch,
+            events::files_unwatch,
             notifications::notification_status,
             notifications::notification_request_permission,
             notifications::notification_send,
@@ -132,14 +175,33 @@ pub fn run() {
             updater::update_later,
             updater::update_install,
             updater::update_open_page,
-            updater::update_quit
-        ])
+            updater::update_quit,
+            preview::preview_open,
+            preview::preview_allow,
+            preview::preview_state,
+            quit::close_heard
+        ]))
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
-            // A quit ends every chat's follow with it (follow.rs).
+            // A quit ends every chat's follow with it (follow.rs), and a machine's connection.
             if let tauri::RunEvent::Exit = event {
                 app.state::<follow::Follows>().close_all();
+                app.state::<machines::Machines>().close();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    /// WebKit suspends a hidden page after about 4 minutes unless the window asks for less: the
+    /// page then answers nothing until it is shown (ADR-0048, "The hidden page").
+    #[test]
+    fn a_hidden_window_is_slowed_and_never_suspended() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        for window in config["app"]["windows"].as_array().unwrap() {
+            assert_eq!(window["backgroundThrottling"], "throttle");
+        }
+    }
 }

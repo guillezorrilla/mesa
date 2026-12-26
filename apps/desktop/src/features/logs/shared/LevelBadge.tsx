@@ -7,7 +7,7 @@ const TONES: Record<LogLevel, string> = {
   error: 'bg-state-failed/12 text-state-failed',
   warn: 'bg-state-waiting/15 text-state-waiting',
   info: 'bg-muted text-muted-foreground',
-  debug: 'text-muted-foreground/70',
+  debug: 'text-muted-foreground',
 };
 
 /**

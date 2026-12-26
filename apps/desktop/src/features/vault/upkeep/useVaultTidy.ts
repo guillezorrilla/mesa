@@ -1,0 +1,72 @@
+import type { Result, VaultMoved, VaultTidy } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
+import { useEffect, useRef, useState } from 'react';
+import { useCall } from '@/lib/calls/useCommand';
+import type { Recorded } from '@/lib/client/spec';
+import { useToggleSet } from '@/lib/useToggleSet';
+
+/**
+ * The notes `mesa vault tidy` proposes, the ones picked, and the moves: `archive` the picked and
+ * `undo` the last archive. `onMoved` lists the vault again once notes moved.
+ */
+export function useVaultTidy(onMoved: () => Promise<void>) {
+  const call = useCall();
+  const [list, setList] = useState<VaultTidy>();
+  const [picked, toggle, setPicked] = useToggleSet();
+  const [archived, setArchived] = useState<VaultMoved['notes']>([]);
+  const [said, setSaid] = useState<{ text: string; failed?: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const look = async () => {
+    const result = await call('vault.tidy');
+    if (!active.current) return;
+    setPicked(new Set());
+    setList(result.ok ? result.data : undefined);
+    if (!result.ok) setSaid({ text: result.error.message, failed: true });
+  };
+  const act = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setSaid(undefined);
+    await work();
+    if (active.current) setBusy(false);
+  };
+  const move = (run: () => Promise<Result<Recorded<VaultMoved>>>, back: boolean) =>
+    act(async () => {
+      const result = await run();
+      if (!active.current) return;
+      if (!result.ok) {
+        setSaid({ text: result.error.message, failed: true });
+        return;
+      }
+      const moved = result.data.notes;
+      setArchived(back ? [] : moved);
+      setSaid({ text: `${back ? 'Put back' : 'Archived'} ${counted(moved.length, 'note')}.` });
+      await Promise.all([look(), onMoved()]);
+    });
+  const chosen = list?.items.filter((item) => picked.has(item.path)) ?? [];
+  const archive = () =>
+    move(
+      () => call('vault.archive', { notes: chosen.map((item) => `${item.path}@${item.hash}`) }),
+      false,
+    );
+  const undo = () =>
+    move(() => call('vault.restore', { notes: archived.map((note) => note.to) }), true);
+  return {
+    list,
+    picked,
+    toggle,
+    chosen,
+    archived,
+    said,
+    busy,
+    look: () => act(look),
+    archive,
+    undo,
+  };
+}

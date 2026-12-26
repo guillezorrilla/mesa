@@ -1,11 +1,12 @@
 import type { ManagedRow, TreeRow } from '@mesa/core';
 import { exited, queued, sessionLabel } from '@mesa/core/browser';
-import { Muted } from '@/components/Muted';
-import { SectionLabel } from '@/components/SectionLabel';
+import { SectionLabel } from '@/components/layout/SectionLabel';
+import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { NativeHistory } from '../NativeHistory';
+import { SessionAgentIcon } from '@/features/sessions/state/SessionAgentIcon';
 import { FromProjectBadge } from './FromProjectBadge';
+import { NativeHistory } from './NativeHistory';
 import type { OverviewState } from './useOverviewState';
 
 /** The project's ended sessions, newest first, and its native history on request. */
@@ -44,7 +45,10 @@ export function RecentSessions(props: {
           <Badge variant="outline">{session.lastState.state}</Badge>
           <span>{sessionLabel(session)}</span>
           <FromProjectBadge session={session} project={props.project} />
-          <span className="ml-auto text-xs text-muted-foreground">{session.agent}</span>
+          <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <SessionAgentIcon agent={session.agent} decorative />
+            {session.agent}
+          </span>
         </button>
       ))}
       {props.sessions.length === 0 && <Muted>No sessions for this project yet.</Muted>}

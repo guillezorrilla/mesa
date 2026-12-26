@@ -1,0 +1,12 @@
+Usage: mesa hooks status [flags]
+
+Show Mesa's agent hooks, Codex trust and its rules for Mesa's commands, Antigravity's old MCP entries, and tmux pane-died hook
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

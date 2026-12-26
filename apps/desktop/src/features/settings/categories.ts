@@ -2,12 +2,16 @@ import { AGENT_LABELS, AGENT_NAMES } from '@mesa/core/browser';
 import {
   Bell,
   Bot,
+  Building2,
   Cable,
+  FileCode,
   FolderGit2,
   GitBranch,
   Keyboard,
   type LucideIcon,
+  Server,
   Settings,
+  Share2,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
@@ -16,14 +20,19 @@ import {
 
 export type SettingsCategory =
   | 'general'
+  | 'organization'
   | 'sessions'
   | 'terminal'
+  | 'files'
   | 'git'
   | 'projects'
   | 'notifications'
   | 'agents'
   | 'connections'
+  | 'machines'
   | 'phone'
+  | 'sharing'
+  | 'library'
   | 'decisions'
   | 'advanced';
 
@@ -42,9 +51,20 @@ export const CATEGORIES: {
       ['application', 'Application'],
       ['vault', 'Vault'],
       ['appearance', 'Appearance'],
+      ['status-bar', 'Status bar'],
       ['terminal-palette', 'Terminal palette'],
       ['accessibility', 'Accessibility'],
       ['doctor', 'Doctor'],
+    ],
+  },
+  {
+    id: 'organization',
+    label: 'Organization',
+    icon: Building2,
+    sections: [
+      ['company', 'Company'],
+      ['set', 'What it sets'],
+      ['guide', 'For a company'],
     ],
   },
   {
@@ -53,6 +73,7 @@ export const CATEGORIES: {
     icon: SquareTerminal,
     sections: [
       ['defaults', 'Defaults'],
+      ['names', 'Names'],
       ['logs', 'Session logs'],
       ['status-line', 'Status line'],
       ['reviews', 'PR reviews'],
@@ -61,12 +82,20 @@ export const CATEGORIES: {
   },
   {
     id: 'terminal',
-    label: 'Terminal & Editor',
+    label: 'Terminal',
     icon: Keyboard,
     sections: [
       ['terminal', 'Terminal'],
       ['input', 'Input & Shortcuts'],
-      ['editor', 'Editor'],
+    ],
+  },
+  {
+    id: 'files',
+    label: 'Files',
+    icon: FileCode,
+    sections: [
+      ['files-open', 'Opening files'],
+      ['files-editor', "Mesa's editor"],
     ],
   },
   {
@@ -85,6 +114,7 @@ export const CATEGORIES: {
     icon: FolderGit2,
     sections: [
       ['project', 'Project'],
+      ['project-files', 'Files'],
       ['project-terminal', 'Terminal'],
       ['project-worktrees', 'Worktrees'],
       ['project-scripts', 'Scripts'],
@@ -116,6 +146,12 @@ export const CATEGORIES: {
     sections: [['sources', 'Sources']],
   },
   {
+    id: 'machines',
+    label: 'Machines',
+    icon: Server,
+    sections: [['machines', 'Your machines']],
+  },
+  {
     id: 'phone',
     label: 'Phone',
     icon: Smartphone,
@@ -123,6 +159,22 @@ export const CATEGORIES: {
       ['pairing', 'Pairing'],
       ['pushes', 'Pushes'],
     ],
+  },
+  {
+    id: 'sharing',
+    label: 'Sharing',
+    icon: Share2,
+    sections: [
+      ['sharing', 'Sharing'],
+      ['store', 'Store'],
+      ['shares', 'Shared sessions'],
+    ],
+  },
+  {
+    id: 'library',
+    label: 'Company library',
+    icon: Building2,
+    sections: [['library', 'Shared skills']],
   },
   {
     id: 'decisions',

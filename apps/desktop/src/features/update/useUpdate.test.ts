@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { UpdateStatus } from '@/lib/platform';
+import type { UpdateStatus } from '@/lib/bridge/platform';
 import { describeUpdate } from './useUpdate';
 
 const status = (change: Partial<UpdateStatus>): UpdateStatus => ({

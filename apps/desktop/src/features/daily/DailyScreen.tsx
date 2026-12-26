@@ -1,13 +1,16 @@
 import { localDay, validLocalDay } from '@mesa/core/browser';
-import { RefreshCw } from 'lucide-react';
+import { CalendarDays, CalendarX, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { PageHeader } from '@/components/PageHeader';
-import { useToast } from '@/components/Toast';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { CenteredState } from '@/components/status/CenteredState';
+import { useToast } from '@/components/status/Toast';
+import { WorkingState } from '@/components/status/WorkingState';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { VaultReader } from '@/features/vault/browse/VaultReader';
 import { useVaultLook, type VaultLook } from '@/features/vault/useVaultLook';
-import { VaultReader } from '@/features/vault/VaultReader';
-import { useCall } from '@/lib/useCommand';
+import { VaultUnlisted } from '@/features/vault/VaultState';
+import { useCall } from '@/lib/calls/useCommand';
 
 function DailyControls(props: {
   date: string;
@@ -68,11 +71,23 @@ function DailyContent(props: {
   return (
     <>
       <DailyControls date={props.date} onDate={props.onDate} busy={busy} rebuild={rebuild} />
-      <div className="min-h-0 flex-1 overflow-y-auto p-5">
+      <div className="grid min-h-0 flex-1 overflow-y-auto p-5">
         <VaultReader
           path={`daily/${props.date}.md`}
           looks={props.look.count + builds}
           onSelect={props.onVaultItem}
+          missing={
+            <CenteredState
+              icon={CalendarDays}
+              title="No note for this day yet"
+              message="Mesa writes it from the day's sessions and decisions."
+              action={
+                <Button size="sm" disabled={busy} onClick={() => void rebuild()}>
+                  Write the note
+                </Button>
+              }
+            />
+          }
         />
       </div>
     </>
@@ -102,15 +117,23 @@ export function DailyScreen({ onVaultItem }: { onVaultItem: (path: string) => vo
         ) : (
           <>
             <DailyControls date={date} onDate={setDate} />
-            <p role="status" className="p-5 text-sm text-muted-foreground">
-              {!valid
-                ? 'Choose a real local calendar date.'
-                : look
-                  ? look.list.ok
-                    ? ''
-                    : look.list.error.message
-                  : 'Reading the vault...'}
-            </p>
+            <div className="grid min-h-0 flex-1 overflow-y-auto">
+              {!valid ? (
+                <CenteredState
+                  icon={CalendarX}
+                  title="No such day"
+                  message="Choose a real local calendar date."
+                />
+              ) : !look ? (
+                <WorkingState>Reading the vault</WorkingState>
+              ) : !look.list.ok ? (
+                <VaultUnlisted
+                  error={look.list.error}
+                  status={look.status}
+                  onRetry={look.refresh}
+                />
+              ) : null}
+            </div>
           </>
         )}
       </div>

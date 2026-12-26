@@ -1,5 +1,7 @@
 # Jev and CLEF qualification (#638)
 
+> Retired 2026-12-15: the harness below (`scripts/decisions/`, the `pnpm decisions:*` scripts) was retired with the TypeScript decisions code (ADR-0037, 2026-12-15 amendment). Faro runs in Rust; the numbers here stand as recorded.
+
 Date: 2026-10-05 to 2026-10-06. Mac: Apple M1 Pro, macOS 26.6.2, home broadband. Corpus: #459's invented corpus, unchanged (`packages/core/src/decisions/evaluation/corpus/`): 15 calibration and 30 held-out cases per site, held-out families disjoint from calibration. Only that invented content was sent.
 
 ## Verdict

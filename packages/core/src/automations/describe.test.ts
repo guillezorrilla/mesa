@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { describeAutomation } from './describe.js';
+import { type AutomationRule, AutomationRuleSchema } from './schema.js';
 
 const base = { name: 'r', project: 'lantern-cove', enabled: true } as const;
 
@@ -13,7 +14,7 @@ test('a rule reads as its trigger, action and guardrail', () => {
       skill: 'standup',
       guardrail: 'ask',
     }),
-  ).toBe('Weekdays at 09:00: run skill standup, asks first');
+  ).toBe('Weekdays at 09:00, run skill standup, asks first');
   expect(
     describeAutomation({
       ...base,
@@ -24,7 +25,7 @@ test('a rule reads as its trigger, action and guardrail', () => {
       agent: 'codex',
       guardrail: 'allow',
     }),
-  ).toBe('When docs/plan.md changes: open a session with Codex, runs without asking');
+  ).toBe('When docs/plan.md changes, open a session with Codex, runs without asking');
   expect(
     describeAutomation({
       ...base,
@@ -35,18 +36,68 @@ test('a rule reads as its trigger, action and guardrail', () => {
       prompt: 'next',
       guardrail: 'ask',
     }),
-  ).toBe('When a session becomes done: message session lantern-cove-1, asks first');
+  ).toBe('When a session becomes done, message session lantern-cove-1, asks first');
+});
+
+test('a rule of a bot names the bot it asks', () => {
+  const rule = AutomationRuleSchema.parse({
+    ...base,
+    when: 'cron',
+    cron: '0 9 * * *',
+    run: 'ask',
+    bot: 'scout',
+    prompt: 'Read the tides',
+    guardrail: 'allow',
+  });
+  expect(describeAutomation(rule)).toBe('Every day at 09:00, ask scout, runs without asking');
+  expect(AutomationRuleSchema.safeParse({ ...rule, bot: undefined }).success).toBe(false);
+  expect(AutomationRuleSchema.safeParse({ ...rule, run: 'send' }).success).toBe(false);
+});
+
+test('a pull request rule reads as its event in its project', () => {
+  const rule = (pr: NonNullable<AutomationRule['pr']>) =>
+    describeAutomation({ ...base, when: 'pr', pr, run: 'open', goal: 'g', guardrail: 'ask' });
+  expect(rule('check-failed')).toBe(
+    'When a check fails on a pull request in lantern-cove, open a session, asks first',
+  );
+  expect(rule('opened')).toBe(
+    'When a pull request opens in lantern-cove, open a session, asks first',
+  );
+  expect(rule('review')).toBe(
+    'When a pull request in lantern-cove gets a review, open a session, asks first',
+  );
+  expect(rule('checks-passed')).toBe(
+    'When the checks of a pull request in lantern-cove pass, open a session, asks first',
+  );
+  expect(rule('review-asked')).toBe(
+    'When a pull request in lantern-cove asks for your review, open a session, asks first',
+  );
+  expect(rule('comment')).toBe(
+    'When a pull request in lantern-cove gets a comment, open a session, asks first',
+  );
+});
+
+test('a ticket rule reads as its view in its project, or every followed view', () => {
+  const rule = (view?: string) =>
+    describeAutomation({ ...base, when: 'ticket', view, run: 'open', goal: 'g', guardrail: 'ask' });
+  expect(rule('Sprint')).toBe(
+    "When a new ticket appears in lantern-cove's Sprint view, open a session, asks first",
+  );
+  expect(rule()).toBe(
+    "When a new ticket appears in lantern-cove's followed views, open a session, asks first",
+  );
 });
 
 test('common cron shapes read as words, any other as the expression', () => {
   const when = (cron: string) =>
     describeAutomation({ ...base, when: 'cron', cron, run: 'refresh', guardrail: 'ask' }).replace(
-      ': refresh sources, asks first',
+      ', refresh sources, asks first',
       '',
     );
   expect(when('* * * * *')).toBe('Every minute');
   expect(when('*/15 * * * *')).toBe('Every 15 minutes');
   expect(when('30 * * * *')).toBe('Every hour at :30');
+  expect(when('0 */6 * * *')).toBe('Every 6 hours');
   expect(when('5 18 * * *')).toBe('Every day at 18:05');
   expect(when('0 10 * * 0,6')).toBe('Weekends at 10:00');
   expect(when('0 8 * * 1')).toBe('Mondays at 08:00');

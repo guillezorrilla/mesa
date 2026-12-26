@@ -1,53 +1,48 @@
-import { useEffect, useRef, useState } from 'react';
-import { useCommand } from '@/lib/useCommand';
+import { useEffect, useState } from 'react';
+import { useCommand } from '@/lib/calls/useCommand';
 
 /** Where giving Mesa access to more repos stands. */
-export type AccessStatus =
+type AccessStatus =
   | { step: 'idle' }
-  | { step: 'waiting' }
+  | { step: 'waiting'; before: string[] }
   | { step: 'added'; repos: string[] }
   | { step: 'none' };
 
 /**
- * The repos Mesa's GitHub App can read for `project` (its remote first), and giving it access to
- * more: `start` as the person opens the app's installation page on GitHub, then, when they come
+ * The repos Mesa's GitHub App can read, and giving it access to more:
+ * `start` as the person opens the app's installation page on GitHub, then, when they come
  * back to the window, the list reads again and says which repos are new (or that none are).
  */
-export function useRepoAccess(project: string) {
-  const repos = useCommand('tickets.repos', { project });
+export function useRepoAccess() {
+  const repos = useCommand('tickets.repos');
   const [status, setStatus] = useState<AccessStatus>({ step: 'idle' });
-  const before = useRef<string[]>([]);
-  const checking = useRef(false);
+  // Read again since the person came back.
+  const [checked, setChecked] = useState(false);
   const names = (repos.data?.repos ?? []).map((r) => r.fullName);
   const waiting = status.step === 'waiting';
   const { refresh } = repos;
 
   useEffect(() => {
     if (!waiting) return;
-    const back = () => {
-      checking.current = true;
-      void refresh();
-    };
+    const back = () => void refresh().then(() => setChecked(true));
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, [waiting, refresh]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a read after coming back lands.
-  useEffect(() => {
-    if (!checking.current || repos.busy) return;
-    checking.current = false;
-    const added = names.filter((name) => !before.current.includes(name));
-    setStatus(added.length ? { step: 'added', repos: added } : { step: 'none' });
-  }, [repos.data, repos.busy]);
+  // The last read of the check says it once: a later read of the list changes nothing.
+  if (checked && !repos.busy) {
+    setChecked(false);
+    if (status.step === 'waiting') {
+      const added = names.filter((name) => !status.before.includes(name));
+      setStatus(added.length ? { step: 'added', repos: added } : { step: 'none' });
+    }
+  }
 
   return {
     repos: repos.data?.repos,
     install: repos.data?.install,
     status,
     /** The person is giving Mesa access on GitHub: what it reads now is what it read before. */
-    start: () => {
-      before.current = names;
-      setStatus({ step: 'waiting' });
-    },
+    start: () => setStatus({ step: 'waiting', before: names }),
   };
 }

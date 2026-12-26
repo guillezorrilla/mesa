@@ -1,13 +1,16 @@
 import type { ManagedRow, ProjectRow, TreeRow } from '@mesa/core';
 import { sessionProjects } from '@mesa/core/browser';
-import { warningOf } from '@/components/Toast';
+import { warningOf } from '@/components/status/Toast';
 import { Badge } from '@/components/ui/badge';
+import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
+import type { SessionLocation } from '@/features/sessions/start/useStartSession';
 import { WorktreesSection } from '@/features/worktrees/WorktreesSection';
+import type { useAct } from '@/lib/calls/useAct';
+import type { CommandState } from '@/lib/calls/useCommand';
+import { useRun } from '@/lib/calls/useCommand';
 import type { DataOf } from '@/lib/client';
-import type { useAct } from '@/lib/useAct';
-import type { CommandState } from '@/lib/useCommand';
-import { useRun } from '@/lib/useCommand';
 import { ActiveSessions } from './ActiveSessions';
+import { ProjectCleanupField } from './ProjectCleanupField';
 import { QuickSession } from './QuickSession';
 import { RecentSessions } from './RecentSessions';
 import { SessionComposer, type SessionStartInput } from './SessionComposer';
@@ -15,7 +18,7 @@ import type { OverviewState } from './useOverviewState';
 
 /**
  * The project's Overview tab: start a session, and its sessions (those where it is additional too)
- * and worktrees. Its vault and its context have their own tabs.
+ * and worktrees.
  */
 export function OverviewTab(props: {
   project: ProjectRow;
@@ -27,11 +30,11 @@ export function OverviewTab(props: {
   acting: boolean;
   act: ReturnType<typeof useAct>['act'];
   onSession: (id: string) => void;
-  onNewSession: (
-    project: string,
-    kind: 'main' | 'worktree' | 'terminal',
-    checkout?: string,
-  ) => void;
+  onNewSession: (project: string, kind: SessionLocation, checkout?: string) => void;
+  /** Shows the changes in a worktree, in the Git tab. */
+  onChanges: (checkout: string) => void;
+  /** The project's own settings changed. */
+  onChanged: () => void;
 }) {
   const { project, worktrees, acting } = props;
   const run = useRun();
@@ -44,6 +47,8 @@ export function OverviewTab(props: {
       if (!session) return undefined;
       if (input.from) props.state.setDraft(undefined);
       props.state.setAdditional([]);
+      props.state.setAdvisor('');
+      props.state.setAdvisorChecks('');
       props.state.setComposerOpen(false);
       props.onSession(session.id);
       return warningOf(session);
@@ -76,6 +81,8 @@ export function OverviewTab(props: {
           onSession={props.onSession}
           onNewSession={(checkout) => props.onNewSession(project.name, 'main', checkout)}
           onNewWorktree={() => props.onNewSession(project.name, 'worktree')}
+          onChanges={props.onChanges}
+          cleanup={<ProjectCleanupField project={project} onChanged={props.onChanged} />}
         />
       )}
       <RecentSessions
@@ -84,6 +91,7 @@ export function OverviewTab(props: {
         state={props.state}
         onSession={props.onSession}
       />
+      {project.exists && <PutOnGitHub project={project.name} shape="line" />}
       {!project.exists && <Badge variant="destructive">Folder unavailable</Badge>}
     </div>
   );

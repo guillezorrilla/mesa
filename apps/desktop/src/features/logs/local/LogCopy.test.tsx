@@ -35,7 +35,6 @@ function Harness() {
   return (
     <LogsPanel
       logs={{ watch, takesPrompt: true, send: () => true, start: () => {}, hide: () => {} }}
-      onClose={() => {}}
     />
   );
 }

@@ -1,17 +1,12 @@
-import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { AgentSchema } from '../../agents/agents.js';
 import { ContextUseSchema } from '../../agents/context-use.js';
-import type { Agent } from '../../agents/names.js';
-import { supportsAgentCapability, supportsPlanStart } from '../../agents/names.js';
 import { SYSTEM_ONE_PROVIDERS } from '../../decisions/systemone.js';
 import { ULID } from '../../lib/ids.js';
-import { MesaError } from '../../lib/result.js';
 import { ITEM_SOURCES } from '../../sources/items.js';
-import { GENERAL_PROJECT } from './general.js';
 import { SESSION_ID_PATTERN as SHORT_ID } from './id.js';
 
-import { FINAL_STATES, SESSION_STATES } from './states.js';
+import { SESSION_STATES } from './states.js';
 import { WORKFLOW_STATUSES } from './workflow-status.js';
 
 export { isSessionId } from './id.js';
@@ -19,8 +14,6 @@ export { isSessionId } from './id.js';
 // A session record's shape and the rules on it (CONTEXT.md, Session); the store keeps them.
 
 const FOREIGN = 'ext-';
-/** An id on a foreign session's board row, which no record has. */
-export const isForeignId = (id: string) => id.startsWith(FOREIGN);
 /**
  * A foreign session's board id (CONTEXT.md): `ext-<pid>`, or `ext-<agent session id>` from a
  * listing that names no process (Codex's). No record has it, so every lookup refuses it.
@@ -51,6 +44,8 @@ const SessionRecordFields = z.strictObject({
   /** Its own model and effort (`mesa open --model --effort`), which a resume keeps; absent, the agent's default. */
   model: z.string().optional(),
   effort: z.string().optional(),
+  /** The last permission mode or Codex approval preset, kept in either view. */
+  agentMode: z.string().optional(),
   /** Claude's native background handle; its terminal is only a view of that process. */
   backgroundId: z
     .string()
@@ -59,6 +54,10 @@ const SessionRecordFields = z.strictObject({
   background: z.literal(true).optional(),
   /** Claude Code's session UUID, or Codex's thread id. */
   agentSessionId: z.string().optional(),
+  /** The conversation a Structured fork starts as a copy of, until it has one of its own. */
+  forkOf: z.string().optional(),
+  forkPoint: z.string().optional(),
+  forkCut: z.string().optional(),
   /**
    * How its agent runs (ADR-0029): `structured`, under `mesa host` in its window; absent or
    * `terminal`, the agent's own TUI.
@@ -68,6 +67,21 @@ const SessionRecordFields = z.strictObject({
   goal: z.string().optional(),
   /** The goal ends with the worker brief (CONTEXT.md, Worker brief). */
   brief: z.literal(true).optional(),
+  /** A worker kept awake after it reports (`mesa worker --keep-awake`), not put to sleep. */
+  keepAwake: z.literal(true).optional(),
+  /**
+   * Its coordinator's latest answer to its permission prompt for the person (`mesa reports
+   * deny|allow`, ADR-0003): the answer, the coordinator, its reason, the tool and when.
+   */
+  coordinatorAnswer: z
+    .strictObject({
+      answer: z.enum(['allow', 'deny']),
+      by: z.string(),
+      reason: z.string(),
+      tool: z.string().optional(),
+      at: z.string(),
+    })
+    .optional(),
   /** The task it was started for (`mesa worker --task`; CONTEXT.md, Task). */
   task: z.string().optional(),
   /** Provenance assigned before an automation's agent starts. */
@@ -147,6 +161,9 @@ const SessionRecordFields = z.strictObject({
   workflowStatus: z.enum(WORKFLOW_STATUSES).optional(),
   /** The one line its agent last said it is on (CONTEXT.md, Progress line), and when. */
   progress: z.strictObject({ text: z.string(), at: z.iso.datetime() }).optional(),
+  /** Who the Managed config said it was for when it was made (CONTEXT.md, Audit log). */
+  org: z.string().optional(),
+  person: z.string().optional(),
   /** Started outside Mesa, then adopted (CONTEXT.md, Adopted session). */
   adopted: z.literal(true).optional(),
   /**
@@ -258,7 +275,7 @@ const SessionRecordFields = z.strictObject({
         revision: z.string().regex(/^[0-9a-f]{64}$/),
         passage: z.string(),
         comment: z.string(),
-        kind: z.enum(['response', 'change', 'browser', 'notes']).optional(),
+        kind: z.enum(['response', 'change', 'browser', 'notes', 'pull-request']).optional(),
         /** The review notes a `notes` review sent, by id. */
         notes: z.array(z.string()).optional(),
         path: z.string().optional(),
@@ -318,6 +335,16 @@ const SessionRecordFields = z.strictObject({
     .optional(),
   /** The session it continues, which handed off to it (CONTEXT.md, Handoff). */
   handoffFrom: z.string().regex(SHORT_ID).optional(),
+  /** Its parent, when the parent's own `mesa stop` ended it: its ended news then rides quietly. */
+  stoppedBy: z.string().regex(SHORT_ID).optional(),
+  /** The advisor it was started with, by id: its own or its project's; no id is none. */
+  advisor: z
+    .strictObject({
+      from: z.enum(['session', 'project']),
+      id: z.string().optional(),
+      checks: z.array(z.enum(['plan', 'pull-request'])).optional(),
+    })
+    .optional(),
   resumedFrom: z.string().optional(),
   resumedBy: z.string().optional(),
   /**
@@ -326,96 +353,25 @@ const SessionRecordFields = z.strictObject({
    */
   sleeping: z.strictObject({ at: z.string() }).optional(),
   /**
+   * Its turn ended on a usage limit at `at` (CONTEXT.md, Limited session), and the limit resets
+   * at `resets` when the agent said when; cleared at its next turn's end or prompt.
+   */
+  limited: z.strictObject({ at: z.string(), resets: z.string().optional() }).optional(),
+  /**
    * A view switch under way since `at` (ADR-0029): its agent quits on purpose, so its SessionEnd
    * and pane-died signals leave it running, as a sleep's do; one switch at a time.
    */
   switching: z.strictObject({ at: z.string() }).optional(),
+  /** Its share at Mesa's store (CONTEXT.md, Share), whose key is in the Keychain alone. */
+  shared: z.strictObject({ id: z.string(), at: z.string(), expiresAt: z.string() }).optional(),
+  /** The id of the share it started from; the share's key is kept nowhere. */
+  fromShare: z.string().optional(),
+  /** The session whose folder holds that share's files: this one, or the one it goes on from. */
+  shareFiles: z.string().optional(),
 });
 
-/**
- * Additional projects' structure (CONTEXT.md, Additional project): a project session with its own
- * worktree, and each other project once. Their shared branch is checked at open.
- */
-const validAdditional = (r: z.infer<typeof SessionRecordFields>) => {
-  if (!r.additional) return true;
-  const projects = r.additional.map((a) => a.project);
-  return (
-    r.project !== GENERAL_PROJECT &&
-    Boolean(r.worktree) &&
-    !projects.includes(r.project) &&
-    new Set(projects).size === projects.length
-  );
-};
-
-const recordRules = (record: SessionRecord) =>
-  (record.kind === 'terminal') === (record.agent === 'terminal') &&
-  (record.kind !== 'terminal' || (!record.agentSessionId && !record.goal)) &&
-  (record.mode !== 'plan' || (record.agent !== 'terminal' && supportsPlanStart(record.agent))) &&
-  (!record.background ||
-    (record.agent !== 'terminal' && supportsAgentCapability(record.agent, 'background'))) &&
-  (!record.backgroundId || record.background) &&
-  (record.project !== GENERAL_PROJECT ||
-    (Boolean(record.cwd && isAbsolute(record.cwd)) && !record.worktree)) &&
-  validAdditional(record);
-const RECORD_RULES =
-  'plain terminals need terminal kind and agent; General sessions need an absolute cwd and no worktree; additional projects need a project worktree and are each another project, once';
-
-/** A record as code reads it: its known fields; one a newer Mesa added is left out of the read. */
-export const SessionRecordSchema = SessionRecordFields.strip().refine(recordRules, RECORD_RULES);
-/**
- * A record as an update writes it back: a top-level field a newer Mesa added on the same profile
- * is kept as it was, so an older Mesa neither fails on it nor drops it. Typed by the known fields.
- */
-export const StoredRecordSchema = SessionRecordFields.loose().refine(
-  recordRules,
-  RECORD_RULES,
-) as unknown as z.ZodType<SessionRecord>;
 export type SessionRecord = z.infer<typeof SessionRecordFields>;
-/** A plain terminal has no coding agent or provider conversation. */
-/** Its agent quits on purpose now (a sleep, a view switch): its SessionEnd and pane death are no exit. */
-export const quitting = (r: Pick<SessionRecord, 'sleeping' | 'switching'>) =>
-  Boolean(r.sleeping || r.switching);
 
-export const recordAgent = (record: Pick<SessionRecord, 'agent'>): Agent | undefined =>
-  record.agent === 'terminal' ? undefined : record.agent;
 export type NewSession = Omit<SessionRecord, 'id' | 'events'>;
 /** What a review session reviews (mesa prs start). */
 export type SessionReview = NonNullable<SessionRecord['review']>;
-
-/**
- * A review carried into a resumed or forked session: still a review of the PR, but Post now was
- * the yes for one run only, so it drafts.
- */
-export const carriedReview = (review: SessionReview | undefined): SessionReview | undefined =>
-  review ? { ...review, mode: 'drafts' } : undefined;
-
-/**
- * What ending a record at `at` sets: `endedAt` (when it was seen done or failed, if it was), and
- * `done` unless it had already finished; a `failed` stays failed.
- */
-export function ending(r: SessionRecord, at: string): Pick<SessionRecord, 'endedAt' | 'lastState'> {
-  if (FINAL_STATES.has(r.lastState.state)) {
-    return { endedAt: r.endedAt ?? r.lastState.at, lastState: r.lastState };
-  }
-  return {
-    endedAt: r.endedAt ?? at,
-    lastState: { state: 'done', confidence: 1, at, source: 'mesa' },
-  };
-}
-
-/**
- * A skill run (CONTEXT.md, Skill run) takes no prompt and no handoff: its agent reads no input
- * and ends by itself. `what` is what was asked of it.
- */
-export function refuseRun(r: Pick<SessionRecord, 'id' | 'kind'>, what: string) {
-  if (r.kind === 'run') {
-    throw new MesaError(
-      'usage',
-      `session ${r.id} is a skill run (mesa run), which ${what}: its agent reads no input and ends by itself`,
-    );
-  }
-}
-
-/** A session with no live window: nothing to attach to or type into, only to resume. */
-export const sessionEnded = () =>
-  new MesaError('not_found', 'session ended; use mesa resume', { safeNoSend: true });

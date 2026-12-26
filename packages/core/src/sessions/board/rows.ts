@@ -2,6 +2,7 @@ import type { AgentProcess } from '../../agents/listing.js';
 import type { ChildReport } from '../../reports/reports.js';
 import type { TakenOver } from '../record/holders.js';
 import type { foreignId, SessionRecord } from '../record/record.js';
+import type { Activity, Subagent } from '../signals/activity.js';
 import type { Supervision } from '../signals/placements.js';
 import type { Placement } from '../signals/state.js';
 import type { LineCounts } from './line-counts.js';
@@ -23,6 +24,10 @@ export type CrewReport = Pick<ChildReport, 'kind' | 'at' | 'outcome' | 'question
 export type ManagedRow = { hasOutputLog?: boolean } & SessionRecord &
   Placement & {
     managed: true;
+    /** The bot it belongs to (ADR-0039): its Home session, or one under it. */
+    bot?: string;
+    /** It is the bot's Home session, the chat with it. */
+    home?: true;
     alive: boolean;
     runningSeconds: number;
     /** The agent listing's status (`idle`, `busy`, `waiting`), while it lists the session. */
@@ -39,6 +44,8 @@ export type ManagedRow = { hasOutputLog?: boolean } & SessionRecord &
     takenOver?: TakenOver[];
     /** It has a conversation an agent swap would lose (hasConversation): it hands off instead. */
     conversation?: true;
+    /** Its agent assigns an id on the first message. Restore can reopen it before then. */
+    resumeEmpty?: true;
     /** Who placed its state, the rules or the chosen model, and that model's reply (#461). */
     supervision: Supervision;
     /**
@@ -61,8 +68,18 @@ export type ManagedRow = { hasOutputLog?: boolean } & SessionRecord &
     asking?: true;
     /** A Setup session's: its setup command failed (a SetupFailed hook event). */
     setupFailed?: true;
+    /**
+     * `transcript` for a live Claude Code session Chat shows from its transcript while its agent
+     * runs on in its terminal, as this Claude Code cannot restart it in Structured view (Code Mode
+     * before 2.1.339); none for one Chat switches.
+     */
+    chat?: 'transcript';
     /** A phone holds its window at the phone's size (holdWindow), until the app takes it back. */
     held?: true;
+    /** While it works: what its main agent last did this turn (sessionActivity). */
+    activity?: Activity;
+    /** Until it ends: the subagents it has running (openSubagents); none without any. */
+    subagents?: Subagent[];
   };
 
 /**
@@ -82,7 +99,3 @@ export type ForeignRow = Omit<AgentProcess, 'status' | 'waitingFor'> &
   };
 
 export type SessionRow = ManagedRow | ForeignRow;
-
-/** Whole seconds from `from` until `until` (epoch ms), never below zero. */
-export const secondsBetween = (from: string, until: number) =>
-  Math.max(0, Math.round((until - Date.parse(from)) / 1000));

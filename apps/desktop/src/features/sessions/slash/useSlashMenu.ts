@@ -1,6 +1,7 @@
 import type { SlashCommand } from '@mesa/core';
-import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
-import { useCall } from '@/lib/useCommand';
+import { useEffect, useState } from 'react';
+import { useCall } from '@/lib/calls/useCommand';
+import { useMenuKeys } from '../chat/composer/useMenuKeys';
 import { completion, slashGroups, slashQuery } from './slashMatches';
 
 /**
@@ -13,8 +14,6 @@ export function useSlashMenu(session: string, text: string, setText: (text: stri
   const [loaded, setLoaded] = useState<{ session: string; list: SlashCommand[] }>();
   // Another session's list is never shown for this one while its own loads.
   const commands = loaded?.session === session ? loaded.list : [];
-  const [index, setIndex] = useState(0);
-  const [dismissed, setDismissed] = useState<string>();
   const query = slashQuery(text);
   const wanted = query !== undefined;
   useEffect(() => {
@@ -27,33 +26,16 @@ export function useSlashMenu(session: string, text: string, setText: (text: stri
       live = false;
     };
   }, [wanted, session, call]);
-  // A new query starts at the top.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on query
-  useEffect(() => setIndex(0), [query]);
-  const groups = useMemo(
-    () => (query === undefined || dismissed === text ? [] : slashGroups(commands, query)),
-    [commands, query, dismissed, text],
-  );
-  const flat = groups.flatMap((g) => g.items);
-  const active = flat[Math.min(index, flat.length - 1)];
-  const pick = (c: SlashCommand) => {
-    const done = completion(c);
-    setText(done);
-    // The completed text still matches itself: keep the menu shut until the person types again.
-    setDismissed(done);
-    setIndex(0);
-  };
-  const onKeyDown = (e: KeyboardEvent): boolean => {
-    // Already completed: Enter sends it.
-    if (!flat.length || (active && completion(active) === text && e.key !== 'Escape')) return false;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const step = e.key === 'ArrowDown' ? 1 : flat.length - 1;
-      setIndex((i) => (Math.min(i, flat.length - 1) + step) % flat.length);
-    } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && active) pick(active);
-    else if (e.key === 'Escape') setDismissed(text);
-    else return false;
-    e.preventDefault();
-    return true;
-  };
-  return { groups, active, pick, onKeyDown };
+  const groups = query === undefined ? [] : slashGroups(commands, query);
+  const { open, ...keys } = useMenuKeys({
+    items: groups.flatMap((g) => g.items),
+    query,
+    text,
+    completed: (command) => completion(command) === text,
+    pick: (command) => {
+      setText(completion(command));
+      return completion(command);
+    },
+  });
+  return { groups: open ? groups : [], ...keys };
 }

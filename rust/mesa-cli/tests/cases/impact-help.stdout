@@ -1,0 +1,17 @@
+Usage: mesa impact [flags]
+
+Subcommands:
+  impact mark <moment>  Mark a Moment of mesa impact not right by its id from --json, or clear the mark
+
+What Mesa decided and kept for you, and what happened next: each session's Moments under a one-sentence summary
+
+Flags:
+  --days <string>     How many days back (default 7)
+  --project <string>  Only this project
+  --session <string>  Only this Mesa session
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

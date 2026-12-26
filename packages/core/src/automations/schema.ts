@@ -1,22 +1,50 @@
 import { z } from 'zod';
+import { AGENT_NAMES } from '../agents/names.js';
 import { AGENT_STATES } from '../agents/states.js';
 import { relativeFilePath } from '../git/path.js';
 import { SESSION_ID_PATTERN } from '../sessions/record/id.js';
 import { cronFields } from './cron.js';
 
 const text = z.string().trim().min(1);
-const TRIGGER_FIELDS = { cron: ['cron'], file: ['file'], state: ['state'] } as const;
+const TRIGGER_FIELDS = {
+  cron: ['cron'],
+  file: ['file'],
+  state: ['state'],
+  pr: ['pr'],
+  ticket: ['view'],
+  // A bot asked on a ticket or a pull request: a run's rule, never one of the person's.
+  asked: [],
+} as const;
+const REQUIRED_TRIGGER = {
+  cron: ['cron'],
+  file: ['file'],
+  state: ['state'],
+  pr: ['pr'],
+  ticket: [],
+  asked: [],
+} as const;
+/** The pull request events a `when: pr` rule can start on. */
+export const PR_EVENTS = [
+  'opened',
+  'check-failed',
+  'checks-passed',
+  'review-asked',
+  'review',
+  'comment',
+] as const;
 const ACTION_FIELDS = {
   skill: ['skill', 'args', 'agent'],
   send: ['session', 'prompt'],
   open: ['goal', 'agent'],
   refresh: ['notes', 'agent'],
+  ask: ['bot', 'prompt', 'preset'],
 } as const;
 const REQUIRED_ACTION = {
   skill: ['skill'],
   send: ['session', 'prompt'],
   open: ['goal'],
   refresh: [],
+  ask: ['bot'],
 } as const;
 
 /** Profile-local rules. Trigger and action details exist only for the selected kinds. */
@@ -25,7 +53,7 @@ export const AutomationRuleSchema = z
     name: text.max(80),
     project: text,
     enabled: z.boolean().default(true),
-    when: z.enum(['cron', 'file', 'state']),
+    when: z.enum(['cron', 'file', 'state', 'pr', 'ticket', 'asked']),
     cron: text.optional(),
     file: text
       .refine((path) => {
@@ -38,14 +66,21 @@ export const AutomationRuleSchema = z
       }, 'file must be a project-relative path without ..')
       .optional(),
     state: z.enum(AGENT_STATES).optional(),
-    run: z.enum(['skill', 'send', 'open', 'refresh']),
+    pr: z.enum(PR_EVENTS).optional(),
+    // One followed ticket view by name; none watches every view the project follows.
+    view: text.max(60).optional(),
+    run: z.enum(['skill', 'send', 'open', 'refresh', 'ask']),
+    // The bot a `run: ask` rule asks, in its Home chat.
+    bot: text.max(40).optional(),
     skill: text.optional(),
     args: z.array(z.string()).optional(),
     session: z.string().regex(SESSION_ID_PATTERN).optional(),
     prompt: z.string().min(1).max(20_000).optional(),
+    // A bot's Heartbeat or check-in, whose prompt is built from its goals when one is due.
+    preset: z.enum(['heartbeat', 'daily', 'weekly', 'monthly']).optional(),
     goal: z.string().min(1).max(20_000).optional(),
     notes: z.boolean().optional(),
-    agent: z.enum(['claude', 'codex']).optional(),
+    agent: z.enum(AGENT_NAMES).optional(),
     guardrail: z.enum(['ask', 'allow']),
   })
   .superRefine((rule, ctx) => {
@@ -61,10 +96,12 @@ export const AutomationRuleSchema = z
           message: `${key} does not apply to this trigger/action`,
         });
     }
-    for (const key of [...TRIGGER_FIELDS[rule.when], ...REQUIRED_ACTION[rule.run]]) {
+    for (const key of [...REQUIRED_TRIGGER[rule.when], ...REQUIRED_ACTION[rule.run]]) {
       if (rule[key] === undefined)
         ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required` });
     }
+    if (rule.run === 'ask' && (rule.prompt === undefined) === (rule.preset === undefined))
+      ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'prompt is required' });
     if (rule.when === 'cron' && rule.cron) {
       try {
         cronFields(rule.cron);
@@ -79,9 +116,3 @@ export const AutomationRuleSchema = z
   });
 
 export type AutomationRule = z.infer<typeof AutomationRuleSchema>;
-export const AutomationRulesSchema = z
-  .array(AutomationRuleSchema)
-  .refine(
-    (rules) => new Set(rules.map((r) => r.name.toLowerCase())).size === rules.length,
-    'automation names must be unique',
-  );

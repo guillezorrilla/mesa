@@ -1,0 +1,59 @@
+//! The worktree a bot on a project runs its Home in: on its own branch, made from the default
+//! branch, the same one for every Home.
+
+use serde_json::{Value, json};
+
+use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
+use crate::worktrees::apply::{self, Past};
+use crate::worktrees::cleanup::removal::attempt;
+use crate::worktrees::preview::{present, preview, words};
+
+pub(crate) const BRANCH_PREFIX: &str = "bot/";
+
+/// The branch of `bot`'s worktree: the one it has, else the one its first Home makes.
+pub(crate) fn branch(bot: &Value) -> String {
+    let made = bot["branch"].as_str().map(str::to_owned);
+    made.unwrap_or_else(|| {
+        let prefix = bot["branchPrefix"].as_str().unwrap_or(BRANCH_PREFIX);
+        format!("{prefix}{}", bot["name"].as_str().unwrap_or_default())
+    })
+}
+
+/// The worktree on `bot`'s branch, as a session's record has one; none before its first Home.
+pub(crate) fn found(call: &Call, bot: &Value) -> Result<Option<Value>, Failure> {
+    let Some(project) = bot["project"].as_str() else {
+        return Ok(None);
+    };
+    let root = crate::receipts::record_scope::project_path(call, project)?;
+    let branch = branch(bot);
+    let listed = crate::worktrees::list::listing(&root).map_err(Failure::from)?;
+    // The first is the project's own checkout, which is never a bot's to take.
+    let ours = listed
+        .into_iter()
+        .skip(1)
+        .find(|w| w.branch.as_deref() == Some(&branch) && present(&w.path));
+    Ok(ours.map(|w| json!({"path": w.path, "branch": branch})))
+}
+
+/// `bot`'s worktree removed when it has no change, its branch kept: the path removed, or why one
+/// stays.
+pub(crate) fn remove(call: &Call, bot: &Value) -> Result<Option<String>, String> {
+    let Some(worktree) = found(call, bot).map_err(|f| f.message)? else {
+        return Ok(None);
+    };
+    let project = bot["project"].as_str().unwrap_or_default();
+    let path = worktree["path"].as_str().unwrap_or_default();
+    let stays = |why: String| format!("its worktree {path} stays: {why}");
+    let (shown, root) = attempt(|| preview(call, project, "remove", Some(path))).map_err(stays)?;
+    let changes = words(&shown["changes"]);
+    if !changes.is_empty() {
+        return Err(stays(format!("it has changes ({})", changes.join(", "))));
+    }
+    if shown["allowed"] != true && shown["forceable"] != true {
+        return Err(stays(words(&shown["reasons"]).join("; ")));
+    }
+    // Its commits stay on the branch, so only ignored files go: what Past::Merged takes.
+    attempt(|| apply::remove(call, project, &root, &shown, Past::Merged)).map_err(stays)?;
+    Ok(Some(path.to_owned()))
+}

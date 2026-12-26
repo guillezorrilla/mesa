@@ -1,15 +1,18 @@
 import type { Agent, GuardrailCheck, ManagedRow, SessionImage, TreeRow } from '@mesa/core';
+import type { Company } from '@/features/organization/company';
+import type { ChatSubmission } from '../selected/prompt/useSessionPrompt';
+import { ShareDialog } from '../share/ShareDialog';
 import type { SessionCommands } from '../useSessionCommands';
-import { ArchiveDialog } from './ArchiveDialog';
-import { DependencyDialog } from './DependencyDialog';
-import { DescendantDialog } from './DescendantDialog';
-import { ForkDialog } from './ForkDialog';
+import { ArchiveDialog } from './ending/ArchiveDialog';
+import { DescendantDialog } from './ending/DescendantDialog';
+import { RemoveDialog } from './ending/RemoveDialog';
 import { GuardrailDialog } from './GuardrailDialog';
-import { HandoffDialog } from './HandoffDialog';
 import { LogDialog } from './LogDialog';
-import { RemoveDialog } from './RemoveDialog';
 import { RenameDialog } from './RenameDialog';
-import { WorkerDialog } from './WorkerDialog';
+import { DependencyDialog } from './starting/DependencyDialog';
+import { ForkDialog } from './starting/ForkDialog';
+import { HandoffDialog } from './starting/HandoffDialog';
+import { WorkerDialog } from './starting/WorkerDialog';
 
 /**
  * The one dialog open in Sessions, if any: a row's Rename, Hand off, Log, or
@@ -23,6 +26,7 @@ export type OpenDialog =
         | 'remove'
         | 'fork'
         | 'dependency'
+        | 'share'
         | 'stop-descendants'
         | 'remove-descendants'
         | 'worker';
@@ -39,6 +43,7 @@ export type OpenDialog =
       form: HTMLFormElement;
       check: GuardrailCheck;
       image?: SessionImage;
+      submission?: ChatSubmission;
     };
 
 /** Renders Sessions' open dialog, whose confirm runs its command. */
@@ -48,6 +53,9 @@ export function SessionDialogs({
   selectedSession,
   acting,
   commands,
+  sharingOff,
+  company,
+  onShared,
   onSend,
   onClose,
 }: {
@@ -56,6 +64,11 @@ export function SessionDialogs({
   selectedSession?: string;
   acting: boolean;
   commands: SessionCommands;
+  /** Why a session may not be shared, if it may not. */
+  sharingOff: (row: TreeRow) => string | undefined;
+  company?: Company;
+  /** After a share is made, updated or removed. */
+  onShared: () => void;
   /** Sends the guardrail's prompt again, past its ask. */
   onSend: (
     id: string,
@@ -63,6 +76,7 @@ export function SessionDialogs({
     form: HTMLFormElement,
     yes: boolean,
     image?: SessionImage,
+    submission?: ChatSubmission,
   ) => void;
   onClose: () => void;
 }) {
@@ -70,8 +84,10 @@ export function SessionDialogs({
     <>
       {dialog?.kind === 'worker' && (
         <WorkerDialog
+          parentAgent={dialog.row.agent}
           sessionId={dialog.row.id}
           project={dialog.row.project}
+          bot={dialog.row.bot}
           disabled={acting}
           onStart={(task, how) => commands.startWorker(dialog.row, task, how)}
           onCancel={onClose}
@@ -103,6 +119,15 @@ export function SessionDialogs({
           onCancel={onClose}
         />
       )}
+      {dialog?.kind === 'share' && (
+        <ShareDialog
+          row={dialog.row}
+          off={sharingOff(dialog.row as TreeRow)}
+          company={company}
+          onChanged={onShared}
+          onClose={onClose}
+        />
+      )}
       {dialog?.kind === 'log' && <LogDialog row={dialog.row} onClose={onClose} />}
       {dialog?.kind === 'rename' && (
         <RenameDialog
@@ -122,7 +147,7 @@ export function SessionDialogs({
           onConfirm={() =>
             dialog.image && selectedSession !== dialog.id
               ? onClose()
-              : onSend(dialog.id, dialog.prompt, dialog.form, true, dialog.image)
+              : onSend(dialog.id, dialog.prompt, dialog.form, true, dialog.image, dialog.submission)
           }
           onCancel={onClose}
         />

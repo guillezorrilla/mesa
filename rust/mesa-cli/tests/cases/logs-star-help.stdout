@@ -1,0 +1,12 @@
+Usage: mesa logs star <project> [flags]
+
+Star a GCP project in the Logs tab's project switcher, or take its star off with --off
+
+Flags:
+  --off  Take the star off
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

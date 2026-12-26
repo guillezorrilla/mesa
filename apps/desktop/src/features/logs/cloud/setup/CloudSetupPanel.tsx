@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { NumberedStep } from '@/components/NumberedStep';
+import { useState } from 'react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Spinner } from '@/components/status/Spinner';
+import { StepStack } from '@/components/steps/StepStack';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { useOptional } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useOptional } from '@/lib/calls/useCommand';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { CloudEnvPicker } from './CloudEnvPicker';
 import { CloudProjectPicker } from './CloudProjectPicker';
@@ -23,75 +25,93 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
   const [picked, setPicked] = useState<string[]>([]);
   const { rows, setRows, suggested, envs } = useEnvRows(picked);
   const [importing, setImporting] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [at, setAt] = useState(0);
+  const { acting: saving, act } = useAct();
   const { setup, importMetrics } = useCloudLogsConfig();
   const current = found.data?.current;
   // The first setup starts from gcloud's default project.
-  useEffect(() => {
-    if (current) setPicked((now) => (now.length ? now : [current]));
-  }, [current]);
+  const [lastCurrent, setLastCurrent] = useState<string>();
+  if (current && current !== lastCurrent) {
+    setLastCurrent(current);
+    if (!picked.length) setPicked([current]);
+  }
   const envCount = Object.keys(envs).length;
-  const fix = (found.error?.details as { fix?: string } | undefined)?.fix;
-  const save = async () => {
-    setSaving(true);
-    const saved = await setup(picked, envs);
-    if (saved && importing) await importMetrics(picked);
-    setSaving(false);
-    if (saved) props.onSaved();
-  };
+  const save = () =>
+    act(async () => {
+      const saved = await setup(picked, envs);
+      if (saved && importing) await importMetrics(picked);
+      if (saved) props.onSaved();
+      return undefined;
+    });
+  // Everything but the projects is optional, so Save is there from the first part on.
+  const some = picked.length > 0;
   return (
-    <section aria-label="Set up Cloud Logs" className="mx-auto grid w-full max-w-3xl gap-8 py-6">
-      <header className="grid gap-1">
-        <h2 className="text-lg font-semibold tracking-tight">Read your Google Cloud logs</h2>
-        <Muted>
-          Mesa reads the projects with your own gcloud sign-in, so it keeps no Google token.
-        </Muted>
-      </header>
-      <ol className="grid gap-8">
-        <NumberedStep
-          n={1}
-          title="Projects"
-          line="The GCP projects your services log to, read together."
-        >
-          <CloudProjectPicker
-            projects={found.data?.projects}
-            groups={found.data?.groups}
-            current={current}
-            picked={picked}
-            onPicked={setPicked}
-            error={found.error && !found.busy ? { message: found.error.message, fix } : undefined}
-            onRetry={() => void found.refresh()}
-          />
-        </NumberedStep>
-        <NumberedStep
-          n={2}
-          title="Envs"
-          line="Optional. Each env is a Logging filter applied in every project; rows of one name join."
-        >
-          <CloudEnvPicker
-            rows={rows}
-            busy={suggested.busy}
-            error={suggested.error && !suggested.busy ? suggested.error.message : undefined}
-            onRetry={() => void suggested.refresh()}
-            onRows={setRows}
-          />
-        </NumberedStep>
-        <NumberedStep
-          n={3}
-          title="Saved views"
-          line="Filters you open in Explore; a log-based metric's view also counts over days."
-        >
-          <Label className="gap-2 text-sm font-normal">
-            <Checkbox checked={importing} onCheckedChange={(on) => setImporting(on === true)} />
-            Turn each project's log-based metrics into saved views
-          </Label>
-        </NumberedStep>
-      </ol>
-      <footer className="flex items-center gap-2 border-t pt-5">
-        <Button disabled={!picked.length || saving} onClick={() => void save()}>
+    <section aria-label="Set up Cloud Logs" className="mx-auto w-full max-w-2xl space-y-4 py-6">
+      <PageHeader
+        title="Read your Google Cloud logs"
+        description="Pick at least one project, then save to see its errors and log entries. Mesa uses your Google Cloud CLI (gcloud) sign-in."
+      />
+      <StepStack
+        at={at}
+        onOpen={setAt}
+        parts={[
+          {
+            id: 'projects',
+            title: 'Projects',
+            line: 'Select the Google Cloud projects where your services write logs.',
+            done: some,
+            opens: true,
+            body: (
+              <CloudProjectPicker
+                projects={found.data?.projects}
+                groups={found.data?.groups}
+                current={current}
+                picked={picked}
+                onPicked={setPicked}
+                error={found.busy ? undefined : found.error}
+                onRetry={() => void found.refresh()}
+              />
+            ),
+          },
+          {
+            id: 'envs',
+            title: 'Envs (optional)',
+            line: 'Each env is a Logging filter applied in every project. Rows of one name join.',
+            done: some && envCount > 0,
+            opens: some,
+            body: (
+              <CloudEnvPicker
+                rows={rows}
+                busy={suggested.busy}
+                error={suggested.error && !suggested.busy ? suggested.error.message : undefined}
+                onRetry={() => void suggested.refresh()}
+                onRows={setRows}
+              />
+            ),
+          },
+          {
+            id: 'views',
+            title: 'Saved views (optional)',
+            line: 'Reusable searches in Logs Explorer. A log-based metric can show counts over several days.',
+            done: some && importing,
+            opens: some,
+            body: (
+              <Label className="gap-2 text-sm font-normal">
+                <Checkbox checked={importing} onCheckedChange={(on) => setImporting(on === true)} />
+                Turn each project's log-based metrics into saved views
+              </Label>
+            ),
+          },
+        ]}
+      />
+      <footer className="flex justify-end">
+        <Button disabled={!some || saving} onClick={() => void save()}>
+          {saving && <Spinner />}
           {saving
-            ? 'Saving'
-            : `Save ${plural(picked.length, 'project')}${envCount ? ` and ${plural(envCount, 'env')}` : ''}`}
+            ? 'Saving...'
+            : !some
+              ? 'Save'
+              : `Save ${plural(picked.length, 'project')}${envCount ? ` and ${plural(envCount, 'env')}` : ''}`}
         </Button>
       </footer>
     </section>

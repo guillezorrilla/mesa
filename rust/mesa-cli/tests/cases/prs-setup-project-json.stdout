@@ -1,0 +1,1 @@
+{"ok":true,"data":[{"project":"my-app","provider":null,"cli":null,"state":null,"next":null,"create":"command -v gh >/dev/null || brew install gh && { gh auth status >/dev/null 2>&1 || gh auth login --web; } && gh repo create"}]}

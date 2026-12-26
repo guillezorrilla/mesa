@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { Config, DoctorReport, ProjectRow } from '@mesa/core';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   choose,
   click,
@@ -9,11 +9,12 @@ import {
   failure,
   fakeBridge,
   fakePlatform,
+  fill,
   PROJECTS,
-  renderWithMesa,
+  pick,
   toasts,
 } from '@/lib/testing';
-import { SettingsDialog } from './SettingsDialog';
+import { renderSettings } from './settingsFixture';
 
 const base = async () =>
   ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
@@ -26,25 +27,10 @@ const doctor: DoctorReport = {
   ],
 };
 const render = (
-  bridge: Parameters<typeof renderWithMesa>[1],
+  bridge: Parameters<typeof renderSettings>[0],
   category?: 'git',
   platform = fakePlatform(),
-) =>
-  renderWithMesa(
-    <SettingsDialog
-      open
-      onOpenChange={() => {}}
-      category={category}
-      doctor={doctor}
-      doctorBusy={false}
-      onRecheck={() => {}}
-      onNavigate={() => {}}
-      onReplayTour={() => {}}
-      onChanged={() => {}}
-    />,
-    bridge,
-    platform,
-  );
+) => renderSettings(bridge, { category, doctor }, platform);
 const nav = (label: string) =>
   [
     ...document.querySelectorAll<HTMLButtonElement>('[aria-label="Settings categories"] button'),
@@ -70,14 +56,19 @@ test('the window lists the setting categories and saves the default coding agent
     ),
   ).toEqual([
     'General',
+    'Organization',
     'Sessions',
-    'Terminal & Editor',
+    'Terminal',
+    'Files',
     'Git & Worktrees',
     'Projects',
     'Notifications',
     'Coding Agents',
     'Connections',
+    'Machines',
     'Phone',
+    'Sharing',
+    'Company library',
     'Smarter decisions',
     'Advanced',
   ]);
@@ -88,6 +79,51 @@ test('the window lists the setting categories and saves the default coding agent
   expect(sets(calls)).toEqual([['defaultAgent', '"codex"']]);
 });
 
+test('Sessions picks Terminal or Chat for new sessions and for bots', async () => {
+  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+  await render(bridge);
+  await click(nav('Sessions'));
+  const view = (label: string, name: string) =>
+    [...document.querySelectorAll<HTMLElement>(`[aria-label="${label}"] [role="radio"]`)].find(
+      (each) => each.textContent === name,
+    );
+  expect(view('New sessions open in', 'Terminal')?.getAttribute('aria-checked')).toBe('true');
+  expect(view('Bots open in', 'Chat')?.getAttribute('aria-checked')).toBe('true');
+  await click(view('New sessions open in', 'Chat'));
+  await click(view('Bots open in', 'Terminal'));
+  expect(sets(calls)).toEqual([
+    ['terminal.sessionView', '"structured"'],
+    ['sessions.botView', '"terminal"'],
+  ]);
+});
+
+test('Sessions says where a first message goes for a name, and turns naming off', async () => {
+  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+  await render(bridge);
+  await click(nav('Sessions'));
+  const toggle = document.getElementById('sessions-auto-name');
+  expect(toggle?.getAttribute('aria-checked')).toBe('true');
+  expect(toggle?.closest('[data-setting-row]')?.textContent).toContain('to its agent');
+  await click(toggle ?? undefined);
+  expect(sets(calls)).toEqual([['sessions.autoName', 'false']]);
+});
+
+test('Coding Agents has Poll usage first for Claude Code and Codex, on by default, saved to usage.polling', async () => {
+  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+  await render(bridge);
+  await click(nav('Coding Agents'));
+  for (const agent of ['claude', 'codex']) {
+    const toggle = document.getElementById(`usage-polling-${agent}`);
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    await click(toggle ?? undefined);
+  }
+  expect(document.getElementById('usage-polling-antigravity')).toBeNull();
+  expect(sets(calls)).toEqual([
+    ['usage.polling.claude', '"off"'],
+    ['usage.polling.codex', '"off"'],
+  ]);
+});
+
 test('Sessions has the status line cost toggle, off by default, saved to sessions.statusLineCost', async () => {
   const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
   await render(bridge);
@@ -96,6 +132,19 @@ test('Sessions has the status line cost toggle, off by default, saved to session
   expect(toggle?.getAttribute('aria-checked')).toBe('false');
   await click(toggle ?? undefined);
   expect(sets(calls)).toEqual([['sessions.statusLineCost', 'true']]);
+});
+
+test('Sessions has the coordinators allow toggle, off by default, saved to sessions.coordinatorAllows', async () => {
+  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+  await render(bridge);
+  await click(nav('Sessions'));
+  expect(document.body.textContent).toContain(
+    "Let coordinators allow their workers' permission prompts",
+  );
+  const toggle = document.getElementById('sessions-coordinator-allows');
+  expect(toggle?.getAttribute('aria-checked')).toBe('false');
+  await click(toggle ?? undefined);
+  expect(sets(calls)).toEqual([['sessions.coordinatorAllows', 'true']]);
 });
 
 test('Sessions has the agent guidelines toggle, on by default, saved to sessions.guidelines', async () => {
@@ -195,21 +244,38 @@ test('search finds a row in any category and hides the sections without a match'
   const shown = [...document.querySelectorAll<HTMLElement>('[data-setting-row]')].filter(
     (row) => !row.hidden,
   );
-  expect(shown.map((row) => row.querySelector('label')?.textContent)).toEqual(['Vim Mode']);
+  expect(shown.map((row) => row.querySelector('label')?.textContent)).toEqual(['Vim keys']);
   const empty = document.querySelector('[data-empty]');
   expect(empty?.textContent).toBe('No settings match.');
 });
 
-test('the editor tab size saves a number, and the editor command must be an argv', async () => {
-  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+test('Files offers the editors of this Mac, and opens files in one only once it is chosen', async () => {
+  const { bridge, calls } = fakeBridge({
+    'config set': () => envelope({}),
+    'files editors': () =>
+      envelope({ editors: [{ id: 'zed', name: 'Zed', argv: ['/opt/zed', '{file}:{line}'] }] }),
+  });
   await render(bridge);
-  await click(nav('Terminal & Editor'));
-  await choose(document.getElementById('editor-tab-size') ?? undefined, '4');
+  await click(nav('Files'));
+  const places = [
+    ...document.querySelectorAll<HTMLButtonElement>('[aria-label="Open files in"] button'),
+  ];
+  expect(places.map((place) => place.disabled)).toEqual([true, true]);
+  const editors = () => [
+    ...document.querySelectorAll<HTMLElement>('[aria-label="My editor"] button'),
+  ];
+  expect(editors().map((editor) => editor.textContent)).toEqual(['Zed', 'Other']);
+  await click(editors()[0]);
+  await click(editors()[1]);
   await type('editor-external', 'code {file}');
   expect(document.querySelector('[role="alert"]')?.textContent).toBe(
     'Enter a JSON array of argument strings.',
   );
-  expect(sets(calls)).toEqual([['editor.tabSize', '4']]);
+  await choose(document.getElementById('editor-tab-size') ?? undefined, '4');
+  expect(sets(calls)).toEqual([
+    ['editor.external', '["/opt/zed","{file}:{line}"]'],
+    ['editor.tabSize', '4'],
+  ]);
 });
 
 test('worktree settings save whole, so clearing the base removes it and custom needs its folder', async () => {
@@ -400,8 +466,12 @@ test('Coding Agents has a launch section per agent, dangerous rows in red, each 
       row.querySelector('label')?.textContent,
       row.querySelector('label')?.classList.contains('text-destructive'),
     ]);
-  expect(rows('claude')).toEqual([['Skip permissions', true]]);
+  expect(rows('claude')).toEqual([
+    ['Poll usage', false],
+    ['Skip permissions', true],
+  ]);
   expect(rows('codex')).toEqual([
+    ['Poll usage', false],
     ['Approval policy', false],
     ['Sandbox', true],
     ['Bypass approvals and sandbox', true],
@@ -437,10 +507,10 @@ test('Coding Agents has a launch section per agent, dangerous rows in red, each 
   ]);
 });
 
-test('Terminal & Editor has the message actions toggle, on by default, and saves it off', async () => {
+test('Terminal has the message actions toggle, on by default, and saves it off', async () => {
   const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
   await render(bridge);
-  await click(nav('Terminal & Editor'));
+  await click(nav('Terminal'));
   const toggle = document.getElementById('message-actions');
   expect(toggle?.closest('[data-setting-row]')?.textContent).toContain('Message Actions');
   expect(toggle?.getAttribute('aria-checked')).toBe('true');
@@ -448,10 +518,10 @@ test('Terminal & Editor has the message actions toggle, on by default, and saves
   expect(sets(calls)).toEqual([['terminal.messageActions', 'false']]);
 });
 
-test('Terminal & Editor opens web links in Mesa by default and saves the default browser', async () => {
+test('Terminal opens web links in Mesa by default and saves the default browser', async () => {
   const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
   await render(bridge);
-  await click(nav('Terminal & Editor'));
+  await click(nav('Terminal'));
   const links = document.getElementById('web-links') as HTMLSelectElement;
   expect(links.closest('[data-setting-row]')?.textContent).toContain('Open web links in');
   expect(links.value).toBe('mesa');
@@ -479,7 +549,7 @@ test('Projects picks a project and edits its overrides, each row naming the prof
   await click(nav('Projects'));
   const row = (id: string) => document.getElementById(id)?.closest('[data-setting-row]');
   const field = (id: string) => document.getElementById(id) as HTMLInputElement;
-  expect(field('project-settings-project').value).toBe('lantern-cove');
+  expect(field('project-settings-project').textContent).toBe('lantern-cove');
   expect(row('project-worktree-base')?.textContent).toContain('Profile: main');
   expect(row('project-worktree-fetch')?.textContent).toContain('Profile: on');
   expect(row('project-worktree-setup-mode')?.textContent).toContain('Profile: pnpm, install');
@@ -516,7 +586,7 @@ test('Projects picks a project and edits its overrides, each row naming the prof
     ['--', 'lantern-cove', 'terminal.theme', '"mesa-light"'],
   ]);
 
-  await choose(field('project-settings-project'), 'reef');
+  await pick(field('project-settings-project'), 'reef');
   // The old `dark` names Mesa Dark.
   expect(field('project-terminal-theme').value).toBe('mesa-dark');
   expect(
@@ -714,4 +784,61 @@ test('cancelling the vault picker, selecting the same folder, or a failed save k
         .join(),
     ).toContain(folder === '/h/refused' ? 'cannot write config' : '');
   }
+});
+
+test('Status bar previews the chips and saves its switch, layout, percent and hidden agents', async () => {
+  const { bridge, calls } = fakeBridge({
+    'config set': () => envelope({}),
+    'usage limits': () =>
+      envelope({
+        agents: [
+          {
+            agent: 'codex',
+            name: 'Codex',
+            at: new Date().toISOString(),
+            limits: [{ label: '5-hour limit', kind: '5h', window: '5-hour', percent: 47 }],
+            tightest: { label: '5-hour limit', kind: '5h', window: '5-hour', percent: 47 },
+          },
+        ],
+      }),
+  });
+  await render(bridge);
+  const section = document.querySelector('[aria-label="Status bar"]');
+  expect(section?.querySelector('[data-testid="status-bar-preview"]')?.textContent).toBe('47%');
+  await click(section?.querySelector<HTMLElement>('#appearance-status-bar') ?? undefined);
+  await click(section?.querySelector<HTMLElement>('[role="radio"][value="detailed"]') ?? undefined);
+  await click(
+    section?.querySelector<HTMLElement>('[role="radio"][value="remaining"]') ?? undefined,
+  );
+  await click(
+    [...(section?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]') ?? [])].find(
+      (button) => button.textContent === 'Antigravity CLI',
+    ),
+  );
+  expect(sets(calls)).toEqual([
+    ['appearance.statusBar', 'false'],
+    ['appearance.statusBarLayout', '"detailed"'],
+    ['appearance.statusBarPercent', '"remaining"'],
+    ['appearance.statusBarHidden', '["antigravity"]'],
+  ]);
+});
+
+test('Escape puts a changed text back and keeps the window, then closes it', async () => {
+  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+  const onOpenChange = vi.fn();
+  await renderSettings(bridge, { category: 'git', onOpenChange });
+  const field = document.querySelector<HTMLInputElement>('[placeholder="e.g. main"]');
+  const pressEscape = () =>
+    act(async () => {
+      field?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    });
+  await fill(field ?? undefined, 'low-tide');
+  await pressEscape();
+  expect(field?.value).toBe('');
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await pressEscape();
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(sets(calls)).toEqual([]);
 });

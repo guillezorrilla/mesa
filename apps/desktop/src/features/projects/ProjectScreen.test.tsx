@@ -7,12 +7,16 @@ import {
   click,
   envelope,
   fakeBridge,
-  impactReport,
   managedRow,
   PROJECTS,
   press,
   renderWithMesa,
+  testBot,
 } from '@/lib/testing';
+import { BotsContext, useBots } from '../bots/useBots';
+import { FileTabsRoot } from '../files/tabs/useFileTabs';
+import { SessionComposer } from './overview/SessionComposer';
+import { useOverviewState } from './overview/useOverviewState';
 import { ProjectScreen } from './ProjectScreen';
 
 const PROJECT = PROJECTS[0] as (typeof PROJECTS)[number];
@@ -31,20 +35,18 @@ const GOAL = 'Work on the imported Jira issue LC-12: Fix the tide alarm\nSource:
 /** The project screen on PROJECT, with no sessions, over `bridge`. */
 const renderScreen = (bridge: ReturnType<typeof fakeBridge>['bridge']) =>
   renderWithMesa(
-    <ProjectScreen
-      project={PROJECT}
-      sessions={[]}
-      onSession={() => undefined}
-      onVaultItem={() => undefined}
-      onChanged={() => undefined}
-      onUnregistered={() => undefined}
-      filesDirty={false}
-      onFilesDirtyChange={() => undefined}
-      onNewSession={() => undefined}
-      onAgentSettings={() => undefined}
-      onPrSetup={() => undefined}
-      onPr={() => undefined}
-    />,
+    <FileTabsRoot>
+      <ProjectScreen
+        project={PROJECT}
+        sessions={[]}
+        onSession={() => undefined}
+        onChanged={() => undefined}
+        onUnregistered={() => undefined}
+        onFilesDirtyChange={() => undefined}
+        onNewSession={() => undefined}
+        onAgentSettings={() => undefined}
+      />
+    </FileTabsRoot>,
     bridge,
   );
 
@@ -202,56 +204,66 @@ test('the Overview lists a session where the project is additional, marked from 
   } as const;
   const { bridge } = fakeBridge({ 'worktrees list': () => envelope([]) });
   const byTestId = await renderWithMesa(
-    <ProjectScreen
-      project={TIDE_POOL}
-      sessions={[
-        managedRow('aaaaaaaa', placed),
-        managedRow('bbbbbbbb', { ...placed, alive: false, lastState: ended }),
-      ]}
-      onSession={() => undefined}
-      onVaultItem={() => undefined}
-      onChanged={() => undefined}
-      onUnregistered={() => undefined}
-      filesDirty={false}
-      onFilesDirtyChange={() => undefined}
-      onNewSession={() => undefined}
-      onAgentSettings={() => undefined}
-      onPrSetup={() => undefined}
-      onPr={() => undefined}
-    />,
+    <FileTabsRoot>
+      <ProjectScreen
+        project={TIDE_POOL}
+        sessions={[
+          managedRow('aaaaaaaa', placed),
+          managedRow('bbbbbbbb', { ...placed, alive: false, lastState: ended }),
+        ]}
+        onSession={() => undefined}
+        onChanged={() => undefined}
+        onUnregistered={() => undefined}
+        onFilesDirtyChange={() => undefined}
+        onNewSession={() => undefined}
+        onAgentSettings={() => undefined}
+      />
+    </FileTabsRoot>,
     bridge,
   );
   expect(byTestId('project-active-session')).toHaveLength(1);
   expect(byTestId('project-recent-session')).toHaveLength(1);
+  expect(
+    byTestId('project-active-session')[0]?.querySelector('[data-logo="claude"]'),
+  ).not.toBeNull();
+  expect(
+    byTestId('project-recent-session')[0]?.querySelector('[data-logo="claude"]'),
+  ).not.toBeNull();
   expect(byTestId('session-from-lantern-cove').map((badge) => badge.textContent)).toEqual([
     'from lantern-cove',
     'from lantern-cove',
   ]);
 });
 
-test('the Impact tab, after Vault, shows Impact scoped to the project', async () => {
-  const { bridge, calls } = fakeBridge({
-    'worktrees list': () => envelope([]),
-    impact: () =>
-      envelope(
-        impactReport({
-          project: PROJECT.name,
-          sentence: `In the last 7 days in ${PROJECT.name}, Mesa caught 1 question the rules missed, across 1 session.`,
-        }),
-      ),
+test('the composer starts a session with another advisor than its project has, and what it checks', async () => {
+  const { bridge } = fakeBridge({
+    'bots list': () => envelope(['sage', 'harbour'].map((n) => testBot(n, { advisorLines: 400 }))),
   });
-  const byTestId = await renderScreen(bridge);
-  const tabs = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(
-    (b) => b.textContent,
-  );
-  expect(tabs.indexOf('impact')).toBe(tabs.indexOf('vault') + 1);
-  await click(
-    [...document.querySelectorAll<HTMLButtonElement>('nav button')].find(
-      (b) => b.textContent === 'impact',
-    ),
-  );
-  expect(byTestId('impact-summary')[0]?.textContent).toBe(
-    `In the last 7 days in ${PROJECT.name}, Mesa caught 1 question the rules missed, across 1 session.`,
-  );
-  expect(calls).toContainEqual(['--json', 'impact', '--days', '7', '--project', PROJECT.name]);
+  const project = { ...PROJECT, overrides: { advisor: { name: 'sage' } } };
+  function Screen() {
+    return (
+      <BotsContext value={useBots({ sessions: [], navigateLatest: () => undefined })}>
+        <SessionComposer
+          project={project}
+          state={useOverviewState()}
+          busy={false}
+          onStart={(input) => void started.push(input)}
+        />
+      </BotsContext>
+    );
+  }
+  const started: unknown[] = [];
+  const byTestId = await renderWithMesa(<Screen />, bridge);
+  const field = document.getElementById('session-advisor') as HTMLSelectElement;
+  expect([...field.options].map((option) => option.text)).toEqual([
+    'Sage (project)',
+    'No advisor',
+    'Sage',
+    'Harbour',
+  ]);
+  await choose(field, 'harbour');
+  await choose(byTestId('advisor-checks')[0], 'pull-request');
+  const form = byTestId('project-session-form')[0] as HTMLFormElement;
+  await act(async () => form.requestSubmit());
+  expect(started).toMatchObject([{ advisor: 'harbour', advisorChecks: 'pull-request' }]);
 });

@@ -9,6 +9,8 @@ export type UsageRecord = {
   model?: string;
   at: string;
   source: 'claude-transcript' | 'codex-rollout';
+  /** A tier other than the standard one (`fast`, `priority`, `geo-us`), joined by `+`. */
+  tier?: string;
   tokens: {
     input: number | null;
     output: number | null;
@@ -17,8 +19,12 @@ export type UsageRecord = {
     cacheWrite5m: number | null;
     cacheWrite1h: number | null;
   };
+  /** Set when the usage service reports the row (usage/pricing.ts), so prices apply to history. */
   priceVersion: string | null;
   estimatedCostUsd: number | null;
+  /** Who the Managed config said it was for when it was first read. */
+  org?: string;
+  person?: string;
 };
 
 export type UsageReport = {
@@ -52,6 +58,3 @@ export type UsageTotals = {
    */
   excluded: number;
 };
-
-export const count = (value: unknown): number | null =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;

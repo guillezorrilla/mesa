@@ -35,7 +35,7 @@ const button = (within: HTMLElement | undefined, label: string) =>
 test('an unpaired profile is offered the iPhone beta: the form link, its QR, and the pairing step', async () => {
   const { dialog } = await render('pending');
   expect(dialog()?.textContent).toContain('Mesa is on your iPhone');
-  expect(button(dialog(), 'Request TestFlight access')?.getAttribute('href')).toBe(PHONE_BETA_URL);
+  expect(button(dialog(), 'Request TestFlight access ')?.getAttribute('href')).toBe(PHONE_BETA_URL);
   expect(dialog()?.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml/);
   expect(dialog()?.textContent).toContain(
     'press Pair phone in Settings > Phone and scan the QR code',
@@ -52,9 +52,9 @@ test('Open Settings > Phone saves the offer as dismissed and opens Settings on P
   expect(dialog()).toBeUndefined();
 });
 
-test('Maybe later saves the offer as dismissed, and a dismissed offer stays gone', async () => {
+test('Not now saves the offer as dismissed, and a dismissed offer stays gone', async () => {
   const { dialog, calls } = await render('pending');
-  await click(button(dialog(), 'Maybe later'));
+  await click(button(dialog(), 'Not now'));
   expect(dialog()).toBeUndefined();
   expect(calls).toContainEqual(SAVED);
 

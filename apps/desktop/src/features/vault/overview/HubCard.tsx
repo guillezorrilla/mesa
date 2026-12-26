@@ -1,12 +1,13 @@
 import type { ProjectContext } from '@mesa/core';
 import { ChevronDown, ExternalLink, FileText } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { MarkdownView } from '@/components/MarkdownView';
+import { MarkdownView } from '@/components/text/MarkdownView';
+import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
-import { useOptional } from '@/lib/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
-import { NoteMarkdown, PROSE } from '../NoteMarkdown';
-import { useOpenInObsidian } from '../useOpenInObsidian';
+import { NoteMarkdown } from '../NoteMarkdown';
+import { useOpenInObsidian } from '../obsidian/useOpenInObsidian';
 
 /** The hub's height while folded, in pixels: Tailwind's max-h-96. */
 const FOLDED = 384;

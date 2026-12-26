@@ -12,8 +12,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { useOptional } from '@/lib/useCommand';
-import { projectsLabel } from '../cloudLines';
+import { useAct } from '@/lib/calls/useAct';
+import { useOptional } from '@/lib/calls/useCommand';
+import { projectsLabel } from '../entries/cloudLines';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { CloudProjectPicker } from './CloudProjectPicker';
 
@@ -57,17 +58,16 @@ function SwitchDialog(props: { gcp: GcpLogs; onClose: () => void; onSwitched: ()
   const { logs, setup, star, importMetrics } = useCloudLogsConfig();
   const [picked, setPicked] = useState(props.gcp.projects);
   const [importing, setImporting] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const { acting: busy, act } = useAct();
   const { recentProjects = [], starredProjects = [] } = logs ?? {};
   const added = (projects: string[]) => projects.filter((p) => !props.gcp.projects.includes(p));
-  const apply = async (projects: string[]) => {
-    setBusy(true);
-    const saved = await setup(projects, props.gcp.envs);
-    if (saved && importing) await importMetrics(added(projects));
-    setBusy(false);
-    if (saved) props.onSwitched();
-  };
-  const fix = (found.error?.details as { fix?: string } | undefined)?.fix;
+  const apply = (projects: string[]) =>
+    act(async () => {
+      const saved = await setup(projects, props.gcp.envs);
+      if (saved && importing) await importMetrics(added(projects));
+      if (saved) props.onSwitched();
+      return undefined;
+    });
   const unchanged =
     picked.length === props.gcp.projects.length &&
     picked.every((p) => props.gcp.projects.includes(p));
@@ -75,7 +75,8 @@ function SwitchDialog(props: { gcp: GcpLogs; onClose: () => void; onSwitched: ()
     <Dialog open onOpenChange={(next) => !next && props.onClose()}>
       <DialogContent
         data-testid="cloud-project-switcher"
-        className="max-h-[calc(100dvh-2rem)] sm:max-w-4xl"
+        size="window"
+        className="max-h-[calc(100dvh-2rem)]"
       >
         <DialogHeader>
           <DialogTitle>Select projects</DialogTitle>
@@ -89,7 +90,7 @@ function SwitchDialog(props: { gcp: GcpLogs; onClose: () => void; onSwitched: ()
           current={found.data?.current}
           picked={picked}
           onPicked={setPicked}
-          error={found.error && !found.busy ? { message: found.error.message, fix } : undefined}
+          error={found.busy ? undefined : found.error}
           onRetry={() => void found.refresh()}
           recent={recentProjects}
           starred={starredProjects}

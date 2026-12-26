@@ -1,0 +1,26 @@
+import { type Message, said } from '@/components/status/Toast';
+import { useGuardrailAsk } from '@/features/sessions/dialogs/useGuardrailAsk';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall } from '@/lib/calls/useCommand';
+
+/** A pull request as its form asks for it. */
+type NewPr = { title: string; body: string; base: string; draft: boolean };
+
+/** Pushes a checkout's branch and opens a pull request; a guardrail ask waits in `ask` for a yes. */
+export function useCreatePr(
+  target: { project: string; checkout?: string },
+  onMade: (number: number) => void,
+) {
+  const call = useCall();
+  const { acting, act } = useAct();
+  const { ask, waits, cancelAsk } = useGuardrailAsk<NewPr>();
+  const create = (pr: NewPr, yes = false) =>
+    act(async (): Promise<Message | undefined> => {
+      const result = await call('prs.create', { ...target, ...pr, yes });
+      if (waits(result, pr, yes)) return undefined;
+      if (!result.ok) return { text: result.error.message, tone: 'alert' };
+      onMade(result.data.number);
+      return said(`Created #${result.data.number}`, result.data);
+    });
+  return { acting, create, ask, cancelAsk };
+}

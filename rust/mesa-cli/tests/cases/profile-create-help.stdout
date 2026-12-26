@@ -1,0 +1,14 @@
+Usage: mesa profile create <name> [flags]
+
+Create a profile with its own vault; its setup guide runs when the app opens it
+
+Flags:
+  --vault <string>  Its vault: an existing one, or a new folder
+  --new-vault       A new vault beside the suggested one, ~/Documents/Mesa-<name>
+  --copy-settings   Start from this profile's settings, without its vault and keys
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

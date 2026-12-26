@@ -1,6 +1,6 @@
 # Automations
 
-Automations are optional, profile-local rules. With none defined, Mesa behaves as before. Rule management is available in the Automations screen and with `mesa automations list|add|remove|enable|disable --json`. Creating or enabling a rule never installs a scheduler or starts a run. Install, uninstall, status and pending approvals are also available there.
+Automations are optional, profile-local rules. With none defined, Mesa behaves as before. Rule management is available in the Automations screen and with `mesa automations list|add|edit|remove|enable|disable --json`. Creating or enabling a rule never installs a scheduler or starts a run. Install, uninstall, status and pending approvals are also available there.
 
 Add one rule as YAML or JSON:
 
@@ -19,6 +19,14 @@ The private file is `~/.mesa/work/automations.yaml`, an array of rules. Rule nam
 | `when: cron` | `cron: "*/2 * * * *"`: minute, hour, day of month, month, weekday |
 | `when: file` | `file: docs/spec.md`: path within the project |
 | `when: state` | `state: idle`: working, waiting-permission, waiting-question, idle, done or failed |
+| `when: pr` | `pr: check-failed`: opened, check-failed, checks-passed, review-asked (your review), review or comment, on an open pull request of the project |
+| `when: ticket` | optional `view: Sprint`: one of the project's followed ticket views; without it, every followed view |
+
+A pull request rule reads the project's forge from its `origin` remote: GitHub with `gh`, Bitbucket Cloud with `twg` (`mesa prs setup` shows whether each is ready). Each tick lists the open pull requests with their checks, reviews and comments; Bitbucket's failed checks are the head commit's build statuses. A fork's pull request never triggers. The first look records what is there and queues nothing; each later event queues one run, once. A CLI that is missing, signed out or not answering queues nothing, and `automations status --json` shows it under `forges`.
+
+A ticket rule reads the project's followed ticket views through its tracker, as `mesa tickets <project>` does. Each view's first read records what it lists and queues nothing; each ticket that newly appears in a watched view then queues one run, once. A project that follows no view, or whose source is not connected or needs a reconnect, queues nothing, and `automations status --json` shows it under `trackers`.
+
+An event rule's run knows its event. A `pr` run's goal or prompt is followed by the block PR events write: the pull request's link, the event, the check's name or the author, and quoted text only from a trusted author (GitHub's owners, members and collaborators) inside the untrusted-text fence; a Bitbucket author is named but never quoted. `run: open` on a `pr` rule starts the session in a worktree on the pull request's branch, unless an unended session already holds that branch: then the event is typed into it as a PR event would be, only while it is idle, with a decision receipt of the board's placement, and the run fails saying why when it is not. `run: open` on a `ticket` rule starts as `mesa open --from <ticket id>` does, the rule's goal after the ticket's. The run's receipt names the event id under `event`.
 
 Cron supports numeric values, `*`, comma lists, inclusive ranges and positive steps. Weekday 0 or 7 means Sunday. It uses local time. Invalid ranges, missing detail, unknown fields and details for a different trigger or action are refused before writes.
 
@@ -28,8 +36,15 @@ Cron supports numeric values, `*`, comma lists, inclusive ranges and positive st
 | `run: send` | Required Mesa `session` ID and `prompt` |
 | `run: open` | Required `goal` |
 | `run: refresh` | Optional `notes: false` to avoid notes runs |
+| `run: ask` | Required `bot` and `prompt`: what `mesa bots ask` would type into the bot's Home |
 
-Skill, Open and Refresh can specify `agent: claude` or `agent: codex`. Every rule must explicitly choose `guardrail: ask` or `guardrail: allow`; Allow never implies overriding Mesa's blocking guardrails. An absent `enabled` means true.
+Skill, Open and Refresh can specify `agent: claude` or `agent: codex`. Every rule must explicitly choose `guardrail: ask` or `guardrail: allow`, except a bot's, which starts as `allow`; Allow never implies overriding Mesa's blocking guardrails. An absent `enabled` means true.
+
+A `run: ask` rule belongs to its bot. It takes the bot's project when none is given (General for a bot with none, on a `cron` or `state` trigger), follows the bot's new name, is listed under `rules` by `mesa bots show <name> --json`, and is turned off when the bot is removed. A run opens the bot's Home when there is none. While the Home works or waits on the person the run stays queued, by the rule PR events use, and a `cron` rule has one waiting run at most. With `guardrail: ask` each run also shows in the Inbox until it is approved or cancelled. A bot's own sessions cannot add or change a rule: it proposes one in its chat.
+
+A bot's Heartbeat and check-ins are such rules too, with a `preset` in place of the prompt. `mesa bots heartbeat` and `mesa bots checkins` make them and `mesa automations add` refuses one. A bot cannot add, change or remove a rule: it proposes one (`mesa bots propose rule`), and the person applies it. A run that is not to happen now ends as `skipped` with its reason: `busy` (a Heartbeat only), `paused`, `budget` or `no active goal`.
+
+While a bot is paused its other rules' runs stay queued, one per rule: what a `pr`, `ticket`, `state` or `file` rule would see next is left for the ticks after `mesa bots resume`.
 
 ## Change-aware refresh
 

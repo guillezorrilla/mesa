@@ -1,5 +1,7 @@
-import type { Config, NativeResponse, ProjectRow, TreeRow } from '@mesa/core';
+import type { Config, ProjectRow, TreeRow } from '@mesa/core';
 import { DEFAULT_TERMINAL_PREFERENCES, reviewable } from '@mesa/core/browser';
+import type { OpenWay } from '@/features/files/useOpenFile';
+import type { WebLinkPlace } from '@/features/terminal/links/LinkMenuItems';
 import { TerminalPanel } from './TerminalPanel';
 import type { TerminalPanels } from './useTerminalPanels';
 
@@ -21,7 +23,6 @@ export function TerminalTiles({
   onFileLink,
   onWebLink,
   onOpenTerminal,
-  onReviewResponse,
 }: {
   rows?: TreeRow[];
   panels: TerminalPanels;
@@ -32,10 +33,9 @@ export function TerminalTiles({
   terminalPreferences?: Config['terminal'];
   projects?: readonly ProjectRow[];
   acting: boolean;
-  onFileLink?: (session: string, target: string) => void;
-  onWebLink: (session: string, url: string) => void;
+  onFileLink?: (session: string, target: string, way: OpenWay) => void;
+  onWebLink: (session: string, url: string, place?: WebLinkPlace) => void;
   onOpenTerminal: (id: string) => void;
-  onReviewResponse: (id: string, response: NativeResponse) => void;
 }) {
   const { liveRows, zoomed } = panels;
   const messageActions =
@@ -77,6 +77,7 @@ export function TerminalTiles({
     >
       <TerminalPanel
         sessionId={id}
+        agent={rows?.find((row) => row.id === id)?.agent}
         preferences={preferences(id)}
         onFileLink={onFileLink}
         onWebLink={onWebLink}
@@ -89,11 +90,7 @@ export function TerminalTiles({
         held={rows?.some((row) => row.id === id && row.managed && row.held)}
         zoomed={zoomed === id}
         onZoom={() => panels.toggleZoom(id)}
-        onReviewResponse={
-          messageActions && rows?.some((row) => row.id === id && reviewable(row))
-            ? (response) => onReviewResponse(id, response)
-            : undefined
-        }
+        messageActions={messageActions && rows?.some((row) => row.id === id && reviewable(row))}
       />
     </div>
   ));

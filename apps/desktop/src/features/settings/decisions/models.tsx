@@ -2,7 +2,7 @@ import type { KeyProvider } from '@mesa/core';
 import type { DecisionSite, SystemOneProvider } from '@mesa/core/browser';
 import { BrainCircuit, Cloud, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ExternalLink as Link } from '@/components/ExternalLink';
+import { ExternalLink as Link } from '@/components/controls/ExternalLink';
 
 export const TYPESAFE_CONSOLE = 'https://console.typesafe.ai/keys';
 

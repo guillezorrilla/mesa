@@ -40,3 +40,7 @@ The move (commit `desktop: group src into app, features, components and lib`) ch
 ## Amendment 2026-10-06: a Field may be labelled by its row (#633)
 
 A `Field` is one form control, labelled by itself or by the row or form that holds it, so the settings controls (`ChoiceField`, `ToggleField`, `RangeField`) and `ProjectField` carry the suffix too.
+
+## Amendment 2026-12-22: a folder is one concern (#1378)
+
+The rule above groups a full feature folder "by kind". It is by concern instead: past about 15 files, `components/`, `lib/` and a feature are folders named for what each is about (`features/usage/spend/`, `lib/bridge/`), never for the kind of file (`utils`, `hooks`, `types`). What the whole domain uses stays at its top, and no folder is made for one file. A component keeps its name when it moves, so the folder's word may repeat in it. `components/ui/` (shadcn's list) and `app/journeys/` (the tests that drive the whole window, one per area) are flat lists of one kind and stay flat.

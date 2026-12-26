@@ -5,12 +5,8 @@ import { cn } from '@/lib/utils';
  * do, a half-filled ring in progress, a filled check done; in the status's own color where the
  * tracker gives one (ClickUp), so statuses of one category tell apart.
  */
-export function StatusIcon(props: {
-  category: string;
-  color?: string | undefined;
-  className?: string;
-}) {
-  const className = cn('size-3.5 shrink-0', props.className);
+export function StatusIcon(props: { category: string; color?: string | undefined }) {
+  const className = 'size-3.5 shrink-0';
   const style = props.color ? { color: props.color } : undefined;
   if (props.category === 'done')
     return (

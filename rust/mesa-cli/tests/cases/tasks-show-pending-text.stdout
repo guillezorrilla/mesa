@@ -1,0 +1,3 @@
+t-tide0003  tides  pending  Label the chart's axes
+  held by t-tide0002
+  waits on t-tide0002 ready  Draw the tide chart

@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { Spinner } from '@/components/status/Spinner';
 import mesaLogo from '../../src-tauri/icons/128x128.png';
 
 /** The window until the first view is chosen: the Mesa mark and a spinner on the app background. */
@@ -12,7 +12,7 @@ export function LoadingScreen() {
       className="flex h-screen select-none flex-col items-center justify-center gap-4 bg-background"
     >
       <img src={mesaLogo} alt="" aria-hidden className="size-20 object-contain" />
-      <Loader2 aria-hidden className="size-5 animate-spin text-muted-foreground" />
+      <Spinner className="size-5 text-muted-foreground" />
     </div>
   );
 }

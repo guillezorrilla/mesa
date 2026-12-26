@@ -1,4 +1,4 @@
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 
 /** The project's selectable checkouts, including manual worktrees with no session. */
 export function useCheckouts(project: string) {

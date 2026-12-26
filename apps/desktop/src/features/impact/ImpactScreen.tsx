@@ -1,4 +1,4 @@
-import { PageHeader } from '@/components/PageHeader';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { ImpactPanel } from './ImpactPanel';
 
 /** The Impact screen (CONTEXT.md, Impact): what Mesa decided and kept, and what happened next. */

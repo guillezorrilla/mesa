@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { NewPromptForm } from './NewPromptForm';
 
 /** The select's value for New prompt: not a name a prompt can have (names are trimmed). */

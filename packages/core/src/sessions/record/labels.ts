@@ -1,4 +1,4 @@
-import { counted, firstLine, odds } from '../../lib/format.js';
+import { firstLine, odds, upperFirst } from '../../lib/format.js';
 import type { SessionRow } from '../board/rows.js';
 import { projectLabel } from './general.js';
 import type { SessionRecord, SessionReview } from './record.js';
@@ -31,16 +31,24 @@ export const sessionLabel = (s: {
   managed?: boolean;
 }) => (s.managed !== false && (s.name || reviewName(s) || s.agentName)) || s.id;
 
+/** A bot's name as a person reads it: `ci-watch` as "Ci watch". */
+export const botLabel = (name: string) => upperFirst(name.replaceAll('-', ' '));
+
 /**
- * What a session's card calls it: its name, else a review session's with its round and mode, else
+ * What a session's card calls it: its bot's name when it is a bot's Home, else its own name, else a review session's with its round and mode, else
  * the one its agent gives it, else its goal's first line, else `fallback` (its id).
  */
 export const sessionTitle = (
-  s: Pick<SessionRecord, 'id' | 'name' | 'review' | 'agentName' | 'goal'> & { managed?: boolean },
+  s: Pick<SessionRecord, 'id' | 'name' | 'review' | 'agentName' | 'goal'> & {
+    managed?: boolean;
+    home?: boolean;
+    bot?: string;
+  },
   fallback = s.id,
 ) =>
   (s.managed !== false &&
-    (s.name ||
+    ((s.home && s.bot && botLabel(s.bot)) ||
+      s.name ||
       (s.review && reviewLabel(s.review)) ||
       s.agentName ||
       (s.goal && firstLine(s.goal)))) ||
@@ -164,15 +172,9 @@ export const wantsName = (s: SessionRow) =>
   ) &&
   Boolean(s.goal?.trim() || s.conversation);
 
-/** A number of sessions as it reads: `1 session`, `2 sessions`. */
-export const sessionCount = (n: number) => counted(n, 'session');
-
 /** Said with every adoption (CONTEXT.md, Adopted session): two agents on one transcript interleave it. */
 export const ADOPTION_WARNING =
   'end the session in its original terminal first: both hold the same transcript';
-
-/** What a queued session shows in place of its output. */
-export const waitingOn = (after: string | undefined) => `waiting on ${after}`;
 
 /** Why a session may have no output log, as `mesa logs` and the Board's Log say it. */
 export const NO_OUTPUT_LOG =

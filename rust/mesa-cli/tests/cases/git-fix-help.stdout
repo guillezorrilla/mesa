@@ -1,0 +1,14 @@
+Usage: mesa git fix <project> [flags]
+
+Run a checkout's pre-commit hook; when it fails, hand its output to the idle session working there, or start one, to fix and stage (never --no-verify)
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --session <string>   Hand it to this session instead of the one in the checkout
+  --new                Start a new session in the checkout with it as its goal
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

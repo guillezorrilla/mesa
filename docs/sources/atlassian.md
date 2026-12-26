@@ -4,12 +4,12 @@ Mesa connects to Atlassian (Jira and Confluence Cloud) with OAuth 2.0 (3LO) thro
 
 ## Scopes
 
-Classic and granular scopes, space-separated, exactly as the broker asks for them (`apps/broker/src/providers.ts`) and as the app registers them:
+Classic and granular scopes, space-separated, exactly as the broker asks for them (`apps/broker/src/oauth/providers.ts`) and as the app registers them:
 
 | Scope | For |
 | --- | --- |
 | `read:jira-work` | Jira projects, issues, comments |
-| `write:jira-work` | assigning a ticket to the signed-in person, the one write (#695) |
+| `write:jira-work` | assigning a ticket to the signed-in person (#695), moving it to another status, and commenting on it (#1581), the three writes |
 | `read:jira-user` | Jira users named on issues |
 | `read:board-scope:jira-software` | Jira boards, for a ticket view (#693) |
 | `read:sprint:jira-software` | a board's active and future sprints, for a ticket view |
@@ -21,7 +21,7 @@ Classic and granular scopes, space-separated, exactly as the broker asks for the
 | `read:me` | the signed-in account, shown in `mesa sources list` |
 | `offline_access` | a refresh token, so a connection outlives the one-hour access token |
 
-All are read scopes except `write:jira-work`, which Mesa uses for one thing: `PUT /rest/api/3/issue/<key>/assignee` with the signed-in account's id, when a person assigns a ticket to themselves in the Tickets tab or `mesa tickets assign`. Each assignment leaves a receipt. Mesa never edits, comments on, or transitions an issue, and never writes to Confluence.
+All are read scopes except `write:jira-work`, which Mesa uses for three things: `PUT /rest/api/3/issue/<key>/assignee` with the signed-in account's id, when a person assigns a ticket to themselves in the app or `mesa tickets assign`, and `POST /rest/api/3/issue/<key>/transitions`, when they move one to another status (`mesa tickets move`, or a start with Move to In Progress on), and `POST /rest/api/3/issue/<key>/comment`, when they write a comment (`mesa tickets comment`), sent as plain paragraphs: Markdown in it stays as typed. Each leaves a receipt. Mesa never edits an issue's other fields, and never writes to Confluence.
 
 `read:hierarchical-content:confluence` is requested and configured in the app, but in the live sign-in (2026-10-01) Atlassian did not grant it on the token: `GET /wiki/api/v2/pages/{id}/ancestors` answered 401 "scope does not match", while `GET /wiki/api/v2/pages/{id}/direct-children` worked. A page's tree is built from its children, not its ancestors.
 
@@ -46,7 +46,7 @@ A 429, or a 503 with `Retry-After`, waits as `Retry-After` asks (at most 60 s; 1
 
 ## Callback route
 
-The only callback URL registered with Atlassian is the broker's:
+The only callback URL registered with Atlassian is the broker's at its old address, which `ATLASSIAN_CALLBACK` in `apps/broker/wrangler.toml` names ([docs/broker.md](../broker.md)):
 
 ```
 https://mesa-broker.guillecoto94.workers.dev/callback/atlassian
@@ -54,7 +54,7 @@ https://mesa-broker.guillecoto94.workers.dev/callback/atlassian
 
 The broker relays it to Mesa's loopback listener (`http://127.0.0.1:<port>/callback`, the port named in `state`). A self-hosted broker registers its own `https://<worker>/callback/atlassian`.
 
-The app listing's privacy policy and terms are the broker's pages:
+The app listing's privacy policy and terms are the broker's addresses, the first of which leads to `https://mesaai.dev/privacy`:
 
 - `https://mesa-broker.guillecoto94.workers.dev/privacy`
 - `https://mesa-broker.guillecoto94.workers.dev/terms`
@@ -73,14 +73,16 @@ Tried on 2026-10-02 against a company Atlassian site whose admin does not block 
 
 Where an org admin blocks unapproved third-party apps (Atlassian Administration > Security > User security > App access rules, or user-installed app settings), Atlassian refuses the consent itself or asks the user to request approval, so no code reaches the broker and `mesa sources connect` ends with the callback's error and stores nothing. The admin approves "Mesa" in Atlassian Administration, after which the same one-click Connect works. This blocked case was not tried live (no such site was available).
 
-## What the Tickets tab reads
+## What Tasks reads
 
 `mesa tickets` (CONTEXT.md, Ticket view) makes only GETs through the same authorized fetch:
 
 - Boards: `/rest/agile/1.0/board?name=<q>`. When a view is added, the board's name is found by paging `/board?startAt=<n>` (reading `/board/<id>` would need `read:issue-details:jira`, which Mesa does not ask for), and its sprints are read once to check it has any. A board view's sprints: `/board/<id>/sprint?state=active`, or `state=future` for the next sprint, read again every time the list is.
 - Saved filters: `/rest/api/3/filter/search?filterName=<q>`, and one by `/filter/<id>` when a view is added.
 - Tickets: `/rest/api/3/search/jql` with `fields=summary,status,assignee,priority`, the first 100 per view. One ticket's panel reads it as an import does (its `renderedFields` and every page of comments).
+- The list of every tracker (`mesa tickets` with no project): the same search, a page of 100 per site by its `nextPageToken`, also with `project`, `parent` and the Sprint field, whose id `/rest/api/3/field` gives by its type (`com.pyxis.greenhopper.jira:gh-sprint`). The sprint is the active one, else a future one, and a closed one only for a done ticket; the epic is the parent one level up. Its scopes (`mesa tickets scopes`) are `/rest/api/3/project/search`, up to 500 a site. A project's boards are `/rest/agile/1.0/board?projectKeyOrId=<id>`, the first 50 (kanban boards, which have no sprint, left out), and a board's sprints `/rest/agile/1.0/board/<id>/sprint?state=active,future`.
 - Assigning: `PUT /rest/api/3/issue/<key>/assignee`, the account id from `/me`. Atlassian lists the classic `write:jira-work` as its current scope; the granular `write:issue:jira` is Beta.
+- Moving: `GET /rest/api/3/issue/<key>?fields=status&expand=transitions` for the status now and the transitions open to the person, then `POST /rest/api/3/issue/<key>/transitions` with the one that leads to the status picked, the first where several do. A transition that needs a field filled in is refused with Jira's own message.
 
 Jira Software's API takes granular scopes only. A connection made before Mesa asked for them is answered 401 "scope does not match". The board view then says to reconnect, and the connection stays connected for everything else.
 

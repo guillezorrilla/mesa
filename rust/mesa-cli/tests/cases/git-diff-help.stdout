@@ -1,0 +1,17 @@
+Usage: mesa git diff <project> [paths...] [flags]
+
+Show a working or staged diff in a selected project checkout, or everything since a base
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --staged             Show staged changes
+  --full               Include every unchanged line as context
+  --base <string>      Compare with where the checkout left this ref: its commits, edits and new files
+  --untracked          Show new files too
+  --ignore-whitespace  Leave out changes that are only white space
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

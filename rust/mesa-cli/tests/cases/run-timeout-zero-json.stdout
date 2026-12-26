@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"usage","message":"the timeout is whole seconds, 1 or more, not 0"}}

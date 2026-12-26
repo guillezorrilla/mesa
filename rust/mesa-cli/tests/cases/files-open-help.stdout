@@ -1,0 +1,16 @@
+Usage: mesa files open <project> <path> [flags]
+
+Open a file where the project opens its files: in Mesa, or in your own editor (editor.openIn)
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --line <string>      Exact one-based line target
+  --in <string>        mesa or external, whatever the setting
+  --other              The one the setting does not name
+  --decide             For the app: when the file opens in Mesa, say so and leave it to the caller
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

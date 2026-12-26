@@ -1,14 +1,15 @@
 import { FolderOpen } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { useState } from 'react';
+import { CHOICE_CARD } from '@/components/controls/ChoiceCards';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { InstallButton } from '@/features/doctor/InstallButton';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { cn } from '@/lib/utils';
 
 /**
  * Where Mesa keeps its memory: one of Obsidian's vaults, most recent first, a new folder, or
@@ -35,9 +36,9 @@ export function VaultStep(props: {
     : [];
   // Without Obsidian, a stale vault list is no reason to pick an old vault: a new one is. That
   // holds after Install too, so a missing Obsidian is remembered for the step.
-  const missing = useRef(false);
-  if (!props.obsidian) missing.current = true;
-  const selected = chosen ?? (missing.current ? choices.data?.suggested : options[0]?.path);
+  const [missing, setMissing] = useState(!props.obsidian);
+  if (!props.obsidian && !missing) setMissing(true);
+  const selected = chosen ?? (missing ? choices.data?.suggested : options[0]?.path);
   const create = () =>
     act(async () => {
       if (!selected || !(await run('profile.init', { vault: selected }))) return undefined;
@@ -46,9 +47,6 @@ export function VaultStep(props: {
     });
   return (
     <div className="space-y-4">
-      <Muted>
-        Mesa keeps notes, decisions and receipts as plain Markdown in an Obsidian vault on this Mac.
-      </Muted>
       {!props.obsidian && (
         <Alert data-testid="obsidian-missing">
           <AlertDescription className="space-y-2">
@@ -74,7 +72,7 @@ export function VaultStep(props: {
           <div
             key={option.path}
             data-testid="vault-choice"
-            className="flex items-start gap-3 rounded-md border px-3 py-2 text-sm has-[[data-state=checked]]:border-primary"
+            className={cn(CHOICE_CARD, 'flex items-start gap-3 py-2 text-sm')}
           >
             <RadioGroupItem id={`vault-${index}`} value={option.path} className="mt-0.5" />
             <Label htmlFor={`vault-${index}`} className="block min-w-0 cursor-pointer font-normal">

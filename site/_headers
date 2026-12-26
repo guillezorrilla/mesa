@@ -1,0 +1,35 @@
+# The share pages (ADR-0041): their address holds a key, so nothing but Mesa's own script runs on them.
+/s/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://broker.mesaai.dev; frame-src mesa:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache, no-transform
+
+/s
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://broker.mesaai.dev; frame-src mesa:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache, no-transform
+
+/b
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https:; frame-src mesa:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache, no-transform
+
+# An invitation to a company's library: what it says stands in the address, and the page fetches nothing.
+/join
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; frame-src mesa:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache, no-transform
+
+# The privacy policy: no script runs on it, the visit counter included.
+/privacy
+  Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-cache, no-transform

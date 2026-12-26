@@ -1,0 +1,15 @@
+Usage: mesa vault search [words...] [flags]
+
+Find the vault's current knowledge with every word in it, or half the content words of a longer phrase: paths, notes, canvases, and bases; your company's notes too (org: paths). Leaves out and counts receipts, the log, the index, archive/ and superseded decisions
+
+Flags:
+  --project <string>  Only the items of this project
+  --type <string>     Only one kind (markdown, canvas, base, attachment, other) or category (raw, wiki, projects, receipts, daily, index, log, agents, user)
+  --limit <string>    How many to list (default 10, or 50 with --all)
+  --all               Search everything: what it leaves out too, and items with only 2 words of a longer phrase
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

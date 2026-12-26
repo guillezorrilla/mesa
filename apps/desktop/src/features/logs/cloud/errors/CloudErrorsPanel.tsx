@@ -1,23 +1,23 @@
 import type { CloudErrorGroup } from '@mesa/core';
 import { groupKey } from '@mesa/core/browser';
 import { RefreshCw, Sparkles } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
-import { CenteredState } from '@/components/CenteredState';
-import { IconButton } from '@/components/IconButton';
+import { useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
+import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
-import type { CloudAsked, CloudFilters } from '@/lib/client/logs';
-import { useOptional } from '@/lib/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
+import type { CloudAsked, CloudFilters } from '@/lib/client/projects/logs';
 import { cn } from '@/lib/utils';
-import { AskAnswerPanel } from '../AskAnswerPanel';
-import { CloudReadAlert } from '../CloudReadAlert';
-import { CloudSessionDialogs } from '../CloudSessionDialogs';
-import { ProdAskDialog } from '../ProdAskDialog';
-import { useCloudSession } from '../useCloudSession';
-import { useDeploys } from '../useDeploys';
-import { useLogAsk } from '../useLogAsk';
+import { AskAnswerPanel } from '../ask/AskAnswerPanel';
+import { ProdAskDialog } from '../ask/ProdAskDialog';
+import { useLogAsk } from '../ask/useLogAsk';
+import { useDeploys } from '../deploys/useDeploys';
+import { CloudSessionDialogs } from '../session/CloudSessionDialogs';
+import { useCloudSession } from '../session/useCloudSession';
+import { CloudReadAlert } from '../setup/CloudReadAlert';
 import { useLogsKept } from '../useLogsKept';
 import { CloudErrorGroupRow } from './CloudErrorGroupRow';
 import { ErrorDetailPanel } from './ErrorDetailPanel';
@@ -40,8 +40,8 @@ export function CloudErrorsPanel(props: {
   filters: CloudFilters;
   /** Names the read in the status line: its projects and env. */
   reading: string;
-  onAsk: (group: CloudErrorGroup) => void;
-  onExplore: (query: CloudFilters) => void;
+  onAsked: () => void;
+  onExplore: (query: CloudFilters, group: CloudErrorGroup) => void;
   onSession: (id: string) => void;
 }) {
   const errors = useOptional('logs.errors', props.filters);
@@ -57,30 +57,29 @@ export function CloudErrorsPanel(props: {
   const summarise = useLogAsk({ ...props.filters, severity: 'error' }, undefined, setSummary);
   // The last result stays shown, dimmed, while another reads (or after Cancel).
   const readKey = JSON.stringify(props.filters);
-  const last = useRef(errors.data);
-  if (errors.data && cancelled !== readKey) last.current = errors.data;
-  const shown = cancelled === readKey ? last.current : (errors.data ?? last.current);
+  const [last, setLast] = useState(errors.data);
+  if (errors.data && errors.data !== last && cancelled !== readKey) setLast(errors.data);
+  const shown = cancelled === readKey ? last : (errors.data ?? last);
   const waiting = errors.busy && cancelled !== readKey;
   const stale = waiting && shown !== errors.data;
   const groups = shown?.groups;
   const incidents = shown?.incidents;
-  const byKey = useMemo(() => new Map((groups ?? []).map((g) => [groupKey(g), g])), [groups]);
-  const items = useMemo(
-    () => errorItems(byKey, incidents ?? [], sort, newOnly),
-    [byKey, incidents, sort, newOnly],
-  );
+  const byKey = new Map((groups ?? []).map((g) => [groupKey(g), g]));
+  const items = errorItems(byKey, incidents ?? [], sort, newOnly);
   const first = items[0];
   const chosenKey =
-    selected && byKey.has(selected)
+    selected &&
+    items.some((item) =>
+      item.kind === 'group'
+        ? item.key === selected
+        : item.members.some((member) => member.key === selected),
+    )
       ? selected
       : first?.kind === 'incident'
         ? first.incident.origin
         : first?.key;
   const chosen = chosenKey ? byKey.get(chosenKey) : undefined;
-  const related = useMemo(
-    () => (chosenKey ? relatedOf(chosenKey, incidents ?? [], byKey) : []),
-    [chosenKey, incidents, byKey],
-  );
+  const related = chosenKey ? relatedOf(chosenKey, incidents ?? [], byKey) : [];
   const refresh = () => {
     setCancelled(undefined);
     void errors.refresh();
@@ -90,7 +89,10 @@ export function CloudErrorsPanel(props: {
       {waiting && (
         <ErrorsStatus
           what={`Reading and grouping ${props.reading} errors`}
-          onCancel={() => setCancelled(readKey)}
+          onCancel={() => {
+            setCancelled(readKey);
+            errors.forget();
+          }}
         />
       )}
       <CloudReadAlert error={errors.error} warnings={shown?.warnings} onRetry={refresh} />
@@ -140,7 +142,7 @@ export function CloudErrorsPanel(props: {
               waiting ? (
                 <ErrorsSkeleton part="list" />
               ) : (
-                <CenteredState message="Errors read here once the range is read." />
+                <CenteredState message="Choose Refresh to read error groups for this time range." />
               )
             ) : items.length ? (
               <ul aria-label="Error groups" className="divide-y">
@@ -170,8 +172,8 @@ export function CloudErrorsPanel(props: {
               <CenteredState
                 message={
                   newOnly
-                    ? 'No new errors in this range.'
-                    : 'No errors in this range. Widen the range or pick another env.'
+                    ? 'No new errors in this range. Turn off New only to see recurring errors.'
+                    : 'No errors in this range. Choose a longer time range or another environment.'
                 }
               />
             )}
@@ -186,15 +188,23 @@ export function CloudErrorsPanel(props: {
               filters={props.filters}
               deploys={deploys}
               onSelect={setSelected}
-              onAsk={props.onAsk}
+              onAsked={props.onAsked}
+              onCarry={cloudSession.carry}
               onFix={cloudSession.fix}
-              onExplore={props.onExplore}
+              onExplore={(query) => {
+                setSelected(chosenKey);
+                props.onExplore(query, chosen);
+              }}
             />
           ) : waiting && !shown ? (
             <ErrorsSkeleton part="detail" />
           ) : (
             <CenteredState
-              message={shown ? 'Pick an error on the left to see it here.' : 'Nothing read yet.'}
+              message={
+                items.length
+                  ? 'Select an error group to see its details.'
+                  : 'Error details appear here when the list has results.'
+              }
             />
           )}
         </div>

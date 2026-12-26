@@ -1,7 +1,8 @@
 import type { CloudDeploy, CloudErrorGroup } from '@mesa/core';
 import { groupKey, plainTitle, startedAfter } from '@mesa/core/browser';
 import { Rocket } from 'lucide-react';
-import { Sparkline } from '@/components/Sparkline';
+import { Sparkline } from '@/components/figures/Sparkline';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { dayTime } from '../../shared/logLines';
 import { ServiceDot } from '../../shared/ServiceDot';
@@ -9,8 +10,8 @@ import { ErrorBadge } from './ErrorBadge';
 import { ERROR_ROW } from './errorRow';
 
 /**
- * An error group in the Errors list, one fixed height: its title without ids and numbers over its
- * service, badge, the deploy it started soon after and last seen; its count and a sparkline of the range in one right-hand column.
+ * An error group in the Errors list, one minimum height: its title without ids and numbers over its
+ * service, badge, the deploy it started soon after and first and last seen; its count and a sparkline of the range in one right-hand column.
  */
 export function CloudErrorGroupRow(props: {
   group: CloudErrorGroup;
@@ -20,6 +21,7 @@ export function CloudErrorGroupRow(props: {
   deploys: readonly CloudDeploy[];
   onSelect: () => void;
 }) {
+  const now = useNow();
   const { group } = props;
   const afterDeploy = startedAfter(group, props.deploys);
   return (
@@ -59,12 +61,18 @@ export function CloudErrorGroupRow(props: {
               <Rocket aria-hidden className="size-3 text-state-waiting" />
             </span>
           )}
-          <span className="ml-auto shrink-0 tabular-nums">{dayTime(group.lastSeen)}</span>
+        </span>
+        <span className="flex flex-wrap gap-x-3 text-[11px] text-muted-foreground tabular-nums">
+          <span>First seen {dayTime(group.firstSeen, now) || 'unknown'}</span>
+          <span>Last seen {dayTime(group.lastSeen, now) || 'unknown'}</span>
         </span>
       </span>
       <span className="grid justify-items-end gap-1">
         <span className="font-mono text-[12px] font-semibold text-state-failed tabular-nums">
-          {group.count.toLocaleString()}
+          {group.count.toLocaleString()}{' '}
+          <span className="font-sans text-[11px] font-normal text-muted-foreground">
+            {group.count === 1 ? 'event' : 'events'}
+          </span>
         </span>
         {group.spark ? (
           <Sparkline

@@ -6,11 +6,11 @@ const WEEKDAYS: Record<string, string> = { '*': 'Every day', '1-5': 'Weekdays', 
 const two = (n: string) => n.padStart(2, '0');
 
 /**
- * A cron schedule in words for its common shapes: every minute or N minutes, hourly, or a daily
- * time on every day, weekdays, weekends or one weekday.
+ * A cron schedule in words for its common shapes: every minute or N minutes, hourly or every N
+ * hours, or a daily time on every day, weekdays, weekends or one weekday.
  * ponytail: any other shape reads as its expression; add a shape when rules use it.
  */
-function cronWords(expression: string) {
+export function cronWords(expression: string) {
   const [minute = '', hour = '', day, month, weekday = ''] = expression.trim().split(/\s+/);
   const number = /^\d+$/;
   if (day === '*' && month === '*') {
@@ -19,12 +19,29 @@ function cronWords(expression: string) {
       if (/^\*\/\d+$/.test(minute)) return `Every ${minute.slice(2)} minutes`;
       if (number.test(minute)) return `Every hour at :${two(minute)}`;
     }
+    if (minute === '0' && weekday === '*' && /^\*\/\d+$/.test(hour))
+      return `Every ${hour.slice(2)} hours`;
     const days =
       WEEKDAYS[weekday] ?? (number.test(weekday) ? DAYS[Number(weekday) % 7] : undefined);
     if (days && number.test(minute) && number.test(hour))
       return `${days} at ${two(hour)}:${two(minute)}`;
   }
   return `On cron ${expression}`;
+}
+
+/** A pull request event in a project, in words. */
+function prWords(event: AutomationRule['pr'], project: string) {
+  if (event === 'opened') return `When a pull request opens in ${project}`;
+  if (event === 'check-failed') return `When a check fails on a pull request in ${project}`;
+  if (event === 'checks-passed') return `When the checks of a pull request in ${project} pass`;
+  if (event === 'review-asked') return `When a pull request in ${project} asks for your review`;
+  if (event === 'review') return `When a pull request in ${project} gets a review`;
+  return `When a pull request in ${project} gets a comment`;
+}
+
+/** A new ticket in a project's followed views, or in one of them, in words. */
+function ticketWords(view: string | undefined, project: string) {
+  return `When a new ticket appears in ${project}'s ${view ? `${view} view` : 'followed views'}`;
 }
 
 /** A rule as one sentence: when it fires, what it does, and whether it asks first. */
@@ -34,14 +51,21 @@ export function describeAutomation(rule: AutomationRule): string {
       ? cronWords(rule.cron ?? '')
       : rule.when === 'file'
         ? `When ${rule.file} changes`
-        : `When a session becomes ${rule.state}`;
+        : rule.when === 'pr'
+          ? prWords(rule.pr, rule.project)
+          : rule.when === 'ticket'
+            ? ticketWords(rule.view, rule.project)
+            : rule.when === 'asked'
+              ? `When ${rule.bot} is asked on a ticket or a pull request in ${rule.project}`
+              : `When a session becomes ${rule.state}`;
   const action = {
     skill: `run skill ${rule.skill}`,
     send: `message session ${rule.session}`,
     open: 'open a session',
     refresh: 'refresh sources',
+    ask: `ask ${rule.bot}`,
   }[rule.run];
   const agent = rule.agent ? ` with ${AGENT_LABELS[rule.agent]}` : '';
   const guardrail = rule.guardrail === 'ask' ? 'asks first' : 'runs without asking';
-  return `${when}: ${action}${agent}, ${guardrail}`;
+  return `${when}, ${action}${agent}, ${guardrail}`;
 }

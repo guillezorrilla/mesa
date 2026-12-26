@@ -1,22 +1,26 @@
-import type { Config, NativeResponse } from '@mesa/core';
+import type { Config } from '@mesa/core';
 import { ExternalLink, Maximize2, Minimize2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import type { OpenWay } from '@/features/files/useOpenFile';
+import type { WebLinkPlace } from '@/features/terminal/links/LinkMenuItems';
 import { Terminal } from '@/features/terminal/Terminal';
+import { SessionAgentIcon } from '../state/SessionAgentIcon';
 import { MessageActions } from './MessageActions';
 
 /**
  * One session's embedded terminal under the board: open it in the terminal app, or close it.
- * With `onReviewResponse`, hovering it offers Copy and Replies for the latest reply.
+ * With `messageActions`, hovering it offers Copy for the latest reply.
  */
 export function TerminalPanel(props: {
   sessionId: string;
+  agent?: string;
   preferences?: Config['terminal'];
   busy: boolean;
   onOpenExternal: () => void;
   onClose: () => void;
-  onFileLink?: (session: string, target: string) => void;
-  onWebLink?: (session: string, url: string) => void;
+  onFileLink?: (session: string, target: string, way: OpenWay) => void;
+  onWebLink?: (session: string, url: string, place?: WebLinkPlace) => void;
   grid?: boolean;
   selected?: boolean;
   /** The session in view: its terminal takes the keyboard. */
@@ -25,7 +29,7 @@ export function TerminalPanel(props: {
   held?: boolean;
   zoomed?: boolean;
   onZoom?: () => void;
-  onReviewResponse?: (response: NativeResponse) => void;
+  messageActions?: boolean;
 }) {
   const fill = props.grid || props.selected;
   const terminal = (
@@ -50,7 +54,10 @@ export function TerminalPanel(props: {
     >
       {!props.selected && (
         <CardHeader className="flex flex-row items-center justify-between gap-2 border-b px-4 py-2">
-          <CardTitle className="min-w-0 truncate font-mono text-sm">{props.sessionId}</CardTitle>
+          <CardTitle className="flex min-w-0 items-center gap-1.5 font-mono text-sm">
+            <SessionAgentIcon agent={props.agent} className="size-3.5" />
+            <span className="truncate">{props.sessionId}</span>
+          </CardTitle>
           <div className="flex shrink-0 gap-1">
             {props.grid && (
               <Button
@@ -86,12 +93,8 @@ export function TerminalPanel(props: {
           </div>
         </CardHeader>
       )}
-      {props.onReviewResponse ? (
-        <MessageActions
-          sessionId={props.sessionId}
-          className={fill ? 'flex-1' : undefined}
-          onReview={props.onReviewResponse}
-        >
+      {props.messageActions ? (
+        <MessageActions sessionId={props.sessionId} className={fill ? 'flex-1' : undefined}>
           {terminal}
         </MessageActions>
       ) : (

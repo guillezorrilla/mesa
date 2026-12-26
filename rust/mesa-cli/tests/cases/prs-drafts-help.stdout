@@ -1,0 +1,12 @@
+Usage: mesa prs drafts <project> <number> [flags]
+
+List your pending draft comments on a pull request
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -62,8 +62,8 @@ export const TERMINAL_PRESETS = {
     label: 'Mesa Light',
     colors: palette(
       '#ffffff #18181b #18181b #d4d4d8',
-      '#27272a #dc2626 #16a34a #ca8a04 #2563eb #c026d3 #0891b2 #a1a1aa',
-      '#71717a #ef4444 #22c55e #eab308 #3b82f6 #d946ef #06b6d4 #d4d4d8',
+      '#e4e4e7 #b91c1c #15803d #a16207 #1d4ed8 #a21caf #0e7490 #52525b',
+      '#71717a #dc2626 #16a34a #ca8a04 #2563eb #c026d3 #0891b2 #3f3f46',
     ),
   },
   // https://github.com/folke/tokyonight.nvim/blob/main/extras/alacritty/tokyonight_night.toml
@@ -201,4 +201,37 @@ export function terminalPalette(
   if (theme === 'custom') return { ...followed, ...terminal.colors };
   if (theme === 'follow') return followed;
   return TERMINAL_PRESETS[theme].colors;
+}
+
+/** Whether `colors` is a light palette: its background nearer white than black. */
+const isLight = (colors: TerminalColors) => {
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(colors.background.slice(at, at + 2), 16));
+  return 0.299 * (r ?? 0) + 0.587 * (g ?? 0) + 0.114 * (b ?? 0) > 128;
+};
+
+/** xterm's own 6x6x6 color cube, 16 to 231. */
+const CUBE = [0, 95, 135, 175, 215, 255];
+const hex = (level: number) => Math.round(level).toString(16).padStart(2, '0');
+
+/**
+ * What a light palette adds to xterm for an agent that draws for a dark terminal (Claude Code's
+ * dark theme, seen through tmux as 256 colors): the dark half of the grey ramp (232 to 243, its
+ * prompt rows) turned light, its light half kept, and every text color held to WCAG AA contrast
+ * against the cell it is drawn on. Nothing for a dark palette.
+ */
+export function lightTerminalOptions(colors: TerminalColors): {
+  extendedAnsi?: string[];
+  minimumContrastRatio: number;
+} {
+  if (!isLight(colors)) return { minimumContrastRatio: 1 };
+  const cube = Array.from({ length: 216 }, (_, i) => {
+    const [r, g, b] = [Math.floor(i / 36), Math.floor(i / 6) % 6, i % 6].map((n) => CUBE[n] ?? 0);
+    return `#${hex(r ?? 0)}${hex(g ?? 0)}${hex(b ?? 0)}`;
+  });
+  const ramp = Array.from({ length: 24 }, (_, i) => {
+    const level = 8 + 10 * i;
+    const shown = i < 12 ? 250 - level / 2 : level;
+    return `#${hex(shown).repeat(3)}`;
+  });
+  return { extendedAnsi: [...cube, ...ramp], minimumContrastRatio: 4.5 };
 }

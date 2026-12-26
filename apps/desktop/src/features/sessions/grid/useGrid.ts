@@ -1,7 +1,7 @@
 import type { GridGroup } from '@mesa/core';
 import { useState } from 'react';
-import { warningOf } from '@/components/Toast';
-import { useRun } from '@/lib/useCommand';
+import { warningOf } from '@/components/status/Toast';
+import { useRun } from '@/lib/calls/useCommand';
 import type { TerminalPanels } from '../terminals/useTerminalPanels';
 import type { SessionAct } from '../useSessionAct';
 

@@ -5,7 +5,8 @@
 # In CI they come from the release environment's secrets instead.
 
 RELEASE_VARS="APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_BASE64
-  TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
+  TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  MESA_GOOGLE_CLIENT_ID MESA_GOOGLE_CLIENT_SECRET MESA_MICROSOFT_CLIENT_ID"
 REPO=${REPO:-guillezorrilla/mesa}
 DIST=release/dist
 # Where Tauri leaves the universal build: the app, its update archive, the DMG.
@@ -40,6 +41,9 @@ require() {
 version=$(sh scripts/release/version.sh)
 case $version in *-beta.*) beta=1 ;; *) beta=0 ;; esac
 dmg="Mesa_${version}_universal.dmg"
+# mesa for Linux as linux.sh makes it, a file an architecture, kept in LINUX until build.sh signs them.
+LINUX=release/linux
+linux_x86_64="Mesa_${version}_linux_x86_64.gz" linux_aarch64="Mesa_${version}_linux_aarch64.gz"
 
 # adhoc: APPLE_SIGNING_IDENTITY "-" makes an ad-hoc signed test build, never notarised or published.
 adhoc=0

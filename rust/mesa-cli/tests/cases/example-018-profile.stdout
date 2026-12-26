@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"internal","message":"ENOENT: no such file or directory, open '[..]/.mesa/work/.automation-state.yaml.lock.[..].tmp'"}}

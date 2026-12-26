@@ -3,16 +3,12 @@ import type { Http } from '../lib/http.js';
 import { MesaError } from '../lib/result.js';
 import { scopeError } from './authorized-fetch.js';
 import type { Account, Site } from './connection.js';
-import type { ItemRef } from './items.js';
 
 /** Linear's API: one GraphQL endpoint. */
 export const LINEAR_API = 'https://api.linear.app/graphql';
 
 /** Where Linear items open on the web; a workspace's pages are under `<web>/<url key>`. */
 export const LINEAR_WEB = 'https://linear.app';
-
-/** Where Linear's links point (links.ts). */
-export const LINEAR_HOSTS = ['linear.app'];
 
 const errorsSchema = z
   .array(
@@ -129,9 +125,6 @@ export type LinearLink = {
 const LINK = /^\/([\w-]+)\/(issue|project|document)\/([\w-]+)(?:\/|$)/;
 const IDENTIFIER = /^[A-Za-z0-9]+-\d+$/;
 
-/** Whether `text` is an issue's identifier: its team's key, a dash, a number (ENG-123). */
-export const isLinearIdentifier = (text: string) => IDENTIFIER.test(text);
-
 /** The issue, project, or document `url`'s path names; undefined when it names none. */
 export function linearLink(url: URL): LinearLink | undefined {
   const match = LINK.exec(url.pathname);
@@ -142,30 +135,6 @@ export function linearLink(url: URL): LinearLink | undefined {
   return { kind: kind as 'project' | 'document', workspace, slug };
 }
 
-/** A project's or document's slug id: the last part of its slug. */
-export const slugId = (slug: string) => slug.split('-').at(-1) ?? slug;
-
 /** An issue's, project's, or document's canonical URL, which an import takes. */
 export const linearUrl = (link: LinearLink) =>
   `${LINEAR_WEB}/${link.workspace}/${link.kind}/${link.slug}`;
-
-/** The item `link` names: an issue's folder is its identifier, the others' `<kind>.<slug id>`. */
-export const linearRef = (link: LinearLink): ItemRef => ({
-  source: 'linear',
-  id: link.kind === 'issue' ? link.slug : `${link.kind}.${slugId(link.slug)}`,
-  url: linearUrl(link),
-});
-
-/**
- * The id a project or custom view `input` names: its link's slug id (`/<workspace>/project/<slug>`
- * or `/<workspace>/view/<slug>`), else `input` itself, an id or a slug id.
- */
-export function linearIdOf(input: string, kind: 'project' | 'view'): string {
-  const text = input.trim();
-  if (!/^https?:\/\//i.test(text)) return text;
-  const url = URL.parse(text);
-  const path = url && LINEAR_HOSTS.includes(url.host) ? url.pathname : '';
-  const slug = new RegExp(`^/[\\w-]+/${kind}/([\\w-]+)(?:/|$)`).exec(path)?.[1];
-  if (!slug) throw new MesaError('usage', `${text} is not a Linear ${kind} link`);
-  return slugId(slug);
-}

@@ -2,11 +2,13 @@ import type {
   BrowserHost,
   ChatFollowHost,
   FileDrop,
+  MachineHost,
+  MachineStatus,
   Platform,
   TerminalHost,
   UpdateHost,
   UpdateStatus,
-} from '../platform';
+} from '../bridge/platform';
 
 /** The updater in memory: `push` plays a status, and every action is recorded. */
 export function fakeUpdates(initial: Partial<UpdateStatus> = {}) {
@@ -48,6 +50,7 @@ export function fakeUpdates(initial: Partial<UpdateStatus> = {}) {
 export function fakeTerminals() {
   const calls: (string | number)[][] = [];
   const data = new Map<string, (bytes: Uint8Array) => void>();
+  const exits = new Map<string, () => void>();
   let next = 0;
   const host: TerminalHost = {
     open: async (sessionId, cols, rows) => {
@@ -62,11 +65,15 @@ export function fakeTerminals() {
       data.set(termId, listener);
       return () => data.delete(termId);
     },
-    onExit: async () => () => {},
+    onExit: async (termId, listener) => {
+      exits.set(termId, listener);
+      return () => exits.delete(termId);
+    },
     ready: async (termId) => void calls.push(['ready', termId]),
   };
   const push = (termId: string, text: string) => data.get(termId)?.(new TextEncoder().encode(text));
-  return { host, calls, push };
+  const exit = (termId: string) => exits.get(termId)?.();
+  return { host, calls, push, exit };
 }
 
 /**
@@ -130,6 +137,25 @@ export function fakeSessionEvents() {
   };
 }
 
+/** The disk under the file tree: `folders` are those watched now, and `push` plays a change. */
+export function fakeFileWatch() {
+  const watches = new Set<{ folders: string[]; handler: () => void }>();
+  const host: Platform['files'] = {
+    onChanged: async (folders, handler) => {
+      const watch = { folders, handler };
+      watches.add(watch);
+      return () => watches.delete(watch);
+    },
+  };
+  return {
+    host,
+    folders: () => [...watches].flatMap((watch) => watch.folders),
+    push: () => {
+      for (const { handler } of watches) handler();
+    },
+  };
+}
+
 /** Files dropped on the window, handed to every terminal listening. */
 export function fakeFileDrops() {
   const listeners = new Set<(drop: FileDrop) => void>();
@@ -147,6 +173,56 @@ export function fakeFileDrops() {
   };
 }
 
+/** The connection to a machine: what the app asked of it, and `say` plays its news. */
+export function fakeMachines(first: MachineStatus = { state: 'connecting', version: null }) {
+  const listeners = new Set<Parameters<MachineHost['onStatus']>[0]>();
+  const vaults = new Set<(machine: string) => void>();
+  const calls: string[] = [];
+  const host: MachineHost = {
+    show: async (machine) => {
+      calls.push(`show ${machine ?? 'this Mac'}`);
+      return machine ? first : null;
+    },
+    connect: async (machine) => void calls.push(`connect ${machine}`),
+    onVault: async (listener) => {
+      vaults.add(listener);
+      return () => vaults.delete(listener);
+    },
+    signIn: async (machine, agent) => {
+      calls.push(`sign in ${agent} on ${machine}`);
+      return 'sign-in';
+    },
+    signInCode: async (machine, host, agree, more) => {
+      const how = `${agree ? ', terms agreed' : ''}${more ? ', one more' : ''}`;
+      calls.push(`sign in to ${host} on ${machine}${how}`);
+      return 'sign-in';
+    },
+    install: async (machine) => {
+      calls.push(`install on ${machine}`);
+      return 'install';
+    },
+    welcome: async (machine, agent) => {
+      calls.push(`questions of ${agent} on ${machine}`);
+      return 'welcome';
+    },
+    onStatus: async (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return {
+    host,
+    calls,
+    /** The copy of its vault moved on. */
+    vault: (machine: string) => {
+      for (const listener of vaults) listener(machine);
+    },
+    say: (machine: string, state: MachineStatus['state'], version: string | null = '1.4.0') => {
+      for (const listener of listeners) listener({ machine, state, version });
+    },
+  };
+}
+
 /** A platform whose pickers return `folder` and `file` (none: the user cancelled), recording
  * the pasteboard, each Dock badge count, and each profile switched to. */
 export const fakePlatform = ({
@@ -158,6 +234,13 @@ export const fakePlatform = ({
     owner: async () => ({ pid: 42, socket: '/tmp/mesa-browser-42.sock' }),
     open: async () => 'browser-test',
     navigate: async () => {},
+    preview: async () => {},
+    allow: async () => {},
+    previewState: async () => {
+      throw new Error('the preview is closed');
+    },
+    onPreviewPage: async () => () => {},
+    onWants: async () => () => {},
     bounds: async () => {},
     hide: async () => {},
     show: async () => {},
@@ -191,6 +274,8 @@ export const fakePlatform = ({
   menu = { onAbout: async () => () => {} },
   fileDrops = fakeFileDrops().host,
   sessions = fakeSessionEvents().host,
+  files = fakeFileWatch().host,
+  machines = fakeMachines().host,
 }: {
   folder?: string | null;
   file?: string | null;
@@ -204,6 +289,8 @@ export const fakePlatform = ({
   menu?: Platform['menu'];
   fileDrops?: Platform['fileDrops'];
   sessions?: Platform['sessions'];
+  files?: Platform['files'];
+  machines?: MachineHost;
 } = {}): Platform & {
   pasteboard: string[];
   badges: number[];
@@ -226,6 +313,8 @@ export const fakePlatform = ({
     browser,
     fileDrops,
     sessions,
+    files,
+    machines,
     clipboard: { write: async (text) => void pasteboard.push(text) },
     pasteboard,
     dock: { badge: async (count) => void badges.push(count) },

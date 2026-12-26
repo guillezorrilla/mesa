@@ -1,180 +1,110 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
-import { actionable } from '@mesa/core/browser';
-import { Folder } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { AutomationsTab } from '@/features/automations/AutomationsTab';
 import { FilesTab } from '@/features/files/FilesTab';
+import { QuickOpen } from '@/features/files/quick/QuickOpen';
+import type { FileRequest } from '@/features/files/quick/useQuickOpen';
 import { GitTab } from '@/features/git/GitTab';
-import { useGitChangeCount } from '@/features/git/useGitChangeCount';
-import { ImpactTab } from '@/features/impact/ImpactTab';
-import { InstructionsTab } from '@/features/instructions/InstructionsTab';
-import { ReviewsTab } from '@/features/prs/ReviewsTab';
-import { useSharedPrs } from '@/features/prs/usePrs';
-import { SkillsTab } from '@/features/skills/SkillsTab';
-import { TicketsTab } from '@/features/tickets/TicketsTab';
-import { VaultTab } from '@/features/vault/VaultTab';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { PutOnGitHub } from '@/features/prs/setup/PutOnGitHub';
+import type { SessionLocation } from '@/features/sessions/start/useStartSession';
+import type { ProjectTab, WorkspaceView } from '@/lib/window/workspaceView';
 import { ImportTab } from './import/ImportTab';
 import { OverviewTab } from './overview/OverviewTab';
-import { useOverviewState } from './overview/useOverviewState';
-import { ProjectActionsMenu } from './ProjectActionsMenu';
+import { ProjectHeader } from './ProjectHeader';
 import { ProjectTabBar } from './ProjectTabBar';
+import { SettingsTab } from './settings/SettingsTab';
+import { useProjectPage } from './useProjectPage';
 
-/** A project page's tabs. */
-export type ProjectTab =
-  | 'overview'
-  | 'vault'
-  | 'impact'
-  | 'import'
-  | 'tickets'
-  | 'reviews'
-  | 'git'
-  | 'files'
-  | 'skills'
-  | 'instructions'
-  | 'automations';
-
-/** The selected project's existing information and effective skills, in its own workspace. */
+/** The selected project's page: its sessions and worktrees, context, Git, files and settings. */
 export function ProjectScreen(props: {
   project: ProjectRow;
-  vault?: string;
-  /** The tab it opens on: the one it was left on, so coming back keeps it. */
-  initialTab?: ProjectTab;
+  /** The view that opened it: each new one goes to the tab or the file it names. */
+  view?: Extract<WorkspaceView, { kind: 'project' }>;
+  /** The tab it was left on, so coming back keeps it. */
+  lastTab?: ProjectTab;
   onTabChange?: (tab: ProjectTab) => void;
   sessions: readonly TreeRow[];
   onSession: (id: string) => void;
-  /** Opens the Vault screen with this item selected. */
-  onVaultItem: (path: string) => void;
   onChanged: () => void;
   onUnregistered: () => void;
-  filesDirty: boolean;
-  file?: { checkout: string; path: string; line: number };
   onFilesDirtyChange: (dirty: boolean) => void;
   /** A session at once, in `checkout` (an existing linked worktree) when given. */
-  onNewSession: (
-    project: string,
-    kind: 'main' | 'worktree' | 'terminal',
-    checkout?: string,
-  ) => void;
+  onNewSession: (project: string, kind: SessionLocation, checkout?: string) => void;
   onAgentSettings: () => void;
-  /** Opens the screen that connects the project's PR provider (gh or twg). */
-  onPrSetup: (project: string) => void;
-  /** Opens one of the project's pull requests. */
-  onPr: (number: number) => void;
+  /** A new one asks for Quick Open, or for a file to open. */
+  fileRequest?: FileRequest;
 }) {
-  const { project } = props;
-  const [tab, setTab] = useState<ProjectTab>(props.initialTab ?? 'overview');
-  useEffect(() => {
-    if (props.file) setTab('files');
-  }, [props.file]);
-  const onTabChange = useRef(props.onTabChange);
-  onTabChange.current = props.onTabChange;
-  useEffect(() => onTabChange.current?.(tab), [tab]);
-  const overview = useOverviewState(project);
-  const worktrees = useCommand('worktrees.list', { project: project.name });
-  const [gitRevision, setGitRevision] = useState(0);
-  const gitChanges = useGitChangeCount(project.name, gitRevision);
-  // The count comes from the app's one read of every project; only the Reviews tab reads its own.
-  const prs = useSharedPrs();
-  const reviews =
-    prs?.list.data?.prs.filter((pr) => pr.project === project.name && actionable(pr.bucket))
-      .length ?? 0;
-  const { acting, act } = useAct();
-  const run = useRun();
-  // Start session on an imported item: its goal fills in the Overview's composer, to edit there.
-  const startFrom = (from: string) =>
-    void act(async () => {
-      const built = await run('imports.goal', { project: project.name, from });
-      if (!built) return undefined;
-      overview.setDraft({ from: built.id, title: built.title, goal: built.goal });
-      setTab('overview');
-      return undefined;
-    });
+  const { project, view } = props;
+  const page = useProjectPage(props);
+  const { tab, files, acting, act } = page;
   return (
-    <section data-testid="project-workspace" className="space-y-6">
-      <div className="flex items-center gap-3">
-        <span className="flex size-10 items-center justify-center rounded-xl bg-card text-ring">
-          <Folder aria-hidden className="size-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-semibold tracking-tight">{project.label}</h2>
-          <p className="sr-only">
-            {project.name} · {project.path}
-          </p>
-        </div>
-        <ProjectActionsMenu
-          project={project}
-          acting={acting}
-          act={act}
-          onChanged={props.onChanged}
-          onUnregistered={props.onUnregistered}
+    <section data-testid="project-workspace" className="space-y-5">
+      <ProjectHeader
+        project={project}
+        acting={acting}
+        act={act}
+        onChanged={props.onChanged}
+        onUnregistered={props.onUnregistered}
+      />
+      {page.dialog}
+      {files.quickOpen.open && (
+        <QuickOpen
+          project={project.name}
+          checkout={files.checkout || undefined}
+          onOpen={files.open}
+          onClose={files.quickOpen.close}
         />
-      </div>
+      )}
       <ProjectTabBar
         project={project.name}
         tab={tab}
-        gitChanges={gitChanges}
-        reviews={reviews}
-        filesDirty={props.filesDirty}
-        onTab={setTab}
-        onDiscard={() => props.onFilesDirtyChange(false)}
+        gitChanges={page.gitChanges}
+        onTab={(next) => page.changeTab(next)}
       />
       {tab === 'overview' ? (
         <OverviewTab
           project={project}
           sessions={props.sessions}
-          worktrees={worktrees}
-          state={overview}
+          worktrees={page.worktrees}
+          state={page.overview}
           acting={acting}
           act={act}
           onSession={props.onSession}
           onNewSession={props.onNewSession}
+          onChanges={page.showChanges}
+          onChanged={props.onChanged}
         />
-      ) : tab === 'vault' ? (
-        <VaultTab
-          key={props.vault}
-          vault={props.vault}
-          project={project.name}
-          onItem={props.onVaultItem}
-          onImport={() => setTab('import')}
-        />
-      ) : tab === 'impact' ? (
-        <ImpactTab key={project.name} project={project.name} onSession={props.onSession} />
       ) : tab === 'import' ? (
-        <ImportTab key={project.name} project={project.name} onStartSession={startFrom} />
-      ) : tab === 'tickets' ? (
-        <TicketsTab key={project.name} project={project.name} onSession={props.onSession} />
-      ) : tab === 'reviews' ? (
-        <ReviewsTab
-          key={project.name}
-          project={project.name}
-          onSetup={(row) => props.onPrSetup(row.project)}
-          onOpen={(pr) => props.onPr(pr.number)}
-        />
+        <ImportTab key={project.name} project={project.name} onStartSession={page.startFrom} />
       ) : tab === 'git' ? (
-        <GitTab
-          key={project.name}
-          project={project.name}
-          onChanged={() => setGitRevision((last) => last + 1)}
-        />
+        <div className="space-y-3">
+          <PutOnGitHub project={project.name} shape="banner" />
+          <GitTab
+            key={`${project.name}:${page.arrivals}`}
+            project={project.name}
+            at={page.gitAt}
+            onChanged={page.gitChanged}
+            onOpenFile={files.open}
+          />
+        </div>
       ) : tab === 'files' ? (
         <FilesTab
           key={project.name}
           project={project.name}
-          onDirtyChange={props.onFilesDirtyChange}
-          target={props.file}
+          root={project.path}
+          checkout={files.checkout}
+          onCheckout={files.setCheckout}
+          tabs={files.tabs}
+          side={files.side}
+          target={view?.file}
+          onGoTo={files.quickOpen.show}
         />
-      ) : tab === 'skills' ? (
-        <SkillsTab
+      ) : (
+        <SettingsTab
+          key={page.arrivals}
           project={project.name}
-          onDirtyChange={props.onFilesDirtyChange}
+          leave={page.leave}
+          onDirtyChange={page.setDocumentDirty}
           onAgentSettings={props.onAgentSettings}
         />
-      ) : tab === 'instructions' ? (
-        <InstructionsTab project={project.name} onDirtyChange={props.onFilesDirtyChange} />
-      ) : (
-        <AutomationsTab key={project.name} project={project.name} />
       )}
     </section>
   );

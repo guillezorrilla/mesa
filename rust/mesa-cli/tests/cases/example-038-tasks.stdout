@@ -1,0 +1,1 @@
+{"ok":true,"data":{"tasks":[{"id":"t-tide0002","spec":"Draw the tide chart","graph":"tides","deps":["t-tide0001"],"state":"ready","coordinator":"a1b2c3d4","createdAt":"[..]"}]}}

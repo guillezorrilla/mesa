@@ -44,7 +44,7 @@ Evidence: `apps/desktop/src/App.test.tsx` "a confirmation is neutral, shows ever
 ## Amendment 2026-09-26: one dialog frame, shadcn's native select, and the parts as they are now (#131, #149)
 
 - The project picker is shadcn's `NativeSelect` (`components/ui/native-select.tsx`), still a native `<select>`, so the form reads it and a project whose folder is gone is a disabled option. It replaces the Decision's hand-copied Input classes. It was added with `pnpm dlx shadcn@latest add native-select`, and the `cn` gotcha under Consequences applied: the registry item imported `cn` from an npm package of that name, so the import points at `@/lib/utils` and the dependency is gone. Its wrapper is `w-full`, as Input is.
-- The Board's four dialogs (New session, Hand off, Rename, Remove) share one frame, `components/ActionDialog.tsx`: a modal with a title, a description, the fields, and Cancel beside a submit that is disabled while acting. `BoardScreen` keeps one open-dialog state.
+- The Board's four dialogs (New session, Hand off, Rename, Remove) share one frame, `components/layout/ActionDialog.tsx`: a modal with a title, a description, the fields, and Cancel beside a submit that is disabled while acting. `BoardScreen` keeps one open-dialog state.
 - The Decision's lists, as the code has them now. `components/ui/`: Alert, Badge, Button, Card, Checkbox, Dialog, Input, Label, NativeSelect, Progress, RadioGroup, Table, Textarea. `components/`: ActionDialog, ContextBar, LogBox, PageHeader, ProfileSummary, StateBadge, Terminal, Toast. `screens/board/`: rows, the row and its menu, the tree toggle, received prompts, the New session, Hand off, Rename, and Remove dialogs, terminal panels, and the `useBoard` look loop.
 - What the app shares with the CLI at run time comes from core's pure entry, `@mesa/core/browser` (ADR-0008 amendment): how a row's label, branch, and numbers read, and which states are final or waiting. The app keeps no copy of those rules.
 
@@ -71,4 +71,19 @@ The workspace sidebar uses the existing warm `--ring` interaction accent for the
 
 A read that refreshes by itself (`useCommand`, the Session Board's two-second look) alerts a failure when it first appears or changes, through `useNewFailureAlert`, and says nothing while the same failure repeats; a success re-arms it. A dismissed alert therefore stays closed while the failure lasts, and comes back only if it stops and happens again. An action the person takes (`useRun`, `act`) alerts each time it fails, as before. A toast's text wraps anywhere, so a long path never hides Dismiss.
 
-Evidence: a session record from a newer Mesa failed every board look in 0.2.15, and its alert came back every two seconds after it was closed, its Dismiss off screen. `apps/desktop/src/lib/useCommand.test.tsx` "a refreshing read alerts a failure once, and again only after it recovers".
+Evidence: a session record from a newer Mesa failed every board look in 0.2.15, and its alert came back every two seconds after it was closed, its Dismiss off screen. `apps/desktop/src/lib/calls/useCommand.test.tsx` "a refreshing read alerts a failure once, and again only after it recovers".
+
+## Amendment 2026-12-23: projects, agents and models share one searchable picker (#1578)
+
+A project, an agent and a model are picked through `PickerField` (`components/controls/`), a row or a framed field that opens a Popover over shadcn's Command: search, Recent, then groups. This replaces the native select the Decision and the #131 amendment gave the project picker, and `NativeSelect` stays for short fixed lists. A project whose folder is gone is still a disabled row. A form that reads its fields with FormData adds a hidden input for the project, as the automation rule dialog does. `PickMenu` stays for a list opened by any trigger, with several ticked at once.
+
+Evidence: the owner approved the picker on the design canvas of #1577 (2026-12-22), as project lists outgrew a menu without search.
+
+## Amendment 2026-12-25: a shade for each surface, and picked apart from hover (#1731)
+
+The dark theme's surfaces stood 0.02 to 0.045 apart in lightness, so the sidebar, side panes and cards read as one, and a picked row wore the same `--accent` as a hovered one. The theme keeps its cool neutral base and one colour per state, with these rules, each held by `apps/desktop/src/style.test.ts`:
+
+- The content is `--background`; a pane or list beside it is `--panel`; the window's frame, the sidebar and its bars, is `--sidebar`, the furthest from the content.
+- `--accent` is what the pointer or the arrows are on; `--picked` is what is chosen.
+- Text, quiet text, state and tracker colours read at 4.5:1 on every surface and on the session cards' tints, in both themes and both colour-vision settings. `--input` (a field's edge), the unread mark and the focus ring show at 3:1. `--border` is a divider, not a field's edge, and has no floor.
+- The archive confirmation's words are light on the light theme's darker ring.

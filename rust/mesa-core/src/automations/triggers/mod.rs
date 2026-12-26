@@ -1,0 +1,8 @@
+//! What an event rule looks at, and what is new there since its last look.
+
+pub mod forges;
+pub mod observations;
+pub mod pr;
+pub mod project_read;
+pub mod ticket;
+pub mod trackers;

@@ -2,7 +2,7 @@ import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ClearNotificationsDialog } from '@/features/notifications/ClearNotificationsDialog';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { SettingRow } from '../SettingRow';
 
 /** The one action that clears every notice, with the unread count it would clear. */

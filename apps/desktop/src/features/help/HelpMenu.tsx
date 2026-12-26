@@ -1,13 +1,13 @@
 import { FIXED_SHORTCUTS } from '@mesa/core/browser';
 import { BookOpen, CircleHelp, Info, Keyboard, MessageSquare } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/controls/IconButton';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { keyCaps } from '@/lib/shortcutKeys';
+import { keyCaps } from '@/lib/keyboard/shortcutKeys';
 
 /** The header's help menu: keyboard shortcuts, Mesa's command reference, feedback, and About Mesa. */
 export function HelpMenu(props: {
@@ -19,16 +19,7 @@ export function HelpMenu(props: {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          data-testid="nav-help"
-          aria-label="Help"
-          title="Help"
-          className="text-muted-foreground hover:text-foreground"
-        >
-          <CircleHelp aria-hidden className="size-4" />
-        </Button>
+        <IconButton data-testid="nav-help" icon={CircleHelp} label="Help" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuItem onSelect={props.onShortcuts}>

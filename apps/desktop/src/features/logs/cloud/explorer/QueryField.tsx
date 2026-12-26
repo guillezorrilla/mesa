@@ -1,10 +1,11 @@
 import { type QueryField as Field, quoted } from '@mesa/core/browser';
 import { Play, Sparkles } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { useSlashFocus } from './useSlashFocus';
 
 /** The last word being typed in `query` (what a suggestion completes). */
 const lastWord = (query: string) => /[^\s()]*$/.exec(query)?.[0] ?? '';
@@ -52,20 +53,10 @@ export function QueryField(props: {
   onRun: (query: string) => void;
   onWords: (sentence: string) => Promise<void>;
 }) {
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useSlashFocus<HTMLTextAreaElement>();
   const [words, setWords] = useState('');
   const [asking, setAsking] = useState(false);
   const suggestions = suggestionsFor(lastWord(props.query), props.fields);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (event.key !== '/' || target?.closest('input, textarea, [contenteditable="true"]')) return;
-      event.preventDefault();
-      box.current?.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
   const complete = (suggestion: string) => {
     const word = lastWord(props.query);
     props.onChange(props.query.slice(0, props.query.length - word.length) + suggestion);
@@ -80,7 +71,7 @@ export function QueryField(props: {
           spellCheck={false}
           placeholder="Logging query, for example severity>=WARNING"
           className={cn(
-            'min-h-16 resize-y pr-28 font-mono text-[12px] leading-5 placeholder:font-sans placeholder:text-muted-foreground/60 placeholder:italic',
+            'min-h-16 resize-y pr-28 font-mono text-[12px] leading-5 placeholder:font-sans placeholder:text-muted-foreground placeholder:italic',
             props.written && 'ring-2 ring-state-working/60',
           )}
           value={props.query}

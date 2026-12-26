@@ -1,32 +1,65 @@
 import type { ProjectRow } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
-import type { ComponentProps } from 'react';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Folder, MessageSquare } from 'lucide-react';
+import { PickerField, type PickerRow } from '@/components/controls/PickerField';
+import { rememberPick, useRecentPicks } from '@/lib/recentPicks';
+
+const look = (name: string) =>
+  name === GENERAL_PROJECT
+    ? {
+        icon: <MessageSquare aria-hidden className="size-3.5 text-muted-foreground" />,
+        name: 'General',
+      }
+    : { icon: <Folder aria-hidden className="size-3.5 text-muted-foreground" />, name };
 
 /**
- * A registered project, as the form's `project`, for a new session or a skill run (General too
- * with `general`); a project whose folder is gone is a disabled option, since nothing can start there.
+ * Picks a registered project, for a new session or a skill run (General too with `general`); one
+ * whose folder is gone is listed but cannot be picked, since nothing can start there.
  */
 export function ProjectField({
+  label = 'Project',
   projects,
   general,
-  ...rest
-}: ComponentProps<typeof NativeSelect> & {
-  projects: ProjectRow[] | undefined;
+  lastUsed,
+  value,
+  onChange,
+  ...row
+}: PickerRow & {
+  label?: string;
+  projects: readonly ProjectRow[] | undefined;
   /** General, first, for a session in no project. */
   general?: boolean;
+  /** The one the caller's work last started in, tagged so. */
+  lastUsed?: string | undefined;
+  /** Its name, or `GENERAL_PROJECT`; empty while none is picked. */
+  value: string;
+  onChange: (project: string) => void;
 }) {
-  const props = rest;
+  const shown = (name: string) => ({
+    ...look(name),
+    tag: name === lastUsed ? 'last used' : undefined,
+  });
+  const items = [
+    ...(general ? [{ value: GENERAL_PROJECT, ...look(GENERAL_PROJECT) }] : []),
+    ...(projects ?? []).map(({ name, exists }) => ({
+      value: name,
+      ...shown(name),
+      disabled: !exists,
+    })),
+  ];
   return (
-    // ponytail: native, so the form reads it and a project whose folder is gone is a disabled
-    // option; shadcn's Select when the list needs search.
-    <NativeSelect name="project" required {...props}>
-      {general && <NativeSelectOption value={GENERAL_PROJECT}>General</NativeSelectOption>}
-      {projects?.map((p) => (
-        <NativeSelectOption key={p.name} value={p.name} disabled={!p.exists}>
-          {p.name}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+    <PickerField
+      {...row}
+      label={label}
+      placeholder="Search projects"
+      shown={value ? shown(value) : { name: 'Choose a project' }}
+      value={value}
+      groups={[{ heading: 'All projects', items }]}
+      recent={useRecentPicks('project')}
+      onPick={(picked) => {
+        rememberPick('project', picked);
+        onChange(picked);
+      }}
+    />
   );
 }

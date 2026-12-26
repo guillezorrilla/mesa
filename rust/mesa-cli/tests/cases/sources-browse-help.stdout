@@ -1,0 +1,14 @@
+Usage: mesa sources browse <source> [node] [flags]
+
+List a node's children in a source's tree, the sites when none is given: pages and issues with the URL mesa import takes, and the containers to browse into; --search looks under the node
+
+Flags:
+  --cursor <string>  The next page of children: the cursor the last page printed
+  --search <string>  Find pages by title and issues by text under the node
+  --descendants      Every node under it instead, children's children too, up to 200
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

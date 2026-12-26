@@ -1,0 +1,394 @@
+//! The app cases of a bot's items (ADR-0039): `mesa bots items`, what happened to each, and the
+//! same in the Home chat.
+
+use crate::common;
+
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
+
+use common::bots::{
+    LEDGER, chat, goal, hook, inside, mesa, once, record, refused, scheduled, scout, tick,
+    with_claude,
+};
+use common::{Live, case};
+use serde_json::{Value, json};
+
+fn add(live: &Live, title: &str, more: &[&str], env: &[(&str, &str)]) -> Value {
+    let args = ["bots", "items", "add", "scout", title, "--done", "It is so"];
+    mesa(live, &[&args, more].concat(), env)
+}
+
+fn items(live: &Live) -> Value {
+    mesa(live, &["bots", "items", "scout"], &[])
+}
+
+/// The numbers of the items in `group`.
+fn numbers(listed: &Value, group: &str) -> Vec<u64> {
+    let rows = listed[group].as_array().unwrap().iter();
+    rows.map(|r| r["number"].as_u64().unwrap()).collect()
+}
+
+fn kinds(activity: &Value) -> Vec<&str> {
+    let entries = activity.as_array().unwrap().iter();
+    entries.map(|e| e["kind"].as_str().unwrap()).collect()
+}
+
+#[test]
+fn bots_items_help() {
+    case("bots-items-help", &["bots", "items", "--help"], 0);
+}
+
+#[test]
+fn an_item_tells_its_workers_whole_life() {
+    let live = with_claude();
+    let (home, _) = chat(&live);
+    let item = add(&live, "Pay button ignores first tap", &[], &inside(&home));
+    assert_eq!(
+        (&item["number"], &item["group"], &item["unread"]),
+        (&json!(1), &json!("planned"), &json!(true))
+    );
+    let id = item["id"].as_str().unwrap();
+    let args = ["worker", "lantern-cove", "--task", id];
+    let worker = mesa(&live, &args, &inside(&home))["worker"].clone();
+    let worker = worker.as_str().unwrap();
+    // A bot's worker opens in Chat, so its goal is typed to it and not in its command.
+    assert_eq!(record(&live, worker)["view"], "structured");
+    let goal = once(&live, &format!("typed-{worker}"), "Done means");
+    assert!(
+        goal.contains("Pay button ignores first tap\n\nDone means: It is so"),
+        "{goal}"
+    );
+    let listed = items(&live);
+    assert_eq!(numbers(&listed, "inProgress"), [1], "{listed}");
+    assert_eq!(listed["inProgress"][0]["workers"][0]["id"], worker);
+
+    let ask = ["report", "question", "Safari only?"];
+    let asked = mesa(&live, &ask, &inside(worker))["question"]["id"].clone();
+    let listed = items(&live);
+    assert_eq!(numbers(&listed, "needsYou"), [1], "{listed}");
+    let need = &listed["needsYou"][0]["needs"][0];
+    assert_eq!(need["question"]["text"], "Safari only?");
+    // The sidebar's count: the item once, with the session whose prompt is not one more.
+    let bot = mesa(&live, &["bots", "list"], &[])[0].clone();
+    assert_eq!(bot["needsYou"], json!({"count": 1, "sessions": [worker]}));
+    assert_eq!(bot["items"], json!(["Pay button ignores first tap"]));
+    hook(&live, worker, "PermissionRequest");
+    let need = items(&live)["needsYou"][0]["needs"][1].clone();
+    assert_eq!(
+        (&need["kind"], &need["session"], &need["state"]),
+        (
+            &json!("prompt"),
+            &json!(worker),
+            &json!("waiting-permission")
+        )
+    );
+    hook(&live, worker, "Stop");
+    let needs = items(&live)["needsYou"][0]["needs"].clone();
+    assert_eq!(needs.as_array().unwrap().len(), 1, "{needs}");
+    let reply = ["reports", "reply", asked.as_str().unwrap(), "Yes"];
+    mesa(&live, &reply, &inside(&home));
+
+    let gate = [
+        "gates",
+        "create",
+        "Wait 100 ms?",
+        "--task",
+        id,
+        "--options",
+        "yes,no",
+        "--recommend",
+        "no",
+    ];
+    let gate = mesa(&live, &gate, &inside(&home));
+    assert_eq!(gate["recommend"], "no");
+    let need = items(&live)["needsYou"][0]["needs"][0].clone();
+    assert_eq!((&need["kind"], &need["gate"]), (&json!("gate"), &gate));
+    let gate = gate["id"].as_str().unwrap();
+    let typed = ["gates", "resolve", gate, " Only on iOS "];
+    assert_eq!(refused(&live, &typed, &[]).0, "usage");
+    let typed = mesa(&live, &[&typed[..], &["--own-words"]].concat(), &[]);
+    assert_eq!(typed["option"], "Only on iOS");
+
+    let url = "https://github.com/acme/web/pull/1287";
+    mesa(
+        &live,
+        &["bots", "items", "link", "#1", url],
+        &inside(worker),
+    );
+    let done = ["report", "done", "Fixed the tap"];
+    mesa(&live, &done, &inside(worker));
+
+    let shown = mesa(&live, &["bots", "items", "show", "1"], &[]);
+    assert_eq!(
+        kinds(&shown["activity"]),
+        [
+            "added", "state", "started", "question", "answered", "gate", "decided", "link",
+            "finished", "state"
+        ],
+        "{shown}"
+    );
+    let entry = |at: usize| &shown["activity"][at];
+    assert_eq!(entry(0)["by"], home.as_str());
+    assert_eq!(
+        (&entry(2)["worker"], &entry(1)["to"]),
+        (&json!(worker), &json!("running"))
+    );
+    assert!(entry(2)["workerName"].is_string());
+    assert_eq!(entry(4)["text"], "Yes");
+    assert_eq!(
+        (&entry(5)["recommend"], &entry(6)["option"]),
+        (&json!("no"), &json!("Only on iOS"))
+    );
+    assert_eq!(entry(8)["text"], "Fixed the tap");
+    assert_eq!(
+        shown["links"],
+        json!([{"url": url, "kind": "pull-request"}])
+    );
+    assert_eq!(
+        (&shown["group"], &shown["unread"]),
+        (&json!("closed"), &json!(true))
+    );
+
+    let (code, message) = refused(&live, &["bots", "items", "seen", "1"], &inside(&home));
+    assert!(
+        code == "usage" && message.contains("is the person's"),
+        "{message}"
+    );
+    let seen = mesa(&live, &["bots", "items", "seen", "1"], &[]);
+    assert_eq!(seen["unread"], false);
+
+    // More work for its worker is an item of its own.
+    let follow = ["worker", "--follow", worker, "Try it on iPad too"];
+    mesa(&live, &follow, &inside(&home));
+    let more = items(&live)["inProgress"][0].clone();
+    assert_eq!(
+        (&more["number"], &more["title"], &more["follows"]),
+        (&json!(2), &json!("Try it on iPad too"), &json!(id))
+    );
+
+    // The Home chat has the same, and a session that is no Home has none.
+    let said = mesa(&live, &["chat", &home], &[]);
+    let of_first: Value = said["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["item"]["number"] == 1)
+        .cloned()
+        .collect();
+    let shown = kinds(&of_first);
+    assert_eq!(
+        shown,
+        kinds(&mesa(&live, &["bots", "items", "show", "1"], &[])["activity"])
+    );
+    let linked = &of_first[7];
+    assert_eq!(
+        (&linked["item"]["number"], &linked["id"]),
+        (&json!(1), &json!("1:7"))
+    );
+    assert!(
+        mesa(&live, &["chat", worker], &[])
+            .get("activity")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_proposal_waits_on_the_person_in_the_list_of_bots() {
+    let live = with_claude();
+    let (home, _) = chat(&live);
+    goal(&live);
+    let args = ["bots", "propose", "model", "opus", "--reason", "Slow"];
+    mesa(&live, &args, &inside(&home));
+    let (_, said, _) = live.run(&["bots", "list"], "", &[]);
+    assert!(said.contains("1 needs you"), "{said}");
+}
+
+#[test]
+fn items_are_numbered_grouped_and_closed() {
+    let live = Live::new();
+    scout(&live);
+    let first = add(&live, "Metres", &[], &[]);
+    assert_eq!(first["unread"], false, "the person's own");
+    let second = add(&live, "Chart", &["--deps", "#1"], &[]);
+    assert_eq!(
+        (&second["number"], &second["state"]),
+        (&json!(2), &json!("pending"))
+    );
+    let set = |args: &[&str]| mesa(&live, &[&["bots", "items"], args].concat(), &[]);
+    let (_, why) = refused(
+        &live,
+        &["bots", "items", "set", "2", "state", "running"],
+        &[],
+    );
+    assert!(why.contains("is pending, not ready"), "{why}");
+    // Its bot works on it itself: no worker is waited for, however long it takes.
+    set(&["set", "1", "state", "running"]);
+    let file = ".mesa/default/tasks.json";
+    let old = live.read(file).replace(
+        first["createdAt"].as_str().unwrap(),
+        "2026-01-01T10:00:00.000Z",
+    );
+    live.write(file, &old);
+    assert_eq!(numbers(&items(&live), "inProgress"), [1]);
+    set(&["close", "1"]);
+    let listed = items(&live);
+    assert_eq!(
+        (numbers(&listed, "closed"), numbers(&listed, "planned")),
+        (vec![1], vec![2])
+    );
+    assert_eq!(listed["planned"][0]["state"], "ready");
+    let dropped = set(&["close", "2", "--reason", "The chart was removed"]);
+    assert_eq!(
+        (&dropped["state"], &dropped["reason"]),
+        (&json!("cancelled"), &json!("The chart was removed"))
+    );
+    assert_eq!(
+        refused(&live, &["bots", "items", "close", "2"], &[]).0,
+        "usage"
+    );
+    assert_eq!(set(&["set", "2", "state", "pending"])["group"], "planned");
+    set(&["close", "2"]);
+    for n in 3..15 {
+        add(&live, &format!("Tide {n}"), &[], &[]);
+        set(&["close", &n.to_string()]);
+    }
+    let listed = items(&live);
+    assert_eq!(
+        numbers(&listed, "closed"),
+        (3..15).rev().collect::<Vec<u64>>()
+    );
+    assert_eq!(listed["closedCount"], 14);
+    let all = mesa(&live, &["bots", "items", "scout", "--all"], &[]);
+    assert_eq!(numbers(&all, "closed").len(), 14);
+    // A rename keeps them.
+    common::bots::set(&live, &["name", "lookout"]);
+    assert_eq!(
+        mesa(&live, &["bots", "items", "lookout"], &[])["closedCount"],
+        14
+    );
+}
+
+#[test]
+fn items_are_their_bots_and_the_persons() {
+    let live = Live::new();
+    scout(&live);
+    mesa(&live, &["bots", "create", "lookout"], &[]);
+    add(&live, "Metres", &[], &[]);
+    live.session("home0001", json!({"bot": "scout"}));
+    live.session("work0001", json!({"parent": "home0001"}));
+    live.session("home0002", json!({"bot": "lookout"}));
+    live.session("mine0001", json!({}));
+    mesa(
+        &live,
+        &["bots", "items", "set", "1", "title", "Feet"],
+        &inside("work0001"),
+    );
+    for (args, by) in [
+        (&["bots", "items", "set", "1", "title", "X"][..], "home0002"),
+        (&["bots", "items", "set", "1", "title", "X"], "mine0001"),
+        (&["bots", "items", "show", "1"], "home0002"),
+        (&["bots", "items", "scout"], "home0002"),
+        (
+            &["bots", "items", "link", "1", "http://tides.example"],
+            "home0001",
+        ),
+        (&["bots", "items", "set", "1", "colour", "X"], "home0001"),
+    ] {
+        assert_eq!(
+            refused(&live, args, &inside(by)).0,
+            "usage",
+            "{args:?} by {by}"
+        );
+    }
+    assert_eq!(
+        refused(&live, &["bots", "items", "show", "9"], &[]).0,
+        "not_found"
+    );
+    let shown = mesa(&live, &["bots", "items", "show", "1"], &inside("mine0001"));
+    assert_eq!(shown["title"], "Feet");
+    // A task that is no item stays as it was, and is none.
+    let task = mesa(&live, &["tasks", "create", "Draw the chart"], &[]);
+    let shown = mesa(&live, &["tasks", "show", task["id"].as_str().unwrap()], &[]);
+    for key in ["number", "title", "activity", "links", "seen"] {
+        assert!(shown.get(key).is_none(), "{shown}");
+    }
+    let wrong = [
+        "gates",
+        "create",
+        "Which?",
+        "--task",
+        "x",
+        "--options",
+        "a,b",
+        "--recommend",
+        "c",
+    ];
+    assert_eq!(refused(&live, &wrong, &[]).0, "usage");
+}
+
+#[test]
+fn a_rules_run_has_a_header_in_the_home_chat() {
+    let live = with_claude();
+    scheduled(&live);
+    let rule = "{name: tides, when: cron, cron: '* * * * *', run: ask, bot: scout, prompt: 'Read the tides'}";
+    mesa(&live, &["automations", "add", rule], &[]);
+    let done = tick(&live)[0].clone();
+    let home = done["result"]["session"].as_str().unwrap();
+    let said = mesa(&live, &["chat", home], &[]);
+    let header = &said["activity"][0];
+    assert_eq!(
+        (
+            &header["kind"],
+            &header["source"],
+            &header["rule"],
+            &header["at"]
+        ),
+        (
+            &json!("run"),
+            &json!("Scheduled"),
+            &json!("tides"),
+            &done["result"]["at"]
+        ),
+        "{said} {}",
+        live.read(LEDGER)
+    );
+    // The Home its chat was resumed as has it too.
+    live.session("home0002", json!({"bot": "scout", "resumedFrom": home}));
+    let resumed = mesa(&live, &["chat", "home0002"], &[]);
+    assert_eq!(resumed["activity"][0], *header, "{resumed}");
+}
+
+#[test]
+fn a_followed_home_says_what_happens_to_its_items() {
+    let live = Live::new();
+    scout(&live);
+    let window = live.window("sleep 60");
+    let tmux = json!({"socket": "mesa-default", "session": "mesa", "window": window});
+    live.session(
+        "home0001",
+        json!({"bot": "scout", "view": "structured", "tmux": tmux}),
+    );
+    let mut follow = Command::new(env!("CARGO_BIN_EXE_mesa"))
+        .args(["chat", "home0001", "--follow"])
+        .current_dir(&live.cwd)
+        .env_clear()
+        .envs(live.env())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(follow.stdout.take().unwrap()).lines();
+    let mut next = || -> Value { serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap() };
+    let first = next();
+    assert_eq!(
+        (&first["type"], &first["activity"]),
+        (&json!("chat"), &json!([]))
+    );
+    add(&live, "Metres", &[], &[]);
+    let line = next();
+    assert_eq!(line["type"], "activity", "{line}");
+    assert_eq!(kinds(&line["activity"]), ["added"]);
+    assert_eq!(line["activity"][0]["item"]["title"], "Metres");
+    drop(follow.stdin.take());
+    follow.wait().unwrap();
+}

@@ -1,0 +1,45 @@
+import { ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useKept } from '@/lib/keptValue';
+import { cn } from '@/lib/utils';
+
+/**
+ * A group of the sidebar: a name that stays at the top while its rows scroll under it, and
+ * folds them; whether it is folded is remembered. `folded` is what its header shows then.
+ */
+export function SidebarGroup(props: {
+  name: string;
+  icon: LucideIcon;
+  folded?: ReactNode;
+  /** Buttons at the header's end; the ones for its rows take `open`. */
+  actions?: (open: boolean) => ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { name, icon: Icon } = props;
+  const [kept, keep] = useKept(`mesa.sidebar.group.${name.toLowerCase()}`);
+  const open = kept !== 'folded';
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <section aria-label={name} data-testid="sidebar-group" className={props.className}>
+      <div className="sticky top-0 z-20 flex h-9 items-center gap-1 bg-sidebar px-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          className={cn(
+            'flex min-w-0 items-center gap-2 rounded-md p-1 text-left font-medium text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+            !open && props.folded && 'shrink-0',
+          )}
+          onClick={() => keep(open ? 'folded' : undefined)}
+        >
+          <Chevron aria-hidden className="size-3 shrink-0" />
+          <Icon aria-hidden className="size-3.5 shrink-0" />
+          <h2 className="truncate">{name}</h2>
+        </button>
+        {!open && props.folded}
+        <span className="ml-auto flex shrink-0 items-center">{props.actions?.(open)}</span>
+      </div>
+      {open && props.children}
+    </section>
+  );
+}

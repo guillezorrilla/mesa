@@ -1,0 +1,1 @@
+{"ok":true,"data":{"checkout":{"project":"lantern-cove","path":"[..]/code/lantern-cove","registered":true},"branch":"main","changes":[{"path":"mesa.yaml","index":"?","workingTree":"?"}],"operation":null,"hooks":{"preCommit":false}}}

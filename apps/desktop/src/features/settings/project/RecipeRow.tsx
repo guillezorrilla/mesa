@@ -1,5 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { TextField } from '../controls/TextField';
+import { Held } from '../Held';
 import { SettingRow } from '../SettingRow';
 
 /** An empty recipe leaves the override out, so the profile's applies. */
@@ -11,6 +12,8 @@ const recipe = (text: string) => ({ value: text.trim() || undefined });
  */
 export function RecipeRow(props: {
   id: string;
+  /** The profile's key for it. */
+  path: string;
   title: string;
   /** The `{name}`s Mesa fills in this recipe. */
   names: readonly string[];
@@ -26,14 +29,16 @@ export function RecipeRow(props: {
       keywords="project git recipe prompt ai agent generate"
       htmlFor={props.id}
     >
-      <TextField
-        id={props.id}
-        multiline
-        value={props.value ?? ''}
-        placeholder={props.profile}
-        parse={recipe}
-        onSave={props.onSave}
-      />
+      <Held id={props.id} path={props.path} value={props.profile}>
+        <TextField
+          id={props.id}
+          multiline
+          value={props.value ?? ''}
+          placeholder={props.profile}
+          parse={recipe}
+          onSave={props.onSave}
+        />
+      </Held>
     </SettingRow>
   );
 }

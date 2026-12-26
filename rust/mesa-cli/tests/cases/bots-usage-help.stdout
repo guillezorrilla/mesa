@@ -1,0 +1,12 @@
+Usage: mesa bots usage <name> [flags]
+
+What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model
+
+Flags:
+  --days <string>  The last 1, 7 or 30 days, today among them; default 7
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

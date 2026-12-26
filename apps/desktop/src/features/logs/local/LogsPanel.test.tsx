@@ -2,7 +2,7 @@
 import type { LogSource } from '@mesa/core';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { click, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
+import { button, click, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { LogsPanel } from './LogsPanel';
 import { CLOSED_POLL_MS, LOGS_POLL_MS, useLogWatch } from './useLogWatch';
 
@@ -62,7 +62,6 @@ function Harness(props: {
             start: props.start ?? (() => {}),
             hide: () => {},
           }}
-          onClose={() => setOpen(false)}
         />
       )}
     </>
@@ -70,8 +69,6 @@ function Harness(props: {
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-const button = (text: string) =>
-  [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === text);
 const menuItem = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
     item.textContent?.includes(text),
@@ -268,25 +265,6 @@ test('with no source, the empty state says what to do and opens Add a log source
   await click(button('Add a log source'));
   expect(byTestId('add-log-source-dialog')).toHaveLength(1);
 });
-test('Maximize covers the session area and is kept per project; Esc returns', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  const { bridge } = bridgeWith(() => [entry('2026-05-06T07:08:03Z', 'info', 'GET /tides 200')]);
-  await renderWithMesa(<Harness send={() => true} />, bridge);
-  await tick();
-  const panel = () => document.querySelector<HTMLElement>('aside[aria-label="Logs"]');
-  await click(document.querySelector<HTMLElement>('[aria-label^="Maximize logs"]') ?? undefined);
-  expect(panel()?.dataset.maximized).toBe('true');
-  expect(localStorage.getItem('mesa.logs.maximized.lantern-cove')).toBe('true');
-  await act(async () =>
-    panel()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
-  );
-  expect(panel()?.dataset.maximized).toBeUndefined();
-  await act(async () =>
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'M', metaKey: true, shiftKey: true })),
-  );
-  expect(panel()?.dataset.maximized).toBe('true');
-});
-
 test("a request's menu, on a row or the request chip, shows it across sources in time order and sends it", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const request = {

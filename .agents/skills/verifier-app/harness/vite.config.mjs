@@ -7,13 +7,25 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+// The app's own aliases, by where this is copied to (SKILL.md, step 3).
+import own from '../../vite.config.ts';
 import { fake } from './fakes.mjs';
 
 const app = fileURLToPath(new URL('../..', import.meta.url));
-const cli = `${app}../../packages/cli/dist/mesa.js`;
+const cli = `${app}../../rust/target/debug/mesa`;
 const profile = process.env.MESA_HARNESS_PROFILE;
 if (!profile) throw new Error('set MESA_HARNESS_PROFILE to a throwaway profile');
 const log = (line) => appendFileSync(new URL('bridge.log', import.meta.url), `${line}\n`);
+
+/** `mesa <args>` under the profile. A child that ends before it read its stdin is a line in the log, not a crash. */
+function mesa(args) {
+  const child = spawn(cli, args, {
+    env: { ...process.env, MESA_PROFILE: profile, MESA_SESSION_ID: '' },
+  });
+  child.stdin.on('error', (error) => log(`ENDED EARLY ${args.join(' ')}: ${error.code}`));
+  child.on('error', (error) => log(`NOT STARTED ${args.join(' ')}: ${error.code}`));
+  return child;
+}
 
 export default defineConfig({
   // The app folder is the root, so Tailwind scans src for its classes.
@@ -43,9 +55,7 @@ export default defineConfig({
         server.middlewares.use('/__follow', (req, res) => {
           const url = new URL(req.url ?? '', 'http://harness');
           const args = ['chat', '--follow', '--count', url.searchParams.get('count') ?? '20'];
-          const child = spawn('node', [cli, ...args, '--', url.searchParams.get('session') ?? ''], {
-            env: { ...process.env, MESA_PROFILE: profile, MESA_SESSION_ID: '' },
-          });
+          const child = mesa([...args, '--', url.searchParams.get('session') ?? '']);
           log(`FOLLOW ${url.searchParams.get('session')}`);
           // Its stdin takes the chat's requests (follow_write), by the key the page gave it.
           const key = url.searchParams.get('key') ?? '';
@@ -71,9 +81,7 @@ export default defineConfig({
               log(`FAKE ${args.join(' ')}`);
               return send(faked);
             }
-            const child = spawn('node', [cli, ...args], {
-              env: { ...process.env, MESA_PROFILE: profile, MESA_SESSION_ID: '' },
-            });
+            const child = mesa(args);
             let out = '';
             let err = '';
             child.stdout.on('data', (chunk) => {
@@ -96,6 +104,7 @@ export default defineConfig({
       },
     },
   ],
-  resolve: { alias: { '@': `${app}src` } },
+  resolve: own.resolve,
+  worker: own.worker,
   server: { port: 1461, strictPort: true, fs: { allow: [app, `${app}../..`] } },
 });

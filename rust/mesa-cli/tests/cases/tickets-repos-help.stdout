@@ -1,0 +1,12 @@
+Usage: mesa tickets repos [flags]
+
+List the GitHub repos a view can follow, and where to give Mesa access to more
+
+Flags:
+  --project <string>  Put this project's origin remote first
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

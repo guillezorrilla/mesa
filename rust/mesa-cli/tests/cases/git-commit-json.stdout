@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"usage","message":"cannot commit: On branch main\nUntracked files:\n  (use \"git add <file>...\" to include in what will be committed)\n\tmesa.yaml\n\nnothing added to commit but untracked files present (use \"git add\" to track)"}}

@@ -1,18 +1,22 @@
-import type { SavedPrompt } from '@mesa/core';
-import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Muted } from '@/components/Muted';
-import { PageHeader } from '@/components/PageHeader';
+import { MessageSquareText } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryAlert } from '@/components/status/RetryAlert';
+import { WorkingState } from '@/components/status/WorkingState';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 
 /** Saved prompt bodies stay literal until the user explicitly inserts one into a session. */
-export function SavedPromptsScreen(props: { prompts?: SavedPrompt[]; onChanged: () => void }) {
+export function SavedPromptsScreen() {
+  const prompts = useCommand('prompts.list');
+  const nameField = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [editing, setEditing] = useState(false);
@@ -39,7 +43,7 @@ export function SavedPromptsScreen(props: { prompts?: SavedPrompt[]; onChanged: 
               void act(async () => {
                 if (!(await run('prompts.save', { name, text, replace: editing })))
                   return undefined;
-                props.onChanged();
+                void prompts.refreshEverywhere();
                 reset();
                 return undefined;
               });
@@ -49,6 +53,7 @@ export function SavedPromptsScreen(props: { prompts?: SavedPrompt[]; onChanged: 
               <Label htmlFor="prompt-name">Name</Label>
               <Input
                 id="prompt-name"
+                ref={nameField}
                 value={name}
                 maxLength={80}
                 disabled={editing}
@@ -79,7 +84,7 @@ export function SavedPromptsScreen(props: { prompts?: SavedPrompt[]; onChanged: 
         </CardContent>
       </Card>
       <div className="space-y-2">
-        {props.prompts?.map((prompt) => (
+        {prompts.data?.map((prompt) => (
           <Card key={prompt.name}>
             <CardContent className="flex items-center justify-between gap-3 py-3">
               <span className="min-w-0 truncate font-medium">{prompt.name}</span>
@@ -102,7 +107,32 @@ export function SavedPromptsScreen(props: { prompts?: SavedPrompt[]; onChanged: 
             </CardContent>
           </Card>
         ))}
-        {props.prompts?.length === 0 && <Muted>No saved prompts.</Muted>}
+        {prompts.data?.length === 0 && (
+          <div className="grid min-h-48">
+            <CenteredState
+              icon={MessageSquareText}
+              title="No saved prompts"
+              message="Save one above, then insert it in any session."
+              action={
+                <Button size="sm" variant="outline" onClick={() => nameField.current?.focus()}>
+                  Write a prompt
+                </Button>
+              }
+            />
+          </div>
+        )}
+        {!prompts.data &&
+          (prompts.error ? (
+            <RetryAlert
+              title="Your saved prompts could not be read"
+              message={prompts.error.message}
+              onRetry={prompts.refresh}
+            />
+          ) : (
+            <div className="grid min-h-48">
+              <WorkingState>Reading your prompts</WorkingState>
+            </div>
+          ))}
       </div>
       {remove && (
         <ActionDialog
@@ -120,7 +150,7 @@ export function SavedPromptsScreen(props: { prompts?: SavedPrompt[]; onChanged: 
             void act(async () => {
               const deleted = await run('prompts.remove', { name: remove });
               if (deleted) {
-                props.onChanged();
+                void prompts.refreshEverywhere();
                 if (editing && name === remove) reset();
                 setRemove(undefined);
               }

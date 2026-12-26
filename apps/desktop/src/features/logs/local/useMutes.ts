@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useKept } from '@/lib/keptValue';
 
 /** The kept list, or none when it is missing or does not read as a list of strings. */
@@ -14,7 +13,7 @@ function readMutes(kept: string | undefined): string[] {
 /** The lines muted in `project`'s Logs panel (isMuted), kept per project, and their add and remove. */
 export function useMutes(project: string | undefined) {
   const [kept, keep] = useKept(project && `mesa.logs.mutes.${project}`);
-  const mutes = useMemo(() => readMutes(kept), [kept]);
+  const mutes = readMutes(kept);
   const save = (next: string[]) => keep(next.length ? JSON.stringify(next) : undefined);
   return {
     mutes,

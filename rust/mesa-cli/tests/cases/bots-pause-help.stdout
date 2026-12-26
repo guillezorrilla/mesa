@@ -1,0 +1,12 @@
+Usage: mesa bots pause <name> [more...] [flags]
+
+Stop what bots are doing and let them start nothing new: each one's Home turn ends, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed
+
+Flags:
+  --stop-workers  Stop its workers too and make their tasks ready again; one waiting on you is left as it is
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

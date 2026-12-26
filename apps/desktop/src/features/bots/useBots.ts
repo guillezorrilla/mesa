@@ -1,0 +1,126 @@
+import type { Bot, TreeRow } from '@mesa/core';
+import { exited } from '@mesa/core/browser';
+import { Play } from 'lucide-react';
+import { createContext, use, useMemo, useState } from 'react';
+import { useToast, warningOf } from '@/components/status/Toast';
+import { botsOff } from '@/features/organization/company';
+import { useCommand, useOptional, useRun } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
+import { botLabel } from './botName';
+
+/** The bot dialog that is open: a new bot, on a template when one was picked, an imported one, several paused, or what one bot, by its name, is asked. */
+type BotDialogView =
+  | { kind: 'new'; template?: string; project?: string }
+  | { kind: 'import' | 'pause-several' }
+  | { kind: 'edit' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose'; name: string };
+
+/** A Mesa session, as the board has it. */
+export type BotSession = Extract<TreeRow, { managed: true }>;
+
+/** The Home session of the bot `name`: the one whose agent runs or sleeps, else the newest. */
+export function homeOf(name: string, sessions: readonly TreeRow[]) {
+  const homes = sessions
+    .filter((row): row is BotSession => row.managed && row.home === true && row.bot === name)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  return homes.find((row) => !exited(row)) ?? homes[0];
+}
+
+const NONE: readonly Bot[] = [];
+
+/**
+ * The profile's bots, read with the sessions' looks, so a bot made or changed from the CLI shows
+ * too; the bot a name or a session belongs to; the chat with one; and the open bot dialog.
+ */
+export function useBots(props: {
+  sessions: readonly TreeRow[];
+  /** Stable, and always the latest navigate: files may be edited while a Home session opens. */
+  navigateLatest: (view: WorkspaceView) => void;
+}) {
+  const { sessions, navigateLatest } = props;
+  const run = useRun();
+  const toast = useToast();
+  // Optional: before a profile exists there is no bot to list, and that is no failure.
+  const { data, error, refresh } = useOptional('bots.list');
+  useSessionEvents(() => void refresh());
+  const off = botsOff(useCommand('config.get').data);
+  const [dialog, setDialog] = useState<BotDialogView>();
+  const [starting, setStarting] = useState<readonly string[]>([]);
+  // Bots that cannot be read are none, so their sessions show under Projects and not nowhere.
+  const bots = data ?? (error ? NONE : undefined);
+  return useMemo(() => {
+    const named = (name: string | undefined) => bots?.find((bot) => bot.name === name);
+    const owner = new Map(sessions.map((row) => [row.id, row.managed ? row.bot : undefined]));
+    return {
+      bots,
+      /** Why there is no new bot and nothing of one starts: the company turned them off. */
+      off,
+      sessions,
+      /** The bots whose Home session is starting, by name. */
+      starting,
+      dialog,
+      named,
+      /** The bot that session `id` belongs to. */
+      ofSession: (id: string | undefined) => named(owner.get(id ?? '')),
+      /**
+       * Shows the bot's Home session, started or woken first when it is not running. Nothing of a
+       * paused bot starts: it shows the Home it had, or says what Resume is for.
+       */
+      openChat: async (name: string) => {
+        const home = homeOf(name, sessions);
+        const paused = named(name)?.paused !== undefined;
+        if (home && (paused || !exited(home))) {
+          navigateLatest({ kind: 'session', id: home.id });
+          return;
+        }
+        if (starting.includes(name)) return;
+        const start = async () => {
+          setStarting((current) => [...current, name]);
+          try {
+            const opened = await run('bots.chat', { name });
+            if (!opened) return;
+            const warning = warningOf(opened);
+            if (warning) toast(warning.text, warning.tone);
+            navigateLatest({ kind: 'session', id: opened.id });
+          } finally {
+            setStarting((current) => current.filter((each) => each !== name));
+          }
+        };
+        if (!paused) return start();
+        toast(`${botLabel(name)} is paused and has no chat yet.`, 'confirmation', {
+          label: 'Resume and open its chat',
+          icon: Play,
+          onFollow: async () => {
+            const [resumed] = (await run('bots.resume', { names: [name] }))?.items ?? [];
+            await refresh();
+            if (resumed?.ok) await start();
+            else if (resumed) toast(`${botLabel(name)}: ${resumed.error.message}`);
+          },
+        });
+      },
+      openDialog: (view: BotDialogView) =>
+        off && (view.kind === 'new' || view.kind === 'import') ? toast(off) : setDialog(view),
+      closeDialog: () => setDialog(undefined),
+      openView: navigateLatest,
+      refresh,
+    };
+  }, [bots, off, sessions, starting, dialog, navigateLatest, run, toast, refresh]);
+}
+
+export type Bots = ReturnType<typeof useBots>;
+
+/** The app's one read of the bots; none outside the app, where nothing shows a bot. */
+export const BotsContext = createContext<Bots | undefined>(undefined);
+export const useBotsContext = () => use(BotsContext);
+
+/**
+ * The sessions the Projects group lists: every one but a bot's, unless that bot shows its own
+ * there. Until the bots are read, a bot's sessions wait.
+ */
+export const projectSessions = (sessions: readonly TreeRow[], bots: readonly Bot[] | undefined) =>
+  sessions.filter((row) => {
+    if (!row.managed || !row.bot) return true;
+    if (!bots) return false;
+    const bot = bots.find(({ name }) => name === row.bot);
+    return !bot || bot.showInSessions;
+  });

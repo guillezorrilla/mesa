@@ -10,30 +10,31 @@ import {
   splitMessage,
   startedAfter,
 } from '@mesa/core/browser';
-import { ExternalLink, MessageSquareText, Rocket, Wrench } from 'lucide-react';
-import { CountPill } from '@/components/CountPill';
-import { ExternalLink as Link } from '@/components/ExternalLink';
-import { Sparkline } from '@/components/Sparkline';
+import { ExternalLink, Rocket, ScanSearch, Wrench } from 'lucide-react';
+import { ExternalLink as Link } from '@/components/controls/ExternalLink';
+import { CountPill } from '@/components/figures/CountPill';
+import { Sparkline } from '@/components/figures/Sparkline';
+import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import type { CloudFilters } from '@/lib/client/logs';
+import type { CloudFilters } from '@/lib/client/projects/logs';
+import { useNow } from '@/lib/time/useNow';
 import { CopyButton } from '../../shared/CopyButton';
 import { dayTime } from '../../shared/logLines';
 import { ServiceDot } from '../../shared/ServiceDot';
-import { DeployMarkers } from '../DeployMarkers';
+import { DeployMarkers } from '../deploys/DeployMarkers';
+import { MessagePanel } from '../entries/MessagePanel';
+import { useCloudCopy } from '../entries/useCloudCopy';
 import { fieldClause } from '../explorer/explorerQuery';
-import { MessagePanel } from '../MessagePanel';
-import { useCloudCopy } from '../useCloudCopy';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { ErrorBadge } from './ErrorBadge';
 import { ErrorOccurrencesPanel } from './ErrorOccurrencesPanel';
+import { ErrorQuestionField } from './ErrorQuestionField';
 
 function Section(props: { title: string; children: React.ReactNode }) {
   return (
     <section aria-label={props.title} className="grid gap-1.5">
-      <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-        {props.title}
-      </h3>
+      <SectionLabel>{props.title}</SectionLabel>
       {props.children}
     </section>
   );
@@ -53,7 +54,8 @@ export function ErrorDetailPanel(props: {
   /** The range's deploys (useDeploys). */
   deploys: readonly CloudDeploy[];
   onSelect: (key: string) => void;
-  onAsk: (group: CloudErrorGroup) => void;
+  onAsked: () => void;
+  onCarry: (conversation: string) => void;
   onFix: (group: CloudErrorGroup) => void;
   onExplore: (query: CloudFilters) => void;
 }) {
@@ -67,22 +69,27 @@ export function ErrorDetailPanel(props: {
   const json = jsonObject(splitMessage(raw).head);
   const afterDeploy = startedAfter(group, props.deploys);
   // The range the chart spans, as core counts it: `since` back from now.
-  const to = Date.now();
-  const from = Date.parse(sinceTime(props.filters.since ?? '1h', new Date(to)));
+  const now = useNow();
+  const from = Date.parse(sinceTime(props.filters.since ?? '1h', new Date(now)));
+  const occurrences = {
+    env: props.filters.env,
+    since: props.filters.since,
+    all: props.filters.all,
+    projects: [group.project],
+    filter: query,
+  };
   const explore = (extra?: string) =>
     props.onExplore({
-      ...props.filters,
-      projects: [group.project],
-      services: undefined,
+      ...occurrences,
       filter: extra ? `${query} AND ${extra}` : query,
     });
   return (
-    <article aria-label="Error detail" className="grid content-start gap-6 p-6">
+    <article
+      aria-label="Error detail"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5 p-5"
+    >
       <header className="grid gap-2">
-        <h2
-          className="font-mono text-[13px] font-semibold [overflow-wrap:anywhere]"
-          title={group.message}
-        >
+        <h2 className="text-base font-semibold [overflow-wrap:anywhere]" title={group.message}>
           {plainTitle(group.message)}
         </h2>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -95,8 +102,8 @@ export function ErrorDetailPanel(props: {
             <ServiceDot key={service} service={service} colorKey={`${group.project}/${service}`} />
           ))}
           <span>{group.project}</span>
-          <span>first {dayTime(group.firstSeen)}</span>
-          <span>last {dayTime(group.lastSeen)}</span>
+          <span>First seen {dayTime(group.firstSeen, now) || 'unknown'}</span>
+          <span>Last seen {dayTime(group.lastSeen, now) || 'unknown'}</span>
           {group.reported && (
             <span>{group.reported.count.toLocaleString()} in all envs (Error Reporting)</span>
           )}
@@ -107,8 +114,8 @@ export function ErrorDetailPanel(props: {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" variant="outline" className="h-7" onClick={() => props.onAsk(group)}>
-            <MessageSquareText aria-hidden /> Ask about this
+          <Button size="sm" className="h-7" onClick={() => explore()}>
+            <ScanSearch aria-hidden /> View in Logs Explorer
           </Button>
           <Button size="sm" variant="outline" className="h-7" onClick={() => props.onFix(group)}>
             <Wrench aria-hidden /> Fix in session
@@ -138,6 +145,14 @@ export function ErrorDetailPanel(props: {
             <ExternalLink aria-hidden /> Open in Cloud Console
           </Link>
         </div>
+        <ErrorQuestionField
+          key={JSON.stringify(occurrences)}
+          filters={occurrences}
+          group={group}
+          onAsked={props.onAsked}
+          onCarry={props.onCarry}
+          onExplore={props.onExplore}
+        />
       </header>
       {group.spark && (
         <Section title="Over the range">
@@ -147,7 +162,7 @@ export function ErrorDetailPanel(props: {
               className="h-12 gap-0.5 [&>span]:w-2"
               label={`${group.count} errors over the range`}
             />
-            <DeployMarkers deploys={deploysOf(group, props.deploys)} from={from} to={to} />
+            <DeployMarkers deploys={deploysOf(group, props.deploys)} from={from} to={now} />
           </div>
         </Section>
       )}
@@ -182,7 +197,7 @@ export function ErrorDetailPanel(props: {
                   <dd key={value}>
                     <button
                       type="button"
-                      title={`Open these with ${facet.key} = ${value} in Explorer`}
+                      title={`Open these with ${facet.key} = ${value} in Logs Explorer`}
                       className="rounded bg-muted px-1.5 font-mono text-[11px] hover:bg-accent"
                       onClick={() => explore(fieldClause(facet.key, value))}
                     >
@@ -222,7 +237,7 @@ export function ErrorDetailPanel(props: {
         </Section>
       )}
       <Section title="Occurrences">
-        <ErrorOccurrencesPanel group={group} filters={props.filters} onExplore={() => explore()} />
+        <ErrorOccurrencesPanel group={group} filters={occurrences} />
       </Section>
     </article>
   );

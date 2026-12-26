@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { clauseState, fieldClause, paneClauses, withClause, withoutClause } from './explorerQuery';
-import { shortValue } from './fieldText';
+import { shortValue } from './fields/fieldText';
 
 test('the chips are the clauses the fields pane wrote; removing one takes its line out of the query', () => {
   const company = fieldClause('company', 'Lantern "Cove"');

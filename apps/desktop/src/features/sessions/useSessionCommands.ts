@@ -2,8 +2,8 @@ import type { Agent, ManagedRow, SessionModel, SessionRow } from '@mesa/core';
 import { exited, GENERAL_PROJECT, sessionTitle } from '@mesa/core/browser';
 import { Undo2 } from 'lucide-react';
 import type { RefObject } from 'react';
-import { type Message, said, type ToastLink, useToast, warningOf } from '@/components/Toast';
-import { useRun } from '@/lib/useCommand';
+import { type Message, said, type ToastLink, useToast, warningOf } from '@/components/status/Toast';
+import { useRun } from '@/lib/calls/useCommand';
 import type { NewSessionInput } from './SessionStart';
 import type { SessionAct } from './useSessionAct';
 

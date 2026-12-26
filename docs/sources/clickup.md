@@ -1,6 +1,6 @@
 # ClickUp
 
-Mesa connects to ClickUp as an OAuth app through its broker (ADR-0014). `mesa sources connect clickup`, or Connect in Settings > Connections, opens ClickUp's sign-in in the default browser, where the person picks the Workspaces Mesa may read; the token goes in the macOS Keychain. Mesa reads, and writes one thing: Assign to me in the Tickets tab adds the person to a task's assignees (see Tickets). ClickUp's OAuth has no scopes, so assigning takes the same token.
+Mesa connects to ClickUp as an OAuth app through its broker (ADR-0014). `mesa sources connect clickup`, or Connect in Settings > Connections, opens ClickUp's sign-in in the default browser, where the person picks the Workspaces Mesa may read; the token goes in the macOS Keychain. Mesa reads, and writes three things: Assign to me adds the person to a task's assignees, a move sets its status, and `mesa tickets comment` adds a comment (see Tickets). ClickUp's OAuth has no scopes, so all take the same token.
 
 ## Scopes
 
@@ -46,11 +46,13 @@ A project can track its work in ClickUp (CONTEXT.md, Tracker, Ticket view). A Cl
 - Folder or Space: the Workspace's filtered tasks, `GET /api/v2/team/<ws>/task?project_ids[]=<folder>` (or `space_ids[]=<space>`) with the same query.
 - Saved view: `GET /api/v2/view/<id>/task?page=<n>`, which takes no narrowing of its own: its own filters apply, and Mesa keeps the person's tasks and leaves out closed ones unless the view says otherwise.
 
-Each read takes up to three pages of 100 tasks, `more` when ClickUp has more after them. Hide closed tasks leaves out the statuses of type `closed`; the list groups by status type (open to do, custom in progress, done and closed done). A task's key is its `custom_id` when its Workspace has them, else its id, and its link (`/t/<ws>/<custom id>` or `/t/<id>`) is what Start session imports, so the Live dot matches the session the import starts.
+Each read takes up to three pages of 100 tasks, `more` when ClickUp has more after them. Hide closed tasks leaves out the statuses of type `closed`; the list groups by status type (open to do, custom in progress, done and closed done). A task's key is its `custom_id` when its Workspace has them, else its id, and its link (`/t/<ws>/<custom id>` or `/t/<id>`) is what Start session imports, so the session chip matches the session the import starts.
 
-The panel reads `GET /api/v2/task/<key>?include_markdown_description=true` (with `custom_task_ids=true&team_id=<ws>` for a custom id, trying each connected Workspace when several), its comments as an import does, its Space's name (`GET /api/v2/space/<id>`), and its parent task on a subtask. Assign to me is `PUT /api/v2/task/<key>` with `{"assignees": {"add": [<me>], "rem": []}}`, with a receipt; a task whose answer does not list the person says so.
+The panel reads `GET /api/v2/task/<key>?include_markdown_description=true` (with `custom_task_ids=true&team_id=<ws>` for a custom id, trying each connected Workspace when several), its comments as an import does, its Space's name (`GET /api/v2/space/<id>`), and its parent task on a subtask. Assign to me is `PUT /api/v2/task/<key>` with `{"assignees": {"add": [<me>], "rem": []}}`, with a receipt; a task whose answer does not list the person says so. A move is `PUT /api/v2/task/<key>` with `{"status": "<name>"}`, one of the statuses of its List (`GET /api/v2/list/<id>`).
 
 The Follow dialog's Location tree reads each Workspace's Spaces, then per Space its Folders with their Lists and its Lists outside any Folder (`GET /api/v2/team/<ws>/space`, `/space/<id>/folder`, `/space/<id>/list`, `archived=false`), searched in the app (`mesa tickets locations`). Its Saved view tab lists the task views at the Workspace's Everything level and in each Space (`GET /api/v2/team/<ws>/view`, `/space/<id>/view`; `mesa tickets saved-views`); a view kept in a Folder or a List is followed by its link. Both read 4 requests at a time, about 33 for a Workspace of ten Spaces. Of the imported ClickUp items only tasks are tickets: a Doc page gets no ticket prompt and no Ticket start.
+
+The list of every tracker (`mesa tickets` with no project) reads `GET /api/v2/team/<ws>/task`, narrowed by `space_ids[]` for one Space, a page of 100 at a time, last updated first, and each Workspace's Spaces for their names, which are its scopes (`mesa tickets scopes`). A Space's Folders and Lists (`--in`) are read as the Location tree reads them. A task's epic is its List; its sprint is null, as the API does not say which Lists are sprints.
 
 ## Rate and plan limits
 
@@ -77,4 +79,4 @@ and, for a local broker under `wrangler dev`, `localhost:8787`. The broker relay
 ## Setup (human, once)
 
 1. A Workspace owner or admin creates the app in ClickUp: Settings > ClickUp API > ClickUp API Settings > Create an App, named Mesa, with the redirect URL above.
-2. Copy its client id and secret into the broker: `pnpm -C apps/broker exec wrangler secret put CLICKUP_CLIENT_ID`, then `CLICKUP_CLIENT_SECRET`, and deploy with `pnpm -C apps/broker deploy`. For a local broker, put them in `apps/broker/.dev.vars` (git-ignored) and run `pnpm -C apps/broker exec wrangler dev --port 8787`, with `MESA_BROKER_URL=http://localhost:8787` in Mesa's environment.
+2. Copy its client id and secret into the broker: `pnpm -C apps/broker exec wrangler secret put CLICKUP_CLIENT_ID`, then `CLICKUP_CLIENT_SECRET`, and deploy with `pnpm -C apps/broker deploy`. For a local broker, put them in `apps/broker/.dev.vars` (git-ignored) with `CLICKUP_CALLBACK=http://localhost:8787/callback/clickup` ([docs/broker.md](../broker.md)) and run `pnpm -C apps/broker exec wrangler dev --port 8787`, with `MESA_BROKER_URL=http://localhost:8787` in Mesa's environment.

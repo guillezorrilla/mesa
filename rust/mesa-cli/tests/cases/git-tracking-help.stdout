@@ -1,0 +1,12 @@
+Usage: mesa git tracking <project> [flags]
+
+Show the selected branch and its configured remote upstream
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

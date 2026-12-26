@@ -1,8 +1,8 @@
 import type { CloudDeploy, CloudLogEntry } from '@mesa/core';
 import { History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { BUCKET_MS, type CloudBucket, spanBuckets } from '../cloudLines';
-import { DeployMarkers } from '../DeployMarkers';
+import { DeployMarkers } from '../deploys/DeployMarkers';
+import { BUCKET_MS, type CloudBucket, spanBuckets } from '../entries/cloudLines';
 
 /** A time on the chart's axis: with seconds when its bars are under a minute. */
 const clock = (ms: number, seconds: boolean) =>
@@ -48,17 +48,27 @@ export function CloudLogsChart(props: {
   const first = buckets[0]?.start ?? 0;
   const last = (buckets.at(-1)?.start ?? 0) + step;
   const read = props.entries.length;
+  const errors = buckets.reduce((total, bucket) => total + bucket.errors, 0);
   return (
     <figure aria-label="Entries over time" className="rounded-lg border bg-card px-3 pt-3 pb-2">
-      <div className="relative flex h-20 items-end gap-px">
+      <header className="mb-2 flex items-center justify-between">
+        <h3 className="text-sm font-semibold">Timeline</h3>
+        {(!metered || volume) && (
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span aria-hidden className="size-2 rounded-sm bg-state-failed/75" />
+            {errors.toLocaleString()} {errors === 1 ? 'error' : 'errors'}
+          </span>
+        )}
+      </header>
+      <div className="relative flex h-14 items-end gap-px border-b">
         {buckets.map((bucket) => (
           <div
             key={bucket.start}
             title={`${clock(bucket.start, seconds)}: ${bucket.count} entries${metered && !volume ? '' : `, ${bucket.errors} errors`}`}
-            className="flex h-full min-w-0 flex-1 flex-col justify-end overflow-hidden rounded-t-[2px] hover:opacity-80"
+            className="flex h-full min-w-0 flex-1 flex-col items-center justify-end overflow-hidden hover:opacity-80 [&>div]:w-full [&>div]:max-w-12"
           >
             <div
-              className={metered && !volume ? 'bg-state-working/60' : 'bg-muted-foreground/35'}
+              className={metered && !volume ? 'bg-state-working/60' : 'bg-state-working/40'}
               style={{ height: `${((bucket.count - bucket.errors) / most) * 100}%` }}
             />
             <div

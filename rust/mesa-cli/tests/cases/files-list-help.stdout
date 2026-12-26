@@ -1,0 +1,13 @@
+Usage: mesa files list <project> [folders...] [flags]
+
+List folders' entries with their git status, or the files whose path fits a few letters
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --filter <string>    List the files whose path fits these letters instead, best first, at most 200
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

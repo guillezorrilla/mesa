@@ -2,16 +2,15 @@ import type { Agent, DoctorReport, ProjectRow } from '@mesa/core';
 import { AGENT_LABELS, AGENT_NAMES, agentCapabilityReport } from '@mesa/core/browser';
 import { Play } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 
 /**
  * The first session: a project and an installed agent, Claude when both are, then Start session,
- * which completes onboarding and opens it. I'll do it later completes it and opens the board.
+ * which completes onboarding and opens it. Not now completes it and opens the board.
  */
 export function FirstSessionStep(props: {
   projects: readonly ProjectRow[];
@@ -40,7 +39,6 @@ export function FirstSessionStep(props: {
     });
   return (
     <div className="space-y-4">
-      <Muted>Start a coding agent in one of your projects. It opens in a live terminal.</Muted>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="onboarding-project">Project</Label>
@@ -78,7 +76,7 @@ export function FirstSessionStep(props: {
           disabled={acting}
           onClick={() => void finish(false)}
         >
-          I'll do it later
+          Not now
         </Button>
         <Button
           data-testid="onboarding-start"

@@ -1,8 +1,9 @@
 // The actions a Structured session's chat follow (`mesa chat --follow`, ADR-0029) runs for it in
 // its own process, so the app's chat acts on the session without starting another mesa.
 
-/** The commands a follow runs, by their words: the ones Chat (beta) calls on its session. */
+/** The commands a follow runs, by their words: the ones Chat calls on its session. */
 const FOLLOW_ACTIONS = [
+  ['chat', '--action'],
   ['send'],
   ['answer'],
   ['interrupt'],

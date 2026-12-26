@@ -1,16 +1,17 @@
-import { profileSlug, profileVault, validProfileName } from '@mesa/core/browser';
-import { FolderOpen, UserPlus } from 'lucide-react';
+import { profileVault } from '@mesa/core/browser';
+import { FolderOpen } from 'lucide-react';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Muted } from '@/components/Muted';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { newProfileName } from './profileNaming';
 
 /**
  * A new profile: its name (as the slug it becomes), its own vault, new or existing, and whether
@@ -21,7 +22,7 @@ export function NewProfileDialog(props: {
   current: string;
   taken: string[];
   onCancel: () => void;
-  onCreated: (name: string) => Promise<void>;
+  onCreated: (name: string) => Promise<unknown>;
 }) {
   const [label, setLabel] = useState('');
   const [vaultKind, setVaultKind] = useState<'new' | 'existing'>('new');
@@ -31,25 +32,13 @@ export function NewProfileDialog(props: {
   const { pickFolder } = usePlatform();
   const { acting, act } = useAct();
   const run = useRun();
-  const name = profileSlug(label);
-  const problem = !label.trim()
-    ? undefined
-    : !validProfileName(name)
-      ? 'Use letters or digits.'
-      : props.taken.includes(name)
-        ? `A profile named ${name} already exists.`
-        : undefined;
-  const ready = validProfileName(name) && !problem && (vaultKind === 'new' || Boolean(existing));
+  const { name, problem, ready: named } = newProfileName(label, props.taken);
+  const ready = named && (vaultKind === 'new' || Boolean(existing));
   const newVault = choices && name ? profileVault(choices.suggested, name) : undefined;
   return (
     <ActionDialog
       testId="new-profile-dialog"
-      title={
-        <span className="flex items-center gap-2">
-          <UserPlus aria-hidden className="size-5 text-ring" />
-          New profile
-        </span>
-      }
+      title="New profile"
       description="A separate Mesa with its own projects, sessions, vault and keys."
       submit={{ label: 'Create and switch', testId: 'create-profile', disabled: acting || !ready }}
       onCancel={() => !acting && props.onCancel()}

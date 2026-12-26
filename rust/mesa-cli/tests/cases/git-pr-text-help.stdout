@@ -1,0 +1,14 @@
+Usage: mesa git pr-text <project> [flags]
+
+Draft a pull request title and body for a checkout's branch with an agent, from the project's git.pullRequestRecipe; opens nothing
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --base <string>      The ref it merges into; default: the project's default branch
+  --agent <string>     claude, codex, or antigravity; default: the project mesa.yaml, else the profile default
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

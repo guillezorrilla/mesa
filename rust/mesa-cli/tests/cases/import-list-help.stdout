@@ -1,0 +1,12 @@
+Usage: mesa import list --project <string> [flags]
+
+List a project's imported items from its vault's raw/ snapshots: each one's latest fetch and its note
+
+Flags:
+  --project <string>  The registered project whose vault the items go in
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
 import { expect, test, vi } from 'vitest';
+import { MesaRoot } from '@/lib/bridge/MesaRoot';
 import type { Bridge } from '@/lib/client';
-import { MesaRoot } from '@/lib/MesaRoot';
 import {
   click,
   deferred,
@@ -196,7 +196,7 @@ test('a day with no note yet is an empty day, not an error banner', async () => 
       'vault read': (args) => failure(`no item at ${args.at(-1)} in /h/vault`),
     });
     const byTestId = await renderWithMesa(<DailyScreen onVaultItem={() => {}} />, bridge);
-    expect(document.body.textContent).toContain('Nothing at daily/2026-10-05.md yet.');
+    expect(document.body.textContent).toContain('No note for this day yet');
     expect(toastTexts(byTestId)).toEqual([]);
     expect(byTestId('daily-rebuild')[0]?.hasAttribute('disabled')).toBe(false);
   } finally {

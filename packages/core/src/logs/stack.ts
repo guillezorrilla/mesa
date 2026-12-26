@@ -1,5 +1,3 @@
-import { clip } from '../lib/clip.js';
-
 // A log entry's stack trace as the Logs panel folds it (CONTEXT.md, Logs panel): the exception and
 // the project's own first frame shown, the rest behind "+N frames", framework frames marked. Pure,
 // so the app bundles it (`@mesa/core/browser`).
@@ -87,9 +85,6 @@ export function ownFrame(stack: string | null) {
   return own ? location(own.text) : undefined;
 }
 
-/** Java's elision lines (`... 23 more`, `... 5 common frames omitted`): frames already shown. */
-const ELIDED = /^\s*\.\.\. \d+ (?:more|common frames omitted)\s*$/;
-
 /** `lines` with each run of the ones not kept as one `... N <noun>s` line. */
 function collapsed(lines: readonly { text: string; keep: boolean }[], noun: string) {
   const out: string[] = [];
@@ -110,30 +105,6 @@ function collapsed(lines: readonly { text: string; keep: boolean }[], noun: stri
 }
 
 /**
- * `stack` folded for the model (Ask (logs)): the exception line and the project's own frames under
- * it, and each `Caused by:` with its first own frame. Framework frames go, each run of dropped
- * frames one `... N frames` line, and nothing is cut from the end, so the root cause stays.
- */
-export function foldStack(stack: string) {
-  // Inside a `Caused by:` section, and whether its first own frame is kept already.
-  let cause = false;
-  let causeFrame = false;
-  const marked = stackLines(stack)
-    .filter((line) => !ELIDED.test(line.text))
-    .map((line) => {
-      if (!line.frame) {
-        cause = line.text.trimStart().startsWith('Caused by:');
-        causeFrame = false;
-        return { text: line.text, keep: true };
-      }
-      const keep = !line.framework && !(cause && causeFrame);
-      if (keep) causeFrame = cause;
-      return { text: line.text, keep };
-    });
-  return collapsed(marked, 'frame');
-}
-
-/**
  * `stack` for an agent: its exceptions and the project's own frames, each run of framework frames
  * one `... N framework frames` line.
  */
@@ -142,14 +113,3 @@ export const stackSummary = (stack: string) =>
     stackLines(stack).map((line) => ({ text: line.text, keep: !line.framework })),
     'framework frame',
   );
-
-/**
- * A log message as the model reads it (Ask (logs)): its first line cut at `headLimit`, and a stack
- * it carries folded (foldStack), never cut; a message with no frame is cut whole at `headLimit`.
- */
-export function foldedMessage(message: string, headLimit: number) {
-  const at = message.indexOf('\n');
-  const stack = at < 0 ? '' : message.slice(at + 1);
-  if (!stackLines(stack).some((line) => line.frame)) return clip(message, headLimit);
-  return `${clip(message.slice(0, at), headLimit)}\n${foldStack(stack)}`;
-}

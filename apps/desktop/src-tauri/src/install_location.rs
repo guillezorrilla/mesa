@@ -37,10 +37,14 @@ mod tests {
 
     #[test]
     fn the_dmg_and_translocated_copies_are_not_installed() {
-        assert!(not_installed(Path::new("/Volumes/Mesa/Mesa.app/Contents/MacOS/mesa-desktop")));
+        assert!(not_installed(Path::new(
+            "/Volumes/Mesa/Mesa.app/Contents/MacOS/mesa-desktop"
+        )));
         assert!(not_installed(Path::new(
             "/private/var/folders/x/AppTranslocation/1234/d/Mesa.app/Contents/MacOS/mesa-desktop"
         )));
-        assert!(!not_installed(Path::new("/Applications/Mesa.app/Contents/MacOS/mesa-desktop")));
+        assert!(!not_installed(Path::new(
+            "/Applications/Mesa.app/Contents/MacOS/mesa-desktop"
+        )));
     }
 }

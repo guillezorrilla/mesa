@@ -1,7 +1,7 @@
 import type { AdvertisedUrl } from '@mesa/core';
 import { ExternalLink, Globe, SquareArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { CountPill } from '@/components/CountPill';
+import { CountPill } from '@/components/figures/CountPill';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -11,8 +11,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useCall, useRun } from '@/lib/useCommand';
-import { useWindowFocused } from '@/lib/useWindowFocused';
+import { useLook, useRun } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
+import { useWindowFocused } from '@/lib/window/useWindowFocused';
 
 /** How often the title bar asks which advertised URLs listen, while the window has focus. */
 export const PORTS_POLL_MS = 10_000;
@@ -21,12 +22,14 @@ export const PORTS_POLL_MS = 10_000;
  * The title bar's Advertised URLs: a Globe with how many still listen (or may: lsof could not
  * tell), hidden at none. Its menu lists each under its session's name, opens one in the default
  * browser, and goes to the session. Polls `mesa ports` every 10 s while the window has focus, one
- * at a time; a failed poll is quiet.
+ * at a time; a failed poll is quiet. None on a machine.
  */
 export function PortsMenu(props: { onSession: (id: string) => void }) {
-  const call = useCall();
+  const look = useLook();
   const run = useRun();
-  const focused = useWindowFocused();
+  // A port of a machine's is not this Mac's: nothing to open.
+  const { machine } = usePlace();
+  const focused = useWindowFocused() && !machine;
   const [all, setAll] = useState<AdvertisedUrl[]>([]);
   const polling = useRef(false);
   useEffect(() => {
@@ -34,7 +37,7 @@ export function PortsMenu(props: { onSession: (id: string) => void }) {
     const poll = () => {
       if (polling.current) return;
       polling.current = true;
-      void call('sessions.ports')
+      void look('sessions.ports')
         .then((result) => result.ok && setAll(result.data.ports))
         .finally(() => {
           polling.current = false;
@@ -43,7 +46,7 @@ export function PortsMenu(props: { onSession: (id: string) => void }) {
     poll();
     const timer = window.setInterval(poll, PORTS_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [call, focused]);
+  }, [look, focused]);
   const urls = all.filter((url) => url.listening !== false);
   const listening = urls.length;
   if (!listening) return null;

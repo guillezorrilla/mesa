@@ -4,12 +4,12 @@ import type { OpenDialog } from './SessionDialogs';
 
 /**
  * Opens `kind`'s dialog on Mesa sessions once for each request the app sends (a new `count`):
- * Archive on every requested session listed, Dependency on the first.
+ * Archive on every requested session listed, Dependency and Share on the first.
  */
 export function useDialogRequest(
   request: { count: number; ids: string[] } | undefined,
   rows: TreeRow[] | undefined,
-  kind: 'archive' | 'dependency',
+  kind: 'archive' | 'dependency' | 'share',
   openDialog: (dialog: OpenDialog) => void,
 ) {
   const handled = useRef(0);

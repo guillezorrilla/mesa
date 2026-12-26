@@ -1,0 +1,13 @@
+Usage: mesa help [command...] [flags]
+
+Print the command list; --agent prints an index of command families for agents, one command's section when named
+
+Flags:
+  --agent  For agents, as Markdown: an index of command families, or the named command's or family's usage, flags and example
+  --all    With --agent, every command with its usage, flags, and an example
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

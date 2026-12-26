@@ -1,9 +1,9 @@
 import type { Attribution } from '@mesa/core';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { SectionLabel } from '@/components/SectionLabel';
-import { Input } from '@/components/ui/input';
+import { FilterField } from '@/components/controls/FilterField';
+import { SectionLabel } from '@/components/layout/SectionLabel';
+import { Muted } from '@/components/text/Muted';
 
 const key = (a: Attribution) => `${a.source}:${a.name}@${a.version}`;
 
@@ -20,12 +20,11 @@ export function AttributionsPanel(props: { attributions: Attribution[]; note?: s
       <SectionLabel>Third-party licenses ({props.attributions.length})</SectionLabel>
       {props.note && <Muted>{props.note}</Muted>}
       {props.attributions.length > 0 && (
-        <Input
-          type="search"
-          aria-label="Search licenses"
+        <FilterField
+          label="Search licenses"
           placeholder="Search by package or license"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={setQuery}
         />
       )}
       <ul className="divide-y rounded-md border">

@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"usage","message":"lantern-cove's mesa.yaml changed since its scripts were reviewed; nothing was approved. It now runs nothing that waits for approval","details":{"project":"lantern-cove","scripts":{}}}}

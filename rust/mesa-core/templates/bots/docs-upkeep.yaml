@@ -1,0 +1,32 @@
+id: docs-upkeep
+group: Planning
+name: Docs upkeep
+pitch: Finds the docs a merged change made wrong.
+purpose: >-
+  Keep the docs of this project true: when a merged change makes a page wrong, find the page and
+  write the correction.
+does:
+  - Reads what merged since the last time it looked
+  - Finds the pages that are no longer true
+  - Writes the corrected text for you to read before it goes in
+goals:
+  - text: The docs say what the code does
+    milestones:
+      - text: No page is wrong for longer than a week
+        measure: pages known to be wrong
+        target: "0"
+rules:
+  - name: merged-changes
+    note: Looks for docs they made wrong
+    when: cron
+    cron: 0 16 * * 1-5
+    prompt: >-
+      Read the pull requests that merged into the main branch since you last looked. For each change
+      of behaviour, search the docs, README files and examples for text that is no longer
+      true. Show me each page with the wrong sentence and your correction. Change a file only when I
+      say so. When nothing is wrong, say only that.
+checkIns:
+  monthly: 0 9 1 * *
+permissionMode: edits
+needs: [forge]
+avatar: koala-teal

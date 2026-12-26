@@ -1,0 +1,15 @@
+Usage: mesa git graph <project> [flags]
+
+Show 100 commits at a time in all local branches or one selected branch
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --branch <string>    Filter to one local branch
+  --path <string>      Only commits that changed this file, a path in the project
+  --skip <string>      Pass over this many of the newest commits
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

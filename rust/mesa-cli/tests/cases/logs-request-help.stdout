@@ -1,0 +1,12 @@
+Usage: mesa logs request <id> [flags]
+
+Print every line of one request or trace id across a project's log sources, in time order, each with its source
+
+Flags:
+  --project <string>  Its project (default: this one)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

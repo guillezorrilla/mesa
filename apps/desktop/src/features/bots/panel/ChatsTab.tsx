@@ -1,0 +1,142 @@
+import type { AutomationRun } from '@mesa/core';
+import { upperFirst } from '@mesa/core/browser';
+import { CircleX, Clock, Hash, MessageCircle } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { AgoTime } from '@/components/figures/AgoTime';
+import { CappedList } from '@/components/lists/CappedList';
+import { FoldGroup } from '@/components/lists/FoldGroup';
+import { Muted } from '@/components/text/Muted';
+import { TRIGGERS } from '@/features/automations/rules/triggers';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { cn } from '@/lib/utils';
+import type { RunTab } from '../activity/useChatTabs';
+import { BotAvatar } from '../avatar/BotAvatar';
+import { lastWords } from '../botActivity';
+import type { Bots } from '../useBots';
+import { ENDS } from './runWords';
+import type { BotWork } from './useBotWork';
+
+/** Opens a run beside the chat of `session`, or with none that chat itself. */
+export type OpenRun = (session: string, run?: RunTab) => void;
+
+function ChatLine(props: {
+  icon: ReactNode;
+  title: string;
+  said: string;
+  at?: string;
+  className?: string;
+  onOpen?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={!props.onOpen}
+      className={cn(
+        'flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:hover:bg-transparent',
+        props.className,
+      )}
+      onClick={props.onOpen}
+    >
+      {props.icon}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm">{props.title}</span>
+        <span className="block truncate text-muted-foreground text-xs">{props.said}</span>
+      </span>
+      {props.at && <AgoTime at={props.at} />}
+    </button>
+  );
+}
+
+/** The bot's conversations: its Home chat, the Slack threads it was asked in, and its rules' runs. */
+export function ChatsTab(props: {
+  bots: Bots;
+  work: BotWork;
+  onRun?: OpenRun;
+  /** The run shown now, by its id; none shows the chat itself. */
+  shownRun?: string;
+}) {
+  const { bots, work, onRun } = props;
+  const { bot, home } = work;
+  const { data, refresh } = useCommand('automations.status');
+  useSessionEvents(() => void refresh());
+  const runs = (data?.runs ?? [])
+    .filter((run) => run.rule.bot === bot.name && run.status !== 'pending')
+    .sort((a, b) => b.trigger.at.localeCompare(a.trigger.at));
+  const openChat = () => {
+    if (home) onRun?.(home.id);
+    void bots.openChat(bot.name);
+  };
+  const runLine = (run: AutomationRun) => {
+    const failed = run.status === 'failed';
+    const Icon = failed
+      ? CircleX
+      : run.trigger.kind === 'asked'
+        ? MessageCircle
+        : (TRIGGERS.find(([when]) => when === run.trigger.kind)?.[2] ?? Clock);
+    const note = [ENDS[run.status], run.reason].filter(Boolean).join(': ');
+    // A chat resumed or gone since is the Home's now.
+    const chat = bots.sessions.some(
+      (row) => row.managed && row.id === run.result?.session && !row.resumedBy,
+    )
+      ? (run.result?.session as string)
+      : home?.id;
+    return (
+      <li key={run.id}>
+        <ChatLine
+          className={run.id === props.shownRun ? 'bg-picked hover:bg-picked' : undefined}
+          icon={
+            <Icon
+              aria-hidden
+              className={`mx-0.5 size-4 shrink-0 ${failed ? 'text-state-failed' : 'text-muted-foreground'}`}
+            />
+          }
+          title={run.rule.name}
+          said={upperFirst(note)}
+          at={run.endedAt ?? run.trigger.at}
+          onOpen={
+            chat && onRun ? () => onRun(chat, { id: run.id, name: run.rule.name, note }) : undefined
+          }
+        />
+      </li>
+    );
+  };
+  return (
+    <div className="space-y-3 px-2 py-3">
+      <ChatLine
+        className={props.shownRun ? undefined : 'bg-picked hover:bg-picked'}
+        icon={<BotAvatar avatar={bot.avatar} size={24} />}
+        title="Home chat"
+        said={lastWords(home)}
+        at={home?.lastState.at}
+        onOpen={openChat}
+      />
+      {!!bot.threads?.length && (
+        <FoldGroup name="Slack threads" count={bot.threads.length} className="px-2">
+          <ul className="-mx-2">
+            {bot.threads.map((thread) => (
+              <li key={`${thread.channel} ${thread.at}`}>
+                <ChatLine
+                  icon={
+                    <Hash aria-hidden className="mx-0.5 size-4 shrink-0 text-muted-foreground" />
+                  }
+                  title={thread.text}
+                  said={`#${thread.channel}`}
+                  at={thread.at}
+                  onOpen={openChat}
+                />
+              </li>
+            ))}
+          </ul>
+        </FoldGroup>
+      )}
+      <FoldGroup name="Runs" count={runs.length} className="px-2">
+        {runs.length ? (
+          <CappedList items={runs} cap={12} noun="runs" className="-mx-2" render={runLine} />
+        ) : (
+          <Muted size="xs">None of its rules has run yet.</Muted>
+        )}
+      </FoldGroup>
+    </div>
+  );
+}

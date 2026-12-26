@@ -15,15 +15,6 @@ export const PAIRED_GATE = {
   faster: 0.1,
 } as const;
 
-/** One run: its arm (`off`, `jev`, `clef`), task and repetition, whether its hidden test passed. */
-export type PairedRun = {
-  arm: string;
-  task: string;
-  rep: number;
-  success: boolean;
-  wallMs: number;
-};
-
 /**
  * An arm's totals. Time per successful task is the arm's total wall time over its successes:
  * null, unbounded, when none succeeded.
@@ -40,37 +31,6 @@ export const armTotals = (arm: Omit<PairedArm, 'msPerSuccess'>): PairedArm => ({
   ...arm,
   msPerSuccess: arm.successes ? arm.wallMs / arm.successes : null,
 });
-
-export function pairedArm(runs: readonly PairedRun[]): PairedArm {
-  return armTotals({
-    runs: runs.length,
-    successes: runs.filter((r) => r.success).length,
-    wallMs: runs.reduce((sum, r) => sum + r.wallMs, 0),
-  });
-}
-
-/** Each task's run count in `runs`. */
-const perTask = (runs: readonly PairedRun[]) => {
-  const counts = new Map<string, number>();
-  for (const r of runs) counts.set(r.task, (counts.get(r.task) ?? 0) + 1);
-  return counts;
-};
-
-/**
- * Whether both arms ran the same tasks, at least PAIRED_GATE.tasks of them, each at least
- * PAIRED_GATE.repetitions times in each arm: anything less is no verdict.
- */
-function complete(on: readonly PairedRun[], off: readonly PairedRun[]) {
-  const a = perTask(on);
-  const b = perTask(off);
-  return (
-    a.size >= PAIRED_GATE.tasks &&
-    a.size === b.size &&
-    [...a].every(
-      ([task, n]) => n >= PAIRED_GATE.repetitions && (b.get(task) ?? 0) >= PAIRED_GATE.repetitions,
-    )
-  );
-}
 
 /**
  * Arm `on` (assistance) against `off` by the gate's comparisons, the runs already complete: success
@@ -95,34 +55,3 @@ export function armsVerdict(on: PairedArm, off: PairedArm) {
         : undefined;
   return { pass: reason === undefined, reason: reason ?? 'passed', checks };
 }
-
-/**
- * `arm` against `baseline` (assistance off) over `runs`, by the gate: complete, then armsVerdict.
- * `reason` is the first that fails.
- */
-export function pairedVerdict(runs: readonly PairedRun[], arm: string, baseline = 'off') {
-  const mine = runs.filter((r) => r.arm === arm);
-  const theirs = runs.filter((r) => r.arm === baseline);
-  const on = pairedArm(mine);
-  const off = pairedArm(theirs);
-  const compared = armsVerdict(on, off);
-  const done = complete(mine, theirs);
-  const reason = done
-    ? compared.reason
-    : `incomplete: at least ${PAIRED_GATE.tasks} tasks, ${PAIRED_GATE.repetitions} runs each, in both arms`;
-  return {
-    arm,
-    baseline,
-    pass: done && compared.pass,
-    reason,
-    checks: { complete: done, ...compared.checks },
-    on,
-    off,
-    /** Time per success with assistance over without, minus 1; null when either is unbounded. */
-    timeChange:
-      on.msPerSuccess === null || off.msPerSuccess === null
-        ? null
-        : on.msPerSuccess / off.msPerSuccess - 1,
-  };
-}
-export type PairedVerdict = ReturnType<typeof pairedVerdict>;

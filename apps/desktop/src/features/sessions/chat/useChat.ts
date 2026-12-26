@@ -1,8 +1,8 @@
 import type { ChatItem, PendingPrompt, SessionChat } from '@mesa/core';
-import { useEffect, useRef, useState } from 'react';
-import { type CommandError, useCommand } from '@/lib/useCommand';
-import { useSessionEvents } from '@/lib/useSessionEvents';
-import type { SentPrompt } from '../selected/useSessionPrompt';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { type CommandError, useCommand } from '@/lib/calls/useCommand';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
 
 /** How many more replies each look further back reads. */
 export const CHAT_PAGE = 20;
@@ -17,13 +17,15 @@ const SKEW_MS = 5_000;
  * a slash command, written since.
  */
 export const transcriptHolds = (messages: readonly ChatItem[], sent: SentPrompt) =>
-  messages.some(
-    (message) =>
-      (message.from === 'command'
-        ? message.text === sent.prompt.trim()
-        : message.from === 'you' && message.text.includes(sent.prompt.trim())) &&
-      (message.at === null || Date.parse(message.at) >= sent.at - SKEW_MS),
-  );
+  sent.sendId
+    ? messages.some((m) => m.from !== 'steps' && m.sendId === sent.sendId)
+    : messages.some(
+        (message) =>
+          (message.from === 'command'
+            ? message.text === sent.prompt.trim()
+            : message.from === 'you' && message.text.includes(sent.prompt.trim())) &&
+          (message.at === null || Date.parse(message.at) >= sent.at - SKEW_MS),
+      );
 
 /**
  * Session `sessionId`'s chat from its transcript, read again as its hooks write and on the
@@ -46,17 +48,16 @@ export function useChat(sessionId: string, sent?: SentPrompt): ChatRead {
   const [count, setCount] = useState(CHAT_PAGE);
   const read = useCommand('sessions.chat', { id: sessionId, count });
   // A look further back reads anew: keep the shorter chat in view until it answers.
-  const last = useRef<SessionChat>(undefined);
-  if (read.data) last.current = read.data;
-  const chat = read.data ?? last.current;
+  const [last, setLast] = useState(read.data);
+  if (read.data && read.data !== last) setLast(read.data);
+  const chat = read.data ?? last;
   useSessionEvents(() => void read.refresh());
   const sending =
     sent?.id === sessionId && chat && !transcriptHolds(chat.messages, sent) ? sent : undefined;
-  const refresh = useRef(read.refresh);
-  refresh.current = read.refresh;
+  const refresh = useEffectEvent(read.refresh);
   useEffect(() => {
     if (!sending) return;
-    const timer = window.setInterval(() => void refresh.current(), SENDING_POLL_MS);
+    const timer = window.setInterval(() => void refresh(), SENDING_POLL_MS);
     const stop = window.setTimeout(() => window.clearInterval(timer), SENDING_POLL_FOR_MS);
     return () => {
       window.clearInterval(timer);
@@ -68,7 +69,7 @@ export function useChat(sessionId: string, sent?: SentPrompt): ChatRead {
     error: read.error,
     sending,
     /** Whether a look further back is still reading. */
-    loadingOlder: !read.data && Boolean(last.current),
+    loadingOlder: !read.data && Boolean(last),
     older: () => {
       if (chat?.more) setCount((shown) => shown + CHAT_PAGE);
     },

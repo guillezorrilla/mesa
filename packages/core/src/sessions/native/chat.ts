@@ -1,40 +1,93 @@
-import { runSentence } from '../../agents/step-words.js';
-import type { TranscriptStep } from '../../agents/steps.js';
-import { firstLine } from '../../agents/steps.js';
-import { clip } from '../../lib/clip.js';
-import { MesaError } from '../../lib/result.js';
-import { type ChatFileEdit, sumFileEdits } from './file-edits.js';
-import {
-  type NativeCommand,
-  type NativePrompt,
-  type NativeResponse,
-  type NativeStep,
-  type ResponseDeps,
-  sessionResponses,
-} from './responses.js';
+import type { PlanUsage } from '../../agents/claude/plan-usage.js';
+import type { ItemActivity } from '../../tasks/task-file.js';
+import type { ChatFileEdit } from './file-edits.js';
 
 /**
  * One message of a session's chat: the agent's reply, the person's prompt, or a slash command the
  * person ran (`text` the command as typed, `output` what it printed, colours kept, `error` when to
- * stderr); its revision as its id.
+ * stderr); its source as its id.
  */
 export type ChatMessage = {
+  /** Only while the host has text deltas without a completed message. */
+  streaming?: true;
+  /** The prompt id shared by a turn. Older clients and shared conversations omit it. */
+  turnId?: string;
+  /** Only present for a completed native turn that supports a bounded fork. */
+  forkPoint?: string;
+  sendId?: string;
+  footer?: {
+    model?: string;
+    elapsedMs?: number;
+    error?: string;
+    resetsAt?: string;
+    repeated?: number;
+    usage?: {
+      inputTokens?: number;
+      outputTokens?: number;
+      cacheReadTokens?: number;
+      cacheCreationTokens?: number;
+      cachedInputTokens?: number;
+      reasoningOutputTokens?: number;
+    };
+  };
   id: string;
   at: string | null;
   text: string;
   from: 'agent' | 'you' | 'command';
   output?: string;
   error?: true;
+  /** A `/usage` command's reply read as a report, when it names a limit. */
+  usage?: PlanUsage;
+  /** A news prompt's Child reports, read back by Rust (reports/prompt.rs read_prompt); none for any other message. */
+  reports?: ChildReport[];
 };
 
-/** One step of a run as its list shows it: a line, and whether it is still going or failed. */
-export type ChatStepLine = { id: string; line: string; status: string };
+/** One Child report a news prompt carried: its kind, who sent it (none for a gate), its words, and a question's id. */
+export type ChildReport = {
+  kind: 'done' | 'failed' | 'blocked' | 'question' | 'waiting' | 'ended' | 'finished' | 'gate';
+  child?: string;
+  childName?: string;
+  text: string;
+  question?: string;
+};
+
+/** One step of a run as its list shows it: a line, whether it is still going or failed, and the workers it started. */
+export type ChatStepLine = {
+  kind?: string;
+  name?: string;
+  target?: string;
+  input?: string;
+  output?: string;
+  thinking?: string;
+  plan?: { text: string; status: 'pending' | 'in_progress' | 'completed' }[];
+  /** Id of the first consecutive edit of this file. */
+  editGroup?: string;
+  hunk?: string[];
+  added?: number;
+  removed?: number;
+  /** Shown even with the run folded. */
+  visible?: true;
+  startedAt?: string;
+  elapsedMs?: number;
+  showElapsed?: true;
+  /** Epoch milliseconds at which a running step shows its timer or quiet notice. */
+  elapsedAt?: number;
+  quietAt?: number;
+  id: string;
+  line: string;
+  status: string;
+  /** A Code Mode script: `line` is what it set out to do, and the steps after it what it did. */
+  script?: true;
+  /** The ids of the workers a `mesa worker` call started, read from what it printed; none for another step. */
+  workers?: string[];
+};
 
 /**
  * What the agent did between two replies (#1171): its steps in time order and `text`, their
  * sentence ("Read 3 files, ran 2 commands"). Its id is its first step's.
  */
 export type ChatRun = {
+  turnId?: string;
   id: string;
   at: string | null;
   text: string;
@@ -44,46 +97,48 @@ export type ChatRun = {
   edits?: ChatFileEdit[];
 };
 
-/** `steps`' edits, one per file. */
-const fileEdits = (steps: TranscriptStep[]) =>
-  sumFileEdits(steps.flatMap((step) => (step.type === 'edit' ? [step] : [])));
-
 /** A message or a run of steps, as the chat lists them. */
 export type ChatItem = ChatMessage | ChatRun;
 
-/** How long a step's line may be. */
-const LINE = 160;
+/** What happened between the messages of a bot's Home chat: to one of its items, or a run of a rule that asked it. */
+export type ChatActivity =
+  | (ItemActivity & {
+      id: string;
+      item: { id: string; number: number; title: string };
+      workerName?: string;
+    })
+  | {
+      id: string;
+      at: string;
+      kind: 'run';
+      /** Scheduled, File, Session, or the forge or tracker it came from. */
+      source: string;
+      rule: string;
+      event?: string;
+      preset?: string;
+      url?: string;
+    };
 
-const stepLine = (step: TranscriptStep): ChatStepLine => ({
-  id: step.id,
-  status: step.type === 'thought' ? 'done' : step.status,
-  line: clip(
-    step.type === 'thought'
-      ? firstLine(step.text)
-      : step.type === 'edit'
-        ? `Edited ${step.path} +${step.added} -${step.removed}`
-        : `${step.name} ${firstLine(step.target)}`.trim(),
-    LINE,
-  ),
-});
-
-/** The run of `steps` (time order) as a chat item, none when there are none. */
-export function chatRun(steps: TranscriptStep[], at: string | null): ChatRun | undefined {
-  const first = steps[0];
-  if (!first) return undefined;
-  const edits = fileEdits(steps);
-  return {
-    id: `steps:${first.id}`,
-    at,
-    text: runSentence(steps),
-    from: 'steps',
-    steps: steps.map(stepLine),
-    ...(edits.length ? { edits } : {}),
-  };
-}
+export type ChatAttachment = {
+  name: string;
+  path: string;
+  session: string;
+  profile: string;
+  revision?: string | null;
+};
+export type ChatQueued = {
+  id: string;
+  text: string;
+  files: ChatAttachment[];
+  editing?: boolean;
+  error?: string;
+};
 
 /** A session's chat as `mesa chat` prints it: oldest first, how many, and whether older replies exist. */
 export type SessionChat = {
+  profile?: string;
+  delivery?: 'steer' | 'midTurn' | 'next';
+  queue?: ChatQueued[];
   messages: ChatItem[];
   count: number;
   more: boolean;
@@ -91,88 +146,6 @@ export type SessionChat = {
   unavailable?: string;
   /** The prompt a Structured Claude session's agent predicts the person sends next, until one is sent. */
   suggestion?: string;
+  /** Oldest first, for a bot's Home only. */
+  activity?: ChatActivity[];
 };
-
-/** How many replies a chat opens with. */
-export const CHAT_COUNT = 20;
-
-/**
- * The agent's newest `count` replies with, when `withPrompts`, the person's prompts and commands
- * placed among them, newest first, and whether older replies exist. `read` is sessionResponses',
- * which leaves out tool results and injected text. With `steps` (newest first, as sessionResponses
- * reads them), each gap's steps follow the prompts that started it as one run.
- */
-export function chatMessages(
-  read: {
-    rows: Pick<NativeResponse, 'revision' | 'text' | 'at'>[];
-    prompts: NativePrompt[];
-    commands?: NativeCommand[];
-  },
-  count: number,
-  withPrompts = true,
-  steps: NativeStep[] = [],
-): { messages: ChatItem[]; more: boolean } {
-  const message = (
-    id: string,
-    at: string | undefined,
-    text: string,
-    from: ChatMessage['from'],
-  ): ChatMessage => ({
-    id,
-    at: at ?? null,
-    text,
-    from,
-  });
-  const ran = (command: NativeCommand): ChatMessage => ({
-    ...message(command.revision, command.at, command.command, 'command'),
-    ...(command.output !== undefined ? { output: command.output } : {}),
-    ...(command.error ? { error: true as const } : {}),
-  });
-  // Newest first, as both lists are; one with no time goes oldest.
-  const promptsBefore = (newer: number) =>
-    withPrompts
-      ? [
-          ...read.prompts
-            .filter((prompt) => prompt.newer === newer)
-            .map((prompt) => message(prompt.revision, prompt.at, prompt.text, 'you')),
-          ...(read.commands ?? []).filter((command) => command.newer === newer).map(ran),
-        ].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
-      : [];
-  // Newest first, so a gap's run comes before its prompts: the prompt came first.
-  const runBefore = (newer: number, at?: string): ChatRun[] => {
-    const run = chatRun(steps.filter((step) => step.newer === newer).reverse(), at ?? null);
-    return run ? [run] : [];
-  };
-  return {
-    messages: [
-      ...runBefore(0),
-      ...promptsBefore(0),
-      ...read.rows
-        .slice(0, count)
-        .flatMap((row, index) => [
-          message(row.revision, row.at, row.text, 'agent'),
-          ...runBefore(index + 1, row.at),
-          ...promptsBefore(index + 1),
-        ]),
-    ],
-    more: read.rows.length > count,
-  };
-}
-
-/**
- * Session `id`'s chat: its agent's newest `count` replies and the person's prompts among them,
- * oldest first, read from its native transcript (Claude Code or Codex).
- */
-export function sessionChat(deps: ResponseDeps, id: string, count = CHAT_COUNT): SessionChat {
-  if (!Number.isInteger(count) || count < 1)
-    throw new MesaError('usage', 'count must be a whole number above 0');
-  // One more than shown, to know whether older replies exist.
-  const read = sessionResponses(deps, id, count + 1);
-  const { messages, more } = chatMessages(read, count, true, read.steps);
-  return {
-    messages: messages.reverse(),
-    count: messages.length,
-    more,
-    ...(read.unavailable ? { unavailable: read.unavailable } : {}),
-  };
-}

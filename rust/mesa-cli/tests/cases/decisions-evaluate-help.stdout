@@ -1,0 +1,13 @@
+Usage: mesa decisions evaluate [flags]
+
+Ask the Decision model about a Mesa session: a request on stdin ({"site": "relevance", "next-step" or "evidence", ...}), as decision_evaluate takes it; kept as a decision receipt only with --rationale
+
+Flags:
+  --session <string>    The Mesa session, from outside its window; inside one, only its own
+  --rationale <string>  Keep this decision as a receipt: why it matters
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

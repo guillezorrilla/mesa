@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import type { ImpactReport, Moment, SessionImpact } from '@mesa/core';
 import { expect, test, vi } from 'vitest';
-import { click, envelope, fakeBridge, impactReport, renderWithMesa } from '@/lib/testing';
-import { NavigateContext } from '@/lib/useNavigate';
+import { click, envelope, fakeBridge, impactReport, radio, renderWithMesa } from '@/lib/testing';
+import { NavigateContext } from '@/lib/window/useNavigate';
 import { ImpactScreen } from './ImpactScreen';
 import { MesasPartField } from './MesasPartField';
 
@@ -46,18 +46,12 @@ const RATES: SessionImpact = {
 
 const report = (over: Partial<ImpactReport> = {}): ImpactReport =>
   impactReport({
-    summary: { caught: 6, corrected: 0, notesIn: 1, stopped: 0, kept: 0, sessions: 2 },
+    summary: { caught: 6, corrected: 0, notesIn: 1, checked: 0, stopped: 0, kept: 0, sessions: 2 },
     sentence:
       'In the last 7 days, Mesa caught 6 questions the rules missed and brought 1 vault note into prompts, across 2 sessions.',
     sessions: [CHECKOUT, RATES],
     ...over,
   });
-
-/** A segmented control's option by its words. */
-const option = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
-    (el) => el.textContent === name,
-  );
 
 const impactCalls = (calls: string[][]) => calls.filter((c) => c[1] === 'impact');
 const texts = (els: HTMLElement[]) => els.map((el) => el.textContent ?? '');
@@ -93,7 +87,7 @@ test('Impact shows the sentence, a card per session with its thread, rows and fo
   );
   expect(onSession).toHaveBeenCalledWith('a1b2c3d4');
 
-  await click(option('Last 30 days'));
+  await click(radio('Last 30 days'));
   expect(impactCalls(calls).at(-1)).toEqual(['--json', 'impact', '--days', '30']);
 });
 
@@ -125,7 +119,7 @@ test('from a project it opens scoped to it with a switch to the profile; a sessi
   const [first] = byTestId('impact-session');
   expect(first?.getAttribute('aria-label')).toBe('rate-limits');
   expect(first?.querySelectorAll('li')).toHaveLength(5);
-  await click(option('Profile'));
+  await click(radio('Profile'));
   expect(impactCalls(calls).at(-1)).toEqual(['--json', 'impact', '--days', '7']);
 });
 
@@ -133,9 +127,9 @@ test("Mesa's part lists a session's newest three Moments and opens its thread", 
   const { bridge, calls } = fakeBridge({ impact: () => envelope(report({ sessions: [RATES] })) });
   const navigate = vi.fn();
   const byTestId = await renderWithMesa(
-    <NavigateContext.Provider value={navigate}>
+    <NavigateContext value={navigate}>
       <MesasPartField session="e5f6a7b8" />
-    </NavigateContext.Provider>,
+    </NavigateContext>,
     bridge,
   );
   expect(impactCalls(calls)[0]).toEqual(['--json', 'impact', '--session', 'e5f6a7b8']);

@@ -1,24 +1,23 @@
 import type { NativeResponse } from '@mesa/core';
-import { Copy, MessageSquareQuote } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
-import { IconButton } from '@/components/IconButton';
-import { said } from '@/components/Toast';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useAct } from '@/lib/useAct';
-import { useCall } from '@/lib/useCommand';
+import { IconButton } from '@/components/controls/IconButton';
+import { said } from '@/components/status/Toast';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 
 // A press keeps the focus where it was, so xterm keeps the keyboard.
 const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
 
 /**
- * Copy and Replies for the agent's latest response, over a session terminal while the pointer is
+ * Copy for the agent's latest response, over a session terminal while the pointer is
  * on it. Each hover reads the responses again; with none yet, nothing shows.
  */
 export function MessageActions(props: {
   sessionId: string;
   className?: string;
-  onReview: (response: NativeResponse) => void;
   children: ReactNode;
 }) {
   const call = useCall();
@@ -62,13 +61,6 @@ export function MessageActions(props: {
                 return said('Reply copied');
               })
             }
-          />
-          <IconButton
-            label="Replies"
-            icon={MessageSquareQuote}
-            tabIndex={-1}
-            onMouseDown={keepFocus}
-            onClick={() => props.onReview(latest)}
           />
         </div>
       )}

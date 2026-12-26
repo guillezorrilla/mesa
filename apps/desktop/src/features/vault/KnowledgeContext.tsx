@@ -1,9 +1,10 @@
 import { odds } from '@mesa/core/browser';
 import { ExternalLink, RefreshCw } from 'lucide-react';
-import { Muted } from '@/components/Muted';
+import { IconButton } from '@/components/controls/IconButton';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useCommand } from '@/lib/useCommand';
-import { useOpenInObsidian } from './useOpenInObsidian';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useOpenInObsidian } from './obsidian/useOpenInObsidian';
 
 /**
  * A saved decision's probabilities and confidence (its receipt's inputs), compactly:
@@ -36,18 +37,15 @@ export function KnowledgeContext(props: { project?: string; session?: string }) 
     <section data-testid="knowledge-context" className="space-y-2 rounded-lg border bg-card/40 p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-medium">Decisions and vault changes</h3>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Refresh decisions and vault changes"
+        <IconButton
+          icon={RefreshCw}
+          label="Refresh decisions and vault changes"
           onClick={() => {
             void decisions.refresh();
             void guardrails.refresh();
             void changes.refresh();
           }}
-        >
-          <RefreshCw aria-hidden />
-        </Button>
+        />
       </div>
       {entries.map((entry) => {
         // The note a change or a saved decision names, else the receipt itself.

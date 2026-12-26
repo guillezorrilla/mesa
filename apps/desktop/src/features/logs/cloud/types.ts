@@ -1,6 +1,6 @@
 import type { CloudLogEntry, CopyFormat } from '@mesa/core';
-import type { CloudFilters } from '@/lib/client/logs';
-import type { CloudMode } from '@/lib/workspaceView';
+import type { CloudFilters } from '@/lib/client/projects/logs';
+import type { CloudMode } from '@/lib/window/workspaceView';
 
 // The cloud UI's shared shapes (CONTEXT.md, Cloud Logs), so each component file exports one thing.
 
@@ -12,7 +12,6 @@ export type EntryActions = {
   onSelect: (entry: CloudLogEntry) => void;
   onShow: (entry: CloudLogEntry) => void;
   onHide: (entry: CloudLogEntry) => void;
-  onAsk: (entry: CloudLogEntry) => void;
   onFix: (entry: CloudLogEntry) => void;
   onCopy: (entry: CloudLogEntry, format: CopyFormat) => void;
   onCopyText: (text: string, what: string) => void;

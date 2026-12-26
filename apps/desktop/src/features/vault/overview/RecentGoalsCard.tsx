@@ -1,8 +1,9 @@
 import type { ProjectContext } from '@mesa/core';
 import { shortAgo } from '@mesa/core/browser';
 import { History } from 'lucide-react';
-import { CappedList } from '@/components/CappedList';
+import { CappedList } from '@/components/lists/CappedList';
 import { Badge } from '@/components/ui/badge';
+import { useNow } from '@/lib/time/useNow';
 import { OverviewCard } from './OverviewCard';
 
 /** The project's earlier sessions, newest first: each goal's first line, and its summary note. */
@@ -10,7 +11,7 @@ export function RecentGoalsCard(props: {
   goals: ProjectContext['goals'];
   onItem: (path: string) => void;
 }) {
-  const now = Date.now();
+  const now = useNow();
   return (
     <OverviewCard title="Recent sessions" icon={History} count={props.goals.length}>
       <CappedList

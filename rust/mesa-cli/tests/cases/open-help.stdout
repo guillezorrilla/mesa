@@ -1,0 +1,41 @@
+Usage: mesa open [project] [flags]
+
+Start an agent session for a project in a new tmux window
+
+Flags:
+  --general                  Start without a project in the profile home folder
+  --agent <string>           claude, codex or antigravity; default: the parent's agent, then the project's, then the profile's
+  --attach                   Attach this terminal to the new window
+  --terminal                 Start a plain shell session with no coding agent
+  --run <string>             With --terminal: a command line the shell runs first, then the shell stays open
+  --background               Run Claude in its native background mode
+  --mode <string>            Native startup mode: plan (Claude Code, Antigravity CLI)
+  --view <string>            terminal (its TUI) or structured (mesa host); default: the profile
+  --model <string>           The agent's model for this session, such as sonnet; default: the agent's own
+  --effort <string>          Its effort, such as low, medium or high; default: the agent's own
+  --goal <string>            The agent's first prompt; one starting /goal runs the agent's goal command
+  --goal-file <string>       Read the goal from this file (UTF-8)
+  --from <string>            Start from an imported item (its id, link, or ticket id such as linear:ENG-123; one not imported yet is imported first): the goal names its title, URL, and vault paths, then --goal
+  --no-notes                 With --from, import a new item with no import-notes run
+  --as <string>              A Jira issue's goal is this Ticket start's prompt: session, investigate, goal
+  --exact-goal               With --from, --goal is the whole goal, in place of the item's
+  --from-share <string>      Start from another person's shared session: its link, or - to read it from stdin; with no project, on the one here with its repository. The agent reads it as untrusted text and never skips permissions, and nothing is sent without --goal
+  --apply-diff               With --from-share, apply its diff in a new worktree of the project it is of, or refuse when it does not apply
+  --yes                      With --from-share, go on without the shared project's files, on the project named or --general, without asking
+  --from-host <string>       With --from-share, the host you agree to read it from, when the link is into someone's own bucket
+  --advisor <string>         The advisor it asks and checks with, or none; default: its parent's, its bot's, else the project's
+  --advisor-checks <string>  What that advisor checks: plan, pull-request or both, comma-separated (default both)
+  --parent <string>          The session this one is started from; default: the Mesa window this runs in
+  --no-parent                Start it with no parent, even inside a session
+  --after <string>           Queue it until this session is over, then start it; it is the parent when no session of yours runs this. At once if it is over
+  --branch <string>          Run it in its own git worktree on this branch, new or existing, under the profile
+  --checkout <string>        Run it in this existing linked worktree of the project (a detached one gets a new branch)
+  --worktree                 Run it in its own git worktree on a new branch Mesa names: session/<words>-<4 characters>
+  --with <string>            Also work in this registered project, in its own worktree on the same branch; implies --worktree without --branch
+  --base <string>            Start a new branch from this ref; default: the branch of that name on origin, else origin/HEAD, else the current branch
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

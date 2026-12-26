@@ -1,0 +1,12 @@
+Usage: mesa sessions controls <session> [flags]
+
+Show a Structured session's model, effort and permission mode as its agent confirmed them, what each takes, and its last /usage reply
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

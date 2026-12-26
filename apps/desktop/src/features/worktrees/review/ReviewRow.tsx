@@ -1,0 +1,114 @@
+import type { StaleWorktree } from '@mesa/core';
+import { counted, daysSince, timeAgo } from '@mesa/core/browser';
+import { Check, GitMerge, GitPullRequest, TriangleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Spinner } from '@/components/status/Spinner';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useNow } from '@/lib/time/useNow';
+import { cn } from '@/lib/utils';
+import { BranchName } from '../finished/BranchName';
+import { PinButton } from '../finished/PinButton';
+import { SizeText } from '../finished/SizeText';
+
+/** `34 days ago`: a finished worktree is idle for days, which a date would hide. */
+function daysAgo(at: string, now: number) {
+  const days = daysSince(at, now);
+  return days < 1 ? timeAgo(at, now) : `${counted(days, 'day')} ago`;
+}
+
+/** Where the row is: to pick, waiting for its turn, going, gone, or why it stayed. */
+export type RowPhase = 'pick' | 'waiting' | 'going' | 'gone' | { failed: string };
+
+/** One finished worktree: its branch, why it is finished and since when, and what it frees. */
+export function ReviewRow(props: {
+  row: StaleWorktree;
+  base?: string;
+  phase: RowPhase;
+  checked: boolean;
+  /** Pin and keep, once the scan has ended. */
+  onPin?: () => void;
+  onCheck: (on: boolean) => void;
+  /** Shows what changed in one that stayed. */
+  onOpen: () => void;
+}) {
+  const now = useNow();
+  const { row, phase } = props;
+  const failed = typeof phase === 'object' ? phase.failed : undefined;
+  const Why = row.reason === 'merged' ? GitMerge : GitPullRequest;
+  return (
+    <li
+      data-testid="review-row"
+      data-phase={failed === undefined ? phase : 'failed'}
+      className={cn(
+        'flex items-center gap-3 border-b px-4 py-2.5 last:border-b-0',
+        phase === 'gone' && 'opacity-60',
+        failed !== undefined && 'bg-destructive/5',
+      )}
+    >
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        {phase === 'gone' ? (
+          <Check aria-hidden className="size-4 text-state-idle" />
+        ) : phase === 'going' ? (
+          <Spinner className="size-4 text-muted-foreground" />
+        ) : failed !== undefined ? (
+          <TriangleAlert aria-hidden className="size-4 text-destructive" />
+        ) : (
+          <Checkbox
+            aria-label={`Remove ${row.branch}`}
+            checked={props.checked}
+            disabled={phase === 'waiting'}
+            onCheckedChange={(on) => props.onCheck(on === true)}
+          />
+        )}
+      </span>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <BranchName branch={row.branch} path={row.path} />
+        {phase === 'gone' ? (
+          <Detail>Removed with its branch</Detail>
+        ) : phase === 'going' ? (
+          <Detail>Removing...</Detail>
+        ) : failed !== undefined ? (
+          <ErrorLine className="text-xs">Not removed: {failed}</ErrorLine>
+        ) : (
+          <Detail>
+            <Why aria-hidden className="size-3.5 shrink-0 text-state-idle" />
+            {row.reason === 'merged'
+              ? `Merged into ${props.base ?? 'main'}`
+              : 'Pull request merged'}
+            , last active {daysAgo(row.lastActivity, now)}
+          </Detail>
+        )}
+      </div>
+      {failed !== undefined ? (
+        <Button type="button" variant="outline" size="xs" onClick={props.onOpen}>
+          Open worktree
+        </Button>
+      ) : (
+        phase === 'pick' && props.onPin && <PinButton branch={row.branch} onClick={props.onPin} />
+      )}
+      <SizeText bytes={row.sizeBytes} className={cn(phase === 'gone' && 'line-through')} />
+    </li>
+  );
+}
+
+function Detail(props: { children: ReactNode }) {
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">{props.children}</p>
+  );
+}
+
+/** A row still being looked for. */
+export function ReviewRowSkeleton() {
+  return (
+    <li aria-hidden className="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
+      <span className="size-4 animate-pulse rounded bg-muted" />
+      <span className="flex-1 space-y-1.5">
+        <span className="block h-3 w-2/5 animate-pulse rounded bg-muted" />
+        <span className="block h-2 w-3/5 animate-pulse rounded bg-muted/70" />
+      </span>
+      <span className="h-3 w-14 animate-pulse rounded bg-muted/70" />
+    </li>
+  );
+}

@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { DEFAULT_SHORTCUTS } from '@mesa/core/browser';
+import { DEFAULT_SHORTCUTS, DEFAULT_TERMINAL_PREFERENCES } from '@mesa/core/browser';
 import { expect, test } from 'vitest';
 import { App } from '@/app/App';
 import {
   click,
   envelope,
   fakeBridge,
+  filesFound,
   managedRow,
   PROJECTS,
   press,
@@ -55,7 +56,8 @@ test('a row triggered by a key shows it, rebound keys included', async () => {
     <App />,
     fakeBridge({
       projects: () => envelope(PROJECTS),
-      config: () => envelope({ defaultAgent: 'claude', shortcuts }),
+      config: () =>
+        envelope({ defaultAgent: 'claude', shortcuts, terminal: DEFAULT_TERMINAL_PREFERENCES }),
     }).bridge,
   );
   await pressKey({ key: 'k', metaKey: true });
@@ -158,4 +160,48 @@ test('Set up smarter decisions opens Settings on Smarter decisions', async () =>
   expect(
     document.querySelector('[aria-label="Settings categories"] [aria-current="page"]')?.textContent,
   ).toBe('Smarter decisions');
+});
+
+test('with a project in view its files that fit are a group, and one opens as a tab at the line', async () => {
+  const { bridge, calls } = fakeBridge({
+    projects: () => envelope(PROJECTS),
+    'files find': filesFound('src/tide.ts', 'docs/reef.md'),
+    'files open': (args) => envelope({ path: args.at(-1), in: 'mesa', opened: false }),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await pressKey({ key: 'k', metaKey: true });
+  await searchFor('tide');
+  expect(byTestId('palette-file')).toHaveLength(0);
+  await pressKey({ key: 'k', metaKey: true });
+  await click(byTestId('sidebar-project')[0]);
+  await pressKey({ key: 'k', metaKey: true });
+  await searchFor('tide:3');
+  expect(byTestId('palette-file').map((file) => file.textContent)).toEqual(['tide.tssrc']);
+  await click(byTestId('palette-file')[0]);
+  expect(byTestId('files-workspace')).toHaveLength(1);
+  expect(calls.find((args) => args[1] === 'files' && args[2] === 'open')).toEqual(
+    expect.arrayContaining(['--line', '3', 'src/tide.ts']),
+  );
+});
+
+test('the switcher shows each session agent icon', async () => {
+  await renderWithMesa(
+    <App />,
+    fakeBridge({
+      projects: () => envelope(PROJECTS),
+      sessions: () =>
+        envelope([
+          managedRow('aaaaaaaa', { ...at('2026-09-25T13:00:00.000Z', 'idle'), agent: 'codex' }),
+          managedRow('bbbbbbbb', {
+            ...at('2026-09-25T12:00:00.000Z', 'working'),
+            agent: 'antigravity',
+          }),
+        ]),
+    }).bridge,
+  );
+  await pressKey({ key: 'K', metaKey: true, shiftKey: true });
+  expect(rows().map((hit) => hit.querySelector('[data-logo]')?.getAttribute('data-logo'))).toEqual([
+    'codex',
+    'antigravity',
+  ]);
 });

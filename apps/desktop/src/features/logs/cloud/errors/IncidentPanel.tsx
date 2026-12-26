@@ -1,6 +1,7 @@
 import type { CloudDeploy, Incident } from '@mesa/core';
 import { incidentReasons, plainTitle } from '@mesa/core/browser';
 import { Link2 } from 'lucide-react';
+import { useNow } from '@/lib/time/useNow';
 import { dayTime } from '../../shared/logLines';
 import { CloudErrorGroupRow } from './CloudErrorGroupRow';
 import type { KeyedGroup } from './errorOrder';
@@ -16,6 +17,7 @@ export function IncidentPanel(props: {
   deploys: readonly CloudDeploy[];
   onSelect: (key: string) => void;
 }) {
+  const now = useNow();
   const { incident, members } = props;
   const origin = members.find((m) => m.key === incident.origin)?.group;
   return (
@@ -28,7 +30,7 @@ export function IncidentPanel(props: {
           <Link2 aria-hidden className="size-3.5 text-state-failed" />
           {members.length} related errors
           <span className="font-normal text-muted-foreground">
-            since {dayTime(incident.started)}
+            since {dayTime(incident.started, now)}
           </span>
         </span>
         <span>{incidentReasons(incident.links)}.</span>

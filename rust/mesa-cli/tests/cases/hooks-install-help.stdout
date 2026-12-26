@@ -1,0 +1,12 @@
+Usage: mesa hooks install [flags]
+
+Add Mesa's agent hooks and Codex's rules for Mesa's commands, and remove Antigravity's old mesa-vault and mesa-decisions entries; the user's own stay as they are
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

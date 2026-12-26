@@ -1,7 +1,7 @@
 import { NEW_SESSION, type NotesRecipient } from '@mesa/core/browser';
 import { Bot, Send } from 'lucide-react';
-import { CountPill } from '@/components/CountPill';
-import { SplitButton } from '@/components/SplitButton';
+import { SplitButton } from '@/components/controls/SplitButton';
+import { CountPill } from '@/components/figures/CountPill';
 import {
   DropdownMenuItem,
   DropdownMenuLabel,

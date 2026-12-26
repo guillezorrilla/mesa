@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { CloudFilters } from '@/lib/client/logs';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 import {
   attached,
   click,
@@ -13,7 +13,7 @@ import {
 } from '@/lib/testing';
 import { HEALTHY } from '@/lib/testing/healthy';
 import { guardrailStopped } from '@/lib/testing/replies';
-import type { CloudMode, WorkspaceView } from '@/lib/workspaceView';
+import type { CloudMode, WorkspaceView } from '@/lib/window/workspaceView';
 import { CloudLogsKeptScreen } from './CloudLogsKeptScreen';
 import { CloudLogsScreen } from './CloudLogsScreen';
 import type { CloudLogsView } from './types';
@@ -108,6 +108,11 @@ function KeptHarness() {
 const keptBridge = () =>
   fakeBridge({
     config: () => config(GCP),
+    'logs queries': (_, stdin) =>
+      envelope({
+        recent: JSON.parse(stdin ?? '[]'),
+        suggested: [{ name: 'Errors and above', query: { severity: 'error' } }],
+      }),
     'logs asks': () => envelope({ asks: [] }),
     'logs errors': () => envelope({ env: 'beta', warnings: [], groups: GROUPS, incidents: [] }),
     'logs gcp': (args) =>
@@ -137,8 +142,17 @@ test('leaving the Logs tab and coming back keeps it as left, with no new read: t
     sort.value = 'newest';
     sort.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  await click(q('[role="radio"][value="explorer"]') ?? button('Explorer'));
+  await click(button('Query library'));
+  expect(q('[role="dialog"][aria-label="Query library"]')?.textContent).toContain('Saved views');
+  await click(button('Query library'));
+  const tabs = q('[role="tablist"][aria-label="Cloud log views"]');
+  expect(tabs?.querySelector('[aria-selected="true"]')?.textContent).toContain('Error Reporting');
+  expect(tabs?.textContent).toContain('Find recurring and new errors');
+  expect(tabs?.textContent).toContain('Search entries or ask a question');
+  await click(button('Logs Explorer', tabs));
   await attached();
+  await click(button('Show query'));
+  await click(q('[aria-label="Open Claude"]'));
   await fill(q<HTMLTextAreaElement>('[aria-label="Query"]'), 'severity>=ERROR');
   await fill(q<HTMLTextAreaElement>('[aria-label="Question about the logs"]'), 'why now?');
   const before = { errors: reads(calls, 'errors'), gcp: reads(calls, 'gcp') };
@@ -150,7 +164,8 @@ test('leaving the Logs tab and coming back keeps it as left, with no new read: t
   expect(q<HTMLTextAreaElement>('[aria-label="Query"]')?.value).toBe('severity>=ERROR');
   expect(q<HTMLTextAreaElement>('[aria-label="Question about the logs"]')?.value).toBe('why now?');
   expect(reads(calls, 'gcp')).toBe(before.gcp);
-  await click(q('[role="radio"][value="errors"]') ?? button('Errors'));
+  expect(tabs?.querySelector('[aria-selected="true"]')?.textContent).toContain('Logs Explorer');
+  await click(button('Error Reporting'));
   await attached();
   expect(reads(calls, 'errors')).toBe(before.errors);
   expect(q<HTMLSelectElement>('[aria-label="Sort errors"]')?.value).toBe('newest');
@@ -172,7 +187,7 @@ test('a restart restores the choices kept for the profile: the view, its filters
   await attached();
   expect(lastRead(calls)).toEqual(expect.arrayContaining(['--env=prod', '--severity=warning']));
   expect(q('[aria-label="Claude"]')).toBeUndefined();
-  await click(q('[role="radio"][value="errors"]') ?? button('Errors'));
+  await click(button('Error Reporting'));
   await attached();
   expect(q<HTMLSelectElement>('[aria-label="Sort errors"]')?.value).toBe('newest');
 });
@@ -300,6 +315,34 @@ const INCIDENT = {
   ],
 };
 
+test('the group link opens its own occurrences without carrying an unrelated Explorer filter', async () => {
+  const { bridge, calls } = keptBridge();
+  await renderWithMesa(
+    <Harness mode="errors" query={{ text: 'other customer', severity: 'warning', since: '6h' }} />,
+    bridge,
+  );
+  await attached();
+  const row = q('[data-group][aria-pressed="true"]');
+  expect(row?.textContent).toContain('First seen');
+  expect(row?.textContent).toContain('Last seen');
+  expect(row?.textContent).toContain('events');
+  const link = button('View in Logs Explorer', q('[aria-label="Error detail"] header'));
+  const before = lastRead(calls)?.find((arg) => arg.startsWith('--filter='));
+  expect(before).toBeDefined();
+  await click(link);
+  await attached();
+  expect(view().mode).toBe('explorer');
+  expect(lastRead(calls)).toContain(before);
+  expect(lastRead(calls)).toContain('--since=6h');
+  expect(lastRead(calls)).not.toContain('--text=other customer');
+  await click(button('Back to error'));
+  await attached();
+  expect(view()).toMatchObject({ mode: 'errors', query: { text: 'other customer', since: '6h' } });
+  expect(q('[data-group][aria-pressed="true"]')?.getAttribute('data-group')).toBe(
+    row?.getAttribute('data-group'),
+  );
+});
+
 test('Errors: incidents and lone groups on the left, the origin open on the right with its stack, variants, context, related groups and actions', async () => {
   const platform = fakePlatform();
   const sent: string[] = [];
@@ -407,15 +450,35 @@ test('Errors: incidents and lone groups on the left, the origin open on the righ
   expect(opens[2]).toEqual(expect.arrayContaining(['--allow-prod', '--yes']));
   // The group goes on stdin, for core to fence and mask; the app writes no goal of its own.
   expect(JSON.parse(sent[2] ?? '{}')).toMatchObject({ project: 'tide-tables-123' });
-  await click(button('Ask about this'));
+  const question = q<HTMLInputElement>('[aria-label="Question about this error"]');
+  const askGroup = async (text: string) => {
+    await fill(question, text);
+    await click(q('[aria-label="Ask about this error"] button[type="submit"]'));
+    await attached();
+    // This fixture returns the same unmapped config on every read.
+    await click(q('[data-testid="confirm-cloud-project"]'));
+    await attached();
+  };
+  await askGroup('Who was affected?');
+  expect(view().mode).toBe('errors');
+  const asked = calls.filter((argv) => argv[2] === 'ask').at(-1);
+  expect(asked).toContain('--project=tide-tables-123');
+  expect(asked?.join(' ')).toContain('"TideTableNotFoundException: no table for station"');
+  expect(q('[aria-label="Ask about this error"]')?.textContent).toContain('One incident');
+  await click(q('[aria-label="Ask about this error"] button[title="Show this entry"]'));
   await attached();
-  expect(view()).toMatchObject({ mode: 'explorer', query: { projects: ['tide-tables-123'] } });
-  expect(q<HTMLTextAreaElement>('[aria-label="Query"]')?.value).toContain(
-    '"TideTableNotFoundException: no table for station"',
-  );
-  expect(q<HTMLTextAreaElement>('[aria-label="Question about the logs"]')?.value).toContain(
-    'Explain this error',
-  );
+  expect(lastRead(calls)).toContain('--filter=insertId="s1"');
+  const range = q<HTMLSelectElement>('select[aria-label="Time range"]');
+  if (!range) throw new Error('missing time range');
+  range.value = '6h';
+  range.dispatchEvent(new Event('change', { bubbles: true }));
+  await attached();
+  expect(view().query.since).toBe('6h');
+  await click(button('Back to error'));
+  await attached();
+  expect(q('[aria-label="Ask about this error"]')?.textContent).toContain('One incident');
+  await askGroup('How many?');
+  expect(calls.filter((argv) => argv[2] === 'ask').at(-1)).toContain('--conversation=c1');
 });
 
 test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fold, Ask in words writes the query, Claude reads the selection and its query applies', async () => {
@@ -472,6 +535,7 @@ test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fo
   await attached();
   const fields = q('[aria-label="Fields"]');
   expect(q('[aria-label="company"]')?.textContent).toContain('Lantern Cove2');
+  await click(button('Show query'));
   await click(button('Lantern Cove', fields ?? document));
   await attached();
   expect(q<HTMLTextAreaElement>('[aria-label="Query"]')?.value).toBe(
@@ -516,8 +580,15 @@ test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fo
   expect(document.body.textContent).not.toContain('Written from your words');
   // Select an entry, then ask: the prod confirmation first, then the answer cites and suggests.
   await click(q('[data-id="a1"] [role="option"]'));
-  await fill(q<HTMLTextAreaElement>('[aria-label="Question about the logs"]'), 'why?');
-  await click(button('Ask', q('[aria-label="Claude"]') ?? document));
+  expect(q('[aria-label="Entry actions"]')?.textContent).not.toContain('Ask Claude');
+  await click(button('Explain selection'));
+  const searchBox = q<HTMLInputElement>('[aria-label="Search or ask about logs"]');
+  expect(searchBox?.value).toBe('Explain this entry');
+  expect(reads(calls, 'ask')).toBe(0);
+  await fill(searchBox, 'Root cause of this timeout');
+  expect(q('form[aria-label="Search logs"] button[type="submit"]')?.textContent).toBe('Ask Claude');
+  expect(reads(calls, 'ask')).toBe(0);
+  await click(q('form[aria-label="Search logs"] button[type="submit"]'));
   await attached();
   // No service shown maps to a project yet: which code to read is asked once, and kept.
   expect(q('[data-testid="cloud-project-dialog"]')?.textContent).toContain(
@@ -531,7 +602,7 @@ test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fo
   await attached();
   const asked = calls.filter((argv) => argv[2] === 'ask').at(-1) ?? [];
   expect(asked).toContain('--allow-prod');
-  expect(asked.at(-1)).toBe('About the selected entries [a1]: why?');
+  expect(asked.at(-1)).toBe('About the selected entries [a1]: Root cause of this timeout');
   expect(view().ask).toBe('c1');
 });
 
@@ -630,6 +701,7 @@ test('a quick investigation asks with its own range, and the answer streams into
   });
   await renderWithMesa(<Harness mode="explorer" />, bridge);
   await attached();
+  await click(q('[aria-label="Open Claude"]'));
   const claude = q('[aria-label="Claude"]') ?? document;
   expect(
     (button('Errors for this company/user', claude) as HTMLButtonElement | null)?.disabled,
@@ -725,7 +797,11 @@ test('the fields pane: app fields first, plumbing under More, ids only when sear
   expect(q('[aria-label="Entries over time"]')?.textContent).toMatch(
     /24 entries read, .* per (1|2) s/,
   );
+  expect(q('[aria-label="Entries over time"] h3')?.textContent).toBe('Timeline');
+  expect(q('[aria-label="Fields"] h3')?.textContent).toBe('Fields');
+  expect(document.body.textContent).toContain('24 log entries');
   // An edited query that has not run says so; the placeholder is a generic example.
+  await click(button('Show query'));
   const bar = q<HTMLTextAreaElement>('[aria-label="Query"]');
   expect(bar?.placeholder).toBe('Logging query, for example severity>=WARNING');
   await fill(bar, 'severity>=ERROR');
@@ -809,6 +885,7 @@ test('Service and Severity count the whole range from Cloud Monitoring: an ERROR
   await attached();
   expect(lastRead(calls)).toContain('--filter=severity=ERROR');
   counted = false;
+  await click(button('Show query'));
   await fill(q<HTMLTextAreaElement>('[aria-label="Query"]'), '"tide"');
   await click(q('button[title="Run (Cmd+Enter)"]'));
   await attached();
@@ -854,4 +931,52 @@ test('a saved view opens in Explorer with its other filters as chips and its met
   );
   await click(q('[aria-label="Remove severity >= error"]'));
   expect(view().query.severity).toBeUndefined();
+});
+
+test('Explorer: literal search, recent and suggested queries run without asking Claude', async () => {
+  const { bridge, calls } = keptBridge();
+  await renderWithMesa(<Harness mode="explorer" query={{ since: '6h' }} />, bridge);
+  await attached();
+  const search = q<HTMLInputElement>('[aria-label="Search or ask about logs"]');
+  const submit = q('form[aria-label="Search logs"] button[type="submit"]');
+  expect(q('[aria-label="Query"]')).toBeUndefined();
+  expect(q('[aria-label="Claude"]')).toBeUndefined();
+  const before = reads(calls, 'gcp');
+  await fill(search, 'what failed?');
+  expect(submit?.textContent).toBe('Ask Claude');
+  expect(reads(calls, 'gcp')).toBe(before);
+  const mode = q<HTMLSelectElement>('select[aria-label="Search mode"]');
+  if (!mode) throw new Error('missing search mode');
+  mode.value = 'search';
+  mode.dispatchEvent(new Event('change', { bubbles: true }));
+  await attached();
+  expect(submit?.textContent).toBe('Search');
+  await click(submit);
+  await attached();
+  expect(lastRead(calls)).toContain('--text=what failed?');
+  expect(reads(calls, 'gcp')).toBe(before + 1);
+  await click(button('Query library'));
+  await click(button('Errors and above'));
+  await attached();
+  expect(lastRead(calls)).toContain('--severity=error');
+  expect(search?.value).toBe('');
+  await click(button('Query library'));
+  expect(button('severity>=ERROR')).toBeDefined();
+  await click(button('what failed?'));
+  await attached();
+  expect(lastRead(calls)).toEqual(expect.arrayContaining(['--text=what failed?', '--since=6h']));
+  expect(reads(calls, 'ask')).toBe(0);
+  await click(button('Show query'));
+  const editor = q<HTMLTextAreaElement>('[aria-label="Query"]');
+  expect(editor?.value).toBe('"what failed?"');
+  await fill(editor, 'severity>=WARNING');
+  await click(q('button[title="Run (Cmd+Enter)"]'));
+  await attached();
+  expect(lastRead(calls)).toContain('--severity=warning');
+  expect(search?.value).toBe('');
+  const either = '(httpRequest.status=500) OR (httpRequest.status=503)';
+  await fill(editor, `severity>=ERROR\nAND ${either}`);
+  await click(q('button[title="Run (Cmd+Enter)"]'));
+  await attached();
+  expect(lastRead(calls)).toContain(`--filter=${either}`);
 });

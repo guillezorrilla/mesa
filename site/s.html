@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Fetches from Mesa's share store only. _headers says the same; this copy holds wherever the page is served from. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://broker.mesaai.dev; frame-src mesa:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>A shared session | Mesa</title>
+<link rel="icon" type="image/png" href="/img/mark.png">
+<link rel="stylesheet" href="/share/page.css">
+<script type="module" src="/share/page.js"></script>
+</head>
+<body>
+<header class="bar">
+<a class="logo" href="/"><img src="/img/mark.png" alt="" width="26" height="26">Mesa</a>
+<button type="button" class="btn accent" id="continue" hidden>Continue<span class="wide"> in Mesa</span></button>
+</header>
+<div id="page"><p class="notice" role="status">Opening the shared session.</p></div>
+<noscript><p class="notice">A shared session is opened in your browser, which needs JavaScript for it.</p></noscript>
+</body>
+</html>

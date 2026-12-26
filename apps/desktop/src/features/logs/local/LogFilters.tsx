@@ -1,10 +1,10 @@
 import { ChevronDown } from 'lucide-react';
-import { FilterChip } from '@/components/FilterChip';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { FilterChip } from '@/components/controls/FilterChip';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { LevelFilter } from '../shared/logLines';
-import { RequestMenu } from './RequestMenu';
+import { RequestMenu } from './request/RequestMenu';
 
 /** A level filter's label: a dot in its colour, its name, and how many entries it holds. */
 function levelLabel(name: string, count: number, dot?: string) {
@@ -38,14 +38,14 @@ export function LogFilters(props: {
         label="Level"
         value={props.level}
         onChange={props.onLevel}
-        className="h-7 [&>button]:px-2"
+        className="h-7 [&>button]:px-2 [&>button]:text-xs"
         options={[
           ['all', levelLabel('All', props.counts.all)],
           ['error', levelLabel('Errors', props.counts.error, 'bg-state-failed')],
           ['warn', levelLabel('Warn', props.counts.warn, 'bg-state-waiting')],
         ]}
       />
-      <div className="flex h-7 min-w-24 flex-1 items-center gap-1 rounded-md border border-input px-1 focus-within:ring-[3px] focus-within:ring-ring/50">
+      <div className="flex h-7 min-w-24 flex-1 items-center gap-1 rounded-md border border-input px-1 focus-within:ring-[3px] focus-within:ring-ring/80">
         {props.request && (
           <FilterChip removeLabel="Show every request" onRemove={props.onClearRequest}>
             <RequestMenu

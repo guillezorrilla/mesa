@@ -1,0 +1,20 @@
+Usage: mesa review change-send <session> --path <string> --source <string> --revision <string> --selection-profile <string> --hunk <string> --comment <string> [flags]
+
+Recheck and send changed-file feedback through the session guardrail
+
+Flags:
+  --path <string>               Selected changed file
+  --staged                      Review the staged diff instead of the working diff
+  --source <string>             Patch source from review changes
+  --revision <string>           Revision from review changes
+  --selection-profile <string>  Profile from review changes
+  --hunk <string>               Selected hunk index
+  --comment <string>            Review comment
+  --yes                         Send past a guardrail ask after confirmation
+  --no-from                     Send as a person, not another Mesa session
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

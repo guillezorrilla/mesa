@@ -1,7 +1,7 @@
 import type { CopyFormat, LogAsk } from '@mesa/core';
 import { Lightbulb, MessageCircleQuestion, Play, SendHorizontal, Wrench } from 'lucide-react';
 import { useState } from 'react';
-import { SplitButton } from '@/components/SplitButton';
+import { SplitButton } from '@/components/controls/SplitButton';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -40,7 +40,10 @@ export function LogsFooter(props: {
           onChange={(event) => setQuestion(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') ask();
-            if (event.key === 'Escape') setAsking(false);
+            if (event.key !== 'Escape') return;
+            // Used here, so the side pane keeps the keyboard.
+            event.preventDefault();
+            setAsking(false);
           }}
         />
         <Button size="sm" disabled={!question.trim()} onClick={ask}>
