@@ -11,10 +11,26 @@ export function ThinkingBlock({ step }: { step: ChatStepLine }) {
   const text = step.thinking ?? step.line;
   useLayoutEffect(() => {
     const el = body.current;
-    if (!open || !live || !el || !follow.current || !text) return;
-    const selection = el.ownerDocument.getSelection();
-    if (selection && !selection.isCollapsed && selection.containsNode(el, true)) return;
-    el.scrollTop = el.scrollHeight;
+    if (!open || !el) return;
+    // React replacing the text node would clear a selection before we could check it.
+    const doc = el.ownerDocument;
+    const update = () => {
+      const selection = doc.getSelection();
+      if (
+        selection &&
+        !selection.isCollapsed &&
+        (el.contains(selection.anchorNode) ||
+          el.contains(selection.focusNode) ||
+          selection.containsNode(el, true))
+      )
+        return;
+      doc.removeEventListener('selectionchange', update);
+      el.textContent = text;
+      if (live && follow.current) el.scrollTop = el.scrollHeight;
+    };
+    doc.addEventListener('selectionchange', update);
+    update();
+    return () => doc.removeEventListener('selectionchange', update);
   }, [text, live, open]);
   return (
     <>
@@ -45,9 +61,7 @@ export function ThinkingBlock({ step }: { step: ChatStepLine }) {
             const el = event.currentTarget;
             follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
           }}
-        >
-          {text}
-        </div>
+        />
       )}
     </>
   );

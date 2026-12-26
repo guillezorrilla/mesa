@@ -134,22 +134,36 @@ fn picked(before: &[Value]) -> &[Value] {
 fn reconcile(history: &mut [Value], live: &[Value]) {
     for (old, new) in history.iter_mut().zip(live) {
         old["id"] = new["id"].clone();
-        if let Some(footer) = new.get("footer") {
-            old["footer"] = footer.clone();
+        if let Some(footer) = new["footer"].as_object() {
+            for (key, value) in footer {
+                old["footer"][key] = value.clone();
+            }
         }
         if old["from"] == "steps" {
             let steps = old["steps"].as_array_mut().unwrap();
+            let mut matched = vec![false; steps.len()];
             for step in new["steps"].as_array().into_iter().flatten() {
-                let found = steps.iter_mut().find(|s| {
-                    s["id"] == step["id"]
-                        || (step["thinking"].is_string() && step["thinking"] == s["thinking"])
+                let found = steps.iter_mut().enumerate().find(|(i, s)| {
+                    !matched[*i]
+                        && (s["id"] == step["id"]
+                            || (step["thinking"].is_string() && step["thinking"] == s["thinking"]))
                 });
-                if let Some(s) = found {
+                if let Some((i, s)) = found {
+                    matched[i] = true;
                     if step["status"] != "running" || s["status"] == "running" {
-                        *s = step.clone();
+                        let mut replacement = step.clone();
+                        for key in ["workers", "output", "input"] {
+                            if replacement.get(key).is_none()
+                                && let Some(data) = s.get(key)
+                            {
+                                replacement[key] = data.clone();
+                            }
+                        }
+                        *s = replacement;
                     }
                 } else {
                     steps.push(step.clone());
+                    matched.push(true);
                 }
             }
             if steps.len() == new["steps"].as_array().map_or(0, Vec::len) {
@@ -207,10 +221,12 @@ pub fn merge(mut history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
     let first = live.iter().position(|item| !before(item));
     let first = first.unwrap_or(live.len());
     let mut kept = picked(&live[..first]).to_vec();
+    let mut matched = vec![false; history.len()];
     for item in &live[first..] {
         let mut had = false;
-        for h in &mut history {
-            if same(h, item)? {
+        for (i, h) in history.iter_mut().enumerate() {
+            if !matched[i] && same(h, item)? {
+                matched[i] = true;
                 reconcile(std::slice::from_mut(h), std::slice::from_ref(item));
                 had = true;
                 break;

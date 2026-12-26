@@ -241,4 +241,33 @@ fn chat_inspectable_work() {
     assert_eq!(repeated[3]["turnId"], repeated[2]["id"]);
     assert_eq!(repeated[3]["footer"]["model"], "tern");
     assert_eq!(repeated[3]["footer"]["elapsedMs"], 1000);
+
+    // When the journal omits a worker receipt, reconnect must retain the transcript's start card.
+    live.session(id, json!({"view":"structured","agentSessionId":native}));
+    let call = json!({"type":"tool_use","id":"start","name":"Bash","input":{"command":"mesa worker lamp"}});
+    let thought = json!({"type":"thinking","thinking":"Again"});
+    let ask =
+        json!({"type":"assistant","message":{"role":"assistant","content":[thought,thought,call]}});
+    let answer = json!({"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"start","content":"aa11bb22"}]}});
+    let reply = json!({"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Started"}]}});
+    let mut transcript = String::new();
+    for (n, mut event) in [ask.clone(), answer, reply.clone()].into_iter().enumerate() {
+        event["timestamp"] = json!(format!("2026-01-01T10:00:0{n}.000Z"));
+        transcript += &format!("{event}\n");
+    }
+    live.write(
+        &format!(".claude/projects/fixture/{native}.jsonl"),
+        &transcript,
+    );
+    let empty = json!({"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"start","content":""}]}});
+    live.write(
+        &journal,
+        &(entry(0, ask) + &entry(1, empty) + &entry(2, reply)),
+    );
+    let merged = snapshot();
+    let steps = &merged[0]["steps"];
+    assert_eq!(steps[2]["workers"], json!(["aa11bb22"]));
+    assert_eq!(steps[2]["output"], "aa11bb22");
+    assert_eq!(steps[0]["id"], "stream:0:0:thought");
+    assert_eq!(steps[1]["id"], "stream:0:1:thought");
 }

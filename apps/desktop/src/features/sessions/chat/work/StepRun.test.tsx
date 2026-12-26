@@ -103,6 +103,21 @@ test('chat_inspectable_work keeps the live tail, inspections and checklist acros
     expect(button('t')?.textContent).toContain('Check the wick');
     await click(button('t'));
     expect(button('t')?.getAttribute('aria-expanded')).toBe('true');
+    const thought = find('t')?.querySelector('div');
+    if (!thought) throw new Error('missing thinking text');
+    const selection = document.getSelection();
+    selection?.selectAllChildren(thought);
+    const growing = {
+      ...run,
+      steps: run.steps.map((step) =>
+        step.id === 't' ? { ...step, thinking: 'Check the wick twice' } : step,
+      ),
+    };
+    await act(async () => follows.push({ type: 'item', item: growing }));
+    expect(thought.textContent).toBe('Check the wick');
+    selection?.removeAllRanges();
+    document.dispatchEvent(new Event('selectionchange'));
+    expect(thought.textContent).toBe('Check the wick twice');
     await click(button('e1'));
     expect(find('e1')?.querySelectorAll('pre')).toHaveLength(2);
     expect(document.querySelector('[aria-label="Edited 1 file"]')).not.toBeNull();
