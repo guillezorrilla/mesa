@@ -17,6 +17,7 @@ import { restoredFilters } from './restoredFilters';
 import { CloudSetupPanel } from './setup/CloudSetupPanel';
 import type { CloudLogsView } from './types';
 import { useCloudLogsConfig } from './useCloudLogsConfig';
+import { CloudQueryLibrary } from './views/CloudQueryLibrary';
 import { SaveViewDialog } from './views/SaveViewDialog';
 
 /**
@@ -56,9 +57,16 @@ export function CloudLogsScreen(props: {
     if (stale) rewrite();
   }, [stale]);
   if (!loaded) return <CenteredState message="Loading" />;
+  const library = (
+    <CloudQueryLibrary
+      view={{ mode, query: restored.filters, ask: props.ask }}
+      onView={props.onView}
+    />
+  );
   if (!gcp)
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex justify-end">{library}</div>
         <CloudSetupPanel onSaved={() => void refresh()} />
       </div>
     );
@@ -90,6 +98,7 @@ export function CloudLogsScreen(props: {
         env={env}
         onMode={(next) => go({ mode: next })}
         onFilters={(query) => go({ query })}
+        library={library}
         actions={
           mode === 'explorer' && (
             <Button size="sm" variant="ghost" onClick={() => setSaving(true)}>

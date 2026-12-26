@@ -137,7 +137,14 @@ test('leaving the Logs tab and coming back keeps it as left, with no new read: t
     sort.value = 'newest';
     sort.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  await click(q('[role="radio"][value="explorer"]') ?? button('Explorer'));
+  await click(button('Query library'));
+  expect(q('[role="dialog"][aria-label="Query library"]')?.textContent).toContain('Saved views');
+  await click(button('Query library'));
+  const tabs = q('[role="tablist"][aria-label="Cloud log views"]');
+  expect(tabs?.querySelector('[aria-selected="true"]')?.textContent).toContain('Error Reporting');
+  expect(tabs?.textContent).toContain('Find recurring and new errors');
+  expect(tabs?.textContent).toContain('Search entries or ask a question');
+  await click(button('Logs Explorer', tabs));
   await attached();
   await fill(q<HTMLTextAreaElement>('[aria-label="Query"]'), 'severity>=ERROR');
   await fill(q<HTMLTextAreaElement>('[aria-label="Question about the logs"]'), 'why now?');
@@ -150,7 +157,8 @@ test('leaving the Logs tab and coming back keeps it as left, with no new read: t
   expect(q<HTMLTextAreaElement>('[aria-label="Query"]')?.value).toBe('severity>=ERROR');
   expect(q<HTMLTextAreaElement>('[aria-label="Question about the logs"]')?.value).toBe('why now?');
   expect(reads(calls, 'gcp')).toBe(before.gcp);
-  await click(q('[role="radio"][value="errors"]') ?? button('Errors'));
+  expect(tabs?.querySelector('[aria-selected="true"]')?.textContent).toContain('Logs Explorer');
+  await click(button('Error Reporting'));
   await attached();
   expect(reads(calls, 'errors')).toBe(before.errors);
   expect(q<HTMLSelectElement>('[aria-label="Sort errors"]')?.value).toBe('newest');
@@ -172,7 +180,7 @@ test('a restart restores the choices kept for the profile: the view, its filters
   await attached();
   expect(lastRead(calls)).toEqual(expect.arrayContaining(['--env=prod', '--severity=warning']));
   expect(q('[aria-label="Claude"]')).toBeUndefined();
-  await click(q('[role="radio"][value="errors"]') ?? button('Errors'));
+  await click(button('Error Reporting'));
   await attached();
   expect(q<HTMLSelectElement>('[aria-label="Sort errors"]')?.value).toBe('newest');
 });
