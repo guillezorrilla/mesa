@@ -179,7 +179,15 @@ fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
         let check = crate::decisions::guardrail::check(call, &typed, scope)
             .ok_or("mesa phone serve does not check this reply in Rust yet")?;
         if check.verdict == "allow" || (check.verdict == "ask" && yes) {
-            crate::sessions::input::queue::add(&queue_file(call)?, id, text, yes, None, None)?;
+            crate::sessions::input::queue::add(
+                call,
+                &queue_file(call)?,
+                id,
+                text,
+                yes,
+                None,
+                None,
+            )?;
             return Ok(json!({"status": "queued"}));
         }
     }
@@ -190,8 +198,11 @@ fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
         send(call, id, text, yes)
     };
     match sent {
-        Ok(result) if result["waiting"] == "hook" || result["waiting"] == "uncertain" => {
-            Ok(json!({"status": "queued"}))
+        Ok(result) if result["waiting"] == "uncertain" => {
+            Ok(json!({"status": "uncertain", "reason": crate::sessions::input::handoff::UNCERTAIN}))
+        }
+        Ok(result) if result["waiting"] == "hook" => {
+            Ok(json!({"status": "queued", "reason": "Waiting for the next eligible agent hook."}))
         }
         Ok(_) => Ok(json!({"status": "sent"})),
         Err(e) if e["code"] == "guardrail_blocked" => {

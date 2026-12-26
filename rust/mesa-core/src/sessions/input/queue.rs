@@ -47,9 +47,7 @@ fn parse(file: &Path, read: Option<Option<Value>>) -> Result<Vec<Value>, String>
                     .ok_or_else(invalid)?;
                 out.insert("sender".into(), json!(id));
             }
-            if file.ends_with(TERMINAL)
-                && let Some(flag) = m.get("uncertain")
-            {
+            if let Some(flag) = m.get("uncertain") {
                 out.insert(
                     "uncertain".into(),
                     json!(flag.as_bool().ok_or_else(invalid)?),
@@ -98,6 +96,7 @@ fn change<R>(file: &Path, next: impl FnOnce(Vec<Value>) -> (Vec<Value>, R)) -> R
 
 /// `add`: a reply held for `session` until its turn ends.
 pub(crate) fn add(
+    call: &Call,
     file: &Path,
     session: &str,
     text: &str,
@@ -118,23 +117,29 @@ pub(crate) fn add(
         if let Some(sender) = sender {
             message["sender"] = json!(sender);
         }
-        let first = !held
-            .iter()
-            .any(|m| m["session"] == session && m["uncertain"] != true);
         held.push(message);
-        if let Some(thread) = native.filter(|_| first)
-            && handoff::checkpoint(file, Value::Array(held.clone()), &[&id])
-        {
-            outcome = if thread.accepted(text) {
-                held.pop();
-                Outcome::Accepted
-            } else {
-                held.last_mut().unwrap()["uncertain"] = json!(true);
-                Outcome::Uncertain
-            };
+        let mut earlier = Vec::new();
+        if let Some(thread) = native {
+            let (status, mut attempted) = batch(file, &mut held, session, CONTEXT_CHARS, |text| {
+                if thread.accepted(text) {
+                    Outcome::Accepted
+                } else {
+                    Outcome::Uncertain
+                }
+            });
+            if attempted.last().is_some_and(|m| m["id"] == id) {
+                outcome = status;
+                attempted.pop();
+            }
+            if status == Outcome::Accepted {
+                earlier = attempted;
+            }
         }
-        (held, ())
+        (held, earlier)
     });
+    if let Ok(earlier) = &saved {
+        record(call, session, earlier);
+    }
     // A failed final save cannot undo an attempt. The checkpoint is still on disk.
     match outcome {
         Outcome::Retry => saved.map(|_| outcome),
@@ -242,52 +247,129 @@ pub fn deliver(call: &Call, session: &str, budget: usize, write: impl FnOnce(&st
     if !file.exists() || crate::signin::may_work().is_err() {
         return;
     }
-    let Ok(delivered) = change(&file, |mut held| {
-        let mut batch = String::new();
-        let mut records = Vec::new();
-        let mut left = budget;
-        let mut ids = Vec::new();
-        for message in held
-            .iter()
-            .filter(|m| m["session"] == session && m["uncertain"] != true)
-        {
-            let text = message["text"].as_str().unwrap();
-            let separator = if records.is_empty() { "" } else { "\n\n" };
-            let size = text.encode_utf16().count() + separator.len();
-            if size > left {
-                break;
+    if let Ok(delivered) = change(&file, |mut held| {
+        let (outcome, messages) = batch(&file, &mut held, session, budget, |text| {
+            if write(text) {
+                Outcome::Accepted
+            } else {
+                Outcome::Retry
             }
-            left -= size;
-            batch.push_str(separator);
-            batch.push_str(text);
-            ids.push(message["id"].as_str().unwrap());
-            let sender = message["sender"].as_str().map(str::to_owned);
-            let body = match (sender.as_ref(), text.split_once('\n')) {
-                (Some(_), Some((_, body))) => body,
-                _ => text,
-            };
-            records.push((sender, body.chars().count()));
-        }
-        if records.is_empty()
-            || !handoff::checkpoint(&file, Value::Array(held.clone()), &ids)
-            || !write(&batch)
-        {
-            return (held, Vec::new());
-        }
-        let mut count = records.len();
-        held.retain(|m| {
-            if m["session"] != session || m["uncertain"] == true || count == 0 {
-                return true;
-            }
-            count -= 1;
-            false
         });
-        (held, records)
-    }) else {
-        return;
-    };
-    let dir = context::path_of(call, "sessions");
-    for (sender, chars) in delivered {
-        super::send::recorded(Path::new(&dir), session, sender.as_deref(), chars);
+        (
+            held,
+            if outcome == Outcome::Accepted {
+                messages
+            } else {
+                Vec::new()
+            },
+        )
+    }) {
+        record(call, session, &delivered);
     }
+}
+
+fn record(call: &Call, session: &str, delivered: &[Value]) {
+    let dir = context::path_of(call, "sessions");
+    for message in delivered {
+        let sender = message["sender"].as_str();
+        let text = message["text"].as_str().unwrap();
+        let body = match (sender, text.split_once('\n')) {
+            (Some(_), Some((_, body))) => body,
+            _ => text,
+        };
+        super::send::recorded(Path::new(&dir), session, sender, body.chars().count());
+    }
+}
+
+/// The native queue and the hook take the same oldest whole messages under the same lock.
+fn batch(
+    file: &Path,
+    held: &mut Vec<Value>,
+    session: &str,
+    mut left: usize,
+    write: impl FnOnce(&str) -> Outcome,
+) -> (Outcome, Vec<Value>) {
+    let mut text = String::new();
+    let mut messages = Vec::new();
+    for message in held
+        .iter()
+        .filter(|m| m["session"] == session && m["uncertain"] != true)
+    {
+        let body = message["text"].as_str().unwrap();
+        let separator = if messages.is_empty() { "" } else { "\n\n" };
+        let size = body.encode_utf16().count() + separator.len();
+        if size > left {
+            break;
+        }
+        left -= size;
+        text.push_str(separator);
+        text.push_str(body);
+        messages.push(message.clone());
+    }
+    let ids: Vec<_> = messages.iter().filter_map(|m| m["id"].as_str()).collect();
+    if ids.is_empty() || !handoff::checkpoint(file, Value::Array(held.clone()), &ids) {
+        return (Outcome::Retry, Vec::new());
+    }
+    let outcome = write(&text);
+    held.retain_mut(|m| {
+        if !ids.contains(&m["id"].as_str().unwrap()) {
+            return true;
+        }
+        if outcome == Outcome::Uncertain {
+            m["uncertain"] = json!(true);
+        }
+        outcome != Outcome::Accepted
+    });
+    (outcome, messages)
+}
+
+/// The listener's earlier snapshot may have been cancelled or forwarded by another listener.
+pub(crate) fn forward(
+    file: &Path,
+    id: &str,
+    send: impl FnOnce(&Value) -> Result<Value, Value>,
+) -> Result<(), String> {
+    change(file, |mut held| {
+        let Some(index) = held
+            .iter()
+            .position(|m| m["id"] == id && m.get("error").is_none() && m["uncertain"] != true)
+        else {
+            return (held, ());
+        };
+        if handoff::checkpoint(file, Value::Array(held.clone()), &[id]) {
+            match send(&held[index]) {
+                Ok(_) => {
+                    held.remove(index);
+                }
+                Err(e) if e["unanswered"] == true => held[index]["uncertain"] = json!(true),
+                Err(e) => {
+                    held[index]["error"] =
+                        json!(crate::sessions::host::client::js_string(&e["message"]))
+                }
+            }
+        }
+        (held, ())
+    })
+}
+
+#[test]
+fn interrupted_phone_transfer_is_not_forwarded_twice() {
+    let dir = std::env::temp_dir().join(format!(
+        "mesa-phone-{}",
+        crate::shared::state::uuid().unwrap()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let file = dir.join("phone-queue.json");
+    let item =
+        json!({"id":"one", "session":"a1b2c3d4","text":"Once", "at":"2026-01-01T11:00:00.000Z"});
+    std::fs::write(&file, json!([item]).to_string()).unwrap();
+    forward(&file, "one", |_| {
+        assert_eq!(all(&file).unwrap()[0]["uncertain"], true);
+        Err(json!({"unanswered":true}))
+    })
+    .unwrap();
+    forward(&file, "one", |_| panic!("duplicate send")).unwrap();
+    assert!(remove(&file, "one").unwrap());
+    forward(&file, "one", |_| panic!("cancelled send")).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
 }

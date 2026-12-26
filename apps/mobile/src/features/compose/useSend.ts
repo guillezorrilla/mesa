@@ -49,7 +49,8 @@ export function useSend(
         if (result.status === 'sent')
           startTransition(() => setSent((list) => [...list, { ...item, sending: false }]));
         haptic(outcomeFeel(result));
-        if (result.status === 'sent' || result.status === 'queued') onSent();
+        if (result.status === 'sent' || result.status === 'queued' || result.status === 'uncertain')
+          onSent();
         else rollBack();
         return { result };
       } catch (error) {

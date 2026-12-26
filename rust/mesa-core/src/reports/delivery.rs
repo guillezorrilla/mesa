@@ -304,7 +304,7 @@ pub(crate) fn handoff(
     dir: &Path,
     turn: &crate::hooks::plan::TurnReports,
     via: &str,
-    write: impl FnOnce(&str) -> Outcome,
+    write: impl FnOnce(&str, &[&str]) -> Outcome,
 ) -> Option<Vec<String>> {
     let parent = turn.parent.as_str();
     // Nothing is sent to a session while the managed config is broken or a sign-in is missing; the
@@ -320,9 +320,9 @@ pub(crate) fn handoff(
         &turn.records,
         turn.hold,
         parent,
-        |text| {
+        |text, ids| {
             if allowed(call, project, text) {
-                write(text)
+                write(text, ids)
             } else {
                 Outcome::Retry
             }
@@ -398,7 +398,7 @@ fn claim_at_hook(
     records: &[Value],
     hold: f64,
     parent: &str,
-    write: impl FnOnce(&str) -> Outcome,
+    write: impl FnOnce(&str, &[&str]) -> Outcome,
 ) -> Option<Vec<Value>> {
     let Ok((pending, _)) = collect_all(file, events, records, hold)? else {
         return Some(Vec::new());
@@ -424,7 +424,7 @@ fn claim_at_hook(
         if !handoff::checkpoint(file, state.clone(), &ids) {
             return None;
         }
-        match write(&text) {
+        match write(&text, &ids) {
             Outcome::Accepted => Some((next, claimed)),
             Outcome::Retry => Some((state, Vec::new())),
             Outcome::Uncertain => None,

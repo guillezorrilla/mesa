@@ -308,13 +308,19 @@ fn agent_hook(
         };
         if let Some(turn) = reports {
             use crate::sessions::input::handoff::Outcome;
-            crate::reports::delivery::handoff(call, dir, &turn, &format!("{event} hook"), |text| {
-                if write(text) {
-                    Outcome::Accepted
-                } else {
-                    Outcome::Retry
-                }
-            });
+            crate::reports::delivery::handoff(
+                call,
+                dir,
+                &turn,
+                &format!("{event} hook"),
+                |text, _| {
+                    if write(text) {
+                        Outcome::Accepted
+                    } else {
+                        Outcome::Retry
+                    }
+                },
+            );
         }
         if output.get().is_none() {
             let used = if prefix.is_empty() {

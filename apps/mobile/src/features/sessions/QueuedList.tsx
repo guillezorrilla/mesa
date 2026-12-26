@@ -43,7 +43,7 @@ export function QueuedList({
                 ? message.error
                 : message.error
                   ? `Not sent: ${message.error}`
-                  : 'Sent when this turn ends'}
+                  : 'Waiting for delivery'}
             </Text>
             <Button
               size="icon"

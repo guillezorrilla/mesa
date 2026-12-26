@@ -459,7 +459,8 @@ fn deliver(call: &Call, live: &Live) {
     for message in &held {
         let session = message["session"].as_str().unwrap_or_default();
         let id = message["id"].as_str().unwrap_or_default();
-        if !tried.insert(session) || message.get("error").is_some() {
+        if !tried.insert(session) || message.get("error").is_some() || message["uncertain"] == true
+        {
             continue;
         }
         let Some(row) = rows.iter().find(|r| r["id"] == session) else {
@@ -479,20 +480,14 @@ fn deliver(call: &Call, live: &Live) {
         {
             continue;
         }
-        let text = message["text"].as_str().unwrap_or_default();
-        match crate::phone::answer::send(call, session, text, message["yes"] == true) {
-            Ok(_) => {
-                let _ = crate::sessions::input::queue::remove(&file, id);
-            }
-            Err(e) if e["unanswered"] == true => return,
-            Err(e) => {
-                let _ = crate::sessions::input::queue::fail(
-                    &file,
-                    id,
-                    &crate::sessions::host::client::js_string(&e["message"]),
-                );
-            }
-        }
+        let _ = crate::sessions::input::queue::forward(&file, id, |item| {
+            crate::phone::answer::send(
+                call,
+                session,
+                item["text"].as_str().unwrap(),
+                item["yes"] == true,
+            )
+        });
     }
 }
 

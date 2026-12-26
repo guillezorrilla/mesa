@@ -553,9 +553,10 @@ pub fn sent_with(
             ))));
         }
         let native = (command == "codex")
-            .then(|| crate::agents::codex::queue::idle(&r))
+            .then(|| crate::agents::codex::queue::idle(call, &r))
             .flatten();
         let outcome = match super::queue::add(
+            call,
             &super::queue::terminal(call),
             id,
             &text,

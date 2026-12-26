@@ -5,6 +5,7 @@ export function sendNoteText({ status, reason }: SendResult): string | undefined
   const why = reason ?? 'no reason given';
   if (status === 'ask') return `The guardrail asks first: ${why}.`;
   if (status === 'blocked') return `The guardrail blocked it: ${why}. Nothing was sent.`;
-  if (status === 'queued') return 'Queued: it is sent when this turn ends.';
+  if (status === 'uncertain') return reason ?? 'Check the conversation before resending.';
+  if (status === 'queued') return reason ?? 'Queued for the next delivery opportunity.';
   return undefined;
 }

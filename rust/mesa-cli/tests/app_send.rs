@@ -259,6 +259,22 @@ esac"#,
             );
             assert!(live.read("native").ends_with("Wake up\n"));
             assert_eq!(list(), json!([]));
+            let log = format!(".mesa/default/sessions/events/{id}.jsonl");
+            for event in ["SessionIdentityChanged", "SessionIdentityAmbiguous"] {
+                live.write(
+                    &log,
+                    &json!({"event":event, "at":"2026-01-01T11:00:00.000Z"}).to_string(),
+                );
+                let waiting = live.json(&["send", id, event, "--json"], &[]);
+                assert_eq!(waiting["data"]["waiting"], "hook");
+                assert!(!live.read("native").contains(event));
+            }
+            live.write(&log, "");
+            live.json(&["send", id, "After backlog", "--json"], &[]);
+            assert!(live.read("native").ends_with(
+                "SessionIdentityChanged\n\nSessionIdentityAmbiguous\n\nAfter backlog\n"
+            ));
+            assert_eq!(list(), json!([]));
             live.write("no-ack", "yes");
             let unsure = live.json(&["send", id, "Never repeat", "--json"], &[]);
             assert_eq!(unsure["data"]["waiting"], "uncertain", "{unsure}");

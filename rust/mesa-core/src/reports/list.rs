@@ -95,7 +95,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     && r["lastState"]["confidence"]
                         .as_f64()
                         .is_some_and(|c| c >= threshold)
-                    && let Some(thread) = crate::agents::codex::queue::idle(r)
+                    && let Some(thread) = crate::agents::codex::queue::idle(call, r)
                     && matches!(crate::bots::home::held::paused_home(call, r), Ok(None))
                     && let Ok(Some(pane)) = crate::sessions::window::tmux::found_window(call, r)
                     && pane["dead"] != true
@@ -107,17 +107,17 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                         records: records.clone(),
                         hold,
                     };
-                    let mut uncertain = false;
+                    let mut attempted = Vec::new();
                     let sent = crate::reports::delivery::handoff(
                         call,
                         dir,
                         &turn,
                         "codex queue",
-                        |text| {
+                        |text, batch| {
+                            attempted.extend(batch.iter().map(|id| (*id).to_owned()));
                             if thread.accepted(text) {
                                 Outcome::Accepted
                             } else {
-                                uncertain = true;
                                 Outcome::Uncertain
                             }
                         },
@@ -127,8 +127,8 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                             "state":r["lastState"]["state"],"confidence":r["lastState"]["confidence"]}));
                         continue;
                     }
-                    if uncertain {
-                        deliveries.push(json!({"session":parent, "status":"uncertain","reports":ids,
+                    if !attempted.is_empty() {
+                        deliveries.push(json!({"session":parent, "status":"uncertain","reports":attempted,
                             "reason":crate::sessions::input::handoff::UNCERTAIN,
                             "state":r["lastState"]["state"],"confidence":r["lastState"]["confidence"]}));
                         continue;

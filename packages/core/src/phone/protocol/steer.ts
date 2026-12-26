@@ -62,7 +62,7 @@ export const steerCalls = [
  * with its reason, and typed nothing.
  */
 export const sendResult = z.object({
-  status: z.enum(['sent', 'queued', 'ask', 'blocked']),
+  status: z.enum(['sent', 'queued', 'uncertain', 'ask', 'blocked']),
   reason: z.string().optional(),
 });
 export type SendResult = z.infer<typeof sendResult>;

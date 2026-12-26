@@ -325,6 +325,25 @@ mod parent_news {
             assert!(!hook(&live, agent, "Stop", "Sorted.").contains("c3c3c3c3 ("));
             assert!(!live.home.join("unexpected").exists());
         }
+        let live = family("codex");
+        live.idle_codex(PARENT);
+        live.write(
+            LOG,
+            &json!({"event":"SessionIdentityAmbiguous","at":"2026-01-01T11:00:00.000Z"})
+                .to_string(),
+        );
+        assert_eq!(deliver(&live)[0]["status"], "waiting");
+        assert!(!live.home.join("native").exists());
+        live.write(LOG, "");
+        live.write("no-ack", "yes");
+        let file = ".mesa/default/reports.json";
+        let mut ledger: Value = serde_json::from_str(&live.read(file)).unwrap();
+        ledger["pending"] = json!(["one","two"].map(|id| json!({"id":id,"parent":PARENT, "child":"c3c3c3c3","childName":"Tide","kind":"done","outcome":"succeeded","message":"x".repeat(6000),"at":"2026-01-01T11:00:00.000Z"})));
+        live.write(file, &ledger.to_string());
+        let split = deliver(&live);
+        assert_eq!(split[0]["status"], "uncertain", "{split}");
+        assert_eq!(split[0]["reports"], json!(["one"]));
+        assert_eq!(deliver(&live)[0]["reports"], json!(["two"]));
         for ack in [true, false] {
             let live = family("codex");
             live.idle_codex(PARENT);
