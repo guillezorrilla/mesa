@@ -56,6 +56,14 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
 /// The switched record, whether it switched, and its start's warning.
 type Switched = (Map<String, Value>, bool, Option<String>);
 
+/// Non-empty `agentSessionId` on `record`, when it has one.
+fn session_id(record: &Map<String, Value>) -> Option<&str> {
+    record
+        .get("agentSessionId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+}
+
 /// `switchView` of record `found` to view `to`.
 fn switch(
     call: &Call,
@@ -89,7 +97,7 @@ fn switch(
             "runs in Claude's background mode, which has no views",
         ));
     }
-    let conversation = text("agentSessionId").filter(|s| !s.is_empty());
+    let conversation = session_id(&found);
     if agent == "claude" && conversation.is_none() {
         return Err(refuse("has no Claude session id to resume"));
     }
@@ -198,12 +206,17 @@ fn switch(
             )));
         }
         gone.set(true);
-        // An Antigravity terminal's log may name its conversation before a board poll saved it.
-        let discovered = (agent == "antigravity" && conversation.is_none())
-            .then(|| {
-                crate::hooks::antigravity::first_conversation(&format!("{}/{id}.agy.log", ctx.logs))
-            })
-            .flatten();
+        // An Antigravity log or Codex rollout may name its conversation before a board poll saved it.
+        let discovered = conversation.is_none().then(|| {
+            crate::sessions::board::look::own_session_id(
+                &ctx.home,
+                Path::new(&ctx.logs),
+                sessions,
+                &found,
+                &folder,
+            )
+        });
+        let discovered = discovered.flatten();
         // Stamped once the old process is gone, so its SessionEnd falls before it.
         let stopped = crate::shared::state::now_iso();
         let record = crate::sessions::record::store::edit(sessions, &id, |current| {
@@ -212,20 +225,14 @@ fn switch(
                 current.insert("agentMode".into(), json!(mode));
             }
             if let Some(sid) = &discovered
-                && current
-                    .get("agentSessionId")
-                    .and_then(Value::as_str)
-                    .is_none_or(str::is_empty)
+                && session_id(current).is_none()
             {
                 current.insert("agentSessionId".into(), json!(sid));
             }
             // Codex writes a thread down at its first message; an empty Chat thread cannot resume in Terminal.
             if to == "terminal"
                 && agent == "codex"
-                && let Some(sid) = current
-                    .get("agentSessionId")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
+                && let Some(sid) = session_id(current)
                 && crate::usage::readers::transcript("codex", sid) == Some(None)
             {
                 current.shift_remove("agentSessionId");
@@ -242,10 +249,7 @@ fn switch(
             true
         })
         .ok_or_else(|| lost("its record was not written"))?;
-        let resume_id = record
-            .get("agentSessionId")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
+        let resume_id = session_id(&record)
             .filter(|s| {
                 agent != "claude"
                     || crate::usage::readers::transcript("claude", s)
@@ -291,7 +295,7 @@ fn switch(
     }
 }
 
-/// `startSession` in place with `resumeCommand` when `conversation` exists, else a fresh
+/// `startSession` in place with `resumeCommand` when `resume_id` is present, else a fresh
 /// `startCommand` (with no goal): its start's warning, or core's refusal; `None` for a step that
 /// could not be taken.
 fn start_in_place(
@@ -301,7 +305,7 @@ fn start_in_place(
     record: Map<String, Value>,
     dir: Option<&str>,
     folder: &str,
-    conversation: Option<&str>,
+    resume_id: Option<&str>,
 ) -> Option<Result<Option<String>, crate::sessions::start::launch::Refusal>> {
     let text = |k: &str| found.get(k).and_then(Value::as_str);
     let agent = text("agent")?;
@@ -325,7 +329,7 @@ fn start_in_place(
     let command = |r: &Map<String, Value>| {
         let id = r.get("id")?.as_str()?;
         let mode = text("mode");
-        match conversation {
+        match resume_id {
             Some(conversation) => {
                 let resume = agents::Resume {
                     id,
@@ -342,7 +346,7 @@ fn start_in_place(
                 let start = agents::Start {
                     id,
                     logs: &ctx.logs,
-                    agent_session_id: r.get("agentSessionId").and_then(Value::as_str),
+                    agent_session_id: session_id(r),
                     goal: None,
                     mode,
                     disallowed: &deny,

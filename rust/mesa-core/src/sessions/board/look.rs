@@ -852,44 +852,71 @@ fn own_session_ids(
         let Ok(folder) = crate::sessions::start::launch::folder_of(r.as_object()?, path) else {
             continue;
         };
-        if r["agent"] == "antigravity" {
-            let log = logs.join(format!("{}.agy.log", r["id"].as_str()?));
-            let found = crate::hooks::antigravity::first_conversation(log.to_str()?)
-                .filter(|id| !held.contains(id));
-            if let Some(id) = found {
-                held.insert(id.clone());
-                read.insert(r["id"].as_str()?.to_owned(), id);
-            }
-            continue;
-        }
-        let since = ms(r["startedAt"].as_str()?)?;
-        let until = match r["endedAt"].as_str() {
-            Some(at) => ms(at)?,
-            None => i64::MAX,
-        };
-        let mut best: Option<(i64, String)> = None;
-        for t in crate::sessions::native::history::conversations_codex(home, since)? {
-            let (Some(start), Some(Some(cwd))) = (
-                ms(&t.started_at),
-                crate::sessions::native::history::plain(Some(t.cwd)),
-            ) else {
-                continue;
-            };
-            let within = start >= since && start < until;
-            if cwd == folder
-                && within
-                && !held.contains(&t.id)
-                && best.as_ref().is_none_or(|(b, _)| start > *b)
-            {
-                best = Some((start, t.id));
-            }
-        }
-        if let Some((_, id)) = best {
+        if let Some(id) = find_own_id(home, logs, r.as_object()?, &folder, &held) {
             held.insert(id.clone());
             read.insert(r["id"].as_str()?.to_owned(), id);
         }
     }
     Some(read)
+}
+
+/// The unrecorded conversation id of one Codex or Antigravity session `r` in `folder`, skipping
+/// every id in `held`.
+fn find_own_id(
+    home: &str,
+    logs: &Path,
+    r: &Map<String, Value>,
+    folder: &str,
+    held: &HashSet<String>,
+) -> Option<String> {
+    let text = |k: &str| r.get(k).and_then(Value::as_str);
+    if text("agent") == Some("antigravity") {
+        let log = logs.join(format!("{}.agy.log", text("id")?));
+        return crate::hooks::antigravity::first_conversation(log.to_str()?)
+            .filter(|id| !held.contains(id));
+    }
+    if text("agent") != Some("codex") {
+        return None;
+    }
+    let since = ms(text("startedAt")?)?;
+    let until = match text("endedAt") {
+        Some(at) => ms(at)?,
+        None => i64::MAX,
+    };
+    let mut best: Option<(i64, String)> = None;
+    for t in crate::sessions::native::history::conversations_codex(home, since)? {
+        let (Some(start), Some(Some(cwd))) = (
+            ms(&t.started_at),
+            crate::sessions::native::history::plain(Some(t.cwd)),
+        ) else {
+            continue;
+        };
+        let within = start >= since && start < until;
+        if cwd == folder
+            && within
+            && !held.contains(&t.id)
+            && best.as_ref().is_none_or(|(b, _)| start > *b)
+        {
+            best = Some((start, t.id));
+        }
+    }
+    best.map(|(_, id)| id)
+}
+
+/// The unrecorded conversation id of one Codex or Antigravity session `record` in `folder`,
+/// skipping any id already held by another record in `sessions`.
+pub(crate) fn own_session_id(
+    home: &str,
+    logs: &Path,
+    sessions: &Path,
+    record: &Map<String, Value>,
+    folder: &str,
+) -> Option<String> {
+    let held: HashSet<String> = crate::sessions::record::store::readable(sessions)?
+        .into_iter()
+        .filter_map(|r| r.get("agentSessionId")?.as_str().map(str::to_owned))
+        .collect();
+    find_own_id(home, logs, record, folder, &held)
 }
 
 /// foreign.ts `foreignRow`: a listed session no record runs, its project from its folder and its

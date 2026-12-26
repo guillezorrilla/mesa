@@ -520,6 +520,20 @@ fn a_terminal_session_resumes_the_conversation_in_its_log_when_switching_to_chat
 }
 
 #[test]
+fn a_switch_to_chat_does_not_resend_the_goal() {
+    let live = home();
+    let id = opened(&live, &["--view", "terminal", "--goal", "Count the boats"]);
+    once(&live, &format!("argv-{id}"), "--prompt-interactive");
+    let switched = mesa(&live, &["sessions", "view", &id, "structured"], &[]);
+    assert_eq!(switched["switched"], true, "{switched}");
+    until(&live, &["sessions", "controls", &id], |c| {
+        c["models"][0] == "gemini-neon"
+    });
+    let chat = mesa(&live, &["chat", &id], &[]);
+    assert_eq!(chat["messages"], json!([]), "{chat}");
+}
+
+#[test]
 fn a_worker_is_briefed_and_reports_to_its_parent() {
     let live = home();
     let parent = opened(

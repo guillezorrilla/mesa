@@ -224,7 +224,12 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         sessions,
         limits: crate::usage::limits::plan_limits::file(call),
     });
-    let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume && fork.is_none());
+    let switched = record
+        .get("events")
+        .and_then(Value::as_array)
+        .is_some_and(|events| events.iter().any(|e| e["type"] == "switched"));
+    let goal = noted_goal(text("goal"), text("setupSession"))
+        .filter(|_| !resume && fork.is_none() && !switched);
     // The socket first: a second host is refused before it starts an agent on the conversation.
     let listener = match crate::sessions::host::client::serve(&socket) {
         Ok(listener) => listener,
