@@ -10,6 +10,7 @@ import { Clock3, GitBranch } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Badge } from '@/components/ui/badge';
+import { SessionAgentIcon } from '@/features/sessions/state/SessionAgentIcon';
 import { StateBadge } from '@/features/sessions/state/StateBadge';
 import { FromProjectBadge } from './FromProjectBadge';
 
@@ -41,9 +42,10 @@ export function ActiveSessions(props: {
             className="flex min-h-24 w-[310px] flex-col items-start gap-1 rounded-lg border bg-card/65 p-3 text-left hover:border-ring focus-visible:outline-2 focus-visible:outline-ring"
             onClick={() => props.onSession(session.id)}
           >
-            <span className="flex items-center gap-1">
+            <span className="flex w-full items-center gap-1">
               <StateBadge state={session.lastState.state} compact />
               <FromProjectBadge session={session} project={props.project} />
+              <SessionAgentIcon agent={session.agent} className="ml-auto size-3.5" />
             </span>
             <span className="w-full truncate text-sm font-medium">{sessionTitle(session)}</span>
             <span className="flex w-full min-w-0 items-center gap-1 truncate font-mono text-xs text-state-working">
