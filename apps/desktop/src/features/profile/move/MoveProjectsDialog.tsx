@@ -1,21 +1,19 @@
-import type { MoveReason, ProjectMove } from '@mesa/core';
+import type { MoveReason } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { ErrorLine } from '@/components/status/ErrorLine';
 import { RetryAlert } from '@/components/status/RetryAlert';
-import { Muted } from '@/components/text/Muted';
+import { Working } from '@/components/status/Working';
+import { StepStack } from '@/components/steps/StepStack';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand, useOptional } from '@/lib/calls/useCommand';
 import { useProfiles } from '../useProfiles';
 import { CheckStep } from './CheckStep';
 import { ChooseStep } from './ChooseStep';
 import { CopiedDialog } from './CopiedDialog';
-import type { Copied } from './CopiedStep';
-import { MoveStep } from './MoveStep';
+import { MOVE_PARTS } from './moveWords';
 import { OpenMoves } from './OpenMoves';
-import { ProfileName } from './ProfileName';
+import { useMoveCopy } from './useMoveCopy';
 import { useMoveDraft } from './useMoveDraft';
 import { useMovePlan } from './useMovePlan';
 
@@ -31,7 +29,6 @@ export function MoveProjectsDialog(props: {
   onClose: () => void;
 }) {
   const projects = useCommand('projects.list');
-  const moves = useCommand('moves.list');
   // The sidebar counts them.
   const archived = useOptional('sessions.archived');
   const { profiles, error: unlisted, refresh: relist, switchTo } = useProfiles();
@@ -42,14 +39,16 @@ export function MoveProjectsDialog(props: {
   );
   const { plan, error, ready, again } = useMovePlan(draft.choice);
   const [checking, setChecking] = useState(false);
+  /** It was checked once: the person can go back and forth while what they chose is whole. */
+  const [checked, setChecked] = useState(false);
   // What it asked about, by key: a thing taken along is no question to the next plan.
   const [asked, setAsked] = useState<Record<string, MoveReason>>({});
-  const [copied, setCopied] = useState<Copied>();
-  const [failed, setFailed] = useState<string>();
-  const { acting, act } = useAct();
+  const { moves, copied, failed, acting, copy, open, forget } = useMoveCopy(
+    draft,
+    { plan, ready, again },
+    profiles?.find((profile) => profile.current)?.name,
+  );
   const call = useCall();
-  // A vault that any move copied whole is never touched again.
-  const kept = moves.data?.some((move) => move.wholeVault && move.state !== 'undone') ?? false;
 
   const close = () => {
     if (!acting) props.onClose();
@@ -63,44 +62,8 @@ export function MoveProjectsDialog(props: {
     }
     props.onClose();
   };
-  const copy = () =>
-    act(async () => {
-      if (!draft.choice || !plan || !ready) return undefined;
-      setFailed(undefined);
-      // The place that was shown, also when it was Mesa's suggestion.
-      const vault = plan.to.vaultFor ? plan.to.vault : undefined;
-      const result = await call('moves.copy', { ...draft.choice, vault });
-      if (!result.ok || !result.data.move) {
-        setFailed(result.ok ? 'Nothing was copied.' : result.error.message);
-        again();
-        void moves.refresh();
-        return undefined;
-      }
-      const { move, from, to, wholeVault, projects: names } = result.data;
-      setCopied({ id: move, from, to: to.profile, whole: wholeVault || kept, projects: names });
-      return undefined;
-    });
-  const open = (move: ProjectMove) => {
-    if (move.state === 'copied' || move.left)
-      setCopied({
-        id: move.id,
-        from: profiles?.find((profile) => profile.current)?.name ?? 'this profile',
-        to: move.to,
-        whole: kept,
-        projects: move.projects,
-        left: move.left?.how,
-      });
-    else {
-      draft.setExisting(move.to);
-      draft.setProjects(move.projects);
-      draft.setWhole(move.wholeVault);
-      draft.setTake(move.take);
-    }
-  };
-
   const unread = projects.error ?? unlisted;
   const problem = failed ?? error;
-  const alert = <ErrorLine className="break-words">{problem}</ErrorLine>;
   if (copied)
     return (
       <CopiedDialog
@@ -111,92 +74,109 @@ export function MoveProjectsDialog(props: {
         }}
       />
     );
-  if (checking && plan) {
-    const known = { ...asked, ...Object.fromEntries(plan.asks.map((unit) => [unit.key, unit])) };
-    const open = new Set([...plan.asks.map((unit) => unit.key), ...draft.take]);
-    return (
-      <ActionDialog
-        testId="move-projects"
-        size="wide"
-        title={
-          <span className="leading-6">
-            Ready to copy to <ProfileName name={plan.to.profile} />
-          </span>
-        }
-        description="The originals stay here, and your code is not touched."
-        submit={{
-          label: acting ? 'Copying...' : `Copy ${counted(plan.projects.length, 'project')}`,
-          testId: 'move-copy',
-          disabled: acting || !ready || plan.projects.length === 0,
-        }}
-        note={
-          <Button
-            type="button"
-            variant="ghost"
-            className="-ml-3"
-            disabled={acting}
-            onClick={() => {
-              setFailed(undefined);
-              setChecking(false);
-            }}
-          >
-            Back
-          </Button>
-        }
-        onSubmit={() => void copy()}
-        onCancel={close}
-      >
-        <MoveStep at={2}>
-          <CheckStep
-            plan={plan}
-            asked={Object.values(known).filter((unit) => open.has(unit.key))}
-            take={draft.take}
-            onTake={(take) => {
-              setAsked(known);
-              draft.setTake(take);
-            }}
-          />
-          {alert}
-        </MoveStep>
-      </ActionDialog>
-    );
-  }
+  const check = () => {
+    if (!ready) return;
+    // Read again: what is shown is as it is now, and a second Enter cannot copy it unread.
+    again();
+    setChecking(true);
+    setChecked(true);
+  };
+  const back = () => {
+    forget();
+    setChecking(false);
+  };
+  const known = {
+    ...asked,
+    ...Object.fromEntries(plan?.asks.map((unit) => [unit.key, unit]) ?? []),
+  };
+  const asks = new Set([...(plan?.asks.map((unit) => unit.key) ?? []), ...draft.take]);
   return (
     <ActionDialog
       testId="move-projects"
-      size="wide"
+      size="medium"
+      setup
+      dirty={checked}
       title="Move projects to another profile"
       description="You get a copy first. Nothing here is removed."
-      submit={{ label: 'Next', testId: 'move-next', disabled: !ready }}
-      onSubmit={() => {
-        if (!ready) return;
-        // Read again: what is shown is as it is now, and a second Enter cannot copy it unread.
-        again();
-        setChecking(true);
-      }}
+      error={problem}
+      aside={
+        checking && (
+          <Button type="button" variant="outline" disabled={acting} onClick={back}>
+            Back
+          </Button>
+        )
+      }
+      submit={
+        checking && plan
+          ? {
+              label: acting ? 'Copying...' : `Copy ${counted(plan.projects.length, 'project')}`,
+              testId: 'move-copy',
+              disabled: acting || !ready || plan.projects.length === 0,
+            }
+          : { label: 'Next', testId: 'move-next', disabled: !ready }
+      }
+      onSubmit={() => (checking ? void copy() : check())}
       onCancel={close}
     >
-      <MoveStep at={1}>
-        <OpenMoves
-          moves={moves.data?.filter(({ state }) => state === 'copied' || state === 'copying') ?? []}
-          onOpen={open}
-        />
-        {projects.data && others ? (
-          <ChooseStep projects={projects.data} profiles={others} draft={draft} plan={plan} />
-        ) : unread ? (
-          <RetryAlert
-            title="Your projects could not be read"
-            message={unread.message}
-            onRetry={() => {
-              void projects.refresh();
-              void relist();
-            }}
-          />
-        ) : (
-          <Muted role="status">Reading your projects...</Muted>
-        )}
-        {alert}
-      </MoveStep>
+      <StepStack
+        className="min-h-[27rem]"
+        at={checking ? 1 : 0}
+        onOpen={(index) => (index === 0 ? back() : check())}
+        parts={[
+          {
+            ...MOVE_PARTS[0],
+            done: checking,
+            opens: !acting,
+            body: (
+              <>
+                <OpenMoves
+                  moves={
+                    moves.data?.filter(({ state }) => state === 'copied' || state === 'copying') ??
+                    []
+                  }
+                  onOpen={open}
+                />
+                {projects.data && others ? (
+                  <ChooseStep
+                    projects={projects.data}
+                    profiles={others}
+                    draft={draft}
+                    plan={plan}
+                  />
+                ) : unread ? (
+                  <RetryAlert
+                    title="Your projects could not be read"
+                    message={unread.message}
+                    onRetry={() => {
+                      void projects.refresh();
+                      void relist();
+                    }}
+                  />
+                ) : (
+                  <Working>Reading your projects.</Working>
+                )}
+              </>
+            ),
+          },
+          {
+            ...MOVE_PARTS[1],
+            done: false,
+            opens: checked && ready,
+            body: plan && (
+              <CheckStep
+                plan={plan}
+                asked={Object.values(known).filter((unit) => asks.has(unit.key))}
+                take={draft.take}
+                onTake={(take) => {
+                  setAsked(known);
+                  draft.setTake(take);
+                }}
+              />
+            ),
+          },
+          { ...MOVE_PARTS[2], done: false, opens: false, body: null },
+        ]}
+      />
     </ActionDialog>
   );
 }

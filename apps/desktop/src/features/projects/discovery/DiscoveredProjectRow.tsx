@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -28,7 +29,7 @@ export function DiscoveredProjectRow(props: {
           {project.path}
         </div>
         {props.detail}
-        {project.error && <p className="text-destructive text-xs">{project.error}</p>}
+        {project.error && <ErrorLine className="text-xs">{project.error}</ErrorLine>}
       </div>
       {project.registered ? (
         <Badge variant="secondary">{props.verb}ed</Badge>

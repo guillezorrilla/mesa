@@ -1,10 +1,8 @@
 //! The company's bots (`mesa library bots`, `bot`, `install`, `improvements`, `accept`, `leave-out` and
 //! `propose-bot`): installed from the list with everything off, improved field by field where only text comes
 //! by itself, and proposed without anything of their person's.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::bots::inside;
 use common::company::{Company, REPO, SKILL, skill};

@@ -1,7 +1,6 @@
 //! The app cases of a bot's dashboard (ADR-0039): the bot writes a draft, the person keeps it.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{done, inside, refused, scout, set};
 use common::{Live, case};

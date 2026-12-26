@@ -41,14 +41,17 @@ const MESA: &[&str] = &[
     "advisor",
     "bots",
     "decisions",
+    "git blame",
     "git branches",
     "git compare",
     "git diff",
     "git graph",
+    "git log",
     "git status",
     "help",
     "progress",
     "prs diff",
+    "prs file",
     "prs show",
     "report",
     "reports",
@@ -191,10 +194,10 @@ pub(crate) fn only(text: &str) -> bool {
     })
 }
 
-/// `only` for a bot in mode `read`, whose Mesa commands are those it is allowed (agents/command.rs).
+/// `only` for a bot in mode `read`, whose Mesa commands are those it is allowed (agents/claude_rules.rs).
 pub(crate) fn only_unasked(text: &str) -> bool {
     every(text, |rest| {
-        crate::agents::command::mesa_reads(&format!("mesa {rest}"))
+        crate::agents::claude_rules::mesa_reads(&format!("mesa {rest}"))
     })
 }
 

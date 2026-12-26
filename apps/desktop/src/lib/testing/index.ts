@@ -8,6 +8,7 @@ export {
   fill,
   focusBack,
   goToSessions,
+  labelled,
   layoutWidth,
   menuItems,
   openGrid,
@@ -18,12 +19,14 @@ export {
   radio,
   searchFor,
   sessionAction,
+  tab,
   toasts,
   toastTexts,
 } from './dom';
 export { fakeBridge } from './fakeBridge';
 export {
   fakeFileDrops,
+  fakeFileWatch,
   fakeFollows,
   fakeMachines,
   fakePlatform,
@@ -31,6 +34,7 @@ export {
   fakeTerminals,
   fakeUpdates,
 } from './fakePlatform';
+export { fileListing, filesFound, shownAsText, textFound } from './files';
 export {
   asking,
   busy,
@@ -42,10 +46,12 @@ export {
   managedRow,
   nativeResponse,
   PROJECTS,
+  prRow,
   report,
   sessionDiff,
   TWO_FILE_DIFF,
 } from './fixtures';
-export { appearanceConfig, profileRow } from './healthy';
+export { appearanceConfig, editorConfig, profileRow } from './healthy';
+export { hoursAgo, PR_DRAFTS, PR_ROWS, prDetail } from './prs';
 export { renderWithMesa } from './renderWithMesa';
 export { deferred, envelope, failure, guardrailStopped } from './replies';

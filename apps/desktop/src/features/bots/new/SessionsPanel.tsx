@@ -1,7 +1,8 @@
 import type { BotSuggestion, BotSuggestions } from '@mesa/core';
 import { counted, money } from '@mesa/core/browser';
-import { ChevronRight, Clock, History, Loader2, Zap } from 'lucide-react';
+import { ChevronRight, Clock, History, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
@@ -85,7 +86,7 @@ function FoundBot(props: { suggestion: BotSuggestion; onOpen: () => void }) {
         type="button"
         data-testid="found-bot"
         onClick={props.onOpen}
-        className="group flex w-full items-center gap-4 px-4 py-3.5 text-left outline-none hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+        className="group flex w-full items-center gap-4 px-4 py-3.5 text-left outline-none hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/80 focus-visible:ring-inset"
       >
         <BotAvatar avatar={template.avatar ?? DEFAULT_AVATAR} size={48} />
         <span className="min-w-0 flex-1 space-y-1">
@@ -126,7 +127,7 @@ function LookButton({ bot: { look }, again }: { bot: NewBot; again?: boolean }) 
       disabled={look.looking}
       onClick={() => void look.start()}
     >
-      {look.looking && <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />}
+      {look.looking && <Spinner />}
       {look.looking ? 'Reading the goals...' : again ? 'Look again' : 'Look at my sessions'}
     </Button>
   );

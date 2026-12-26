@@ -1,5 +1,6 @@
 import type { ChatMessage, Config } from '@mesa/core';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { useResetState } from '@/lib/useResetState';
 import { CommandCardFrame, CommandOutput } from './CommandCardFrame';
 import { ContextUsagePanel } from './ContextUsagePanel';
 import type { PlacedCard } from './commandCards';
@@ -23,9 +24,8 @@ export function CommandRow(props: {
   onFocusComposer: () => void;
 }) {
   const { message, placed } = props;
-  const [open, setOpen] = useState(props.newest);
   // A command shows before its output: it opens once that output makes it the newest card.
-  useEffect(() => setOpen(props.newest), [props.newest]);
+  const [open, setOpen] = useResetState(props.newest, props.newest);
   const raw = { output: message.output, error: message.error, terminal: props.terminal };
   const frame = (title: string, body: ReactNode) => (
     <li className="flex">

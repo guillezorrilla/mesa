@@ -309,7 +309,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 open.decided = Some((&gated.decision, how))
             }
             crate::decisions::guardrail::gate::Gate::Blocked(message) => {
-                crate::sessions::start::open::blocked_receipt(
+                crate::sessions::start::receipt::blocked_receipt(
                     call,
                     &open,
                     &gated.decision,

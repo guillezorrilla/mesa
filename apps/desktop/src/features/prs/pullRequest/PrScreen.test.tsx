@@ -1,246 +1,130 @@
 // @vitest-environment happy-dom
-import type { PrDetail, PrList, TreeRow } from '@mesa/core';
+import type { PrList } from '@mesa/core';
+import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import { App } from '@/app/App';
 import {
   button,
   click,
-  diffMeta,
+  deferred,
   envelope,
-  failure,
   fakeBridge,
   goToSessions,
-  managedRow,
+  hoursAgo,
+  PR_DRAFTS,
+  PR_ROWS,
+  prDetail,
+  prRow,
   renderWithMesa,
+  tab,
 } from '@/lib/testing';
+import { cards, commentRow, showPr, side, status } from '@/lib/testing/showPr';
 import { NavigateContext } from '@/lib/window/useNavigate';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
-import { PrScreen } from './PrScreen';
-
-// Invented PRs and people: Lee's storefront PR on GitHub, Kofi's atlas-api PR on Bitbucket.
-
-const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
-
-const detail = (over: Partial<PrDetail> = {}): PrDetail => ({
-  project: 'storefront',
-  provider: 'github',
-  number: 477,
-  title: 'Cache menu images at the edge',
-  url: 'https://example.test/storefront/pull/477',
-  branch: 'feat/edge-image-cache',
-  base: 'main',
-  headRef: 'pull/477/head',
-  updatedAt: hoursAgo(3),
-  author: 'lee-park',
-  bucket: 'updated',
-  state: 'open',
-  since: { lastWord: hoursAgo(5), commits: 3, replies: 2, resolved: 1, threads: 2 },
-  additions: 233,
-  deletions: 61,
-  checks: 'passing',
-  checkList: [],
-  autoMerge: null,
-  body: '',
-  threads: [
-    {
-      id: 'T1',
-      author: 'ana-r',
-      path: 'src/edge/cache.ts',
-      line: 42,
-      body: 'Cache key ignores the image width',
-      resolved: true,
-      lastReply: { author: 'lee-park', body: 'Width is part of the key now.' },
-    },
-    {
-      id: 'T2',
-      author: 'ana-r',
-      path: 'test/edge/cache.test.ts',
-      line: null,
-      body: 'Missing test for the 304 path',
-      resolved: false,
-    },
-  ],
-  drafts: [],
-  files: [
-    { path: 'src/edge/cache.ts', additions: 141, deletions: 38 },
-    { path: 'test/edge/cache.test.ts', additions: 83, deletions: 19 },
-  ],
-  ...over,
-});
-const DRAFTS: PrDetail['drafts'] = [
-  { id: 'D1', path: 'src/edge/cache.ts', line: 91, body: 'Key on the item id instead?' },
-  { id: 'D2', path: null, line: null, body: 'Two correctness issues; the rest are nits.' },
-];
-
-const status = () => document.querySelector('[data-testid="pr-status"]')?.textContent ?? '';
-const tab = (name: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) =>
-    t.textContent?.startsWith(name),
-  );
-const selectedTab = () =>
-  document.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? '';
 
 beforeEach(() => localStorage.clear());
 
-async function show(pr: PrDetail) {
-  const { bridge, calls } = fakeBridge({ 'prs show': () => envelope(pr) });
-  await renderWithMesa(<PrScreen project={pr.project} number={pr.number} />, bridge);
-  return calls;
-}
-
-test('the status says, per state, where the PR stands in one sentence', async () => {
-  await show(detail());
-  expect(status()).toContain(
-    'lee-park pushed 3 commits and replied 2 times since your review 5h ago.',
+test('About has the description, where it stands, the bar and the voice', async () => {
+  await showPr(
+    () =>
+      prDetail({
+        body: 'Images were read from the origin each time.',
+      }),
+    { 'prs voice': () => envelope({ path: '/x/voice.md', text: 'Short, and kind.' }) },
   );
-  expect(status()).toContain('1 of your 2 threads resolved');
+  await click(tab('About'));
+  for (const words of [
+    'Images were read from the origin each time.',
+    'feat/edge-image-cache',
+    '1 of your 2 comments resolved',
+    'a score of 7 out of 10',
+    'Short, and kind.',
+  ])
+    expect(side()).toContain(words);
+});
 
-  await show(
-    detail({
-      bucket: 'need',
-      since: { lastWord: null, commits: 1, replies: 0, resolved: 0, threads: 0 },
+test('About names the session behind it as the list does, and opens it', async () => {
+  const views: WorkspaceView[] = [];
+  const session = { id: 'ho000001', name: 'Tide watch', agent: 'claude', bot: 'tide-scout' };
+  const { byTestId } = await showPr(
+    () => prDetail({ sessions: [{ ...session, as: 'findings', ended: 'done' }] }),
+    {},
+    {},
+    (screen) => <NavigateContext value={(view) => views.push(view)}>{screen}</NavigateContext>,
+  );
+  await click(tab('About'));
+  const [fact] = byTestId('pr-session');
+  expect(fact?.textContent).toBe('Tide scoutDone');
+  await click(fact?.querySelector('button') ?? undefined);
+  expect(views).toEqual([{ kind: 'session', id: 'ho000001' }]);
+});
+
+test('one line shows at a time: the answers until each was gone to, then the next most useful', async () => {
+  const [t1, t2, t3] = prDetail().threads;
+  if (!t1 || !t2 || !t3) throw new Error('no threads');
+  const answer = { author: 'lee-park', mine: false, new: true, at: hoursAgo(1), body: 'Added.' };
+  const threads = [t1, { ...t2, answered: true, comments: [...t2.comments, answer] }, t3];
+  const finding = { session: 'rev00001', score: 8, at: '2026-12-25T00:00:00Z' };
+  const [draft] = PR_DRAFTS;
+  const { byTestId } = await showPr(() =>
+    prDetail({
+      threads,
+      conflict: true,
+      drafts: draft ? [draft, { ...draft, id: 'D9', finding }] : [],
     }),
   );
-  expect(status()).toContain('lee-park asked for your review.');
-  expect(status()).toContain('Updated 3h ago.');
+  expect(status()).toBe('lee-park answered 2 comments of yoursNext answer, 1 of 2');
+  // Gone to from the column first, the second is not the one left.
+  await click(commentRow('Added.'));
+  expect(status()).toContain('Next answer, 1 of 2');
+  await click(button('Next answer, 1 of 2'));
+  expect(cards().find(([, , current]) => current)?.[0]).toBe('Comment by You, cache.ts:42');
+  expect(status()).toBe('1 finding from the agent to decide on. Only you can see it.Decide');
+  // What the line leaves out is said where it belongs.
+  expect(byTestId('finish-review')[0]?.textContent).toContain('Finish review1');
+  expect(document.querySelector('h1')?.textContent).toContain('Conflicts');
 
-  await show(detail({ bucket: 'waiting' }));
-  expect(status()).toContain('Nothing new since your review 5h ago.');
-  expect(status()).toContain('It moves to Updated as soon as lee-park pushes or replies.');
+  await showPr(() => prDetail({ threads: [t2], conflict: true }));
+  expect(status()).toBe(
+    'It conflicts with main. lee-park has to update the branch before it can merge.',
+  );
+  await showPr(() => prDetail({ threads: [], bucket: 'need' }));
+  expect(status()).toBe('');
 });
 
-test('pending drafts come first, with the submit link on their provider', async () => {
-  await show(detail({ drafts: DRAFTS }));
-  expect(status()).toContain('2 draft comments are waiting on GitHub. Only you can see them.');
-  expect(status()).toContain('Nothing is posted until you submit.');
-  const submit = [...document.querySelectorAll<HTMLAnchorElement>('[data-testid="pr-status"] a')];
-  expect(submit.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-    ['Submit on GitHub', 'https://example.test/storefront/pull/477'],
-  ]);
-
-  await show(detail({ provider: 'bitbucket', drafts: DRAFTS.slice(0, 1) }));
-  expect(status()).toContain('1 draft comment is waiting on Bitbucket. Only you can see it.');
-  expect(status()).toContain('Finish review in Bitbucket');
-});
-
-test("drafts never hide the author's news, and older ages stay relative", async () => {
-  await show(
-    detail({
-      drafts: DRAFTS,
-      since: { lastWord: hoursAgo(72), commits: 3, replies: 2, resolved: 1, threads: 2 },
-    }),
-  );
-  expect(status()).toContain('2 draft comments are waiting on GitHub.');
-  expect(status()).toContain(
-    'lee-park pushed 3 commits and replied 2 times since your review 3d ago.',
-  );
-  expect(status()).toContain('1 of your 2 threads resolved');
-  await show(detail({ bucket: 'need', updatedAt: hoursAgo(24 * 21) }));
-  expect(status()).toContain('Updated 3w ago.');
-});
-
-test('the tabs open on drafts, else my comments, else files, and switch on click', async () => {
-  await show(detail({ drafts: DRAFTS }));
-  expect(selectedTab()).toBe('Drafts2');
-  expect(document.querySelector('[data-testid="pr-tab-drafts"]')?.textContent).toContain(
-    'Review summary',
-  );
-
-  await show(detail());
-  expect(selectedTab()).toBe('Your comments2');
-  const comments = document.querySelector('[data-testid="pr-tab-comments"]')?.textContent ?? '';
-  expect(comments).toContain('src/edge/cache.ts:42');
-  expect(comments).toContain('lee-park · latest replyWidth is part of the key now.');
-  expect(comments).toContain('No reply yet');
-  expect(comments).toContain('Resolved');
-  expect(comments).toContain('Open');
-
-  await click(tab('Files'));
-  expect(selectedTab()).toBe('Files2');
-  expect(document.querySelector('[data-testid="pr-tab-files"]')?.textContent).toContain(
-    'test/edge/cache.test.ts+83 -19',
-  );
-
-  await show(detail({ threads: [] }));
-  expect(selectedTab()).toBe('Files2');
-});
-
-test("the Files tab reads the PR's patch only when opened and shows each file's diff", async () => {
-  const rows = [
-    diffMeta('diff --git a/src/edge/cache.ts b/src/edge/cache.ts'),
-    diffMeta('@@ -41,2 +41,2 @@'),
-    {
-      kind: 'context',
-      left: 'const ttl = 60;',
-      right: 'const ttl = 60;',
-      oldLine: 41,
-      newLine: 41,
-    },
-    { kind: 'change', left: 'key(item)', right: 'key(item, width)', oldLine: 42, newLine: 42 },
-    diffMeta('diff --git a/test/edge/cache.test.ts b/test/edge/cache.test.ts'),
-    diffMeta('new file mode 100644'),
-    diffMeta('@@ -0,0 +1 @@'),
-    { kind: 'change', left: '', right: "test('304 keeps the body')", newLine: 1 },
-  ];
-  const { bridge, calls } = fakeBridge({
-    'prs show': () => envelope(detail()),
-    'prs diff': () => envelope({ rows }),
-  });
-  await renderWithMesa(<PrScreen project="storefront" number={477} />, bridge);
-  const diffs = () => calls.filter((c) => c[1] === 'prs' && c[2] === 'diff');
-  expect(diffs()).toEqual([]);
-
-  await click(tab('Files'));
-  expect(diffs().map((c) => c.slice(2))).toEqual([['diff', '--', 'storefront', '477']]);
-  const files = document.querySelectorAll<HTMLButtonElement>(
-    '[data-testid="pr-tab-files"] [aria-label="Changed files"] button',
-  );
-  expect([...files].map((f) => f.textContent)).toEqual([
-    'src/edge',
-    'Mcache.ts',
-    'test/edge',
-    'Acache.test.ts',
-  ]);
-  const open = document.querySelector('section[aria-label="src/edge/cache.ts"]')?.textContent ?? '';
-  expect(open).toContain('key(item)');
-  expect(open).toContain('key(item, width)');
-
-  await click(files[3]);
-  expect(
-    document.querySelector('section[aria-label="test/edge/cache.test.ts"]')?.textContent,
-  ).toContain("test('304 keeps the body')");
-});
-
-test('Resolve and Reopen on my threads ask core and read the PR again; a Bitbucket PR has neither', async () => {
-  const { bridge, calls } = fakeBridge({
-    'prs show': () => envelope(detail()),
-    'prs resolve': (args) =>
-      envelope({ thread: args.at(-1), resolved: !args.includes('--reopen'), receipt: null }),
-  });
-  await renderWithMesa(<PrScreen project="storefront" number={477} />, bridge);
-  await click(tab('Your comments'));
-  await click(button('Resolve'));
-  expect(calls.find((c) => c[2] === 'resolve')?.slice(-4)).toEqual([
-    '--',
-    'storefront',
-    '477',
-    'T2',
-  ]);
-  await click(button('Reopen'));
-  expect(calls.filter((c) => c[2] === 'resolve').at(-1)).toContain('--reopen');
-  expect(calls.filter((c) => c[2] === 'show')).toHaveLength(3);
+test('beside the title is what I last answered, and what is not plain open', async () => {
+  const title = () => document.querySelector('h1')?.textContent?.split('#477')[1];
+  const finish = () => {
+    const one = document.querySelector('[data-testid="finish-review"]');
+    return [one?.textContent, one?.getAttribute('data-variant')];
+  };
+  const since = { ...prDetail().since, commits: 0, replies: 0 };
+  let drafts: typeof PR_DRAFTS = [];
+  const answered = { bucket: 'waiting', since, threads: [] } as const;
+  await showPr(() => prDetail({ ...answered, threads: [], verdict: 'changes', drafts }));
+  expect([title(), finish()]).toEqual(['You asked for changes', ['Change my answer', 'outline']]);
+  drafts = PR_DRAFTS;
+  await showPr(() => prDetail({ ...answered, threads: [], verdict: 'changes', drafts }));
+  expect(finish()).toEqual(['Finish review2 of your drafts to send', 'default']);
+  await showPr(() => prDetail({ ...answered, threads: [] }));
+  expect([title(), finish()[0]]).toEqual(['You commented', 'Change my answer']);
+  // Its author pushed since, which does not hide what I said, and asks for a new answer.
+  await showPr(() => prDetail({ provider: 'bitbucket', verdict: 'approved' }));
+  expect([title(), finish()]).toEqual(['You approved', ['Finish review', 'default']]);
+  await showPr(() => prDetail({ bucket: 'need', draft: true }));
+  expect(title()).toBe('Draft');
+  await showPr(() => prDetail({ bucket: 'done', state: 'merged', conflict: true }));
+  expect(title()).toBe('Merged');
 });
 
 test('Discard asks first, then deletes the draft by its id and reads the PR again', async () => {
-  let drafts = DRAFTS;
-  const { bridge, calls } = fakeBridge({
-    'prs show': () => envelope(detail({ drafts })),
+  let drafts = PR_DRAFTS;
+  const { byTestId, calls, asked } = await showPr(() => prDetail({ drafts }), {
     'prs discard': (args) => {
       drafts = drafts.filter((d) => d.id !== args.at(-1));
       return envelope({ id: args.at(-1), receipt: null });
     },
   });
-  const byTestId = await renderWithMesa(<PrScreen project="storefront" number={477} />, bridge);
   const confirm = () =>
     document.querySelector<HTMLButtonElement>('[data-testid="confirm-discard-draft"]') ?? undefined;
 
@@ -255,111 +139,72 @@ test('Discard asks first, then deletes the draft by its id and reads the PR agai
   await click(button('Discard'));
   await click(confirm());
   expect(calls.find((c) => c[2] === 'discard')?.slice(-3)).toEqual(['storefront', '477', 'D1']);
-  expect(calls.filter((c) => c[2] === 'show')).toHaveLength(2);
-  expect(selectedTab()).toBe('Drafts1');
+  expect(asked('show')).toHaveLength(2);
+  expect(side()).not.toContain('Key on the item id');
 });
 
-test('Merge confirms with the checks state, then squash-merges through the app caller', async () => {
-  let state: PrDetail['state'] = 'open';
-  const { bridge, calls } = fakeBridge({
-    'prs show': () => envelope(detail({ state })),
-    'prs merge': () => {
-      state = 'merged';
-      return envelope({ project: 'storefront', number: 477, method: 'squash', receipt: null });
-    },
-  });
-  const byTestId = await renderWithMesa(<PrScreen project="storefront" number={477} />, bridge);
-  const merges = () => calls.filter((c) => c[2] === 'merge').map((c) => c.slice(3));
-  await click(button('Squash and merge'));
-  expect(byTestId('merge-pr-dialog')[0]?.textContent).toContain('Its checks pass.');
-  await click(button('Cancel'));
-  expect(merges()).toEqual([]);
-
-  await click(button('Squash and merge'));
-  await click(
-    document.querySelector<HTMLButtonElement>('[data-testid="confirm-merge-pr"]') ?? undefined,
-  );
-  expect(merges()).toEqual([['--caller', 'app', '--squash', '--', 'storefront', '477']]);
-  // Read again, the merged PR offers no Merge.
-  expect(calls.filter((c) => c[2] === 'show')).toHaveLength(2);
-  expect(byTestId('merge-pr')).toHaveLength(0);
-});
-
-test('with failing checks the confirm is Merge anyway, which passes --yes', async () => {
-  const { bridge, calls } = fakeBridge({
-    'prs show': () => envelope(detail({ checks: 'failing' })),
+test('the kept page shows at once and merges nothing until the pull request is read again', async () => {
+  const fresh = deferred();
+  const old = prDetail({ title: 'As it was', headSha: 'aaaa111' });
+  const now = prDetail({ title: 'As it is', headSha: 'bbbb222' });
+  const { byTestId, asked } = await showPr(() => now, {
+    'prs show': () => fresh.promise,
+    'prs show --kept': () => envelope(old),
     'prs merge': () => envelope({ receipt: null }),
   });
-  const byTestId = await renderWithMesa(<PrScreen project="storefront" number={477} />, bridge);
-  await click(button('Squash and merge'));
-  expect(byTestId('merge-pr-dialog')[0]?.textContent).toContain('Its checks are failing.');
-  await click(button('Merge anyway'));
-  expect(calls.find((c) => c[2] === 'merge')).toContain('--yes');
+  const page = () => byTestId('pr-screen')[0]?.textContent;
+  const off = (id: string) => (byTestId(id)[0] as HTMLButtonElement | undefined)?.disabled;
+  expect(page()).toContain('As it was');
+  expect(page()).toContain('Refreshing...');
+  expect([off('merge-pr'), off('finish-review')]).toEqual([true, true]);
+  // Its changes did not wait for it.
+  expect(asked('diff')).toHaveLength(1);
+
+  await act(async () => fresh.resolve(envelope(now)));
+  expect(page()).toContain('As it is');
+  expect(page()).not.toContain('Refreshing...');
+  expect([off('merge-pr'), off('finish-review')]).toEqual([false, false]);
+  // They were read after the page was opened, so the head that moved before it asks for nothing.
+  expect(asked('diff')).toHaveLength(1);
+  await click(byTestId('merge-pr')[0]);
+  await click(byTestId('confirm-merge-pr')[0]);
+  expect(asked('merge')[0]?.join(' ')).toContain('bbbb222');
 });
 
-test('Merge when checks pass turns on auto-merge, then the PR offers Cancel auto-merge', async () => {
-  let autoMerge: PrDetail['autoMerge'] = null;
-  const { bridge, calls } = fakeBridge({
-    'prs show': () => envelope(detail({ checks: 'pending', autoMerge })),
-    'prs merge': (args) => {
-      autoMerge = args.includes('--auto') ? 'rebase' : null;
-      return envelope({ receipt: null });
+test('opened for the first time, it shows what the list knows and reads the changes beside it', async () => {
+  const calls: string[] = [];
+  const { bridge } = fakeBridge({
+    prs: () =>
+      envelope({
+        prs: [prRow({ number: 477, title: 'Cache menu images at the edge' })],
+        blocked: [],
+        problems: [],
+        quiet: [],
+      } satisfies PrList),
+    'prs show': () => new Promise(() => undefined),
+    'prs diff': () => {
+      calls.push('diff');
+      return envelope({ rows: PR_ROWS });
     },
   });
-  const byTestId = await renderWithMesa(<PrScreen project="storefront" number={477} />, bridge);
-  const merges = () => calls.filter((c) => c[2] === 'merge').map((c) => c.slice(3));
-  await click(
-    document.querySelector<HTMLButtonElement>('[data-testid="merge-method"]') ?? undefined,
-  );
-  await click(
-    document.querySelector<HTMLElement>('[data-testid="merge-method-rebase"]') ?? undefined,
-  );
-  await click(
-    document.querySelector<HTMLButtonElement>('[data-testid="merge-method"]') ?? undefined,
-  );
-  await click(document.querySelector<HTMLElement>('[data-testid="merge-when-ready"]') ?? undefined);
-  await click(button('Merge when checks pass'));
-  expect(byTestId('merge-pr-dialog')[0]?.textContent).toContain(
-    'GitHub merges it (Rebase and merge) once its required checks and reviews pass.',
-  );
-  await click(
-    document.querySelector<HTMLButtonElement>('[data-testid="confirm-merge-pr"]') ?? undefined,
-  );
-  expect(merges()).toEqual([['--caller', 'app', '--auto', '--rebase', '--', 'storefront', '477']]);
-  // Read again, auto-merge is on: no Merge, but the method and Cancel auto-merge.
-  expect(byTestId('merge-pr')).toHaveLength(0);
-  expect(byTestId('auto-merge-on')[0]?.textContent).toContain('Rebase and merge');
-  await click(button('Cancel auto-merge'));
-  expect(merges()[1]).toEqual(['--caller', 'app', '--disable-auto', '--', 'storefront', '477']);
-  expect(byTestId('auto-merge-on')).toHaveLength(0);
-  expect(byTestId('merge-pr')).toHaveLength(1);
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await click(byTestId('nav-reviews')[0]);
+  await click(byTestId('pr-row')[0]);
+  const head = byTestId('back-to-reviews')[0]?.parentElement?.querySelector('h1')?.textContent;
+  expect(head).toBe('Cache menu images at the edge#477');
+  expect(document.body.textContent).toContain('Reading the pull request...');
+  expect(calls).toEqual(['diff']);
 });
 
-test('only an open GitHub PR offers Merge', async () => {
-  const byTestId = await renderWithMesa(
-    <PrScreen project="storefront" number={477} />,
-    fakeBridge({ 'prs show': () => envelope(detail({ provider: 'bitbucket' })) }).bridge,
-  );
-  expect(byTestId('merge-pr')).toHaveLength(0);
-  await show(detail({ state: 'closed' }));
-  expect(button('Squash and merge')).toBeUndefined();
-});
-
-test('a PR row in the sidebar opens its detail', async () => {
+test('a PR row opens its screen, which goes back to the list and is there again after', async () => {
   const list: PrList = {
     prs: [
-      {
-        project: 'storefront',
-        provider: 'github',
+      prRow({
         number: 477,
         title: 'Cache menu images at the edge',
-        url: 'https://example.test/storefront/pull/477',
-        branch: 'feat/edge-image-cache',
-        author: 'lee-park',
-        updatedAt: '2026-10-13T11:40:00Z',
         bucket: 'updated',
         since: { lastWord: hoursAgo(5), commits: 3, replies: 2, resolved: 1, threads: 2 },
-      },
+      }),
     ],
     blocked: [],
     problems: [],
@@ -367,7 +212,8 @@ test('a PR row in the sidebar opens its detail', async () => {
   };
   const { bridge } = fakeBridge({
     prs: () => envelope(list),
-    'prs show': () => envelope(detail()),
+    'prs show': () => envelope(prDetail()),
+    'prs diff': () => envelope({ rows: PR_ROWS }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await click(byTestId('nav-reviews')[0]);
@@ -375,190 +221,13 @@ test('a PR row in the sidebar opens its detail', async () => {
   expect(byTestId('pr-screen')).toHaveLength(1);
   expect(document.body.textContent).toContain('feat/edge-image-cache -> main');
 
-  // Picking Files, leaving for Sessions and coming back: the same PR, on Files.
-  await click(tab('Files'));
+  const shown = () => byTestId('reviews-screen')[0]?.style.display !== 'none';
+  const [kept] = byTestId('pr-screen');
   await goToSessions();
-  expect(byTestId('pr-screen')).toHaveLength(0);
+  expect(shown()).toBe(false);
   await click(byTestId('nav-reviews')[0]);
-  expect(byTestId('pr-screen')).toHaveLength(1);
-  expect(
-    document.querySelector('[aria-label="Pull request detail"] [aria-selected="true"]')
-      ?.textContent,
-  ).toMatch(/^Files/);
-});
-
-/** The PR screen with the board's sessions and the project's agent; the views it opened. */
-async function startable(
-  pr: PrDetail,
-  opts: { sessions?: TreeRow[]; agent?: string | null; start?: () => unknown } = {},
-) {
-  const views: WorkspaceView[] = [];
-  const { bridge, calls } = fakeBridge({
-    'prs show': () => envelope(pr),
-    'prs start':
-      opts.start ??
-      (() =>
-        envelope({
-          session: 'rev00001',
-          round: 1,
-          mode: 'drafts',
-          worktree: '/wt/review/477',
-          head: 'abc1234',
-          existing: false,
-        })),
-  });
-  const byTestId = await renderWithMesa(
-    <NavigateContext value={(view) => views.push(view)}>
-      <PrScreen
-        project={pr.project}
-        number={pr.number}
-        sessions={opts.sessions ?? []}
-        agent={'agent' in opts ? opts.agent : 'claude'}
-      />
-    </NavigateContext>,
-    bridge,
-  );
-  const started = () =>
-    calls.filter((c) => c[1] === 'prs' && c[2] === 'start').map((c) => c.slice(1).join(' '));
-  const shows = () => calls.filter((c) => c[1] === 'prs' && c[2] === 'show').length;
-  return { byTestId, views, started, shows };
-}
-
-test('Start review leaves drafts by default, then opens the new session on its own, once', async () => {
-  const { byTestId, views, started, shows } = await startable(detail({ bucket: 'need' }));
-  expect(byTestId('start-review')[0]?.textContent).toBe('Start review');
-  await click(byTestId('start-review')[0]);
-  expect(started()).toEqual(['prs start -- storefront 477']);
-  expect(byTestId('start-progress')[0]?.textContent).toContain(
-    'Read the PR and check out its head',
-  );
-  // The start reads the PR itself: the screen's own read is the only prs show.
-  expect(shows()).toBe(1);
-  expect(views).toEqual([{ kind: 'session', id: 'rev00001' }]);
-});
-
-test('Post now is picked for one start in the menu, and passes --post', async () => {
-  const { byTestId, started } = await startable(detail());
-  expect(byTestId('start-review')[0]?.textContent).toBe('Re-review');
-  await click(byTestId('review-mode')[0]);
-  await click(byTestId('review-mode-post')[0]);
-  expect(byTestId('start-review')[0]?.textContent).toBe('Re-review and post');
-  await click(byTestId('start-review')[0]);
-  expect(started()).toEqual(['prs start --post -- storefront 477']);
-});
-
-test('Post now is off, with why, when the project reviews with Codex', async () => {
-  const { byTestId } = await startable(detail(), { agent: 'codex' });
-  await click(byTestId('review-mode')[0]);
-  expect(byTestId('review-mode-post')[0]?.hasAttribute('data-disabled')).toBe(true);
-  expect(document.body.textContent).toContain(
-    'Post now needs Claude; storefront reviews with codex.',
-  );
-});
-
-test('a live review session of the PR turns Start into Open review, and shows its round', async () => {
-  const live = managedRow('rev00009', {
-    project: 'storefront',
-    review: { pr: 477, round: 2, mode: 'drafts', head: 'abc1234' },
-  });
-  const { byTestId, views, started } = await startable(detail(), { sessions: [live] });
-  expect(byTestId('start-review')).toHaveLength(0);
-  expect(byTestId('review-label')[0]?.textContent).toBe('Review #477 · round 2 · drafts · running');
-  await click(byTestId('open-review')[0]);
-  expect(views).toEqual([{ kind: 'session', id: 'rev00009' }]);
-  expect(started()).toEqual([]);
-});
-
-test('an idle review session the author has news since offers Re-review, which asks prs start', async () => {
-  const idle = managedRow('rev00009', {
-    project: 'storefront',
-    review: { pr: 477, round: 1, mode: 'drafts', head: 'abc1234' },
-    lastState: { state: 'idle', confidence: 0.95, at: hoursAgo(1), source: 'hook' },
-  });
-  const { byTestId, started } = await startable(detail(), { sessions: [idle] });
-  expect(byTestId('open-review')).toHaveLength(0);
-  expect(byTestId('review-label')[0]?.textContent).toBe('Review #477 · round 1 · drafts');
-  await click(byTestId('start-review')[0]);
-  // Core opens it again on the same head, or stops it and starts round 2 on the new one.
-  expect(started()).toEqual(['prs start -- storefront 477']);
-});
-
-test('a review already running elsewhere is opened, not started again; a failed start stays, with Back', async () => {
-  const running = await startable(detail({ bucket: 'need' }), {
-    start: () => envelope({ session: 'rev00007', existing: true }),
-  });
-  await click(running.byTestId('start-review')[0]);
-  expect(running.views).toEqual([{ kind: 'session', id: 'rev00007' }]);
-
-  document.body.innerHTML = '';
-  const failed = await startable(detail({ bucket: 'need' }), {
-    start: () => failure('cannot fetch pull request #477', 'internal'),
-  });
-  await click(failed.byTestId('start-review')[0]);
-  expect(failed.views).toEqual([]);
-  expect(failed.byTestId('start-progress')[0]?.textContent).toContain('Back');
-});
-
-test('Post now waits for the project: disabled with Loading project until its agent is known', async () => {
-  const { byTestId } = await startable(detail(), { agent: undefined });
-  await click(byTestId('review-mode')[0]);
-  expect(byTestId('review-mode-post')[0]?.hasAttribute('data-disabled')).toBe(true);
-  expect(document.body.textContent).toContain('Loading project');
-});
-
-test('Post now on a PR whose drafts review is running opens it and says Post now was not applied', async () => {
-  const { byTestId, views } = await startable(detail(), {
-    start: () => envelope({ session: 'rev00007', existing: true, mode: 'drafts' }),
-  });
-  await click(byTestId('review-mode')[0]);
-  await click(byTestId('review-mode-post')[0]);
-  await click(byTestId('start-review')[0]);
-  expect(views).toEqual([{ kind: 'session', id: 'rev00007' }]);
-  expect(document.body.textContent).toContain('Post now was not applied');
-});
-
-test('a PR that is not for me offers no Start review', async () => {
-  const { byTestId } = await startable(detail({ bucket: 'other' }));
-  expect(byTestId('start-review')).toHaveLength(0);
-});
-
-test("a re-review's verdicts label my threads and fill the bar; without them, resolved counts", async () => {
-  const base = detail();
-  const [t1, t2] = base.threads as [PrDetail['threads'][0], PrDetail['threads'][0]];
-  await show(
-    detail({
-      threads: [
-        { ...t1, verdict: { state: 'partly', round: 2 } },
-        { ...t2, verdict: { state: 'not', round: 2 } },
-      ],
-    }),
-  );
-  expect(status()).toContain('1 of your 2 threads addressed or partly');
-  await click(tab('Your comments'));
-  const text = document.querySelector('[data-testid="pr-screen"]')?.textContent ?? '';
-  expect(text).toContain('Partly addressed');
-  expect(text).toContain('Not addressed');
-
-  // A thread the re-review left unjudged counts by its resolved state.
-  await show(detail({ threads: [t1, { ...t2, verdict: { state: 'partly', round: 2 } }] }));
-  expect(status()).toContain('2 of your 2 threads addressed or partly');
-
-  await show(detail());
-  expect(status()).toContain('1 of your 2 threads resolved');
-});
-
-test('a review session run by Codex says only its prompt guards it', async () => {
-  const codex = managedRow('rev00010', {
-    project: 'storefront',
-    agent: 'codex',
-    review: { pr: 477, round: 1, mode: 'drafts', head: 'abc1234' },
-  });
-  const { byTestId } = await startable(detail(), { sessions: [codex], agent: 'codex' });
-  expect(byTestId('review-label')[0]?.textContent).toContain('guarded by its prompt only');
-  const claude = managedRow('rev00011', {
-    project: 'storefront',
-    review: { pr: 477, round: 1, mode: 'drafts', head: 'abc1234' },
-  });
-  const again = await startable(detail(), { sessions: [claude] });
-  expect(again.byTestId('review-label').at(-1)?.textContent).not.toContain('prompt only');
+  expect([shown(), byTestId('pr-screen')[0] === kept]).toEqual([true, true]);
+  await click(byTestId('back-to-reviews')[0]);
+  expect(byTestId('pr-screen')).toHaveLength(0);
+  expect(byTestId('pr-row')).toHaveLength(1);
 });

@@ -1,17 +1,19 @@
 // @vitest-environment happy-dom
 import type { ProjectRow } from '@mesa/core';
-import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import { App } from '@/app/App';
 import {
   click,
   envelope,
   fakeBridge,
+  fileListing,
   menuItems,
   PROJECTS,
+  press,
   radio,
   renderWithMesa,
 } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 
 const [COVE] = PROJECTS as [ProjectRow];
 const find = (selector: string) => document.querySelector<HTMLElement>(selector) ?? undefined;
@@ -65,7 +67,7 @@ test('Reviews, Vault and Automations open narrowed to the project, and again aft
   });
   await click(byTestId('project-reviews-link')[0]);
   expect(filter('reviews')?.value).toBe('lantern-cove');
-  expect(calls).toContainEqual(['--json', 'prs', '--project', 'lantern-cove']);
+  expect(calls).toContainEqual(['--json', 'prs', '--project', 'lantern-cove', '--done']);
 
   await fromMenu(find('[aria-label="Actions for lantern-cove"]'), 'Vault');
   expect(byTestId('vault-panel')).toHaveLength(1);
@@ -109,14 +111,7 @@ test('Settings opens one part at a time, and folding an unsaved document asks fi
   await click(byTestId('project-settings-instructions')[0]);
   const editInstructions = async () => {
     await click(find('[data-testid="instructions-workspace"] button.rounded-lg'));
-    await act(async () => {
-      const editor = byTestId('file-editor-text')[0] as HTMLTextAreaElement;
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
-        editor,
-        'x',
-      );
-      editor.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await (await shownEditor()).type('x');
   };
   await editInstructions();
   await click(byTestId('project-settings-skills')[0]);
@@ -170,4 +165,12 @@ test('automatic cleanup is set for the project alone, after showing what goes no
   await click(byTestId('cleanup-on-confirm')[0]);
   expect(sets()).toHaveLength(1);
   expect(sets()[0]).toEqual(expect.arrayContaining(['lantern-cove', 'worktrees.cleanupAfterDays']));
+});
+
+test('Shift+Cmd+F on any of its tabs goes to Search in its files, with the keyboard in it', async () => {
+  await openPage({ 'files list': fileListing(() => []) });
+  expect(shownTab()?.textContent).toBe('overview');
+  await press(document.activeElement, 'f', { metaKey: true, shiftKey: true });
+  expect(shownTab()?.textContent).toBe('files');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Search in files');
 });

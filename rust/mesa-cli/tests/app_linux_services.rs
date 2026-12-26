@@ -1,8 +1,6 @@
 //! What runs with nobody at the terminal, on Linux (ADR-0049): units of the person's own systemd.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::slack::Slack;
 use common::systemd::{FILES, linux, units};

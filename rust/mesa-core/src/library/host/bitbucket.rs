@@ -7,17 +7,17 @@ use serde_json::Value;
 use crate::library::host::bitbucket_approvals::{EVENTS, approvers, uuid};
 use crate::library::host::merges::{Merge, Stands};
 use crate::library::host::{Account, Host, Place, Refusal, clean};
-use crate::prs::bitbucket::{BATCH, open_ids};
+use crate::prs::reach::bitbucket::{BATCH, open_ids};
 
 fn twg(args: &[&str]) -> Result<Value, Refusal> {
     let refused = |said: String| Err(Host::Bitbucket.refusal(said));
     if !crate::shared::programs::which::on_path("twg") {
-        let (_, _, install, sign_in) = crate::prs::service::cli_of("bitbucket");
+        let (_, _, install, sign_in) = crate::prs::reach::provider::cli_of("bitbucket");
         return refused(format!(
             "Mesa goes there through twg, Atlassian's own tool, which is not on this Mac. Install it with: {install}. Then run: {sign_in}, and after it: {TOKEN}"
         ));
     }
-    let said = match crate::prs::bitbucket::twg(args) {
+    let said = match crate::prs::reach::bitbucket::run(args) {
         Some(Ok(mut answer)) => {
             let inner = answer.as_object_mut().and_then(|all| all.remove("data"));
             return Ok(inner.unwrap_or(answer));
@@ -38,11 +38,11 @@ const TOKEN: &str = "twg setup bitbucket";
 /// What twg lacks to answer, when it says so in `said`: the sign-in, or the token for Bitbucket. Without
 /// the sign-in it asks for the token too, so it is asked who is signed in.
 fn lacks(said: &str, args: &[&str]) -> Option<String> {
-    let (_, whoami, _, sign_in) = crate::prs::service::cli_of("bitbucket");
+    let (_, whoami, _, sign_in) = crate::prs::reach::provider::cli_of("bitbucket");
     let unsigned = |said: &str| said.contains(sign_in);
     // One that it took and that may not do this is another matter, which twg explains.
     let no_token = said.contains(TOKEN) && !said.contains("denied this request");
-    let signed_out = || match crate::prs::bitbucket::twg(whoami) {
+    let signed_out = || match crate::prs::reach::bitbucket::run(whoami) {
         Some(Err((_, Some(said)))) => unsigned(&said),
         _ => false,
     };

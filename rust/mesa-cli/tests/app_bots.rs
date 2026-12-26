@@ -1,7 +1,6 @@
 //! The app cases of `mesa bots` (ADR-0039), in the case's home with its vault and fake agents.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{
     CLAUDE, argv, chat, close, inside, once, record, refused, scout, set, with_claude,

@@ -9,6 +9,7 @@ import { SessionsMenu } from './SessionsMenu';
 
 const SETUP_FAILED = 'Setup failed, click to open its Setup session';
 
+import { useNow } from '@/lib/time/useNow';
 import type { NestedRow } from '../sidebarGroups';
 
 /**
@@ -31,7 +32,7 @@ export function WorkerRows(props: {
   onOpen: (id: string) => void;
   onArchive?: (id: string) => void;
 }) {
-  const now = Date.now();
+  const now = useNow();
   const { live } = usePlace();
   const unreadContext = useUnreadContext();
   /** A row's mark is the warning icon alone, so its title keeps the room; the card's says so. */
@@ -88,7 +89,7 @@ export function WorkerRows(props: {
                   'grid w-full min-w-0 grid-cols-[0.75rem_minmax(0,1fr)] items-center gap-x-2 rounded py-1 pr-1.5 text-left text-[11px] hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
                   props.selected === session.id && 'bg-ring/15',
                   // The unread fill wins over the selection's, as on a card.
-                  unread && 'bg-state-unread/25 hover:bg-state-unread/35',
+                  unread && 'bg-state-unread/15 hover:bg-state-unread/20',
                 )}
                 onClick={() => props.onOpen(session.id)}
               >

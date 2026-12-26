@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::logs::cloud::errors::groups::split_message;
 use crate::logs::cloud::query as q;
+use crate::logs::cloud::since;
 use crate::shared::formats::schema::is_js_space;
 
 const LINK_THRESHOLD: f64 = 0.4;
@@ -55,7 +56,7 @@ impl Counted {
 }
 
 fn time(entry: &Value) -> Option<i64> {
-    q::date_parse(entry["time"].as_str().unwrap_or_default())
+    since::date_parse(entry["time"].as_str().unwrap_or_default())
 }
 
 /// incidents.ts `perMinute`.
@@ -246,7 +247,7 @@ fn gateway(text: &str) -> bool {
     (0..s.len()).any(|i| {
         let code = s[i] == '5'
             && s.get(i + 1) == Some(&'0')
-            && s.get(i + 2).is_some_and(|c| matches!(c, '2' | '3' | '4'))
+            && s.get(i + 2).is_some_and(|c| matches!(c, '2'..='4'))
             && crate::logs::normalize::boundary(&s, i)
             && crate::logs::normalize::boundary(&s, i + 3);
         code || [
@@ -305,7 +306,7 @@ fn index_of<'a>(group: &'a Linked, from: i64, to: i64) -> Index<'a> {
             pairs.add(pair);
         }
         let t = e["time"].as_str().unwrap_or_default();
-        let at = q::date_parse(t);
+        let at = since::date_parse(t);
         if first.is_empty() || matches!((at, first_at), (Some(a), Some(b)) if a < b) {
             first = t.to_owned();
             first_at = at;
@@ -479,7 +480,7 @@ pub fn incidents_of(groups: &[Linked], from: i64, to: i64) -> Vec<Value> {
         let keys: HashSet<&str> = members.iter().map(|i| index[*i].key).collect();
         let mut by_time: Vec<(Option<i64>, usize)> = members
             .iter()
-            .map(|i| (q::date_parse(&index[*i].first), *i))
+            .map(|i| (since::date_parse(&index[*i].first), *i))
             .collect();
         q::sort_by_time(&mut by_time, false);
         let origin = by_time

@@ -2,6 +2,7 @@ import type { CloudDeploy, CloudErrorGroup } from '@mesa/core';
 import { groupKey, plainTitle, startedAfter } from '@mesa/core/browser';
 import { Rocket } from 'lucide-react';
 import { Sparkline } from '@/components/figures/Sparkline';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { dayTime } from '../../shared/logLines';
 import { ServiceDot } from '../../shared/ServiceDot';
@@ -20,6 +21,7 @@ export function CloudErrorGroupRow(props: {
   deploys: readonly CloudDeploy[];
   onSelect: () => void;
 }) {
+  const now = useNow();
   const { group } = props;
   const afterDeploy = startedAfter(group, props.deploys);
   return (
@@ -59,7 +61,7 @@ export function CloudErrorGroupRow(props: {
               <Rocket aria-hidden className="size-3 text-state-waiting" />
             </span>
           )}
-          <span className="ml-auto shrink-0 tabular-nums">{dayTime(group.lastSeen)}</span>
+          <span className="ml-auto shrink-0 tabular-nums">{dayTime(group.lastSeen, now)}</span>
         </span>
       </span>
       <span className="grid justify-items-end gap-1">

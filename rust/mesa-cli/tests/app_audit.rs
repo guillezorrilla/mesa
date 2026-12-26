@@ -1,8 +1,6 @@
 //! The app cases of `mesa audit export` and the lines it writes (docs/audit-log.md).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::audit::{

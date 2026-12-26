@@ -97,7 +97,7 @@ export function BucketForm(props: {
   return (
     <form
       data-testid="bucket-form"
-      className="mt-4 grid gap-4"
+      className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (whole && !doing) void save();

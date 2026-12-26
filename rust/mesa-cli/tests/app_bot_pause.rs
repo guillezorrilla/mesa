@@ -1,7 +1,6 @@
 //! The app cases of pausing, resuming and starting a bot over (ADR-0039).
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{
     chat, hook, inside, later, once, record, refused, scheduled, scout, tick, with_claude,

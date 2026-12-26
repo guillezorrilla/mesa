@@ -18,6 +18,7 @@ import {
   goToSessions,
   impactReport,
   managedRow,
+  menuItems,
   openGrid,
   openMore,
   PROJECTS,
@@ -135,7 +136,7 @@ test('a failed project lookup displays its error and retries instead of pretendi
   failed = false;
   await click(
     [...document.querySelectorAll<HTMLElement>('button')].find(
-      (button) => button.textContent === 'Retry projects',
+      (button) => button.textContent?.trim() === 'Try again',
     ),
   );
   expect(byTestId('empty-add-project')).toHaveLength(1);
@@ -202,7 +203,7 @@ test('a session new to a folded Sessions folder opens the folder', async () => {
   await click(
     document.querySelector<HTMLElement>('[aria-label="New session in lantern-cove"]') ?? undefined,
   );
-  await click(byTestId('start-chosen')[0]);
+  await click(menuItems().find((item) => item.textContent === 'New session'));
   expect(folder?.getAttribute('aria-expanded')).toBe('true');
   expect(byTestId('sidebar-session')).toHaveLength(2);
 });

@@ -1,50 +1,80 @@
-import { memo, useEffect, useRef } from 'react';
-import { cn } from '@/lib/utils';
+import { counted } from '@mesa/core/browser';
+import { type KeyboardEvent, useRef } from 'react';
 import type { DiffFile } from '../diffFiles';
 import { DiffFileRow } from './DiffFileRow';
-import { DiffFileTree } from './DiffFileTree';
 import type { DiffTreeNode } from './diffTree';
+import { NewMark } from './NewMark';
+import { NoteCount } from './NoteCount';
+import { PathTree } from './PathTree';
+import { treeKeys } from './treeKeys';
+import { useShownRow } from './useShownRow';
 
-/**
- * The changed files, as a folder tree (DiffFileTree) or flat (DiffFileRow, each name over its
- * folder), in one scrolling list whose focus follows the open file. Memoised: a drag of the
- * edge beside it re-renders none of its rows.
- */
-export const DiffFileList = memo(function DiffFileList(props: {
+/** The changed files, in their folders or flat, in one scrolling list that follows the file in view. */
+export function DiffFileList(props: {
   files: DiffFile[];
   /** The folder tree to show (diffTree); none for the flat list. */
-  tree?: DiffTreeNode[];
-  open: string;
-  onOpen: (path: string) => void;
-  className?: string;
+  tree?: DiffTreeNode<DiffFile>[];
+  /** The file in view. */
+  current?: DiffFile;
+  notesOn?: (path: string) => number;
+  /** The paths to mark as new to the person. */
+  fresh?: ReadonlySet<string>;
+  /** The files are what a search found, so no folder hides one. */
+  found?: boolean;
+  onShow: (key: string) => void;
+  /** Enter on a file. */
+  onOpenFile?: (file: DiffFile, event: KeyboardEvent) => void;
 }) {
+  const { files, tree, current, notesOn, onShow, onOpenFile } = props;
   const list = useRef<HTMLUListElement>(null);
-  // Focus in the list follows the open file, so j and k never leave the ring on the last one.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a newly opened file moves the focus.
-  useEffect(() => {
-    if (list.current?.contains(document.activeElement))
-      list.current.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
-  }, [props.open]);
+  useShownRow(list, current?.key);
+  const row = (file: DiffFile, indent?: number) => (
+    <DiffFileRow
+      file={file}
+      current={file.key === current?.key}
+      indent={indent}
+      notes={notesOn?.(file.path)}
+      isNew={props.fresh?.has(file.path)}
+      onShow={onShow}
+    />
+  );
+  const inside = (closed: DiffFile[]) => {
+    const notes = closed.reduce((sum, file) => sum + (notesOn?.(file.path) ?? 0), 0);
+    return (
+      <span className="flex items-center gap-2">
+        {closed.some(({ path }) => props.fresh?.has(path)) && <NewMark />}
+        {notes > 0 && <NoteCount count={notes} />}
+        {counted(closed.length, 'file')}
+      </span>
+    );
+  };
   return (
     <ul
       ref={list}
       aria-label="Changed files"
-      className={cn('min-h-0 shrink-0 overflow-y-auto border-r py-1', props.className)}
+      className="@container min-h-0 flex-1 overflow-y-auto py-1 text-sm"
+      onKeyDown={(event) =>
+        treeKeys(
+          event,
+          onOpenFile &&
+            ((key, pressed) => {
+              const file = files.find((each) => each.key === key);
+              if (file) onOpenFile(file, pressed);
+            }),
+        )
+      }
     >
-      {props.tree ? (
-        <DiffFileTree tree={props.tree} open={props.open} onOpen={props.onOpen} />
+      {tree ? (
+        <PathTree
+          tree={tree}
+          current={current?.path}
+          renderFile={row}
+          allOpen={props.found}
+          closedNote={inside}
+        />
       ) : (
-        props.files.map((file) => (
-          <li key={file.path}>
-            <DiffFileRow
-              file={file}
-              current={file.path === props.open}
-              withFolder
-              onOpen={props.onOpen}
-            />
-          </li>
-        ))
+        files.map((file) => <li key={file.key}>{row(file)}</li>)
       )}
     </ul>
   );
-});
+}

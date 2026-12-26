@@ -1,8 +1,6 @@
 //! `mesa share` with a bucket of the person's own.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::bucket::{ACCESS, HOST, S3, SECRET};
 use common::share::{ID, Store, conversation, no_key_in, nowhere_but_the_keychain};

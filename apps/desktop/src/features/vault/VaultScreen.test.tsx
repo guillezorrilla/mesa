@@ -19,9 +19,11 @@ import {
   failure,
   fakeBridge,
   fakePlatform,
+  fill,
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
+import { NoteMarkdown } from './NoteMarkdown';
 import { VaultScreen } from './VaultScreen';
 
 const at = '2026-09-24T12:00:00.000Z';
@@ -112,7 +114,11 @@ test('Bases feedback and pending writes belong to the profile, including an empt
     [...document.querySelectorAll('button')].find((node) =>
       node.textContent?.includes('Write Bases views'),
     );
-  const feedback = () => document.querySelector('[role="status"]')?.textContent;
+  // Reading the vault is a status too.
+  const feedback = () =>
+    [...document.querySelectorAll('[role="status"]')].find((at) =>
+      at.textContent?.startsWith('Bases'),
+    )?.textContent;
   await click(button());
   expect(feedback()).toBe('Bases: wrote 2, kept 0.');
   await click(button());
@@ -311,7 +317,7 @@ const READS: Record<string, VaultPreview> = {
   'Garden/beds.base': { preview: 'base', yaml: 'views:\n  - type: table\n' },
   'raw/chart.png': {
     preview: 'unsupported',
-    reason: 'Mesa does not preview images, audio, video, or PDFs',
+    reason: 'Mesa previews only images of up to 50 MB here, not audio, video, or PDFs',
   },
   'raw/tides.json': {
     preview: 'unsupported',
@@ -437,13 +443,37 @@ test('broken and ambiguous links are marked, explained, and an ambiguous one off
   expect(reader(byTestId)?.textContent).toContain('No note links here.');
 });
 
+test('an image is drawn, in the reader and in a note that embeds it', async () => {
+  const image = { preview: 'image', type: 'image/png', bytes: 'dGlkZQ==' } as const;
+  const chart = NOTES.find(({ path }) => path === 'raw/chart.png') as VaultItem;
+  const { bridge } = readerBridge({
+    'vault read': () => envelope(readOf(chart, image, undefined)),
+  });
+  const byTestId = await renderWithMesa(<VaultScreen />, bridge);
+  await select(byTestId, 'raw/chart.png');
+  await vi.waitFor(() => expect(reader(byTestId)?.querySelector('img')?.alt).toBe('raw/chart.png'));
+
+  const onSelect = vi.fn();
+  const text = '![[chart.png]]';
+  const link = { text, start: 5, end: 5 + text.length, embed: true, target: 'chart.png' };
+  const found = { ...link, status: 'resolved', path: 'raw/chart.png' } as VaultLink;
+  await renderWithMesa(
+    <NoteMarkdown body={`See: ${text}`} links={[found]} onSelect={onSelect} testId="note" />,
+    bridge,
+  );
+  const drawn = document.querySelector('[data-testid="note"] img');
+  expect(drawn?.getAttribute('alt')).toBe('raw/chart.png');
+  await click(drawn?.closest('button') ?? undefined);
+  expect(onSelect).toHaveBeenCalledWith('raw/chart.png');
+});
+
 test('a canvas, a base, an attachment, and another file say Preview not available and open in Obsidian', async () => {
   const { bridge, calls } = readerBridge();
   const byTestId = await renderWithMesa(<VaultScreen />, bridge);
   const cases: [string, string][] = [
     ['projects/tide/map.canvas', "Mesa shows a canvas's text, not its layout."],
     ['Garden/beds.base', "Mesa shows a base's YAML, not its views."],
-    ['raw/chart.png', 'Mesa does not preview images, audio, video, or PDFs.'],
+    ['raw/chart.png', 'Mesa previews only images of up to 50 MB here, not audio, video, or PDFs.'],
     ['raw/tides.json', 'Mesa previews only Markdown, canvases, and bases.'],
   ];
   for (const [path, why] of cases) {
@@ -495,11 +525,10 @@ const FOUND: VaultSearch = {
 
 /** Types `text` in the Vault screen's search box and presses Enter, as a person does. */
 async function search(text: string) {
-  const input = document.querySelector<HTMLInputElement>('#vault-search') as HTMLInputElement;
-  await act(async () => {
-    input.value = text;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const input = document.querySelector<HTMLInputElement>(
+    '[aria-label="Vault browser"] [type="search"]',
+  ) as HTMLInputElement;
+  await fill(input, text);
   await act(async () => input.form?.requestSubmit());
 }
 const results = (byTestId: (id: string) => HTMLElement[]) =>
@@ -602,7 +631,9 @@ test('a replaced decision says so and leads to the one that replaced it', async 
 test('a query given to the screen, as Search Mesa gives it, searches at once', async () => {
   const { bridge, calls } = readerBridge({ 'vault search': () => envelope(FOUND) });
   const byTestId = await renderWithMesa(<VaultScreen query="tide" />, bridge);
-  expect(document.querySelector<HTMLInputElement>('#vault-search')?.value).toBe('tide');
+  expect(
+    document.querySelector<HTMLInputElement>('[aria-label="Vault browser"] [type="search"]')?.value,
+  ).toBe('tide');
   expect(calls).toContainEqual(['--json', 'vault', 'search', '--', 'tide']);
   expect(results(byTestId)).toHaveLength(2);
 });
@@ -716,7 +747,7 @@ test('the screen looks again every five seconds and on focus: an outside edit sh
     listed = NOTES.filter((n) => n.path !== 'wiki/currents.md');
     await later(5);
     expect(byTestId('vault-item')[0]?.textContent).toBe(
-      'This item no longer exists: wiki/currents.md.',
+      'This item no longer existswiki/currents.md',
     );
     expect(byTestId('vault-file').map((row) => row.title)).not.toContain('wiki/currents.md');
     expect(byTestId('vault-panel')[0]?.textContent).toContain('7 items in /h/vault');
@@ -739,7 +770,7 @@ test('a look or a read still running is not asked again, and the looks stop with
     });
     const byTestId = await renderWithMesa(<VaultScreen />, bridge);
     const lists = () => calls.filter((c) => c[2] === 'list').length;
-    const reads = () => calls.filter((c) => c[2] === 'read').length;
+    const reads = () => calls.filter((c) => c[2] === 'read' && c[4] === 'wiki/currents.md').length;
     expect(lists()).toBe(1);
 
     slowList = deferred();
@@ -816,7 +847,7 @@ test('a missing folder, a vault that does not open, an empty one, and one not la
   expect(state(byTestId)).toEqual([
     [
       'unlisted',
-      'The vault did not openvault /h/vault is not a folderChoose a vault folder in Settings, under General > Vault.',
+      'The vault did not openvault /h/vault is not a folderChoose a vault folder in Settings, under General > Vault. Try again',
     ],
   ]);
   expect(toastTexts(byTestId)).toEqual([]);
@@ -834,7 +865,7 @@ test('a missing folder, a vault that does not open, an empty one, and one not la
       'Your knowledge starts hereNotes, decisions, and session summaries will collect here as you work./h/vault Set up vault',
     ],
   ]);
-  expect(byTestId('vault-search')).toEqual([]);
+  expect(document.querySelector('[aria-label="Vault browser"] [type="search"]')).toBeNull();
 
   byTestId = await renderWithMesa(
     <VaultScreen />,
@@ -893,12 +924,12 @@ test('switching the profile clears the list, the selection, and the search at on
   await select(byTestId, 'wiki/currents.md');
   await search('tide');
   expect(results(byTestId)).toHaveLength(2);
-  expect(byTestId('vault-item')[0]?.textContent).toContain('Reading wiki/currents.md...');
+  expect(byTestId('vault-item')[0]?.textContent).toContain('Reading wiki/currents.md');
   await focus(); // the first profile's next look, still running at the switch
 
   await act(async () => use(other.bridge));
   expect(showsFirst()).toEqual([]);
-  expect(byTestId('vault-panel')[0]?.textContent).toContain('Reading the vault...');
+  expect(byTestId('vault-panel')[0]?.textContent).toContain('Reading the vault');
   expect([byTestId('vault-result'), byTestId('vault-item'), byTestId('vault-file')]).toEqual([
     [],
     [],
@@ -932,7 +963,9 @@ test("the profile's vault moved: its filters, search, and selection start over o
   listed = OTHER; // `mesa config set vault` pointed the profile elsewhere
   await focus();
   expect(showsFirst()).toEqual([]);
-  expect(document.querySelector<HTMLInputElement>('#vault-search')?.value).toBe('');
+  expect(
+    document.querySelector<HTMLInputElement>('[aria-label="Vault browser"] [type="search"]')?.value,
+  ).toBe('');
   expect(document.querySelector<HTMLSelectElement>('#vault-project')?.value).toBe('');
   expect(byTestId('vault-item')[0]?.textContent).toContain('Select an item');
   expect(labels(byTestId)).toEqual(['wiki, 1 item']);

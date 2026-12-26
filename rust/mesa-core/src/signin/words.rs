@@ -57,7 +57,7 @@ pub fn refused(no: &No, provider: &Provider, managed: &Managed) -> Failure {
             "company",
         ) => {
             format!(
-                "that account is of {theirs}, which {who} does not list (signIn.companies): sign in with your work account, or ask your IT team"
+                "that account is of {theirs}, which {who} does not list: sign in with your work account, or ask your IT team"
             )
         }
         (_, "admin_policy_enforced") => {

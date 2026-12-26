@@ -267,7 +267,7 @@ fn note(call: &Call, piped: Option<String>) -> Result<ExitCode, ExitCode> {
     let r = Redactor::of(&config);
     let vault = config["vault"].as_str().unwrap_or_default().to_string();
     let vault = vault.as_str();
-    let title = r.whole(&crate::vault::daily::one_line(&title));
+    let title = r.whole(&crate::shared::text::one_line::one_line(&title));
     let given = match call.values.value("path") {
         Some(path) => path.to_string(),
         None => {
@@ -445,7 +445,7 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
     let config = crate::profile::config::loaded(call)?;
     let r = Redactor::of(&config);
     let vault = config["vault"].as_str().unwrap_or_default().to_string();
-    let title = r.whole(&crate::vault::daily::one_line(&texts[0]));
+    let title = r.whole(&crate::shared::text::one_line::one_line(&texts[0]));
     let (decision, rationale) = (r.whole(&texts[1]), r.whole(&texts[2]));
     let mut probabilities = Map::new();
     for (option, p) in given {
@@ -584,7 +584,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
     })??;
     let profile = crate::profile::context::current(call);
     let unwritten = |what: String| Failure::internal(format!("{what} could not be written"));
-    let kept = crate::shared::locked::with_vault_lock(vault, || -> Result<ExitCode, Failure> {
+    let kept = crate::vault::lock::with_vault_lock(vault, || -> Result<ExitCode, Failure> {
         let file = vault.join(&save.path);
         let previous = existing(vault, &save.path).ok_or_else(|| {
             Failure::new(
@@ -701,7 +701,7 @@ pub(crate) fn existing(vault: &Path, path: &str) -> Option<Option<(Map<String, V
         _ => return None,
     }
     let text = fs::read_to_string(&file).ok()?;
-    let (fields, body) = crate::vault::reading::list::note(&text)?;
+    let (fields, body) = crate::vault::reading::note::note(&text)?;
     Some(Some((fields.as_object()?.clone(), body.to_string())))
 }
 

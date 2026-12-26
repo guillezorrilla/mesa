@@ -1,5 +1,5 @@
 import type { LogSource } from '@mesa/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLook } from '@/lib/calls/useCommand';
 import { useKept } from '@/lib/keptValue';
 import { useWindowFocused } from '@/lib/window/useWindowFocused';
@@ -38,8 +38,10 @@ export function useLogWatch(project: string | undefined, open: boolean) {
   /** The error keys the source read last had; another source's starts anew, lighting nothing. */
   const errors = useRef<{ source: string; keys: Set<string> }>(undefined);
   const watchingErrors = open && level === 'error';
-  const watchingRef = useRef(watchingErrors);
-  watchingRef.current = watchingErrors;
+  if (watchingErrors && dot) setDot(false);
+  const newError = useEffectEvent(() => {
+    if (!watchingErrors) setDot(true);
+  });
   const listed = sources?.project === project ? sources?.list : undefined;
   // The kept choice while it is listed (or before the list is read); none until the person picks one.
   const source = kept && (!listed || listed.some((each) => each.id === kept)) ? kept : undefined;
@@ -55,9 +57,6 @@ export function useLogWatch(project: string | undefined, open: boolean) {
   useEffect(() => {
     if (open || unlisted) void refreshSources();
   }, [open, unlisted, refreshSources]);
-  useEffect(() => {
-    if (watchingErrors) setDot(false);
-  }, [watchingErrors]);
 
   const reading = Boolean(project && source && focused && (!open || live));
   /** The source a read is out for: one for another source never holds a new one back. */
@@ -76,8 +75,7 @@ export function useLogWatch(project: string | undefined, open: boolean) {
           const entries = keyed(result.data.entries, last);
           const now = new Set(entries.filter((e) => e.level === 'error').map((e) => e.key));
           const before = errors.current?.source === source ? errors.current.keys : undefined;
-          if (before && [...now].some((key) => !before.has(key)) && !watchingRef.current)
-            setDot(true);
+          if (before && [...now].some((key) => !before.has(key))) newError();
           errors.current = { source, keys: now };
           setFailure(undefined);
           // An idle log reads the same each time: keep the list, so nothing renders again.

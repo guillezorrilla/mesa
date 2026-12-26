@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { PaletteMode } from '@/features/search/CommandPalette';
 
 /**
@@ -7,19 +7,13 @@ import type { PaletteMode } from '@/features/search/CommandPalette';
  */
 export function useSearchPalette() {
   const [mode, setMode] = useState<PaletteMode>();
-  const returnFocus = useRef<HTMLElement | null>(null);
-  const openSearch = useCallback(
-    (next: PaletteMode = 'all') => {
-      if (!mode) returnFocus.current = document.activeElement as HTMLElement | null;
-      setMode(next);
-    },
-    [mode],
-  );
-  const closeSearch = useCallback(() => setMode(undefined), []);
+  const [returnFocus, setReturnFocus] = useState<HTMLElement | null>(null);
+  const openSearch = (next: PaletteMode = 'all') => {
+    if (!mode) setReturnFocus(document.activeElement as HTMLElement | null);
+    setMode(next);
+  };
+  const closeSearch = () => setMode(undefined);
   /** The shortcut for `next`: opens the palette in that mode, or closes it if already there. */
-  const toggleSearch = useCallback(
-    (next: PaletteMode) => (mode === next ? closeSearch() : openSearch(next)),
-    [mode, openSearch, closeSearch],
-  );
+  const toggleSearch = (next: PaletteMode) => (mode === next ? closeSearch() : openSearch(next));
   return { mode, returnFocus, openSearch, closeSearch, toggleSearch };
 }

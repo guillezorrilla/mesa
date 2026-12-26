@@ -10,8 +10,9 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::sessions::native::history::{codex_home, env_dir, file_head};
+use crate::sessions::native::history::{codex_home, env_dir};
 use crate::sessions::start::launch::Ctx;
+use crate::shared::file_ends::file_head;
 
 /// ADOPTION_WARNING.
 const WARNING: &str =
@@ -74,7 +75,7 @@ fn adopted(call: &Call, config: Value) -> Result<ExitCode, Failure> {
             record["agent"].as_str().unwrap_or_default(),
             record["id"].as_str().unwrap_or_default()
         );
-        let (receipt, unkept) = crate::sessions::start::open::guardrail_receipt(
+        let (receipt, unkept) = crate::sessions::start::receipt::guardrail_receipt(
             &ctx,
             &record,
             None,
@@ -256,7 +257,7 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
         .collect();
     let line = if agent == "claude" {
         let allow =
-            crate::shared::process::shell_word(&crate::agents::command::claude_mesa_allow());
+            crate::shared::process::shell_word(&crate::agents::claude_rules::claude_mesa_allow());
         format!("claude --resume {id}{flags} {allow}")
     } else {
         format!(

@@ -189,7 +189,7 @@ test("a child's row is filled while its reply is unread, as a card is", async ()
   const rows = byTestId('sidebar-worker');
   expect(rows.map((row) => row.dataset.unread)).toEqual([undefined, 'true']);
   expect(rows[1]?.title).toBe('Open news, unread');
-  expect(rows[1]?.className).toContain('bg-state-unread/25');
+  expect(rows[1]?.className).toContain('bg-state-unread/15');
 });
 
 test("a worker row archives its own session from its hover X and its right-click menu, not its card's", async () => {

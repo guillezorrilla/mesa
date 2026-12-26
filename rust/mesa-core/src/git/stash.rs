@@ -12,7 +12,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let action = call.name.strip_prefix("git stash ")?;
     let reference = call.one("ref")?;
-    let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)? {
+    let checkout = match crate::git::command::selected_checkout(call, call.one("project")?) {
         Ok(checkout) => checkout,
         Err(code) => return Some(code),
     };

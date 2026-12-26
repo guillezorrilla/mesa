@@ -87,3 +87,21 @@ The limit is the one of 2026-12-15, a little wider: a change that breaks only on
 ## Amendment 2026-12-23: rust-test in four parts
 
 `rust-test` took 6.7 to 7.5 minutes and was the slowest check of a pull request: about 110 s of building, then 190 test programs one after another for 290 to 320 s. It now runs as four jobs, `verify.sh rust-test 1/4` to `4/4`. A part has every fourth test file by name, read from cargo, so a new file is in one without a list to keep, and it builds only its own; the first has the unit and doc tests too. Side by side on one machine stays ruled out (the amendment of 2026-12-22): here each part has a machine of its own. Three parts would have split the same files unevenly, 75, 141 and 96 s, against 63 to 90 s with four. `rust-lint` and each part stop after 10 minutes, as a test that hung had run for 20 (run 51441959100).
+
+## Amendment 2026-12-25: the app cases are one test program (#1730)
+
+`native` on main took 28 to 32 minutes, 25 of them `rust-test`: 215 test programs, one after another. A program leaves cores idle while its longest case ends, and each of the 190 files of app cases built `common` again.
+
+The Mac's failures on main were looked at one by one. None was a fault of Mesa on macOS:
+
+| Run | What failed | Why |
+|---|---|---|
+| 51424396621, 51449458671, 51464109351, 51474793706 | `the_phones_listener_is_a_unit_while_a_phone_is_paired` | The case compared a name that Mesa cuts to 64 characters with the runner's own, which is longer. Fixed in #1614. |
+| 51641917403 | `a_named_bot_is_set_up_in_its_first_chat` | It read the bot's brief while the stand-in for claude was still writing it. The brief now comes in one move. |
+| 51450376380 | no step | GitHub lost the runner while the job was being set up; no test had started. |
+
+This replaces what the amendments of 2026-12-22 and 2026-12-23 say about one test program after another and about how the parts are made. Side by side was ruled out as a case failed in most rounds, a different one each time. Then 3 to 6 programs each ran a case for every core, up to 18 cases on 3 cores; now one pool holds all cases to two for each core. The unsteady ones it showed waited for too little or wrote a file in pieces, and are mended.
+
+The app cases are now one program, `rust/mesa-cli/tests/app.rs`, which names each file; `verify.sh` fails on a file that is not named there. `verify.sh` runs two cases for each core, as half of a case is waiting for a program it started, and picks files by their module. The parts of `rust-test` take every nth file by name, and the first has the tests of the other crates.
+
+Measured on a Mac with 12 cores: building the workspace's tests with 3 jobs took 78 s before and 32 to 62 s after. The program's 2,149 cases took 689 s with 3 threads and 326 to 370 s with 6, about 1,100 s of processor time each. That processor time is the limit: a case of the company library runs git up to 490 times, and starting a program costs macOS several times what it costs Linux. Three cores cannot run the whole suite in 5 minutes. Tried and left out: optimising Mesa's crates for tests (32 s of building became 118 s) and only their dependencies (no gain).

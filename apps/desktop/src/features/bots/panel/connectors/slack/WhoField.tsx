@@ -29,6 +29,7 @@ export function WhoField(props: {
   const { people, me } = props;
   const [typed, setTyped] = useState(me);
   const [byHand, setByHand] = useState(false);
+  const [query, setQuery] = useState('');
   const named = people.map(({ id, name }) => ({ id, name: name ?? id }));
   // The list searches by name, so two people of one name are told apart by their ids.
   const items = named.map(({ id, name }) => ({
@@ -39,7 +40,13 @@ export function WhoField(props: {
     return (
       <>
         <Command filter={substringFilter} label="You in Slack" className="h-auto rounded-md border">
-          <CommandInput placeholder="Find your name" disabled={props.disabled} />
+          <CommandInput
+            placeholder="Find your name"
+            disabled={props.disabled}
+            value={query}
+            onValueChange={setQuery}
+            onKeyDown={(event) => event.key === 'Escape' && setQuery('')}
+          />
           <CommandList className="max-h-44">
             <CommandEmpty>No one by that name</CommandEmpty>
             <CommandGroup>

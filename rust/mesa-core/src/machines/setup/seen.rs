@@ -7,7 +7,7 @@ use crate::machines::link::{self, Link};
 
 /// What the machine says of itself.
 #[derive(Default)]
-pub(super) struct Seen {
+pub(in crate::machines) struct Seen {
     pub version: String,
     pub doctor: Value,
     pub agents: Value,
@@ -31,6 +31,21 @@ impl Seen {
             phone: ask(&["phone", "status"])?,
             version: link.version.clone(),
         })
+    }
+
+    /// Its version, and what its own doctor finds when that is this Mac's version: another one may not know
+    /// what is asked.
+    pub fn doctor(link: &mut Link) -> Result<Seen, Failure> {
+        let mut seen = Seen {
+            version: link.version.clone(),
+            ..Seen::default()
+        };
+        if seen.version == crate::cli::table::table().version
+            && let Some(reply) = link.ask(&["doctor"], String::new)?
+        {
+            seen.doctor = link::read(&reply).unwrap_or(Value::Null);
+        }
+        Ok(seen)
     }
 
     /// Whether doctor's check `name` is fine, and what it says when not.

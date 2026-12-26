@@ -1,3 +1,5 @@
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
 import { Muted } from '@/components/text/Muted';
 import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
@@ -29,9 +31,8 @@ export function VaultSearchResults(props: {
   useVaultRefresh(props.looks, found.busy, found.refresh);
   const data = found.data;
   const what = `"${props.text}"${props.project || props.type ? ' under these filters' : ''}`;
-  // A search that fails says why in a toast, and leaves no results.
   const said = !data
-    ? found.busy && 'Searching the vault...'
+    ? undefined
     : data.total === 0
       ? `No items match ${what}.`
       : `${data.total} ${data.total === 1 ? 'item matches' : 'items match'} ${what}.` +
@@ -41,6 +42,19 @@ export function VaultSearchResults(props: {
     : '';
   return (
     <section aria-label="Vault search results" data-testid="vault-results" className="min-w-0 py-1">
+      {!data && (
+        <div className="grid min-h-48">
+          {found.error ? (
+            <RetryState
+              title="The vault could not be searched"
+              message={found.error.message}
+              onRetry={found.refresh}
+            />
+          ) : (
+            <WorkingState>Searching the vault</WorkingState>
+          )}
+        </div>
+      )}
       {said && (
         <Muted data-testid="vault-results-said" size="xs" className="px-3 py-2">
           {said}
@@ -63,7 +77,7 @@ export function VaultSearchResults(props: {
             title={hit.path}
             className={cn(
               'block w-full min-w-0 px-3 py-2 text-left text-sm hover:bg-accent/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-              props.selected === hit.path && 'bg-accent hover:bg-accent',
+              props.selected === hit.path && 'bg-picked hover:bg-picked',
             )}
             onClick={() => props.onSelect(hit.path)}
           >

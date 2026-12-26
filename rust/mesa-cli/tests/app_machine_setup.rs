@@ -1,15 +1,12 @@
 //! The app cases of setting up a machine (ADR-0050): the list of steps, and an agent's sign-in with fake
 //! agents.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
-use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Child, Stdio};
 
-use common::machines::{SETUP, Two, state};
+use common::holding;
+use common::machines::{SETUP, SignIn, Two, state};
 use serde_json::{Value, json};
 
 fn commands(said: &Value, id: &str) -> String {
@@ -39,57 +36,6 @@ esac
     );
 }
 
-struct SignIn {
-    child: Child,
-    lines: std::io::Lines<BufReader<std::process::ChildStdout>>,
-}
-
-impl SignIn {
-    fn start(two: &Two, agent: &str) -> SignIn {
-        let mut child = two
-            .mac
-            .command(&["machines", "sign-in", "tide", agent, "--json"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .unwrap();
-        let lines = BufReader::new(child.stdout.take().unwrap()).lines();
-        SignIn { child, lines }
-    }
-
-    fn next(&mut self) -> Value {
-        serde_json::from_str(&self.lines.next().unwrap().unwrap()).unwrap()
-    }
-
-    fn code(&mut self, code: &str) {
-        let mut stdin = self.child.stdin.as_ref().unwrap();
-        writeln!(stdin, "{}", json!({"code": code})).unwrap();
-    }
-}
-
-/// Every file of a home that holds `text`.
-fn holding(home: &std::path::Path, text: &str) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let mut folders = vec![home.to_owned()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).unwrap().flatten() {
-            let path = entry.path();
-            match entry.file_type().unwrap() {
-                kind if kind.is_dir() => folders.push(path),
-                kind if kind.is_file() => {
-                    let bytes = std::fs::read(&path).unwrap();
-                    if String::from_utf8_lossy(&bytes).contains(text) {
-                        found.push(path);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    found
-}
-
 #[test]
 fn each_step_is_read_off_the_machine() {
     let two = Two::bare(common::Live::new());
@@ -116,6 +62,7 @@ fn each_step_is_read_off_the_machine() {
     for (id, now) in [
         ("vault", "done"),
         ("claude", "done"),
+        ("trust", "todo"),
         ("phone", "todo"),
         ("project", "todo"),
     ] {
@@ -128,29 +75,13 @@ fn each_step_is_read_off_the_machine() {
         .filter(|step| step["needed"] == true)
         .map(|step| &step["id"])
         .collect();
-    for id in ["claude", "antigravity", "codex", "phone", "vault"] {
+    for id in ["claude", "antigravity", "codex", "trust", "phone", "vault"] {
         assert!(!needed.contains(&&json!(id)), "{id}: {said}");
     }
     assert!(needed.contains(&&json!("project")), "{said}");
     assert_eq!(said["data"]["left"], needed.len(), "{said}");
     let again = ["machines", "vault", "new", "tide", "--json"];
     assert_eq!(two.mac.said(&again, "", &[])["error"]["code"], "usage");
-}
-
-#[test]
-fn an_alias_is_tried_before_it_is_added() {
-    let two = Two::new();
-    let tried = |alias: &str| {
-        two.mac
-            .json(&["machines", "test", "--new", alias, "--json"], &[])
-    };
-    two.mode("no-mesa");
-    assert_eq!(tried("tide-pool")["data"]["step"], "mesa");
-    two.mode("refuse");
-    let step = &tried("tide-pool")["data"]["step"];
-    assert!(step == "ssh" || step == "host", "{step}");
-    let bad = ["machines", "test", "--new", "-oProxyCommand=x", "--json"];
-    assert_eq!(two.mac.said(&bad, "", &[])["error"]["code"], "usage");
 }
 
 #[test]
@@ -197,7 +128,7 @@ fn a_sign_in_opens_the_agents_page_and_keeps_no_code() {
     let held = json!({"claude": {"status": "not-signed-in", "held": true}});
     let polled = ".mesa/default/usage-polled.json";
     two.there.write(polled, &held.to_string());
-    let mut sign_in = SignIn::start(&two, "claude");
+    let mut sign_in = SignIn::start(&two, &["sign-in", "tide", "claude"]);
     let page =
         json!({"type": "page", "url": "https://claude.ai/oauth/authorize?a=1", "code": null});
     assert_eq!(sign_in.next(), page);
@@ -238,7 +169,7 @@ fn no_other_page_is_opened() {
     two.there.tool("mesa", &format!("{says}\n"));
     two.there
         .write("line", &format!("{}\n", json!({"id": 1, "line": line})));
-    let mut sign_in = SignIn::start(&two, "claude");
+    let mut sign_in = SignIn::start(&two, &["sign-in", "tide", "claude"]);
     assert_eq!(
         sign_in.next(),
         json!({"type": "end", "ok": false, "reason": "no-page"})
@@ -297,7 +228,7 @@ esac"#;
             codex.display()
         ),
     );
-    let mut sign_in = SignIn::start(&two, "codex");
+    let mut sign_in = SignIn::start(&two, &["sign-in", "tide", "codex"]);
     assert_eq!(sign_in.next()["type"], "installing");
     let page = sign_in.next();
     assert_eq!(
@@ -306,4 +237,105 @@ esac"#;
     );
     assert_eq!(sign_in.next()["type"], "checking");
     assert_eq!(sign_in.next()["ok"], true);
+}
+
+fn step<'a>(said: &'a Value, id: &str) -> &'a Value {
+    let steps = said["data"]["steps"].as_array().unwrap();
+    steps.iter().find(|step| step["id"] == id).unwrap()
+}
+
+#[test]
+fn the_folders_are_trusted_only_after_the_persons_yes() {
+    let two = Two::new();
+    claude(&two, "https://claude.ai/oauth/authorize");
+    two.there.write("in", "");
+    assert_eq!(state(&two.mac.json(&SETUP, &[]), "trust"), "todo");
+    let own = two.there.home.join(".claude.json");
+    assert!(!own.exists());
+    fn give(answer: &str) -> Vec<&str> {
+        [&SETUP[..], &["--trust", answer]].concat()
+    }
+    assert_eq!(two.mac.said(&give("all"), "", &[])["ok"], false);
+    // An agent on either side does not answer for the person.
+    let agent = [("MESA_SESSION_ID", "aa000001")];
+    assert_eq!(two.mac.said(&give("projects"), "", &agent)["ok"], false);
+    assert_eq!(state(&two.mac.json(&SETUP, &[]), "trust"), "todo");
+
+    assert_eq!(
+        state(&two.mac.json(&give("projects"), &[]), "trust"),
+        "done"
+    );
+    let said: Value = serde_json::from_str(&two.there.read(".claude.json")).unwrap();
+    assert_eq!(said["hasCompletedOnboarding"], true, "{said}");
+    // A folder is written down as its first session starts, not before.
+    assert_eq!(said["projects"], Value::Null, "{said}");
+    // Also for one who signs in by hand after the answer.
+    two.there.write(".claude.json", "{}");
+    let opened = two
+        .there
+        .said(&["open", "my-app", "--agent", "claude", "--json"], "", &[]);
+    let said: Value = serde_json::from_str(&two.there.read(".claude.json")).unwrap();
+    let folders = said["projects"]
+        .as_object()
+        .unwrap_or_else(|| panic!("{opened}"));
+    assert_eq!(folders.len(), 1, "{said}");
+    assert_eq!(said["hasCompletedOnboarding"], true, "{said}");
+    assert!(
+        folders
+            .values()
+            .all(|one| one["hasTrustDialogAccepted"] == true)
+    );
+}
+
+#[test]
+fn an_agent_with_questions_of_its_own_is_not_done() {
+    let two = Two::new();
+    two.there.tool(
+        "agy",
+        r#"case "$*" in
+  --version) echo 1.6.4; exit 0 ;;
+  *usage*) echo '{"status":"SUCCESS","response":"","command":{"name":"usage","data":{"groups":[{"name":"Tide","buckets":[{"id":"w","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.75,"reset_time":"2099-01-05T06:00:00Z"}]}]}}}'; exit 0 ;;
+esac
+pwd > "$HOME/ran"
+sleep 1
+printf '{"onboardingComplete":true}' > "$HOME/.gemini/antigravity-cli/cache/onboarding.json"
+exec sleep 60
+"#,
+    );
+    two.there.write(".gemini/antigravity-cli/cache/x", "");
+    let asks = two.mac.json(&SETUP, &[]);
+    let asks = step(&asks, "antigravity");
+    assert_eq!(
+        (&asks["state"], &asks["asks"]),
+        (&json!("todo"), &json!(true))
+    );
+    let line = asks["line"].as_str().unwrap();
+    assert!(line.contains("questions of its own"), "{line}");
+    // Its pages are shown in an empty folder until they are answered, and the agent ends then.
+    let (code, _, err) = two
+        .there
+        .run(&["agents", "welcome", "antigravity"], "", &[]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(two.there.read("ran").trim().ends_with(".mesa/welcome"));
+    let done = two.mac.json(&SETUP, &[]);
+    assert_eq!(step(&done, "antigravity")["state"], "done");
+}
+
+#[test]
+fn the_default_agent_is_one_that_is_signed_in() {
+    let two = Two::new();
+    two.mac.tool("open", "exit 0\n");
+    claude(&two, "https://claude.ai/oauth/authorize");
+    two.there.tool(
+        "codex",
+        r#"case "$*" in
+  'login status') test -f "$HOME/codex.in" ;;
+  'login --device-auth') printf 'Open https://auth.openai.com/codex/device\nEnter this one-time code\n  AB12-CD345\n'; sleep 1; touch "$HOME/codex.in" ;;
+esac"#,
+    );
+    let default = || two.there.json(&["config", "--json"], &[])["data"]["defaultAgent"].clone();
+    assert_eq!(default(), "claude");
+    let mut sign_in = SignIn::start(&two, &["sign-in", "tide", "codex"]);
+    while sign_in.next()["type"] != "end" {}
+    assert_eq!(default(), "codex");
 }

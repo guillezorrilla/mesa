@@ -1,9 +1,7 @@
 //! The app cases of a machine's vault (ADR-0050): its copy on the Mac, by real git over the fake `ssh`, and
 //! this Mac's vault sent to a machine that has none.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;

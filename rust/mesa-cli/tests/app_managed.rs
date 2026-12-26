@@ -1,9 +1,7 @@
 //! The Managed config from the outside: what the company locks, and what a file Mesa cannot trust
 //! stops (ADR-0043). Each case's Mac has its own managed file (tests/common).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bots::{CLAUDE, opened, refused, with_claude};
@@ -208,7 +206,7 @@ fn doctor_says_what_is_wrong_with_it() {
 }
 
 /// What still answers, or runs and waits, while the file is broken.
-const ANSWERS: [&str; 35] = [
+const ANSWERS: [&str; 37] = [
     "about",
     "about licenses",
     "help",
@@ -219,9 +217,11 @@ const ANSWERS: [&str; 35] = [
     "profile",
     "profile list",
     "sessions",
+    "projects",
     "show",
     "chat",
     "panel",
+    "scrollback",
     "prompt",
     "logs",
     "windows",
@@ -345,6 +345,8 @@ fn sessions_that_run_go_on_and_hooks_record_while_it_is_broken() {
     live.managed(json!({"instals": false}));
     let shown = live.json(&["sessions", "--json"], &[]);
     assert!(shown.to_string().contains(&id));
+    let projects = live.json(&["projects", "--sort", "recent", "--json"], &[]);
+    assert!(projects.to_string().contains("lantern-cove"));
     common::bots::hook(&live, &id, "UserPromptSubmit");
     let events = live.read(&format!(".mesa/default/sessions/events/{id}.jsonl"));
     assert!(events.contains("UserPromptSubmit"), "{events}");

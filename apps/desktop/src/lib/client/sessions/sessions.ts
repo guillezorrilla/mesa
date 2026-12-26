@@ -2,7 +2,6 @@ import type {
   AdvertisedUrl,
   Agent,
   Answered,
-  Attached,
   ConversationSearch,
   CrewRow,
   DecisionDeliveryStatus,
@@ -21,7 +20,6 @@ import type {
   SessionChat,
   SessionControls,
   SessionImage,
-  SessionLog,
   SessionMerge,
   SessionModel,
   SessionRecord,
@@ -31,6 +29,7 @@ import type {
   View,
 } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
+import { lookArgs, type PatchLook } from '../projects/git';
 import { command, commandWith, commandWithStdin, type Recorded } from '../spec';
 
 /** What `mesa read` and `mesa unread` print: one session's mark, or each one's. */
@@ -291,28 +290,17 @@ export const sessionsCommands = {
     '--',
     id,
   ]),
-  'sessions.logs': commandWith<{ id: string; tail: number }, SessionLog>(({ id, tail }) => [
-    'logs',
-    '--tail',
-    String(tail),
-    '--',
-    id,
-  ]),
-  'sessions.resize': commandWith<
-    { id: string; cols: number; rows: number },
-    { session: string; target: string; cols: number; rows: number }
-  >(({ id, cols, rows }) => ['resize', '--', id, String(cols), String(rows)]),
-  // The user's terminal app (terminal.app); the app's own terminal runs `attach --print`'s argv.
-  'sessions.attach': commandWith<{ id: string }, Attached>(({ id }) => [
-    'attach',
-    '--app',
-    '--',
-    id,
-  ]),
   // Everything a session changed since its base branch, as rows (mesa diff leaves the patch out).
-  'sessions.diff': commandWith<{ id: string; base?: string }, Omit<GitBranchDiff, 'patch'>>(
-    ({ id, base }) => ['diff', ...(base ? ['--base', base] : []), '--', id],
-  ),
+  'sessions.diff': commandWith<
+    { id: string; base?: string } & PatchLook,
+    Omit<GitBranchDiff, 'patch'>
+  >(({ id, base, ...look }) => [
+    'diff',
+    ...(base ? ['--base', base] : []),
+    ...lookArgs(look),
+    '--',
+    id,
+  ]),
   // A session's children, each with its branch, newest report and diff counts.
   'sessions.crew': commandWith<{ id: string }, CrewRow[]>(({ id }) => [
     'sessions',
@@ -495,4 +483,6 @@ export const sessionsCommands = {
     ({ project, query }) => ['history', 'search', '--', project, query],
   ),
   'sessions.all': command<TreeRow[]>('sessions', '--all', '--tree', '--full'),
+  // The same with the bots' own, for one that left the board.
+  'sessions.past': command<TreeRow[]>('sessions', '--all', '--tree', '--bots', '--full'),
 };

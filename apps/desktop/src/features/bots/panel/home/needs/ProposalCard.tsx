@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { FactList } from '@/components/lists/FactList';
 import { Button } from '@/components/ui/button';
 import { useChange } from '@/lib/calls/useChange';
+import { useNow } from '@/lib/time/useNow';
 import { botLabel } from '../../../botName';
 import { WidenTick } from '../../../edit/SettingLine';
 import { NeedCard } from './NeedCard';
@@ -11,6 +12,7 @@ import { leftWords, proposalTitle, proposalWords } from './proposalWords';
 
 /** A change the bot asks for: how it is, how it would be, why, and the person's answer. */
 export function ProposalCard(props: { proposal: BotProposal; onDone: () => Promise<void> }) {
+  const now = useNow();
   const { proposal } = props;
   const { change, acting } = useChange(props.onDone);
   const [agreed, setAgreed] = useState(false);
@@ -28,7 +30,7 @@ export function ProposalCard(props: { proposal: BotProposal; onDone: () => Promi
           </span>
         </>
       }
-      aside={`expires ${leftWords(proposal.expiresAt, Date.now())}`}
+      aside={`expires ${leftWords(proposal.expiresAt, now)}`}
     >
       <FactList
         facts={[

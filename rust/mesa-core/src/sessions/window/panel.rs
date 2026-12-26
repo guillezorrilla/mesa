@@ -3,10 +3,11 @@
 
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::say_data;
+use crate::cli::output::{Failure, say_data};
+use crate::sessions::window::live::LiveWindow;
 use crate::sessions::window::terminal_text::plain_text;
 use crate::shared::formats::schema::js_trim;
 
@@ -93,51 +94,21 @@ fn panel_lines(screen: &[&str], command: &str) -> Vec<String> {
     }
 }
 
-pub fn answer(call: &Call) -> Option<ExitCode> {
+pub fn answer(call: &Call) -> ExitCode {
+    show(call).unwrap_or_else(|failure| failure.answer(call.json))
+}
+
+fn show(call: &Call) -> Result<ExitCode, Failure> {
     let id = call.arg("session");
     let command = call.arg("command");
-    let dir = crate::profile::context::path_of(call, "sessions");
-    let dir = std::path::Path::new(&dir);
-    let Some(r) = crate::sessions::record::store::get(dir, id) else {
-        return Some(crate::cli::commands::unreadable(dir, id).answer(call.json));
-    };
-    let r = Value::Object(r);
-    // INFALLIBLE: socket() always names the profile's socket.
-    let socket = crate::sessions::window::tmux::socket(call).expect("the profile's tmux socket");
-    let Some(pane) = crate::sessions::window::tmux::find_window(call, &r) else {
-        // findWindow's listWindows met a tmux that is missing or does not answer.
-        return Some(
-            match crate::sessions::window::tmux::run(&socket, &["list-sessions"], None) {
-                Err(failed) => failed.print(call.json),
-                Ok(_) => {
-                    crate::cli::output::fail(call.json, "tmux_unavailable", "tmux did not answer")
-                }
-            },
-        );
-    };
-    if r.get("endedAt").is_some() || pane.is_none_or(|p| p["dead"] == true) {
-        return Some(crate::sessions::record::store::session_ended(call.json));
-    }
-    // A record's window is two strings (RecordSchema).
-    let target = (
-        r["tmux"]["session"].as_str().unwrap_or_default(),
-        r["tmux"]["window"].as_str().unwrap_or_default(),
-    );
     let start = format!("-{PANEL_LINES}");
-    let out = match crate::sessions::window::tmux::on_window(
-        &socket,
-        target,
-        "capture-pane",
-        &["-p", "-e", "-S", &start],
-    ) {
-        Ok(out) => out,
-        Err(failed) => return Some(failed.print(call.json)),
-    };
+    let window = LiveWindow::of(call, id)?;
+    let out = window.run("capture-pane", &["-p", "-e", "-S", &start])?;
     let out = out.trim_end_matches('\n');
     let all: Vec<&str> = out.split('\n').collect();
     let screen = &all[all.len().saturating_sub(PANEL_LINES)..];
     let lines = panel_lines(screen, command);
     let text: Vec<String> = lines.iter().map(|l| plain_text(l)).collect();
     let data = json!({"session": id, "command": command, "lines": lines});
-    Some(say_data(call.json, &data, &text.join("\n")))
+    Ok(say_data(call.json, &data, &text.join("\n")))
 }

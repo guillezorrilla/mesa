@@ -125,7 +125,7 @@ pub fn update(
     own.entry("decisions").or_insert(json!([]));
     own.entry("inputs").or_insert(json!({}));
     let now = crate::shared::local_time::at(crate::shared::state::now_ms())?.minute();
-    let before = crate::vault::reading::list::frontmatter(&text)?;
+    let before = crate::vault::reading::note::frontmatter(&text)?;
     let mut fields = Map::new();
     fields.insert(
         "created".into(),

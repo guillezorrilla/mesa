@@ -49,7 +49,7 @@ Claude Code was resumed in its terminal screen (`claude --resume <id>`), as Mesa
 
 ## What the first start asks
 
-On a machine where an agent was signed in with its command and never opened, its screen asks some things once, before the chat shows: Claude Code for a colour theme and a security note, Antigravity for colours and its terms. Claude Code then asks for each new folder if it is trusted, the worktree included. A person answers these in the first session. No trust is copied.
+On a machine where an agent was signed in with its command and never opened, its screen asks some things once, before the chat shows: Claude Code for a colour theme and a security note, Antigravity for colours and its terms. Claude Code then asks for each new folder if it is trusted, the worktree included. A person answers these in the first session. No trust is copied. Since #1687 they are answered during the sign-in (ADR-0050, amended 2026-12-24).
 
 ## Not tried
 

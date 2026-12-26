@@ -1,10 +1,10 @@
-Usage: mesa files write <project> <path> --text <string> --revision <string> [flags]
+Usage: mesa files write <project> <path> --revision <string> [flags]
 
 Save text only when its read revision is current
 
 Flags:
   --checkout <string>  Select a linked worktree path
-  --text <string>      New UTF-8 text
+  --text <string>      New UTF-8 text; left out, it is read from stdin
   --revision <string>  Revision from files read
 
 Global flags:

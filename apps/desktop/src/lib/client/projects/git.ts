@@ -1,14 +1,17 @@
 import type {
   Checkout,
   ConflictHandoff,
+  GitBlame,
   GitBranch,
   GitBranchAction,
   GitCommit,
+  GitCommitAction,
   GitComparison,
   GitDiff,
   GitDiscard,
   GitFix,
   GitGraph,
+  GitLog,
   GitMessage,
   GitPathAction,
   GitPullRequestText,
@@ -21,287 +24,217 @@ import type {
   StashCreated,
   StashEntry,
 } from '@mesa/core';
-import { commandWith, type Recorded } from '../spec';
+import { type At, at, commandWith, type Recorded } from '../spec';
 
 /** One hunk instead of the whole path; `--expect=` keeps a range that starts with `-` a value. */
 const hunkArgs = (hunk?: HunkPick) =>
   hunk ? ['--hunk', String(hunk.index), ...(hunk.expect ? [`--expect=${hunk.expect}`] : [])] : [];
 
-/** Git commands over a project's checkout. */
-export const gitCommands = {
-  'git.insight': commandWith<{ project: string; checkout?: string }, RepositoryInsight>(
-    ({ project, checkout }) => [
-      'git',
-      'insight',
-      ...(checkout ? ['--checkout', checkout] : []),
-      '--',
-      project,
-    ],
-  ),
-  'git.status': commandWith<{ project: string; checkout?: string }, GitStatus>(
-    ({ project, checkout }) => [
-      'git',
-      'status',
-      ...(checkout ? ['--checkout', checkout] : []),
-      '--',
-      project,
-    ],
-  ),
-  'git.diff': commandWith<
-    { project: string; checkout?: string; path?: string; staged?: boolean; full?: boolean },
-    GitDiff
-  >(({ project, checkout, path, staged, full }) => [
+/** How a patch is read: with every unchanged line, or without the changes that are only white space. */
+export type PatchLook = { full?: boolean; ignoreSpace?: boolean };
+export const lookArgs = ({ full, ignoreSpace }: PatchLook) => [
+  ...(full ? ['--full'] : []),
+  ...(ignoreSpace ? ['--ignore-whitespace'] : []),
+];
+/** A command that takes a checkout and nothing else. */
+const onCheckout = <Data>(verb: string) =>
+  commandWith<At, Data>(({ project, checkout }) => ['git', verb, ...at(checkout), '--', project]);
+/** Always `--yes`: the app asks in its own dialog first. */
+const onRemote = (verb: 'push' | 'pull') =>
+  commandWith<At, Recorded<GitSync>>(({ project, checkout }) => [
     'git',
-    'diff',
-    ...(checkout ? ['--checkout', checkout] : []),
-    ...(staged ? ['--staged'] : []),
-    ...(full ? ['--full'] : []),
-    '--',
-    project,
-    ...(path ? [path] : []),
-  ]),
-  'git.stage': commandWith<
-    { project: string; checkout?: string; path: string; hunk?: HunkPick },
-    Recorded<GitPathAction>
-  >(({ project, checkout, path, hunk }) => [
-    'git',
-    'stage',
-    ...(checkout ? ['--checkout', checkout] : []),
-    ...hunkArgs(hunk),
-    '--',
-    project,
-    path,
-  ]),
-  'git.unstage': commandWith<
-    { project: string; checkout?: string; path: string; hunk?: HunkPick },
-    Recorded<GitPathAction>
-  >(({ project, checkout, path, hunk }) => [
-    'git',
-    'unstage',
-    ...(checkout ? ['--checkout', checkout] : []),
-    ...hunkArgs(hunk),
-    '--',
-    project,
-    path,
-  ]),
-  /** Always `--yes`: the Git tab asks in its own dialog first. */
-  'git.discard': commandWith<
-    { project: string; checkout?: string; paths: string[]; all?: boolean },
-    Recorded<GitDiscard>
-  >(({ project, checkout, paths, all }) => [
-    'git',
-    'discard',
-    ...(checkout ? ['--checkout', checkout] : []),
-    ...(all ? ['--all'] : []),
+    verb,
+    ...at(checkout),
     '--yes',
     '--',
     project,
-    ...(all ? [] : paths),
-  ]),
-  'git.commit': commandWith<
-    { project: string; checkout?: string; message: string },
-    Recorded<GitCommit>
-  >(({ project, checkout, message }) => [
+  ]);
+/** A path, or one hunk of it, in or out of the index. */
+const onPath = (verb: 'stage' | 'unstage') =>
+  commandWith<At & { path: string; hunk?: HunkPick }, Recorded<GitPathAction>>(
+    ({ project, checkout, path, hunk }) => [
+      'git',
+      verb,
+      ...at(checkout),
+      ...hunkArgs(hunk),
+      '--',
+      project,
+      path,
+    ],
+  );
+const onBranch = (verb: 'checkout' | 'delete') =>
+  commandWith<At & { name: string }, Recorded<GitBranchAction>>(({ project, checkout, name }) => [
     'git',
-    'commit',
-    ...(checkout ? ['--checkout', checkout] : []),
-    `--message=${message}`,
+    'branch',
+    verb,
+    ...at(checkout),
     '--',
     project,
+    name,
+  ]);
+const onStash = (verb: 'apply' | 'pop' | 'drop') =>
+  commandWith<At & { ref: string; oid: string }, Recorded<StashAction>>(
+    ({ project, checkout, ref, oid }) => [
+      'git',
+      'stash',
+      verb,
+      ...at(checkout),
+      `--oid=${oid}`,
+      '--',
+      project,
+      ref,
+    ],
+  );
+/** One of the three actions on a commit. */
+const onCommit = (action: GitCommitAction['action']) =>
+  commandWith<At & { commit: string }, Recorded<GitCommitAction>>(
+    ({ project, checkout, commit }) => ['git', action, ...at(checkout), '--', project, commit],
+  );
+
+/** Git commands over a project's checkout. */
+export const gitCommands = {
+  'git.insight': onCheckout<RepositoryInsight>('insight'),
+  'git.status': onCheckout<GitStatus>('status'),
+  'git.diff': commandWith<
+    At & PatchLook & { paths?: string[]; staged?: boolean; untracked?: boolean; base?: string },
+    GitDiff
+  >(({ project, checkout, paths = [], staged, untracked, base, ...look }) => [
+    'git',
+    'diff',
+    ...at(checkout),
+    ...(staged ? ['--staged'] : []),
+    ...(untracked ? ['--untracked'] : []),
+    ...(base ? ['--base', base] : []),
+    ...lookArgs(look),
+    '--',
+    project,
+    ...paths,
   ]),
-  'git.message': commandWith<{ project: string; checkout?: string }, GitMessage>(
-    ({ project, checkout }) => [
+  'git.stage': onPath('stage'),
+  'git.unstage': onPath('unstage'),
+  /** Always `--yes`: the Git tab asks in its own dialog first. */
+  'git.discard': commandWith<At & { paths: string[]; all?: boolean }, Recorded<GitDiscard>>(
+    ({ project, checkout, paths, all }) => [
       'git',
-      'message',
-      ...(checkout ? ['--checkout', checkout] : []),
+      'discard',
+      ...at(checkout),
+      ...(all ? ['--all'] : []),
+      '--yes',
+      '--',
+      project,
+      ...(all ? [] : paths),
+    ],
+  ),
+  'git.commit': commandWith<At & { message: string }, Recorded<GitCommit>>(
+    ({ project, checkout, message }) => [
+      'git',
+      'commit',
+      ...at(checkout),
+      `--message=${message}`,
       '--',
       project,
     ],
   ),
-  'git.fix': commandWith<{ project: string; checkout?: string }, GitFix>(
-    ({ project, checkout }) => [
-      'git',
-      'fix',
-      ...(checkout ? ['--checkout', checkout] : []),
-      '--',
-      project,
-    ],
-  ),
-  'git.resolve': commandWith<{ project: string; checkout?: string }, ConflictHandoff>(
-    ({ project, checkout }) => [
-      'git',
-      'resolve',
-      ...(checkout ? ['--checkout', checkout] : []),
-      '--',
-      project,
-    ],
-  ),
-  'git.prText': commandWith<{ project: string; checkout?: string }, GitPullRequestText>(
-    ({ project, checkout }) => [
+  'git.message': onCheckout<GitMessage>('message'),
+  'git.fix': onCheckout<GitFix>('fix'),
+  'git.resolve': onCheckout<ConflictHandoff>('resolve'),
+  'git.prText': commandWith<At & { base?: string }, GitPullRequestText>(
+    ({ project, checkout, base }) => [
       'git',
       'pr-text',
-      ...(checkout ? ['--checkout', checkout] : []),
+      ...(base ? ['--base', base] : []),
+      ...at(checkout),
       '--',
       project,
     ],
   ),
-  'git.branches': commandWith<
-    { project: string; checkout?: string },
-    { checkout: Checkout; branches: GitBranch[]; remotes: string[] }
-  >(({ project, checkout }) => [
-    'git',
-    'branches',
-    ...(checkout ? ['--checkout', checkout] : []),
-    '--',
-    project,
-  ]),
-  'git.branchCreate': commandWith<
-    { project: string; checkout?: string; name: string; base?: string },
-    Recorded<GitBranchAction>
-  >(({ project, checkout, name, base }) => [
-    'git',
-    'branch',
-    'create',
-    ...(checkout ? ['--checkout', checkout] : []),
-    ...(base ? ['--base', base] : []),
-    '--',
-    project,
-    name,
-  ]),
-  'git.branchCheckout': commandWith<
-    { project: string; checkout?: string; name: string },
-    Recorded<GitBranchAction>
-  >(({ project, checkout, name }) => [
-    'git',
-    'branch',
-    'checkout',
-    ...(checkout ? ['--checkout', checkout] : []),
-    '--',
-    project,
-    name,
-  ]),
-  'git.branchDelete': commandWith<
-    { project: string; checkout?: string; name: string },
-    Recorded<GitBranchAction>
-  >(({ project, checkout, name }) => [
-    'git',
-    'branch',
-    'delete',
-    ...(checkout ? ['--checkout', checkout] : []),
-    '--',
-    project,
-    name,
-  ]),
-  'git.stashes': commandWith<
-    { project: string; checkout?: string },
-    { checkout: Checkout; stashes: StashEntry[] }
-  >(({ project, checkout }) => [
-    'git',
-    'stashes',
-    ...(checkout ? ['--checkout', checkout] : []),
-    '--',
-    project,
-  ]),
-  'git.stashCreate': commandWith<
-    { project: string; checkout?: string; message?: string },
-    Recorded<StashCreated>
-  >(({ project, checkout, message }) => [
-    'git',
-    'stash',
-    'create',
-    ...(checkout ? ['--checkout', checkout] : []),
-    ...(message ? [`--message=${message}`] : []),
-    '--',
-    project,
-  ]),
-  'git.stashApply': commandWith<
-    { project: string; checkout?: string; ref: string; oid: string },
-    Recorded<StashAction>
-  >(({ project, checkout, ref, oid }) => [
-    'git',
-    'stash',
-    'apply',
-    ...(checkout ? ['--checkout', checkout] : []),
-    `--oid=${oid}`,
-    '--',
-    project,
-    ref,
-  ]),
-  'git.stashPop': commandWith<
-    { project: string; checkout?: string; ref: string; oid: string },
-    Recorded<StashAction>
-  >(({ project, checkout, ref, oid }) => [
-    'git',
-    'stash',
-    'pop',
-    ...(checkout ? ['--checkout', checkout] : []),
-    `--oid=${oid}`,
-    '--',
-    project,
-    ref,
-  ]),
-  'git.stashDrop': commandWith<
-    { project: string; checkout?: string; ref: string; oid: string },
-    Recorded<StashAction>
-  >(({ project, checkout, ref, oid }) => [
-    'git',
-    'stash',
-    'drop',
-    ...(checkout ? ['--checkout', checkout] : []),
-    `--oid=${oid}`,
-    '--',
-    project,
-    ref,
-  ]),
-  'git.tracking': commandWith<{ project: string; checkout?: string }, GitTracking>(
-    ({ project, checkout }) => [
+  'git.branches': onCheckout<{
+    checkout: Checkout;
+    branches: GitBranch[];
+    remotes: string[];
+    default?: string | null;
+    /** The commits it has that the default branch lacks. */
+    ahead?: number | null;
+  }>('branches'),
+  'git.branchCreate': commandWith<At & { name: string; base?: string }, Recorded<GitBranchAction>>(
+    ({ project, checkout, name, base }) => [
       'git',
-      'tracking',
-      ...(checkout ? ['--checkout', checkout] : []),
+      'branch',
+      'create',
+      ...at(checkout),
+      ...(base ? ['--base', base] : []),
       '--',
       project,
+      name,
     ],
   ),
-  'git.push': commandWith<{ project: string; checkout?: string }, Recorded<GitSync>>(
-    ({ project, checkout }) => [
+  'git.branchCheckout': onBranch('checkout'),
+  'git.branchDelete': onBranch('delete'),
+  'git.stashes': onCheckout<{ checkout: Checkout; stashes: StashEntry[] }>('stashes'),
+  'git.stashCreate': commandWith<At & { message?: string }, Recorded<StashCreated>>(
+    ({ project, checkout, message }) => [
       'git',
-      'push',
-      ...(checkout ? ['--checkout', checkout] : []),
-      '--yes',
+      'stash',
+      'create',
+      ...at(checkout),
+      ...(message ? [`--message=${message}`] : []),
       '--',
       project,
     ],
   ),
-  'git.pull': commandWith<{ project: string; checkout?: string }, Recorded<GitSync>>(
-    ({ project, checkout }) => [
+  'git.stashApply': onStash('apply'),
+  'git.stashPop': onStash('pop'),
+  'git.stashDrop': onStash('drop'),
+  'git.tracking': onCheckout<GitTracking>('tracking'),
+  'git.push': onRemote('push'),
+  'git.pull': onRemote('pull'),
+  'git.checkout': onCommit('checkout'),
+  'git.cherryPick': onCommit('cherry-pick'),
+  'git.revert': onCommit('revert'),
+  'git.blame': commandWith<At & { path: string }, GitBlame>(({ project, checkout, path }) => [
+    'git',
+    'blame',
+    ...at(checkout),
+    '--',
+    project,
+    path,
+  ]),
+  /** `=` keeps what a person typed a value, whatever it starts with. */
+  'git.log': commandWith<At & { path?: string; search?: string; skip?: number }, GitLog>(
+    ({ project, checkout, path, search, skip }) => [
       'git',
-      'pull',
-      ...(checkout ? ['--checkout', checkout] : []),
-      '--yes',
+      'log',
+      ...at(checkout),
+      ...(path ? [`--path=${path}`] : []),
+      ...(search ? [`--search=${search}`] : []),
+      ...(skip ? ['--skip', String(skip)] : []),
       '--',
       project,
     ],
   ),
-  'git.graph': commandWith<{ project: string; checkout?: string; branch?: string }, GitGraph>(
-    ({ project, checkout, branch }) => [
+  'git.graph': commandWith<At & { branch?: string; skip?: number }, GitGraph>(
+    ({ project, checkout, branch, skip }) => [
       'git',
       'graph',
-      ...(checkout ? ['--checkout', checkout] : []),
+      ...at(checkout),
       ...(branch ? ['--branch', branch] : []),
+      ...(skip ? ['--skip', String(skip)] : []),
       '--',
       project,
     ],
   ),
   'git.compare': commandWith<
-    { project: string; checkout?: string; base: string; head: string },
+    At & PatchLook & { base: string; head: string; paths?: string[] },
     GitComparison
-  >(({ project, checkout, base, head }) => [
+  >(({ project, checkout, base, head, paths = [], ...look }) => [
     'git',
     'compare',
-    ...(checkout ? ['--checkout', checkout] : []),
+    ...at(checkout),
+    ...lookArgs(look),
     '--',
     project,
     base,
     head,
+    ...paths,
   ]),
 };

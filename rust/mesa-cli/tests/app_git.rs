@@ -1,9 +1,16 @@
 //! The app cases of `mesa git` (tests/cases), each run by tests/common.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
-use common::case;
+use std::path::PathBuf;
+
+use common::{Live, case, message};
+use serde_json::Value;
+
+#[test]
+fn git_blame_help() {
+    case("git-blame-help", &["git", "blame", "--help"], 0);
+}
 
 #[test]
 fn git_branch_checkout_help() {
@@ -144,6 +151,16 @@ fn git_branches_json() {
 #[test]
 fn git_branches_text() {
     case("git-branches-text", &["git", "branches", "lantern-cove"], 0);
+}
+
+#[test]
+fn git_checkout_help() {
+    case("git-checkout-help", &["git", "checkout", "--help"], 0);
+}
+
+#[test]
+fn git_cherry_pick_help() {
+    case("git-cherry-pick-help", &["git", "cherry-pick", "--help"], 0);
 }
 
 #[test]
@@ -302,6 +319,11 @@ fn git_insight_unknown_json() {
 }
 
 #[test]
+fn git_log_help() {
+    case("git-log-help", &["git", "log", "--help"], 0);
+}
+
+#[test]
 fn git_message_help() {
     case("git-message-help", &["git", "message", "--help"], 0);
 }
@@ -422,6 +444,11 @@ fn git_resolve_none_json() {
         &["git", "resolve", "lantern-cove", "--json"],
         2,
     );
+}
+
+#[test]
+fn git_revert_help() {
+    case("git-revert-help", &["git", "revert", "--help"], 0);
 }
 
 #[test]
@@ -649,4 +676,300 @@ fn git_unstage_text() {
         &["git", "unstage", "lantern-cove", "README.md"],
         0,
     );
+}
+
+/// lantern-cove with an author of its own, and a way to write and commit in it.
+struct Cove {
+    live: Live,
+    root: PathBuf,
+}
+
+impl Cove {
+    fn new() -> Cove {
+        let live = Live::new();
+        let root = live.home.join("code/lantern-cove");
+        live.git(&root, &["config", "user.name", "Ada"]);
+        live.git(&root, &["config", "user.email", "ada@lantern.example"]);
+        Cove { live, root }
+    }
+
+    fn put(&self, path: &str, text: &str) {
+        let at = self.root.join(path);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, text).unwrap();
+    }
+
+    fn commit(&self, message: &str) {
+        self.live.git(&self.root, &["add", "-A"]);
+        self.live.git(&self.root, &["commit", "-qm", message]);
+    }
+
+    /// `mesa git <action> lantern-cove <rest> --json`, a refusal too.
+    fn git(&self, action: &str, rest: &[&str]) -> Value {
+        let args = [&["git", action, "lantern-cove"], rest, &["--json"]].concat();
+        self.live.said(&args, "", &[])
+    }
+}
+
+fn subjects(said: &Value) -> Vec<&str> {
+    let commits = said["data"]["commits"].as_array();
+    let commits = commits.unwrap_or_else(|| panic!("{said}"));
+    commits
+        .iter()
+        .filter_map(|c| c["subject"].as_str())
+        .collect()
+}
+
+#[test]
+fn a_files_history_follows_its_rename_and_blame_names_each_lines_commit() {
+    let cove = Cove::new();
+    cove.put("src/tides.ts", "high\nlow\nslack\n");
+    cove.commit("Add the tides");
+    cove.live
+        .git(&cove.root, &["mv", "src/tides.ts", "src/tide table.ts"]);
+    cove.commit("Rename the tides");
+    cove.put("src/tide table.ts", "high\nlow\nslack\nneap\n");
+    cove.commit("Add the neap tide");
+    cove.put("src/tide table.ts", "high\nlow\nslack\nneap\nspring\n");
+
+    let log = cove.git("log", &["--path", "src/tide table.ts"]);
+    let newest_first = ["Add the neap tide", "Rename the tides", "Add the tides"];
+    assert_eq!(subjects(&log), newest_first);
+    assert_eq!(log["data"]["commits"][2]["path"], "src/tides.ts");
+
+    let blame = cove.git("blame", &["src/tide table.ts"]);
+    let ranges = blame["data"]["ranges"].as_array().unwrap();
+    let said: Vec<_> = ranges
+        .iter()
+        .map(|r| (r["line"].as_u64(), r["commit"]["subject"].as_str()))
+        .collect();
+    let by_line = [
+        (Some(1), Some("Add the tides")),
+        (Some(4), Some("Add the neap tide")),
+        (Some(5), None),
+    ];
+    assert_eq!(said, by_line);
+    let one = cove.git("blame", &["src/tide table.ts", "--line", "4"]);
+    assert_eq!(one["data"]["ranges"][0]["commit"]["author"], "Ada");
+    // What a diff of the commit starts from: the one before it.
+    let before = &log["data"]["commits"][1]["oid"];
+    assert_eq!(ranges[1]["commit"]["parents"], serde_json::json!([before]));
+    // A file no commit has is told apart, as the app shows nothing for it.
+    cove.put("new.ts", "calm\n");
+    cove.live.git(&cove.root, &["add", "new.ts"]);
+    let new = cove.git("blame", &["new.ts"]);
+    assert!(message(&new).starts_with("cannot blame new.ts"), "{new}");
+    assert_eq!(new["error"]["code"], "not_found");
+    let past = cove.git("blame", &["src/tide table.ts", "--line", "99"]);
+    assert_eq!(past["error"]["code"], "usage");
+}
+
+#[test]
+fn a_search_finds_commits_by_message_author_or_path_and_runs_nothing() {
+    let cove = Cove::new();
+    cove.put("harbour/[lamp].ts", "lit\n");
+    cove.commit("Light it");
+    cove.put("notes.md", "calm\n");
+    cove.commit("A LAMP note");
+    let found = cove.git("log", &["--search", "lamp"]);
+    let mut both = subjects(&found);
+    both.sort_unstable();
+    assert_eq!(both, ["A LAMP note", "Light it"]);
+    assert_eq!(
+        subjects(&cove.git("log", &["--search", "[lamp]"])),
+        ["Light it"]
+    );
+    assert_eq!(subjects(&cove.git("log", &["--search", "ada"])).len(), 2);
+    let shell = cove.git("log", &["--search=--output=x $(touch y)"]);
+    assert!(subjects(&shell).is_empty());
+    assert!(!cove.root.join("x").exists() && !cove.root.join("y").exists());
+}
+
+#[test]
+fn the_graph_gives_a_hundred_commits_at_a_time() {
+    let cove = Cove::new();
+    for n in 0..100 {
+        let subject = format!("Wave {n}");
+        cove.live.git(
+            &cove.root,
+            &["commit", "-q", "--allow-empty", "-m", &subject],
+        );
+    }
+    let first = cove.git("graph", &[]);
+    assert_eq!(first["data"]["commits"], 100);
+    assert_eq!(first["data"]["more"], true);
+    let rest = cove.git("graph", &["--skip", "100"]);
+    assert_eq!(rest["data"]["more"], false);
+    assert_eq!(rest["data"]["rows"][0]["commit"]["subject"], "init");
+}
+
+#[test]
+fn a_commit_is_reverted_picked_and_checked_out_on_a_clean_checkout_alone() {
+    let cove = Cove::new();
+    cove.put("a.txt", "one\n");
+    cove.commit("Add one");
+    cove.put("a.txt", "one\ntwo\n");
+    cove.commit("Add two");
+
+    cove.put("a.txt", "mine\n");
+    for action in ["revert", "cherry-pick", "checkout"] {
+        let dirty = cove.git(action, &["HEAD"]);
+        assert!(
+            message(&dirty).contains("has uncommitted changes"),
+            "{dirty}"
+        );
+    }
+    cove.live
+        .git(&cove.root, &["checkout", "-q", "--", "a.txt"]);
+
+    let reverted = cove.git("revert", &["HEAD"]);
+    assert_eq!(reverted["data"]["conflicts"], false, "{reverted}");
+    let read = || std::fs::read_to_string(cove.root.join("a.txt")).unwrap();
+    assert_eq!(read(), "one\n");
+    let picked = cove.git("cherry-pick", &["HEAD~1"]);
+    assert_eq!(picked["data"]["conflicts"], false, "{picked}");
+    assert_eq!(read(), "one\ntwo\n");
+    // The branch has it already: nothing is left half done.
+    let again = cove.git("cherry-pick", &["HEAD"]);
+    assert!(message(&again).contains("changes nothing here"), "{again}");
+    assert!(cove.git("status", &[])["data"]["operation"].is_null());
+
+    let detached = cove.git("checkout", &["HEAD~1"]);
+    assert_eq!(detached["data"]["head"], detached["data"]["commit"]);
+    assert!(cove.git("status", &[])["data"]["branch"].is_null());
+}
+
+#[test]
+fn a_revert_that_conflicts_is_left_for_the_conflict_banner() {
+    let cove = Cove::new();
+    cove.put("a.txt", "one\n");
+    cove.commit("Add one");
+    cove.put("a.txt", "two\n");
+    cove.commit("Say two");
+    cove.put("a.txt", "three\n");
+    cove.commit("Say three");
+    let stopped = cove.git("revert", &["HEAD~1"]);
+    assert_eq!(stopped["data"]["conflicts"], true, "{stopped}");
+    assert_eq!(cove.git("status", &[])["data"]["operation"], "revert");
+    // Its lines against our side, in one column of signs like any other file's.
+    let shown = cove.git("diff", &[]);
+    let patch = shown["data"]["patch"].as_str().unwrap();
+    assert!(patch.contains("diff --git a/a.txt b/a.txt"), "{patch}");
+    assert!(patch.contains("\n+=======\n"), "{patch}");
+    let busy = cove.git("cherry-pick", &["HEAD"]);
+    assert!(message(&busy).contains("a revert is in progress"), "{busy}");
+}
+
+#[test]
+fn a_review_sessions_checkout_takes_no_commit_action() {
+    let cove = Cove::new();
+    let tree = cove.live.home.join("review-tree");
+    let path = tree.to_str().unwrap();
+    cove.live
+        .git(&cove.root, &["worktree", "add", "-q", "--detach", path]);
+    cove.live.session(
+        "rev1ew00",
+        serde_json::json!({
+            "review": {"pr": 4, "round": 1, "mode": "post", "head": "0".repeat(40)},
+            "worktree": {"path": path, "branch": "review", "base": "main"},
+        }),
+    );
+    for action in ["revert", "cherry-pick", "checkout"] {
+        let refused = cove.git(action, &["HEAD", "--checkout", path]);
+        assert!(message(&refused).contains("review session"), "{refused}");
+    }
+    let graph = cove.git("graph", &["--checkout", path]);
+    assert_eq!(graph["data"]["reviewed"], true);
+    let first = cove.git("compare", &[":root", "HEAD"]);
+    assert_eq!(first["data"]["ahead"], 1, "{first}");
+}
+
+#[test]
+fn a_diff_since_a_base_holds_new_files_and_can_leave_out_white_space() {
+    let cove = Cove::new();
+    cove.put("a.txt", "one\n");
+    cove.commit("Add one");
+    cove.put("a.txt", "  one\n");
+    cove.put("new.txt", "new\n");
+    let patch = |rest: &[&str]| {
+        let said = cove.git("diff", rest);
+        let patch = said["data"]["patch"].as_str();
+        patch.unwrap_or_else(|| panic!("{said}")).to_owned()
+    };
+    let all = patch(&["--base", "HEAD"]);
+    assert!(all.contains("+  one") && all.contains("+new"), "{all}");
+    let words = patch(&["--base", "HEAD", "--ignore-whitespace"]);
+    assert!(
+        !words.contains("+  one") && words.contains("+new"),
+        "{words}"
+    );
+    assert!(!patch(&[]).contains("+new"));
+    assert!(patch(&["--untracked"]).contains("+new"));
+    cove.put("long.txt", &"a line\n".repeat(20_000));
+    assert!(patch(&["--untracked"]).contains("@@ -0,0 +1,20000 @@"));
+    assert!(!patch(&["new.txt", "--untracked"]).contains("one"));
+}
+
+#[test]
+fn an_image_is_read_as_a_commit_or_the_index_has_it() {
+    let cove = Cove::new();
+    let png = |text: &str| format!("<svg xmlns=\"http://www.w3.org/2000/svg\">{text}</svg>");
+    cove.put("logo.svg", &png("a"));
+    cove.commit("Add a logo");
+    cove.put("logo.svg", &png("bb"));
+    cove.live.git(&cove.root, &["add", "logo.svg"]);
+    cove.put("logo.svg", &png("ccc"));
+    let size = |rev: &[&str]| {
+        let args = [
+            &["files", "show", "lantern-cove", "logo.svg", "--json"],
+            rev,
+        ]
+        .concat();
+        let shown = cove.live.said(&args, "", &[]);
+        assert_eq!(shown["data"]["kind"], "image", "{shown}");
+        shown["data"]["size"].as_u64().unwrap()
+    };
+    let (now, staged, then) = (
+        size(&[]),
+        size(&["--rev", ":index"]),
+        size(&["--rev", "HEAD"]),
+    );
+    assert_eq!((now - then, staged - then), (2, 1));
+}
+
+#[test]
+fn a_files_history_and_a_detached_commit_are_read_to_the_end() {
+    let cove = Cove::new();
+    // More than a page of the file's own, with others between them.
+    for at in 0..104 {
+        cove.put("a.txt", &format!("{at}\n"));
+        cove.commit(&format!("Say {at}"));
+        if at % 20 == 0 {
+            cove.put("b.txt", &format!("{at}\n"));
+            cove.commit(&format!("Other {at}"));
+        }
+    }
+    let first = cove.git("log", &["--path", "a.txt"]);
+    assert_eq!(first["data"]["more"], true);
+    let next = cove.git("log", &["--path", "a.txt", "--skip", "100"]);
+    let subjects: Vec<&str> = next["data"]["commits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["subject"].as_str().unwrap())
+        .collect();
+    assert_eq!(subjects, ["Say 3", "Say 2", "Say 1", "Say 0"]);
+
+    cove.git("checkout", &["HEAD~1"]);
+    let reverted = cove.git("revert", &["HEAD"]);
+    let head = reverted["data"]["head"].as_str().unwrap();
+    for read in [
+        cove.git("graph", &[]),
+        cove.git("log", &["--search", "Revert"]),
+    ] {
+        assert!(
+            read.to_string().contains(&format!("\"oid\":\"{head}\"")),
+            "{read}"
+        );
+    }
 }

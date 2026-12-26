@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useResetState } from '@/lib/useResetState';
 import { Held } from '../Held';
 import { useSettings } from '../useSettings';
 
@@ -21,12 +22,8 @@ export function TextField(props: {
   onSave: (value: unknown) => void;
 }) {
   const { acting } = useSettings();
-  const [draft, setDraft] = useState(props.value);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    setDraft(props.value);
-    setError('');
-  }, [props.value]);
+  const [draft, setDraft] = useResetState(props.value, props.value);
+  const [error, setError] = useResetState('', props.value);
   const commit = () => {
     if (draft === props.value) return;
     const parsed = props.parse ? props.parse(draft) : { value: draft };
@@ -40,6 +37,14 @@ export function TextField(props: {
     disabled: acting,
     'aria-invalid': Boolean(error),
     onBlur: commit,
+    // The window around it stays on this Escape, which puts the text back.
+    'data-changed': draft !== props.value || undefined,
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDraft(props.value);
+        setError('');
+      } else if (event.key === 'Enter' && !props.multiline) commit();
+    },
   };
   return (
     <Held id={props.id} path={props.path} value={props.value || 'Empty'}>
@@ -62,7 +67,6 @@ export function TextField(props: {
               setDraft(event.currentTarget.value);
               setError('');
             }}
-            onKeyDown={(event) => event.key === 'Enter' && commit()}
           />
         )}
         {error && (

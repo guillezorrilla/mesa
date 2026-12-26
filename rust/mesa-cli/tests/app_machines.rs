@@ -1,10 +1,8 @@
 //! The app cases of a machine (ADR-0048): `mesa machines` and `mesa --machine <name>`, over a fake
 //! `ssh` that runs this same binary in another invented home through a shell, as sshd would, or
 //! refuses, drops or hands back.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::Stdio;
@@ -20,7 +18,12 @@ fn a_machine_is_a_name_an_alias_and_a_profile() {
     let live = Live::new();
     live.write(
         ".ssh/config",
-        "Host tide-pool\n  HostName tide.example\nHost *\n",
+        "Host tide-pool\n  HostName tide.example\nHost github.com\nHost work-gh\n  HostName github.com\nHost *\n",
+    );
+    // Those that lead to where code is are no machines.
+    live.tool(
+        "ssh",
+        "[ \"$1\" = -G ] || exit 9\ncase \"$3\" in work-gh) echo 'hostname github.com' ;; *) echo \"hostname $3\" ;; esac\n",
     );
     let before = live.read(".ssh/config");
     let hosts = live.json(&["machines", "hosts", "--json"], &[]);
@@ -198,10 +201,10 @@ fn a_test_says_which_step_failed() {
         "{good}"
     );
     for (mode, step, words) in [
-        ("refuse", "ssh", "SSH does not answer"),
+        ("refuse", "ssh", "refuses the connection"),
         ("host", "host", "run ssh tide-pool once"),
-        ("no-mesa", "mesa", "/usr/local/bin/mesa"),
-        ("mute", "mesa", "/usr/local/bin/mesa"),
+        ("no-mesa", "mesa", "mesa machines connect tide-pool"),
+        ("mute", "mesa", "mesa machines connect tide-pool"),
         ("old", "version", "Versions differ"),
     ] {
         two.mode(mode);

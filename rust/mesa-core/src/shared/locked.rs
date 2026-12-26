@@ -1,4 +1,4 @@
-//! Core's locks with its errors (lock-file.ts `withFileLock`, vault-lock.ts `withVaultLock`), and
+//! Core's file lock with its errors (lock-file.ts `withFileLock`), and
 //! the automation and phone-queue commands that change a state file under one: approving or cancelling an automation run, a rule removed or
 //! switched (automations/rules.rs), a queued phone message removed.
 
@@ -28,24 +28,8 @@ pub fn with_file_lock<R>(file: &Path, f: impl FnOnce() -> R) -> Result<R, Failur
     }
 }
 
-/// vault-lock.ts `withVaultLock`: `f` holding the vault's `.mesa/lock`, waited for as core
-/// waits (250 pauses of 20 ms), else `lockedBy('the vault')`.
-pub fn with_vault_lock<R>(vault: &Path, f: impl FnOnce() -> R) -> Result<R, Failure> {
-    let mesa = vault.join(".mesa");
-    std::fs::create_dir_all(&mesa).map_err(|e| {
-        let shown = mesa.display().to_string();
-        Failure::internal(crate::shared::state::node_error(&e, "mkdir", &shown))
-    })?;
-    let lock = mesa.join("lock");
-    match crate::shared::state::waited(&lock, 250, 20, f) {
-        Some(Ok(done)) => Ok(done),
-        Some(Err(())) => Err(crate::shared::state::locked_by("the vault", &lock, "vault")),
-        None => Err(unwritable(&lock, "open", &lock)),
-    }
-}
-
 /// What Node throws writing into `file`'s folder: the folder's own error, else permission denied.
-fn unwritable(file: &Path, syscall: &str, shown: &Path) -> Failure {
+pub(crate) fn unwritable(file: &Path, syscall: &str, shown: &Path) -> Failure {
     let e = std::fs::metadata(file.parent().unwrap_or(Path::new("/")))
         .err()
         .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));

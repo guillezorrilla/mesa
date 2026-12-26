@@ -143,7 +143,7 @@ fn backlinks(
         let Some(text) = text_of(&Path::new(vault).join(at)) else {
             continue;
         };
-        let body = crate::vault::reading::list::parse_note(&text)?.1;
+        let body = crate::vault::reading::note::parse_note(&text)?.1;
         let here = resolve_links(links, at, body)?
             .iter()
             .any(|l| matches!(&l.resolution, Resolution::Resolved(p) if p == path));
@@ -170,9 +170,19 @@ fn preview(
 ) -> Option<Map<String, Value>> {
     match kind {
         "attachment" => {
-            return Some(unsupported(
-                "Mesa does not preview images, audio, video, or PDFs",
-            ));
+            let Some((mime, bytes)) = crate::files::show::image(file) else {
+                return Some(unsupported(
+                    "Mesa previews only images of up to 50 MB here, not audio, video, or PDFs",
+                ));
+            };
+            let mut m = Map::new();
+            m.insert("preview".into(), json!("image"));
+            m.insert("type".into(), json!(mime));
+            m.insert(
+                "bytes".into(),
+                json!(crate::shared::formats::base64url::standard(&bytes)),
+            );
+            return Some(m);
         }
         "other" => {
             return Some(unsupported(
@@ -207,7 +217,7 @@ pub fn markdown(
     links: &crate::vault::reading::links::Index,
     path: &str,
 ) -> Option<Map<String, Value>> {
-    let (frontmatter, body) = crate::vault::reading::list::parse_note(text)?;
+    let (frontmatter, body) = crate::vault::reading::note::parse_note(text)?;
     let found: Vec<Value> = resolve_links(links, path, body)?
         .iter()
         .map(|l| l.json(body))
@@ -479,6 +489,7 @@ pub fn read_text(read: &Map<String, Value>) -> String {
                     .map(|l| format!("  {l}")),
             );
         }
+        "image" => lines.push(format!("an image, {}", s("type"))),
         "canvas" => {
             lines.push(format!("{} nodes, {} edges", read["nodes"], read["edges"]));
             for t in list(&read["texts"]) {

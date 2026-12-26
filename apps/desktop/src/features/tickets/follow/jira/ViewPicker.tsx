@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FilterField } from '@/components/controls/FilterField';
 import { SourceError } from '@/features/projects/import/picker/SourceError';
 import { type CommandState, useCommand } from '@/lib/calls/useCommand';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
@@ -79,14 +80,11 @@ export function ViewPicker(props: {
   const List = props.kind === 'board' ? Boards : Filters;
   return (
     <div className="grid gap-2">
-      <input
-        id="ticket-view-search"
-        type="search"
-        aria-label={`Search ${what}`}
+      <FilterField
+        label={`Search ${what}`}
         placeholder={`Search ${what}`}
         value={typed}
-        onChange={(event) => setTyped(event.currentTarget.value)}
-        className="rounded-md border bg-background px-3 py-1.5 text-sm"
+        onChange={setTyped}
       />
       <List search={search} picked={props.picked} onPick={props.onPick} />
     </div>

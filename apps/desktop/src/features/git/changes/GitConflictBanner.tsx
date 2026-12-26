@@ -1,4 +1,4 @@
-import type { GitOperation } from '@mesa/core';
+import type { GitOperation, GitStatus } from '@mesa/core';
 import { Sparkles, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
@@ -8,17 +8,19 @@ const NAMES: Record<GitOperation, string> = {
   merge: 'Merge',
   rebase: 'Rebase',
   'cherry-pick': 'Cherry-pick',
+  revert: 'Revert',
 };
 
 /**
- * A merge, rebase or cherry-pick stopped on conflicts, with Resolve with AI, which hands them to
+ * A merge, rebase, cherry-pick or revert stopped on conflicts, with Resolve with AI, which hands them to
  * the session working in the checkout (`mesa git resolve`) and says which session got them.
  */
 export function GitConflictBanner(props: {
   target: { project: string; checkout?: string };
-  operation: GitOperation;
-  conflicted: number;
+  status?: GitStatus;
 }) {
+  const { operation, changes = [] } = props.status ?? {};
+  const conflicted = changes.filter((each) => each.conflicted).length;
   const run = useRun();
   const { acting, act } = useAct();
   const resolve = () =>
@@ -33,6 +35,7 @@ export function GitConflictBanner(props: {
         tone: 'confirmation' as const,
       };
     });
+  if (!operation || !conflicted) return null;
   return (
     <div
       role="status"
@@ -40,8 +43,8 @@ export function GitConflictBanner(props: {
     >
       <TriangleAlert aria-hidden className="size-4 shrink-0 text-state-failed" />
       <span className="min-w-0 flex-1 truncate">
-        {NAMES[props.operation]} in progress: {props.conflicted} conflicted{' '}
-        {props.conflicted === 1 ? 'file' : 'files'}
+        {NAMES[operation]} in progress: {conflicted} conflicted{' '}
+        {conflicted === 1 ? 'file' : 'files'}
       </span>
       <Button size="sm" variant="outline" disabled={acting} onClick={() => void resolve()}>
         <Sparkles aria-hidden />

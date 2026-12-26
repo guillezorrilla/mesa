@@ -67,7 +67,7 @@ fn list(call: &Call) -> Result<(Value, String), Failure> {
             row["used"] = json!(own.used);
             row["undoing"] = json!(own.undoing);
         }
-        row["progress"] = progress::progress(&side, &journal.id);
+        progress::into(&mut row, &side, journal);
         row
     });
     let data: Value = rows.collect();
@@ -85,6 +85,14 @@ fn moved(call: &Call) -> Result<(Value, String), Failure> {
     }
     // The connection is not held while a person thinks.
     drop(plan);
+    // A yes given before is asked nothing, and has to know this before the copy too.
+    let history = data["careful"].as_array().into_iter().flatten();
+    if call.values.given("yes")
+        && !call.json
+        && history.into_iter().any(|c| c["why"] == words::HISTORY)
+    {
+        eprintln!("Git history: {}.\n", words::HISTORY);
+    }
     agreed(
         call,
         &text,

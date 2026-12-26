@@ -103,8 +103,8 @@ fn tickets(call: &Call, place: &str, project: &str, uses: &Uses) -> Value {
 
 /// How the pull requests on `place` stand: its CLI as `mesa prs setup` finds it.
 fn pull_requests(place: &str) -> Value {
-    let (cli, _, install, sign_in) = crate::prs::service::cli_of(place);
-    let state = crate::prs::service::probe(place);
+    let (cli, _, install, sign_in) = crate::prs::reach::provider::cli_of(place);
+    let state = crate::prs::reach::provider::probe(place);
     match state["state"].as_str() {
         Some("ready") => json!({"state": READY}),
         Some("missing") => {

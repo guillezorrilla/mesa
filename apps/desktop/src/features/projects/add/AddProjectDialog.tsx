@@ -1,8 +1,8 @@
-import { FolderOpen, FolderPlus, Plus } from 'lucide-react';
+import { FolderOpen, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { warningOf } from '@/components/status/Toast';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
@@ -24,12 +24,7 @@ export function AddProjectDialog(props: {
   return (
     <ActionDialog
       testId="add-project-dialog"
-      title={
-        <span className="flex items-center gap-2">
-          <FolderPlus aria-hidden className="size-5 text-ring" />
-          Add project
-        </span>
-      }
+      title="Add project"
       description={
         machine
           ? `Give the path of a project folder that is on ${machine}.`
@@ -75,11 +70,10 @@ export function AddProjectDialog(props: {
           />
           {/* The Mac's picker sees only the Mac. */}
           {!machine && (
-            <Button
-              type="button"
-              variant="ghost"
+            <IconButton
               size="icon"
-              aria-label="Choose project folder"
+              icon={FolderOpen}
+              label="Choose project folder"
               disabled={acting}
               onClick={() =>
                 void act(async () => {
@@ -88,9 +82,7 @@ export function AddProjectDialog(props: {
                   return undefined;
                 })
               }
-            >
-              <FolderOpen aria-hidden />
-            </Button>
+            />
           )}
         </div>
       </div>

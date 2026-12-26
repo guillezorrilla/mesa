@@ -1,5 +1,6 @@
 import { counted, formatBytes } from '@mesa/core/browser';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { ReadingBar } from '@/components/status/ReadingBar';
 import { totalBytes } from '../finished/totals';
 import { UnreadNote } from '../finished/UnreadNote';
@@ -27,7 +28,7 @@ export function CleanupOnDialog(props: {
   return (
     <ActionDialog
       testId="cleanup-on"
-      size={projects.length > 0 ? 'list' : undefined}
+      size={projects.length > 0 ? 'medium' : 'small'}
       title={`Remove finished worktrees after ${counted(days, 'day')}?`}
       description={
         found === undefined
@@ -46,11 +47,7 @@ export function CleanupOnDialog(props: {
       onCancel={props.onCancel}
     >
       {found === undefined && !error && <ReadingBar label="Looking for finished worktrees" />}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <ErrorLine>{error}</ErrorLine>}
       {projects.map(({ project, rows }) => (
         <CleanupProject
           key={project}

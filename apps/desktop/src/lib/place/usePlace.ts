@@ -1,5 +1,5 @@
-import type { MachineList } from '@mesa/core';
-import { createContext, type RefObject, useContext } from 'react';
+import type { CloudId, MachineList } from '@mesa/core';
+import { createContext, type RefObject, use } from 'react';
 import type { MachineStatus, NotificationTarget } from '../bridge/platform';
 import type { Client } from '../client';
 
@@ -33,10 +33,14 @@ export type Place = {
   connect: () => void;
   /** Opens the Add machine dialog. */
   add: () => void;
-  /** Opens a machine's setup. */
-  setup: (name: string) => void;
-  /** Opens the move of this Mac to a machine. */
-  move: (name: string) => void;
+  /** Goes on with a machine at a cloud that was not finished. */
+  finish: (name: string, cloud: CloudId) => void;
+  /** Opens a connected machine's page: its agents, and the work that goes to it. */
+  work: (name: string) => void;
+  /** Opens a machine's sign-ins to where its projects have their code; `also` is one that is not there yet. */
+  code: (name: string, also?: string) => void;
+  /** Opens the undo of what was copied to a machine. */
+  undo: (name: string) => void;
 };
 
 export const THIS_MAC: Place = {
@@ -50,8 +54,10 @@ export const THIS_MAC: Place = {
   guard: { current: undefined },
   connect: () => {},
   add: () => {},
-  setup: () => {},
-  move: () => {},
+  finish: () => {},
+  work: () => {},
+  code: () => {},
+  undo: () => {},
 };
 
 /** This Mac, whatever the window shows, with what `place` knows of it. */
@@ -66,4 +72,4 @@ export const aboutMac = ({ mac, known, refreshKnown, changed }: Place): Place =>
 /** A screen rendered on its own is on this Mac. */
 export const PlaceContext = createContext<Place>(THIS_MAC);
 
-export const usePlace = () => useContext(PlaceContext);
+export const usePlace = () => use(PlaceContext);

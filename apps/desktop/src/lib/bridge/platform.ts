@@ -53,11 +53,28 @@ export type FileDrop = { paths: string[]; x: number; y: number };
 
 export type BrowserBounds = { x: number; y: number; width: number; height: number };
 export type BrowserProbe = { url: string; title: string; heading: string };
+/** An HTML file of a checkout, on a machine when its project is there. */
+export type PreviewPage = { machine?: string; project: string; checkout?: string; path: string };
+/** What the page of a preview wants, for the person to decide: a folder's files, or a web address. */
+export type PreviewWants = { kind: 'folder' | 'link'; value: string };
 export type BrowserSelection = { url: string; title: string; selector: string; text: string };
 /** Native child WKWebView; the remote page has no Mesa command capability. */
 export type BrowserHost = {
   owner: () => Promise<{ pid: number; socket: string }>;
   open: (sessionId: string, url: string, bounds: BrowserBounds) => Promise<string>;
+  /** Shows a file in the session's view, sandboxed (docs/adr/0056), in place of what was there. */
+  preview: (sessionId: string, page: PreviewPage, bounds: BrowserBounds) => Promise<void>;
+  /** Lets the preview load the files of a folder it asked for, and loads it again. */
+  allow: (sessionId: string, folder: string) => Promise<void>;
+  /** The page the preview is on now, and the folders it asked for that are not allowed. */
+  previewState: (sessionId: string) => Promise<{ path: string; asked: string[] }>;
+  /** The preview went on to another of its pages. */
+  onPreviewPage: (
+    listener: (event: { session: string; path: string }) => void,
+  ) => Promise<() => void>;
+  onWants: (
+    listener: (event: { session: string; wants: PreviewWants }) => void,
+  ) => Promise<() => void>;
   navigate: (sessionId: string, url: string) => Promise<void>;
   bounds: (sessionId: string, bounds: BrowserBounds) => Promise<void>;
   /** Hides the view, page and history kept, while its panel is hidden. */
@@ -119,6 +136,15 @@ export type MachineHost = {
   onVault: (handler: (machine: string) => void) => Promise<() => void>;
   /** Starts an agent's sign-in there; its lines (`SignInLine`) and codes go as a `follow` of this id. */
   signIn: (machine: string, agent: string) => Promise<string>;
+  /**
+   * The same for a code host's; `agree` once the person agreed to the terms of its program. `more` is for one
+   * signed in to: another GitHub account, or Atlassian beside Bitbucket.
+   */
+  signInCode: (machine: string, host: string, agree: boolean, more: boolean) => Promise<string>;
+  /** Starts what is left to install there; what it shows and what is typed go as a `terminal` of this id. */
+  install: (machine: string, cols: number, rows: number) => Promise<string>;
+  /** The same for the first questions of an agent there, such as its terms, which the person answers. */
+  welcome: (machine: string, agent: string, cols: number, rows: number) => Promise<string>;
 };
 
 /** What a clicked notification opens, on a machine when it came from one. */
@@ -149,6 +175,11 @@ export type Platform = {
   };
   /** A hook event landed in the profile's `sessions/events/` (events.rs, debounced). Returns the unsubscribe. */
   sessions: { onChanged: (handler: () => void) => Promise<() => void> };
+  /**
+   * Something changed right in one of the folders (absolute paths): once for a burst of changes, and
+   * never on a machine, where the caller's own look has to do. Returns the unsubscribe.
+   */
+  files: { onChanged: (folders: string[], handler: () => void) => Promise<() => void> };
   machines: MachineHost;
   /** The app's Dock icon: `badge(count)` shows the count, and 0 clears it. */
   dock: { badge: (count: number) => Promise<void> };

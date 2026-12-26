@@ -10,9 +10,11 @@ import {
   failure,
   fakeBridge,
   fakePlatform,
+  PROJECTS,
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 import { App } from '../App';
 
 const lookups = (calls: string[][]) => calls.filter((args) => args[1] === 'show');
@@ -258,4 +260,37 @@ test('a library invitation says whose it is and joins nothing, and no later link
     ['--json', 'library', 'join', '--', 'mesa://library#first'],
   ]);
   expect(toastTexts(byTestId).at(-1)).toContain('Close the invitation that is open');
+});
+
+test('a file link opens the file at its line on its project page, and not from another profile', async () => {
+  let opened: (urls: string[]) => void = () => {};
+  const { bridge, calls } = fakeBridge({
+    projects: () => envelope(PROJECTS),
+    profile: () => envelope({ profile: 'coast', dir: '/h/coast' }),
+    'files read': () =>
+      envelope({ path: 'docs/a.md', text: 'one\ntwo\n', revision: 'a'.repeat(64), lines: 2 }),
+  });
+  await renderWithMesa(
+    <App />,
+    bridge,
+    fakePlatform({
+      deepLinks: {
+        current: async () => null,
+        onOpen: async (listener) => {
+          opened = listener;
+          return () => {};
+        },
+      },
+    }),
+  );
+  const link =
+    'mesa://file/lantern-cove/docs%2Fa.md?checkout=%2Fsrc%2Flantern-cove&line=2&profile=';
+  const reads = () => calls.filter((args) => args[1] === 'files' && args[2] === 'read');
+  await act(async () => opened([`${link}other`]));
+  expect(guidance()).toContain('This file link belongs to profile other');
+  expect(reads()).toEqual([]);
+  await act(async () => opened([`${link}coast`]));
+  expect((await shownEditor()).line()).toBe(2);
+  // The project's own folder needs no name.
+  expect(reads()[0]).toEqual(['--json', 'files', 'read', '--', 'lantern-cove', 'docs/a.md']);
 });

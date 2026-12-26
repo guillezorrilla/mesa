@@ -20,6 +20,11 @@ fn required<'a>(call: &'a Call, name: &str) -> &'a str {
     call.values.value(name).unwrap_or_default()
 }
 
+/// Whether a flag is given with a value that says something.
+fn truthy_flag(call: &Call, name: &str) -> bool {
+    !required(call, name).is_empty()
+}
+
 /// `refuse`'s message, none when the checks pass, or another answer first (the config's error).
 fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
     let given = |flag: &str| call.values.given(flag);
@@ -199,24 +204,41 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
             };
             format!("{name} must be a whole number, not {v}")
         }
-        "prs show" | "prs drafts" | "prs discard" | "prs resolve" | "prs start" => {
+        "prs start" if given("post") && given("drafts") => "pass one of --drafts and --post".into(),
+        "prs show" | "prs drafts" | "prs edit-draft" | "prs discard" | "prs resolve"
+        | "prs ask" | "prs keep" | "prs finish" | "prs start" => {
             match not_whole(call.arg("number")) {
                 Some(message) => message,
                 None => return Ok(None),
             }
         }
+        "prs checks" => match call.one("number") {
+            None if !truthy_flag(call, "branch") => {
+                "pass the pull request's number or --branch <branch>".into()
+            }
+            Some(_) if given("branch") => "pass a number or --branch, not both".into(),
+            Some(number) if !whole_number(number) => {
+                format!("number must be a whole number, not {number}")
+            }
+            _ => return Ok(None),
+        },
+        "prs send" if truthy_flag(call, "comment") == truthy_flag(call, "log") => {
+            "pass one of --comment and --log".into()
+        }
+        "prs send" => match not_whole(call.arg("number")) {
+            Some(message) => message,
+            None => return Ok(None),
+        },
         "prs draft" | "prs publish" | "prs verdict" => match pr_target(call.one("number")) {
             Some(message) => message,
             None => return Ok(None),
         },
         "prs merge" => {
-            let methods = ["squash", "merge", "rebase"]
-                .iter()
-                .filter(|m| given(m))
-                .count();
+            let methods = crate::prs::merge::method::Method::ALL;
+            let methods = methods.iter().filter(|m| given(m.name())).count();
             let caller = call.values.value("caller").unwrap_or_default();
             if methods > 1 {
-                "pass one of --squash, --merge and --rebase".into()
+                "pass one of --squash, --merge, --rebase and --fast-forward".into()
             } else if given("auto") && given("disable-auto") {
                 "pass one of --auto and --disable-auto".into()
             } else if given("disable-auto") && methods > 0 {
@@ -271,7 +293,7 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
                 call.arg("name")
             )
         }
-        "prs diff" => {
+        "prs diff" | "prs file" => {
             let number = call.arg("number");
             if whole_number(number) {
                 return Ok(None);

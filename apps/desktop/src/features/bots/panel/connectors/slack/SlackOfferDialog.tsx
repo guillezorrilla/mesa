@@ -9,7 +9,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { SOURCE_MARKS } from '@/features/sources/sourceMarks';
 import { PlaceText } from '@/lib/place/PlaceText';
 import { BotAvatar } from '../../../avatar/BotAvatar';
 
@@ -40,16 +39,14 @@ export function SlackOfferDialog(props: {
   onConnect: () => void;
   onDismiss: () => void;
 }) {
-  const { icon: Slack, tint } = SOURCE_MARKS.slack;
   const bot = <BotAvatar avatar="fox-purple" size={32} />;
   return (
     <Dialog open onOpenChange={(open) => !open && props.onDismiss()}>
-      <DialogContent data-testid="slack-offer" className="gap-0 overflow-hidden p-0 sm:max-w-3xl">
+      <DialogContent data-testid="slack-offer" size="large" className="gap-0 overflow-hidden p-0">
         <div className="grid sm:grid-cols-[1fr_19rem]">
-          <div className="flex min-w-0 flex-col gap-6 p-7">
-            <DialogHeader className="gap-3 text-left">
-              <Slack aria-hidden className={`size-7 ${tint}`} />
-              <DialogTitle className="text-2xl">Ask your bots from Slack</DialogTitle>
+          <div className="flex min-w-0 flex-col gap-6 p-6">
+            <DialogHeader>
+              <DialogTitle>Ask your bots from Slack</DialogTitle>
               <DialogDescription>
                 Connect it once, in six short steps, for every bot.
                 {props.first && ' Then make your first bot.'}
@@ -98,11 +95,11 @@ export function SlackOfferDialog(props: {
             </div>
           </figure>
         </div>
-        <DialogFooter className="border-t px-6 py-3">
-          <Button size="sm" variant="ghost" onClick={props.onDismiss}>
+        <DialogFooter className="flex-row justify-end border-t px-6 py-4">
+          <Button variant="outline" onClick={props.onDismiss}>
             Not now
           </Button>
-          <Button size="sm" onClick={props.onConnect}>
+          <Button data-first-focus onClick={props.onConnect}>
             Connect Slack
           </Button>
         </DialogFooter>

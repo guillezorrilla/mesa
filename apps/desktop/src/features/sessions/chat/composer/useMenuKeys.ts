@@ -1,4 +1,5 @@
-import { type KeyboardEvent, useEffect, useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
+import { useResetState } from '@/lib/useResetState';
 
 /**
  * The keys of a menu above the composer, whose field keeps focus: the arrows move over `items`,
@@ -14,11 +15,9 @@ export function useMenuKeys<T>(menu: {
   pick: (item: T) => string;
 }) {
   const { items, query, text } = menu;
-  const [index, setIndex] = useState(0);
-  const [dismissed, setDismissed] = useState<string>();
   // A new query starts at the top.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on query
-  useEffect(() => setIndex(0), [query]);
+  const [index, setIndex] = useResetState(0, query);
+  const [dismissed, setDismissed] = useState<string>();
   const open = query !== undefined && dismissed !== text && items.length > 0;
   const active = open ? items[Math.min(index, items.length - 1)] : undefined;
   const pick = (item: T) => {

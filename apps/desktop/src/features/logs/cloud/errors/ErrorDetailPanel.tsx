@@ -14,9 +14,11 @@ import { ExternalLink, MessageSquareText, Rocket, Wrench } from 'lucide-react';
 import { ExternalLink as Link } from '@/components/controls/ExternalLink';
 import { CountPill } from '@/components/figures/CountPill';
 import { Sparkline } from '@/components/figures/Sparkline';
+import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import type { CloudFilters } from '@/lib/client/projects/logs';
+import { useNow } from '@/lib/time/useNow';
 import { CopyButton } from '../../shared/CopyButton';
 import { dayTime } from '../../shared/logLines';
 import { ServiceDot } from '../../shared/ServiceDot';
@@ -31,9 +33,7 @@ import { ErrorOccurrencesPanel } from './ErrorOccurrencesPanel';
 function Section(props: { title: string; children: React.ReactNode }) {
   return (
     <section aria-label={props.title} className="grid gap-1.5">
-      <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-        {props.title}
-      </h3>
+      <SectionLabel>{props.title}</SectionLabel>
       {props.children}
     </section>
   );
@@ -67,8 +67,8 @@ export function ErrorDetailPanel(props: {
   const json = jsonObject(splitMessage(raw).head);
   const afterDeploy = startedAfter(group, props.deploys);
   // The range the chart spans, as core counts it: `since` back from now.
-  const to = Date.now();
-  const from = Date.parse(sinceTime(props.filters.since ?? '1h', new Date(to)));
+  const now = useNow();
+  const from = Date.parse(sinceTime(props.filters.since ?? '1h', new Date(now)));
   const explore = (extra?: string) =>
     props.onExplore({
       ...props.filters,
@@ -95,8 +95,8 @@ export function ErrorDetailPanel(props: {
             <ServiceDot key={service} service={service} colorKey={`${group.project}/${service}`} />
           ))}
           <span>{group.project}</span>
-          <span>first {dayTime(group.firstSeen)}</span>
-          <span>last {dayTime(group.lastSeen)}</span>
+          <span>first {dayTime(group.firstSeen, now)}</span>
+          <span>last {dayTime(group.lastSeen, now)}</span>
           {group.reported && (
             <span>{group.reported.count.toLocaleString()} in all envs (Error Reporting)</span>
           )}
@@ -147,7 +147,7 @@ export function ErrorDetailPanel(props: {
               className="h-12 gap-0.5 [&>span]:w-2"
               label={`${group.count} errors over the range`}
             />
-            <DeployMarkers deploys={deploysOf(group, props.deploys)} from={from} to={to} />
+            <DeployMarkers deploys={deploysOf(group, props.deploys)} from={from} to={now} />
           </div>
         </Section>
       )}

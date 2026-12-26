@@ -50,6 +50,7 @@ export function fakeUpdates(initial: Partial<UpdateStatus> = {}) {
 export function fakeTerminals() {
   const calls: (string | number)[][] = [];
   const data = new Map<string, (bytes: Uint8Array) => void>();
+  const exits = new Map<string, () => void>();
   let next = 0;
   const host: TerminalHost = {
     open: async (sessionId, cols, rows) => {
@@ -64,11 +65,15 @@ export function fakeTerminals() {
       data.set(termId, listener);
       return () => data.delete(termId);
     },
-    onExit: async () => () => {},
+    onExit: async (termId, listener) => {
+      exits.set(termId, listener);
+      return () => exits.delete(termId);
+    },
     ready: async (termId) => void calls.push(['ready', termId]),
   };
   const push = (termId: string, text: string) => data.get(termId)?.(new TextEncoder().encode(text));
-  return { host, calls, push };
+  const exit = (termId: string) => exits.get(termId)?.();
+  return { host, calls, push, exit };
 }
 
 /**
@@ -132,6 +137,25 @@ export function fakeSessionEvents() {
   };
 }
 
+/** The disk under the file tree: `folders` are those watched now, and `push` plays a change. */
+export function fakeFileWatch() {
+  const watches = new Set<{ folders: string[]; handler: () => void }>();
+  const host: Platform['files'] = {
+    onChanged: async (folders, handler) => {
+      const watch = { folders, handler };
+      watches.add(watch);
+      return () => watches.delete(watch);
+    },
+  };
+  return {
+    host,
+    folders: () => [...watches].flatMap((watch) => watch.folders),
+    push: () => {
+      for (const { handler } of watches) handler();
+    },
+  };
+}
+
 /** Files dropped on the window, handed to every terminal listening. */
 export function fakeFileDrops() {
   const listeners = new Set<(drop: FileDrop) => void>();
@@ -168,6 +192,19 @@ export function fakeMachines(first: MachineStatus = { state: 'connecting', versi
       calls.push(`sign in ${agent} on ${machine}`);
       return 'sign-in';
     },
+    signInCode: async (machine, host, agree, more) => {
+      const how = `${agree ? ', terms agreed' : ''}${more ? ', one more' : ''}`;
+      calls.push(`sign in to ${host} on ${machine}${how}`);
+      return 'sign-in';
+    },
+    install: async (machine) => {
+      calls.push(`install on ${machine}`);
+      return 'install';
+    },
+    welcome: async (machine, agent) => {
+      calls.push(`questions of ${agent} on ${machine}`);
+      return 'welcome';
+    },
     onStatus: async (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -197,6 +234,13 @@ export const fakePlatform = ({
     owner: async () => ({ pid: 42, socket: '/tmp/mesa-browser-42.sock' }),
     open: async () => 'browser-test',
     navigate: async () => {},
+    preview: async () => {},
+    allow: async () => {},
+    previewState: async () => {
+      throw new Error('the preview is closed');
+    },
+    onPreviewPage: async () => () => {},
+    onWants: async () => () => {},
     bounds: async () => {},
     hide: async () => {},
     show: async () => {},
@@ -230,6 +274,7 @@ export const fakePlatform = ({
   menu = { onAbout: async () => () => {} },
   fileDrops = fakeFileDrops().host,
   sessions = fakeSessionEvents().host,
+  files = fakeFileWatch().host,
   machines = fakeMachines().host,
 }: {
   folder?: string | null;
@@ -244,6 +289,7 @@ export const fakePlatform = ({
   menu?: Platform['menu'];
   fileDrops?: Platform['fileDrops'];
   sessions?: Platform['sessions'];
+  files?: Platform['files'];
   machines?: MachineHost;
 } = {}): Platform & {
   pasteboard: string[];
@@ -267,6 +313,7 @@ export const fakePlatform = ({
     browser,
     fileDrops,
     sessions,
+    files,
     machines,
     clipboard: { write: async (text) => void pasteboard.push(text) },
     pasteboard,

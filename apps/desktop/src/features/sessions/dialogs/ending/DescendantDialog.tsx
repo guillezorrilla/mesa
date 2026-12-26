@@ -2,6 +2,7 @@ import type { ManagedRow, TreeRow } from '@mesa/core';
 import { descendantOrder, exited, queued, sessionLabel } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { useCommand } from '@/lib/calls/useCommand';
@@ -28,7 +29,7 @@ export function DescendantDialog(props: {
   return (
     <ActionDialog
       testId="descendant-dialog"
-      size="wide"
+      size="medium"
       title={`${props.action === 'stop' ? 'Stop' : 'Remove'} session and descendants?`}
       description={
         !data
@@ -71,11 +72,7 @@ export function DescendantDialog(props: {
           </li>
         ))}
       </ol>
-      {removalBlocked && (
-        <p className="text-sm text-destructive">
-          Stop live and queued sessions before removing them.
-        </p>
-      )}
+      {removalBlocked && <ErrorLine>Stop live and queued sessions before removing them.</ErrorLine>}
       {props.action === 'remove' && worktrees.length > 0 && (
         <div className="grid gap-3">
           <div className="flex items-center gap-2">

@@ -12,23 +12,9 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, usage_error};
+use crate::sessions::run::headless::{PIPELINE, TEXT_ONLY, headless, lean_profile};
 use crate::sessions::start::launch::{Ctx, GENERAL};
 use crate::shared::process::shell_word;
-
-/// Mesa's own pipeline skills.
-pub(crate) const PIPELINE: [&str; 5] = [
-    "import-notes",
-    "vault-capture",
-    "git-text",
-    "cloud-logs",
-    "bot-suggestions",
-];
-
-/// Those that only turn their input into text: no tool, no file.
-const TEXT_ONLY: [&str; 2] = ["git-text", "bot-suggestions"];
-
-/// What a Claude `bot-suggestions` run runs on.
-pub(crate) const SUGGEST_MODEL: &str = "claude-sonnet-5-5";
 
 /// `RUN_TIMEOUT_SECONDS`: 20 minutes.
 const RUN_TIMEOUT: u64 = 20 * 60;
@@ -536,7 +522,7 @@ impl Run<'_> {
             actor: self.actor.clone(),
             agent: None,
             status: "blocked",
-            decisions: crate::receipts::write::decision_entries(&check.decision),
+            decisions: crate::receipts::decision_entries::decision_entries(&check.decision),
             inputs: self.inputs(),
             outputs: json!({"error": {"code": "guardrail_blocked", "message": crate::shared::text::redact::text(message, self.secrets)}}),
             cost: None,
@@ -590,7 +576,7 @@ impl Run<'_> {
             actor: self.actor.clone(),
             agent: Some(text("agent").to_owned()),
             status: "ok",
-            decisions: crate::receipts::write::decision_entries(&check.decision),
+            decisions: crate::receipts::decision_entries::decision_entries(&check.decision),
             inputs: self.inputs(),
             outputs: Value::Object(outputs),
             cost: None,
@@ -642,202 +628,6 @@ impl Run<'_> {
             ),
         }
     }
-}
-
-/// The run's agent command (`AGENTS[agent].headless.command`), with the permissions its skill
-/// gets: a text-only run none, a read-only run its few reads, else the profile's `run`; a
-/// pipeline skill's run no vault saves; one of Mesa's own Claude runs its lean profile.
-fn headless(
-    ctx: &Ctx,
-    agent: &str,
-    session_id: Option<&str>,
-    prompt: &str,
-    folder: &str,
-    id: &str,
-    input: &RunInput,
-) -> String {
-    let (skill, model) = (input.skill, input.model);
-    let code = input.code.as_ref().map(|(_, path)| path.as_str());
-    let pipeline = PIPELINE.contains(&skill);
-    let text_only = TEXT_ONLY.contains(&skill);
-    let read_tools: Option<[&str; 3]> = (skill == "cloud-logs").then_some([
-        "Bash(mesa logs gcp:*)",
-        "Bash(mesa logs errors:*)",
-        "Bash(mesa logs counts:*)",
-    ]);
-    let env = if pipeline {
-        "env MESA_VAULT_READ_ONLY=1 "
-    } else {
-        ""
-    };
-    let prompt_word = shell_word(prompt);
-    match agent {
-        "codex" => {
-            let managed = |key: &str| crate::profile::managed::agents::value(key);
-            let policy = managed("agents.codex.approvalPolicy");
-            // A run that only writes text needs no more, whatever the company allows.
-            let sandbox = managed("agents.codex.sandbox").filter(|_| !text_only);
-            format!(
-                "{env}codex exec --json -C {} -c approval_policy={} -c sandbox_mode={} {prompt_word}",
-                shell_word(folder),
-                policy.as_deref().unwrap_or("never"),
-                sandbox.as_deref().unwrap_or(match text_only {
-                    true => "read-only",
-                    false => "workspace-write",
-                })
-            )
-        }
-        "antigravity" => format!(
-            "{env}agy --log-file {} --print {prompt_word} --output-format json",
-            shell_word(&format!("{}/{id}.agy.log", ctx.logs))
-        ),
-        _ => {
-            // A chosen model keeps the run profile's vault access and effort.
-            let lean =
-                lean_profile(skill).map(|(m, vault, effort)| (model.unwrap_or(m), vault, effort));
-            let (mode, allowed): (String, Vec<String>) = if text_only {
-                ("default".into(), vec![])
-            } else if let Some(tools) = read_tools {
-                (
-                    "default".into(),
-                    tools.iter().map(|t| (*t).to_owned()).collect(),
-                )
-            } else {
-                let run = &ctx.config["run"];
-                let allowed = run["allowedTools"]
-                    .as_array()
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(Value::as_str)
-                            .map(str::to_owned)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                (
-                    run["permissionMode"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_owned(),
-                    allowed,
-                )
-            };
-            let mesa: Vec<String> = if lean.is_none_or(|(_, vault, _)| vault) {
-                crate::agents::command::mesa_rules()
-            } else {
-                vec![]
-            };
-            let mut words = vec![
-                format!("{env}claude -p"),
-                prompt_word,
-                format!(
-                    "--session-id {} --output-format {}",
-                    session_id.unwrap_or("undefined"),
-                    if read_tools.is_some() {
-                        "stream-json --verbose --include-partial-messages"
-                    } else {
-                        "json"
-                    }
-                ),
-            ];
-            if let Some((model, _, effort)) = lean {
-                words.push(format!("--model {}", shell_word(model)));
-                if let Some(e) = effort {
-                    words.push(format!("--effort {e}"));
-                }
-                words.push("--strict-mcp-config".into());
-                words.push("--setting-sources project,local".into());
-                let settings = if read_tools.is_some() {
-                    let guard = format!(
-                        "{} hook ask-guard",
-                        ctx.me
-                            .iter()
-                            .map(|w| shell_word(w))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    );
-                    json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": guard}]}]}})
-                } else {
-                    json!({"disableAllHooks": true})
-                };
-                words.push(shell_word(&format!(
-                    "--settings={}",
-                    crate::shared::formats::js_json::compact(&settings)
-                )));
-            }
-            if read_tools.is_some() {
-                words.push(format!("--tools {}", shell_word("Bash,Read,Grep,Glob")));
-            }
-            if let Some(path) = code {
-                words.push(format!("--add-dir {}", shell_word(path)));
-            }
-            words.push(format!("--permission-mode {}", shell_word(&mode)));
-            let mut denied: Vec<&str> = Vec::new();
-            if pipeline {
-                denied.push("Bash(mesa vault save:*)");
-            }
-            if text_only {
-                denied.extend(["Bash", "Edit", "MultiEdit", "Write", "NotebookEdit"]);
-            }
-            let secrets = code.map(secret_denies).unwrap_or_default();
-            denied.extend(secrets.iter().map(String::as_str));
-            if !denied.is_empty() {
-                words.push("--disallowedTools".into());
-                words.extend(denied.iter().map(|d| shell_word(d)));
-            }
-            let allowed: Vec<String> = mesa.into_iter().chain(allowed).collect();
-            if !allowed.is_empty() {
-                words.push("--allowedTools".into());
-                words.extend(allowed.iter().map(|a| shell_word(a)));
-            }
-            words.join(" ")
-        }
-    }
-}
-
-/// `claudeRunProfile`: how one of Mesa's own Claude runs starts: its model, vault access, effort.
-fn lean_profile(skill: &str) -> Option<(&'static str, bool, Option<&'static str>)> {
-    match skill {
-        "vault-capture" => Some(("haiku", true, None)),
-        "git-text" => Some(("haiku", false, Some("low"))),
-        "bot-suggestions" => Some((SUGGEST_MODEL, false, Some("low"))),
-        "session-summary" => Some(("haiku", false, Some("low"))),
-        "import-notes" => Some(("sonnet", true, None)),
-        "cloud-logs" => Some(("sonnet", false, Some("low"))),
-        _ => None,
-    }
-}
-
-/// library.ts `SECRET_FILES`: files of a project a read-only run never reads, nor a bot's Home
-/// that asks (bots/home/reads.rs).
-pub(crate) const SECRET_FILES: [&str; 15] = [
-    ".env*",
-    "*.pem",
-    "*.key",
-    "*.p12",
-    "*.pfx",
-    "*.keystore",
-    "*.jks",
-    "id_rsa*",
-    "id_ed25519*",
-    "*credentials*",
-    "secrets/**",
-    ".git/config",
-    ".npmrc",
-    ".netrc",
-    ".pgpass",
-];
-
-/// library.ts `secretDenies`: the rules that keep a read-only run's file tools off `folder`'s
-/// secrets (`//` starts an absolute path in a Claude Code rule).
-fn secret_denies(folder: &str) -> Vec<String> {
-    ["Read", "Grep", "Glob"]
-        .iter()
-        .flat_map(|tool| {
-            SECRET_FILES
-                .iter()
-                .map(move |f| format!("{tool}(/{folder}/**/{f})"))
-        })
-        .collect()
 }
 
 /// `aboutInput`: which session it is, its goal, then its last INPUT_LINES output lines as plain

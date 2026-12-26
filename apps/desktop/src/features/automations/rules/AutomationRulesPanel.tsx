@@ -1,7 +1,11 @@
 import type { AutomationRule } from '@mesa/core';
 import { describeAutomation, projectLabel } from '@mesa/core/browser';
+import { CalendarClock } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryAlert } from '@/components/status/RetryAlert';
+import { WorkingState } from '@/components/status/WorkingState';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,6 +13,7 @@ import { BotMark } from '@/features/bots/avatar/BotMark';
 import { stamp } from '@/features/bots/when';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { RUN_MARKS } from '../runs/runWords';
 import { SchedulerOffer, SchedulerStep } from '../scheduler/SchedulerStep';
@@ -20,6 +25,7 @@ import { AutomationRuleDialog } from './AutomationRuleDialog';
  * run, a toggle and removal; the scheduler's step shows while they cannot run.
  */
 export function AutomationRulesPanel(props: { automations: Automations; project?: string }) {
+  const now = useNow();
   const { rules, scheduler, refresh } = props.automations;
   const run = useRun();
   const { act, acting } = useAct();
@@ -36,17 +42,35 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
   const shown = rules.data?.filter((rule) => !props.project || rule.project === props.project);
   const lastRun = (name: string, project: string) =>
     scheduler.data?.runs.filter((r) => r.rule.name === name && r.rule.project === project).at(-1);
+  const add = <Button onClick={() => setAdding(true)}>Add automation</Button>;
+  // One cause is said once, over whichever could not be read.
+  const failed = [
+    rules.error && { title: 'The automations could not be read', message: rules.error.message },
+    scheduler.error && {
+      title: "The scheduler's state could not be read",
+      message: scheduler.error.message,
+    },
+  ].filter((each, i, all) => each && all.findIndex((one) => one?.message === each.message) === i);
   return (
     <section aria-label="Automation rules" className="space-y-3">
       <SchedulerStep scheduler={scheduler} />
-      <Button onClick={() => setAdding(true)}>Add automation</Button>
-      {rules.error && (
-        <p role="alert" className="text-destructive">
-          {rules.error.message}
-        </p>
+      {shown?.length !== 0 && add}
+      {failed.map((each) => each && <RetryAlert key={each.title} {...each} onRetry={refresh} />)}
+      {!rules.error && !rules.data && (
+        <div className="grid min-h-60">
+          <WorkingState>Reading your automations</WorkingState>
+        </div>
       )}
-      {rules.busy && !rules.data && <Muted>Loading automations...</Muted>}
-      {shown?.length === 0 && <Muted>No automations defined.</Muted>}
+      {shown?.length === 0 && (
+        <div className="grid min-h-60 rounded-lg border">
+          <CenteredState
+            icon={CalendarClock}
+            title="No automations yet"
+            message="A rule starts a session, or types into one, at a time or when something happens."
+            action={add}
+          />
+        </div>
+      )}
       {shown?.map((rule) => {
         const last = lastRun(rule.name, rule.project);
         return (
@@ -96,7 +120,7 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
                 {last && (
                   <Muted size="xs">
                     Last run {RUN_MARKS[last.status].label.toLowerCase()},{' '}
-                    {stamp(last.endedAt ?? last.trigger.at, Date.now())}
+                    {stamp(last.endedAt ?? last.trigger.at, now)}
                     {last.reason ? `: ${last.reason}` : ''}
                   </Muted>
                 )}

@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { type ReactNode, useId, useRef } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { cn } from '@/lib/utils';
 import { StepMark } from './StepMark';
@@ -20,8 +20,8 @@ export function StepSection(props: {
 }) {
   const id = useId();
   const { done, open, onToggle } = props;
-  const opened = useRef(false);
-  opened.current ||= open;
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
   return (
     <li className={cn('rounded-lg border', open && 'bg-card')} data-testid="step-section">
       <h3>
@@ -32,7 +32,7 @@ export function StepSection(props: {
           disabled={!onToggle}
           onClick={onToggle}
           className={cn(
-            'flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            'flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
             onToggle && !open && 'hover:bg-accent',
           )}
         >
@@ -54,7 +54,7 @@ export function StepSection(props: {
           )}
         </button>
       </h3>
-      {opened.current && (
+      {opened && (
         <div id={id} hidden={!open} className="space-y-4 pr-4 pb-4 pl-12">
           {props.line && <Muted className="-mt-1">{props.line}</Muted>}
           {props.children}

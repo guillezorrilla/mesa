@@ -4,6 +4,7 @@ pub mod capitalize;
 pub mod collate;
 pub mod duration;
 pub mod js_regex;
+pub mod one_line;
 pub mod redact;
 pub mod slug;
 pub mod untrusted;

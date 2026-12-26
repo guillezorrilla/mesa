@@ -34,7 +34,7 @@ export function useMentionMenu(
     if (!query || !project) return setFound(none);
     let live = true;
     const timer = setTimeout(async () => {
-      const hits = await call('files.search', { project, checkout, query });
+      const hits = await call('files.find', { project, checkout, query, skipIgnored: true });
       if (live) setFound(hits.ok ? hits.data.hits.slice(0, FILES).map(({ path }) => path) : none);
     }, TYPING_MS);
     return () => {

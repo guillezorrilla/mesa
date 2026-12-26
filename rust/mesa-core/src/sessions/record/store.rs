@@ -241,7 +241,7 @@ fn fields() -> Vec<(&'static str, S)> {
             o(obj(vec![
                 ("pr", int(1.0, SAFE)),
                 ("round", int(1.0, SAFE)),
-                ("mode", Enum(&["drafts", "post"])),
+                ("mode", Enum(&crate::prs::review::defaults::MODES)),
                 ("head", Matches(|s| hex(s, 40..=64))),
             ])),
         ),
@@ -300,7 +300,13 @@ fn event(e: &Value) -> bool {
                 ("comment", text()),
                 (
                     "kind",
-                    opt(Enum(&["response", "change", "browser", "notes"])),
+                    opt(Enum(&[
+                        "response",
+                        "change",
+                        "browser",
+                        "notes",
+                        "pull-request",
+                    ])),
                 ),
                 ("notes", opt(list(text()))),
                 ("path", opt(text())),

@@ -26,7 +26,7 @@ export function BoardColumn(props: { column: Column; dimmed: boolean; children: 
     >
       <h2 className="flex h-7 items-center gap-2 px-1 font-medium text-muted-foreground text-xs">
         {to ? <StatusLabel {...to} /> : <span className="truncate">{name}</span>}
-        <span className="text-muted-foreground/70 tabular-nums">{rows.length}</span>
+        <span className="text-muted-foreground tabular-nums">{rows.length}</span>
       </h2>
       {props.children}
     </section>

@@ -1,7 +1,16 @@
 // @vitest-environment happy-dom
 import type { CheckResult, TreeRow } from '@mesa/core';
 import { expect, test } from 'vitest';
-import { click, envelope, fakeBridge, managedRow, renderWithMesa, toasts } from '@/lib/testing';
+import {
+  button,
+  click,
+  envelope,
+  fakeBridge,
+  fakePlatform,
+  managedRow,
+  renderWithMesa,
+  toasts,
+} from '@/lib/testing';
 import { useRunCheck } from './useRunCheck';
 
 const row = {
@@ -34,7 +43,10 @@ function Probe() {
 test("Run check runs the project's check in the session's folder: a pass is one line, a failure its errors", async () => {
   let next = result({});
   const { bridge, calls } = fakeBridge({ check: () => envelope(next) });
-  const byTestId = await renderWithMesa(<Probe />, bridge);
+  const copied: string[] = [];
+  const platform = fakePlatform();
+  platform.clipboard.write = async (text) => void copied.push(text);
+  const byTestId = await renderWithMesa(<Probe />, bridge, platform);
   await click(document.querySelector('button') ?? undefined);
   expect(calls.find((args) => args[1] === 'check')).toEqual([
     '--json',
@@ -53,5 +65,6 @@ test("Run check runs the project's check in the session's folder: a pass is one 
     'alert',
     'check failed: pnpm verify exited 1 (4.2 s); log /tmp/checks/abcd1234.log\ntide.test.ts\nFAIL tide row 3',
   ]);
-  expect(document.body.textContent).toContain('Copy log path');
+  await click(button('Copy log path'));
+  expect(copied).toEqual(['/tmp/checks/abcd1234.log']);
 });

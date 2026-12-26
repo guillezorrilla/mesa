@@ -14,6 +14,7 @@ import { DEFAULT_COMMIT_RECIPE, DEFAULT_PULL_REQUEST_RECIPE } from '../git/recip
 import { CloudViewSchema, GcpLogsSchema } from '../logs/gcp-config.js';
 import { PHONE_PUSH_FIELDS } from '../phone/away.js';
 import {
+  EDITOR_OVERRIDE_FIELDS,
   GIT_OVERRIDE_FIELDS,
   WORKTREE_OVERRIDE_FIELDS,
   withCarryRenamed,
@@ -245,7 +246,7 @@ const ConfigShape = z.strictObject({
         .enum(['native', 'shift-enter'])
         .default(DEFAULT_TERMINAL_PREFERENCES.newlineKey),
       wezTermNewTab: z.boolean().default(DEFAULT_TERMINAL_PREFERENCES.wezTermNewTab),
-      // Copy and Replies over a session terminal on hover, for the agent's latest reply.
+      // Copy over a session terminal on hover, for the agent's latest reply.
       messageActions: z.boolean().default(DEFAULT_TERMINAL_PREFERENCES.messageActions),
       // How a session with no choice of its own opens: Terminal, or Chat over its transcript.
       sessionView: z.enum(SESSION_VIEWS).default(DEFAULT_TERMINAL_PREFERENCES.sessionView),
@@ -274,9 +275,15 @@ const ConfigShape = z.strictObject({
     .prefault({}),
   editor: z
     .strictObject({
+      openIn: EDITOR_OVERRIDE_FIELDS.openIn.default('mesa'),
+      autosave: z.boolean().default(true),
+      // Unset, the editor's font is the terminal's.
+      fontFamily: z.string().trim().min(1).max(200).optional(),
       fontSize: z.number().int().min(10).max(24).default(13),
       tabSize: z.number().int().min(2).max(8).default(2),
-      wordWrap: z.boolean().default(false),
+      wordWrap: z.boolean().default(true),
+      // How a Markdown file opens.
+      markdown: z.enum(['rendered', 'source']).default('rendered'),
       vim: z.boolean().default(false),
       external: z
         .array(z.string().min(1))
@@ -286,6 +293,10 @@ const ConfigShape = z.strictObject({
           'must be an absolute executable argv with one {file} argument',
         )
         .default([]),
+    })
+    .refine(({ openIn, external }) => openIn !== 'external' || external.length > 0, {
+      path: ['openIn'],
+      message: 'external needs an editor: set editor.external first',
     })
     .prefault({}),
   worktrees: z
@@ -381,7 +392,7 @@ const ConfigShape = z.strictObject({
     .strictObject({
       /** Whether a session with a project shows the Logs panel's button; a project's mesa.yaml overrides it. */
       panel: z.boolean().default(true),
-      /** Retired: Logs is always in the sidebar's More menu. Accepted and ignored. */
+      /** Retired: Logs is always in the sidebar. Accepted and ignored. */
       cloudTab: z.boolean().default(true),
       /** Where Cloud Logs reads; unset, Logs shows its setup. */
       gcp: GcpLogsSchema.optional(),

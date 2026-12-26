@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import type { useChange } from '@/lib/calls/useChange';
 import { useCommand } from '@/lib/calls/useCommand';
 import { PlaceText } from '@/lib/place/PlaceText';
+import { useNow } from '@/lib/time/useNow';
 import { AskLine } from '../AskLine';
 import { PeopleField } from '../PeopleField';
 import { DefaultBotField } from './DefaultBotField';
@@ -27,7 +28,7 @@ export function SlackPanel(props: {
   const works = slack.status === 'connected';
   const deaf = works ? deafWords(slack) : undefined;
   const app = slack.bot.name ?? 'the app';
-  const now = Date.now();
+  const now = useNow();
   const people =
     askers.data?.askers ?? slack.askers.map((id): { id: string; name?: string } => ({ id }));
   const set = async (member: string, add: boolean) => {

@@ -1,9 +1,7 @@
 //! `mesa slack` against the fake Slack of tests/common/slack.rs.
-#![cfg(debug_assertions)]
 
 // Only common::Live: the recorded cases' half of the harness goes unused here.
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::slack::{APP_TOKEN, BOT_TOKEN, Slack};

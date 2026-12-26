@@ -1,6 +1,7 @@
 import {
   isAppShareLink,
   isLibraryInvitation,
+  parseFileUri,
   parseSessionUri,
   repositoryUrl,
   UPDATE_LINK,
@@ -12,6 +13,8 @@ import { useCall } from '@/lib/calls/useCommand';
 /** The existing native dispatcher: startup links wait for this bridge's active profile. */
 export function useMesaLinks(actions: {
   session: (id: string) => void;
+  /** Opens a file on its project's page, which reads it only from the project's own folders. */
+  file: (file: NonNullable<ReturnType<typeof parseFileUri>>) => void;
   clone: (url: string) => void;
   /** Shows the share a link names; nothing starts from it until the person says so. */
   share: (link: string) => void;
@@ -22,6 +25,7 @@ export function useMesaLinks(actions: {
   const { deepLinks } = usePlatform();
   const call = useCall();
   const openSession = useEffectEvent(actions.session);
+  const openFile = useEffectEvent(actions.file);
   const openClone = useEffectEvent(actions.clone);
   const openShare = useEffectEvent(actions.share);
   const openLibrary = useEffectEvent(actions.library);
@@ -47,7 +51,9 @@ export function useMesaLinks(actions: {
       for (const url of urls) {
         // The update link is the updater's, in Rust (`mesa update install`).
         if (!current() || !url.startsWith('mesa:') || url === UPDATE_LINK) continue;
-        const target = parseSessionUri(url);
+        const session = parseSessionUri(url);
+        const file = parseFileUri(url);
+        const target = session ?? file;
         if (target && loading) {
           pending.push(url);
           continue;
@@ -55,21 +61,28 @@ export function useMesaLinks(actions: {
         const version = ++request;
         if (target) {
           if (!profile) {
-            explain('Cannot read the active profile. Open the session from its profile.');
+            explain(
+              `Cannot read the active profile. Open the ${file ? 'file' : 'session'} from its profile.`,
+            );
             continue;
           }
           if (target.profile !== undefined && target.profile !== profile) {
             explain(
-              `This session link belongs to profile ${target.profile}. Open Mesa in that profile.`,
+              `This ${file ? 'file' : 'session'} link belongs to profile ${target.profile}. Open Mesa in that profile.`,
             );
             continue;
           }
-          const result = await call('sessions.show', { id: target.id });
-          if (!current() || version !== request) continue;
-          if (result.ok && result.data.id === target.id) {
+          if (file) {
             explain();
-            openSession(target.id);
-          } else explain(`Session ${target.id} is unavailable in the active profile.`);
+            openFile(file);
+          } else if (session) {
+            const result = await call('sessions.show', { id: session.id });
+            if (!current() || version !== request) continue;
+            if (result.ok && result.data.id === session.id) {
+              explain();
+              openSession(session.id);
+            } else explain(`Session ${session.id} is unavailable in the active profile.`);
+          }
         } else if (isAppShareLink(url)) {
           explain();
           openShare(url);

@@ -27,7 +27,7 @@ export function useIdleDelivery(
   const call = useCall();
   const busy = useRef(false);
   const [holdEnds, setHoldEnds] = useState<string>();
-  const deliver = useEffectEvent(async () => {
+  const deliver = async () => {
     if (busy.current) return;
     busy.current = true;
     try {
@@ -39,12 +39,13 @@ export function useIdleDelivery(
     } finally {
       busy.current = false;
     }
-  });
+  };
+  const deliverNow = useEffectEvent(deliver);
   const enabled = commands.join(' ');
   useEffect(() => {
     if (!enabled) return;
-    void deliver();
-    const timer = window.setInterval(() => void deliver(), IDLE_DELIVERY_INTERVAL_MS);
+    void deliverNow();
+    const timer = window.setInterval(() => void deliverNow(), IDLE_DELIVERY_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [enabled]);
   useAt(enabled ? holdEnds : undefined, deliver);
@@ -58,6 +59,6 @@ export function useIdleDelivery(
     const now = new Set(idle ? idle.split(' ') : []);
     const wentIdle = [...now].some((id) => !wasIdle.current.has(id));
     wasIdle.current = now;
-    if (enabled && wentIdle) void deliver();
+    if (enabled && wentIdle) void deliverNow();
   }, [enabled, idle]);
 }

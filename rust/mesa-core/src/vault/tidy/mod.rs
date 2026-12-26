@@ -119,7 +119,7 @@ pub(crate) fn candidates(vault: &str) -> Result<Vec<Candidate>, Failure> {
             continue;
         };
         let text = String::from_utf8_lossy(&bytes);
-        let Some((fields, body)) = crate::vault::reading::list::parse_note(&text) else {
+        let Some((fields, body)) = crate::vault::reading::note::parse_note(&text) else {
             continue;
         };
         for link in resolve_links(&index, path, body).unwrap_or_default() {

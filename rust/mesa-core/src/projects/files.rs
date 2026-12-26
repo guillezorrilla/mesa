@@ -1,5 +1,5 @@
 //! A project checkout's files as core's files/browse.ts and editor.ts read them: a bounded tree,
-//! a search by name, one UTF-8 file with its revision, and a session's terminal file link. Symlinks are never followed; a name
+//! one UTF-8 file with its revision, and a session's terminal file link. Symlinks are never followed; a name
 //! the collation does not cover, or an unexpected read error, goes to the original.
 
 use std::collections::HashSet;
@@ -10,15 +10,16 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
 
 const MAX_ENTRIES: usize = 1500;
-const MAX_RESULTS: usize = 100;
 const MAX_DEPTH: usize = 12;
 const MAX_TEXT: usize = 64 * 1024;
+/// The most text the editor saves, and the most it opens: past the first it only reads.
+const MAX_EDIT: usize = 2 * 1024 * 1024;
+const MAX_READ: usize = 16 * 1024 * 1024;
 const MAX_SAFE: u64 = 9_007_199_254_740_991;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -30,34 +31,41 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(line) => line,
                 Err(code) => return Some(code),
             };
-            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)?
+            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)
             {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
             };
             let path = call.one("path")?;
-            Some(match read(checkout, path, line)? {
-                Ok(file) => {
+            if call.values.given("head") {
+                return Some(match head(checkout, path) {
+                    Ok(file) => {
+                        let text = file["text"].as_str()?.to_owned();
+                        say_data(json, &file, &text)
+                    }
+                    Err((code, message)) => fail(json, code, &message),
+                });
+            }
+            // The last commit, for what is read of the file from git to be read again after another.
+            let root = checkout["path"].as_str()?;
+            let last = ["rev-parse", "--verify", "--quiet", "HEAD"];
+            let commit = crate::git::command::said(root, &last).ok().flatten();
+            Some(match read_at_most(checkout, path, line, MAX_READ)? {
+                Ok(mut file) => {
+                    file["head"] = json!(commit);
+                    if call.values.value("known") == file["revision"].as_str() {
+                        file.as_object_mut()?.shift_remove("text");
+                        file["unchanged"] = json!(true);
+                        return Some(say_data(json, &file, &format!("{path} is unchanged")));
+                    }
                     let text = file["text"].as_str()?.to_owned();
                     say_data(json, &file, &text)
                 }
                 Err((code, message)) => fail(json, code, &message),
             })
         }
-        // An external editor argv is one profile/config.rs leaves to the original, so an opened config
-        // has none, which openExternalFile refuses before it reads the file.
-        "files open" => {
-            if let Err(code) = line_flag(call)? {
-                return Some(code);
-            }
-            if let Err(code) = crate::git::command::selected_checkout(call, call.one("project")?)? {
-                return Some(code);
-            }
-            let message = "configure editor.external as absolute executable argv with {file}";
-            Some(usage_error(json, message))
-        }
         "files tree" => {
-            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)?
+            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)
             {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
@@ -93,95 +101,39 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let data = json!({"checkout": checkout, "entries": entries, "truncated": truncated});
             Some(say_data(json, &data, &text))
         }
-        "files search" => {
-            let query = call.one("query")?;
-            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)?
-            {
-                Ok(checkout) => checkout,
-                Err(code) => return Some(code),
-            };
-            let content = call.values.given("content");
-            let term = crate::shared::formats::schema::js_trim(query).to_lowercase();
-            if term.is_empty() {
-                return Some(usage_error(json, "search query is required"));
-            }
-            let root = checkout["path"].as_str()?.to_owned();
-            let skip = ignored(&root);
-            let mut hits = Vec::new();
-            let walked = walk(&root, &skip, &mut |entry| {
-                let path = entry["path"].as_str().unwrap_or_default();
-                if entry["kind"] != "file" {
-                    return false;
-                }
-                if !content {
-                    if path.to_lowercase().contains(&term) {
-                        hits.push(json!({"path": path, "line": 1, "preview": path}));
-                    }
-                } else if fs::metadata(Path::new(&root).join(path))
-                    .is_ok_and(|m| m.len() <= MAX_TEXT as u64)
-                {
-                    // A file the editor refuses (binary, not UTF-8, unreadable) is skipped.
-                    if let Some(Ok(file)) = read(checkout.clone(), path, None) {
-                        let text = file["text"].as_str().unwrap_or_default();
-                        for (index, line) in text.split('\n').enumerate() {
-                            if line.to_lowercase().contains(&term) {
-                                // slice(0, 240) without the half of a character it would cut.
-                                let preview = crate::tickets::service::utf16_head(line, 240)
-                                    .or_else(|| crate::tickets::service::utf16_head(line, 239))
-                                    .unwrap_or_default();
-                                hits.push(
-                                    json!({"path": path, "line": index + 1, "preview": preview}),
-                                );
-                                if hits.len() >= MAX_RESULTS {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-                hits.len() >= MAX_RESULTS
-            });
-            let truncated = match walked {
-                Ok(truncated) => truncated,
-                Err((code, message)) => return Some(fail(json, code, &message)),
-            };
-            let text = hits
-                .iter()
-                .map(|h| {
-                    format!(
-                        "{}:{}: {}",
-                        h["path"].as_str().unwrap_or_default(),
-                        h["line"],
-                        h["preview"].as_str().unwrap_or_default()
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            let text = if text.is_empty() {
-                "no matches".to_owned()
-            } else {
-                text
-            };
-            let mode = if content { "content" } else { "name" };
-            let data = json!({"checkout": checkout, "query": query, "mode": mode, "hits": hits, "truncated": truncated});
-            Some(say_data(json, &data, &text))
-        }
         "files write" | "files create" | "files rename" | "files delete" => {
-            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)?
+            let checkout = match crate::git::command::selected_checkout(call, call.one("project")?)
             {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
             };
             let path = call.one("path")?;
+            // A big text is past what one argument can hold, so it is piped in.
+            let piped = match call.name.as_str() {
+                "files write" if !call.values.given("text") => {
+                    let Some(bytes) = crate::cli::piped::read_stdin() else {
+                        return Some(usage_error(json, "pass --text, or the text on stdin"));
+                    };
+                    match String::from_utf8(bytes) {
+                        Ok(text) => Some(text),
+                        Err(_) => return Some(usage_error(json, "the text on stdin is not UTF-8")),
+                    }
+                }
+                _ => None,
+            };
             let text = match call.name.as_str() {
                 "files write" => format!("saved {path}"),
                 "files create" => format!("created {path}"),
                 "files rename" => format!("renamed {} to {path}", call.one("from")?),
                 _ => format!("deleted {path}"),
             };
-            let action = call.name.trim_start_matches("files ");
-            let text_flag = call.values.value("text").unwrap_or_default();
-            let revision = call.values.value("revision").unwrap_or_default();
+            let action = match call.name.trim_start_matches("files ") {
+                "create" if call.values.given("folder") => "create-folder",
+                action => action,
+            };
+            let text_flag = piped.as_deref().or(call.values.value("text"));
+            let text_flag = text_flag.unwrap_or_default();
+            let revision = call.values.value("revision");
             let from = call.one("from").unwrap_or_default();
             let changed = change(action, checkout, path, from, text_flag, revision);
             Some(changed_answer(json, changed, &text))
@@ -191,7 +143,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 /// The CLI's `--line`: `Number` of it, a positive safe integer, checked before core runs.
-fn line_flag(call: &Call) -> Option<Result<Option<u64>, ExitCode>> {
+pub(super) fn line_flag(call: &Call) -> Option<Result<Option<u64>, ExitCode>> {
     let Some(v) = call.values.value("line") else {
         return Some(Ok(None));
     };
@@ -225,8 +177,7 @@ fn ignored(root: &str) -> HashSet<String> {
     }
 }
 
-/// `walk`: folders first, then names by `localeCompare`; `.git`, symlinks and special files
-/// skipped; at most MAX_ENTRIES entries and MAX_DEPTH levels. Whether it stopped short, or why
+/// `walk`: folders first, then names in natural order; `.git`, symlinks and special files skipped; at most MAX_ENTRIES entries and MAX_DEPTH levels. Whether it stopped short, or why
 /// the root does not read.
 fn walk(
     root: &str,
@@ -248,7 +199,7 @@ fn walk(
         let dir = Path::new(w.root).join(relative);
         let read = match fs::read_dir(&dir) {
             Ok(read) => read,
-            Err(e) if relative.is_empty() => return Err(io_failure(&e, &dir)),
+            Err(e) if depth == 0 => return Err(io_failure(&e, &dir)),
             Err(_) => {
                 w.incomplete = true;
                 return Ok(false);
@@ -265,7 +216,7 @@ fn walk(
         children.sort_by(|(a, ka), (b, kb)| {
             kb.is_dir()
                 .cmp(&ka.is_dir())
-                .then_with(|| crate::shared::text::collate::locale_cmp(a, b))
+                .then_with(|| crate::shared::text::collate::natural_cmp(a, b))
         });
         for (name, kind) in children {
             if name == ".git" || kind.is_symlink() || (!kind.is_file() && !kind.is_dir()) {
@@ -316,7 +267,7 @@ fn io_failure(e: &std::io::Error, path: &Path) -> Refusal {
     ("internal", format!("{code}, {}", path.display()))
 }
 
-type Refusal = (&'static str, String);
+pub(super) type Refusal = (&'static str, String);
 
 /// Why an editor change did not happen: a refusal, or a file changed since it was read
 /// (`locked`, with its revision now).
@@ -346,29 +297,34 @@ pub(crate) fn changed_answer(json: bool, changed: Result<Value, Changed>, text: 
 }
 
 /// editor.ts `writeWorkspaceFile`, `createWorkspaceFile`, `renameWorkspaceFile` and
-/// `deleteWorkspaceFile` (`action` write, create, rename or delete) on `path` in `checkout`:
-/// the FileChange.
+/// `deleteWorkspaceFile` (`action` write, create, create-folder, rename or delete) on `path` in
+/// `checkout`: the FileChange. A rename and a delete take a folder too, and need no revision: a person
+/// who acts on a row of the tree has read none. One given is checked.
 pub(crate) fn change(
     action: &str,
     checkout: Value,
     path: &str,
     from: &str,
     text: &str,
-    revision: &str,
+    revision: Option<&str>,
 ) -> Result<Value, Changed> {
     let root = checkout["path"].as_str().unwrap_or_default().to_owned();
     let usage = |m: &str| Changed::Refused(("usage", m.to_owned()));
     // checkedText
     let checked_text = || {
-        if text.len() > MAX_TEXT || text.contains('\0') {
+        if text.len() > MAX_EDIT || text.contains('\0') {
             return Err(usage(
-                "editor text must be UTF-8 without NUL and at most 64 KiB",
+                "editor text must be UTF-8 without NUL and at most 2 MiB",
             ));
         }
         Ok(())
     };
     // checkRevision: the file read now must be the one the editor read.
     let check_revision = |of: &str| -> Result<(), Changed> {
+        let revision = match revision {
+            None if matches!(action, "rename" | "delete") => return Ok(()),
+            revision => revision.unwrap_or_default(),
+        };
         let hex = revision.len() == 64
             && revision
                 .bytes()
@@ -376,7 +332,7 @@ pub(crate) fn change(
         if !hex {
             return Err(usage("expected revision must be a SHA-256 hex digest"));
         }
-        let current = read(checkout.clone(), of, None)
+        let current = read_whole(checkout.clone(), of)
             .unwrap_or_else(|| Err(("not_found", format!("file {of} is unavailable"))))?;
         let now = current["revision"].as_str().unwrap_or_default();
         if now != revision {
@@ -385,12 +341,12 @@ pub(crate) fn change(
         }
         Ok(())
     };
-    let target_of = |of: &str, create: bool| -> Result<String, Changed> {
-        Ok(checked(&root, of, create)
+    let target_of = |of: &str, want: Want| -> Result<String, Changed> {
+        Ok(checked(&root, of, want)
             .unwrap_or_else(|| Err(("not_found", format!("file {of} is unavailable"))))?)
     };
     let revision_of = |of: &str| -> Result<Value, Changed> {
-        let file = read(checkout.clone(), of, None)
+        let file = read_whole(checkout.clone(), of)
             .unwrap_or_else(|| Err(("not_found", format!("file {of} is unavailable"))))?;
         Ok(file["revision"].clone())
     };
@@ -399,20 +355,33 @@ pub(crate) fn change(
         "write" => {
             checked_text()?;
             check_revision(path)?;
-            let target = target_of(path, false)?;
+            let target = target_of(path, Want::File)?;
             let mode = fs::symlink_metadata(&target)
                 .map_err(|e| io(e, &target))?
                 .permissions()
                 .mode();
+            // Reading dropped the file's byte order mark, so saving puts it back.
+            let mut start = [0; 3];
+            let marked = fs::File::open(&target)
+                .and_then(|mut file| file.read_exact(&mut start))
+                .is_ok()
+                && start == *b"\xef\xbb\xbf"
+                && !text.starts_with('\u{feff}');
+            let bytes = if marked {
+                [&start[..], text.as_bytes()].concat()
+            } else {
+                text.as_bytes().to_vec()
+            };
             check_revision(path)?;
-            crate::shared::state::write_atomic(Path::new(&target), text.as_bytes(), mode & 0o7777)
+            crate::shared::state::write_atomic(Path::new(&target), &bytes, mode & 0o7777)
                 .ok_or_else(|| Changed::Refused(("internal", format!("could not write {path}"))))?;
-            let revision = revision_of(path)?;
+            // Of what was written, not of a new read: someone else may have written since.
+            let revision = crate::shared::hash::sha256(&bytes);
             Ok(json!({"checkout": checkout, "path": path, "revision": revision, "action": "write"}))
         }
         "create" => {
             checked_text()?;
-            let target = target_of(path, true)?;
+            let target = target_of(path, Want::New)?;
             let created =
                 crate::shared::state::create_atomic(Path::new(&target), text.as_bytes(), 0o666)
                     .ok_or_else(|| {
@@ -426,10 +395,25 @@ pub(crate) fn change(
                 json!({"checkout": checkout, "path": path, "revision": revision, "action": "create"}),
             )
         }
+        "create-folder" => {
+            let target = target_of(path, Want::New)?;
+            fs::create_dir(&target).map_err(|e| io(e, &target))?;
+            Ok(json!({"checkout": checkout, "path": path, "action": "create"}))
+        }
         "rename" => {
             check_revision(from)?;
-            let source = target_of(from, false)?;
-            let target = target_of(path, true)?;
+            let source = target_of(from, Want::Any)?;
+            let target = target_of(path, Want::New)?;
+            let renamed =
+                json!({"checkout": checkout, "path": path, "from": from, "action": "rename"});
+            if Path::new(&source).is_dir() {
+                if Path::new(&target).starts_with(&source) {
+                    return Err(usage(&format!("{from} cannot be moved into itself")));
+                }
+                // A folder's rename replaces an empty folder at most, never a file.
+                fs::rename(&source, &target).map_err(|e| io(e, &target))?;
+                return Ok(renamed);
+            }
             check_revision(from)?;
             // A destination appearing meanwhile must survive: a rename would replace it.
             match fs::hard_link(&source, &target) {
@@ -440,22 +424,26 @@ pub(crate) fn change(
                 Err(e) => return Err(io(e, &target)),
             }
             fs::remove_file(&source).map_err(|e| io(e, &source))?;
+            if revision.is_none() {
+                return Ok(renamed);
+            }
             let revision = revision_of(path)?;
             Ok(
                 json!({"checkout": checkout, "path": path, "from": from, "revision": revision, "action": "rename"}),
             )
         }
         _ => {
-            let target = target_of(path, false)?;
+            let target = target_of(path, Want::Any)?;
             check_revision(path)?;
-            fs::remove_file(&target).map_err(|e| io(e, &target))?;
+            crate::files::trash::trash(&target)
+                .map_err(|f| Changed::Refused((f.code, f.message)))?;
             Ok(json!({"checkout": checkout, "path": path, "action": "delete"}))
         }
     }
 }
 
 /// files/link.ts `resolveSessionFileLink`: terminal text read as a place in the session's own
-/// checkout (its folder, else the project's root), the file there read to check the line.
+/// checkout (its folder, else the project's root). A line past the end is the editor's to clamp.
 fn link(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let id = call.one("session")?;
@@ -480,32 +468,30 @@ fn link(call: &Call) -> Option<ExitCode> {
         Ok(at) => at,
         Err(failed) => return Some(fail(json, failed.code, &failed.message)),
     };
-    let root =
-        fs::canonicalize(registry.iter().find(|e| e["name"] == project)?["path"].as_str()?).ok()?;
-    let checkout = json!({"project": project, "path": at, "registered": Path::new(&at) == root});
     let Some((path, line)) = file_target(call.one("target")?) else {
         return Some(usage_error(json, "file link needs a path"));
     };
     let Some(line) = line.unwrap_or(Some(1)) else {
         return Some(usage_error(json, "file link line is invalid"));
     };
-    let path = if path.starts_with('/') {
-        crate::worktrees::create::relative(&at, &crate::sessions::record::opened::absolute(path)?)
-    } else {
-        path.to_owned()
+    // As programs print them: `./src/a.ts` and `src/../a.ts` too.
+    let whole = match path.starts_with('/') {
+        true => path.to_owned(),
+        false => format!("{at}/{path}"),
     };
-    let file = match read(checkout, &path, Some(line))? {
-        Ok(file) => file,
-        Err((code, message)) => return Some(fail(json, code, &message)),
-    };
-    let data = json!({"project": project, "checkout": at, "path": file["path"], "line": line});
-    let text = format!("{project}: {}:{line}", file["path"].as_str()?);
+    let whole = crate::sessions::record::opened::absolute(&whole)?;
+    let path = crate::worktrees::create::relative(&at, &whole);
+    if let Err((code, message)) = checked_file(&at, &path)? {
+        return Some(fail(json, code, &message));
+    }
+    let data = json!({"project": project, "checkout": at, "path": path, "line": line});
+    let text = format!("{project}: {path}:{line}");
     Some(say_data(json, &data, &text))
 }
 
 /// file-target.ts `parseFileTarget`: the path and the line it names (`Some(None)`: past a safe
 /// integer), or `None` with no path; `.` stops at a line terminator, as JavaScript's does.
-fn file_target(target: &str) -> Option<(&str, Option<Option<u64>>)> {
+pub(crate) fn file_target(target: &str) -> Option<(&str, Option<Option<u64>>)> {
     let target = crate::shared::formats::schema::js_trim(target);
     if target.contains(['\n', '\r', '\u{2028}', '\u{2029}']) {
         return None;
@@ -532,10 +518,48 @@ fn file_target(target: &str) -> Option<(&str, Option<Option<u64>>)> {
     Some((path, line))
 }
 
-/// `readWorkspaceFile`: the file at `path`, checked part by part, as UTF-8 text with its sha256.
+/// The text of `path` in the last commit, empty and `tracked: false` when that has no such file.
+fn head(checkout: Value, path: &str) -> Result<Value, Refusal> {
+    let relative = git_path::port::relative_file_path(path.to_owned())
+        .map_err(|message| ("usage", message))?;
+    let root = checkout["path"].as_str().unwrap_or_default();
+    let spec = format!("HEAD:./{relative}");
+    let args = ["-C", root, "show", &spec];
+    let ran = crate::shared::process::run_bytes_at_most("git", &args, 10, None, MAX_READ as u64)
+        .flatten()
+        .ok_or_else(|| ("internal", "git did not answer".to_owned()))?;
+    let (tracked, bytes) = ran;
+    let text = if tracked { bytes } else { Vec::new() };
+    let text =
+        String::from_utf8(text).map_err(|_| ("usage", format!("{path} is not UTF-8 text")))?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    Ok(json!({"checkout": checkout, "path": path, "text": text, "tracked": tracked}))
+}
+
+/// `readWorkspaceFile`: the file at `path`, checked part by part, as UTF-8 text with its sha256,
+/// refused past 64 KiB: a file shown inside something else. The editor reads up to MAX_READ.
 pub fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Value, Refusal>> {
+    read_at_most(checkout, path, line, MAX_TEXT)
+}
+
+/// `read` for a file the editor opens: up to MAX_READ.
+pub(crate) fn read_whole(checkout: Value, path: &str) -> Option<Result<Value, Refusal>> {
+    read_at_most(checkout, path, None, MAX_READ)
+}
+
+/// `read`, up to the 2 MiB the editor changes: a new file as part of a diff.
+pub fn read_for_diff(checkout: Value, path: &str) -> Option<Result<Value, Refusal>> {
+    read_at_most(checkout, path, None, MAX_EDIT)
+}
+
+fn read_at_most(
+    checkout: Value,
+    path: &str,
+    line: Option<u64>,
+    most: usize,
+) -> Option<Result<Value, Refusal>> {
     let root = checkout["path"].as_str()?.to_owned();
-    let target = match checked(&root, path, false)? {
+    let target = match checked(&root, path, Want::File)? {
         Ok(target) => target,
         Err(refusal) => return Some(Err(refusal)),
     };
@@ -550,16 +574,17 @@ pub fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Val
         Err(e) => return failed(e),
     }
     let mut bytes = Vec::new();
-    if let Err(e) = file
-        .by_ref()
-        .take(MAX_TEXT as u64 + 1)
-        .read_to_end(&mut bytes)
-    {
+    if let Err(e) = file.by_ref().take(most as u64 + 1).read_to_end(&mut bytes) {
         return failed(e);
     }
     let usage = |m: String| Some(Err(("usage", m)));
-    if bytes.len() > MAX_TEXT {
-        return usage(format!("{path} exceeds the 64 KiB editor limit"));
+    if bytes.len() > most {
+        let limit = if most < 1 << 20 {
+            format!("{} KiB", most >> 10)
+        } else {
+            format!("{} MiB", most >> 20)
+        };
+        return usage(format!("{path} exceeds the {limit} editor limit"));
     }
     if bytes.contains(&0) {
         return usage(format!("{path} is binary"));
@@ -573,13 +598,13 @@ pub fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Val
     if line.is_some_and(|l| l > lines) {
         return usage(format!("line must be between 1 and {lines}"));
     }
-    let revision: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let revision = crate::shared::hash::sha256(&bytes);
     let mut data = json!({"checkout": checkout, "path": path, "text": text, "revision": revision, "lines": lines});
     if let Some(line) = line {
         data["targetLine"] = json!(line);
+    }
+    if bytes.len() > MAX_EDIT {
+        data["readOnly"] = json!(true);
     }
     Some(Ok(data))
 }
@@ -610,16 +635,27 @@ pub fn create_checked(root: &str, path: &str) -> Option<Result<String, Refusal>>
             return Some(Err(("usage", format!("{path} leaves the checkout"))));
         }
     }
-    checked(root, path, true)
+    checked(root, path, Want::New)
 }
 
 /// `checkedFilePath` of an existing file.
 pub fn checked_file(root: &str, path: &str) -> Option<Result<String, Refusal>> {
-    checked(root, path, false)
+    checked(root, path, Want::File)
+}
+
+/// What a path must lead to.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Want {
+    /// Nothing yet, in a folder that is there.
+    New,
+    File,
+    Folder,
+    /// A file or a folder.
+    Any,
 }
 
 /// `checkedFilePath`: each part below the checkout must exist, cross no symlink and stay inside.
-fn checked(root: &str, path: &str, create: bool) -> Option<Result<String, Refusal>> {
+pub(crate) fn checked(root: &str, path: &str, want: Want) -> Option<Result<String, Refusal>> {
     let parts = match git_path::port::relative_file_path(path.to_owned()) {
         Ok(p) => p,
         Err(message) => return Some(Err(("usage", message))),
@@ -633,7 +669,7 @@ fn checked(root: &str, path: &str, create: bool) -> Option<Result<String, Refusa
             Ok(stat) => stat,
             // A file to create is missing, where the rest of the path must lead.
             Err(e)
-                if create
+                if want == Want::New
                     && index == parts.len() - 1
                     && e.kind() == std::io::ErrorKind::NotFound =>
             {
@@ -646,10 +682,13 @@ fn checked(root: &str, path: &str, create: bool) -> Option<Result<String, Refusa
             return refuse(format!("file {path} crosses a symlink"));
         }
         if index == parts.len() - 1 {
-            if create {
+            if want == Want::New {
                 return refuse(format!("file {path} already exists"));
             }
-            if !stat.is_file() {
+            if want == Want::Folder && !stat.is_dir() {
+                return refuse(format!("{path} is not a folder"));
+            }
+            if !stat.is_file() && !(stat.is_dir() && want != Want::File) {
                 return refuse(format!("{path} is not a regular file"));
             }
         } else {

@@ -1,9 +1,11 @@
 import type { TreeRow } from '@mesa/core';
 import { useState } from 'react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
+import { useRefreshOnStamp } from '@/lib/calls/useRefreshOnStamp';
+import { useNow } from '@/lib/time/useNow';
 import { PanelBody } from '../pane/PanelBody';
-import { useRefreshOnStamp } from '../useRefreshOnStamp';
 import { CrewChoices } from './CrewChoices';
 import { CrewHeader } from './CrewHeader';
 import { CrewSetups } from './CrewSetups';
@@ -52,7 +54,7 @@ export function CrewPanel(props: {
     setComposing(
       composing?.key === card.key && composing.kind === kind ? undefined : { key: card.key, kind },
     );
-  const now = Date.now();
+  const now = useNow();
   return (
     <PanelBody label="Crew">
       <CrewHeader
@@ -73,11 +75,7 @@ export function CrewPanel(props: {
           }}
           onAnswered={answered}
         />
-        {gateRefused && (
-          <p role="alert" className="mx-3 text-xs text-state-failed">
-            {gateRefused}
-          </p>
-        )}
+        {gateRefused && <ErrorLine className="mx-3 text-xs">{gateRefused}</ErrorLine>}
         {!rows ? (
           <Muted className="px-3 py-2">{crew.error ? 'Could not read the crew' : 'Reading'}</Muted>
         ) : !cards.length ? (

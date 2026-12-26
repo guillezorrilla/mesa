@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
 import type { SettingsCategory } from '@/features/settings/categories';
-import type { PrRef } from '@/lib/client/projects/prs';
 import { usePlace } from '@/lib/place/usePlace';
-import type { WorkspaceView } from '@/lib/window/workspaceView';
+import { useLatest } from '@/lib/useLatest';
+import { isReviews, type ReviewsView, type WorkspaceView } from '@/lib/window/workspaceView';
 import type { Overlay } from './navigation';
 
 /**
@@ -14,23 +14,30 @@ import type { Overlay } from './navigation';
 export function useWorkspaceNavigation() {
   const [view, setView] = useState<WorkspaceView>({ kind: 'sessions' });
   const [filesDirty, setFilesDirty] = useState(false);
+  /** Whether an open file of any project or session has edits that are not on disk. */
+  const [unsaved, setUnsaved] = useState(false);
   /** Where the person was going when unsaved file edits held them back. */
   const [leave, setLeave] = useState<() => void>();
   const { guard } = usePlace();
-  // The pull request last shown, so going back to Reviews keeps it.
-  const [lastPr, setLastPr] = useState<PrRef>();
-  useEffect(() => {
-    if (view.kind === 'pr') setLastPr({ project: view.project, number: view.number });
-  }, [view]);
+  /** Asks before `go` leaves the project, which ends its unsaved file edits. */
+  const holdBack = useCallback(
+    (go: () => void) =>
+      setLeave(() => () => {
+        setFilesDirty(false);
+        go();
+      }),
+    [],
+  );
+  // Where Reviews is, or was left: its screen is kept there while another shows.
+  const [reviews, setReviews] = useState<ReviewsView>();
+  if (isReviews(view)) {
+    if (view !== reviews) setReviews(view);
+  } else if (reviews?.kind === 'pr' && reviews.at)
+    // Landed there once: coming back stays where the person went from there.
+    setReviews({ kind: 'pr', project: reviews.project, number: reviews.number });
   // The project Reviews is narrowed to, kept while a pull request or another screen shows.
   const [reviewsProject, setReviewsProject] = useProjectFilter(
     view.kind === 'reviews' ? view : undefined,
-  );
-  // Each pull request's detail tab last picked, by project#number, while the app runs.
-  const [prTabs, setPrTabs] = useState<Record<string, string>>({});
-  const setPrTab = useCallback(
-    (key: string, tab: string) => setPrTabs((tabs) => ({ ...tabs, [key]: tab })),
-    [],
   );
   const [overlay, setOverlay] = useState<Overlay>();
   const [settings, setSettings] = useState<{ category: SettingsCategory; project?: string }>();
@@ -55,26 +62,23 @@ export function useWorkspaceNavigation() {
         view.kind === 'project' &&
         (next.kind !== 'project' || next.name !== view.name || next.tab)
       )
-        setLeave(() => () => setView(next));
+        holdBack(() => setView(next));
       else setView(next);
     },
-    [filesDirty, overlay, view],
+    [filesDirty, holdBack, overlay, view],
   );
-  // Another place is another tree, which would drop the edits too.
-  const holds = filesDirty && view.kind === 'project';
+  // Another place is another tree, which would drop every open file's edits too.
+  const holds = unsaved || (filesDirty && view.kind === 'project');
   useEffect(() => {
     if (!holds) return;
-    guard.current = (go) => setLeave(() => go);
+    guard.current = holdBack;
     return () => {
       guard.current = undefined;
     };
-  }, [guard, holds]);
-  const navigateRef = useRef(navigate);
-  useEffect(() => {
-    navigateRef.current = navigate;
-  });
+  }, [guard, holds, holdBack]);
+  const latest = useLatest(navigate);
   /** Stable: always the latest `navigate`, for listeners and work that finishes later. */
-  const navigateLatest = useCallback((next: WorkspaceView) => navigateRef.current(next), []);
+  const navigateLatest = useCallback((next: WorkspaceView) => latest.current(next), [latest]);
   /** Opens Settings on `category`, and Projects on `project`. */
   const openSettings = useCallback((category: SettingsCategory, project?: string) => {
     setSettings({ category, project });
@@ -85,9 +89,8 @@ export function useWorkspaceNavigation() {
     navigate(beforeGuide?.view ?? { kind: 'sessions' });
     if (beforeGuide?.settings) openSettings('organization');
   };
-  /** Leaves the project for the held-back view, dropping its unsaved file edits. */
+  /** Goes on without the unsaved file edits: to the held-back view, or out of the app. */
   const discardPending = () => {
-    setFilesDirty(false);
     leave?.();
     setLeave(undefined);
   };
@@ -103,15 +106,19 @@ export function useWorkspaceNavigation() {
     closeGuide,
     filesDirty,
     setFilesDirty,
+    setUnsaved,
+    /**
+     * Asks before `go`, which ends every screen; undefined while no edit would be lost. The edits
+     * count as unsaved until then, as a quit can still be cancelled.
+     */
+    askFirst: holds ? (go: () => void) => setLeave(() => go) : undefined,
     /** Whether it asks before unsaved file edits are lost. */
     leaving: Boolean(leave),
     discardPending,
     /** Stays on the project, keeping its unsaved file edits. */
     cancelPending: () => setLeave(undefined),
-    lastPr,
+    reviews,
     reviewsProject,
     setReviewsProject,
-    prTabs,
-    setPrTab,
   };
 }

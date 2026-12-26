@@ -61,7 +61,8 @@ pub(crate) fn add(
     name: &str,
     fact: &str,
 ) -> Result<(Value, String, Recorded), Failure> {
-    let fact = crate::vault::save::Redactor::of(config).whole(&crate::vault::daily::one_line(fact));
+    let fact = crate::vault::save::Redactor::of(config)
+        .whole(&crate::shared::text::one_line::one_line(fact));
     let chars = fact.chars().count();
     if fact.is_empty() {
         return Err(Failure::usage("the fact is empty"));

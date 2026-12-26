@@ -42,9 +42,12 @@ export function SavedViews(props: {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
-            className={cn('max-w-64 font-normal', !filter.view && 'text-muted-foreground')}
+            className={cn(
+              'max-w-64 font-normal',
+              filter.view && 'border-primary bg-picked hover:bg-picked',
+            )}
             data-testid="saved-views"
           >
             <Bookmark aria-hidden className="text-muted-foreground" />
@@ -52,10 +55,7 @@ export function SavedViews(props: {
             <ChevronDown aria-hidden className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          className="max-h-(--radix-dropdown-menu-content-available-height) w-72 overflow-y-auto"
-        >
+        <DropdownMenuContent align="start" className="w-72">
           <ChoiceMenuItem checked={!filter.view} onSelect={filter.leaveView}>
             No saved view
           </ChoiceMenuItem>

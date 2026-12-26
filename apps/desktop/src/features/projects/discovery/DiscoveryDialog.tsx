@@ -1,8 +1,9 @@
 import type { NativeLive, NativeProject } from '@mesa/core';
 import { ADOPTION_WARNING, counted } from '@mesa/core/browser';
-import { History } from 'lucide-react';
 import { useState } from 'react';
+import { RetryState } from '@/components/status/RetryState';
 import { warningOf } from '@/components/status/Toast';
+import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import {
@@ -84,8 +85,10 @@ export function DiscoveryDialog(props: {
   return (
     <Dialog open onOpenChange={(open) => !open && !running && props.onCancel()}>
       <DialogContent
+        setup
         data-testid="discovery-dialog"
-        className="flex max-h-[calc(100vh-2rem)] flex-col sm:max-w-3xl"
+        size="large"
+        className="flex max-h-[calc(100vh-2rem)] flex-col"
         onCloseAutoFocus={
           props.returnFocus
             ? (event) => {
@@ -96,17 +99,22 @@ export function DiscoveryDialog(props: {
         }
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <History aria-hidden className="size-5 text-ring" />
-            Find from sessions
-          </DialogTitle>
+          <DialogTitle>Find from sessions</DialogTitle>
           <DialogDescription>
             Folders where Claude Code and Codex ran lately on this machine, and the sessions running
             now. Add to Mesa registers the ticked folders and adopts their conversations.
           </DialogDescription>
         </DialogHeader>
         {progress && <DiscoveryProgressPanel progress={progress} />}
-        {!progress && !data && found.busy && <Muted>Looking for sessions...</Muted>}
+        {!progress && !data && (
+          <div className="grid h-40 place-items-center">
+            {found.busy || !found.error ? (
+              <Working>Looking for sessions</Working>
+            ) : (
+              <RetryState message={found.error.message} onRetry={() => void found.refresh()} />
+            )}
+          </div>
+        )}
         {!progress && data && (
           <>
             <div
@@ -187,7 +195,7 @@ export function DiscoveryDialog(props: {
                 disabled={adoption.skipping}
                 onClick={() => void adoption.skip()}
               >
-                {adoption.skipping ? 'Skipping...' : 'Skip'}
+                {adoption.skipping ? 'Closing...' : 'Not now'}
               </Button>
               {!progress && (
                 <Button

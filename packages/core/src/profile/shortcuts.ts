@@ -17,6 +17,11 @@ export type Shortcuts = Record<ShortcutAction, string>;
 export const FIXED_SHORTCUTS = {
   keyboardShortcuts: 'Mod+/',
   goToFile: 'Mod+P',
+  // In Quick Open: where the setting does not open files, Mesa or the person's own editor.
+  openOther: 'Mod+Shift+Enter',
+  filterFiles: 'Mod+F',
+  // With the keyboard in a terminal, where the tree's filter is not.
+  findInTerminal: 'Mod+F',
   findInFiles: 'Mod+Shift+F',
   startSession: 'Mod+Enter',
   sendFeedback: 'Mod+Enter',
@@ -26,6 +31,16 @@ export const FIXED_SHORTCUTS = {
   // area and back (CONTEXT.md, Side pane); each panel's own key is in the app's list of them.
   focusPane: 'Mod+J',
   fullPane: 'Mod+Shift+M',
+  // In the File area (CONTEXT.md).
+  saveFile: 'Mod+S',
+  closeTab: 'Mod+W',
+  previousTab: 'Ctrl+Tab',
+  wrapLines: 'Alt+Z',
+  nextView: 'Mod+Shift+V',
+  findInText: 'Mod+F',
+  zoomIn: 'Mod+=',
+  zoomOut: 'Mod+-',
+  zoomFit: 'Mod+0',
 } as const;
 
 const RESERVED = new Set(['Mod+Q', 'Mod+W', 'Mod+R', 'Mod+H', 'Mod+M']);

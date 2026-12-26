@@ -33,7 +33,7 @@ fn gh_pr_list(cwd: &str, extra: &[&str]) -> Result<Vec<Value>, &'static str> {
     if !crate::shared::programs::which::on_path("gh") {
         return Err("failed");
     }
-    let ran = crate::shared::process::run_in("gh", &args, 30, cwd, &[]).ok_or("timeout")?;
+    let ran = crate::code::programs::gh_in(cwd, &args, 30).ok_or("timeout")?;
     if !ran.ok {
         return Err("failed");
     }
@@ -54,7 +54,7 @@ fn pull_request(v: &Value) -> Option<Value> {
     }
     let text = |k: &str| o.get(k).filter(|v| v.is_string()).cloned();
     let url = text("url")?;
-    if !crate::prs::list::https_url(url.as_str()?) {
+    if !crate::shared::formats::https_url::https_url(url.as_str()?) {
         return None;
     }
     let state = text("state")

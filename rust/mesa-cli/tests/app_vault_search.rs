@@ -1,8 +1,6 @@
 //! What `mesa vault search` lists by default, and what it takes to see the rest.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bots::mesa;

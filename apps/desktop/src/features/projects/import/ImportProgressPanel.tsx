@@ -1,8 +1,9 @@
 import type { ImportProgress } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
-import { LoaderCircle } from 'lucide-react';
+import { Spinner } from '@/components/status/Spinner';
 import { Muted } from '@/components/text/Muted';
 import { Progress } from '@/components/ui/progress';
+import { useNow } from '@/lib/time/useNow';
 
 /** What the import is doing now, in words. */
 const doing = (progress: ImportProgress | null) =>
@@ -20,6 +21,7 @@ const doing = (progress: ImportProgress | null) =>
  * an import just started, before its first step is read.
  */
 export function ImportProgressPanel(props: { progress: ImportProgress | null }) {
+  const now = useNow();
   const { progress } = props;
   const fetched = progress?.total ? Math.round((progress.done / progress.total) * 100) : 0;
   return (
@@ -29,11 +31,11 @@ export function ImportProgressPanel(props: { progress: ImportProgress | null }) 
       className="space-y-2 rounded-lg border bg-card/60 px-4 py-3"
     >
       <div className="flex items-center gap-2 text-sm">
-        <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-muted-foreground" />
+        <Spinner className="size-4 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate">{doing(progress)}</span>
         {progress && (
           <Muted size="xs" className="shrink-0">
-            started {timeAgo(progress.startedAt, Date.now())}
+            started {timeAgo(progress.startedAt, now)}
           </Muted>
         )}
       </div>

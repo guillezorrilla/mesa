@@ -81,6 +81,30 @@ fn run(name: &str, args: &[String], json: bool) -> Result<ExitCode, Failure> {
                 "sign in with mesa machines sign-in {name} <agent>"
             )));
         }
+        ["agents", "trust", ..] => {
+            return Err(Failure::usage(format!(
+                "answer with mesa machines setup {name} --trust projects, or ask"
+            )));
+        }
+        ["agents", "welcome", ..] => {
+            return Err(Failure::usage(format!(
+                "answer them with mesa machines welcome {name} <agent>"
+            )));
+        }
+        // It runs with a token of the machine's.
+        ["code", "gh", ..] => {
+            return Err(Failure::usage(format!("run gh on {name} itself")));
+        }
+        ["code", what @ ("sign-in" | "sign-out" | "identity"), ..] => {
+            return Err(Failure::usage(format!(
+                "this is mesa machines code {name}, with --{}",
+                if *what == "identity" {
+                    "commit-name"
+                } else {
+                    what
+                }
+            )));
+        }
         _ => {}
     }
     match words.as_slice() {

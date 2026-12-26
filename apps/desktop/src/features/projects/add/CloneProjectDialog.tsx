@@ -2,9 +2,11 @@ import { repositoryUrl } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { warningOf } from '@/components/status/Toast';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
 
 /** Native project links keep their explicit checkout confirmation without a Projects overview. */
 export function CloneProjectDialog(props: {
@@ -13,6 +15,9 @@ export function CloneProjectDialog(props: {
   onCloned: (name: string) => Promise<void>;
 }) {
   const [url, setUrl] = useState(props.url);
+  /** The address that could not be cloned. */
+  const [failed, setFailed] = useState<string>();
+  const { machine, code } = usePlace();
   const run = useRun();
   const { acting, act } = useAct();
   let valid = false;
@@ -33,7 +38,10 @@ export function CloneProjectDialog(props: {
         if (!valid || acting) return;
         void act(async () => {
           const cloned = await run('projects.clone', { url: url.trim() });
-          if (!cloned) return undefined;
+          if (!cloned) {
+            setFailed(url.trim());
+            return undefined;
+          }
           await props.onCloned(cloned.name);
           props.onCancel();
           return warningOf(cloned);
@@ -47,6 +55,22 @@ export function CloneProjectDialog(props: {
         disabled={acting}
         onInput={(event) => setUrl(event.currentTarget.value)}
       />
+      {machine && failed && (
+        <p className="text-sm">
+          A private project needs {machine}'s own sign-in.{' '}
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto p-0"
+            onClick={() => {
+              props.onCancel();
+              code(machine, failed);
+            }}
+          >
+            Connect your code
+          </Button>
+        </p>
+      )}
     </ActionDialog>
   );
 }

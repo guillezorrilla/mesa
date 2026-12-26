@@ -2,9 +2,10 @@ import type { AgentLimits, PlanLimitWindow } from '@mesa/core';
 import { limitStatusText, limitTone } from '@mesa/core/browser';
 import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { AgentMark } from '@/components/figures/AgentMark';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
-import { AgentMark } from '../AgentLabel';
 import { isStale, standingLimit, windowsShown } from '../limits/agentLimits';
 import { LimitBar } from '../limits/LimitBar';
 import { type PercentShown, shownPercent, shownValue, shownWord } from '../limits/percentShown';
@@ -31,6 +32,7 @@ export function LimitChip(props: {
   onRefresh: () => void;
   onUsage: () => void;
 }) {
+  const now = useNow();
   const { agent, shown } = props;
   const [open, setOpen] = useState(false);
   const standing = standingLimit(agent, props.style);
@@ -57,9 +59,9 @@ export function LimitChip(props: {
             props.onRoster(event.currentTarget);
           }}
           className={cn(
-            'flex h-5 shrink-0 items-center gap-1.5 rounded px-1.5 text-xs tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50',
+            'flex h-5 shrink-0 items-center gap-1.5 rounded px-1.5 text-xs tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/80',
             standing
-              ? isStale({ at: standing.at ?? agent.at }, Date.now()) && 'opacity-60'
+              ? isStale({ at: standing.at ?? agent.at }, now) && 'opacity-60'
               : 'text-muted-foreground',
           )}
         >

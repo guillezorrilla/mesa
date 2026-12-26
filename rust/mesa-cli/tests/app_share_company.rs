@@ -1,8 +1,6 @@
 //! A share for the people of one company (ADR-0041): what the store, the record and each Mac get of it.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bucket::{ACCESS, HOST, S3};

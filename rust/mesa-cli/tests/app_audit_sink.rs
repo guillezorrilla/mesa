@@ -1,9 +1,7 @@
 //! The app cases of the company's sink (`audit.sink`): what the scheduler sends, from which profile,
 //! and what it says when it cannot.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::io::Write;
 use std::process::{Command, Stdio};

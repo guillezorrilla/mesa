@@ -1,8 +1,8 @@
 //! packages/core/src/phone/serve/prs.ts `answerPrs`: the review queue, one PR's screen, its
 //! changes and a file's patch, a review started, a draft discarded, a reply drafted, a thread
 //! resolved, a merge, and the PR's news sent to its session; through the owners `mesa prs`, `prs
-//! show|diff|start|discard|draft|resolve|merge` and `pr-events --deliver` use (prs/service.rs, prs/show.rs,
-//! prs/diff.rs, prs/review_start.rs, prs/drafts.rs, prs/resolve.rs, prs/merge.rs, pr_events/delivery.rs).
+//! show|diff|start|discard|draft|resolve|merge` and `pr-events --deliver` use (prs/list/, prs/show/,
+//! prs/changes/diff.rs, prs/review/start.rs, prs/drafts/, prs/resolve.rs, prs/merge/, pr_events/delivery.rs).
 
 use serde_json::{Value, json};
 
@@ -22,16 +22,9 @@ pub fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
         "pr" => pr(call, &target),
         "prChanges" => changes(call, project, &asked["number"]),
         "prDiff" => diff(call, project, asked),
-        "prStart" => {
-            let words: &[&str] = if asked["post"] == true {
-                &["prs", "start", "--post"]
-            } else {
-                &["prs", "start"]
-            };
-            command(call, words, &target).map(
-                |s| json!({"session": s["session"], "existing": s["existing"], "mode": s["mode"]}),
-            )
-        }
+        "prStart" => command(call, &["prs", "start", start_mode(asked)], &target).map(
+            |s| json!({"session": s["session"], "existing": s["existing"], "mode": s["mode"]}),
+        ),
         "prDiscard" => command(
             call,
             &["prs", "discard"],
@@ -62,6 +55,14 @@ pub fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
         "prSend" => send(call, &target),
         _ => return None,
     })
+}
+
+/// The phone asks which each time, so the project's usual choice never stands in.
+fn start_mode(asked: &Value) -> &'static str {
+    match asked["post"] == true {
+        true => "--post",
+        false => "--drafts",
+    }
 }
 
 /// The board's rows, as the phone's PR screen reads them.
@@ -95,20 +96,18 @@ fn pr(call: &Call, target: &[&str]) -> Result<Value, String> {
     let pr = command(call, &["prs", "show"], target)?;
     let rows = board(call)?;
     let project = target[0];
-    let threads: Vec<Value> = pr["threads"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    // Only mine, and of each only what the phone draws.
+    let threads: Vec<Value> = crate::prs::show::my_threads(&pr)
         .map(|t| {
-            let mut t = t.clone();
-            let verdict = t.as_object_mut().and_then(|m| {
-                m.shift_remove("author");
-                m.shift_remove("verdict")
-            });
-            if let Some(v) = verdict.filter(crate::shared::formats::js_json::truthy) {
-                t["verdict"] = v["state"].clone();
+            let mut mine = json!({"id": t["id"], "path": t["path"], "line": t["line"],
+                "body": t["body"], "resolved": t["resolved"]});
+            if t["lastReply"].is_object() {
+                mine["lastReply"] = t["lastReply"].clone();
             }
-            t
+            if let Some(state) = t["verdict"]["state"].as_str() {
+                mine["verdict"] = json!(state);
+            }
+            mine
         })
         .collect();
     let drafts: Vec<Value> = pr["drafts"]
@@ -169,7 +168,7 @@ fn patch(
     } else {
         None
     };
-    let patch = crate::prs::diff::patch(&at, n).map_err(|f| f.message)?;
+    let patch = crate::prs::changes::diff::patch(&at, n).map_err(|f| f.message)?;
     Ok((shown, patch))
 }
 
@@ -177,7 +176,7 @@ fn patch(
 fn changes(call: &Call, project: &str, number: &Value) -> Result<Value, String> {
     let (pr, patch) = patch(call, project, number, true)?;
     let pr = pr.unwrap_or_default();
-    let files: Vec<Value> = crate::phone::answer::changes::patch_files(&patch)
+    let files: Vec<Value> = crate::git::patch_files::patch_files(&patch)
         .into_iter()
         .map(|f| f.row())
         .collect();
@@ -189,7 +188,7 @@ fn changes(call: &Call, project: &str, number: &Value) -> Result<Value, String> 
 fn diff(call: &Call, project: &str, asked: &Value) -> Result<Value, String> {
     let (_, patch) = patch(call, project, &asked["number"], false)?;
     let path = asked["path"].as_str().unwrap_or_default();
-    let file = crate::phone::answer::changes::patch_files(&patch)
+    let file = crate::git::patch_files::patch_files(&patch)
         .into_iter()
         .find(|f| f.path == path);
     match file {
@@ -233,10 +232,15 @@ fn row(p: &Value) -> Value {
         "updatedAt": p["updatedAt"], "url": p["url"]})
 }
 
-/// The `prs` answer: each PR as the phone lists it, and why a project's could not be read.
+/// The `prs` answer: each PR but my own as the phone lists it, and why a project's could not be read.
 fn queue(list: &Value) -> Value {
     let all = |k: &str| list[k].as_array().cloned().unwrap_or_default();
-    let prs: Vec<Value> = all("prs").iter().map(row).collect();
+    let prs = all("prs");
+    let prs: Vec<Value> = prs
+        .iter()
+        .filter(|p| p["turn"] != "mine")
+        .map(row)
+        .collect();
     let text = |v: &Value, k: &str| v[k].as_str().map(str::to_owned);
     let problems: Vec<String> = all("blocked")
         .iter()
@@ -250,7 +254,7 @@ fn queue(list: &Value) -> Value {
                 text(b, "project").unwrap_or_default()
             )
         })
-        .chain(all("problems").iter().map(|p| {
+        .chain(all("problems").iter().chain(&all("missing")).map(|p| {
             format!(
                 "{}: {}",
                 text(p, "project").unwrap_or_default(),
@@ -283,6 +287,37 @@ fn merge(call: &Call, asked: &Value) -> Result<Value, String> {
         {
             Ok(json!({"refused": e["details"]["refused"]}))
         }
+        Err(e) if e["details"]["refused"] == "blocked" => Err(held(&e["details"]["blocked"])),
         Err(e) => Err(crate::sessions::host::client::js_string(&e["message"])),
+    }
+}
+
+/// Why the repository's rules hold a merge back; the phone has no yes to give for it.
+fn held(blocked: &Value) -> String {
+    let why = blocked.as_array().into_iter().flatten();
+    let why: Vec<&str> = why.filter_map(Value::as_str).collect();
+    format!("It cannot be merged yet. {}", why.join(" "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_merge_held_back_says_why_without_the_clis_words() {
+        let why = json!(["It needs an approving review.", "It is still a draft."]);
+        assert_eq!(
+            held(&why),
+            "It cannot be merged yet. It needs an approving review. It is still a draft."
+        );
+    }
+
+    #[test]
+    fn a_start_says_how_the_review_is_left() {
+        let mode = |post: Value| start_mode(&json!({"method": "prStart", "post": post}));
+        assert_eq!(mode(json!(false)), "--drafts");
+        assert_eq!(mode(json!(true)), "--post");
+        // Posting is only ever asked for.
+        assert_eq!(mode(Value::Null), "--drafts");
     }
 }

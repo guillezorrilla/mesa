@@ -4,6 +4,7 @@ import { FoldGroup } from '@/components/lists/FoldGroup';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { useScheduler } from '@/features/automations/scheduler/useScheduler';
+import { useNow } from '@/lib/time/useNow';
 import { BotScheduler } from '../../BotScheduler';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
@@ -18,6 +19,7 @@ import { WaitingRows } from './WaitingRows';
  * The bot's work in folding groups, what waits on the person first, then what it costs. `only` leaves the groups the person picked.
  */
 export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGroup[] }) {
+  const now = useNow();
   const { detail, items, refresh } = work;
   const scheduler = useScheduler();
   const shows = (group: ItemGroup) => !only.length || only.includes(group);
@@ -34,9 +36,7 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
     </ul>
   );
   const asks =
-    work.waits.count ||
-    settledProposals(work.proposals, Date.now()).length ||
-    (work.improvements ? 1 : 0);
+    work.waits.count || settledProposals(work.proposals, now).length || (work.improvements ? 1 : 0);
   /** The groups that hold something, in order. */
   const groups: [string, ReactNode][] = [];
   if (items && shows('needsYou') && asks)

@@ -33,6 +33,7 @@ export { DECISION_SITES, type DecisionSite } from './decisions/sites.js';
 export type { SystemOneProvider } from './decisions/systemone.js';
 export { FEEDBACK_MAX } from './feedback/send.js';
 export { parseFileTarget } from './files/file-target.js';
+export { parseFileUri } from './files/uri.js';
 export { hunkRange } from './git/hunk-range.js';
 export { answeredBy, foldedText, type Moment, type SessionImpact } from './impact/report.js';
 export { daysSince, relativeAgo, shortAgo, timeAgo } from './lib/ago.js';
@@ -116,15 +117,9 @@ export {
 } from './profile/terminal-palettes.js';
 export { repositoryUrl } from './projects/project-url.js';
 export { moveSession, orderSessions, withSessionOrder } from './projects/session-order.js';
-export {
-  actionable,
-  BUCKET_LABELS,
-  bucketRank,
-  commentPlace,
-  prStatus,
-  threadProgress,
-} from './prs/buckets.js';
-export { MERGE_LABELS, MERGE_METHODS } from './prs/merge-methods.js';
+export { commentPlace, threadProgress } from './prs/buckets.js';
+export { REVIEW_WAYS } from './prs/defaults.js';
+export { MERGE_LABELS, MERGE_METHODS, MERGE_WAYS } from './prs/merge-methods.js';
 export { PR_CLIS } from './prs/provider.js';
 export { PROMPT_ONLY, promptGuarded } from './prs/review-guard.js';
 export { canPost, reviewing, reviewsOf } from './prs/review-sessions.js';
@@ -170,7 +165,12 @@ export { DESCENDANTS_CAP } from './sources/browse.js';
 export { describeSource } from './sources/describe.js';
 export { NOTES_MAX_ITEMS } from './sources/notes-limit.js';
 export type { TicketDefaults } from './tickets/defaults.js';
-export { groupByStatus, statusGroupId } from './tickets/status-groups.js';
+export {
+  groupByStatus,
+  sameStatus,
+  statusGroupId,
+  statusOfGroup,
+} from './tickets/status-groups.js';
 export { type TicketStart, ticketBranch } from './tickets/ticket-start.js';
 export { UPDATE_LINK } from './update/feeds.js';
 export { costAlertText } from './usage/alert.js';

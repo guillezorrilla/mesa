@@ -1,7 +1,6 @@
 //! The app cases of `mesa commands` (tests/cases), each run by tests/common.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::case;
 

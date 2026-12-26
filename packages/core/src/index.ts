@@ -83,16 +83,46 @@ export type { DecisionsModel } from './decisions/types.js';
 export type { DiagnosticReport } from './diagnostics/service.js';
 export type { Check, DoctorReport } from './doctor/doctor.js';
 export type { FeedbackInput } from './feedback/send.js';
-export type { FileSearch, FileTree } from './files/browse.js';
-export type { FileChange, WorkspaceFile } from './files/editor.js';
+export type {
+  FileEntry,
+  FileListing,
+  FileMatches,
+  FileSearch,
+  FileStatus,
+  FilesFound,
+  FileTable,
+  FoundFile,
+  ShownFile,
+  TableDelimiter,
+  TextHit,
+  TextRange,
+} from './files/browse.js';
+export type {
+  FileChange,
+  FileHead,
+  FileLook,
+  FileOpened,
+  FoundEditor,
+  WorkspaceFile,
+} from './files/editor.js';
 export type { FileLink } from './files/link.js';
+export type { FilePreview } from './files/preview.js';
 export type { GitBranchDiff } from './git/branch-diff.js';
 export type { GitBranch, GitBranchAction } from './git/branches.js';
 export type { GitCommit, GitPathAction } from './git/changes.js';
 export type { DiffRow, GitDiff } from './git/diff.js';
 export type { GitDiscard } from './git/discard.js';
 export type { GhState } from './git/gh.js';
-export type { GitComparison, GitGraph, GitGraphCommit } from './git/history.js';
+export type {
+  GitBlame,
+  GitBlameRange,
+  GitCommitAction,
+  GitComparison,
+  GitGraph,
+  GitGraphCommit,
+  GitLog,
+  GitLogCommit,
+} from './git/history.js';
 export type { GitFix } from './git/hook-fix.js';
 export type { HunkPick } from './git/hunk.js';
 export type { RepositoryInsight } from './git/insight.js';
@@ -153,8 +183,20 @@ export type { LogSource } from './logs/source-id.js';
 export type { MessagePart } from './logs/tokens.js';
 export type { CloudVolume } from './logs/volume.js';
 export type {
+  CloudDeleted,
+  CloudId,
+  CloudLink,
+  CloudPart,
+  CloudStand,
+  CodeAccount,
+  CodeHost,
+  CodeProject,
+  CommitName,
   Machine,
+  MachineCode,
+  MachineConnect,
   MachineList,
+  MachineRemoved,
   MachineSetup,
   MachineTest,
   SetupStep,
@@ -167,6 +209,7 @@ export type {
   MachineMoveEnd,
   MachineMovePart,
   MachineMovePlan,
+  MachineMoveStep,
   MachineMoveUse,
 } from './machines/move.js';
 export type { MapSaved } from './map/service.js';
@@ -194,9 +237,21 @@ export type { ProjectRow } from './projects/projects.js';
 export type { ProjectSort } from './projects/sort.js';
 export type { SavedPrompt } from './prompts/prompts.js';
 export type { Bucket } from './prs/buckets.js';
-export type { MergeMethod } from './prs/merge-methods.js';
-export type { PrDraft } from './prs/reader.js';
-export type { PrDetail, PrList, PrPatch, PrRow, PrSetupRow } from './prs/service.js';
+export type { CheckedRun, CheckLog, PrChecks, PrComment, PrCreated } from './prs/checks.js';
+export type { PrDefaults, ReviewMode } from './prs/defaults.js';
+export type { MergeMethod, PrMergeMethod, PrMergeRules } from './prs/merge-methods.js';
+export type { PrAnswer, PrDraft, PrFinding } from './prs/reader.js';
+export type {
+  KeptPrList,
+  PrDetail,
+  PrFileText,
+  PrList,
+  PrPatch,
+  PrRow,
+  PrSession,
+  PrSetupRow,
+  PrSince,
+} from './prs/service.js';
 export type { ReviewVoice } from './prs/voice.js';
 export type { Recorded } from './receipts/recorder.js';
 export type { ReceiptEntry } from './receipts/store.js';
@@ -216,11 +271,6 @@ export type {
   BrowserAnnotationInput,
   BrowserAnnotationPreview,
 } from './sessions/input/browser-annotation.js';
-export type {
-  ChangeReview,
-  ChangeReviewInput,
-  ChangeReviewPreview,
-} from './sessions/input/change-review.js';
 export type { SessionImage } from './sessions/input/images.js';
 export type { ListedNote, NotesSent, ReviewNote } from './sessions/input/review-notes.js';
 export type { ReviewDelivery, SavedReview } from './sessions/input/reviews.js';
@@ -241,11 +291,7 @@ export type { NativeDiscovery, NativeLive, NativeProject } from './sessions/nati
 export type { ChatFileEdit } from './sessions/native/file-edits.js';
 export type { NativeHistory, NativeHistoryRow } from './sessions/native/history.js';
 export type { InstructionStatus } from './sessions/native/instructions.js';
-export type {
-  NativeResponse,
-  ResponseReviewPreview,
-  SessionResponses,
-} from './sessions/native/responses.js';
+export type { NativeResponse, SessionResponses } from './sessions/native/responses.js';
 export type { ConversationSearch } from './sessions/native/search.js';
 export type { EachResult } from './sessions/record/each.js';
 export type { SessionRecord, SessionReview, View } from './sessions/record/record.js';

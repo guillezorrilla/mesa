@@ -13,7 +13,7 @@ export function StepFoot(props: {
   return (
     <div className="flex items-center justify-between gap-2">
       {props.onBack ? (
-        <Button type="button" variant="ghost" disabled={props.busy} onClick={props.onBack}>
+        <Button type="button" variant="outline" disabled={props.busy} onClick={props.onBack}>
           Back
         </Button>
       ) : (

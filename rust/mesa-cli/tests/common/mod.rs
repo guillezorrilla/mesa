@@ -19,7 +19,15 @@ pub mod bucket;
 #[allow(dead_code)]
 pub mod cloud;
 #[allow(dead_code)]
+pub mod clouds;
+#[allow(dead_code)]
+pub mod code_hosts;
+#[allow(dead_code)]
 pub mod company;
+#[allow(dead_code)]
+pub mod door;
+#[allow(dead_code)]
+pub mod google;
 #[allow(dead_code)]
 pub mod http;
 #[allow(dead_code)]
@@ -30,6 +38,8 @@ pub mod machine_moves;
 pub mod machines;
 #[allow(dead_code)]
 pub mod moves;
+#[allow(dead_code)]
+pub mod prs;
 #[allow(dead_code)]
 pub mod share;
 #[allow(dead_code)]
@@ -117,7 +127,8 @@ const READERS: [&str; 9] = [
     "/usr/sbin/scutil",
     "/usr/libexec/PlistBuddy",
 ];
-const TIMEOUT: Duration = Duration::from_secs(60);
+/// Only for a command that hangs: GitHub's Mac takes over a minute for one that takes 10 s here.
+const TIMEOUT: Duration = Duration::from_secs(300);
 // What the binary says of a call no unit answers (unanswered.rs).
 const UNANSWERED: &str = "is not available in this build";
 
@@ -301,9 +312,7 @@ impl Live {
 
     /// A fake tool on the case's PATH (and MESA_TEST_BIN), replacing the refusing one.
     pub fn tool(&self, name: &str, body: &str) {
-        let path = self.bin.join(name);
-        let _ = std::fs::remove_file(&path);
-        script(&path, body);
+        script(&self.bin.join(name), body);
     }
 
     pub fn managed_file(&self) -> PathBuf {
@@ -396,6 +405,29 @@ impl Live {
     pub fn git(&self, dir: &Path, args: &[&str]) {
         git(&self.home, dir, args);
     }
+}
+
+/// Every file of a home that holds `text`.
+#[allow(dead_code)]
+pub fn holding(home: &Path, text: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut folders = vec![home.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let path = entry.path();
+            match entry.file_type().unwrap() {
+                kind if kind.is_dir() => folders.push(path),
+                kind if kind.is_file() => {
+                    let bytes = std::fs::read(&path).unwrap();
+                    if String::from_utf8_lossy(&bytes).contains(text) {
+                        found.push(path);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    found
 }
 
 /// The message of a refusal.
@@ -585,13 +617,12 @@ fn lay_out_home(home: &Path) {
 
 fn fake_tools(bin: &Path, root: &Path) {
     let refuse = |tool: &str| format!("echo 'fake {tool}: refused in an app case' >&2\nexit 97\n");
-    let program = |tool: &str, body: String| (bin.join(tool), format!("#!/bin/sh\n{body}"));
-    let mut tools: Vec<(PathBuf, String)> = Vec::new();
-    tools.extend(REFUSED.iter().map(|tool| program(tool, refuse(tool))));
-    let scripted = SCRIPTED.iter();
-    tools.extend(
-        scripted.map(|(tool, answers)| program(tool, format!("{answers}{}", refuse(tool)))),
-    );
+    for tool in REFUSED {
+        script(&bin.join(tool), &refuse(tool));
+    }
+    for (tool, answers) in SCRIPTED {
+        script(&bin.join(tool), &format!("{answers}{}", refuse(tool)));
+    }
     let tmux = match on_path("tmux") {
         None => "echo 'app case: no tmux on PATH' >&2\nexit 1\n".to_owned(),
         // rust's tmux-safe guard: this case's TMUX_TMPDIR only, and no -S outside the case.
@@ -618,9 +649,7 @@ fn fake_tools(bin: &Path, root: &Path) {
             real = real.display(),
         ),
     };
-    tools.push(program("tmux", tmux));
-    // Before the links, so that none is written through.
-    programs(&tools);
+    script(&bin.join("tmux"), &tmux);
     for path in READERS {
         let name = Path::new(path).file_name().unwrap();
         std::os::unix::fs::symlink(path, bin.join(name)).unwrap();
@@ -964,8 +993,27 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
+/// A program at `path` that runs `body`, kept beside it as `<path>.sh`. The program is a link to one
+/// starter for the whole test process: macOS checks a file the first time it runs, which takes
+/// longer than most of what a case runs. Replace one with `Live::tool`: to write into it changes all.
 fn script(path: &Path, body: &str) {
-    programs(&[(path.to_owned(), format!("#!/bin/sh\n{body}"))]);
+    static STARTER: OnceLock<PathBuf> = OnceLock::new();
+    let starter = STARTER.get_or_init(|| {
+        let file = base().join("starter");
+        programs(&[(file.clone(), "#!/bin/sh\n. \"$0.sh\"\n".to_owned())]);
+        file
+    });
+    let kept = script_body(path);
+    for old in [path, &kept] {
+        let _ = std::fs::remove_file(old);
+    }
+    std::fs::write(kept, body).unwrap();
+    std::fs::hard_link(starter, path).unwrap();
+}
+
+/// Where the program `script` made at `path` keeps what it runs.
+pub fn script_body(path: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.sh", path.display()))
 }
 
 /// Each file written with its text, to be run. A shell writes them: a child that another test's

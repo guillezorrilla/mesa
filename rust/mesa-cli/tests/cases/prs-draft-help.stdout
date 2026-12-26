@@ -1,11 +1,13 @@
 Usage: mesa prs draft <project> [number] --text <string> [flags]
 
-Leave one pending draft comment on a pull request, seen only by you until you submit the review on GitHub or Bitbucket; Mesa never submits; in a project session, the number alone
+Leave one pending draft comment on a pull request, seen only by you until you finish the review (mesa prs finish, or on GitHub or Bitbucket); from an agent's session it is a finding for you to decide on; in a project session, the number alone
 
 Flags:
   --text <string>      The comment
   --path <string>      Inline: the file, with --line
-  --line <string>      Inline: the line in the new version, with --path
+  --line <string>      Inline: the line, or the last one of a range, with --path
+  --from <string>      Inline: the first line of a range that ends at --line
+  --side <string>      Inline: the version the lines are of, new (default) or old, for a removed line
   --reply-to <string>  Reply in this thread (an id from mesa prs show)
   --score <string>     The finding ranked 1-10, how sure and how much it matters; under 7 is not drafted
 

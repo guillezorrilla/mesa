@@ -222,8 +222,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "rewind" => crate::usage::rewind::rewind(call),
         "history" => crate::sessions::native::history::history(call),
         "history search" => crate::sessions::native::history::search(call),
-        "panel" | "prompt" => crate::sessions::record::lookups::session(call, call.arg("session"))
-            .or_else(|| crate::sessions::ops::answer(call)),
+        "panel" | "prompt" | "scrollback" => {
+            crate::sessions::record::lookups::session(call, call.arg("session"))
+                .or_else(|| crate::sessions::ops::answer(call))
+        }
         "show" => crate::sessions::record::lookups::session(call, call.arg("session"))
             .or_else(|| crate::sessions::show::answer(call)),
         "goal" | "diff" => crate::sessions::record::lookups::session(call, call.arg("session"))
@@ -333,13 +335,13 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     Err(failure) => return Some(failure.answer(json)),
                 };
                 let rows = if call.values.given("tree") {
-                    crate::sessions::board::look::tree(rows)
+                    crate::sessions::board::tree::tree(rows)
                 } else {
                     rows
                 };
                 let text = if !rows.is_empty() {
                     // Every row boardLook gives has its id and state as strings.
-                    crate::sessions::board::look::text(&rows, archived).unwrap_or_default()
+                    crate::sessions::board::table::text(&rows, archived).unwrap_or_default()
                 } else if archived {
                     "no archived sessions".into()
                 } else {
@@ -495,8 +497,13 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs errors samples" => crate::logs::cloud::errors::samples(call),
         "logs errors" => crate::logs::cloud::errors::errors(call),
         "logs query" => crate::logs::cloud::gcp::query(call),
-        "files read" | "files open" | "files tree" | "files search" | "files write"
-        | "files create" | "files rename" | "files delete" => crate::projects::files::answer(call),
+        "files editors" | "files open" => crate::projects::open_file::answer(call),
+        "files read" | "files tree" | "files write" | "files create" | "files rename"
+        | "files delete" => crate::projects::files::answer(call),
+        "files list" | "files find" | "files search" | "files show" | "files preview"
+        | "files table" | "files import" | "files reveal" | "files launch" | "files copy" => {
+            Some(crate::files::answer(call))
+        }
         "init" => crate::profile::init::init(call),
         "profile create" => crate::profile::init::profile_create(call),
         "projects update" => crate::projects::update::update(call),
@@ -609,12 +616,19 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "machines"
         | "machines list"
         | "machines add"
+        | "machines connect"
+        | "machines install"
+        | "machines create"
+        | "machines delete"
+        | "machines let-in"
         | "machines test"
         | "machines remove"
         | "machines hosts"
         | "machines terminal"
         | "machines setup"
         | "machines sign-in"
+        | "machines welcome"
+        | "machines code"
         | "machines vault new"
         | "machines vault send"
         | "machines vault sync"
@@ -624,6 +638,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "machines moves undo"
         | "machines moves use"
         | "machines arrive" => crate::machines::command::answer(call),
+        "code" | "code sign-in" | "code sign-out" | "code use" | "code identity"
+        | "code credential" | "code gh" => crate::code::command::answer(call),
         "phone beta" => crate::phone::beta::answer(call),
         "phone push-test" => crate::phone::push::test(call),
         "phone push" => crate::phone::push::push(call),
@@ -649,9 +665,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "tickets" if call.one("project").is_none() => crate::tickets::across::answer(call),
         "tickets scopes" => crate::tickets::scopes::answer(call),
         "tickets last-project" => crate::tickets::last_project::answer(call),
-        "tickets" => {
-            crate::tickets::views::answer(call).or_else(|| crate::tickets::service::answer(call))
-        }
+        "tickets" => crate::tickets::views::commands::answer(call)
+            .or_else(|| crate::tickets::service::answer(call)),
         "tickets show" | "tickets assign" | "tickets progress" | "tickets statuses"
         | "tickets move" | "tickets comment" | "tickets activity" => {
             crate::tickets::item::answer(call)
@@ -663,7 +678,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "tickets unfollow"
         | "tickets tracker"
         | "tickets defaults"
-        | "tickets prompt" => crate::tickets::views::answer(call),
+        | "tickets prompt" => crate::tickets::views::commands::answer(call),
         "obsidian vaults" => crate::vault::obsidian::answer(call),
         "receipts" | "receipts show" => crate::receipts::list::answer(call),
         "config set" => crate::profile::config_set::answer(call),
@@ -690,17 +705,27 @@ fn answer(call: &Call) -> Option<ExitCode> {
             .or_else(|| crate::impact::mark::answer(call)),
         "vault open" => crate::vault::obsidian::open(call),
         "obsidian manager" => crate::vault::obsidian::manager(call),
-        "prs" => crate::prs::service::list(call),
-        "prs setup" => crate::prs::service::setup(call),
+        "prs" => crate::prs::list::answer(call),
+        "prs setup" => crate::prs::setup::answer(call),
         "prs merge" => crate::prs::merge::answer(call),
         "prs show" | "prs drafts" => crate::prs::show::answer(call),
-        "prs diff" => crate::prs::diff::answer(call),
+        "prs diff" => crate::prs::changes::diff::answer(call),
+        "prs file" => crate::prs::changes::file::answer(call),
+        "prs checks" => crate::prs::checks::answer(call),
+        "prs log" => crate::prs::checks::log::answer(call),
+        "prs send" => crate::prs::checks::send::answer(call),
+        "prs create" => crate::prs::create::answer(call),
         "prs draft" => crate::prs::drafts::draft(call),
-        "prs discard" => crate::prs::drafts::discard(call),
+        "prs edit-draft" => crate::prs::drafts::edit::answer(call),
+        "prs discard" => crate::prs::drafts::discard::answer(call),
+        "prs ask" => crate::prs::ask::answer(call),
+        "prs keep" => crate::prs::drafts::keep::answer(call),
+        "prs finish" => crate::prs::finish::answer(call),
         "prs resolve" => crate::prs::resolve::answer(call),
-        "prs start" => crate::prs::review_start::answer(call),
-        "prs publish" => crate::prs::publish::publish(call),
-        "prs verdict" => crate::prs::publish::verdict(call),
+        "prs start" => crate::prs::review::start::answer(call),
+        "prs defaults" => crate::prs::review::defaults::answer(call),
+        "prs publish" => crate::prs::review::publish::publish(call),
+        "prs verdict" => crate::prs::review::verdicts::verdict(call),
         "pr-events" => crate::pr_events::scan::answer(call),
         "notifications"
         | "notifications read"
@@ -724,6 +749,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "agents" => crate::agents::capabilities::answer(call),
         "agents accounts" => Some(crate::agents::sign_in::command::accounts(call)),
         "agents sign-in" => Some(crate::agents::sign_in::command::sign_in(call)),
+        "agents trust" => Some(crate::agents::first_run::trust::answer(call)),
+        "agents welcome" => Some(crate::agents::first_run::welcome::answer(call)),
         "agents models" => Some(crate::agents::models::answer(call)),
         "awake" | "sleep" => crate::sessions::ops::answer(call),
         "resize" => crate::sessions::record::lookups::session(call, call.arg("session"))

@@ -1,7 +1,7 @@
 import type { Bot, ItemGroup } from '@mesa/core';
 import { CalendarClock, House, LayoutDashboard, MessagesSquare, Plug, Target } from 'lucide-react';
 import { Tabs } from 'radix-ui';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CountPill } from '@/components/figures/CountPill';
 import { ABOVE_TOAST } from '@/components/status/Toast';
 import { cn } from '@/lib/utils';
@@ -55,20 +55,22 @@ const TOUR_TABS: Partial<Record<TourStep, TabId>> = {
 
 function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   const { bots, bot, row, asked } = props;
-  const [item, setItem] = useState<string>();
-  useEffect(() => {
-    if (asked) setItem(asked.item);
-  }, [asked]);
+  const touring = useBotsTourContext()?.stepOf(bot.name);
+  // A step of the tour shows its tab, over an item asked for.
+  const [item, setItem] = useState(touring ? undefined : asked?.item);
+  const [tab, setTab] = useState<TabId>((touring && TOUR_TABS[touring]) ?? 'home');
+  const [last, setLast] = useState({ asked, touring });
+  if (last.asked !== asked || last.touring !== touring) {
+    setLast({ asked, touring });
+    if (asked && last.asked !== asked) setItem(asked.item);
+    if (touring && last.touring !== touring) {
+      setItem(undefined);
+      setTab(TOUR_TABS[touring] ?? 'home');
+    }
+  }
   const sessions = bots.sessions.filter((each): each is BotSession => each.managed);
   const work = useBotWork(bot, row, sessions);
-  const [tab, setTab] = useState<TabId>('home');
   const [only, setOnly] = useState<readonly ItemGroup[]>([]);
-  const touring = useBotsTourContext()?.stepOf(bot.name);
-  useEffect(() => {
-    if (!touring) return;
-    setItem(undefined);
-    setTab(TOUR_TABS[touring] ?? 'home');
-  }, [touring]);
   return (
     <section
       aria-label={`${botLabel(bot.name)}'s panel`}
@@ -113,7 +115,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
                   onClick={(event) =>
                     event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
                   }
-                  className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground"
+                  className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80 focus-visible:ring-inset data-[state=active]:bg-picked data-[state=active]:font-medium data-[state=active]:text-foreground"
                 >
                   <Icon aria-hidden className="size-4 shrink-0" />
                   {name}

@@ -66,10 +66,8 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
 }
 
 /** Every bot with what it is doing, in their order. */
-export const withActivity = (bots: readonly Bot[], sessions: readonly TreeRow[]) => {
-  const now = Date.now();
-  return bots.map((bot) => ({ bot, activity: botActivity(bot, sessions, now) }));
-};
+export const withActivity = (bots: readonly Bot[], sessions: readonly TreeRow[], now: number) =>
+  bots.map((bot) => ({ bot, activity: botActivity(bot, sessions, now) }));
 
 /** The last thing a bot's chat said, or why there is none to show. */
 export const lastWords = (home: BotSession | undefined) => {

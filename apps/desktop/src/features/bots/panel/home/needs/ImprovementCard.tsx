@@ -8,6 +8,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { botLabel } from '../../../botName';
 import { since } from '../../../when';
 import { improvementTitle, improvementYes, spends } from './improvementWords';
@@ -18,6 +19,7 @@ import { NeedCard } from './NeedCard';
  * waits for their yes, each answered on its own.
  */
 export function ImprovementCard(props: { news: BotImprovements; onDone: () => Promise<void> }) {
+  const now = useNow();
   const { news } = props;
   const run = useRun();
   const { act, acting } = useAct();
@@ -40,7 +42,7 @@ export function ImprovementCard(props: { news: BotImprovements; onDone: () => Pr
   const from = version && [
     version.author && `From ${version.author}`,
     version.approver && `${version.author ? 'approved' : 'Approved'} by ${version.approver}`,
-    news.at && since(news.at, Date.now()),
+    news.at && since(news.at, now),
   ];
   return (
     <NeedCard
@@ -112,7 +114,7 @@ export function ImprovementCard(props: { news: BotImprovements; onDone: () => Pr
           disabled={acting}
           onClick={() => answer(undefined, false)}
         >
-          Got it
+          Done
         </Button>
       )}
     </NeedCard>

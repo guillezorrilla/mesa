@@ -1,8 +1,6 @@
 //! The app cases of a move to a machine that is run again after the machine was used (ADR-0051).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::path::Path;
 
@@ -204,7 +202,8 @@ fn a_large_file_goes_on_where_it_was_cut_off() {
         all.next().map_or(0, |e| e.metadata().unwrap().len())
     };
     let mut parts = vec![0];
-    for lines in 8..60 {
+    // From just before the large file's turn: each round copies the rest again.
+    for lines in 18..60 {
         two.mode(&format!("cut{lines}"));
         if two.mac.said(&MOVE, "", &[])["ok"] == true {
             break;

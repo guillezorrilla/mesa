@@ -32,7 +32,7 @@ fn search(call: &Call) -> Result<ExitCode, ExitCode> {
     // mesa.sessions.tree(): the board as `mesa sessions --tree` reads it.
     let sessions = match crate::sessions::board::list::empty(call) {
         Some(()) => Vec::new(),
-        None => crate::sessions::board::look::tree(
+        None => crate::sessions::board::tree::tree(
             crate::sessions::board::look::rows(call, "board")
                 .ok_or_else(|| broken("the board".into()))?
                 .map_err(|failed| failed.print(call.json))?,
@@ -251,7 +251,7 @@ fn commands(shortcuts: &Value, can_start: bool) -> Vec<Value> {
     if !can_start {
         start["disabled"] = json!(true);
     }
-    // The CLI has no session in view, which is the one the app's palette shares.
+    // The CLI has no session in view, which is the one the app's palette shares or opens a file beside.
     let mut share = hit(
         "action",
         "share-session",
@@ -259,6 +259,14 @@ fn commands(shortcuts: &Value, can_start: bool) -> Vec<Value> {
         "Open a session first",
     );
     share["disabled"] = json!(true);
+    let mut open = keyed(
+        "action",
+        "open-file",
+        "Open file",
+        "Open a session first",
+        json!("Mod+P"),
+    );
+    open["disabled"] = json!(true);
     vec![
         keyed(
             "navigation",
@@ -306,6 +314,7 @@ fn commands(shortcuts: &Value, can_start: bool) -> Vec<Value> {
         hit("navigation", "doctor", "Doctor", "Check Mesa's health"),
         hit("navigation", "help", "Help", "Read commands and guidance"),
         start,
+        open,
         share,
         keyed(
             "action",

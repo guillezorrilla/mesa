@@ -1,7 +1,8 @@
 import type { CloudErrorGroup } from '@mesa/core';
 import { ALL_ENVS, groupQuery, plainTitle } from '@mesa/core/browser';
 import { BookmarkPlus } from 'lucide-react';
-import { Activity, useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { KeptScreen } from '@/components/layout/KeptScreen';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -35,9 +36,6 @@ export function CloudLogsScreen(props: {
   const asks = useCommand('logs.asks');
   const [saving, setSaving] = useState(false);
   const { mode } = props;
-  // Each view stays mounted once shown, hidden while the other is (Activity), so switching keeps it.
-  const [seenModes, setSeenModes] = useState<ReadonlySet<CloudMode>>(() => new Set([mode]));
-  if (!seenModes.has(mode)) setSeenModes(new Set([...seenModes, mode]));
   // Kept filters a setup change made stale (a removed env or project) fall back: the view is
   // rewritten once with what is left, and a note says what changed until the next choice.
   const restored = gcp
@@ -48,10 +46,14 @@ export function CloudLogsScreen(props: {
     props.onView({ mode, query: restored.filters, ask: props.ask }),
   );
   const stale = restored.notes.join('\n');
+  const [lastStale, setLastStale] = useState('');
+  if (stale !== lastStale) {
+    setLastStale(stale);
+    if (stale) setNotes(restored.notes);
+  }
+  // The workspace owns the view, and other screens write it too: it hears what is left.
   useEffect(() => {
-    if (!stale) return;
-    setNotes(stale.split('\n'));
-    rewrite();
+    if (stale) rewrite();
   }, [stale]);
   if (!loaded) return <CenteredState message="Loading" />;
   if (!gcp)
@@ -107,34 +109,30 @@ export function CloudLogsScreen(props: {
           Reporting.
         </Muted>
       )}
-      {seenModes.has('errors') && (
-        <Activity mode={mode === 'errors' ? 'visible' : 'hidden'}>
-          <CloudErrorsPanel
-            filters={filters}
-            reading={`${projectsLabel(gcp.projects)}${env && env !== ALL_ENVS ? ` ${env}` : ''}`}
-            onAsk={askAbout}
-            onExplore={(query) => go({ mode: 'explorer', query, ask: undefined })}
-            onSession={props.onSession}
-          />
-        </Activity>
-      )}
-      {seenModes.has('explorer') && (
-        <Activity mode={mode === 'explorer' ? 'visible' : 'hidden'}>
-          <CloudExplorerPanel
-            key={props.ask ?? 'new'}
-            filters={filters}
-            conversation={asks.data?.asks.find((a) => a.id === props.ask)}
-            draft={props.prompt}
-            onFilters={(query) => go({ query })}
-            onAsked={(asked) => {
-              void asks.refreshEverywhere();
-              go({ ask: asked.conversation, prompt: undefined });
-            }}
-            onNewConversation={() => go({ ask: undefined, prompt: undefined })}
-            onSession={props.onSession}
-          />
-        </Activity>
-      )}
+      <KeptScreen shown={mode === 'errors'}>
+        <CloudErrorsPanel
+          filters={filters}
+          reading={`${projectsLabel(gcp.projects)}${env && env !== ALL_ENVS ? ` ${env}` : ''}`}
+          onAsk={askAbout}
+          onExplore={(query) => go({ mode: 'explorer', query, ask: undefined })}
+          onSession={props.onSession}
+        />
+      </KeptScreen>
+      <KeptScreen shown={mode === 'explorer'}>
+        <CloudExplorerPanel
+          key={props.ask ?? 'new'}
+          filters={filters}
+          conversation={asks.data?.asks.find((a) => a.id === props.ask)}
+          draft={props.prompt}
+          onFilters={(query) => go({ query })}
+          onAsked={(asked) => {
+            void asks.refreshEverywhere();
+            go({ ask: asked.conversation, prompt: undefined });
+          }}
+          onNewConversation={() => go({ ask: undefined, prompt: undefined })}
+          onSession={props.onSession}
+        />
+      </KeptScreen>
       {saving && <SaveViewDialog filters={restored.filters} onDone={() => setSaving(false)} />}
     </section>
   );

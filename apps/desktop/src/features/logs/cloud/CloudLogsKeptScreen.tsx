@@ -1,4 +1,5 @@
-import { Activity, useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent } from 'react';
+import { KeptScreen } from '@/components/layout/KeptScreen';
 import { FreshFor } from '@/lib/calls/useCommand';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { CloudLogsScreen } from './CloudLogsScreen';
@@ -15,11 +16,10 @@ const chosenView = (view: LogsView | undefined): CloudLogsView | undefined =>
   view?.mode ? { mode: view.mode, query: view.query ?? {}, ask: view.ask } : undefined;
 
 /**
- * Logs as the person left it (CONTEXT.md, Cloud Logs): mounted from its first visit and
- * kept, hidden, while another tab or screen shows (Activity), so its scroll, selection, open rows,
- * drafts and conversation are as they were; a read younger than FRESH_MS is not made again. Its
- * view (Errors or Explorer, the filters, the conversation) is kept per profile, so the tab opened
- * with no view of its own (the sidebar's Logs) comes back to it, after a restart too.
+ * Logs as the person left it (CONTEXT.md, Cloud Logs): a KeptScreen, so its scroll, selection,
+ * open rows, drafts and conversation are as they were; a read younger than FRESH_MS is not made
+ * again. Its view (Errors or Explorer, the filters, the conversation) is kept per profile, so the
+ * tab opened with no view of its own (the sidebar's Logs) comes back to it, after a restart too.
  */
 export function CloudLogsKeptScreen(props: {
   /** The Logs view in the workspace, undefined while another screen shows. */
@@ -31,8 +31,6 @@ export function CloudLogsKeptScreen(props: {
   const [kept, keep, ready] = useLogsKept<CloudLogsView | undefined>('view', undefined);
   // An effect event, so keeping a view waits on the view alone.
   const keepView = useEffectEvent(keep);
-  const [seen, setSeen] = useState(Boolean(view));
-  if (view && !seen) setSeen(true);
   const chosen = chosenView(view);
   // A view with a mode is a choice (a filter, a saved view, Ask about this): kept with its
   // conversation, not the one-off question an error hands to Claude.
@@ -41,10 +39,10 @@ export function CloudLogsKeptScreen(props: {
     if (next) keepView(next);
   }, [view]);
   // Until the profile is known the kept view cannot be read: wait, rather than read the defaults.
-  if (!seen || (!chosen && !ready)) return null;
+  if (!chosen && !ready) return null;
   const shown: CloudLogsView = chosen ?? kept ?? { mode: 'errors', query: {} };
   return (
-    <Activity mode={view ? 'visible' : 'hidden'}>
+    <KeptScreen shown={Boolean(view)}>
       <FreshFor value={FRESH_MS}>
         <CloudLogsScreen
           mode={shown.mode}
@@ -55,6 +53,6 @@ export function CloudLogsKeptScreen(props: {
           onSession={props.onSession}
         />
       </FreshFor>
-    </Activity>
+    </KeptScreen>
   );
 }

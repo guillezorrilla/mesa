@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::bots::advisor::{overdue, store};
 use crate::bots::store as bots;
 use crate::cli::dispatch::Call;
-use crate::notifications::inbox::{automation_item, title};
+use crate::notifications::items::{automation_item, title};
 
 /// How long one stays in the Inbox.
 const DAYS: i64 = 7;
@@ -50,7 +50,7 @@ fn asked(entry: &Value, advisor: &str) -> Option<Value> {
     let reason = entry["reason"].as_str().unwrap_or_default();
     Some(automation_item(
         &entry["at"],
-        title(&crate::vault::daily::one_line(&what)),
+        title(&crate::shared::text::one_line::one_line(&what)),
         json!(format!("{advisor}: {recommends}{reason}")),
         format!("advisor:{}", entry["id"].as_str()?),
         "inbox",

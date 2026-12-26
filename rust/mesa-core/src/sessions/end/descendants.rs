@@ -37,7 +37,7 @@ pub fn order(dir: &Path, id: &str) -> Option<Vec<Linked>> {
         return None;
     }
     let records: Vec<Value> = records.into_iter().map(Value::Object).collect();
-    let now = crate::sessions::board::look::parents_now(&records);
+    let now = crate::sessions::board::successors::parents_now(&records);
     let all: Vec<Linked> = records
         .into_iter()
         .map(|r| {

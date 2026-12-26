@@ -45,6 +45,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
     };
     crate::serve::upkeep::start(call);
+    if crate::shared::system::linux() {
+        // What an earlier Mesa set for the machine's code hosts gets what this one adds.
+        std::thread::spawn(crate::code::settings::renew);
+    }
     let mut calls: Vec<JoinHandle<()>> = Vec::new();
     let open = Open::default();
     let mut caller = Caller::listen();

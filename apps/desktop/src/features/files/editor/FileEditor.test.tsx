@@ -1,68 +1,47 @@
 // @vitest-environment happy-dom
-
-import { getCM } from '@replit/codemirror-vim';
-import { EditorView } from 'codemirror';
 import { act, useState } from 'react';
 import { expect, test } from 'vitest';
-import { fakeBridge, renderWithMesa } from '@/lib/testing';
+import { button, click, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { shownEditor } from '@/lib/testing/editor';
 import { FileEditor } from './FileEditor';
 
-test('Vim normal mode moves by lines without editing the file', async () => {
-  let changed = '';
+test('mixed line endings are no edit, and stay as they are through one', async () => {
+  const typed: string[] = [];
   const { bridge } = fakeBridge();
-  const byTestId = await renderWithMesa(
+  await renderWithMesa(
     <FileEditor
-      path="guide.md"
-      value={'one\ntwo\n'}
-      initialText={'one\ntwo\n'}
-      onChange={(text) => {
-        changed = text;
-      }}
-      preferences={{ fontSize: 13, tabSize: 2, wordWrap: false, vim: true, external: [] }}
+      path="draft.txt"
+      value={'one\r\ntwo\nthree'}
+      onChange={(text) => typed.push(text)}
     />,
     bridge,
   );
-  const host = byTestId('file-editor-vim')[0];
-  if (!host) throw new Error('Vim editor not mounted');
-  const editor = EditorView.findFromDOM(host.querySelector('.cm-editor') as HTMLElement);
-  expect(editor).not.toBeNull();
-  expect(editor && getCM(editor)).not.toBeNull();
-  expect(editor?.state.selection.main.head).toBe(0);
-  await act(async () => {
-    editor?.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
-  });
-  expect(editor?.state.doc.toString()).toBe('one\ntwo\n');
-  expect(editor?.state.selection.main.head).toBeGreaterThan(0);
-  expect(changed).toBe('');
+  const { editor } = await shownEditor();
+  expect(typed).toEqual([]);
+  const range = { startLineNumber: 3, startColumn: 1, endLineNumber: 3, endColumn: 6 };
+  await act(async () => void editor.executeEdits('test', [{ range, text: 'four' }]));
+  expect(typed).toEqual(['one\r\ntwo\nfour']);
 });
 
-test('Vim keeps unsaved text when display preferences rebuild its view', async () => {
-  function Harness() {
+test('a page reads what is typed and can put another text there', async () => {
+  function Page() {
     const [value, setValue] = useState('first');
-    const [fontSize, setFontSize] = useState(13);
     return (
       <>
-        <button type="button" onClick={() => setFontSize(14)}>
-          Larger
+        <button type="button" onClick={() => setValue('first')}>
+          Discard
         </button>
-        <FileEditor
-          path="draft.txt"
-          value={value}
-          initialText="first"
-          onChange={setValue}
-          preferences={{ fontSize, tabSize: 2, wordWrap: false, vim: true, external: [] }}
-        />
+        <output>{value}</output>
+        <FileEditor path="draft.txt" value={value} onChange={setValue} />
       </>
     );
   }
   const { bridge } = fakeBridge();
-  const byTestId = await renderWithMesa(<Harness />, bridge);
-  const current = () =>
-    EditorView.findFromDOM(
-      byTestId('file-editor-vim')[0]?.querySelector('.cm-editor') as HTMLElement,
-    );
-  await act(async () => current()?.dispatch({ changes: { from: 0, to: 5, insert: 'unsaved' } }));
-  expect(current()?.state.doc.toString()).toBe('unsaved');
-  await act(async () => document.querySelector('button')?.click());
-  expect(current()?.state.doc.toString()).toBe('unsaved');
+  await renderWithMesa(<Page />, bridge);
+  const { type, text } = await shownEditor();
+  await type('unsaved');
+  expect(document.querySelector('output')?.textContent).toBe('unsaved');
+  await click(button('Discard'));
+  await act(async () => {});
+  expect(text()).toBe('first');
 });

@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { AgentSchema } from '../agents/agents.js';
 import { PROJECT_TERMINAL_THEMES } from '../profile/terminal-palettes.js';
-import { GIT_OVERRIDE_FIELDS, WORKTREE_OVERRIDE_FIELDS, withCarryRenamed } from './overrides.js';
+import {
+  EDITOR_OVERRIDE_FIELDS,
+  GIT_OVERRIDE_FIELDS,
+  WORKTREE_OVERRIDE_FIELDS,
+  withCarryRenamed,
+} from './overrides.js';
 
 export { slugify } from '../lib/slug.js';
 
@@ -27,6 +32,8 @@ const ProjectSchema = z.strictObject({
   git: z.strictObject(GIT_OVERRIDE_FIELDS).partial().optional(),
   // No `custom`: its colors are each user's own, in their profile.
   terminal: z.strictObject({ theme: z.enum(PROJECT_TERMINAL_THEMES).optional() }).optional(),
+  // Where a file of the project opens; the editor itself is each person's own.
+  editor: z.strictObject(EDITOR_OVERRIDE_FIELDS).partial().optional(),
   /** Whether its sessions show the Logs panel's button (CONTEXT.md, Logs panel). */
   logs: z.strictObject({ panel: z.boolean().optional() }).optional(),
   // Whether its sessions may be shared, or only to the person's own store (CONTEXT.md, Share).

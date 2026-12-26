@@ -1,7 +1,8 @@
 import type { CompanyPart, CompanySetup, LibraryLook } from '@mesa/core';
 import { useState } from 'react';
-import { Muted } from '@/components/text/Muted';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { useCommand } from '@/lib/calls/useCommand';
+import { Middle } from '../../Middle';
 import type { CompanyGuide } from '../../useCompanyGuide';
 import { AskLibrary } from './AskLibrary';
 import { FoundSkills } from './FoundSkills';
@@ -19,7 +20,16 @@ export function LibraryStep(props: {
   const status = useCommand('library.status');
   /** What the person went to: the question, what was found in a repository, or the move. */
   const [at, setAt] = useState<'ask' | 'move' | LibraryLook>();
-  if (!status.data) return <Muted>{status.error?.message ?? 'Reading your library...'}</Muted>;
+  if (!status.data)
+    return status.error ? (
+      <RetryAlert
+        title="Your library could not be read"
+        message={status.error.message}
+        onRetry={() => void status.refresh()}
+      />
+    ) : (
+      <Middle>Reading your library</Middle>
+    );
   const library = status.data.joined ? status.data : undefined;
   const asked = status.data.joined ? undefined : status.data.asked;
   /** It is there: this setup hands it out, wherever this Mac's own is. */

@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useMemo } from 'react';
+import { createContext, type ReactNode, use, useMemo } from 'react';
 import { ToastProvider } from '@/components/status/Toast';
 import { type Bridge, type Client, createClient } from '../client';
 import { type FollowRoutes, routedBridge } from './followRoutes';
@@ -35,7 +35,7 @@ function need<T>(value: T | null, name: string): T {
   return value;
 }
 
-export const useClient = (): Client => need(useContext(ClientContext), 'useClient');
-export const usePlatform = (): Platform => need(useContext(PlatformContext), 'usePlatform');
+export const useClient = (): Client => need(use(ClientContext), 'useClient');
+export const usePlatform = (): Platform => need(use(PlatformContext), 'usePlatform');
 export const useFollowRoutes = (): FollowRoutes =>
-  need(useContext(FollowRoutesContext), 'useFollowRoutes');
+  need(use(FollowRoutesContext), 'useFollowRoutes');

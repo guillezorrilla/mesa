@@ -1,7 +1,6 @@
 //! The app cases of the pull request check (ADR-0039): an advisor's verdict on the pull requests of other bots.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{advisor_log, done, home_of, inside, once, refused, set, with_claude};
 use common::{Live, case};
@@ -34,7 +33,8 @@ fn pr(live: &Live, branch: &str, state: &str, head: &str, path: &str) {
         "number": 12, "title": "Tide alarms", "url": URL, "headRefName": branch, "headRefOid": head,
         "updatedAt": "2026-01-02T09:00:00Z", "state": "OPEN", "author": {"login": "rosa"},
         "reviewRequests": {"nodes": []}, "reviews": {"nodes": []}, "comments": {"nodes": []},
-        "commits": {"nodes": []}, "reviewThreads": {"nodes": []}, "body": "Closes #3",
+        "commits": {"nodes": []}, "reviewThreads": {"nodes": []},
+        "threads": {"pageInfo": {"hasNextPage": false}, "nodes": []}, "conversation": {"nodes": []}, "summaries": {"nodes": []}, "body": "Closes #3",
         "baseRefName": "main", "additions": 40, "deletions": 2, "autoMergeRequest": null,
         "files": {"nodes": [{"path": path, "additions": 40, "deletions": 2}]},
         "head": {"nodes": [{"commit": {"statusCheckRollup": checks}}]}, "pending": {"nodes": []},

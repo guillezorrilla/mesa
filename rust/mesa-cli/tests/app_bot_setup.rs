@@ -1,7 +1,6 @@
 //! The app cases of a new bot's first chat, which sets it up (ADR-0039).
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{CLAUDE, brief, done, inside, propose, refused};
 use common::{Live, case};

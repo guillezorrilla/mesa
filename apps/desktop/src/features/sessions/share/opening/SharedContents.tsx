@@ -3,14 +3,19 @@ import { agentLabel, counted, GENERAL_PROJECT, projectLabel } from '@mesa/core/b
 import { Bot, CopyPlus, Folder, MessagesSquare, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { useToast, warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { codexReviewMessage, useUpdateHooks } from '@/features/hooks/useUpdateHooks';
 import { useCall } from '@/lib/calls/useCommand';
 import { ProjectField } from '../../fields/ProjectField';
 import { ShareFact } from '../ShareFact';
 import { SharedFiles } from './SharedFiles';
 import { SharedWithoutProject, type WithoutProject } from './SharedWithoutProject';
+
+/** Why a shared session does not start while the agent's hooks are not ready. */
+const NOT_TOLD = 'The agent would not know that this session is shared.';
 
 /** What another person's session can do here, said in every state that shows one. */
 export const SHARED_NOTE = (
@@ -49,6 +54,8 @@ export function SharedContents(props: {
   const [applyDiff, setApplyDiff] = useState(false);
   const [starting, setStarting] = useState(false);
   const [refused, setRefused] = useState<string>();
+  const [hooksOff, setHooksOff] = useState(false);
+  const updateHooks = useUpdateHooks();
   const project = own ? (picked ?? own) : choice === 'none' ? GENERAL_PROJECT : picked;
   const here = !!project && shared.matches.includes(project);
   const misfits = here && project === own ? shared.misfits : [];
@@ -62,6 +69,7 @@ export function SharedContents(props: {
     if (!project) return;
     setStarting(true);
     setRefused(undefined);
+    setHooksOff(false);
     const opened = await call('sessions.openShared', {
       project,
       link: props.link,
@@ -73,11 +81,22 @@ export function SharedContents(props: {
     if (!opened.ok) {
       // What refused may be the changes: the next press goes on without them.
       setApplyDiff(false);
-      return setRefused(opened.error.message);
+      const { reason, why } = (opened.error.details ?? {}) as Record<string, unknown>;
+      setHooksOff(reason === 'hooks_install');
+      if (reason === 'hooks_install') return setRefused(`${NOT_TOLD} Install Mesa's hooks first.`);
+      return setRefused(reason === 'hooks' ? `${NOT_TOLD} ${why}.` : opened.error.message);
     }
     const warning = warningOf(opened.data);
     if (warning) toast(warning.text, warning.tone);
     props.onOpened(opened.data.id);
+  };
+  const installHooks = async () => {
+    setStarting(true);
+    const updated = await updateHooks();
+    setStarting(false);
+    if (!updated) return;
+    setHooksOff(false);
+    setRefused(updated.codexReview && codexReviewMessage(updated.codexReview).text);
   };
   const changes = (): ReactNode => {
     if (!here) return `They go only into ${name}, where they were made.`;
@@ -117,7 +136,7 @@ export function SharedContents(props: {
           </span>
         </>
       }
-      size="wide"
+      size="medium"
       note={SHARED_NOTE}
       submit={{
         label: starting ? 'Opening...' : getting ? 'Get the project' : 'Continue',
@@ -214,13 +233,22 @@ export function SharedContents(props: {
         />
       )}
       {refused && (
-        <p
-          role="alert"
-          data-testid="shared-refused"
-          className="whitespace-pre-wrap break-words text-sm text-destructive"
-        >
+        <ErrorLine data-testid="shared-refused" className="whitespace-pre-wrap">
           {refused}
-        </p>
+        </ErrorLine>
+      )}
+      {refused && hooksOff && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="justify-self-start"
+          data-testid="shared-install-hooks"
+          disabled={starting}
+          onClick={() => void installHooks()}
+        >
+          Install hooks
+        </Button>
       )}
     </ActionDialog>
   );

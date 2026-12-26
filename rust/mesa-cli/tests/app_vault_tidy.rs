@@ -1,9 +1,7 @@
 //! The vault's tidy-up: `mesa vault tidy` lists, `mesa vault archive` moves what a person picked, and
 //! `mesa vault restore` puts it back.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::bots::{mesa, refused};
 use common::{Live, case};

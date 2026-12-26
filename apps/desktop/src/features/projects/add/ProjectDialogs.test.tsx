@@ -68,6 +68,9 @@ test('a cancelled folder picker leaves the path alone, and cancellation never re
   await click(
     [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === 'Cancel'),
   );
+  await click(
+    [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === 'Discard'),
+  );
   expect(onCancel).toHaveBeenCalledOnce();
   expect(calls).toEqual([]);
 });

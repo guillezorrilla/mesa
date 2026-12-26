@@ -1,9 +1,9 @@
 import { AGENT_LABELS, type Agent } from '@mesa/core/browser';
 import { Bot } from 'lucide-react';
 import { PickerField, type PickerRow } from '@/components/controls/PickerField';
-import { AgentMark } from '@/features/usage/AgentLabel';
+import { AgentMark } from '@/components/figures/AgentMark';
 import { useOptional } from '@/lib/calls/useCommand';
-import { recentPicks, rememberPick } from '@/lib/recentPicks';
+import { rememberPick, useRecentPicks } from '@/lib/recentPicks';
 import { offeredAgents } from './modelAgents';
 import { modelItems, modelValue, type RunsWith, runsWithOf, UNSET } from './modelItems';
 
@@ -93,7 +93,7 @@ export function ModelField({
           : []),
         ...offered.map((each) => ({ heading: AGENT_LABELS[each], items: itemsOf(each) })),
       ]}
-      recent={recentPicks('model')}
+      recent={useRecentPicks('model')}
       onPick={(picked) => {
         const next = runsWithOf(picked);
         // Following a setting is no model to offer in other pickers.

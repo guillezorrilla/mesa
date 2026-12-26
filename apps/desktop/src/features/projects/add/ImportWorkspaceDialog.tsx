@@ -1,6 +1,7 @@
 import type { DiscoveredProject } from '@mesa/core';
-import { FolderOpen, FolderSearch } from 'lucide-react';
+import { FolderOpen } from 'lucide-react';
 import { useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { useTypedGuard } from '@/lib/window/useTypedGuard';
 import { DiscoveredProjectRow } from '../discovery/DiscoveredProjectRow';
 
 export function ImportWorkspaceDialog(props: {
@@ -29,15 +31,21 @@ export function ImportWorkspaceDialog(props: {
   const { pickFolder } = usePlatform();
   const { acting, act } = useAct();
   const run = useRun();
+  const guard = useTypedGuard(undefined, true);
+  // Once it is scanned, each import is done as it is pressed.
+  const leave = () => (discovered ? props.onCancel() : guard.leave(props.onCancel));
   const changePath = (value: string) => {
     setPath(value);
     setDiscovered(undefined);
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && !acting && props.onCancel()}>
+    <Dialog open onOpenChange={(open) => !open && !acting && leave()}>
       <DialogContent
+        setup
+        {...guard.watch}
         data-testid="import-workspace-dialog"
-        className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-xl"
+        size="medium"
+        className="max-h-[calc(100vh-2rem)] overflow-y-auto"
         onCloseAutoFocus={
           props.returnFocus
             ? (event) => {
@@ -48,10 +56,7 @@ export function ImportWorkspaceDialog(props: {
         }
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FolderSearch aria-hidden className="size-5 text-ring" />
-            Import a workspace
-          </DialogTitle>
+          <DialogTitle>Import a workspace</DialogTitle>
           <DialogDescription>
             Scan a folder, then choose which projects to import.
           </DialogDescription>
@@ -78,11 +83,10 @@ export function ImportWorkspaceDialog(props: {
               disabled={acting}
               onChange={(event) => changePath(event.target.value)}
             />
-            <Button
-              type="button"
-              variant="ghost"
+            <IconButton
               size="icon"
-              aria-label="Choose workspace folder"
+              icon={FolderOpen}
+              label="Choose workspace folder"
               disabled={acting}
               onClick={() =>
                 void act(async () => {
@@ -91,9 +95,7 @@ export function ImportWorkspaceDialog(props: {
                   return undefined;
                 })
               }
-            >
-              <FolderOpen aria-hidden />
-            </Button>
+            />
             <Button type="submit" data-testid="discover-projects" disabled={acting || !path.trim()}>
               {acting ? 'Working...' : 'Scan'}
             </Button>
@@ -128,10 +130,11 @@ export function ImportWorkspaceDialog(props: {
           </div>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={acting} onClick={props.onCancel}>
+          <Button type="button" variant="outline" disabled={acting} onClick={leave}>
             {discovered ? 'Done' : 'Cancel'}
           </Button>
         </DialogFooter>
+        {guard.ask}
       </DialogContent>
     </Dialog>
   );

@@ -58,7 +58,7 @@ test('empty rules, form defaults, adding, toggling and confirmed removal use rea
     },
   });
   const byTestId = await renderWithMesa(<AutomationsScreen />, bridge);
-  expect(byTestId('automations-screen')[0]?.textContent).toContain('No automations defined.');
+  expect(byTestId('automations-screen')[0]?.textContent).toContain('No automations yet');
   await click(button('Add automation'));
   await type('automation-name', 'Refresh docs');
   expect(byTestId('automation-sentence')[0]?.textContent).toContain('Every day at 09:00');

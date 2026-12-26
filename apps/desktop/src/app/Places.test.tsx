@@ -10,7 +10,6 @@ import {
   fakeBridge,
   fakeMachines,
   fakePlatform,
-  fill,
   managedRow,
   PROJECTS,
   renderWithMesa,
@@ -109,6 +108,30 @@ test('a session on a machine says so in its header, not in its row', async () =>
   expect(byTestId('session-machine')[0]?.textContent).toBe('tide-box');
 });
 
+test('while a machine is away, Restore all and the bot suggestions are off', async () => {
+  const at = '2026-09-27T12:00:00.000Z';
+  const lastState = { state: 'done', confidence: 1, at, source: 'tmux' } as const;
+  const template = { id: 'ci-failures', name: 'CI failures', pitch: '', avatar: null };
+  const { byTestId, say } = await open(
+    {},
+    {
+      sessions: () => envelope([managedRow('bbbbbbbb', { alive: false, lastState })]),
+      'bots list': () => envelope([]),
+      'bots templates': () => envelope({ templates: [template], broken: [] }),
+      'resume --all': () => envelope({ items: [] }),
+    },
+  );
+  await click(choice('tide-box'));
+  await say('tide-box', 'connected');
+  const off = () =>
+    [button('Restore all'), byTestId('starter-bot')[0], button('All templates')].map(
+      (each) => each?.matches(':disabled') || each?.closest('fieldset')?.disabled,
+    );
+  expect(off()).toEqual([false, false, false]);
+  await say('tide-box', 'away');
+  expect(off()).toEqual([true, true, true]);
+});
+
 test('a machine that is away keeps what was read, greyed, with its actions off, until it is back', async () => {
   let away = false;
   const lost = { ok: false, error: { code: 'machine_away', message: 'tide-box is away' } };
@@ -183,52 +206,33 @@ test("a company's rules are said to stop at the machine, with nothing to dismiss
   expect(byTestId('rules-note')[0]?.querySelector('button')).toBeNull();
 });
 
-test('adding a machine picks a name from the SSH config and goes on with its setup', async () => {
+test('adding a machine takes a name from the SSH config, and its page follows without showing it', async () => {
+  let known: object[] = [];
   const { byTestId, mac, machines } = await open(
-    { machines: [], ...COMPANY },
+    COMPANY,
     {},
     {
+      'machines list': () => envelope({ machines: known, version: '1.4.0', ...COMPANY }),
       'machines hosts': () => envelope(['tide-box', 'shore']),
-      'machines add': () => envelope(BOX),
+      'machines connect': () => {
+        known = [BOX];
+        return envelope({ name: 'tide-box', to: 'tide-box', at: 'done', message: '' });
+      },
       'machines setup': () => failure('tide-box answers, but SSH does not let you in.'),
+      'machines moves': () => envelope([]),
     },
   );
   await click(byTestId('add-machine')[0]);
-  await click(byTestId('way-pick')[0]);
   expect(byTestId('rules-notice')[0]?.textContent).toContain(
     "Lantern Cove's rules do not apply on this machine. They hold on your Mac only.",
   );
-  await fill('machine-profile', 'work');
-  await click(byTestId('submit-machine')[0]);
-  expect(mac.calls).toContainEqual([
-    '--json',
-    'machines',
-    'add',
-    '--machine-profile=work',
-    '--',
-    'tide-box',
-  ]);
+  await click(button('tide-box'));
+  expect(mac.calls).toContainEqual(['--json', 'machines', 'connect', '--', 'tide-box']);
   const dialog = byTestId('machine-dialog')[0];
-  expect(dialog?.textContent).toContain('Set up tide-box');
+  expect(dialog?.textContent).toContain('tide-box is connected');
   expect(dialog?.querySelector('[role="alert"]')?.textContent).toContain('does not let you in');
+  expect(choice('tide-box')).toBeTruthy();
   expect(machines.calls).toEqual([]);
-});
-
-test('a refused machine says why and stays in the dialog', async () => {
-  const { byTestId } = await open(
-    { machines: [] },
-    {},
-    {
-      'machines hosts': () => envelope(['tide-box']),
-      'machines add': () => failure('the settings of your company cannot be read'),
-    },
-  );
-  await click(byTestId('add-machine')[0]);
-  await click(byTestId('way-pick')[0]);
-  await click(byTestId('submit-machine')[0]);
-  expect(byTestId('machine-dialog')[0]?.querySelector('[role="alert"]')?.textContent).toBe(
-    'the settings of your company cannot be read',
-  );
 });
 
 test('news of the vault reads the list of machines again', async () => {
@@ -267,28 +271,24 @@ test('after a loss, actions and what was said wait until the sessions are read a
   expect(actionsOff()).toBe(false);
 });
 
-test('a project cloned in the setup of the machine shown is in the sidebar, with its actions on', async () => {
-  let cloned = false;
-  const steps = () => [
-    {
-      id: 'project',
-      title: 'A project',
-      state: cloned ? 'done' : 'todo',
-      line: '',
-      commands: [],
-      canSkip: true,
-      needed: !cloned,
-    },
-  ];
-  const { byTestId, mac, say } = await open(
+test('starting empty on the machine shown reads it again, with its actions on', async () => {
+  let made = false;
+  const done = (id: string) => ({ id, title: id, state: 'done', line: '', commands: [] });
+  const { byTestId, say } = await open(
     {},
-    { projects: () => envelope(cloned ? PROJECTS : []), sessions: () => envelope([]) },
+    { projects: () => envelope(made ? PROJECTS : []), sessions: () => envelope([]) },
     {
       'machines setup': () =>
-        envelope({ name: 'tide-box', terminal: 'ssh -t tide-box', left: 1, steps: steps() }),
-      '--machine=tide-box projects clone': () => {
-        cloned = true;
-        return envelope({});
+        envelope({
+          name: 'tide-box',
+          terminal: '',
+          left: 1,
+          steps: ['mesa', 'tools', 'stay'].map(done),
+        }),
+      'machines moves': () => envelope([]),
+      'machines vault new': () => {
+        made = true;
+        return envelope({ vault: '/v' });
       },
     },
   );
@@ -299,27 +299,38 @@ test('a project cloned in the setup of the machine shown is in the sidebar, with
   expect(sidebar()).not.toContain(name);
   await click(byTestId('open-settings')[0]);
   await click(button('Machines'));
-  await click(document.querySelector<HTMLElement>('[aria-label="Setup of tide-box"]') ?? undefined);
-  await fill('setup-project', 'https://example.com/lantern/cove.git');
-  await click(button('Clone it'));
-  expect(mac.calls.some((call) => call.includes('clone'))).toBe(true);
+  await act(async () => {
+    document
+      .querySelector('[aria-label="tide-box actions"]')
+      ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  });
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (each) => each.textContent === 'Agents and your work',
+    ),
+  );
+  await click(button('Start empty'));
   expect(sidebar()).toContain(name);
+  expect(byTestId('machine-dialog')).toEqual([]);
   expect(byTestId('machine-bar')).toEqual([]);
 });
 
-test('a machine with no vault yet offers its own setup, not the first run of a Mac', async () => {
+test('a machine with no vault yet offers its own page, not the first run of a Mac', async () => {
   const none = failure('config.yaml not found; run mesa init --vault <path>');
   const { byTestId, say } = await open(
     {},
     { config: () => none, projects: () => none, sessions: () => envelope([]) },
-    { 'machines setup': () => failure('tide-box answers, but SSH does not let you in.') },
+    {
+      'machines setup': () => failure('tide-box answers, but SSH does not let you in.'),
+      'machines moves': () => envelope([]),
+    },
   );
   await click(choice('tide-box'));
   await say('tide-box', 'connected');
   expect(byTestId('onboarding')).toEqual([]);
   expect(document.body.textContent).not.toContain('run mesa init');
   await click(byTestId('machine-go-on')[0]);
-  expect(byTestId('machine-dialog')[0]?.textContent).toContain('Set up tide-box');
+  expect(byTestId('machine-dialog')[0]?.textContent).toContain('tide-box is connected');
 });
 
 test('the one-time offers of a new profile never open over a machine', async () => {

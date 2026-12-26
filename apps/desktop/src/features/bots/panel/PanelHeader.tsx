@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAct } from '@/lib/calls/useAct';
 import { useOptional } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { botActivity, needsYou } from '../botActivity';
 import { botLabel } from '../botName';
@@ -34,11 +35,12 @@ export function PanelHeader(props: {
   only: readonly ItemGroup[];
   onOnly: (only: readonly ItemGroup[]) => void;
 }) {
+  const now = useNow();
   const { bots, work, only } = props;
   const { bot, waits } = work;
   const { act, acting } = useAct();
   const { resume } = usePauses(bots);
-  const activity = botActivity(bot, bots.sessions, Date.now());
+  const activity = botActivity(bot, bots.sessions, now);
   const needs = waits.count > 0;
   const library = useOptional('library.status').data;
   return (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { CallArgs, DataOf } from '@/lib/client';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
@@ -32,6 +32,6 @@ export function useProposalLook<K extends Check>(name: K, ...given: CallArgs<K>)
     fresh: read?.of === wanted,
     error,
     setError,
-    again: useCallback(() => setLooks((n) => n + 1), []),
+    again: () => setLooks((n) => n + 1),
   };
 }

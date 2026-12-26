@@ -2,12 +2,13 @@ import { ArrowRight, CircleCheck, type LucideIcon, TriangleAlert, X } from 'luci
 import {
   createContext,
   type ReactNode,
+  use,
   useCallback,
-  useContext,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { usePlace } from '@/lib/place/usePlace';
 import { useWords } from '@/lib/place/words';
 import { Alert } from '../ui/alert';
@@ -50,6 +51,8 @@ export const CONFIRMATION_MS = 4000;
 export const ABOVE_TOAST = 'in-[body:has([data-testid=toast])]:pb-36';
 
 const ToastContext = createContext<(text: string, tone?: Tone, link?: ToastLink) => void>(() => {});
+const SettledContext = createContext<(text: string) => void>(() => {});
+const InPlaceContext = createContext<(text: string) => () => void>(() => () => {});
 
 /**
  * Shows toasts by their tone; `useToast()` returns the function that adds one, an alert unless
@@ -58,12 +61,16 @@ const ToastContext = createContext<(text: string, tone?: Tone, link?: ToastLink)
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<(Message & { id: number })[]>([]);
   const last = useRef(0);
+  /** The failures the screen says in place now, one entry for each place. */
+  const inPlace = useRef<string[]>([]);
   const words = useWords();
   // What failed while a machine was away is over once it is back.
   const { live } = usePlace();
-  useEffect(() => {
-    if (live) setMessages((all) => (all.length ? [] : all));
-  }, [live]);
+  const [lastLive, setLastLive] = useState(live);
+  if (live !== lastLive) {
+    setLastLive(live);
+    if (live) setMessages([]);
+  }
   const dismiss = useCallback(
     (id: number) => setMessages((all) => all.filter((m) => m.id !== id)),
     [],
@@ -76,6 +83,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         setTimeout(() => dismiss(id), CONFIRMATION_MS);
         return;
       }
+      // Nor is one the screen says in place.
+      if (inPlace.current.includes(text)) return;
       // An alert already showing is not repeated: several screens can hit the same failure.
       setMessages((all) =>
         all.some((m) => m.tone === 'alert' && m.text === text)
@@ -85,14 +94,38 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     },
     [dismiss],
   );
+  const settled = useCallback(
+    (text: string) =>
+      setMessages((all) =>
+        all.some((m) => m.text === text) ? all.filter((m) => m.text !== text) : all,
+      ),
+    [],
+  );
+  const sayInPlace = useCallback(
+    (text: string) => {
+      inPlace.current.push(text);
+      settled(text);
+      return () => {
+        inPlace.current.splice(inPlace.current.indexOf(text), 1);
+      };
+    },
+    [settled],
+  );
   return (
     <ToastContext value={show}>
-      {children}
-      <div className="fixed right-4 bottom-4 z-50 flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-2">
+      <SettledContext value={settled}>
+        <InPlaceContext value={sayInPlace}>{children}</InPlaceContext>
+      </SettledContext>
+      <div
+        data-toasts
+        aria-live="polite"
+        className="pointer-events-auto fixed right-4 bottom-4 z-[60] flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-2"
+      >
         {messages.map((m) => (
           <Alert
             key={m.id}
             data-testid="toast"
+            role={m.tone === 'alert' ? 'alert' : 'status'}
             data-tone={m.tone}
             className="fade-in slide-in-from-bottom-2 animate-in shadow-lg"
           >
@@ -104,7 +137,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div className="flex items-start justify-between gap-2">
               {/* min-w-0 and wrapping anywhere: a long path never pushes Dismiss out of view. */}
               <div className="grid min-w-0 gap-1">
-                <pre className="whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">
+                <pre className="whitespace-pre-wrap font-sans text-sm [overflow-wrap:anywhere]">
                   {words(m.text)}
                 </pre>
                 {m.link && (
@@ -124,15 +157,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   </Button>
                 )}
               </div>
-              <Button
-                variant="ghost"
+              <IconButton
                 size="icon"
                 className="size-6 shrink-0"
-                aria-label="Dismiss"
+                icon={X}
+                label="Dismiss"
                 onClick={() => dismiss(m.id)}
-              >
-                <X />
-              </Button>
+              />
             </div>
           </Alert>
         ))}
@@ -141,4 +172,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export const useToast = () => useContext(ToastContext);
+export const useToast = () => use(ToastContext);
+/** Takes the alert of that text away once what it says is mended. */
+export const useSettled = () => use(SettledContext);
+/** For what says a failure in place: while it shows, no toast says the same. */
+export function useSaidInPlace(text: string) {
+  const say = use(InPlaceContext);
+  useLayoutEffect(() => say(text), [say, text]);
+}

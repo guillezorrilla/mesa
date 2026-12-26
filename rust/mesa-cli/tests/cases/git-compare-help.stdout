@@ -1,9 +1,11 @@
-Usage: mesa git compare <project> <base> <head> [flags]
+Usage: mesa git compare <project> <base> <head> [paths...] [flags]
 
-Compare two commit refs with divergence counts and a patch
+Compare two commit refs with divergence counts and a patch; the base ':root' is nothing at all
 
 Flags:
   --checkout <string>  Select a linked worktree path
+  --full               Include every unchanged line as context
+  --ignore-whitespace  Leave out changes that are only white space
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

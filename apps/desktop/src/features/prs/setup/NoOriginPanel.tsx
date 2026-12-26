@@ -2,6 +2,7 @@ import type { PrSetupRow } from '@mesa/core';
 import { SquareTerminal } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Spinner } from '@/components/status/Spinner';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -26,14 +27,21 @@ export function NoOriginPanel(props: {
     <section data-testid="pr-setup-no-origin" className="max-w-2xl space-y-5">
       <PageHeader title={`Put ${props.row.project} on GitHub or Bitbucket`} />
       <Muted>
-        This project is only on this Mac: its folder has no <code>origin</code>. For GitHub, the
-        button opens a terminal that {chosen ? '' : 'installs gh and signs you in if needed, '}asks
-        for a name and who can see it, then pushes the project; choose "Push an existing local
-        repository". For Bitbucket, create the repository there and add it as <code>origin</code>.
+        This project is only on this Mac: its folder has no <code>origin</code>.
+      </Muted>
+      <Muted>
+        For GitHub, the button opens a terminal that{' '}
+        {chosen ? '' : 'installs gh and signs you in if needed, '}asks for a name and who can see
+        it, then pushes the project; choose "Push an existing local repository".
+      </Muted>
+      <Muted>
+        For Bitbucket, create the repository there and add it as <code>origin</code>.
       </Muted>
       {accounts.length > 0 && (
         <div className="flex items-center gap-3">
-          <Label htmlFor="github-account">GitHub account</Label>
+          <Label htmlFor="github-account" className="shrink-0">
+            GitHub account
+          </Label>
           <NativeSelect
             id="github-account"
             size="sm"
@@ -49,13 +57,14 @@ export function NoOriginPanel(props: {
           <Muted size="xs">The repository is created under {login}.</Muted>
         </div>
       )}
-      <div className="flex gap-2">
-        <Button size="sm" disabled={!command} onClick={() => command && props.onRun(command)}>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" disabled={props.checking} onClick={props.onCheck}>
+          {props.checking && <Spinner />}
+          Check again
+        </Button>
+        <Button disabled={!command} onClick={() => command && props.onRun(command)}>
           <SquareTerminal aria-hidden />
           Put it on GitHub
-        </Button>
-        <Button size="sm" variant="outline" disabled={props.checking} onClick={props.onCheck}>
-          Check again
         </Button>
       </div>
     </section>

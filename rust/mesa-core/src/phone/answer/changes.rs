@@ -7,13 +7,15 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::cli::dispatch::Call;
+use crate::git::patch_files::{diff_lines, patch_files};
 use crate::phone::answer::{command, run};
 
 /// kept-diffs.ts DIFF_KEPT_MS: how long a diff read serves the pages after it.
 const DIFF_KEPT_MS: i64 = 60_000;
+/// The lines of a text search the phone shows.
+const PHONE_HITS: usize = 100;
 /// The largest image the phone is sent.
 const IMAGE_BYTES: usize = 400 * 1024;
 /// patch-files.ts: lines and bytes a page holds at most, and a line's longest.
@@ -75,20 +77,25 @@ pub fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
             json!({"entries": entries, "truncated": t["truncated"]})
         }),
         "search" => {
-            let words: &[&str] = if asked["mode"] == "content" {
-                &["files", "search", "--content"]
+            let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+            let query = [text("query")];
+            let hits = if asked["mode"] == "content" {
+                git(call, id, &["files", "search"], &query).map(|found| {
+                    let files = list(&found["files"]);
+                    let hits = files.iter().flat_map(|file| {
+                        let hits = list(&file["hits"]).into_iter();
+                        hits.map(|hit| json!({"path": file["path"], "line": hit["line"], "preview": hit["text"]}))
+                    });
+                    hits.take(PHONE_HITS).collect::<Vec<Value>>()
+                })
             } else {
-                &["files", "search"]
+                git(call, id, &["files", "find"], &query).map(|found| {
+                    let hits = list(&found["hits"]).into_iter();
+                    hits.map(|hit| json!({"path": hit["path"], "line": found.get("line").unwrap_or(&json!(1)), "preview": hit["path"]}))
+                        .collect()
+                })
             };
-            git(call, id, words, &[text("query")]).map(|s| {
-                let hits: Vec<Value> = s["hits"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|h| json!({"path": h["path"], "line": h["line"], "preview": h["preview"]}))
-                    .collect();
-                json!({"hits": hits})
-            })
+            hits.map(|hits| json!({"hits": hits}))
         }
         "file" => preview_file(call, id, text("path")),
         _ => return None,
@@ -124,7 +131,14 @@ fn git(call: &Call, id: &str, words: &[&str], values: &[&str]) -> Result<Value, 
 fn session_diff(call: &Call, id: &str, reuse: bool) -> Result<(Value, String), String> {
     kept(id, reuse, || {
         quiet(
-            || Some(crate::sessions::diff::read(call, id, None)),
+            || {
+                Some(crate::sessions::diff::read(
+                    call,
+                    id,
+                    None,
+                    &Default::default(),
+                ))
+            },
             "this session's diff",
         )
     })
@@ -168,109 +182,6 @@ pub fn quiet<T>(
             .unwrap_or_default()),
         None => Err(format!("mesa phone serve cannot read {what}")),
     }
-}
-
-/// One file's part of a patch (patch-files.ts PatchFile).
-pub struct PatchFile {
-    pub path: String,
-    pub lines: Vec<String>,
-    added: usize,
-    removed: usize,
-    pub rev: String,
-}
-
-impl PatchFile {
-    /// The file as a list shows it, its lines left out.
-    pub fn row(&self) -> Value {
-        json!({"path": self.path, "added": self.added, "removed": self.removed, "rev": self.rev})
-    }
-}
-
-/// patch-files.ts `patchFiles`: a patch cut at each `diff --git` header, with its counts.
-pub fn patch_files(patch: &str) -> Vec<PatchFile> {
-    if patch.is_empty() {
-        return Vec::new();
-    }
-    let patch = patch.strip_suffix('\n').unwrap_or(patch);
-    let mut parts: Vec<String> = Vec::new();
-    for line in patch.split('\n') {
-        match parts.last_mut() {
-            Some(part) if !line.starts_with("diff --git ") => {
-                part.push('\n');
-                part.push_str(line);
-            }
-            _ => parts.push(line.to_owned()),
-        }
-    }
-    parts
-        .into_iter()
-        .map(|part| {
-            let lines: Vec<String> = part.split('\n').map(str::to_owned).collect();
-            let rows = diff_lines(&lines).0;
-            let count = |kind: &str| rows.iter().filter(|r| r["kind"] == kind).count();
-            let rev: String = Sha256::digest(part.as_bytes())
-                .iter()
-                .take(8)
-                .map(|b| format!("{b:02x}"))
-                .collect();
-            PatchFile {
-                path: path_of(&lines),
-                added: count("add"),
-                removed: count("del"),
-                lines,
-                rev,
-            }
-        })
-        .collect()
-}
-
-/// diff-lines.ts `diffLines` from the start: the rows and where the lines after them start.
-fn diff_lines(lines: &[String]) -> (Vec<Value>, Value) {
-    let start = json!({"old": 0, "new": 0, "inHunk": false});
-    let read = diff_lines::port::diff_lines(lines.to_vec(), start.clone()).unwrap_or_default();
-    let rows = read["rows"].as_array().cloned().unwrap_or_default();
-    let next = read.get("next").cloned().unwrap_or(start);
-    (rows, next)
-}
-
-/// patch-files.ts `pathOf`: the new path, the old one when deleted, else the header's.
-fn path_of(lines: &[String]) -> String {
-    let hunk = lines
-        .iter()
-        .position(|l| l.starts_with("@@"))
-        .unwrap_or(lines.len());
-    let header = &lines[..hunk];
-    let side = |sign: &str| {
-        header
-            .iter()
-            .find(|l| l.starts_with(sign) && !l.ends_with("/dev/null"))
-            .map(|l| l.chars().skip(6).collect::<String>())
-    };
-    let unquote = |p: String| match p.strip_prefix('"').and_then(|p| p.strip_suffix('"')) {
-        Some(inner) => inner.to_owned(),
-        None => p,
-    };
-    if let Some(named) = side("+++ ")
-        .or_else(|| side("--- "))
-        .filter(|n| !n.is_empty())
-    {
-        return unquote(named);
-    }
-    let first = lines.first().cloned().unwrap_or_default();
-    // /^diff --git "?a\/.*"? "?b\/(.*?)"?$/
-    first
-        .strip_prefix("diff --git ")
-        .and_then(|rest| {
-            rest.rfind(" b/")
-                .or_else(|| rest.rfind(" \"b/"))
-                .map(|at| &rest[at..])
-        })
-        .map(|tail| {
-            let tail = tail.trim_start_matches(' ').trim_start_matches('"');
-            let name = tail.strip_prefix("b/").unwrap_or(tail);
-            name.strip_suffix('"').unwrap_or(name).to_owned()
-        })
-        .unwrap_or(first)
 }
 
 /// changes.ts `diff`: a page of file `path` of a patch, refused when it is no longer the
@@ -399,6 +310,9 @@ fn quote(call: &Call, id: &str, asked: &Value) -> Result<Value, String> {
 /// changes.ts `previewFile`: a file's text, or else its image under IMAGE_BYTES.
 fn preview_file(call: &Call, id: &str, path: &str) -> Result<Value, String> {
     let not_text = match git(call, id, &["files", "read"], &[path]) {
+        Ok(file) if file["text"].as_str().is_some_and(|t| t.len() > 64 << 10) => {
+            return Err(format!("{path} is over 64 KB, too large for the phone"));
+        }
         Ok(file) => return Ok(json!({"kind": "text", "text": file["text"]})),
         Err(message) => message,
     };
@@ -425,23 +339,7 @@ fn preview_file(call: &Call, id: &str, path: &str) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const PATCH: &str = "diff --git a/a.txt b/a.txt\nindex 1..2 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\n--- a/gone.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n";
-
-    #[test]
-    fn patch_files_cut_and_count() {
-        let files = patch_files(PATCH);
-        assert_eq!(files.len(), 2);
-        assert_eq!(
-            (files[0].path.as_str(), files[0].added, files[0].removed),
-            ("a.txt", 1, 1)
-        );
-        assert_eq!(
-            (files[1].path.as_str(), files[1].added, files[1].removed),
-            ("gone.txt", 0, 1)
-        );
-        assert_eq!(files[0].rev.len(), 16);
-    }
+    use crate::git::patch_files::PATCH;
 
     #[test]
     fn pages_start_where_the_last_ended() {

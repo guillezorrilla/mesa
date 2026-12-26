@@ -1,5 +1,6 @@
 import type { Bot, BotDetail, BotItem, TreeRow } from '@mesa/core';
 import { act } from 'react';
+import { FileTabsRoot } from '@/features/files/tabs/useFileTabs';
 import { SidePane } from '@/features/sessions/pane/SidePane';
 import { useSidePane } from '@/features/sessions/pane/useSidePane';
 import { useSidePanel } from '@/features/sessions/pane/useSidePanel';
@@ -56,20 +57,23 @@ export async function showPanel(
     return (
       <NavigateContext value={(view) => views.push(view)}>
         <BotsContext value={bots}>
-          <Pane />
+          <FileTabsRoot>
+            <Pane />
+          </FileTabsRoot>
           <BotDialogs projects={PROJECTS} />
         </BotsContext>
       </NavigateContext>
     );
   }
   function Pane() {
-    const side = useSidePanel(selected);
-    const view = useSidePane({ row: sessions.find(({ id }) => id === selected), side });
+    const row = sessions.find(({ id }) => id === selected);
+    const side = useSidePanel(selected, row?.project ?? '');
+    const view = useSidePane({ row, side, onOpenFile: () => {} });
     return (
       <SidePane
         view={view}
         rows={sessions}
-        panes={side.panes}
+        side={side}
         selectedSession={selected}
         crew={NO_CREW}
         openRun={(...run) => runs.push(run)}

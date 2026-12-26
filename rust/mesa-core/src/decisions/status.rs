@@ -40,7 +40,7 @@ fn paired_arms(model: &str, site: &str) -> Option<[(f64, f64, f64); 2]> {
 /// paired.ts `armTotals` and `armsVerdict`'s pass.
 fn paired(model: &str, site: &str) -> Option<Value> {
     let [on, off] = paired_arms(model, site)?;
-    let per = |(_, s, w): (f64, f64, f64)| (s != 0.0).then(|| w / s);
+    let per = |(_, s, w): (f64, f64, f64)| (s != 0.0).then_some(w / s);
     let arm = |a: (f64, f64, f64)| json!({"runs": number(a.0), "successes": number(a.1), "wallMs": number(a.2), "msPerSuccess": per(a).map_or(Value::Null, number)});
     let time = |a| per(a).unwrap_or(f64::INFINITY);
     let pass = on.1 >= off.1

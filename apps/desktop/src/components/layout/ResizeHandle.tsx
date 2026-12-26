@@ -5,7 +5,8 @@ import type { WidthBounds } from '@/lib/window/useKeptWidth';
 /**
  * A panel's resizable edge, `right` for one that grows rightwards (the sidebar), `left` for one
  * that grows leftwards (a side panel): dragging it, or Left and Right with it focused, sets the
- * width; a double-click puts the default back. `onWidth` clamps to the bounds. A drag or a step
+ * width; a double-click puts the default back. The neighbour's room is the panel's container, or the
+ * `data-room` around both. `onWidth` clamps to the bounds. A drag or a step
  * starts from the width the panel (its parent) is drawn at, which a CSS cap can hold below
  * `width`, and with `keep` stops where the panel's neighbour would drop below that many pixels.
  */
@@ -24,7 +25,7 @@ export function ResizeHandle(props: {
   /** Where a drag, a step or a reset from `handle` starts, and the widest it may go; read once. */
   const measure = (handle: HTMLElement) => {
     const panel = handle.parentElement;
-    const room = panel?.parentElement?.clientWidth;
+    const room = (panel?.closest('[data-room]') ?? panel?.parentElement)?.clientWidth;
     // No layout (a test) measures nothing: the width as set, and no room limit.
     return {
       from: panel?.offsetWidth || width,

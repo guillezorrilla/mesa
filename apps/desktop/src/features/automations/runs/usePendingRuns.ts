@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEvery } from '@/lib/time/useEvery';
 import { useScheduler } from '../scheduler/useScheduler';
 
 const PENDING_INTERVAL_MS = 60_000;
@@ -9,9 +9,6 @@ const PENDING_INTERVAL_MS = 60_000;
  */
 export function usePendingRuns() {
   const { data, refresh } = useScheduler();
-  useEffect(() => {
-    const timer = window.setInterval(() => void refresh(), PENDING_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+  useEvery(refresh, PENDING_INTERVAL_MS);
   return data?.runs.filter((run) => run.status === 'pending').length ?? 0;
 }

@@ -1,9 +1,7 @@
 //! `mesa share store guide`, `name` and `connect`: an own bucket set up in steps, the commands run
 //! against a fake aws and gcloud, and the bucket tried at a fake store.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bucket::{ACCESS, S3, SECRET};

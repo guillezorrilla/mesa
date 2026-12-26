@@ -1,9 +1,7 @@
 //! Company sign-in (ADR-0046): the checks a token has to pass, against a fake provider with each thing
 //! it can answer wrong.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::identity::{CLIENT, Identity, KEPT, Plan, REFRESH, SECRET, TENANT, field, required};

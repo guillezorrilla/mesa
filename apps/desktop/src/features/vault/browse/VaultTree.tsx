@@ -10,7 +10,7 @@ import {
   Paperclip,
   Table2,
 } from 'lucide-react';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useState } from 'react';
 import { TreeFolderRow } from '@/components/lists/TreeFolderRow';
 import { Muted } from '@/components/text/Muted';
 import { useToggleSet } from '@/lib/useToggleSet';
@@ -70,13 +70,13 @@ export function VaultTree(props: {
 }) {
   const [open, toggle, setOpen] = useToggleSet();
   // A selection made elsewhere, such as a link in the reader, opens the folders it is in.
-  useEffect(() => {
+  const [lastSelected, setLastSelected] = useState<string>();
+  if (props.selected !== lastSelected) {
+    setLastSelected(props.selected);
     const parts = props.selected?.split('/').slice(0, -1) ?? [];
     const folders = parts.map((_, depth) => parts.slice(0, depth + 1).join('/'));
-    setOpen((last) =>
-      folders.every((folder) => last.has(folder)) ? last : new Set([...last, ...folders]),
-    );
-  }, [props.selected, setOpen]);
+    setOpen((last) => new Set([...last, ...folders]));
+  }
   const indent = (depth: number) => depth * 12 + 8;
   const rows = (folder: FolderNode, depth: number): ReactNode[] => [
     ...folder.folders.flatMap((child) => {
@@ -109,7 +109,7 @@ export function VaultTree(props: {
           title={item.unavailable ? `${item.path}: ${item.unavailable}` : item.path}
           className={cn(
             ROW,
-            props.selected === item.path && 'bg-accent hover:bg-accent',
+            props.selected === item.path && 'bg-picked hover:bg-picked',
             item.unavailable && 'text-muted-foreground',
           )}
           // Files line up under their folder's name, past its chevron.
@@ -118,7 +118,7 @@ export function VaultTree(props: {
         >
           <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">{item.path.split('/').at(-1)}</span>
-          <span className="ml-auto text-[11px] text-muted-foreground/70">{item.kind}</span>
+          <span className="ml-auto text-[11px] text-muted-foreground">{item.kind}</span>
         </button>
       );
     }),

@@ -1,6 +1,7 @@
 import type { SavedReview } from '@mesa/core';
 import { Send } from 'lucide-react';
 import { useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { type Message, said } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -9,7 +10,7 @@ import { usePlatform } from '@/lib/bridge/MesaRoot';
 import type { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 import { GuardrailDialog, guardrailOf } from '../../dialogs/GuardrailDialog';
-import { reviewOutcome } from '../reviewOutcome';
+import { reviewOutcome } from '../../diff/reviewOutcome';
 import type { BrowserSelectionState } from './useBrowserSelection';
 
 /**
@@ -150,11 +151,7 @@ export function BrowserAnnotation({
               </Button>
             </div>
           )}
-          {failure && (
-            <p role="alert" className="text-destructive">
-              {failure}
-            </p>
-          )}
+          {failure && <ErrorLine className="text-xs">{failure}</ErrorLine>}
         </section>
       )}
       {ask && (

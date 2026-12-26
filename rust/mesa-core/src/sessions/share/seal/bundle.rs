@@ -76,7 +76,14 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
     let mut warning = None;
     let mut diff = Value::Null;
     if parts.diff && text("project") != Some(crate::sessions::record::store::GENERAL_PROJECT) {
-        let read = || Some(crate::sessions::diff::read(call, id, None));
+        let read = || {
+            Some(crate::sessions::diff::read(
+                call,
+                id,
+                None,
+                &Default::default(),
+            ))
+        };
         match crate::phone::answer::changes::quiet(read, "the session's diff") {
             Ok((data, patch)) if patch.len() <= UNPACKED_MAX => {
                 diff = changes(&data, &patch, &clean)
@@ -176,7 +183,7 @@ fn last_turns(messages: &[Value], last: usize) -> usize {
 
 /// The Session diff: its files, and its patch without env files and changes git does not show.
 fn changes(data: &Value, patch: &str, clean: &Cleaner) -> Value {
-    let parts = crate::phone::answer::changes::patch_files(patch);
+    let parts = crate::git::patch_files::patch_files(patch);
     let mut files = Vec::new();
     let mut kept = String::new();
     for part in &parts {

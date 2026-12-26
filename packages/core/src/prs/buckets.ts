@@ -26,31 +26,21 @@ export const BUCKET_LABELS = {
   other: 'Not for you',
 } as const satisfies Record<Exclude<Bucket, 'done'>, string>;
 
-/** A listed bucket's place, most urgent first: the order of BUCKET_LABELS. */
-export const bucketRank = (bucket: Exclude<Bucket, 'done'>) =>
-  Object.keys(BUCKET_LABELS).indexOf(bucket);
-
-/** Where one PR stands for me: my pending drafts waiting to be submitted first, else its bucket. */
-export const prStatus = (pr: { bucket: Bucket; drafts: readonly unknown[] }): 'drafts' | Bucket =>
-  pr.drafts.length ? 'drafts' : pr.bucket;
-
 /**
  * How far the author got with my threads: with verdicts from a re-review (CONTEXT.md, Comment
  * verdict), the ones addressed or partly addressed; else the ones resolved on the provider.
  */
 export function threadProgress(pr: {
   since: Pick<Since, 'resolved' | 'threads'>;
-  threads: readonly { resolved: boolean; verdict?: { state: string } }[];
+  threads: readonly { mine: boolean; resolved: boolean; verdict?: { state: string } }[];
 }): { done: number; of: number; by: 'verdicts' | 'resolved' } {
-  if (!pr.threads.some((t) => t.verdict))
+  const mine = pr.threads.filter((t) => t.mine);
+  if (!mine.some((t) => t.verdict))
     return { done: pr.since.resolved, of: pr.since.threads, by: 'resolved' };
   // A thread the re-review gave no verdict counts by the provider: resolved is addressed.
-  const done = pr.threads.filter((t) => (t.verdict ? t.verdict.state !== 'not' : t.resolved));
-  return { done: done.length, of: pr.threads.length, by: 'verdicts' };
+  const done = mine.filter((t) => (t.verdict ? t.verdict.state !== 'not' : t.resolved));
+  return { done: done.length, of: mine.length, by: 'verdicts' };
 }
-
-/** The bucket asks something of me: a first review, or a look at what changed since mine. */
-export const actionable = (bucket: Bucket) => bucket === 'need' || bucket === 'updated';
 
 /**
  * The evidence a row shows: when I last reviewed or commented (null: never), the commits and
@@ -59,11 +49,24 @@ export const actionable = (bucket: Bucket) => bucket === 'need' || bucket === 'u
 export type Since = {
   lastWord: string | null;
   commits: number;
+  /** When the newest of those commits was made; none without one, or from a Mesa that did not say. */
+  pushed?: string | null;
   replies: number;
   resolved: number;
   threads: number;
 };
 
-/** Where a comment sits, as people read it: `path:line`, the file alone, or the review summary. */
-export const commentPlace = (c: { path: string | null; line: number | null }) =>
-  c.path ? `${c.path}${c.line ? `:${c.line}` : ''}` : 'Review summary';
+/**
+ * Where a comment sits, as people read it: `path:line` (`path:first-last` for a range, and `(old)`
+ * for the old version), the file alone, or the review summary.
+ */
+export function commentPlace(c: {
+  path: string | null;
+  line: number | null;
+  from?: number | null;
+  side?: 'new' | 'old' | null;
+}) {
+  if (!c.path) return 'Review summary';
+  if (!c.line) return c.path;
+  return `${c.path}:${c.from ? `${c.from}-` : ''}${c.line}${c.side === 'old' ? ' (old)' : ''}`;
+}

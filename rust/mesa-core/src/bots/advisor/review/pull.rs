@@ -94,13 +94,13 @@ impl Pull {
         let number = crate::shared::formats::js_json::number_text(self.number);
         let files = format!("repos/{}/pulls/{number}/files?per_page=100", self.at.repo);
         let args = ["api", &files, "--jq", ".[].previous_filename // empty"];
-        let listed = gh(&args, "list the files")?;
+        let listed = gh(&self.at.repo, &args, "list the files")?;
         Ok(listed.lines().map(str::to_owned).collect())
     }
 
     /// The session that wrote it; none for one no session of this profile works on.
     pub fn author(&self, config: &Value, crew: &Crew) -> Option<Value> {
-        let record = crew.on_branch(self.project(), self.text("branch"))?;
+        let record = crew.author(self.project(), self.text("branch"))?;
         Some(runner(config, crew, record))
     }
 
@@ -128,15 +128,17 @@ impl Pull {
     pub fn comment(&self, text: &str) -> Result<Option<String>, Failure> {
         let number = crate::shared::formats::js_json::number_text(self.number);
         if self.at.provider != "github" {
-            let input = crate::prs::drafts::DraftInput {
+            let input = crate::prs::drafts::input::DraftInput {
                 text,
-                path: None,
-                line: None,
-                reply_to: None,
+                ..Default::default()
             };
-            let made =
-                crate::prs::drafts::create_comment(&self.at.repo, self.number, &input, false);
-            return crate::prs::reach::unwrap(self.at.cli(), made).map(|_| None);
+            let made = crate::prs::drafts::bitbucket::create_comment(
+                &self.at.repo,
+                self.number,
+                &input,
+                false,
+            );
+            return crate::prs::reach::failure::unwrap(self.at.cli(), made).map(|_| None);
         }
         let args = [
             "pr",
@@ -147,15 +149,15 @@ impl Pull {
             "--body",
             text,
         ];
-        let made = gh(&args, "comment")?;
+        let made = gh(&self.at.repo, &args, "comment")?;
         let link = made.trim();
-        Ok(crate::prs::list::https_url(link).then(|| link.to_owned()))
+        Ok(crate::shared::formats::https_url::https_url(link).then(|| link.to_owned()))
     }
 }
 
-/// What `gh` prints for `args`, which `what` says in its failure.
-fn gh(args: &[&str], what: &str) -> Result<String, Failure> {
-    let ran = crate::shared::process::run("gh", args, 30);
+/// What `gh` prints for `args` as the account `repo` uses, which `what` says in its failure.
+fn gh(repo: &str, args: &[&str], what: &str) -> Result<String, Failure> {
+    let ran = crate::code::programs::gh(repo, args, 30);
     let ran = ran.ok_or_else(|| Failure::internal("gh did not answer in time"))?;
     if !ran.ok {
         let why = ran.detail().unwrap_or("it failed");
@@ -181,12 +183,12 @@ pub(crate) fn linked(at: &Reached, text: &str) -> Option<f64> {
 
 /// The open pull request of `at` on `branch`; none also when the forge does not answer.
 pub(crate) fn open_on(at: &Reached, branch: &str) -> Option<f64> {
-    let read = match at.provider {
-        "github" => crate::prs::list::read(&at.repo),
-        _ => crate::prs::bitbucket::read(&at.repo),
-    };
-    let (_, prs) = read?.ok()?;
-    prs.iter().find(|pr| pr.branch == branch)?.number.as_f64()
+    let read = crate::prs::list::read(at.provider, &at.repo)?.ok()?;
+    read.prs
+        .iter()
+        .find(|pr| pr.branch == branch)?
+        .number
+        .as_f64()
 }
 
 /// The session `record` as what wrote or reviewed something: its bot, its agent and the model it runs on.

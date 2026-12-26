@@ -3,6 +3,7 @@ import { AGENT_STATES } from '@mesa/core/browser';
 import { GitFork } from 'lucide-react';
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import { SectionLabel } from '@/components/layout/SectionLabel';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -75,7 +76,7 @@ export function AutomationWhenField(props: {
               key={value}
               id={`automation-pr-${value}`}
               value={value}
-              className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+              className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/80 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
             >
               <Icon aria-hidden className="size-3.5" />
               {label}
@@ -170,11 +171,7 @@ function TicketViewField(props: {
           tab. Until then the rule queues nothing.
         </p>
       )}
-      {views.error && (
-        <p role="alert" className="text-xs text-destructive">
-          {views.error.message}
-        </p>
-      )}
+      {views.error && <ErrorLine className="text-xs">{views.error.message}</ErrorLine>}
     </div>
   );
 }

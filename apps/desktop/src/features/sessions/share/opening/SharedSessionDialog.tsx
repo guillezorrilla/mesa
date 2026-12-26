@@ -45,7 +45,7 @@ export function SharedSessionDialog(props: {
         testId="shared-session-dialog"
         title="Open a shared session"
         description="Paste the link you were sent. You will see what it is first."
-        size="wide"
+        size="medium"
         submit={{ label: 'Open', testId: 'shared-link-open', disabled: !pasted.trim() }}
         onSubmit={() => setLink(pasted.trim())}
         onCancel={props.onCancel}
@@ -93,7 +93,7 @@ export function SharedSessionDialog(props: {
         testId="shared-session-dialog"
         title="This share is in someone's own store"
         description="It is not in Mesa's store. Mesa has asked nothing there yet: that store would see this Mac's network address. Read it only if you know whose it is."
-        size="wide"
+        size="medium"
         note={SHARED_NOTE}
         submit={{ label: 'Read it from there', testId: 'shared-host-agree', disabled: false }}
         onSubmit={agree}
@@ -112,7 +112,7 @@ export function SharedSessionDialog(props: {
       testId="shared-session-dialog"
       title="Opening the shared session..."
       description={<Bar className="block h-3 w-3/5" />}
-      size="wide"
+      size="medium"
       note={SHARED_NOTE}
       submit={{ label: 'Continue', testId: 'shared-session-start', disabled: true }}
       onSubmit={() => {}}

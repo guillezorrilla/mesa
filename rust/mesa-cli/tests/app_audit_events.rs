@@ -1,8 +1,6 @@
 //! The app cases of the Audit log's events: the managed config, what the rules refuse, and shares.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::audit::{export, lines, text_in};

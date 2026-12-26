@@ -21,7 +21,6 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
-import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { usePlace } from '@/lib/place/usePlace';
 import { ChoiceField } from '../controls/ChoiceField';
@@ -83,6 +82,7 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
         description="The agent and the view new sessions start with"
         group="Session defaults"
         groupIcon={SquareTerminal}
+        note="Agent-owned behavior such as models and reasoning stays in each agent's native configuration. Mesa starts the agent you pick and never translates permissions between agents."
       >
         <SettingRow
           title="Default Coding Agent"
@@ -126,11 +126,6 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
             />
           }
         />
-        <Muted size="xs" className="rounded-lg border bg-card/40 px-4 py-3">
-          Agent-owned behavior such as models and reasoning stays in each agent's native
-          configuration. Mesa starts the agent you pick and never translates permissions between
-          agents.
-        </Muted>
       </SettingSection>
       <SettingSection id="names" title="Names" description="What a session is called in the lists">
         <AutoNameRow />

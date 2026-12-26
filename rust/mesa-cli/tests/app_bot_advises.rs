@@ -1,10 +1,8 @@
 //! The app cases of what an advisor advises by itself (its Advises): its project from the start,
 //! the projects it names, or all, after a session's and a project's own advisor.
-#![cfg(debug_assertions)]
 
 // Only common::Live: the recorded cases' half of the harness goes unused here.
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bots::{argv, done, once, opened, record, refused, with_claude};

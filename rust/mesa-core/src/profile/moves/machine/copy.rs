@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::in_git::looked_at;
 use super::plan::Plan;
-use super::progress::Progress;
+use super::progress::{COMPARE, Progress, step_of};
 use super::sending::Sending;
 use super::there::There;
 use super::vault::{self, Vault};
@@ -38,6 +38,10 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
         .journal
         .as_ref()
         .is_some_and(|j| j.state == State::Copying);
+    let again = plan
+        .journal
+        .as_ref()
+        .is_some_and(|j| j.state == State::Copied);
     let mut journal = match plan.journal.take() {
         Some(journal) => journal,
         None => Journal::new(&plan.machine.name, &plan.now, plan.projects.clone())?,
@@ -54,6 +58,8 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     own.connect.clone_from(&plan.connect);
     own.needs.extend(plan.needs.clone());
     own.folders.extend(std::mem::take(&mut plan.folders));
+    let items = ordered(&plan.sorted.goes, &plan.steps, &plan.needs, fills);
+    own.steps = steps_of(plan.vault.comes(), &items);
     journal.machine = Some(OnMachine { used: false, ..own });
     journal.projects.clone_from(&plan.projects);
     journal.take = plan.take.iter().cloned().collect();
@@ -81,8 +87,8 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     }
     journal.save(&plan.from)?;
     let mark = held(&mut plan, &mut journal)?;
-    let mut sending = Sending::new(&plan.from, &mut plan.there, &mut journal, progress);
     let items = ordered(&plan.sorted.goes, &plan.steps, &plan.needs, fills);
+    let mut sending = Sending::new(&plan.from, &mut plan.there, &mut journal, &mut progress);
     for (item, step, at) in &items {
         if step.sends() {
             sending.progress.at(at);
@@ -90,7 +96,7 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
         }
     }
     sending.flush()?;
-    drop(sending);
+    progress.at(COMPARE);
     if fills {
         // Those that came one by one were not there at the first.
         let receipts = Ask::Hold {
@@ -119,6 +125,11 @@ pub(super) fn run(mut plan: Plan) -> Result<Journal, Failure> {
     }
     journal.state = State::Copied;
     journal.save(&plan.from)?;
+    progress.over();
+    // After a later copy they stay off when the person took them away there.
+    if !again {
+        crate::machines::vault::services(&plan.machine);
+    }
     Ok(journal)
 }
 
@@ -165,7 +176,7 @@ fn ordered<'a>(
         if fills || !vault::is(&unit.key()) {
             for (item, step) in unit.items.iter().zip(steps) {
                 let at = phase(unit, item, needs);
-                items.push((place(unit, item, &at), (item, *step, at)));
+                items.push((place(item, &at), (item, *step, at)));
             }
         }
     }
@@ -176,15 +187,35 @@ fn ordered<'a>(
     items.into_iter().map(|(_, going)| going).collect()
 }
 
-/// When `item` of `unit`, on its way as `at`, goes: chats and worktrees, then projects, then the rest, the lists last.
-fn place(unit: &Unit, item: &Item, at: &str) -> u8 {
+/// When `item`, on its way as `at`, goes: notes, chats and worktrees, then projects, then the rest, the lists
+/// last. So each step is over before the next one begins.
+fn place(item: &Item, at: &str) -> u8 {
     match (&item.shelf, at) {
-        (Shelf::List(..), _) => 3,
-        _ if unit.kind == "file" => 1,
-        (_, "session") => 0,
-        (_, "settings") => 2,
-        _ => 1,
+        (Shelf::List(..), _) => 4,
+        (_, "vault") => 0,
+        (_, "session") => 1,
+        (_, "settings") => 3,
+        _ => 2,
     }
+}
+
+/// The steps of a copy of `items`, in the order they go, the vault first when it `comes`: also those an
+/// earlier run did.
+fn steps_of(comes: bool, items: &[Going]) -> Vec<String> {
+    let goes = items.iter().filter(|(_, step, _)| *step != Step::Left);
+    let goes = goes.map(|(.., at)| step_of(at));
+    let mut steps: Vec<String> = Vec::new();
+    for step in comes
+        .then_some("vault")
+        .into_iter()
+        .chain(goes)
+        .chain([COMPARE])
+    {
+        if !steps.iter().any(|known| known == step) {
+            steps.push(step.to_owned());
+        }
+    }
+    steps
 }
 
 /// What the person sees on its way while `item` of `unit` is.

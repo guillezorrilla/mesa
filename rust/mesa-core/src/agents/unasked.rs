@@ -1,4 +1,4 @@
-//! The shell commands Mesa lets a session run unasked (command.rs `unasked`), and whether one is among
+//! The shell commands Mesa lets a session run unasked (claude_rules.rs `unasked`), and whether one is among
 //! them, for an agent that takes no such rule itself: Antigravity, whose requests the host answers.
 
 #[derive(Clone, Default)]

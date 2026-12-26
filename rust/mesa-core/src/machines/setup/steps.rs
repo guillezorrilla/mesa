@@ -12,9 +12,11 @@ use crate::shared::system::System;
 /// The programs Mesa and its agents use on a machine, by Debian's and Ubuntu's names.
 const TOOLS: &str = "sudo apt-get update && sudo apt-get install -y tmux git curl ca-certificates python3 rsync make dbus-user-session bubblewrap";
 
+const STAY: &str = "sudo loginctl enable-linger \"$USER\"";
+
 /// The steps in their order: each may need the ones before it. The last word is whether it can be
 /// left out.
-pub(super) const STEPS: [(&str, &str, bool); 11] = [
+pub(super) const STEPS: [(&str, &str, bool); 12] = [
     ("mesa", "Mesa", false),
     ("tools", "tmux and git", false),
     ("stay", "Keep working after you sign out", false),
@@ -23,6 +25,7 @@ pub(super) const STEPS: [(&str, &str, bool); 11] = [
     ("claude", "Claude Code", true),
     ("antigravity", "Antigravity", true),
     ("codex", "Codex", true),
+    ("trust", "Your projects' folders", false),
     ("project", "A project", true),
     ("copy", "The vault on this Mac", true),
     ("phone", "Your phone", true),
@@ -39,6 +42,8 @@ pub(super) struct Step {
     pub commands: Vec<String>,
     /// Whether the machine is not ready without it.
     pub needed: bool,
+    /// An agent that is signed in, and still has pages of its own for the person.
+    pub asks: bool,
 }
 
 impl Step {
@@ -51,6 +56,7 @@ impl Step {
             "commands": self.commands,
             "canSkip": self.can_skip,
             "needed": self.needed,
+            "asks": self.asks,
         })
     }
 }
@@ -83,10 +89,29 @@ fn mesa(there: Option<&str>, here: &str) -> (bool, String, Vec<String>) {
             "This puts Mesa in ~/.local/bin and lets SSH find it, on a machine that is yours alone.".to_owned(),
             vec![
                 format!("curl -fsSL https://github.com/guillezorrilla/mesa/releases/download/v{here}/install.sh | sh"),
-                "sudo ln -s ~/.local/bin/mesa /usr/local/bin/mesa".to_owned(),
+                // Not when the download failed, as its shell then ended well with nothing.
+                "~/.local/bin/mesa --version && sudo ln -sf ~/.local/bin/mesa /usr/local/bin/mesa".to_owned(),
             ],
         ),
     }
+}
+
+/// What a person still has to run on a machine before Mesa works there, in one go. Mesa comes last, as SSH
+/// finding it says that all before it is done. What cannot be mended there is said instead.
+pub(in crate::machines) fn to_install(seen: Option<&Seen>) -> Result<Vec<String>, String> {
+    let here = &crate::cli::table::table().version;
+    let (done, line, commands) = mesa(seen.map(|seen| seen.version.as_str()), here);
+    if seen.is_some() && !done {
+        return if commands.is_empty() {
+            Err(line)
+        } else {
+            Ok(commands)
+        };
+    }
+    let fine = |name: &str| seen.is_some_and(|seen| seen.check(name).0);
+    let tools = (!fine("tmux") || !fine("git")).then(|| TOOLS.to_owned());
+    let stay = (!fine("lingering")).then(|| STAY.to_owned());
+    Ok(tools.into_iter().chain(stay).chain(commands).collect())
 }
 
 /// A step's state as the machine shows it: done, its line, and its commands.
@@ -104,8 +129,7 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
         "stay" => {
             let (done, _) = seen.check("lingering");
             let line = "Linux ends your programs when you sign out. This keeps them, with nobody signed in.";
-            let command = "sudo loginctl enable-linger \"$USER\"".to_owned();
-            (done, line.to_owned(), vec![command])
+            (done, line.to_owned(), vec![STAY.to_owned()])
         }
         "vault" => {
             let (done, _) = seen.check("vault");
@@ -126,6 +150,12 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
             let line = "Give its git address. The machine clones it itself, so a private one needs a key or a sign-in there first.";
             (some, line.to_owned(), vec![])
         }
+        "trust" => {
+            let all = seen.agents.as_array();
+            let answered = all.is_some_and(|all| all.iter().any(|one| one["trust"].is_string()));
+            let line = "An agent asks before it runs in a folder it has not seen. Answer once for all your projects there. Agents can make mistakes and run code, so say yes only for code you trust.";
+            (answered, line.to_owned(), vec![])
+        }
         "copy" => {
             let copy = Copy::read(&machine.name);
             let stopped = copy.as_ref().filter(|copy| copy.stopped());
@@ -145,6 +175,10 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
             let all = seen.agents.as_array();
             let one = all.and_then(|all| all.iter().find(|a| a["agent"] == agent));
             let is = |key: &str| one.is_some_and(|one| one[key] == true);
+            if asks(seen, agent) {
+                let line = "It is signed in, and has questions of its own, such as its terms.";
+                return (false, line.to_owned(), vec![]);
+            }
             let line = match is("installed") {
                 true => "It is there, and not signed in.",
                 false => "It is not there yet: signing in installs it first.",
@@ -161,6 +195,15 @@ fn look(id: &str, machine: &Machine, seen: &Seen) -> (bool, String, Vec<String>)
             (is("signedIn"), line.to_owned(), commands)
         }
     }
+}
+
+/// Whether `agent` is signed in and still has pages of its own to show.
+fn asks(seen: &Seen, agent: &str) -> bool {
+    let all = seen.agents.as_array();
+    all.is_some_and(|all| {
+        all.iter()
+            .any(|one| one["agent"] == agent && one["asks"] == true)
+    })
 }
 
 /// The step that must be done before `id` can be.
@@ -199,8 +242,9 @@ pub(super) fn steps(machine: &Machine, seen: Option<&Seen>, here: &str) -> Vec<S
             state,
             line,
             commands: if state == "done" { vec![] } else { commands },
-            // The phone is a person's choice.
-            needed: !["done", "skipped"].contains(&state) && id != "phone",
+            // The phone is a person's choice, and an agent can ask of a folder itself.
+            needed: !["done", "skipped"].contains(&state) && !["phone", "trust"].contains(&id),
+            asks: state == "todo" && seen.is_some_and(|seen| asks(seen, id)),
         });
     }
     // One signed-in agent is enough.

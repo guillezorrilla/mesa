@@ -10,7 +10,7 @@ import { useRun } from '@/lib/calls/useCommand';
 
 /**
  * The first session: a project and an installed agent, Claude when both are, then Start session,
- * which completes onboarding and opens it. I'll do it later completes it and opens the board.
+ * which completes onboarding and opens it. Not now completes it and opens the board.
  */
 export function FirstSessionStep(props: {
   projects: readonly ProjectRow[];
@@ -76,7 +76,7 @@ export function FirstSessionStep(props: {
           disabled={acting}
           onClick={() => void finish(false)}
         >
-          I'll do it later
+          Not now
         </Button>
         <Button
           data-testid="onboarding-start"

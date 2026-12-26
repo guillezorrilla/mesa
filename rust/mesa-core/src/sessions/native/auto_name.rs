@@ -1,5 +1,5 @@
 //! sessions/native/auto-name.ts `autoName` (`mesa rename <session> --auto`): a name for a session
-//! no one has named, one Claude Haiku ask (agents/claude/ask.ts `askHaiku`) over what the person
+//! no one has named, one Claude Haiku ask (agents/ask.rs) over what the person
 //! asked it, or over its ticket's title after the ticket's branch, kept as its `agentName`.
 
 use std::path::Path;
@@ -116,8 +116,7 @@ fn source_of(call: &Call, r: &Map<String, Value>) -> Option<Vec<String>> {
 
 /// Refuses to ask Claude for a name when the company does not let Mesa, or the person turned it off.
 fn allowed(call: &Call) -> Result<(), crate::cli::output::Failure> {
-    crate::profile::managed::rules::on("headless.enabled")?;
-    crate::profile::managed::agents::starts("claude")?;
+    crate::agents::ask::allowed("claude")?;
     crate::profile::managed::rules::on("sessions.autoName")?;
     let config = crate::hooks::command::config_if_any(call).flatten();
     match config.is_some_and(|config| config["sessions"]["autoName"] == false) {
@@ -126,30 +125,6 @@ fn allowed(call: &Call) -> Result<(), crate::cli::output::Failure> {
         )),
         false => Ok(()),
     }
-}
-
-/// `askHaiku`: Haiku's reply through Claude Code's print mode, settings, hooks, MCP servers and
-/// tools off, no transcript kept, the Mesa session id cleared; none when it fails.
-fn ask_haiku(prompt: &str) -> Option<String> {
-    let args = [
-        "-p",
-        "--model",
-        "haiku",
-        "--no-session-persistence",
-        "--setting-sources",
-        "",
-        "--strict-mcp-config",
-        "--tools",
-        "",
-    ];
-    let ran = crate::shared::process::run_input_env(
-        "claude",
-        &args,
-        ASK_SECONDS,
-        prompt.as_bytes(),
-        &[("MESA_SESSION_ID", "")],
-    )?;
-    ran.ok.then_some(ran.stdout)
 }
 
 /// `mesa rename <session> --auto` (inspect.ts `autoName`): the record, named when it could
@@ -252,8 +227,9 @@ fn name(
         .iter()
         .map(|t| crate::shared::text::redact::whole(t, &home, &secrets))
         .collect();
-    let Some(slug) = ask_haiku(&ask_text(&asked, title.is_some())).and_then(|r| slug_name(&r))
-    else {
+    let prompt = ask_text(&asked, title.is_some());
+    let reply = crate::agents::ask::ask(call, "claude", "haiku", &prompt, ASK_SECONDS, None);
+    let Some(slug) = reply.ok().and_then(|r| slug_name(&r)) else {
         return Some(record);
     };
     // Its own key only: lc-12-tide-alarm is not a name for lc-1.

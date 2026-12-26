@@ -16,7 +16,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let project = call.arg("project");
     let action = call.name.strip_prefix("git ").unwrap_or_default();
-    let checkout = match crate::git::command::selected_checkout(call, project)? {
+    let checkout = match crate::git::command::selected_checkout(call, project) {
         Ok(checkout) => checkout,
         Err(code) => return Some(code),
     };
@@ -58,7 +58,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             summary,
             project,
             status,
-            decisions: crate::receipts::write::decision_entries(&check.decision),
+            decisions: crate::receipts::decision_entries::decision_entries(&check.decision),
             inputs: Value::Object(inputs.clone()),
             outputs,
             ..Default::default()

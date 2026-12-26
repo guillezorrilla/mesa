@@ -1,7 +1,6 @@
 //! The app cases of bots made from a template (ADR-0039).
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{done, inside, refused, scout};
 use common::{Live, case};

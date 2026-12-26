@@ -1,7 +1,6 @@
 //! The app cases of what a bot costs (ADR-0039), over a usage ledger of its sessions.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{goal, hook, later, refused, scheduled, scout, set, tick, with_claude};
 use common::{Live, case};
@@ -82,6 +81,28 @@ fn a_bots_homes_and_workers_are_summed_with_the_same_by_model() {
         refused(&live, &["bots", "usage", "scout", "--days", "3"], &[]).0,
         "usage"
     );
+}
+
+/// The ledger of an earlier version is taken in by the first look at the usage, and says the same after.
+#[test]
+fn a_ledger_of_an_earlier_version_costs_the_same_once_it_is_taken_in() {
+    let live = Live::new();
+    scout(&live);
+    live.session("home0001", json!({"bot": "scout"}));
+    let now = now();
+    used(
+        &live,
+        &[row("home0001", OLD, OPUS), row("home0001", &now, SONNET)],
+    );
+    let cost = || live.json(&["bots", "list", "--json"], &[])["data"][0]["cost7dUsd"].clone();
+    let usage = || live.json(&["usage", "--json"], &[])["data"].clone();
+    let before = cost();
+    assert_eq!(before.as_f64().unwrap().round(), 2.0);
+    let first = usage();
+    assert!(!live.home.join(".mesa/default/usage.json").exists());
+    let old = live.read(".mesa/default/usage/2026-01.json");
+    assert!(old.contains(OLD) && !old.contains(&now));
+    assert_eq!((usage(), cost()), (first, before));
 }
 
 /// The app asks for the bots at every session event: the answer must not wait for a lock, nor write.

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
-import { expect, test } from 'vitest';
+import { act, useState } from 'react';
+import { expect, test, vi } from 'vitest';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import type { BrowserHost } from '@/lib/bridge/platform';
 import { click, envelope, fakeBridge, fakePlatform, renderWithMesa } from '@/lib/testing';
 import { BrowserPanel } from './BrowserPanel';
@@ -16,6 +17,7 @@ test('browser annotation previews its target, rechecks the element, and sends on
   let openedBounds: { x: number; y: number; width: number; height: number } | undefined;
   let onLoad: (event: { session: string; url: string }) => void = () => {};
   const browser: BrowserHost = {
+    ...fakePlatform().browser,
     owner: async () => ({ pid: 42, socket: '/tmp/mesa-browser-42.sock' }),
     open: async (session, url, bounds) => {
       openedBounds = bounds;
@@ -141,4 +143,41 @@ test('browser annotation previews its target, rechecks the element, and sends on
   await act(async () => onLoad({ session: 'aaaaaaaa', url: 'https://example.test/next' }));
   expect(byTestId('browser-selection')).toHaveLength(0);
   expect(calls.some((args) => args[1] === 'browser' && args[2] === 'clear')).toBe(true);
+});
+
+test('a dialog over the app is not left under the page, which is a native view', async () => {
+  const seen: string[] = [];
+  const browser: BrowserHost = {
+    ...fakePlatform().browser,
+    owner: async () => ({ pid: 42, socket: '/tmp/mesa-browser-42.sock' }),
+    open: async () => 'browser-test',
+    bounds: async () => {},
+    show: async () => void seen.push('show'),
+    hide: async () => void seen.push('hide'),
+  };
+  let ask: (asking: boolean) => void = () => {};
+  const target = { url: 'https://example.test/' };
+  function Page() {
+    const [asking, setAsking] = useState(false);
+    ask = setAsking;
+    return (
+      <>
+        <BrowserPanel sessionId="aaaaaaaa" target={target} />
+        {asking && (
+          <Dialog open>
+            <DialogContent>
+              <DialogTitle>Quit Mesa?</DialogTitle>
+            </DialogContent>
+          </Dialog>
+        )}
+      </>
+    );
+  }
+  const { bridge } = fakeBridge({ 'browser clear': () => envelope({ cleared: true }) });
+  await renderWithMesa(<Page />, bridge, fakePlatform({ browser }));
+  await vi.waitFor(() => expect(seen.at(-1)).toBe('show'));
+  await act(async () => ask(true));
+  await vi.waitFor(() => expect(seen.at(-1)).toBe('hide'));
+  await act(async () => ask(false));
+  await vi.waitFor(() => expect(seen.at(-1)).toBe('show'));
 });

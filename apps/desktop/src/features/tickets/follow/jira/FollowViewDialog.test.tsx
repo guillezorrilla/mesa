@@ -60,7 +60,7 @@ test('the board search asks Jira once typing pauses, without Enter', async () =>
   const searches = () => words(calls).filter((w) => w.startsWith('tickets boards'));
   const before = searches().length;
   for (const typed of ['t', 'ti', 'tide'])
-    await fill(document.querySelector<HTMLInputElement>('#ticket-view-search'), typed);
+    await fill(document.querySelector<HTMLInputElement>('[type="search"]'), typed);
   expect(searches()).toHaveLength(before);
   await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
   expect(searches().slice(before)).toEqual([expect.stringContaining('tide')]);

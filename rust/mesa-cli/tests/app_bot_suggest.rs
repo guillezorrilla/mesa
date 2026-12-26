@@ -1,7 +1,6 @@
 //! The app cases of `mesa bots suggest` (ADR-0039): bots for the work a person repeats.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{done, inside, refused};
 use common::{Live, case};

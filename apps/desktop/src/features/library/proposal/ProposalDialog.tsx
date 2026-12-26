@@ -73,7 +73,7 @@ export function ProposalDialog(props: {
       testId={ids.dialog}
       title={props.title}
       description={props.description}
-      size="list"
+      size="medium"
       note="Whoever can open the library can read it, for good."
       submit={{
         label: acting ? 'Sending...' : 'Open the pull request',

@@ -86,7 +86,11 @@ fn checked(text: &str, what: &str, max: usize) -> Result<String, Failure> {
 }
 
 fn title(text: &str) -> Result<String, Failure> {
-    checked(&crate::vault::daily::one_line(text), "a title", TITLE_CHARS)
+    checked(
+        &crate::shared::text::one_line::one_line(text),
+        "a title",
+        TITLE_CHARS,
+    )
 }
 
 /// The goal of a worker started on `item`.
@@ -264,7 +268,7 @@ fn move_to(item: &mut Value, gates: &[Value], state: &str) -> Result<(), Failure
 
 fn link(item: &mut Value, url: &str) -> Result<(), Failure> {
     let url = checked(url, "the link", URL_CHARS)?;
-    if !crate::prs::list::https_url(&url) {
+    if !crate::shared::formats::https_url::https_url(&url) {
         return Err(Failure::usage(format!("a link is an https URL, not {url}")));
     }
     let links = item["links"].as_array().cloned().unwrap_or_default();

@@ -106,6 +106,15 @@ Send a fix to the worker that made the change with `mesa worker --follow <worker
 
 When a worker reports done, bring its committed branch into your checkout with `mesa merge <worker-id> --json` (`--into <session>` for another). It refuses while the worker is working or while either checkout has uncommitted changes. On a conflict it aborts the merge, leaves both checkouts as they were, exits 1 and returns `{merged: false, conflicts: [paths]}`: resolve it yourself or ask the worker to rebase, then merge again.
 
+Merge a pull request, or resolve one of its review threads, on GitHub or Bitbucket, when your task or the person asks for it:
+
+```sh
+mesa prs merge 482                                 # in a session of its project; elsewhere: mesa prs merge lantern-cove 482
+mesa prs resolve lantern-cove 482 <thread>         # its id is in mesa prs show; --reopen opens it again
+```
+
+A merge is refused when it conflicts, a check fails or a rule holds it back; pass `--yes` only when the person said to merge it anyway. A review session and an advisor can do neither, and finishing a review (`mesa prs finish`) is the person's.
+
 When a task needs a choice that neither it nor the person's instructions settle, and that is the person's to make (ship the migration now, which API to break), open a decision gate instead of asking in your reply, then end your turn:
 
 ```sh

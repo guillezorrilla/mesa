@@ -2,6 +2,7 @@ import type { NativeLive } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useNow } from '@/lib/time/useNow';
 
 /**
  * A session running now outside Mesa, in Find from sessions: its name, else its first prompt, with
@@ -16,6 +17,7 @@ export function RunningSessionRow(props: {
   onAdopt?: () => void;
   tick: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void };
 }) {
+  const now = useNow();
   const { session, tick } = props;
   const name = session.name ?? session.prompt ?? 'Untitled session';
   return (
@@ -39,7 +41,7 @@ export function RunningSessionRow(props: {
       </span>
       <span data-testid="discovery-live-meta" className="shrink-0 text-muted-foreground text-xs">
         {session.agent}
-        {session.updatedAt ? ` · ${timeAgo(session.updatedAt, Date.now())}` : ''}
+        {session.updatedAt ? ` · ${timeAgo(session.updatedAt, now)}` : ''}
       </span>
       <span
         className="max-w-48 truncate font-mono text-muted-foreground text-xs"

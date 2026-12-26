@@ -1,13 +1,15 @@
-import type { Config, NativeResponse } from '@mesa/core';
+import type { Config } from '@mesa/core';
 import { ExternalLink, Maximize2, Minimize2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import type { OpenWay } from '@/features/files/useOpenFile';
+import type { WebLinkPlace } from '@/features/terminal/links/LinkMenuItems';
 import { Terminal } from '@/features/terminal/Terminal';
 import { MessageActions } from './MessageActions';
 
 /**
  * One session's embedded terminal under the board: open it in the terminal app, or close it.
- * With `onReviewResponse`, hovering it offers Copy and Replies for the latest reply.
+ * With `messageActions`, hovering it offers Copy for the latest reply.
  */
 export function TerminalPanel(props: {
   sessionId: string;
@@ -15,8 +17,8 @@ export function TerminalPanel(props: {
   busy: boolean;
   onOpenExternal: () => void;
   onClose: () => void;
-  onFileLink?: (session: string, target: string) => void;
-  onWebLink?: (session: string, url: string) => void;
+  onFileLink?: (session: string, target: string, way: OpenWay) => void;
+  onWebLink?: (session: string, url: string, place?: WebLinkPlace) => void;
   grid?: boolean;
   selected?: boolean;
   /** The session in view: its terminal takes the keyboard. */
@@ -25,7 +27,7 @@ export function TerminalPanel(props: {
   held?: boolean;
   zoomed?: boolean;
   onZoom?: () => void;
-  onReviewResponse?: (response: NativeResponse) => void;
+  messageActions?: boolean;
 }) {
   const fill = props.grid || props.selected;
   const terminal = (
@@ -86,12 +88,8 @@ export function TerminalPanel(props: {
           </div>
         </CardHeader>
       )}
-      {props.onReviewResponse ? (
-        <MessageActions
-          sessionId={props.sessionId}
-          className={fill ? 'flex-1' : undefined}
-          onReview={props.onReviewResponse}
-        >
+      {props.messageActions ? (
+        <MessageActions sessionId={props.sessionId} className={fill ? 'flex-1' : undefined}>
           {terminal}
         </MessageActions>
       ) : (

@@ -1,6 +1,7 @@
 import type { ProjectRow } from '@mesa/core';
 import { useState } from 'react';
-import { Muted } from '@/components/text/Muted';
+import { RetryAlert } from '@/components/status/RetryAlert';
+import { Working } from '@/components/status/Working';
 import {
   Dialog,
   DialogContent,
@@ -24,7 +25,8 @@ export function TicketSettingsDialog(props: {
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent
         data-testid="ticket-settings-dialog"
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
+        size="small"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         <DialogHeader>
           <DialogTitle>Ticket settings</DialogTitle>
@@ -42,7 +44,16 @@ function ProjectSettings({ project }: { project: string }) {
   const [switching, setSwitching] = useState(false);
   const { data } = read;
   const refresh = () => void read.refresh();
-  if (!data) return <Muted>{read.error?.message ?? 'Reading its settings...'}</Muted>;
+  if (!data)
+    return read.error ? (
+      <RetryAlert
+        title="Its settings could not be read"
+        message={read.error.message}
+        onRetry={read.refresh}
+      />
+    ) : (
+      <Working>Reading its settings</Working>
+    );
   return (
     <>
       <TicketSettingsPanel

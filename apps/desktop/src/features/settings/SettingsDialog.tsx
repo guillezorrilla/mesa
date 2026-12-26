@@ -1,38 +1,22 @@
 import type { DoctorReport } from '@mesa/core';
-import { ChevronDown, ChevronRight, CircleCheck, Search, Settings, X } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, ChevronRight, CircleCheck, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { type Message, warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { MachinesSettingsPanel } from '@/features/machines/MachinesSettingsPanel';
 import { companyOf, unusable } from '@/features/organization/company';
-import { OrganizationPanel } from '@/features/organization/OrganizationPanel';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { LiveActions } from '@/lib/place/LiveActions';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
-import { AgentSettingsPanel } from './agents/AgentSettingsPanel';
+import { useTypedGuard } from '@/lib/window/useTypedGuard';
 import { CATEGORIES, type SettingsCategory } from './categories';
-import { ConnectionSettingsPanel } from './connections/ConnectionSettingsPanel';
-import { DecisionSettingsPanel } from './decisions/DecisionSettingsPanel';
-import { AdvancedSettingsPanel } from './general/AdvancedSettingsPanel';
-import { GeneralSettingsPanel } from './general/GeneralSettingsPanel';
-import { LibrarySettingsPanel } from './library/LibrarySettingsPanel';
-import { NotificationSettingsPanel } from './notifications/NotificationSettingsPanel';
-import { PhonePushSection } from './phone/PhonePushSection';
-import { PhoneSettingsPanel } from './phone/PhoneSettingsPanel';
-import { ProjectSettingsPanel } from './project/ProjectSettingsPanel';
-import { SessionSettingsPanel } from './sessions/SessionSettingsPanel';
-import { SharingSettingsPanel } from './sharing/SharingSettingsPanel';
-import { TerminalEditorSettingsPanel } from './terminal/TerminalEditorSettingsPanel';
+import { type SettingsDestination, SettingsPage } from './SettingsPage';
 import { SettingsQuery } from './useMatches';
 import { SettingsContext } from './useSettings';
-import { WorktreeSettingsPanel } from './worktrees/WorktreeSettingsPanel';
-
-/** Screens the settings window hands off to; it closes first. */
-type SettingsDestination = 'doctor' | 'prompts' | 'shortcuts' | 'backup' | 'usage' | 'company';
 
 /** The Settings window: the profile, a searchable category tree, and each category's rows. */
 export function SettingsDialog(props: {
@@ -54,7 +38,14 @@ export function SettingsDialog(props: {
       <DialogContent
         data-testid="settings"
         showCloseButton={false}
-        className="grid h-[85vh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden bg-card p-0 sm:max-w-5xl"
+        // The first Escape empties a search, or puts a changed text back.
+        onEscapeKeyDown={(event) => {
+          const at = event.target;
+          if (!(at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement)) return;
+          if ((at.type === 'search' && at.value) || 'changed' in at.dataset) event.preventDefault();
+        }}
+        size="window"
+        className="grid h-[85vh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden bg-card p-0"
       >
         <SettingsBody {...props} />
       </DialogContent>
@@ -70,6 +61,10 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
   const { machine } = usePlace();
   const run = useRun();
   const { acting, act } = useAct();
+  const [saved, setSaved] = useState(0);
+  const pane = useRef<HTMLDivElement>(null);
+  // A setup on the page (your own bucket) is dropped by leaving the page.
+  const guard = useTypedGuard(() => !!pane.current?.querySelector('[data-setup=started]'));
   const saveAll = (fields: readonly (readonly [string, unknown])[]) =>
     void act(async () => {
       // A save's warning (a setup written as one command string, #1033) stays until dismissed.
@@ -81,6 +76,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
       }
       await config.refresh();
       props.onChanged();
+      setSaved((n) => n + 1);
       return warned;
     });
   const save = (path: string, value: unknown) => saveAll([[path, value]]);
@@ -93,52 +89,36 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
     props.onNavigate(to);
   };
   const show = (next: SettingsCategory, section?: string) => {
+    if (next !== category || query) return guard.leave(() => turn(next, section));
+    turn(next, section);
+  };
+  const turn = (next: SettingsCategory, section?: string) => {
+    guard.stay();
     setQuery('');
     setCategory(next);
-    requestAnimationFrame(() =>
-      document
-        .getElementById(section ? `settings-${section}` : 'settings-content')
-        ?.scrollIntoView({ block: 'start' }),
-    );
+    // Only the page scrolls: scrollIntoView would move the window's own head away.
+    requestAnimationFrame(() => {
+      const at = pane.current;
+      const to = section ? at?.querySelector(`#settings-${section}`) : undefined;
+      at?.scrollTo({
+        top: to
+          ? to.getBoundingClientRect().top - at.getBoundingClientRect().top + at.scrollTop - 16
+          : 0,
+      });
+    });
   };
-  const page = (id: SettingsCategory) =>
-    ({
-      general: (
-        <GeneralSettingsPanel
-          doctor={props.doctor}
-          doctorBusy={props.doctorBusy}
-          onRecheck={props.onRecheck}
-          onDoctor={() => go('doctor')}
-          onBotsTour={() => props.onOpenChange(false)}
-          onReplayTour={() => {
-            props.onOpenChange(false);
-            props.onReplayTour();
-          }}
-        />
-      ),
-      organization: <OrganizationPanel onGuide={() => go('company')} />,
-      sessions: <SessionSettingsPanel onSavedPrompts={() => go('prompts')} />,
-      terminal: <TerminalEditorSettingsPanel onShortcuts={() => go('shortcuts')} />,
-      git: <WorktreeSettingsPanel />,
-      projects: <ProjectSettingsPanel project={props.project} onChanged={props.onChanged} />,
-      notifications: <NotificationSettingsPanel />,
-      agents: <AgentSettingsPanel doctor={props.doctor} />,
-      connections: <ConnectionSettingsPanel />,
-      machines: <MachinesSettingsPanel onOpen={() => props.onOpenChange(false)} />,
-      phone: (
-        <>
-          <PhoneSettingsPanel />
-          <PhonePushSection />
-        </>
-      ),
-      sharing: <SharingSettingsPanel />,
-      library: <LibrarySettingsPanel />,
-      decisions: <DecisionSettingsPanel />,
-      advanced: <AdvancedSettingsPanel onBackup={() => go('backup')} onUsage={() => go('usage')} />,
-    })[id];
   // The machines are this Mac's; every other setting is the shown place's, off while it is away.
   const settingsOf = (id: SettingsCategory) =>
-    id === 'machines' ? page(id) : <LiveActions>{page(id)}</LiveActions>;
+    id === 'machines' ? (
+      <SettingsPage id={id} go={go} {...props} />
+    ) : (
+      // LiveActions has no box, so the space between the sections is given in it.
+      <LiveActions>
+        <div className="space-y-8">
+          <SettingsPage id={id} go={go} {...props} />
+        </div>
+      </LiveActions>
+    );
   const known = companyOf(config.data);
   const company = known && { ...known, show: () => show('organization') };
   const missing = [
@@ -154,17 +134,30 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
   const current = categories.find((entry) => entry.id === category) ?? categories[0];
   return (
     <>
+      {guard.ask}
       <div className="flex items-center justify-between border-b px-5 py-3">
-        <DialogTitle className="flex items-center gap-3 text-lg font-medium">
-          <Settings aria-hidden className="size-5 text-state-waiting" /> Settings
-        </DialogTitle>
+        <DialogTitle>Settings</DialogTitle>
         <DialogDescription className="sr-only">
           Profile settings, saved through mesa config set.
         </DialogDescription>
-        <IconButton label="Close settings" icon={X} onClick={() => props.onOpenChange(false)} />
+        <span role="status" className="ml-auto mr-3 text-muted-foreground text-xs">
+          {saved > 0 && (
+            <span
+              key={saved}
+              className="fade-out fill-mode-forwards flex animate-out items-center gap-1.5 delay-1500 duration-300"
+            >
+              <CircleCheck aria-hidden className="size-3.5 text-state-idle" /> Saved
+            </span>
+          )}
+        </span>
+        <IconButton
+          label="Close settings"
+          icon={X}
+          onClick={() => guard.leave(() => props.onOpenChange(false))}
+        />
       </div>
       <div className="grid min-h-0 grid-cols-[18rem_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col border-r">
+        <aside className="flex min-h-0 flex-col border-r bg-sidebar">
           <div className="border-b px-5 py-4">
             <p className="truncate text-sm font-semibold">
               Profile: {profile.data?.profile ?? '...'}
@@ -175,16 +168,21 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
             </Muted>
           </div>
           <div className="p-3">
-            <label className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2">
-              <Search aria-hidden className="size-4 text-muted-foreground" />
-              <input
-                aria-label="Search settings"
-                className="min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
-                placeholder="Search settings"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
+            <FilterField
+              label="Search settings"
+              placeholder="Search settings"
+              value={query}
+              onChange={(next) =>
+                // The page changes as a search begins and as it ends.
+                !query === !next
+                  ? setQuery(next)
+                  : guard.leave(() => {
+                      guard.stay();
+                      setQuery(next);
+                    })
+              }
+              className="py-2"
+            />
           </div>
           <nav aria-label="Settings categories" className="min-h-0 flex-1 overflow-y-auto px-3">
             {categories.map((entry) => {
@@ -195,7 +193,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
                   <button
                     type="button"
                     aria-current={open ? 'page' : undefined}
-                    className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+                    className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground aria-[current=page]:bg-picked aria-[current=page]:text-foreground"
                     onClick={() => show(entry.id)}
                   >
                     <entry.icon aria-hidden className="size-4" />
@@ -228,7 +226,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
             Doctor: {props.doctor ? props.doctor.summary : 'checking...'}
           </Muted>
         </aside>
-        <div id="settings-content" className="min-h-0 overflow-y-auto">
+        <div id="settings-content" ref={pane} className="min-h-0 overflow-y-auto">
           {unusable(config.error) ? (
             <Muted className="p-6">
               No setting can be changed until your IT team fixes Mesa's settings on this Mac.

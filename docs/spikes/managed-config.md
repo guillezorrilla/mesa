@@ -333,13 +333,14 @@ From the code on main at 3b7d26b5.
 | Sources and tickets, some of them writes | Atlassian, Notion, ClickUp, Linear, GitHub | `sources/calls.rs`, `tickets/` | `sources.allowed` |
 | A web page to import | the page's host | `sources/items/web_page.rs` | `sources.allowed` |
 | Cloud Logs | Google Cloud, through `gcloud` and two APIs | `logs/` | `logs.cloud: false`; `logs.gcp` |
-| Pull requests and builds | GitHub, Bitbucket and Jira, through `gh` and `twg` | `prs/`, `pr_events/`, `automations/triggers/forges.rs`, `bots/advisor/`, `sessions/board/look.rs`, `doctor/run.rs`, `git/` | `forges.enabled: false`, in all of them |
-| `git` fetch, pull, push and clone | the project's remotes | `git/sync.rs`, `projects/clone.rs`, `worktrees/create/` and `worktrees/apply.rs`, `prs/review_start.rs` | `worktrees.fetch` for the fetch before a new worktree; `forges.enabled: false` for a review's. **The rest has no key**: they are acts of the person on a remote the project already has, and the company controls the remote. |
+| Pull requests and builds | GitHub, Bitbucket and Jira, through `gh` and `twg` | `prs/`, `pr_events/`, `automations/triggers/forges.rs`, `bots/advisor/`, `sessions/board/pull_requests.rs`, `doctor/run.rs`, `git/` | `forges.enabled: false`, in all of them |
+| `git` fetch, pull, push and clone | the project's remotes | `git/sync.rs`, `projects/clone.rs`, `worktrees/create/` and `worktrees/apply.rs`, `prs/review/head.rs` | `worktrees.fetch` for the fetch before a new worktree; `forges.enabled: false` for a review's. **The rest has no key**: they are acts of the person on a remote the project already has, and the company controls the remote. |
 | The Company library | its repository, at GitHub or Bitbucket | `library/` | `library.enabled: false`; `library.invitation` names the one it may be |
 | Installing a missing tool | Homebrew, through `brew install`, on a click or `mesa doctor install` | `doctor/run.rs` | `tools.install: false` |
 | Agent runs Mesa starts by itself | the agent's provider | `sessions/native/auto_name.rs`, `sessions/run/skill.rs` | `headless.enabled: false`; `vaultCapture`; `agents.allowed` |
 | Bots and automations, which start agents | the agent's provider | `bots/`, `automations/` | `bots.enabled: false`; `agents.allowed` |
 | The app's browser | the page the person opens | `src-tauri` | none: it is a browser |
+| A machine Mesa makes at a cloud | Google, Amazon or Microsoft, through its own program; `checkip.amazonaws.com` for this Mac's address | `machines/cloud/` | none: only a person's Create, let-in or delete |
 | Audit export | the company's sink | #1384, not built | `audit.sink` |
 
 - An agent's own traffic to its provider, and what an agent runs in its shell (`git push`, `curl`), is not Mesa's and is not covered.

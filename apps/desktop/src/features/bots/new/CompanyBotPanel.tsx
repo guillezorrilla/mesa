@@ -2,6 +2,7 @@ import { ArrowLeft, Pencil } from 'lucide-react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { AS_TYPED } from '@/lib/text/asTyped';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { BotFileContents } from '../share/BotFileContents';
@@ -28,6 +29,7 @@ export function CompanyBotPanel({ bot }: { bot: NewBot }) {
         <div className="min-w-0 flex-1 space-y-1.5 pt-1">
           <div className="flex w-fit max-w-full items-center gap-2 border-b border-dashed border-muted-foreground/50 focus-within:border-ring focus-within:border-solid">
             <input
+              {...AS_TYPED}
               id="new-bot-name"
               aria-label="Name"
               aria-invalid={!!bot.wrong}

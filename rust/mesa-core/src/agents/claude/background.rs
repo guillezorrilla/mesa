@@ -40,7 +40,7 @@ pub fn start(ctx: &Ctx, record: &Map<String, Value>, cwd: &str) -> Option<Result
         "--settings={}",
         crate::shared::formats::js_json::compact(&binding)
     ));
-    args.push(agents::claude_allow(&launch));
+    args.push(crate::agents::claude_rules::claude_allow(&launch));
     for a in record
         .get("additional")
         .and_then(Value::as_array)
@@ -56,7 +56,7 @@ pub fn start(ctx: &Ctx, record: &Map<String, Value>, cwd: &str) -> Option<Result
     // job; the binding goes in the job's settings instead.
     let mut unset = crate::sessions::window::tmux::nested_agent_vars();
     unset.extend(["MESA_SESSION_ID", "MESA_PROFILE", "NO_COLOR"].map(String::from));
-    let ran = crate::shared::process::run_in("claude", &args, TIMEOUT_S, cwd, &unset)?;
+    let ran = crate::shared::process::run_in("claude", &args, TIMEOUT_S, cwd, &unset, &[])?;
     if !ran.ok {
         let message = format!("Claude background start failed: {}", ran.detail()?);
         return Some(Err(("agent_unavailable", message)));

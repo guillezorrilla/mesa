@@ -164,8 +164,8 @@ fn real(path: &str) -> Option<String> {
 pub fn opened_checkout(
     call: &crate::cli::dispatch::Call,
     project: &str,
-) -> Option<Result<Value, std::process::ExitCode>> {
-    Some(checkout_of(call, project, None))
+) -> Result<Value, std::process::ExitCode> {
+    checkout_of(call, project, None)
 }
 
 /// ctx.open(), the registry, then `resolveCheckout` of `--checkout` (`ctx.absolute`, an empty one
@@ -173,11 +173,11 @@ pub fn opened_checkout(
 pub fn selected_checkout(
     call: &crate::cli::dispatch::Call,
     project: &str,
-) -> Option<Result<Value, std::process::ExitCode>> {
+) -> Result<Value, std::process::ExitCode> {
     let selected = call.values.value("checkout").filter(|s| !s.is_empty());
     let selected = selected
         .map(|s| crate::sessions::record::opened::absolute(s).unwrap_or_else(|| s.to_owned()));
-    Some(checkout_of(call, project, selected.as_deref()))
+    checkout_of(call, project, selected.as_deref())
 }
 
 /// git/service.ts `checkout`: ctx.open(), the registry, `resolveCheckout`.
@@ -277,6 +277,14 @@ pub fn branches(checkout: Value, root: &str) -> Option<Value> {
     Some(json!({"checkout": checkout, "branches": branches, "remotes": remotes}))
 }
 
+/// How many commits the checkout `listed` has that its default branch lacks; none without one.
+pub fn ahead_of(listed: &Value) -> Option<u64> {
+    let range = format!("{}..HEAD", listed["default"].as_str()?);
+    let path = listed["checkout"]["path"].as_str()?;
+    let count = git(path, &["rev-list", "--count", "--end-of-options", &range])?.ok()?;
+    crate::shared::formats::schema::js_trim(&count).parse().ok()
+}
+
 /// `listGitStashes`.
 pub fn stashes(checkout: Value) -> Option<Value> {
     let listed = git(
@@ -295,99 +303,6 @@ pub fn stashes(checkout: Value) -> Option<Value> {
         })
         .collect();
     Some(json!({"checkout": checkout, "stashes": stashes}))
-}
-
-/// `readGitGraph`: git's graph columns and up to 100 commits of every local branch, or of
-/// `branch`, which must be a local branch: else core's refusal, its code and message. With `file`,
-/// only those that changed it.
-pub fn graph(
-    checkout: Value,
-    branch: Option<&str>,
-    file: Option<&str>,
-) -> Option<Result<Value, (&'static str, String)>> {
-    let path = checkout["path"].as_str()?.to_owned();
-    let reference = match branch {
-        None => "--branches".to_owned(),
-        Some(b) => {
-            if let Err(message) = branch_name(&path, b)? {
-                return Some(Err(("usage", message)));
-            }
-            let reference = format!("refs/heads/{b}");
-            if git(&path, &["show-ref", "--verify", "--quiet", &reference])?.is_err() {
-                return Some(Err((
-                    "not_found",
-                    format!("local branch {b} is unavailable"),
-                )));
-            }
-            reference
-        }
-    };
-    let format = "--format=%H%x00%P%x00%s%x00%an%x00%aI%x00%D";
-    let mut args = vec![
-        "--literal-pathspecs",
-        "log",
-        "--graph",
-        "--color=never",
-        "--topo-order",
-        "--max-count=100",
-        format,
-        &reference,
-        "--",
-    ];
-    args.extend(file);
-    let out = git_within(checkout["path"].as_str()?, &args, 15)?.ok()?;
-    let rows: Vec<Value> = out
-        .trim_end()
-        .split('\n')
-        .filter(|l| !l.is_empty())
-        .map(|line| {
-            let Some(at) = commit_mark(line) else {
-                return json!({"graph": line});
-            };
-            let mut fields = line[at..].split('\0');
-            let mut next = || fields.next().unwrap_or_default();
-            let (oid, parents, subject, author, at_time, refs) =
-                (next(), next(), next(), next(), next(), next());
-            let split = |text: &str, by: &str| -> Vec<String> {
-                if text.is_empty() {
-                    Vec::new()
-                } else {
-                    text.split(by).map(str::to_owned).collect()
-                }
-            };
-            json!({
-                "graph": &line[..at],
-                "commit": {
-                    "oid": oid,
-                    "parents": split(parents, " "),
-                    "subject": subject,
-                    "author": author,
-                    "authoredAt": at_time,
-                    "refs": split(refs, ", "),
-                },
-            })
-        })
-        .collect();
-    let commits = rows.iter().filter(|r| r.get("commit").is_some()).count();
-    let mut out = json!({"checkout": checkout});
-    if let Some(b) = branch {
-        out["branch"] = json!(b);
-    }
-    out["rows"] = json!(rows);
-    out["commits"] = json!(commits);
-    Some(Ok(out))
-}
-
-/// Where `/[0-9a-f]{40,64}\0/` first matches in `line`: an object id ending at a NUL.
-fn commit_mark(line: &str) -> Option<usize> {
-    let b = line.as_bytes();
-    (0..b.len()).find(|&i| {
-        let run = b[i..]
-            .iter()
-            .take_while(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
-            .count();
-        (40..=64).contains(&run) && b.get(i + run) == Some(&0)
-    })
 }
 
 /// Each line of `patch` with its kind and its place in both texts.
@@ -459,35 +374,64 @@ pub fn diff_counts(patch: &str) -> Option<Value> {
 }
 
 /// `PATCH_FLAGS` in git/diff.ts: no external or textconv drivers, no colour, renames found.
-const PATCH_FLAGS: [&str; 4] = [
+pub(super) const PATCH_FLAGS: [&str; 4] = [
     "--no-ext-diff",
     "--no-textconv",
     "--no-color",
     "--find-renames",
 ];
 
-/// `readGitDiff`: the working or staged patch of a checkout, or of one literal path in it.
-pub fn diff(
-    checkout: Value,
-    pathspec: Option<&str>,
-    path: Option<&str>,
-    staged: bool,
-    full: bool,
-) -> Option<Value> {
-    let mut args: Vec<&str> = vec!["diff"];
-    args.extend(PATCH_FLAGS);
-    if full {
-        args.push("--unified=1000000");
+/// How a patch is read: only of these literal paths, with every unchanged line, or without the
+/// changes that are only white space.
+#[derive(Default)]
+pub struct Look<'a> {
+    pub paths: &'a [String],
+    pub full: bool,
+    pub ignore_space: bool,
+}
+
+impl<'a> Look<'a> {
+    /// The look a command's own flags and paths ask for.
+    pub fn of(call: &'a crate::cli::dispatch::Call) -> Self {
+        Look {
+            paths: call.rest("paths"),
+            full: call.values.given("full"),
+            ignore_space: call.values.given("ignore-whitespace"),
+        }
     }
-    if staged {
-        args.push("--cached");
+
+    /// `git diff` with this look, then `refs` and the paths.
+    pub fn args<'b>(&'b self, refs: &[&'b str]) -> Vec<&'b str> {
+        let mut args = vec!["--literal-pathspecs", "diff"];
+        args.extend(PATCH_FLAGS);
+        if self.full {
+            args.push("--unified=1000000");
+        }
+        if self.ignore_space {
+            args.push("--ignore-all-space");
+        }
+        args.extend(refs);
+        args.push("--");
+        args.extend(self.paths.iter().map(String::as_str));
+        args
     }
-    args.push("--");
-    args.extend(pathspec);
-    let patch = git_within(checkout["path"].as_str()?, &args, 15)?.ok()?;
+}
+
+/// `readGitDiff`: the working or staged patch of a checkout, or of literal paths in it; with
+/// `untracked` its new files too, every line added.
+pub fn diff(checkout: Value, look: &Look, staged: bool, untracked: bool) -> Option<Value> {
+    let cwd = checkout["path"].as_str()?.to_owned();
+    // A file in conflict against our side, as Git's combined patch has two columns of signs.
+    let refs: &[&str] = if staged { &["--cached"] } else { &["--ours"] };
+    let mut patch = git_within(&cwd, &look.args(refs), 15)?.ok()?;
     let mut out = json!({"checkout": checkout, "staged": staged});
-    if let Some(p) = path {
-        out["path"] = json!(p);
+    if let [path] = look.paths {
+        out["path"] = json!(path);
+    }
+    if untracked {
+        let (text, omitted) = crate::git::branch_diff::untracked(&cwd, look)?;
+        patch.push_str(&text);
+        out["omitted"] = json!(omitted);
     }
     out["patch"] = json!(patch);
     out["rows"] = Value::Array(diff_rows(&patch)?);
@@ -517,26 +461,47 @@ pub fn commit_oid(cwd: &str, reference: &str) -> Option<Result<String, String>> 
     })
 }
 
+/// `commit_oid`, with a git that does not answer as core's internal error.
+pub(crate) fn commit(cwd: &str, reference: &str) -> Result<String, crate::cli::output::Failure> {
+    use crate::cli::output::Failure;
+    commit_oid(cwd, reference)
+        .ok_or_else(|| Failure::internal("git did not answer within 5 s"))?
+        .map_err(Failure::usage)
+}
+
+/// What a commit with no parent is compared with: the hash git gives a tree with nothing in it.
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 /// `compareGitRefs` in git/history.ts: divergence counts and one patch between two commits, or
-/// core's usage message for a ref that names none.
-pub fn compare(checkout: Value, base: &str, head: &str) -> Option<Result<Value, String>> {
+/// core's usage message for a ref that names none. The base `:root`, which can name no
+/// branch, is what is there before a first commit: nothing.
+pub fn compare(
+    checkout: Value,
+    base: &str,
+    head: &str,
+    look: &Look,
+) -> Option<Result<Value, String>> {
     let cwd = checkout["path"].as_str()?.to_owned();
     // Promise.all: an empty ref rejects before git answers; else the first git to fail, so two
     // refusals that differ are a race, left to the original.
     if base.is_empty() || head.is_empty() {
         return Some(Err("commit ref is required".to_owned()));
     }
-    let (base, head) = match (commit_oid(&cwd, base)?, commit_oid(&cwd, head)?) {
+    let from = match base {
+        ":root" => Ok(EMPTY_TREE.to_owned()),
+        base => commit_oid(&cwd, base)?,
+    };
+    let (base, head) = match (from, commit_oid(&cwd, head)?) {
         (Ok(b), Ok(h)) => (b, h),
         (Err(b), Err(h)) if b != h => return None,
         (Err(e), _) | (_, Err(e)) => return Some(Err(e)),
     };
-    let range = format!("{base}...{head}");
+    let range = match base.as_str() {
+        EMPTY_TREE => head.clone(),
+        base => format!("{base}...{head}"),
+    };
     let counts = git(&cwd, &["rev-list", "--left-right", "--count", &range])?.ok()?;
-    let mut args: Vec<&str> = vec!["diff"];
-    args.extend(PATCH_FLAGS);
-    args.extend([base.as_str(), head.as_str(), "--"]);
-    let patch = git_within(&cwd, &args, 30)?.ok()?;
+    let patch = git_within(&cwd, &look.args(&[&base, &head]), 30)?.ok()?;
     let mut counts = crate::shared::formats::schema::js_trim(&counts).split_whitespace();
     let mut count = || counts.next().unwrap_or("0").parse::<u64>().ok();
     let (behind, ahead) = (count()?, count()?);
@@ -552,12 +517,8 @@ pub fn compare(checkout: Value, base: &str, head: &str) -> Option<Result<Value, 
     })))
 }
 
-/// `branchName` in git/ref.ts: `name` when git takes it as a branch name, else core's usage error.
-fn branch_name(cwd: &str, name: &str) -> Option<Result<String, String>> {
-    checked_branch(cwd, name).ok()
-}
-
-/// `branchName`, a git that does not answer as core's internal error.
+/// `name` when git takes it as a branch name, else core's usage error; a git that does not answer is
+/// core's internal error.
 pub(crate) fn checked_branch(
     cwd: &str,
     name: &str,
@@ -656,8 +617,7 @@ pub(crate) fn changes(output: &str) -> Vec<Value> {
     out
 }
 
-/// `readGitStatus` of a checkout; a pre-commit hook file, whose run permission core reads with
-/// `access`, is `None`.
+/// `readGitStatus` of a checkout.
 pub fn status(checkout: Value) -> Option<Value> {
     let path = checkout["path"].as_str()?.to_owned();
     let branch = match git(&path, &["symbolic-ref", "--quiet", "--short", "HEAD"])? {
@@ -673,9 +633,10 @@ pub fn status(checkout: Value) -> Option<Value> {
         Ok(out) => Some(Path::new(&path).join(crate::shared::formats::schema::js_trim(&out))),
         Err(()) => None,
     };
-    if hook.is_some_and(|h| h.exists()) {
-        return None;
-    }
+    let runs = |hook: PathBuf| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(hook).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
     let operation = match git(&path, &["rev-parse", "--absolute-git-dir"])? {
         Err(()) => Value::Null,
         Ok(dir) => operation(&PathBuf::from(crate::shared::formats::schema::js_trim(
@@ -687,11 +648,11 @@ pub fn status(checkout: Value) -> Option<Value> {
         "branch": branch,
         "changes": changes(&output),
         "operation": operation,
-        "hooks": {"preCommit": false},
+        "hooks": {"preCommit": hook.is_some_and(runs)},
     }))
 }
 
-/// `operationIn` of the checkout at `cwd`: the rebase, merge or cherry-pick stopped in it.
+/// `operationIn` of the checkout at `cwd`: the rebase, merge, cherry-pick or revert stopped in it.
 pub fn operation_in(cwd: &str) -> Result<Option<String>, crate::sessions::window::tmux::Failed> {
     let ran = command(cwd, &["rev-parse", "--absolute-git-dir"], 5)?;
     if !ran.ok {
@@ -701,15 +662,16 @@ pub fn operation_in(cwd: &str) -> Result<Option<String>, crate::sessions::window
     Ok(operation(&dir).as_str().map(str::to_owned))
 }
 
-/// `operationIn`: the rebase, merge or cherry-pick stopped in a git dir.
+/// `operationIn`: the rebase, merge, cherry-pick or revert stopped in a git dir.
 fn operation(dir: &Path) -> Value {
     if dir.join("rebase-apply/applying").exists() {
         return Value::Null;
     }
-    let marks: [(&str, &[&str]); 3] = [
+    let marks: [(&str, &[&str]); 4] = [
         ("rebase", &["rebase-merge", "rebase-apply"]),
         ("merge", &["MERGE_HEAD"]),
         ("cherry-pick", &["CHERRY_PICK_HEAD"]),
+        ("revert", &["REVERT_HEAD"]),
     ];
     marks
         .iter()
@@ -729,16 +691,6 @@ pub fn current_branch(cwd: &str) -> Result<Option<String>, crate::sessions::wind
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_commit_mark_is_a_full_object_id_before_a_nul() {
-        let oid = "0123456789abcdef0123456789abcdef01234567";
-        assert_eq!(commit_mark(&format!("* {oid}\0x")), Some(2));
-        assert_eq!(commit_mark(&format!("| {oid}")), None);
-        // As the regex does: the first start whose run to the NUL is at most 64 digits.
-        assert_eq!(commit_mark(&format!("* {oid}{oid}{oid}\0")), Some(58));
-        assert_eq!(commit_mark("|\\"), None);
-    }
 
     #[test]
     fn diff_rows_pair_removed_and_added_lines() {

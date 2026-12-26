@@ -1,15 +1,17 @@
 import type { CompanySetup } from '@mesa/core';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useOptional } from '@/lib/calls/useCommand';
 import { PersonPage, personTitle } from '../../welcome/PersonPage';
 import { GuideRow } from '../GuideRow';
+import { Middle } from '../Middle';
 import { Question } from '../Question';
 import type { CompanyGuide } from '../useCompanyGuide';
 
 /** What people will read, beside what was left out. */
 export function CheckStep({ guide, setup }: { guide: CompanyGuide; setup: CompanySetup }) {
-  const { data, error } = useOptional('company.preview', { team: guide.team });
+  const { data, error, refresh } = useOptional('company.preview', { team: guide.team });
   const left = setup.steps.filter(({ state }) => state === 'not-now');
   return (
     <Question
@@ -33,8 +35,14 @@ export function CheckStep({ guide, setup }: { guide: CompanyGuide; setup: Compan
               </h3>
               <PersonPage screen={data.screen} />
             </>
+          ) : error ? (
+            <RetryAlert
+              title="The page could not be drawn"
+              message={error.message}
+              onRetry={() => void refresh()}
+            />
           ) : (
-            <Muted>{error?.message ?? 'Drawing it...'}</Muted>
+            <Middle>Drawing it</Middle>
           )}
         </article>
         <div>

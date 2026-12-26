@@ -97,7 +97,7 @@ export function ChatComposer(props: {
   };
   return (
     <form
-      className="relative rounded-2xl bg-muted p-2 transition-shadow focus-within:ring-2 focus-within:ring-ring/40"
+      className="relative rounded-2xl bg-muted p-2 transition-shadow focus-within:ring-2 focus-within:ring-ring/80"
       onSubmit={(event) => {
         event.preventDefault();
         submit(event.currentTarget);

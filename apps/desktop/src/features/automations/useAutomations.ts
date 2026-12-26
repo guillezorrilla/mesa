@@ -5,10 +5,7 @@ import { useScheduler } from './scheduler/useScheduler';
 export function useAutomations() {
   const rules = useCommand('automations.list');
   const scheduler = useScheduler();
-  const refresh = () => {
-    void rules.refresh();
-    void scheduler.refresh();
-  };
+  const refresh = () => Promise.all([rules.refresh(), scheduler.refresh()]);
   return { rules, scheduler, refresh };
 }
 

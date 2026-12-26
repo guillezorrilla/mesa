@@ -1,12 +1,13 @@
 import type { PendingPrompt, PromptOption } from '@mesa/core';
 import { promptTitle, typedAnswerHint } from '@mesa/core/browser';
-import { Loader2, MessageCircleQuestion, ShieldQuestion } from 'lucide-react';
+import { MessageCircleQuestion, ShieldQuestion } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { Kbd } from '@/components/text/Kbd';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
+import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
-import { PROSE } from '@/features/vault/NoteMarkdown';
 import { numberKey } from '@/lib/keyboard/numberKey';
 import { cn } from '@/lib/utils';
 import { PromptTextField } from './PromptTextField';
@@ -14,7 +15,7 @@ import { usePendingPrompt } from './usePendingPrompt';
 
 /** A plan's box: it scrolls past about half the window. */
 const PLAN =
-  'max-h-[45vh] overflow-y-auto rounded-md border px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
+  'max-h-[45vh] overflow-y-auto rounded-md border px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/80';
 
 /**
  * The prompt a waiting session asks, as a card above the composer, laid out as orca's (#1222): an
@@ -97,7 +98,7 @@ export function PendingPromptCard(props: {
       {prompt.plan ? (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a long plan scrolls with the keys too.
         <section aria-label="Plan" tabIndex={0} className={cn(PROSE, PLAN)}>
-          <MarkdownView text={prompt.plan} gfm />
+          <MarkdownView text={prompt.plan} />
         </section>
       ) : (
         !question && (
@@ -117,15 +118,11 @@ export function PendingPromptCard(props: {
               aria-label={option.label}
               aria-describedby={`${prompt.id}-${option.id}`}
               aria-busy={pressed === option.id}
-              className="flex items-start gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+              className="flex items-start gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/80 disabled:opacity-50"
               onClick={() => void pick(option)}
             >
               <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded border text-muted-foreground text-xs tabular-nums">
-                {pressed === option.id ? (
-                  <Loader2 aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  i + 1
-                )}
+                {pressed === option.id ? <Spinner className="size-3" /> : i + 1}
               </span>
               <span className="grid gap-0.5">
                 <span className="font-medium">{option.label}</span>
@@ -148,9 +145,7 @@ export function PendingPromptCard(props: {
               aria-busy={pressed === option.id}
               onClick={() => void pick(option)}
             >
-              {pressed === option.id && (
-                <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
-              )}
+              {pressed === option.id && <Spinner />}
               {option.label}
               <Kbd className="ml-1 opacity-70">{i + 1}</Kbd>
             </Button>

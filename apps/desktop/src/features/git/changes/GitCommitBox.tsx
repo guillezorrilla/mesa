@@ -1,9 +1,9 @@
 import { Archive, Check, Sparkles } from 'lucide-react';
-import { useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
-import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { ReplaceMessageDialog } from './ReplaceMessageDialog';
+import { useCommitMessage } from './useCommitMessage';
 
 /**
  * The commit message, Generate (an agent writes it from what is staged), and Commit; the message
@@ -20,33 +20,17 @@ export function GitCommitBox(props: {
   /** Resolves the generated message, or undefined when the run failed (its toast says why). */
   onGenerate: () => Promise<string | undefined>;
 }) {
-  const [message, setMessageState] = useState('');
-  // What the box holds now, read when a generated message lands after the person typed meanwhile.
-  const typed = useRef('');
-  const setMessage = (text: string) => {
-    typed.current = text;
-    setMessageState(text);
-  };
-  const [generating, setGenerating] = useState(false);
-  const [replacing, setReplacing] = useState<string>();
-  const generate = async () => {
-    setGenerating(true);
-    try {
-      const written = await props.onGenerate();
-      if (written === undefined) return;
-      if (typed.current.trim()) setReplacing(written);
-      else setMessage(written);
-    } finally {
-      setGenerating(false);
-    }
-  };
+  const { message, setMessage, generating, generate, commit, replace } = useCommitMessage(
+    props.onGenerate,
+    props.onCommit,
+  );
   return (
     <>
       <form
         className="space-y-3 border-t p-3"
         onSubmit={(event) => {
           event.preventDefault();
-          void props.onCommit(message).then((done) => done && setMessage(''));
+          void commit();
         }}
       >
         <Textarea
@@ -85,19 +69,7 @@ export function GitCommitBox(props: {
         </div>
       </form>
       {/* Outside the form: a submit inside the dialog must never reach Commit. */}
-      {replacing !== undefined && (
-        <ActionDialog
-          testId="replace-commit-message"
-          title="Replace your commit message?"
-          description="The agent wrote a new message. Replacing loses the one you typed."
-          submit={{ label: 'Replace', testId: 'replace-commit-message-submit', disabled: false }}
-          onSubmit={() => {
-            setMessage(replacing);
-            setReplacing(undefined);
-          }}
-          onCancel={() => setReplacing(undefined)}
-        />
-      )}
+      {replace && <ReplaceMessageDialog words="commit message" {...replace} />}
     </>
   );
 }

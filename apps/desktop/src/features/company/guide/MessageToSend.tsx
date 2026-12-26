@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import { Working } from '@/components/status/Working';
 import { Button } from '@/components/ui/button';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 
@@ -8,12 +9,12 @@ export function MessageToSend(props: { text: string | undefined; children: React
   return (
     <div className="grid items-start gap-8 @4xl:grid-cols-2">
       <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">{props.children}</ol>
-      <p
+      <div
         data-testid="company-message"
         className="whitespace-pre-wrap break-words rounded-xl bg-muted p-6 text-sm leading-relaxed"
       >
-        {props.text ?? 'Writing it...'}
-      </p>
+        {props.text ?? <Working>Writing it</Working>}
+      </div>
     </div>
   );
 }

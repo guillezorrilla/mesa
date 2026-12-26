@@ -1,9 +1,7 @@
 //! Antigravity sessions over a fake agy: Structured through its ACP server, its hooks, a bot's
 //! permission modes and a worker.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bots::{inside, mesa, once, record, refused, scout};
@@ -209,10 +207,13 @@ fn a_chats_fork_is_a_chat_on_a_copy_of_its_conversation() {
         c["model"] == "gemini-argon"
     });
     assert_eq!(controls["model"], "gemini-argon", "{controls}");
+    // Written once the agent has said which copy it is.
+    let copy = CONVERSATION.replace("00a", "00b");
+    once(&live, &format!(".mesa/default/sessions/{fork}.json"), &copy);
     let kept = record(&live, fork);
     assert_eq!(kept["view"], "structured", "{kept}");
     assert_eq!(kept["parent"], id.as_str(), "{kept}");
-    assert_eq!(kept["agentSessionId"], CONVERSATION.replace("00a", "00b"));
+    assert_eq!(kept["agentSessionId"], copy);
     // The goal was the first conversation's: the copy is sent nothing.
     mesa(&live, &["send", fork, "And the oars"], &[]);
     chat_says(&live, fork, "Counted 3 boats");

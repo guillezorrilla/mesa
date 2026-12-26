@@ -1,7 +1,6 @@
 //! The app cases of a bot written to a file and made from one (ADR-0039).
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{done, inside, refused, scout, set};
 use common::{Live, case};

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from 'react';
-import { ErrorLine } from '@/components/status/ErrorLine';
+import { Notice } from '@/components/status/Notice';
+import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { CompanyGuide } from './useCompanyGuide';
@@ -52,36 +53,25 @@ export function Question(props: {
         <h2
           ref={title}
           tabIndex={-1}
-          className="text-balance font-semibold text-2xl tracking-tight outline-none"
+          className="text-balance font-semibold text-xl tracking-tight outline-none"
         >
           {props.title}
         </h2>
-        {props.why && <p className="text-pretty text-muted-foreground">{props.why}</p>}
+        {props.why && <p className="text-pretty text-muted-foreground text-sm">{props.why}</p>}
       </header>
       {/* What is being saved or tried is what is on the screen. */}
       <fieldset disabled={busy} className="grid min-w-0 gap-4 empty:hidden">
         {props.children}
       </fieldset>
-      <div aria-live="polite" className="empty:hidden">
-        {wrong && !(wrong.field && fields.includes(wrong.field)) && (
-          <ErrorLine className="break-words">{wrong.message}</ErrorLine>
-        )}
-      </div>
-      <footer className="flex flex-wrap items-center gap-3">
-        <Button
-          type="submit"
-          size="lg"
-          variant={props.note ? 'outline' : 'default'}
-          data-testid="step-next"
-          disabled={props.disabled || busy}
-        >
-          {busy ? (props.working ?? props.next) : props.next}
-        </Button>
+      {wrong && !(wrong.field && fields.includes(wrong.field)) && <Notice title={wrong.message} />}
+      <footer className="flex flex-wrap items-center justify-end gap-2">
+        {props.note && <p className="mr-auto text-muted-foreground text-sm">{props.note}</p>}
         {other && (
           <Button
             type="button"
-            size="lg"
             variant="outline"
+            // What puts it off is beside the main button; Back or a third way is far from it.
+            className={cn(other.label !== 'Not now' && 'mr-auto')}
             data-testid="step-other"
             disabled={busy && !other.always}
             onClick={other.onClick}
@@ -90,11 +80,19 @@ export function Question(props: {
           </Button>
         )}
         {wrong?.tried && (
-          <Button type="button" size="lg" variant="ghost" onClick={() => guide.next()}>
+          <Button type="button" variant="outline" onClick={() => guide.next()}>
             Go on without the test
           </Button>
         )}
-        {props.note && <p className="text-muted-foreground text-sm">{props.note}</p>}
+        <Button
+          type="submit"
+          variant={props.note ? 'outline' : 'default'}
+          data-testid="step-next"
+          disabled={props.disabled || busy}
+        >
+          {busy && <Spinner />}
+          {busy ? (props.working ?? props.next) : props.next}
+        </Button>
       </footer>
     </form>
   );

@@ -1,4 +1,4 @@
-import type { MachineMovePart, MachineMovePlan } from '@mesa/core';
+import type { MachineMovePart, MachineMoveStep } from '@mesa/core';
 import { listed } from '@/features/profile/move/moveWords';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 
@@ -6,58 +6,64 @@ import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 export const idOf = (key: string) =>
   `move-${key.replace(/[^a-zA-Z0-9-]/g, (char) => `_${char.charCodeAt(0).toString(16)}_`)}`;
 
-const kinds = (part: MachineMovePart) =>
-  part === 'sessions' ? ['session'] : ['setting', 'prompt', 'skill', 'bot', 'automation'];
-
-/** What goes, a row for each project and one for each other part. */
-export function going(plan: MachineMovePlan): { key: string; title: string; line: string }[] {
-  const of = (part: MachineMovePart) => plan.goes.filter(({ kind }) => kinds(part).includes(kind));
-  const sessions = of('sessions').map(({ title }) => title);
-  const settings = of('settings');
-  const some =
-    sessions.length > 3 ? [...sessions.slice(0, 3), `${sessions.length - 3} more`] : sessions;
-  return [
-    ...plan.goes
-      .filter(({ kind }) => kind === 'project')
-      .map(({ key, title, to }) => ({
-        key,
-        title: `Project ${title}`,
-        line: `The whole folder with its history, and changes that are not committed yet${to ? `, in ${to}` : ''}.`,
-      })),
-    ...(plan.vault.state === 'goes'
-      ? [
-          {
-            key: 'vault',
-            title: 'Vault',
-            line: `Every note, with its links. Whoever can read the disk of ${plan.machine} can read them.`,
-          },
-        ]
-      : []),
-    ...(settings.length
-      ? [
-          {
-            key: 'settings',
-            title: 'Settings, prompts, skills, bots and automations',
-            line: 'Bots arrive paused and automations off.',
-          },
-        ]
-      : []),
-    ...(sessions.length
-      ? [
-          {
-            key: 'sessions',
-            title: 'Sessions that are not running',
-            line: `${listed(some)}. You can go on with them there.`,
-          },
-        ]
-      : []),
-  ];
-}
-
-/** The parts of a copy in the order they go, by the name its progress gives them. */
-export const parts = ({ projects, without }: Pick<MachineMoveChoice, 'projects' | 'without'>) => [
-  ...(without.includes('vault') ? [] : [{ at: 'vault', title: 'Vault' }]),
-  ...(without.includes('sessions') ? [] : [{ at: 'session', title: 'Chats of sessions' }]),
-  ...projects.map((name) => ({ at: `project:${name}`, title: `Project ${name}` })),
-  { at: 'settings', title: 'Settings and lists' },
+/** The parts beside the projects, as they are named in a line and in the list. */
+export const PARTS: readonly {
+  part: MachineMovePart;
+  title: string;
+  line: string;
+}[] = [
+  {
+    part: 'sessions',
+    title: 'Sessions',
+    line: 'With their chats. One that is running stays here until it ends.',
+  },
+  {
+    part: 'settings',
+    title: 'Bots, automations and settings',
+    line: 'With prompts and skills. They arrive paused, so nothing runs twice.',
+  },
+  { part: 'vault', title: 'Notes', line: 'The whole vault.' },
 ];
+
+/** What a copy does, in the order in which it does it. */
+const STEPS: readonly { step: MachineMoveStep; title: string; line?: string }[] = [
+  { step: 'vault', title: 'Copy your notes' },
+  { step: 'session', title: 'Copy your sessions' },
+  {
+    step: 'project',
+    title: 'Copy your projects',
+    line: 'Whole folders, with git history and changes not committed yet.',
+  },
+  { step: 'settings', title: 'Copy bots, automations, settings and skills' },
+  { step: 'compare', title: 'Compare every file', line: 'Nothing is removed from this Mac.' },
+];
+
+/** The steps of a copy of `choice`, before the move itself has said them. */
+export const stepsOf = ({ projects, without }: MachineMoveChoice) =>
+  STEPS.map(({ step }) => step).filter((step) => {
+    if (step === 'project') return projects.length > 0;
+    return !without.some((part) => part === step || (part === 'sessions' && step === 'session'));
+  });
+
+/** How one step is named; `choice` says which projects. */
+export const stepText = (step: MachineMoveStep, choice: MachineMoveChoice | undefined) => {
+  const text = STEPS.find((each) => each.step === step);
+  const title =
+    step === 'project' && choice ? `Copy ${projectsLine(choice)}` : (text?.title ?? step);
+  return { title, line: text?.line };
+};
+
+/** "sessions, bots, automations and settings, notes": those that go. */
+export const partsLine = (without: readonly MachineMovePart[]) =>
+  PARTS.filter(({ part }) => !without.includes(part))
+    .map(({ title }) => title.toLowerCase())
+    .join(', ');
+
+export const projectsLine = ({ projects }: Pick<MachineMoveChoice, 'projects'>) =>
+  projects.length === 1 ? `project ${projects[0]}` : `${projects.length} projects`;
+
+/** What to sign in to again there, in a sentence. */
+export const connectLine = (name: string, connect: readonly string[]) =>
+  connect.length
+    ? `To connect again on ${name}: ${listed(connect)}.`
+    : `${name} has sign-ins of its own.`;

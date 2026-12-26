@@ -10,14 +10,14 @@ export const hitWindow = (agent: AgentLimits) =>
 
 /** `2 resets available, next expires Fri`; past this week, its date (`Dec 26`); then when they were
  * read, when that was before the limits. */
-export function availableText(credits: NonNullable<AgentLimits['resetCredits']>) {
+export function availableText(credits: NonNullable<AgentLimits['resetCredits']>, now: number) {
   const at = credits.nextExpires ? new Date(credits.nextExpires) : undefined;
-  const thisWeek = at && at.getTime() - Date.now() < 6 * 86_400_000;
+  const thisWeek = at && at.getTime() - now < 6 * 86_400_000;
   const day = at?.toLocaleDateString(
     [],
     thisWeek ? { weekday: 'short' } : { month: 'short', day: 'numeric' },
   );
-  const read = credits.at ? `, read ${timeAgo(credits.at, Date.now())}` : '';
+  const read = credits.at ? `, read ${timeAgo(credits.at, now)}` : '';
   return `${resetsText(credits.available)} available${day ? `, next expires ${day}` : ''}${read}`;
 }
 

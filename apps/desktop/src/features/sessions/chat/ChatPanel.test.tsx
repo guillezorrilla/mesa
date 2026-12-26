@@ -58,7 +58,7 @@ test('chat shows the prompts as plain bubbles and the replies as Markdown, oldes
     row.textContent?.replace(/\s+/g, ' ').trim(),
   );
   expect(rows).toEqual(['Find the **heron**', 'Found it in: heron.txt']);
-  expect(list?.querySelector('pre')?.textContent).toBe('heron.txt\n');
+  expect(list?.querySelector('pre')?.textContent).toBe('heron.txt');
   expect(list?.querySelector('[aria-label="Copy code"]')).not.toBeNull();
 });
 

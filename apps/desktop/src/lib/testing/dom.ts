@@ -86,7 +86,7 @@ export const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role
 /** Lets a closing menu or dialog give focus back, which it does a tick later. */
 export const focusBack = () => act(() => new Promise<void>((done) => setTimeout(done)));
 
-/** Opens `place` (vault, map, daily, logs, doctor, shortcuts) from the sidebar's More menu. */
+/** Opens `place` (vault, map, daily, doctor, shortcuts) from the sidebar's More menu. */
 export async function openMore(place: string) {
   await click(
     document.querySelector<HTMLElement>('[data-testid="workspace-sidebar"] [aria-label="More"]') ??
@@ -157,3 +157,13 @@ export const radio = (words: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
     (own) => own.textContent === words,
   );
+
+/** A tab by how its words start. */
+export const tab = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((each) =>
+    each.textContent?.startsWith(name),
+  );
+
+/** The first element with that aria-label. */
+export const labelled = (label: string) =>
+  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;

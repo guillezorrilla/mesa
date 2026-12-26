@@ -1,14 +1,21 @@
-//! Pull requests on GitHub and Bitbucket: list, show, diff, drafts, reviews, merge and resolve.
+//! Pull requests on GitHub and Bitbucket: the list, one in full, my drafts on it, my review and an
+//! agent's, and merge and resolve.
 
-pub mod accounts;
-pub mod bitbucket;
-pub mod diff;
+pub mod ask;
+pub mod changes;
+pub mod checks;
+pub mod create;
 pub mod drafts;
+pub mod finish;
+mod head;
+mod kept_file;
 pub mod list;
 pub mod merge;
-pub mod publish;
+pub mod queue;
 pub mod reach;
+mod receipt;
 pub mod resolve;
-pub mod review_start;
-pub mod service;
+pub mod review;
+mod sessions;
+pub mod setup;
 pub mod show;

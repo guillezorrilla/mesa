@@ -4,7 +4,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 
 - about: licenses
 - adopt
-- agents: models, accounts, sign-in
+- agents: models, accounts, sign-in, trust, welcome
 - archive
 - attach
 - awake
@@ -15,6 +15,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - advisor: log, ask, plan, answer, go, correct, check, record
 - browser: annotate-preview, annotate-send, select, clear, external
 - chat
+- code: sign-in, sign-out, use, identity, credential, gh
 - commands
 - config: set
 - dependency
@@ -29,11 +30,11 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - feedback
 - phone: beta, pair, push, push-test, serve, status, unpair
 - installs
-- files: create, delete, link, open, read, rename, search, tree, write
+- files: copy, create, delete, editors, find, import, launch, link, list, open, preview, read, rename, reveal, search, show, table, tree, write
 - fork
 - force-start
 - goal
-- git: branch checkout, branch create, branch delete, branches, commit, compare, diff, discard, fix, graph, insight, message, pr-text, pull, push, resolve, stage, stash apply, stash create, stash drop, stash pop, stashes, status, tracking, unstage
+- git: blame, branch checkout, branch create, branch delete, branches, checkout, cherry-pick, commit, compare, diff, discard, fix, graph, insight, log, message, pr-text, pull, push, resolve, revert, stage, stash apply, stash create, stash drop, stash pop, stashes, status, tracking, unstage
 - grid: save, remove
 - guardrail: check
 - handoff
@@ -61,7 +62,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - check
 - tasks: create, show, retry, cancel
 - gates: create, advise, resolve
-- prs: setup, show, diff, draft, drafts, discard, resolve, start, publish, merge, verdict, voice
+- prs: setup, show, diff, file, checks, log, send, create, draft, drafts, edit-draft, discard, ask, keep, finish, resolve, start, defaults, publish, merge, verdict, voice
 - profile: list, create, rename, move, moves, moves finish, moves undo, remove, use, open
 - prompts: save, remove
 - queue: list, remove
@@ -83,11 +84,12 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - run
 - search
 - send
-- machines: list, add, test, remove, hosts, terminal, setup, sign-in, vault new, vault send, vault sync, vault open, move, moves, moves undo, moves use, arrive
+- machines: list, add, connect, install, create, delete, let-in, test, remove, hosts, terminal, setup, sign-in, welcome, code, vault new, vault send, vault sync, vault open, move, moves, moves undo, moves use, arrive
 - serve
 - type
 - keys
 - panel
+- scrollback
 - sessions: view, controls, config, model, mode, continue-limited
 - audit: export, status, include, key, verify
 - company: parts, set, check, preview, file, later, checked, message, sent, team, key, welcome

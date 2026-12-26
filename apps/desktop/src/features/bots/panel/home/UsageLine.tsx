@@ -4,9 +4,11 @@ import { CircleDollarSign } from 'lucide-react';
 import { useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ToneProgress } from '@/components/figures/ToneProgress';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useCommand } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { HomeRow, RowValue } from './HomeRow';
 
 type Days = 1 | 7 | 30;
@@ -43,6 +45,7 @@ const count = (tokens: number | null) =>
 
 /** Today, 7 days or 30 days of a bot: its estimated cost, its tokens, and which models took them. */
 function UsageCard({ bot }: { bot: Bot }) {
+  const now = useNow();
   const [days, setDays] = useState<Days>(7);
   const { data, error } = useCommand('bots.usage', { name: bot.name, days });
   const budget = bot.budgetUsdPerWeek;
@@ -65,11 +68,7 @@ function UsageCard({ bot }: { bot: Bot }) {
         value={days}
         onChange={setDays}
       />
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error.message}
-        </p>
-      )}
+      {error && <ErrorLine>{error.message}</ErrorLine>}
       {data?.days === days ? (
         <>
           <p>
@@ -120,7 +119,7 @@ function UsageCard({ bot }: { bot: Bot }) {
             </ul>
           )}
           <Muted size="xs">
-            {data.lastUsed ? `Last used ${relativeAgo(data.lastUsed, Date.now())}` : 'Not used yet'}
+            {data.lastUsed ? `Last used ${relativeAgo(data.lastUsed, now)}` : 'Not used yet'}
           </Muted>
         </>
       ) : (

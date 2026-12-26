@@ -1,7 +1,7 @@
 //! Cloud Logs' reads (logs/gcp.ts): the query the shared flags give (the CLI's cloud-flags.ts
 //! `queryOf`), the env, each GCP project's Logging filter (`cloudFilter`, `cloudFilters`,
-//! filter-text.ts, since.ts), an entry as read (`cloudEntry`) and the newest entries across the
-//! projects at once (`cloudLogs`, over gcloud.ts `eachProject`).
+//! filter-text.ts) and the newest entries (entry.rs) across the projects at once (`cloudLogs`, over
+//! gcloud.ts `eachProject`).
 
 use std::process::ExitCode;
 
@@ -10,7 +10,9 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::usage_error;
 use crate::logs::cloud::config::CLOUD_SEVERITIES;
+use crate::logs::cloud::entry::{cloud_entry, js_string};
 use crate::logs::cloud::gcloud::Error;
+use crate::logs::cloud::since::{date_parse, since_time};
 
 /// gcp.ts `CLOUD_MAX_LIMIT`.
 pub const MAX_LIMIT: u64 = 1000;
@@ -47,19 +49,6 @@ pub fn severity_rank(severity: &str) -> usize {
         .position(|s| *s == severity)
         .unwrap_or(SEVERITIES.len())
 }
-
-/// gcp.ts `NOT_FIELDS`: payload keys that are the entry itself, not context.
-const NOT_FIELDS: [&str; 9] = [
-    "message",
-    "msg",
-    "stack_trace",
-    "stackTrace",
-    "exception",
-    "severity",
-    "level",
-    "time",
-    "timestamp",
-];
 
 /// `CloudQuery`, each part as the CLI hands it over (undefined is `None`).
 #[derive(Clone, Default)]
@@ -216,128 +205,8 @@ pub fn service_paths(gcp: &Value) -> Vec<String> {
     }
 }
 
-/// `Date.parse(text)` for the ISO forms Logging and a person write; `None` for NaN. A shape
-/// past these (a day past its month, a date in words), which no Logging time has, reads as NaN.
-pub fn date_parse(text: &str) -> Option<i64> {
-    let b = text.as_bytes();
-    if !b.iter().any(u8::is_ascii_digit) {
-        return None;
-    }
-    let num = |r: std::ops::Range<usize>| -> Option<i64> {
-        let d = b.get(r)?;
-        d.iter()
-            .all(u8::is_ascii_digit)
-            .then(|| std::str::from_utf8(d).ok()?.parse().ok())?
-    };
-    if b.len() < 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    let (year, month, day) = (num(0..4)?, num(5..7)?, num(8..10)?);
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days_in = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return None,
-    };
-    if !(1..=days_in).contains(&day) {
-        return None;
-    }
-    let days = crate::vault::daily::days_from_civil(year, month, day);
-    if b.len() == 10 {
-        return Some(days * 86_400_000);
-    }
-    // V8 reads a space for the T, and a time with no zone as local time.
-    if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') {
-        return None;
-    }
-    let (hour, minute) = (num(11..13)?, num(14..16)?);
-    let (mut second, mut millis, mut at) = (0, 0, 16);
-    if b.get(16) == Some(&b':') {
-        second = num(17..19)?;
-        at = 19;
-        if b.get(19) == Some(&b'.') {
-            let digits = b[20..].iter().take_while(|c| c.is_ascii_digit()).count();
-            if digits == 0 {
-                return None;
-            }
-            let first: String = text[20..20 + digits.min(3)].to_owned();
-            millis = format!("{first:0<3}").parse().ok()?;
-            at = 20 + digits;
-        }
-    }
-    if hour > 23 || minute > 59 || second > 59 {
-        return None;
-    }
-    let ms = ((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000 + millis;
-    let offset = match &text[at..] {
-        "Z" => 0,
-        // A time with no zone is local; where the zone cannot be read, as UTC.
-        "" => return Some(crate::shared::local_time::utc_of_local(ms).unwrap_or(ms)),
-        zone if (zone.len() == 6 || zone.len() == 5)
-            && (zone.starts_with('+') || zone.starts_with('-')) =>
-        {
-            let z = zone.as_bytes();
-            let part = |r: std::ops::Range<usize>| {
-                z[r.clone()]
-                    .iter()
-                    .all(u8::is_ascii_digit)
-                    .then(|| zone[r].parse::<i64>().ok())?
-            };
-            let colon = usize::from(z.len() == 6);
-            let (h, m) = (part(1..3)?, part(3 + colon..5 + colon)?);
-            if (colon == 1 && z[3] != b':') || h > 23 || m > 59 {
-                return None;
-            }
-            let sign = if z[0] == b'-' { -1 } else { 1 };
-            sign * (h * 60 + m) * 60_000
-        }
-        _ => return None,
-    };
-    Some(ms - offset)
-}
-
-/// `new Date(ms).toISOString()` for years 0 to 9999; `None` past them.
-pub fn iso(ms: i64) -> Option<String> {
-    (-62_167_219_200_000..253_402_300_800_000)
-        .contains(&ms)
-        .then(|| crate::shared::state::iso(ms))
-}
-
-/// since.ts `sinceTime`: an age counted back from `now`, else an ISO time; usage when neither,
-/// and toISOString's RangeError (internal) for a time past year 9999.
-pub fn since_time(since: &str, now: i64) -> Result<String, Error> {
-    let iso = |ms: Option<i64>| {
-        ms.and_then(iso)
-            .ok_or(("internal", "Invalid time value".to_owned(), None))
-    };
-    let unit = match since.as_bytes().last() {
-        Some(b's') => Some(1),
-        Some(b'm') => Some(60),
-        Some(b'h') => Some(3600),
-        Some(b'd') => Some(86_400),
-        _ => None,
-    };
-    let digits = &since[..since.len().saturating_sub(1)];
-    if let Some(unit) = unit
-        && !digits.is_empty()
-        && digits.bytes().all(|b| b.is_ascii_digit())
-    {
-        // Past 15 digits the product leaves i64 and JS's exact doubles: out of Date's range.
-        let n: Option<i64> = (digits.len() <= 15).then(|| digits.parse().ok()).flatten();
-        return iso(n.and_then(|n| now.checked_sub(n.checked_mul(unit * 1000)?)));
-    }
-    match date_parse(since) {
-        Some(at) => iso(Some(at)),
-        None => Err(usage(format!(
-            "--since must be an ISO time or an age such as 10m, not {since}"
-        ))),
-    }
-}
-
 /// gcp.ts `FIELD_KEY`: `/^[A-Za-z_]\w{0,63}$/`.
-fn field_key(key: &str) -> bool {
+pub(super) fn field_key(key: &str) -> bool {
     let b = key.as_bytes();
     b.first()
         .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
@@ -469,146 +338,6 @@ pub fn cloud_filters(gcp: &Value, query: &Query, now: i64) -> Result<Map<String,
         }
     }
     Ok(crate::logs::cloud::config::js_object(filters))
-}
-
-/// JS `String(value)`: a list's items joined by commas (null as empty), an object as
-/// `[object Object]`.
-pub fn js_string(value: &Value) -> String {
-    match value {
-        Value::Null => "null".into(),
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => cli_help::js::number_to_string(n.as_f64().unwrap_or(f64::NAN)),
-        Value::Array(items) => items
-            .iter()
-            .map(|v| {
-                if v.is_null() {
-                    String::new()
-                } else {
-                    js_string(v)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Value::Object(_) => "[object Object]".into(),
-    }
-}
-
-/// `text.slice(0, max)` in UTF-16 units; a cut through a surrogate pair leaves U+FFFD.
-pub fn slice16(text: &str, max: usize) -> String {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    if units.len() <= max {
-        return text.to_owned();
-    }
-    String::from_utf16_lossy(&units[..max])
-}
-
-/// yaml-file.ts `valueAt`: the value at a dotted path, `None` for undefined; a string's
-/// own properties (a code unit, its length) are read as JS reads them.
-pub fn value_at(data: &Value, dotted: &str) -> Option<Value> {
-    let index =
-        |k: &str| -> Option<usize> { k.parse().ok().filter(|_| k == "0" || !k.starts_with('0')) };
-    let mut node = data.clone();
-    for k in dotted.split('.') {
-        node = match node {
-            Value::Object(mut map) => map.remove(k)?,
-            Value::Array(mut items) => {
-                let i = index(k).filter(|i| *i < items.len())?;
-                items.swap_remove(i)
-            }
-            Value::String(s) => {
-                let units: Vec<u16> = s.encode_utf16().collect();
-                if k == "length" {
-                    json!(units.len())
-                } else {
-                    json!(String::from_utf16(&[*units.get(index(k)?)?]).ok()?)
-                }
-            }
-            _ => return None,
-        };
-    }
-    Some(node)
-}
-
-/// A non-empty string's text, as `typeof v === 'string' && v` keeps it.
-pub fn text_of(value: Option<Value>) -> Option<String> {
-    value?.as_str().filter(|s| !s.is_empty()).map(str::to_owned)
-}
-
-/// `value` with each object's keys in a JS object's order, as `JSON.stringify` writes them.
-pub fn js_ordered(value: &Value) -> Value {
-    match value {
-        Value::Array(items) => Value::Array(items.iter().map(js_ordered).collect()),
-        Value::Object(map) => Value::Object(crate::logs::cloud::config::js_object(
-            map.iter()
-                .map(|(k, v)| (k.clone(), js_ordered(v)))
-                .collect(),
-        )),
-        other => other.clone(),
-    }
-}
-
-/// gcp.ts `cloudEntry`: one entry as gcloud prints it, read.
-pub fn cloud_entry(raw: &Value, gcp: &Value, project: &str) -> Value {
-    let json = raw.get("jsonPayload").filter(|v| !v.is_null());
-    let service = service_paths(gcp)
-        .iter()
-        .find_map(|path| text_of(value_at(raw, path)));
-    let scalar = |k: &str, or: &str| match raw.get(k).filter(|v| !v.is_null()) {
-        None => or.to_owned(),
-        Some(v) => js_string(v),
-    };
-    let message = match (
-        json.and_then(|j| j.get("message")).and_then(Value::as_str),
-        raw.get("textPayload").and_then(Value::as_str),
-    ) {
-        (Some(m), _) if json.is_some_and(Value::is_object) => m.to_owned(),
-        (_, Some(t)) => t.to_owned(),
-        _ => {
-            let payload = json
-                .or(raw.get("protoPayload").filter(|v| !v.is_null()))
-                .cloned()
-                .unwrap_or(json!({}));
-            crate::shared::formats::js_json::compact(&js_ordered(&payload))
-        }
-    };
-    let mut fields = Map::new();
-    if let Some(Value::Object(payload)) = json {
-        for (key, value) in payload {
-            if fields.len() >= 20 {
-                break;
-            }
-            if NOT_FIELDS.contains(&key.as_str()) || !field_key(key) {
-                continue;
-            }
-            if matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_)) {
-                fields.insert(key.clone(), json!(slice16(&js_string(value), 200)));
-            }
-        }
-    }
-    let labels = raw.get("labels");
-    let revision = text_of(value_at(raw, "resource.labels.revision_name"))
-        .or_else(|| text_of(value_at(raw, "resource.labels.version_id")))
-        .or_else(|| {
-            labels
-                .and_then(|l| l.get("k8s-pod/pod-template-hash"))
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-        });
-    if let Some(revision) = revision {
-        fields.insert("revision".into(), json!(slice16(&revision, 200)));
-    }
-    json!({
-        "project": project,
-        "id": scalar("insertId", ""),
-        "time": scalar("timestamp", ""),
-        "severity": scalar("severity", "DEFAULT"),
-        "service": service,
-        "message": message,
-        "trace": raw.get("trace").and_then(Value::as_str),
-        "fields": fields,
-    })
 }
 
 /// gcloud.ts `warningOf`: a project's failure as a warning, with its fix when known.
@@ -743,43 +472,4 @@ pub fn sort_by_time<T>(items: &mut [(Option<i64>, T)], newest_first: bool) {
 /// A core error as the answer.
 pub fn fail(call: &Call, e: Error) -> ExitCode {
     crate::logs::cloud::gcloud::fail(call, e)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dates_and_ages() {
-        assert_eq!(date_parse("abc"), None);
-        assert_eq!(
-            date_parse("2026-12-12T10:00:00.123456789Z"),
-            Some(1_797_069_600_123)
-        );
-        assert_eq!(
-            date_parse("2026-12-12T10:00:00+01:00"),
-            Some(1_797_066_000_000)
-        );
-        assert_eq!(date_parse("2026-12-12"), Some(1_797_033_600_000));
-        assert_eq!(date_parse("2026-02-30"), None);
-        assert_eq!(date_parse("2026-12-12T10:00:00,123"), None);
-        assert_eq!(
-            date_parse("2026-12-12 10:00:00+0100"),
-            Some(1_797_066_000_000)
-        );
-        let now = 1_797_069_600_000;
-        assert_eq!(since_time("1h", now).unwrap(), "2026-12-12T09:00:00.000Z");
-        assert_eq!(since_time("x", now).unwrap_err().0, "usage");
-        assert_eq!(
-            since_time("99999999999999d", now).unwrap_err().0,
-            "internal"
-        );
-        assert_eq!(slice16("ab", 1), "a");
-        assert_eq!(slice16("a\u{1F600}", 2), "a\u{FFFD}");
-        assert_eq!(js_string(&json!([1, null, "a"])), "1,,a");
-        assert_eq!(js_string(&json!({"a": 1})), "[object Object]");
-        let raw = json!({"s": "abc"});
-        assert_eq!(value_at(&raw, "s.length").unwrap(), json!(3));
-        assert_eq!(value_at(&raw, "s.1").unwrap(), json!("b"));
-    }
 }

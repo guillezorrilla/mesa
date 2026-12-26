@@ -2,6 +2,118 @@
 
 Each version's changes, newest first, in the [Keep a Changelog](https://keepachangelog.com/) style: Added, Changed and Fixed. Each user-visible pull request adds a change file under [changes/](changes/README.md), and `pnpm release:version` collects them into the version's section, which the release publishes as its notes and Mesa shows in its Notifications menu ([docs/release.md](docs/release.md)). To reword a note, edit its change file, not the bump pull request. Sections up to 0.2.11 were written from pull request titles and stay as they were.
 
+## 1.4.2 - 2026-12-26
+
+### Added
+
+- Git icon count: the Git icon beside a session shows how many files changed, or a dot when everything is committed but the branch is ahead. (#1744)
+- A Session column in Reviews: each pull request names the bot or session that reviews it, left findings on it or, for your own, works on its branch, with what it does now, and a click opens it. A bot's review is said by the bot's name. (#1743)
+
+### Changed
+
+- Logs is in the sidebar under Automations, one click away, where it was in the More menu before. (#1744)
+- One design for every dialog, setup, settings page and notice: a setup shows its parts under each other, buttons keep one order and one set of words, and anything that could not be read says why, with Try again. (#1746)
+- One spinner, one look for a refused field or action, and four dialog widths across the app. (#1750)
+- Setups stay open: Escape and a click outside no longer close one, and a dialog asks before it drops what you typed. Stop sharing, Unpair and Disconnect ask first too. (#1746)
+
+### Fixed
+
+- What a bot works on itself shows under In progress on its Home, where it stayed under Planned until it was closed. (#1741)
+- A bot can start a review: when an automation asks it to, it opens the same review session as Start review does, and is told when the review is done. (#1741)
+- A menu opened right as a dialog closes stays open. (#1752)
+
+## 1.3.0 - 2026-12-26
+
+### Changed
+
+- Clearer colours in light and dark: the sidebar, the side panes, cards and menus each have their own shade, text and state colours are easier to read, and what is picked no longer looks like what the pointer is on. Groups of buttons and the Tasks filters look like controls, and a session's agent menu shows each agent's logo. (#1733)
+- A file's Changes view looks like All changes: no empty strip on the left, quieter colours that run under the line numbers, and room between the plus or minus and the code. The file editor's line numbers take less room too. (#1734)
+- Clearer colours in Reviews: the comment you are on stands out from the one under the pointer, and the keyboard's focus is easier to see. (#1736)
+- Reviews and a pull request open at once with what Mesa last read, and refresh in place several times faster, as Mesa asks GitHub and Bitbucket about your projects side by side. (#1734)
+- Search fields, small icon buttons and pickers look the same across the app, and an icon button names itself under the pointer. (#1735)
+
+### Fixed
+
+- Copy log path, after a project check fails, copies the path in the Mac app. (#1735)
+
+## 1.2.0 - 2026-12-25
+
+### Added
+
+- A machine at Amazon or Microsoft in the same three steps as at Google: sign in, choose a name and a place, and press Create. Only your Mac's address can reach it, it costs money until you delete it, and Settings, Machines deletes it with its disk. This is new, and has not been tried on real Amazon and Microsoft accounts yet: after a delete, look there that the machine is gone. The guides for AWS, Azure and Hetzner are gone; a server you made yourself still connects by its address. (#1684)
+- Files open in a code editor with tabs, on the project page and beside a session. It has line numbers, colours for the usual languages, find and replace, Vim keys, and a Changes view against the last commit. It saves by itself, and stops to ask when the agent changed the file first. A path in a chat, a terminal or a diff opens beside the session, at its line. Settings > Files has a switch to open files in VS Code, Cursor, Zed or another editor instead, and `mesa files open` follows it. (#1650)
+- The Files tab shows each file's git status and follows the disk by itself. Right-click a file or folder to stage, discard, rename, delete to the Trash, copy, reveal in Finder or search in it; filter by name; and drop files from Finder to copy them in. Images open in the tab, with zoom and an SVG's source one click away, and other files show what they are and open in their app. (#1647)
+- PDFs, sounds, films, CSV and TSV tables, Mermaid diagrams and Jupyter notebooks open as themselves in Files and beside a session: zoom about the cursor, sort and filter a table without changing the file, and switch to the source from the header. Mermaid blocks in Markdown are drawn as diagrams too. (#1683)
+- Find anything in your files: Cmd+P opens a file from a few letters of its name, and Search (Cmd+Shift+F) finds text in every file of a project or a session's worktree, with match case, whole word and regular expressions; `mesa files find` and `mesa files search` do the same in a terminal. (#1676)
+- Find in a session's terminal with Cmd+F, through all it has shown. A printed path or web address opens with a Cmd+click or offers a menu on a click, and a right-click copies the last output. (#1676)
+- Git and Checks beside a session: stage, commit and open a pull request on GitHub or Bitbucket without leaving it, then see its checks with their logs and every comment. Queue sends a comment to the session's agent, and a failing check has Ask the agent to fix it. (#1680)
+- One diff of every change, in the session's All changes tab and the project's Git tab: a file tree, coloured code with the changed words marked, F7 to the next change, files marked Viewed that stay folded, image compare, and any branch or commit to compare with. The Git tab's History searches messages, authors and paths, and checks out, cherry-picks or reverts a commit. The editor names who last changed the line you are on, and a file's menu has its history. (#1678)
+- A machine at Google in three steps: sign in to Google, choose a name and a place, and press Create, and Mesa makes the machine with its network closed, connects it and installs itself. It costs money at Google until you delete it, and Settings, Machines deletes it with its disk and reads at Google that both are gone. `mesa machines create google` does the same. (#1679)
+- Connect your code: after a copy, or from Settings, Machines, sign a machine in to GitHub or Bitbucket from your Mac's browser. Git then pulls and pushes in every terminal there, pull requests work, and each project that git cannot reach is named with why. (#1677)
+- With two GitHub accounts on a machine, gh typed in a project's folder, by you or an agent, uses the account of that project. (#1688)
+- Connect a machine from one field: type `user@address` in Add machine, or run `mesa machines connect`, say yes to its fingerprint and give your password once. Mesa makes a key for that machine alone, installs itself there after your yes, and leaves your SSH config as it is. (#1667)
+- A machine can be signed in to more than one GitHub account. Each project uses the account that can read it, for git and for Mesa's pull requests, and you can change it in Settings, Machines. Project addresses that use a name from your Mac's SSH config work there too. (#1682)
+- Markdown files open rendered, with coloured code, images, an outline and find, and one key changes to the source or the changes; chats and vault notes show the same. An HTML file opens as its page beside the session with Open preview, sandboxed: it loads only the files in its folder and asks before anything else. The preview needs macOS 14 or later. (#1675)
+- A pinned project has a pin beside its name in the sidebar, so you can see which ones stay on top. (#1642)
+- One picker for projects, agents and models: search it, see what you picked lately first, and choose with the arrow keys and Enter. The start screen now lets you choose the agent and model of a session too, and your default is shown by its real name. (#1630)
+- Tasks lists your open tickets from Jira, GitHub, ClickUp and Linear in one place, as a list or a board: narrow it to a project, a team's board, a sprint or a saved view, group it by status, assignee, sprint or epic, and see which tickets have a session. Click a ticket to read it beside the list and start a session from it. Drag a card on the board to change its status, or pick one in the open ticket, and comment on it there; `mesa tickets move` and `mesa tickets comment` do the same. Ticket lists now put what is to do first. (#1633)
+- An open ticket in Tasks has an Activity tab, and `mesa tickets activity` prints the same: who changed its status, assignee, priority, labels, sprint or title, and when, with the pull requests linked to it, from Jira, GitHub and Linear, and how long it was in each status from ClickUp. Statuses that trackers write differently, such as Jira's To Do and Linear's Todo, are now one group in the list and one column on the board, and the ticket slides out when it closes. (#1639)
+- `mesa tickets` with no project lists the open tickets of Jira, GitHub, ClickUp and Linear together, with each one's scope, sprint, epic and sessions. `mesa tickets scopes` lists what to narrow it to, down to one team's sprint, a Linear project or a ClickUp List. (#1631)
+- Your sessions and bots can merge a pull request and resolve its threads on GitHub and Bitbucket, with `mesa prs merge` and `mesa prs resolve` and the same checks as you. A review session and an advisor still cannot, and only you finish a review. (#1727)
+- Cancel a question to Claude while it runs: its agent stops and your question stays in the field. The summary written from your comments now follows your review voice, and a finding names the agent that wrote it, also after the project changes its agent. (#1712)
+- Review a pull request without leaving Mesa: a plus on each line writes a draft comment, for one line or several, threads take a reply, and Finish review sends your drafts with a comment, an approval or a request for changes. What you are writing is kept until it is saved. (#1709)
+- Decide on what the agent found: each finding shows on its line with how sure the agent is, to keep as your comment, edit or discard, and new ones appear while it still reviews. Ask Claude, beside Comment, answers a question about the lines you picked for you alone, and Finish review can write its summary from your comments. (#1710)
+- Finish a review from the terminal: `mesa prs finish` sends your drafts with a comment, an approval or a request for changes. What an agent wrote is a finding that stays unsent until you keep it with `mesa prs keep`. (#1706)
+- Merge and resolve work on Bitbucket too: Merge goes in the way the repository does by default, is offered only when you may merge, and says first what still holds the pull request back. When the branch moves while you read, Finish review sends nothing and shows you what is new. (#1719)
+- Pull request comments in the terminal: `mesa prs show --json` gives everyone's threads in full, `mesa prs draft` takes several lines (`--from`) and removed ones (`--side old`), and `mesa prs edit-draft` changes a draft you have not sent. (#1704)
+- Whose turn on a pull request: `mesa prs` says why each one is there, and with `--json` its comments, checks, reviewers, size and conflicts. `mesa prs --done` also lists the ones you approved or left drafts on, and the ones you reviewed that closed in the last 7 days. (#1703)
+- New since your review: when the author pushes after your review, the files they changed are marked New, and one choice shows only what they changed since then, without what came from the base branch, with how many commits they pushed. (#1708)
+- Reviews your way in each project: Start review can leave drafts for you or post the comments directly, and Do this every time in this project keeps your pick, so the button does it from then on. (#1702)
+- Your own pull requests in Reviews: the new Yours tab lists the open ones you or your agents opened in your name, each with where it stands. With one project picked, an Everyone tab takes the place of the All open PRs switch. (#1728)
+
+### Changed
+
+- Codex and Antigravity chats: each step shows once, in order, with the command it ran, and you can attach images, answer their questions, pick the efforts each model takes and see both agents' plan limits. Claude Code's plan now shows in full in the card that asks to start on it. (#1636)
+- Ages on screen, such as "5m ago" or "expires in 2 days", now move on by themselves while a screen stays open. (#1657)
+- The Tasks board grouped by status always shows To Do, In Progress and Done, so you can drop a card on one that is empty. (#1642)
+- Signing a machine in to Bitbucket takes one step: your email and one token, for git and pull requests. The sign-in to Atlassian is optional, and adds Jira, Confluence and the twg command. (#1682)
+- The page for a Bitbucket token opens with Bitbucket and the permissions Mesa needs chosen, where Atlassian allows it. Mesa also says when a token was made without permissions. (#1688)
+- Bring your work to a machine: after connecting, one page signs in to your agents and copies all your projects, sessions, bots, Automations, settings and notes in one press, or those you choose, and asks before a file that may hold keys goes. The setup in four parts is gone, and the copy of the machine's notes and the undo are in Settings > Machines. (#1667)
+- While Mesa makes or deletes a machine at a cloud, it says what the cloud is doing now. The list from your SSH config no longer offers GitHub and other code hosts as machines. (#1688)
+- Connect your code is shorter: sign in to GitHub or Bitbucket, and Mesa gives each project the account that can read it. Your name and email for commits come from this Mac, a project is named only when no account can read it, and the account of a project is changed in Settings, Machines. (#1688)
+- The copy to a machine shows each step as it happens, from your notes to the comparison of every file, and says "Everything arrived" at the end. It goes on when you close the window, and Mesa says where to find it. (#1688)
+- The first session on a new machine starts on its work: Mesa asks once whether agents may run in your projects' folders and opens an agent's own terms during the sign-in. New sessions there use an agent that is signed in, and one that waits on such a page says that it needs you. (#1688)
+- The machine window no longer closes by a slip: Escape and a click outside do nothing while you sign in or fill something in, and the X asks first. Coming back opens the step that is not finished. (#1688)
+- The Replies panel and its Command Shift R are gone from the pane beside a session. Chat shows every reply with Copy on each code block, the Diff's notes send feedback on changes, and hovering a terminal still offers Copy for the latest reply. (#1646)
+- The file lists in a project's Files and Git tabs and in a commit's changes can be dragged wider or narrower, and each keeps its width. Reviews opened from a project stays on it when you leave a pull request and come back, and following a view of another tracker says what to click. (#1640)
+- A project's page has five parts, Overview, Context, Git, Files and Settings: Overview lists its worktrees with Review worktrees and automatic cleanup for that project alone, and Settings holds its skills, instructions and automations. Its Reviews, Vault and Automations open narrowed to it from the page or its menu, its tickets are in Tasks, the Impact tab is gone, and the lists in Reviews, Logs, Vault and skills can be resized. (#1634)
+- A project's + in the sidebar opens a small menu: New session starts at once in its own worktree, New terminal opens a terminal in the project, and New session with options opens the dialog. (#1642)
+- The sidebar keeps Search, Tasks, Reviews and Automations in place while your bots and projects scroll, with Vault, Map, Daily, Logs, Doctor and Shortcuts under More, and the Grid in Search. Collapsed, it is a narrow rail with your bots and the five projects that need you most. The sidebar's tabs are gone, and with them their settings and the `mesa sidebar tabs` command. (#1632)
+- Start session on a ticket, and New session with options in the menu of a project's + in the sidebar, open one small dialog: pick the project (it remembers the last one used for that Jira project, repo, Space or team), the agent, and whether to use a worktree, include the ticket and move it to In progress, then press Enter. New terminal session is now in the project's ... menu, and in Edit bot a model can go back to the agent's setting. (#1638)
+- Refreshing usage writes only the current month and no longer every reading since you started, so your Mac's disk has much less to do. The numbers stay the same, and what you have is taken over by itself. (#1644)
+- A pull request opens on a full review screen: its files as a searchable folder tree, the diff with every comment on its line, and a column with all comments or what the pull request is about. N and P step through the comments, T searches the files, and any file opens whole, read only, as it is in the pull request. (#1707)
+- Reviewing in Mesa is simpler: a pull request opens on all its changes with the new ones marked, says what you last answered, has comment cards that are easier to read, and comes back as you left it. Its checks and pipelines, with the log of what fails, are in a Checks tab beside the changes. (#1719)
+- The Reviews list asks Bitbucket only for the pull requests that changed, so it opens faster and no longer runs into Bitbucket's limit; when Bitbucket still asks Mesa to wait, the list stays as it was and says so. An empty list now says "Nothing to review" in one place. (#1724)
+- Reviews is a queue that says what to do next: your turn, ready to merge, waiting on others and done this week, each pull request with why it is there, its comments, checks, reviewers and size, and one button for the next step. Filter it by title, person or number, and move with J, K and Enter. (#1705)
+- Text fields no longer correct or capitalize what you type, and switches show the picked choice more clearly. (#1719)
+
+### Fixed
+
+- While a machine is away, Restore all and the bot suggestions in the sidebar are off, like the other actions. (#1644)
+- mesa company names the real next step once its file is made. (#1644)
+- Settings > Organization names every setting your company manages, and its value, in plain words. (#1644)
+- A tool that is slow to answer no longer stops the whole Doctor report: it gets more time, and is one line when it still says nothing. (#1688)
+- Files and Git beside a session: a long diff scrolls smoothly and keeps its room beside the logs, a terminal's last rows are no longer cut, an open image is drawn again when it changes, and an HTML preview loads again when a stylesheet or image its page names does. Blame follows each commit, and leaves new files alone. (#1685)
+- On a machine that is signed in to Bitbucket or GitHub, git also works for a project whose address uses one of the host's other SSH names, such as ssh.bitbucket.org. (#1682)
+- Moving to a machine brings git projects over whole: submodules that were never initialised, and branches and tags whose names end in ".sample". Mesa now says before the copy that all of the git history goes, and git aliases that may hold a password stay and are named. (#1644)
+- A menu longer than the window, such as a project's ... menu in the sidebar, now scrolls, so you can reach every action in it. (#1642)
+- Moving projects says what to do with a session that has not ended, also when its terminal is gone. (#1644)
+- Quit Mesa, by the menu or Command Q, asks about files that are not saved instead of losing them. Beside a session, the row of icons marks only the panel you see, a file picked in Git opens on its changes, and a file tab's menu can reveal the file in Finder or open it in its default app. (#1689)
+- A session you just started or restored says that it is loading until Mesa has it, and no longer that it is unavailable. (#1644)
+- The sidebar keeps sessions under their projects while your company's file cannot be used. (#1644)
+- Messages in the app about a needed sign-in or missing hooks no longer name a command: the sign-in one goes away once you signed in, and the one at a shared session has a button that installs the hooks. (#1644)
+- Pull requests on Bitbucket open and list also when Bitbucket leaves something out: a large file whose lines it does not count shows without counts, one pull request that cannot be read no longer hides the others of its project, on GitHub too, and a log that is no longer kept says so with a link to its page. (#1721)
+
 ## 1.1.0 - 2026-12-24
 
 ### Added

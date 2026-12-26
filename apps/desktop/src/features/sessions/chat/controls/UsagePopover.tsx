@@ -1,10 +1,13 @@
 import type { SessionControls } from '@mesa/core';
-import { Gauge, Loader2 } from 'lucide-react';
+import { Gauge } from 'lucide-react';
 import { useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
+import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { resetText } from '@/features/usage/limits/limitText';
 import { PlanLimitList } from '@/features/usage/limits/PlanLimitList';
+import { useNow } from '@/lib/time/useNow';
 import { UsagePanel } from '../commands/UsagePanel';
 
 /**
@@ -13,6 +16,7 @@ import { UsagePanel } from '../commands/UsagePanel';
  * with text alone, that command, whose reply is in the chat. An agent that says none of these has no button.
  */
 export function UsagePopover(props: { controls: SessionControls; onCheck: () => Promise<void> }) {
+  const now = useNow();
   const { agent, limits, usage, usageReport } = props.controls;
   const [checking, setChecking] = useState(false);
   const asks = agent === 'claude' || agent === 'antigravity';
@@ -20,9 +24,7 @@ export function UsagePopover(props: { controls: SessionControls; onCheck: () => 
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Usage" className="size-7">
-          <Gauge aria-hidden />
-        </Button>
+        <IconButton icon={Gauge} label="Usage" className="size-7" />
       </PopoverTrigger>
       <PopoverContent data-testid="usage-card" align="end" className="w-96 text-xs">
         {limits?.length ? (
@@ -31,7 +33,7 @@ export function UsagePopover(props: { controls: SessionControls; onCheck: () => 
             limits={limits.map(({ label, usedPercent, resetsAt }) => ({
               label,
               percent: usedPercent,
-              resets: resetsAt && resetText(resetsAt, Date.now()),
+              resets: resetsAt && resetText(resetsAt, now),
             }))}
           />
         ) : usageReport ? (
@@ -54,9 +56,7 @@ export function UsagePopover(props: { controls: SessionControls; onCheck: () => 
               void props.onCheck().finally(() => setChecking(false));
             }}
           >
-            {checking && (
-              <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
-            )}
+            {checking && <Spinner />}
             Check usage
           </Button>
         )}

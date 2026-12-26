@@ -1,50 +1,13 @@
-import type { StashEntry } from '@mesa/core';
-import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { said, warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useAct } from '@/lib/calls/useAct';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useStashes } from './useStashes';
 
 /** Saved changes in the selected project's Git repository. */
 export function GitStashes(props: { project: string; checkout?: string; onChanged: () => void }) {
-  const [message, setMessage] = useState('');
-  const [dropping, setDropping] = useState<StashEntry>();
-  const stashes = useCommand('git.stashes', { project: props.project, checkout: props.checkout });
-  const run = useRun();
-  const { acting, act } = useAct();
-  const changed = async () => {
-    await stashes.refresh();
-    props.onChanged();
-  };
-  const create = () =>
-    act(async () => {
-      const result = await run('git.stashCreate', {
-        project: props.project,
-        checkout: props.checkout,
-        message: message || undefined,
-      });
-      if (!result) return undefined;
-      setMessage('');
-      await changed();
-      return result.created ? warningOf(result) : said('No changes to stash', result);
-    });
-  // The listed oid goes along: a stash pushed meanwhile shifts every ref, and core refuses then.
-  const change = (action: 'Apply' | 'Pop' | 'Drop', { ref, oid }: StashEntry) =>
-    act(async () => {
-      const result = await run(`git.stash${action}`, {
-        project: props.project,
-        checkout: props.checkout,
-        ref,
-        oid,
-      });
-      if (!result) return undefined;
-      setDropping(undefined);
-      await changed();
-      return warningOf(result);
-    });
+  const { stashes, message, setMessage, dropping, setDropping, acting, create, change } =
+    useStashes({ project: props.project, checkout: props.checkout }, props.onChanged);
   return (
     <section aria-label="Git stashes" className="space-y-3 rounded-lg border p-3">
       <h3 className="text-sm font-semibold">Stashes</h3>

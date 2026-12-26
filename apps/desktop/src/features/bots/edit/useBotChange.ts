@@ -1,5 +1,5 @@
 import type { BotCheck, BotDetail } from '@mesa/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { BotChange } from '@/lib/client/bots/bots';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
@@ -36,7 +36,7 @@ type BotWords = ReturnType<typeof wordsOf>;
  */
 export function useBotChange(bot: BotDetail) {
   const call = useCall();
-  const was = useMemo(() => wordsOf(bot), [bot]);
+  const was = wordsOf(bot);
   const [words, setWords] = useState(was);
   const change: BotChange = (Object.keys(was) as (keyof BotWords)[])
     .map((key) => [key, key === 'name' ? botName(words.name) : words[key].trim()] as const)

@@ -19,9 +19,7 @@ export function useInterrupt(row?: TreeRow) {
     row && liveAgent(row) && !row.background && row.lastState.state === 'working',
   );
   const [stopping, setStopping] = useState(false);
-  useEffect(() => {
-    if (!working) setStopping(false);
-  }, [working]);
+  if (stopping && !working) setStopping(false);
   // A stop the host took whose turn has not ended yet: Stop again after a while.
   useEffect(() => {
     if (!stopping) return;

@@ -23,7 +23,7 @@ export function RailButton({
           aria-label={label}
           aria-current={current ? 'page' : undefined}
           className={cn(
-            'relative text-muted-foreground hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground',
+            'relative text-muted-foreground hover:text-foreground aria-[current=page]:bg-picked aria-[current=page]:text-foreground',
             className,
           )}
           {...props}

@@ -1,18 +1,11 @@
 import type { Config, UsageReport } from '@mesa/core';
 import { money } from '@mesa/core/browser';
 import { BellRing } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useRun } from '@/lib/calls/useCommand';
-
-type Key = Exclude<keyof Config['usage'], 'prices' | 'limits' | 'polling' | 'limitWarnAt'>;
-const LIMITS = [
-  ['dailyAlertUsd', 'Daily', 'today'],
-  ['weeklyAlertUsd', 'Weekly', '7d'],
-  ['monthlyAlertUsd', 'Monthly', 'month'],
-] as const;
+import { COST_ALERTS, useCostAlertDraft } from './useCostAlertDraft';
 
 /**
  * Informational spend thresholds: each shows progress toward it, and all save together. With none
@@ -23,40 +16,12 @@ export function CostAlerts(props: {
   report: UsageReport;
   onSaved: () => Promise<void>;
 }) {
-  const run = useRun();
   const toast = useToast();
-  const [saving, setSaving] = useState(false);
-  const [open, setOpen] = useState(() => LIMITS.some(([key]) => props.usage[key] > 0));
-  const shown = (key: Key) => (props.usage[key] ? String(props.usage[key]) : '');
-  const [draft, setDraft] = useState<Record<Key, string>>({
-    dailyAlertUsd: shown('dailyAlertUsd'),
-    weeklyAlertUsd: shown('weeklyAlertUsd'),
-    monthlyAlertUsd: shown('monthlyAlertUsd'),
-  });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a saved profile replaces the draft.
-  useEffect(
-    () =>
-      setDraft({
-        dailyAlertUsd: shown('dailyAlertUsd'),
-        weeklyAlertUsd: shown('weeklyAlertUsd'),
-        monthlyAlertUsd: shown('monthlyAlertUsd'),
-      }),
-    [props.usage],
+  const [open, setOpen] = useState(() => COST_ALERTS.some(([key]) => props.usage[key] > 0));
+  const { draft, edit, amount, valid, canSave, save } = useCostAlertDraft(
+    props.usage,
+    props.onSaved,
   );
-  const amount = (key: Key) => (draft[key].trim() === '' ? 0 : Number(draft[key]));
-  const valid = LIMITS.every(([key]) => Number.isFinite(amount(key)) && amount(key) >= 0);
-  const changed = LIMITS.filter(([key]) => amount(key) !== props.usage[key]);
-  const save = async () => {
-    setSaving(true);
-    try {
-      for (const [key] of changed)
-        if (!(await run('config.set', { path: `usage.${key}`, value: amount(key) }))) break;
-    } finally {
-      // Limits saved before a failure still show as saved.
-      await props.onSaved();
-      setSaving(false);
-    }
-  };
   if (!open)
     return (
       <section
@@ -98,7 +63,7 @@ export function CostAlerts(props: {
         </Button>
       </div>
       <div className="grid divide-y md:grid-cols-3 md:divide-x md:divide-y-0">
-        {LIMITS.map(([key, label, period]) => {
+        {COST_ALERTS.map(([key, label, period]) => {
           const limit = props.usage[key];
           const spent = props.report.periods[period].estimatedCostUsd;
           const reached = props.report.alerts.some((alert) => alert.period === period);
@@ -107,7 +72,7 @@ export function CostAlerts(props: {
               <label htmlFor={`usage-${key}`} className="text-xs font-medium text-muted-foreground">
                 {label}
               </label>
-              <div className="flex items-center rounded-md border bg-card px-2 focus-within:ring-1 focus-within:ring-ring">
+              <div className="flex items-center rounded-md border border-input bg-card px-2 focus-within:ring-1 focus-within:ring-ring">
                 <span className="text-xs text-muted-foreground">$</span>
                 <input
                   id={`usage-${key}`}
@@ -116,10 +81,10 @@ export function CostAlerts(props: {
                   step="0.01"
                   inputMode="decimal"
                   placeholder="Off"
-                  aria-invalid={!Number.isFinite(amount(key)) || amount(key) < 0}
+                  aria-invalid={!valid(key)}
                   className="w-full [appearance:textfield] bg-transparent px-1.5 py-1 text-sm outline-none placeholder:text-muted-foreground [&::-webkit-inner-spin-button]:appearance-none"
                   value={draft[key]}
-                  onChange={(event) => setDraft((last) => ({ ...last, [key]: event.target.value }))}
+                  onChange={(event) => edit(key, event.target.value)}
                 />
               </div>
               {limit > 0 ? (
@@ -149,7 +114,7 @@ export function CostAlerts(props: {
           size="sm"
           variant="secondary"
           className="h-7 shrink-0 text-xs"
-          disabled={saving || !valid || !changed.length}
+          disabled={!canSave}
           onClick={() => void save()}
         >
           Save

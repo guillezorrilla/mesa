@@ -1,7 +1,7 @@
 import { List } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
-import { AgentMark } from '@/features/usage/AgentLabel';
+import { AgentMark } from '@/components/figures/AgentMark';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { useBotsContext } from '../useBots';
 import { type ChatEntry, entryWords, itemStateMark, linkName, type Part } from './entryWords';

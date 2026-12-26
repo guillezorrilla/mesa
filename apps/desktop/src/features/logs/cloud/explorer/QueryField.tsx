@@ -80,7 +80,7 @@ export function QueryField(props: {
           spellCheck={false}
           placeholder="Logging query, for example severity>=WARNING"
           className={cn(
-            'min-h-16 resize-y pr-28 font-mono text-[12px] leading-5 placeholder:font-sans placeholder:text-muted-foreground/60 placeholder:italic',
+            'min-h-16 resize-y pr-28 font-mono text-[12px] leading-5 placeholder:font-sans placeholder:text-muted-foreground placeholder:italic',
             props.written && 'ring-2 ring-state-working/60',
           )}
           value={props.query}

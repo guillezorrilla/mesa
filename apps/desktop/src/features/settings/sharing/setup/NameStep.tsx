@@ -52,9 +52,9 @@ export function NameStep({ setup }: { setup: BucketSetupState }) {
             />
             <div id="bucket-name-said" aria-live="polite" className="min-h-4 text-xs">
               {refused ? (
-                <p className="text-destructive">{refused}</p>
+                <ErrorLine>{refused}</ErrorLine>
               ) : bad ? (
-                <p className="text-destructive">
+                <ErrorLine>
                   {checked.message}{' '}
                   {checked.suggestion && (
                     <>
@@ -69,7 +69,7 @@ export function NameStep({ setup }: { setup: BucketSetupState }) {
                       .
                     </>
                   )}
-                </p>
+                </ErrorLine>
               ) : (
                 make === 'new' && (
                   <Muted size="xs" className="flex items-start gap-1.5">

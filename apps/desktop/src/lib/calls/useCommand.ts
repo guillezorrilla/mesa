@@ -1,8 +1,8 @@
 import type { Result } from '@mesa/core';
 import {
   createContext,
+  use,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -13,13 +13,22 @@ import { useClient } from '../bridge/MesaRoot';
 import type { CallArgs, Client, CommandName, DataOf } from '../client';
 import { usePlace } from '../place/usePlace';
 
+/**
+ * What the app says when a sign-in is needed: Mesa's own words name a command, and the bar over the
+ * workspace (SignInBar) has the button and the reason.
+ */
+export const SIGN_IN_FIRST =
+  'Your company asks for a sign-in that holds before this can start. See the bar at the top.';
+
 /** The client's `way`, with an internal failure for a bridge that printed no envelope. */
 function useClientWay(way: 'call' | 'look') {
   const client = useClient();
   return useCallback(
     async <K extends CommandName>(name: K, ...args: CallArgs<K>): Promise<Result<DataOf<K>>> => {
       try {
-        return await client[way](name, ...args);
+        const result = await client[way](name, ...args);
+        if (result.ok || result.error.code !== 'sign_in_required') return result;
+        return { ok: false, error: { ...result.error, message: SIGN_IN_FIRST } };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { ok: false, error: { code: 'internal', message } };
@@ -61,7 +70,7 @@ export function useRun() {
 export type CommandError = Extract<Result<unknown>, { ok: false }>['error'];
 
 /** What a busy Mac may answer once and not the next time. */
-const PASSING: readonly CommandError['code'][] = ['internal', 'locked'];
+export const PASSING: readonly CommandError['code'][] = ['internal', 'locked'];
 /** How many looks in a row fail so before it is told while an earlier answer shows. */
 const GOES_ON = 3;
 
@@ -189,7 +198,7 @@ export function useCommand<K extends CommandName>(
   name: K,
   ...args: CallArgs<K>
 ): CommandState<DataOf<K>> {
-  return useRead(true, name, ...args);
+  return useRead({ toastMissing: true }, name, ...args);
 }
 
 /**
@@ -200,11 +209,20 @@ export function useOptional<K extends CommandName>(
   name: K,
   ...args: CallArgs<K>
 ): CommandState<DataOf<K>> {
-  return useRead(false, name, ...args);
+  return useRead({ toastMissing: false }, name, ...args);
+}
+
+/** useCommand that reads only while `on`: for a read that another one's answer decides on. */
+export function useCommandWhen<K extends CommandName>(
+  on: boolean,
+  name: K,
+  ...args: CallArgs<K>
+): CommandState<DataOf<K>> {
+  return useRead({ toastMissing: true, on }, name, ...args);
 }
 
 function useRead<K extends CommandName>(
-  toastMissing: boolean,
+  { toastMissing, on = true }: { toastMissing: boolean; on?: boolean },
   name: K,
   ...args: CallArgs<K>
 ): CommandState<DataOf<K>> {
@@ -212,9 +230,9 @@ function useRead<K extends CommandName>(
   const client = useClient();
   const cached = repliesOf(client);
   // By value: a caller passes a fresh object each render.
-  const key = JSON.stringify([name, args, useContext(CommandScope)]);
+  const key = JSON.stringify([name, args, use(CommandScope)]);
   const alertNew = useNewFailureAlert(key);
-  const freshFor = useContext(FreshFor);
+  const freshFor = use(FreshFor);
   const currentKey = useRef(key);
   useLayoutEffect(() => {
     currentKey.current = key;
@@ -316,6 +334,7 @@ function useRead<K extends CommandName>(
   const { reads } = usePlace();
   const lastReads = useRef(reads);
   useEffect(() => {
+    if (!on) return;
     const at = repliedAtOf(client).get(key);
     const same = lastReads.current === reads;
     lastReads.current = reads;
@@ -324,7 +343,7 @@ function useRead<K extends CommandName>(
     return () => {
       request.current++;
     };
-  }, [refresh, client, key, freshFor, reads]);
+  }, [on, refresh, client, key, freshFor, reads]);
 
   return {
     data: state.key === key ? state.data : (cached.get(key) as DataOf<K> | undefined),

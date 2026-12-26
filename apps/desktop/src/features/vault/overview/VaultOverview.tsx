@@ -1,4 +1,7 @@
 import { ArrowRight, Library } from 'lucide-react';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryAlert } from '@/components/status/RetryAlert';
+import { WorkingState } from '@/components/status/WorkingState';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/calls/useCommand';
@@ -16,15 +19,27 @@ export function VaultOverview(props: {
   onItem: (path: string) => void;
   onImport?: () => void;
 }) {
-  const { data, error } = useCommand('vault.context', { project: props.project });
-  if (error) return <Muted role="status">{error.message}</Muted>;
-  if (!data) return <Muted role="status">Reading project knowledge...</Muted>;
+  const { data, error, refresh } = useCommand('vault.context', { project: props.project });
+  if (error)
+    return (
+      <RetryAlert
+        title="The project's knowledge could not be read"
+        message={error.message}
+        onRetry={refresh}
+      />
+    );
+  if (!data)
+    return (
+      <div className="grid min-h-64">
+        <WorkingState>Reading project knowledge</WorkingState>
+      </div>
+    );
   const { hub, notes, goals } = data;
   const side = notes.length > 0 || goals.length > 0;
   return (
     <section data-testid="vault-overview" aria-label="Vault overview" className="space-y-5">
       <div className="flex items-center gap-3">
-        <span className="flex size-10 items-center justify-center rounded-xl border bg-card text-ring">
+        <span className="flex size-10 items-center justify-center rounded-xl border bg-card text-muted-foreground">
           <Library aria-hidden className="size-5" />
         </span>
         <div>
@@ -33,18 +48,19 @@ export function VaultOverview(props: {
         </div>
       </div>
       {!hub && !side ? (
-        <div className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed bg-card/40 px-6 py-10 text-center">
-          <Library aria-hidden className="mb-4 size-8 text-muted-foreground/60" />
-          <h4 className="text-base font-medium">A home for your project knowledge</h4>
-          <Muted className="mt-2 max-w-sm">
-            Bring in context from your sources, or save a note, decision, or summary from a session.
-            It will appear here.
-          </Muted>
-          {props.onImport && (
-            <Button className="mt-5" variant="outline" onClick={props.onImport}>
-              Import context <ArrowRight aria-hidden />
-            </Button>
-          )}
+        <div className="grid min-h-64 rounded-lg border">
+          <CenteredState
+            icon={Library}
+            title="A home for your project knowledge"
+            message="Bring in context from your sources, or save a note, decision, or summary from a session. It will appear here."
+            action={
+              props.onImport && (
+                <Button size="sm" variant="outline" onClick={props.onImport}>
+                  Import context <ArrowRight aria-hidden />
+                </Button>
+              )
+            }
+          />
         </div>
       ) : (
         <div

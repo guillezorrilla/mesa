@@ -1,18 +1,15 @@
-import type { Config, SkillInventoryRow, WorkspaceFile } from '@mesa/core';
+import type { SkillInventoryRow } from '@mesa/core';
 import { ArrowLeft, Eye, Pencil, Save } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
-import { warningOf } from '@/components/status/Toast';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { Muted } from '@/components/text/Muted';
+import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
 import { FileEditor } from '@/features/files/editor/FileEditor';
-import { useUnloadGuard } from '@/features/files/useUnloadGuard';
-import { PROSE } from '@/features/vault/NoteMarkdown';
-import { useAct } from '@/lib/calls/useAct';
-import { useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { SkillChips, SkillMark } from './SkillCard';
+import { useSkillFile } from './useSkillFile';
 
 /** A Markdown file as it reads: the body, without the frontmatter the header already shows. */
 const body = (text: string) => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
@@ -24,7 +21,6 @@ const body = (text: string) => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, ''
 export function SkillPanel(props: {
   project: string;
   row: SkillInventoryRow;
-  editor: Config['editor'];
   /** The Mesa skill's enable buttons, beside Edit. */
   actions?: ReactNode;
   /** Why the skill is on, off or read-only. */
@@ -36,44 +32,8 @@ export function SkillPanel(props: {
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const { row, onSaveCopy } = props;
-  const editable = row.writable || onSaveCopy !== undefined;
-  const run = useRun();
-  const { acting, act } = useAct();
-  const [file, setFile] = useState('SKILL.md');
-  const [opened, setOpened] = useState<WorkspaceFile>();
-  const [draft, setDraft] = useState('');
-  const [editing, setEditing] = useState(false);
-  const dirty = Boolean(opened && opened.text !== draft);
-  useEffect(() => props.onDirtyChange(dirty), [dirty, props.onDirtyChange]);
-  useUnloadGuard(dirty);
-  const open = async (name: string) => {
-    const document = await run('skills.read', { id: row.id, project: props.project, file: name });
-    if (!document) return;
-    setFile(name);
-    setOpened(document);
-    setDraft(document.text);
-  };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Each skill page opens its SKILL.md once.
-  useEffect(() => void open('SKILL.md'), [row.id]);
-  const save = () =>
-    act(async () => {
-      if (!opened || !editable) return undefined;
-      if (onSaveCopy) {
-        if (await onSaveCopy(file, draft)) setOpened({ ...opened, text: draft });
-        return undefined;
-      }
-      const result = await run('skills.write', {
-        id: row.id,
-        project: props.project,
-        file,
-        text: draft,
-        revision: opened.revision,
-      });
-      if (!result) return undefined;
-      setOpened({ ...opened, text: draft, revision: result.revision ?? opened.revision });
-      await props.onSaved();
-      return warningOf(result);
-    });
+  const skill = useSkillFile(props);
+  const { editable, acting, file, opened, draft, dirty, editing } = skill;
   const files = ['SKILL.md', ...row.supportFiles];
   const markdown = /\.md(?:own)?$/i.test(file);
   return (
@@ -92,17 +52,17 @@ export function SkillPanel(props: {
         <span className="ml-auto flex flex-wrap items-center gap-2">
           {props.actions}
           {dirty && (
-            <Button size="sm" variant="ghost" onClick={() => opened && setDraft(opened.text)}>
+            <Button size="sm" variant="ghost" onClick={skill.discard}>
               Discard
             </Button>
           )}
           {editable &&
             (editing ? (
               <>
-                <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>
+                <Button size="sm" variant="secondary" onClick={() => skill.setEditing(false)}>
                   <Eye aria-hidden /> Preview
                 </Button>
-                <Button size="sm" disabled={acting || !dirty} onClick={() => void save()}>
+                <Button size="sm" disabled={acting || !dirty} onClick={() => void skill.save()}>
                   <Save aria-hidden /> Save
                 </Button>
               </>
@@ -111,7 +71,7 @@ export function SkillPanel(props: {
                 size="sm"
                 variant="secondary"
                 disabled={!opened}
-                onClick={() => setEditing(true)}
+                onClick={() => skill.setEditing(true)}
               >
                 <Pencil aria-hidden /> {dirty ? 'Edit (unsaved)' : onSaveCopy ? 'Change' : 'Edit'}
               </Button>
@@ -120,7 +80,7 @@ export function SkillPanel(props: {
       </div>
       <div className="flex min-h-[30rem] overflow-hidden rounded-lg border bg-card/40">
         {files.length > 1 && (
-          <ListPane label="Skill files" className="bg-card p-2">
+          <ListPane label="Skill files" className="p-2">
             <nav aria-label="Skill files" className="space-y-0.5">
               {files.map((name) => (
                 <button
@@ -130,9 +90,9 @@ export function SkillPanel(props: {
                   disabled={dirty}
                   className={cn(
                     'block w-full truncate rounded-md px-2.5 py-1.5 text-left font-mono text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-50',
-                    name === file && 'bg-accent text-foreground hover:bg-accent',
+                    name === file && 'bg-picked text-foreground hover:bg-picked',
                   )}
-                  onClick={() => void open(name)}
+                  onClick={() => void skill.open(name)}
                 >
                   {name}
                 </button>
@@ -164,9 +124,7 @@ export function SkillPanel(props: {
                 key={`${row.id}/${file}`}
                 path={file}
                 value={draft}
-                initialText={opened.text}
-                onChange={setDraft}
-                preferences={props.editor}
+                onChange={skill.setDraft}
                 previewToggle={false}
               />
             ) : markdown ? (

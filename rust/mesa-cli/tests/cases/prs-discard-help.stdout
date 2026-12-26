@@ -1,6 +1,6 @@
 Usage: mesa prs discard <project> <number> <id> [flags]
 
-Delete one of your pending draft comments on a pull request
+Delete one of your pending draft comments on a pull request, or an agent's finding
 
 Flags:
   (none)

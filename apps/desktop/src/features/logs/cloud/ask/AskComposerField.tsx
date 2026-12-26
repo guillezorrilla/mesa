@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useResetState } from '@/lib/useResetState';
 import type { Investigation } from './askInvestigations';
 
 const PROMPTS = [
@@ -23,12 +23,7 @@ export function AskComposerField(props: {
   onInvestigate: (investigation: Investigation) => void;
   onAsk: (question: string) => Promise<boolean>;
 }) {
-  const [question, setQuestion] = useState(props.draft ?? '');
-  const [seen, setSeen] = useState(props.draft);
-  if (props.draft !== seen) {
-    setSeen(props.draft);
-    setQuestion(props.draft ?? '');
-  }
+  const [question, setQuestion] = useResetState(props.draft ?? '', props.draft);
   const ask = async (text: string) => {
     if (await props.onAsk(text)) setQuestion('');
   };

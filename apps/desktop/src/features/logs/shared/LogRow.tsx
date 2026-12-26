@@ -45,7 +45,7 @@ export function LogRow(props: {
       <span
         data-testid="log-logger"
         className={cn(
-          'hidden truncate text-muted-foreground/70 @min-[40rem]:block',
+          'hidden truncate text-muted-foreground @min-[40rem]:block',
           props.loggerAlways && 'block',
         )}
         title={typeof props.logger === 'string' ? props.logger : undefined}

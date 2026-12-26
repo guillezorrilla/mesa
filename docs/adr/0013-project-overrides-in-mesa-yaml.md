@@ -40,3 +40,7 @@ Issue #899 lets a carry hold files such as `.env` as well as folders, so the fie
 ## Amendment 2026-11-11: a project's `check` is approved like setup and teardown
 
 Issue #1023 adds `check`, a shell command `mesa check` runs on this machine. It is gated the same way: the registry entry's `approved.check` holds the sha256 of `["/bin/sh", "-c", <command>]`, the argv it runs as, so a person reviews the shell line and its fingerprint never equals a setup's or teardown's unless they run the very same thing. Set by a person (app or terminal) it is approved; set from inside a Mesa window, or changed in the file, `mesa check` is `needs_approval` until `mesa projects trust`. `projects/projects.test.ts`, `checks/check.test.ts` and the CLI's `check.test.ts` read it.
+
+## Amendment 2026-12-24: `editor.openIn`
+
+Issue #1338 adds `editor.openIn` (`mesa` or `external`), where a click on one of the project's files opens it. It is a choice between two places, never a command: the editor `external` runs is `editor.external` in the profile's own `config.yaml`, so a repository cannot name a program and there is nothing to approve. With no editor set in the profile, `external` from a `mesa.yaml` opens in Mesa. `rust/mesa-cli/tests/app_open_file.rs` reads it.

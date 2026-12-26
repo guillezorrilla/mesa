@@ -1,5 +1,6 @@
 import type { ClickupSavedView } from '@mesa/core';
 import { useEffect } from 'react';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { useCommand } from '@/lib/calls/useCommand';
 
@@ -12,11 +13,20 @@ export function ClickupSavedViews(props: {
   onPick: (view: ClickupSavedView) => void;
 }) {
   const { picked, onPick } = props;
-  const views = useCommand('tickets.savedViews').data?.views;
+  const read = useCommand('tickets.savedViews');
+  const views = read.data?.views;
   const first = views?.[0];
   useEffect(() => {
     if (!picked && first) onPick(first);
   }, [picked, first, onPick]);
+  if (!views && read.error)
+    return (
+      <RetryAlert
+        title="The saved views could not be read"
+        message={read.error.message}
+        onRetry={read.refresh}
+      />
+    );
   if (!views) return <Muted role="status">Reading saved views...</Muted>;
   return (
     <div

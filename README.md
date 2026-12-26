@@ -86,11 +86,13 @@ Your Mac keeps doing the work; your phone keeps you in it. Mesa for iPhone is in
 
 New in 1.1. Run Mesa on a Linux machine of your own, and use it from the Mac app over SSH. Its sessions and bots go on day and night, also while your Mac sleeps.
 
-- **Set up step by step.** **Settings > Machines > Add machine** guides you through making one at Google Cloud, AWS, Azure or Hetzner, or takes one you have. You make the machine and pay for it. `mesa machines add`
-- **Move this Mac to it.** Copy your projects, ended sessions, bots, automations, settings and vault. You see what goes before it does, the originals stay on your Mac, and bots start there only when you say so. `mesa machines move`
+- **Connect with one field.** Type `user@address` in **Settings > Machines > Add machine**, say yes to the machine and give your password once. Mesa makes a key of its own and installs itself after your yes. `mesa machines connect`
+- **Or let Mesa make one at Google, AWS or Azure.** Sign in, choose a name and a place, and press Create. It costs money there until you delete it, which Mesa does with its disk. `mesa machines create google|aws|azure`
+- **Bring your work.** One press copies your projects, ended sessions, bots, automations, settings and vault, or what you choose of them. Mesa asks before a file that may hold keys goes, the originals stay on your Mac, and bots start there only when you say so. `mesa machines move`
+- **Connect your code.** Sign the machine in to GitHub or Bitbucket from your Mac's browser. Git then pulls and pushes in every terminal there, and pull requests work. Nothing of your Mac's sign-ins or keys goes along. `mesa machines code`
 - **Its notes on your Mac.** The machine has the vault, and your Mac keeps a copy for reading.
 
-**Tried for real:** a machine at Google Cloud, with Claude Code and Antigravity. **Not tried for real yet:** the steps for AWS, Azure and Hetzner, and Codex on a machine. A company's rules on your Mac do not apply on a machine, and Mesa says so.
+**Tried for real:** a machine at Google Cloud made by hand, with Claude Code and Antigravity. **Not tried for real yet:** one that Mesa makes at Google, AWS or Azure, Codex on a machine, and a sign-in to GitHub or Bitbucket from one. A company's rules on your Mac do not apply on a machine, and Mesa says so.
 
 ## Mesa for a company
 
@@ -120,7 +122,7 @@ Teach one agent, and the whole team has it. Every part is optional, and Mesa is 
 | **A vault that stays current** | A new decision can replace an earlier one, search shows what holds now, and Tidy up finds replaced and repeated notes for you to archive. `mesa vault tidy` |
 | **Impact** | What Mesa decided for you (a note brought into a prompt, a question the rules missed, a risky command stopped), who decided, how sure, and what happened next. `mesa impact` |
 | **Tickets** | Follow a Jira sprint, Linear cycle, ClickUp list or GitHub repo. **Investigate** finds the root cause with proof and leaves the code as it was; **Start goal** finishes the ticket, proven by tests and checks, then commits on a branch and pushes it. |
-| **PR reviews** | Every GitHub and Bitbucket pull request that needs you, across projects. Review sessions leave drafts only you can see, never approve or merge, and a re-review marks your earlier comments addressed or not. Reply to or resolve a thread, and merge with squash, merge commit or rebase. |
+| **PR reviews** | Every GitHub and Bitbucket pull request that needs you, across projects. Review sessions leave drafts only you can see, never approve or merge, and a re-review marks your earlier comments addressed or not. Reply to or resolve a thread, and merge the way the repository does, on either. |
 | **Diff per session** | Each session in its own worktree or branch; the Diff panel shows everything it changed since its base branch, in a folder tree. Leave notes on any line and send them to the agent as one prompt. One session can span several repositories on the same branch. |
 | **Prompts as buttons** | A session asking to run a command or make an edit, or asking a question, shows its options as buttons. `mesa prompt`, `mesa answer` |
 | **Crews** | A coordinator plans tasks with dependencies and hands each to a worker in its own worktree, on a cheaper model if you like. Workers report done, failed or blocked, ask questions, and merge back. Each is a card in the coordinator's chat to message, stop or give more work, and decision gates wait for your choice. `mesa worker`, `mesa tasks` |

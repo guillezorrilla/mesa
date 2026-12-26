@@ -3,14 +3,14 @@ import { upperFirst } from '@mesa/core/browser';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { type Listed, MoveList } from './MoveList';
-import { alongWords, kindIcon, kindName, listed, projectWords } from './moveWords';
+import { alongWords, kindIcon, kindName, listed, NOT_ENDED, projectWords } from './moveWords';
 import { PickList } from './PickList';
 import { ProfileName } from './ProfileName';
 
 /** What stays whatever the person says, each with why. */
 function staying({ running, stays, clashes }: MovePlan): Listed[] {
   return [
-    ...running.map((unit) => ({ ...unit, why: 'it still runs, and stays until it ends' })),
+    ...running.map((unit) => ({ ...unit, why: NOT_ENDED })),
     ...stays,
     ...clashes.map((unit) => ({ ...unit, why: `another version is there already: ${unit.why}` })),
   ];
@@ -48,8 +48,8 @@ export function CheckStep(props: {
   return (
     <>
       <p className="break-words text-sm leading-6" data-testid="move-summary">
-        <span className="font-medium">{projectWords(projects)}</span>
-        {along ? <> will be copied, with {along}</> : ' will be copied'}.
+        <span className="font-medium">{projectWords(projects)}</span> will be copied to {name}
+        {along && <>, with {along}</>}.
       </p>
       {asked.length > 0 && (
         <section className="space-y-2" aria-label="Also copy these?">

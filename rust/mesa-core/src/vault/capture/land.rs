@@ -178,7 +178,7 @@ fn plan(
     let day = crate::shared::local_time::at(ms)?.day();
     let mut planned = Vec::new();
     for item in items {
-        let title = crate::vault::daily::one_line(&item.title);
+        let title = crate::shared::text::one_line::one_line(&item.title);
         let mut fields = Map::new();
         fields.insert(
             "type".into(),
@@ -499,7 +499,7 @@ pub fn land(
     let landed = if locked {
         Some(work())
     } else {
-        crate::vault::daily::under_lock(vault, || Some(work()))
+        crate::vault::lock::under_lock(vault, || Some(work()))
     };
     let argv = crate::cli::dispatch::argv().unwrap_or_default();
     let action =

@@ -6,11 +6,18 @@
 use std::cmp::Ordering;
 use std::sync::LazyLock;
 
-use icu_collator::CollatorBorrowed;
 use icu_collator::options::{CollatorOptions, Strength};
+use icu_collator::preferences::CollationNumericOrdering;
+use icu_collator::{CollatorBorrowed, CollatorPreferences};
 
 static ROOT: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| root(None));
 static BASE: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| root(Some(Strength::Primary)));
+static NATURAL: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| {
+    let mut preferences = CollatorPreferences::default();
+    preferences.numeric_ordering = Some(CollationNumericOrdering::True);
+    CollatorBorrowed::try_new(preferences, CollatorOptions::default())
+        .expect("the root collation is compiled in")
+});
 
 fn root(strength: Option<Strength>) -> CollatorBorrowed<'static> {
     let mut options = CollatorOptions::default();
@@ -27,6 +34,11 @@ pub fn js_cmp(a: &str, b: &str) -> Ordering {
 /// `a.localeCompare(b)`.
 pub fn locale_cmp(a: &str, b: &str) -> Ordering {
     ROOT.compare(a, b)
+}
+
+/// `locale_cmp` with each run of digits read as its number, as Finder orders names: 9, 99, 100.
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    NATURAL.compare(a, b)
 }
 
 /// `a.localeCompare(b, undefined, {sensitivity: 'base'})`: base letters only.

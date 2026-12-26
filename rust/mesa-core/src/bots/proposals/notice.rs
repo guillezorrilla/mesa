@@ -7,7 +7,7 @@ use crate::bots::proposals::store as proposals;
 use crate::bots::proposals::summary::summary;
 use crate::bots::store;
 use crate::cli::dispatch::Call;
-use crate::notifications::inbox::{automation_item, title};
+use crate::notifications::items::{automation_item, title};
 
 /// One item per open proposal, on its bot's Home when it has one.
 pub(crate) fn items(call: &Call) -> Vec<Value> {

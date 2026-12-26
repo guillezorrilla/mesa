@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -9,6 +10,8 @@ export function CutStartText(props: {
   className?: string;
   testId?: string;
   onCopy?: () => void;
+  /** How the text is drawn, when it is more than plain. */
+  children?: ReactNode;
 }) {
   return (
     <code
@@ -18,7 +21,7 @@ export function CutStartText(props: {
       title={props.text}
       className={cn('min-w-0 flex-1 truncate text-left font-mono text-xs', props.className)}
     >
-      <bdi dir="ltr">{props.text ?? '...'}</bdi>
+      <bdi dir="ltr">{props.children ?? props.text ?? '...'}</bdi>
     </code>
   );
 }

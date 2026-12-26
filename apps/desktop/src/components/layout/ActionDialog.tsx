@@ -1,5 +1,9 @@
 import type { ReactNode } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { cn } from '@/lib/utils';
+import { useScrollEnds } from '@/lib/window/useScrollEnds';
+import { useTypedGuard } from '@/lib/window/useTypedGuard';
+import { ErrorLine } from '../status/ErrorLine';
 import { Button } from '../ui/button';
 import {
   Dialog,
@@ -7,29 +11,28 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  type DialogSize,
   DialogTitle,
 } from '../ui/dialog';
 
-const WIDTH = {
-  wide: 'sm:max-w-lg',
-  list: 'sm:max-w-[640px]',
-  split: 'sm:max-w-[min(1080px,calc(100%-2rem))]',
-};
-
 /**
- * The frame every Board dialog shares: modal (Escape or a click outside cancels), a title and a
+ * The frame every Board dialog shares: modal (Escape or a click outside cancels, but not a `setup`), a title and a
  * description, the dialog's own fields, and a footer with Cancel and its submit, which is
  * disabled while an action runs or the fields are not ready. It is one form, so Enter in a text
  * field submits and `onSubmit` reads the fields from it. It fits the window: fields too tall for it
- * scroll between the title and the buttons. `split` is its widest size, about 1080 px, for a
- * two-pane form whose children draw their own panes edge to edge between ruled header and footer.
+ * scroll between the title and the buttons, with a rule where something is hidden. Leaving with
+ * something typed asks first.
  */
 export function ActionDialog(props: {
   testId: string;
   title: ReactNode;
   description: ReactNode;
-  /** Wider than the usual 448 px: `wide` is 512, `list` 640, for rows. */
-  size?: 'wide' | 'list' | 'split';
+  /** `small` unless told; `window` has its two rules always, for columns that scroll by themselves. */
+  size?: DialogSize;
+  /** What went wrong, over the buttons. */
+  error?: ReactNode;
+  /** A third way out, far from the others: Delete, Remove. */
+  aside?: ReactNode;
   /** A line at the footer's start, beside the buttons. */
   note?: ReactNode;
   submit: {
@@ -44,20 +47,30 @@ export function ActionDialog(props: {
   cancel?: string;
   /** Nothing is left to do or undo, so its one button closes it. */
   finished?: boolean;
+  /** It has steps or keeps track of something: Escape and a click outside do not close it. */
+  setup?: boolean;
+  /** Something other than text was filled in, so leaving asks. */
+  dirty?: boolean;
+  /** What is typed is kept for next time, so leaving asks nothing. */
+  kept?: boolean;
   returnFocus?: HTMLElement | null;
   children?: ReactNode;
 }) {
-  const { submit, size } = props;
-  const split = size === 'split';
+  const { submit, size = 'small' } = props;
+  const framed = size === 'window';
+  const guard = useTypedGuard(() => Boolean(props.dirty), props.setup);
+  const { ref, onScroll, above, below } = useScrollEnds();
+  const cancel = () => guard.leave(props.onCancel);
+  const working =
+    submit.disabled && typeof submit.label === 'string' && submit.label.endsWith('...');
   return (
-    <Dialog open onOpenChange={(open) => !open && props.onCancel()}>
+    <Dialog open onOpenChange={(open) => !open && cancel()}>
       <DialogContent
         data-testid={props.testId}
-        className={cn(
-          'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)]',
-          size ? WIDTH[size] : 'sm:max-w-md',
-          split && 'gap-0 p-0',
-        )}
+        size={size}
+        className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 p-0"
+        setup={props.setup}
+        {...(props.kept ? {} : guard.watch)}
         // The first Escape in a search field empties it, as it does everywhere.
         onEscapeKeyDown={(event) => {
           const at = event.target;
@@ -73,15 +86,17 @@ export function ActionDialog(props: {
             : undefined
         }
       >
-        <DialogHeader className={cn(split && 'border-b px-6 py-4')}>
+        <DialogHeader
+          className={cn(
+            'border-b border-transparent px-6 pt-5 pb-3',
+            (framed || above) && 'border-border',
+          )}
+        >
           <DialogTitle>{props.title}</DialogTitle>
           <DialogDescription>{props.description}</DialogDescription>
         </DialogHeader>
         <form
-          className={cn(
-            'grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]',
-            !split && 'gap-4',
-          )}
+          className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]"
           onSubmit={(e) => {
             e.preventDefault();
             props.onSubmit(e.currentTarget);
@@ -89,21 +104,30 @@ export function ActionDialog(props: {
         >
           {/* Taller fields scroll here, so the title and the buttons stay in the window. */}
           <div
+            ref={ref}
+            onScroll={onScroll}
             className={cn(
               'grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto',
-              !split && '-mx-6 -my-1 gap-4 px-6 py-1',
+              !framed && 'gap-4 px-6 py-1',
             )}
           >
             {props.children}
           </div>
-          <DialogFooter className={cn(split && 'items-center border-t px-6 py-4')}>
+          <DialogFooter
+            className={cn(
+              'flex-row flex-wrap items-center justify-end border-t border-transparent px-6 pt-4 pb-5',
+              (framed || below) && 'border-border',
+            )}
+          >
+            {props.error && <ErrorLine className="mb-1 basis-full">{props.error}</ErrorLine>}
+            {props.aside && <div className="mr-auto">{props.aside}</div>}
             {props.note && (
               <p className="mr-auto flex items-center gap-2 text-xs text-muted-foreground">
                 {props.note}
               </p>
             )}
             {!props.finished && (
-              <Button type="button" variant="outline" onClick={props.onCancel}>
+              <Button type="button" variant="outline" onClick={cancel}>
                 {props.cancel ?? 'Cancel'}
               </Button>
             )}
@@ -113,10 +137,12 @@ export function ActionDialog(props: {
               data-testid={submit.testId}
               disabled={submit.disabled}
             >
+              {working && <Spinner />}
               {submit.label}
             </Button>
           </DialogFooter>
         </form>
+        {guard.ask}
       </DialogContent>
     </Dialog>
   );

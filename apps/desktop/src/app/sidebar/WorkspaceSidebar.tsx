@@ -10,9 +10,8 @@ import { useSessionSelection } from '@/features/sessions/selection/useSessionSel
 import { sidebarGroups, sidebarOrder } from '@/features/sessions/sidebar/sidebarGroups';
 import { useUnfoldOnNewSession } from '@/features/sessions/sidebar/useUnfoldOnNewSession';
 import type { SessionLocation } from '@/features/sessions/start/useStartSession';
-import type { PrRef } from '@/lib/client/projects/prs';
 import { useKeptWidth } from '@/lib/window/useKeptWidth';
-import type { WorkspaceView } from '@/lib/window/workspaceView';
+import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
 import { railProjects } from './rail/railProjects';
 import { SidebarRail } from './rail/SidebarRail';
 import { useRailBots } from './rail/useRailBots';
@@ -47,8 +46,8 @@ export function WorkspaceSidebar(props: {
   onAddProject: (request: ProjectAddRequest) => void;
   onProjectsChanged: () => void;
   onProjectUnregistered: (name: string) => void;
-  /** The pull request last shown: Reviews goes back to it while it is still listed. */
-  lastPr?: PrRef;
+  /** Where Reviews was left, which its row goes back to. */
+  reviews?: ReviewsView;
   /** Sessions starting, by project (GENERAL_PROJECT for General), shown until they open. */
   starting?: readonly string[];
   onNewSession?: (project: string, kind: SessionLocation, parent?: string) => void;
@@ -181,7 +180,7 @@ export function WorkspaceSidebar(props: {
             label="More"
             icon={MoreHorizontal}
             aria-current={places.more.some((place) => place.current) ? 'page' : undefined}
-            className="aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+            className="aria-[current=page]:bg-picked aria-[current=page]:text-foreground"
           />
         </SidebarMoreMenu>
       </div>

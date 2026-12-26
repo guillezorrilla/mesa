@@ -10,12 +10,14 @@ import { LibraryAlerts } from '@/features/library/LibraryAlerts';
 import { approvedWords } from '@/features/library/libraryWords';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { SetBy } from '../SetBy';
 import { SettingRow } from '../SettingRow';
 import { LookNow } from './LookNow';
 
 /** The library this profile is in: what it has, what is wrong with it, inviting, and leaving. */
 export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: () => void }) {
+  const now = useNow();
   const { library } = props;
   const { version, name } = library;
   const held = library.company === 'this-profile' && !library.waiting;
@@ -29,7 +31,7 @@ export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: ()
       <SettingRow
         icon={Building2}
         title={name}
-        description={`You joined ${timeAgo(library.joinedAt, Date.now())}. ${library.skills.length} ${library.skills.length === 1 ? 'skill' : 'skills'}, checked ${timeAgo(library.checkedAt, Date.now())}.`}
+        description={`You joined ${timeAgo(library.joinedAt, now)}. ${library.skills.length} ${library.skills.length === 1 ? 'skill' : 'skills'}, checked ${timeAgo(library.checkedAt, now)}.`}
         keywords="library company skills version"
         control={<LookNow acting={acting} act={act} onChanged={props.onChanged} />}
       >
@@ -88,7 +90,7 @@ export function JoinedLibraryRows(props: { library: JoinedLibrary; onChanged: ()
           testId="library-invite"
           title={`Invite someone to ${name}`}
           description={`Access is given on ${library.host}, and the link brings them in.`}
-          size="wide"
+          size="medium"
           finished
           submit={{ label: 'Done', testId: 'library-invite-done', disabled: false }}
           onSubmit={() => setInvited(undefined)}

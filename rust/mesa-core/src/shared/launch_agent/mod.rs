@@ -61,6 +61,7 @@ pub struct Agent {
 fn run(program: &str, args: &[&str]) -> Ran {
     crate::shared::process::run(program, args, 5).unwrap_or(Ran {
         ok: false,
+        code: None,
         stdout: String::new(),
         stderr: String::new(),
         failed: String::new(),

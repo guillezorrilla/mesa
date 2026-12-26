@@ -89,7 +89,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .into_iter()
         .map(Value::Object)
         .collect();
-    let parent = crate::sessions::board::look::parent_now(&records, worker);
+    let parent = crate::sessions::board::successors::parent_now(&records, worker);
     if let Some(message) = caller_refusal(verb, caller, parent.as_deref(), worker) {
         return Some(usage_error(json, &message));
     }

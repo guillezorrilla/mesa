@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 pub struct Ran {
     pub ok: bool,
+    /// None for one that a signal ended.
+    pub code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
     /// execFile's own message for a failed run: `Command failed: <file> <args>`.
@@ -80,16 +82,18 @@ fn launch(
     input: Option<&[u8]>,
     signal: i32,
 ) -> Option<Launched> {
-    launch_reading(command, seconds, input, signal, u64::MAX)
+    launch_reading(command, seconds, input, signal, u64::MAX, &|| false)
 }
 
 /// `launch` that keeps at most `most` bytes of its output: past them its pipe closes, which ends it.
+/// Once `stopped` says so it is killed as at its timeout.
 fn launch_reading(
     command: &mut Command,
     seconds: u64,
     input: Option<&[u8]>,
     signal: i32,
     most: u64,
+    stopped: &dyn Fn() -> bool,
 ) -> Option<Launched> {
     if let Err(refused) = allowed(command) {
         return Some(Launched::NoStart(refused));
@@ -132,7 +136,7 @@ fn launch_reading(
         if let Some(status) = child.try_wait().ok()? {
             break status;
         }
-        if !killed && start.elapsed() > Duration::from_secs(seconds) {
+        if !killed && (start.elapsed() > Duration::from_secs(seconds) || stopped()) {
             if signal == SIGKILL {
                 // Nothing reads a killed run's output: not waiting on its pipes, which a
                 // descendant may still hold open.
@@ -192,19 +196,27 @@ pub fn run_input_env(
     )
 }
 
-/// `run` in folder `cwd`, with the variables `unset` left out of its environment.
+/// A command line as its words, with `input` on its stdin.
+pub fn run_line(words: &[String], seconds: u64, input: &[u8]) -> Option<Ran> {
+    let args: Vec<&str> = words.iter().skip(1).map(String::as_str).collect();
+    run_input(words.first()?, &args, seconds, Some(input))
+}
+
+/// `run` in folder `cwd`, with the variables `unset` left out of its environment and `env` added.
 pub fn run_in(
     program: &str,
     args: &[String],
     seconds: u64,
     cwd: &str,
     unset: &[String],
+    env: &[(&str, &str)],
 ) -> Option<Ran> {
     let mut command = Command::new(self::program(program));
     command.args(args).current_dir(cwd);
     for name in unset {
         command.env_remove(name);
     }
+    command.envs(env.iter().copied());
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     ran(
         launch(&mut command, seconds, None, SIGKILL)?,
@@ -217,6 +229,7 @@ fn ran(launched: Launched, failed: String) -> Option<Ran> {
     match launched {
         Launched::Done(status, out, err) => Some(Ran {
             ok: status.success(),
+            code: status.code(),
             stdout: String::from_utf8_lossy(&out).into_owned(),
             stderr: String::from_utf8_lossy(&err).into_owned(),
             failed,
@@ -266,11 +279,90 @@ fn bytes_of(
     most: u64,
 ) -> Option<Option<(bool, Vec<u8>)>> {
     let input = input.map(str::as_bytes);
-    match launch_reading(command, seconds, input, SIGKILL, most)? {
+    match launch_reading(command, seconds, input, SIGKILL, most, &|| false)? {
         Launched::Done(status, out, _) => Some(Some((status.success(), out))),
         Launched::TimedOut(_) => Some(None),
         Launched::NoStart(_) => None,
     }
+}
+
+/// How a program read line by line ended.
+pub enum Lines {
+    /// Its exit code, none when a signal ended it, and its stderr.
+    Ended(Option<i32>, String),
+    /// It ran past its seconds, and was killed.
+    TimedOut,
+    /// `stopped` said so, and it was killed.
+    Stopped,
+}
+
+/// Runs `program` and gives `line` each line of its output as it comes, so no more than one is held.
+/// `stopped` is asked again and again, whether or not there is output.
+pub fn run_lines(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    stopped: &(dyn Fn() -> bool + Sync),
+    line: &mut dyn FnMut(&[u8]),
+) -> std::io::Result<Lines> {
+    use std::io::{BufRead, BufReader};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    const LOOK: Duration = Duration::from_millis(50);
+    let mut command = Command::new(self::program(program));
+    command.args(args);
+    allowed(&command)?;
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let pid = child.id() as i32;
+    let (out, err) = (child.stdout.take(), child.stderr.take());
+    let over = AtomicBool::new(false);
+    let (read, killed, said) = thread::scope(|scope| {
+        let watch = scope.spawn(|| {
+            let start = Instant::now();
+            while !over.load(Ordering::Acquire) {
+                let ended = match stopped() {
+                    true => Lines::Stopped,
+                    false if start.elapsed() > Duration::from_secs(seconds) => Lines::TimedOut,
+                    false => {
+                        thread::park_timeout(LOOK);
+                        continue;
+                    }
+                };
+                // SAFETY: the pid is this process's own child, not waited on before this ends.
+                unsafe { kill(pid, SIGKILL) };
+                return Some(ended);
+            }
+            None
+        });
+        let said = scope.spawn(|| {
+            let mut said = Vec::new();
+            err.map(|mut err| err.read_to_end(&mut said));
+            String::from_utf8_lossy(&said).into_owned()
+        });
+        let each = || {
+            let mut out = BufReader::new(out.into_iter().next().ok_or(std::io::ErrorKind::Other)?);
+            let mut held = Vec::new();
+            while out.read_until(b'\n', &mut held)? > 0 {
+                line(held.strip_suffix(b"\n").unwrap_or(&held));
+                held.clear();
+            }
+            Ok::<(), std::io::Error>(())
+        };
+        let read = each();
+        over.store(true, Ordering::Release);
+        watch.thread().unpark();
+        let killed = watch.join().unwrap_or_default();
+        (read, killed, said.join().unwrap_or_default())
+    });
+    let status = child.wait()?;
+    if let Some(killed) = killed {
+        return Ok(killed);
+    }
+    read?;
+    Ok(Lines::Ended(status.code(), said))
 }
 
 /// `envRunner`'s run: stdout, or its failure's `detail` in execFile's words (`spawn <file> ENOENT`, or
@@ -291,6 +383,53 @@ pub fn exec(
     })
 }
 
+/// Starts `program` in folder `cwd` and leaves it running: one still there after a moment has
+/// started, one that ended badly by then says why. Its stderr is a file with no name, as a pipe
+/// would break under it once this process ends.
+pub fn start(program: &str, args: &[&str], cwd: &str) -> Result<(), String> {
+    use std::io::Seek;
+    use std::os::unix::process::CommandExt;
+    const MOMENT: Duration = Duration::from_secs(2);
+    let file = self::program(program);
+    let words = |e: std::io::Error| format!("{file}: {e}");
+    let path = std::env::temp_dir().join(format!("mesa-start-{}", std::process::id()));
+    let mut said = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(words)?;
+    let _ = std::fs::remove_file(&path);
+    let mut command = Command::new(&file);
+    command
+        .args(args)
+        .current_dir(cwd)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(said.try_clone().map_err(words)?);
+    allowed(&command).map_err(|refused| refused.to_string())?;
+    let mut child = command.spawn().map_err(words)?;
+    let start = Instant::now();
+    while start.elapsed() < MOMENT {
+        match child.try_wait().map_err(words)? {
+            Some(status) if status.success() => return Ok(()),
+            Some(_) => {
+                let mut why = String::new();
+                let _ = said.rewind().and_then(|()| said.read_to_string(&mut why));
+                let why = why.trim();
+                return Err(if why.is_empty() {
+                    command_failed(&file, args)
+                } else {
+                    why.to_owned()
+                });
+            }
+            None => thread::sleep(Duration::from_millis(5)),
+        }
+    }
+    Ok(())
+}
+
 /// How an `envRunner` run ended, as its `reason`, each failure with its `detail`.
 pub enum Outcome {
     Done(String),
@@ -307,17 +446,37 @@ pub fn exec_at(
     input: Option<&str>,
     cwd: Option<&str>,
 ) -> Option<Outcome> {
+    exec_with(program, args, seconds, input, cwd, &[], &|| false)
+}
+
+/// `exec_at` with `env` set on the program's environment, ended as at its timeout once `stopped` says so.
+pub fn exec_with(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    input: Option<&str>,
+    cwd: Option<&str>,
+    env: &[(&str, &str)],
+    stopped: &dyn Fn() -> bool,
+) -> Option<Outcome> {
     const SIGTERM: i32 = 15;
     let file = self::program(program);
     let command = || command_failed(&file, args);
     let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
     let mut cmd = Command::new(&file);
-    cmd.args(args);
+    cmd.args(args).envs(env.iter().copied());
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
     Some(
-        match launch(&mut cmd, seconds, input.map(str::as_bytes), SIGTERM)? {
+        match launch_reading(
+            &mut cmd,
+            seconds,
+            input.map(str::as_bytes),
+            SIGTERM,
+            u64::MAX,
+            stopped,
+        )? {
             Launched::NoStart(e) if e.raw_os_error().is_none() => Outcome::Failed(e.to_string()),
             Launched::NoStart(e) => {
                 let code = match e.raw_os_error() {

@@ -14,9 +14,7 @@ export function UsageByAgent(props: Pick<UsageReport, 'breakdown' | 'agents'>) {
   if (!props.agents.length) return null;
   return (
     <section aria-label="Cost by agent">
-      <SectionLabel className="mb-2">
-        Cost by agent <span className="normal-case">(last 90 days)</span>
-      </SectionLabel>
+      <SectionLabel className="mb-2">Cost by agent (last 90 days)</SectionLabel>
       <div className="divide-y rounded-lg border bg-background">
         {props.agents.map(({ agent, totals }) => {
           const rows = props.breakdown.filter((row) => row.agent === agent && counted(row));
@@ -37,7 +35,7 @@ export function UsageByAgent(props: Pick<UsageReport, 'breakdown' | 'agents'>) {
                   })
                 }
               >
-                <span className="flex items-center gap-1.5 text-xs uppercase text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   {open ? (
                     <ChevronDown aria-hidden className="size-3" />
                   ) : (

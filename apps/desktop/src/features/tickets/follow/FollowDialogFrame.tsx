@@ -30,7 +30,7 @@ export function FollowDialogFrame(
   return (
     <ActionDialog
       testId="follow-view-dialog"
-      size="wide"
+      size="medium"
       title={
         <span className="flex items-center gap-2">
           <TrackerIcon tracker={props.tracker} />

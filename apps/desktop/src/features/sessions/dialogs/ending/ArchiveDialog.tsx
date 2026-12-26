@@ -1,7 +1,7 @@
 import type { ManagedRow } from '@mesa/core';
 import { exited, recoverable, sessionTitle } from '@mesa/core/browser';
-import { LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -34,13 +34,11 @@ export function ArchiveDialog(props: {
   // Which button started the action that `disabled` says runs, so it shows the spinner.
   const [pressed, setPressed] = useState<'archive' | 'delete'>();
   const spinner = (button: 'archive' | 'delete') =>
-    props.disabled && pressed === button ? (
-      <LoaderCircle aria-hidden className="animate-spin" />
-    ) : null;
+    props.disabled && pressed === button ? <Spinner /> : null;
   const verb = dismiss ? 'Dismiss' : 'Archive';
   return (
     <Dialog open onOpenChange={(open) => !open && props.onCancel()}>
-      <DialogContent data-testid="archive-dialog" className="bg-card sm:max-w-md">
+      <DialogContent data-testid="archive-dialog" size="small">
         <DialogHeader>
           <DialogTitle>
             {several ? `${verb} ${rows.length} sessions?` : `${verb} this session?`}
@@ -50,7 +48,7 @@ export function ArchiveDialog(props: {
               ? `${running > 0 ? `This will terminate ${running} running ${running === 1 ? 'session' : 'sessions'}. ` : ''}Their records and logs stay in the archive.`
               : dismiss
                 ? 'This hides the ended session from Sessions. Its record and logs stay in the archive.'
-                : `This will terminate "${row ? sessionTitle(row) : 'Untitled session'}" and its ${row?.background ? 'Claude background process and tmux view' : 'tmux process'}. This action cannot be undone.`}
+                : `This stops "${row ? sessionTitle(row) : 'Untitled session'}" and its ${row?.background ? 'Claude background process and tmux view' : 'tmux process'}. Its record and log stay in the archive.`}
           </DialogDescription>
         </DialogHeader>
         {several && (
@@ -70,7 +68,7 @@ export function ArchiveDialog(props: {
             <Button
               type="button"
               variant="ghost"
-              className="text-destructive"
+              className="-ml-3 text-destructive hover:text-destructive"
               disabled={props.disabled}
               onClick={() => {
                 setPressed('delete');
@@ -82,13 +80,12 @@ export function ArchiveDialog(props: {
             </Button>
           )}
           <div className="flex gap-2">
-            <Button type="button" variant="ghost" onClick={props.onCancel}>
+            <Button type="button" variant="outline" data-first-focus onClick={props.onCancel}>
               Cancel
             </Button>
             <Button
               type="button"
               data-testid="archive-confirm"
-              className="bg-ring text-archive-foreground hover:bg-ring/80"
               disabled={props.disabled}
               onClick={() => {
                 setPressed('archive');

@@ -34,6 +34,8 @@ pub(super) struct Draft {
     pub product: Option<String>,
     /// The company's shares have a key.
     pub key_made: bool,
+    /// All the answers as they were when the file was made.
+    pub made: Value,
     /// By part, the answers its last good check was of.
     pub passed: Map<String, Value>,
     /// The parts whose answer is "not now".
@@ -149,6 +151,7 @@ impl Draft {
         Ok(Draft {
             team: team.into(),
             id: new_uuid()?,
+            made: Value::Null,
             checked: Value::Null,
             sent: Map::new(),
             ..self.clone()

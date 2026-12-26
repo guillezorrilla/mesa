@@ -1,10 +1,8 @@
 //! `mesa library proposals`, `proposal`, `approve` and `send-back`: a second person's yes, against fakes of
 //! GitHub's API, the Secure Enclave and ssh-keygen (tests/common/company.rs), and a git repository on
 //! this Mac in GitHub's place.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::company::{BO, CY, Company, EVE, REPO, SKILL, skill};
 use common::message;

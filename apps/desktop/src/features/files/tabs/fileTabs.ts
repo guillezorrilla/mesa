@@ -1,0 +1,303 @@
+import type { FileChange, Result, WorkspaceFile } from '@mesa/core';
+import { type Message, warningOf } from '@/components/status/Toast';
+import type { Call } from '@/lib/calls/useCommand';
+import { isIn } from '@/lib/text/path';
+import { drawnAs } from '../drawnAs';
+import { colourAs } from '../editor/monaco/loadMonaco';
+import { bufferOf, type FileBuffer, type Kept, takeText, textOf } from './buffer';
+import { createFileRead } from './fileRead';
+import { createPlaces } from './places';
+import { redrawImage } from './redrawImage';
+import { type FileTab, type FileTarget, type FileView, idOf, newTab } from './tab';
+import { createTabList } from './tabList';
+
+/** How long after the last key a file saves by itself. */
+const IDLE_MS = 1000;
+
+/**
+ * The open files of one place (a project's Files tab, or a session) and what is done to them:
+ * opened, edited, saved, checked against the disk. It lives outside React, so nothing typed is
+ * lost while its place is not drawn. Under `key` it keeps which files are open, never their text.
+ */
+export function createFileTabs(deps: {
+  key: string;
+  project: string;
+  call: Call;
+  tell: (message: Message | undefined) => void;
+  autosave: () => boolean;
+}) {
+  const { key, project, call, tell } = deps;
+  const buffers = new Map<string, Kept>();
+  const places = createPlaces();
+  const list = createTabList(key);
+  const { find, patch, state } = list;
+  const place = (tab: FileTab) => ({ project, checkout: tab.checkout, path: tab.path });
+  const failed = (result: Result<unknown>) => {
+    if (!result.ok) tell({ text: result.error.message, tone: 'alert' });
+  };
+
+  const drop = (id: string) => {
+    const buffer = buffers.get(id);
+    window.clearTimeout(buffer?.timer);
+    buffers.delete(id);
+    // Once React has let its editor go.
+    if (buffer) setTimeout(() => buffer.model.dispose());
+  };
+  const remove = (ids: readonly string[]) => {
+    ids.forEach(drop);
+    ids.forEach(places.forget);
+    list.remove(ids);
+    const { active } = state();
+    if (active) void read(active);
+  };
+
+  const edited = (id: string) => {
+    const buffer = buffers.get(id);
+    const tab = find(id);
+    if (!buffer || !tab) return;
+    const dirty = buffer.model.getAlternativeVersionId() !== buffer.saved;
+    if (dirty !== tab.dirty) patch(id, { dirty });
+    window.clearTimeout(buffer.timer);
+    if (dirty && deps.autosave() && !tab.conflict)
+      buffer.timer = window.setTimeout(() => void save(id), IDLE_MS);
+  };
+  /** The buffer takes what is on disk, its edits dropped. */
+  const take = (id: string, file: WorkspaceFile) => {
+    const buffer = buffers.get(id);
+    if (!buffer) return;
+    takeText(buffer, file.text);
+    patch(id, {
+      revision: file.revision,
+      readOnly: file.readOnly,
+      dirty: false,
+      conflict: undefined,
+      ...(find(id)?.view === 'compare' ? { view: 'edit' } : {}),
+    });
+  };
+
+  const read = createFileRead({
+    call,
+    place,
+    list,
+    holds: (id) => buffers.has(id),
+    keep: (id, monaco, file, path) =>
+      buffers.set(
+        id,
+        bufferOf(monaco, file, path, () => edited(id)),
+      ),
+    onGone: (id) => remove([id]),
+    onFailed: failed,
+  });
+
+  /** Looks at the disk: a file with no edits takes what is there, one with edits asks. */
+  const check = async (id: string, look: Call = call) => {
+    const tab = find(id);
+    if (tab?.viewed) return redrawImage(list, tab, place(tab), look);
+    const buffer = buffers.get(id);
+    if (!tab?.revision || !buffer || buffer.writing) return;
+    const known = tab.conflict?.disk?.revision ?? tab.revision;
+    const result = await look('files.look', { ...place(tab), known });
+    const now = find(id);
+    // Saved or answered meanwhile: the next look tells.
+    if (!now || buffer.writing || now.revision !== tab.revision) return;
+    if (!result.ok) {
+      if (result.error.code === 'not_found' && (!now.conflict || now.conflict.disk))
+        patch(id, { conflict: {} });
+      return;
+    }
+    const file = result.data;
+    if (file.head !== now.head) patch(id, { head: file.head });
+    if (file.unchanged) {
+      // Back after it was gone.
+      if (now.conflict && !now.conflict.disk) patch(id, { conflict: undefined });
+    } else if (!now.dirty || file.text === textOf(buffer)) take(id, file);
+    else patch(id, { conflict: { disk: { text: file.text, revision: file.revision } } });
+  };
+
+  const save = (id: string): Promise<void> => {
+    const tab = find(id);
+    const buffer = buffers.get(id);
+    if (!tab?.revision || !buffer || tab.readOnly || tab.conflict) return Promise.resolve();
+    window.clearTimeout(buffer.timer);
+    // One write at a time: what was typed meanwhile goes with the next.
+    if (buffer.writing) return buffer.writing.then(() => save(id));
+    if (!tab.dirty) return Promise.resolve();
+    const version = buffer.model.getAlternativeVersionId();
+    const text = textOf(buffer);
+    const { revision } = tab;
+    const run = async () => {
+      patch(id, { saving: true });
+      const result = await call('files.write', { ...place(tab), text, revision });
+      buffer.writing = undefined;
+      patch(id, { saving: false });
+      if (result.ok) {
+        buffer.saved = version;
+        patch(id, { revision: result.data.revision ?? revision });
+        edited(id);
+        tell(warningOf(result.data));
+        list.wrote();
+      } else if (result.error.code === 'locked' || result.error.code === 'not_found')
+        await check(id);
+      // Not tried again by itself: the next key does.
+      else failed(result);
+    };
+    buffer.writing = run();
+    return buffer.writing;
+  };
+
+  /** Waits for a command that writes, tells its failure or its warning, and says it is done. */
+  const wrote = async (asked: Promise<Result<FileChange & { warning?: string }>>) => {
+    const result = await asked;
+    if (!result.ok) {
+      failed(result);
+      return undefined;
+    }
+    tell(warningOf(result.data));
+    list.wrote();
+    return result.data;
+  };
+
+  /** Edits that no save by itself is coming for. */
+  const held = () =>
+    list.files().filter((tab) => tab.dirty && (!deps.autosave() || Boolean(tab.conflict)));
+
+  /** `from`, a file or a folder, is at `to` now, or gone. What was typed in it stays. */
+  const moved = (checkout: string | undefined, from: string, to: string | null) => {
+    const inside = list
+      .files()
+      .filter(({ path, ...tab }) => tab.checkout === checkout && isIn(path, from));
+    if (to === null) {
+      remove(inside.filter((tab) => !tab.dirty).map(({ id }) => id));
+      for (const { id, dirty } of inside) if (dirty) void check(id);
+      return;
+    }
+    for (const { id, path, viewed, readOnly, view } of inside) {
+      const next = to + path.slice(from.length);
+      patch(id, {
+        path: next,
+        viewed: viewed && { ...viewed, path: next },
+        // Its new name may draw as something else, or as nothing.
+        view: view === 'rendered' && drawnAs(next) !== drawnAs(path) ? 'edit' : view,
+      });
+      const buffer = buffers.get(id);
+      if (buffer && !readOnly) colourAs(buffer.monaco, buffer.model, next);
+    }
+  };
+
+  const open = async (target: FileTarget) => {
+    const open = list.at(target);
+    let id = open?.id ?? idOf(target);
+    const { line, column, length, view } = target;
+    const jump = !view && (line || target.focus) ? { line, column, length } : undefined;
+    if (open) {
+      if (view && !open.viewed) patch(id, { view, jump });
+      if (jump) patch(id, line ? { jump, view: 'edit' } : { jump });
+      // Unsaved edits are where they were typed.
+      if (!view && !line && open.dirty && open.view === 'rendered') patch(id, { view: 'edit' });
+      list.show(id);
+      void check(id);
+    } else {
+      // A renamed file's tab keeps the id of the path it had.
+      while (find(id)) id += '+';
+      const spare = list.spare();
+      if (spare) remove([spare]);
+      list.add({ ...newTab(target), id, jump });
+    }
+    await read(id, true);
+  };
+
+  return {
+    subscribe: list.subscribe,
+    state,
+    buffer: (id: string): FileBuffer | undefined => buffers.get(id),
+    open,
+    /** Shows a tool's tab, opened when it is not. */
+    openTool: (id: string) =>
+      state().tabs.some((tab) => tab.id === id) ? list.show(id) : list.add({ id, tool: true }),
+    show: (id: string) => {
+      list.show(id);
+      void read(id).then(() => check(id));
+    },
+    /** Puts the area away as it is, to come back to. */
+    hide: list.hide,
+    /** The tab shown before this one. */
+    previous: list.previous,
+    close: remove,
+    /** Those of `ids` whose edits closing would lose, once they had the chance to save. */
+    unsaved: async (ids: readonly string[]) => {
+      if (deps.autosave()) await Promise.all(ids.map(save));
+      return ids.filter((id) => find(id)?.dirty);
+    },
+    setView: (id: string, view: FileView) => patch(id, { view }),
+    /** The file's source, with the cursor at `line`. */
+    edit: (id: string, line = 1) => patch(id, { view: 'edit', jump: { line } }),
+    jumped: (id: string) => patch(id, { jump: undefined }),
+    save,
+    check,
+    /** The editor lost the keyboard: a file that saves by itself does it now. */
+    left: (id: string) => {
+      if (deps.autosave()) void save(id);
+    },
+    /** How far the viewer of a file is scrolled, while its tab is open. */
+    place: places.of,
+    /** A file over the size limit, shown all the same. */
+    showLarge: async (id: string) => {
+      patch(id, { anySize: true });
+      await read(id, true);
+    },
+    moved,
+    /** What is on disk, the edits dropped. */
+    reload: async (id: string) => {
+      const tab = find(id);
+      if (!tab) return;
+      if (!buffers.has(id)) {
+        await read(id, true);
+        return;
+      }
+      const result = await call('files.read', place(tab));
+      if (result.ok) take(id, result.data);
+      else failed(result);
+    },
+    /** What is typed, over what is on disk now, or put back where the file is gone. */
+    keepMine: async (id: string) => {
+      const tab = find(id);
+      const buffer = buffers.get(id);
+      if (!tab?.conflict || !buffer) return;
+      const { disk } = tab.conflict;
+      const revision = disk?.revision ?? (await wrote(call('files.create', place(tab))))?.revision;
+      if (!revision) return;
+      // The file put back is empty until this save, so it counts as edited.
+      if (!disk) buffer.saved = -1;
+      patch(id, { revision, conflict: undefined, view: 'edit', dirty: true });
+      await save(id);
+    },
+    rename: async (id: string, path: string) => {
+      const tab = find(id);
+      if (!tab) return false;
+      const { revision, checkout, path: from } = tab;
+      const asked = call('files.rename', { project, checkout, from, path, revision });
+      if (!(await wrote(asked))) return false;
+      moved(checkout, from, path);
+      return true;
+    },
+    delete: async (id: string) => {
+      const tab = find(id);
+      if (!tab) return false;
+      if (!(await wrote(call('files.delete', { ...place(tab), revision: tab.revision }))))
+        return false;
+      remove([id]);
+      return true;
+    },
+    /** Whether leaving now would lose edits: those no save by itself is coming for. */
+    holds: () => held().length > 0,
+    /** Lets go of the edits `holds` asked about; the files stay listed. */
+    discard: () => {
+      for (const { id } of held()) {
+        drop(id);
+        patch(id, { ready: false, dirty: false, conflict: undefined, view: 'edit' });
+      }
+    },
+  };
+}
+
+export type FileTabs = ReturnType<typeof createFileTabs>;

@@ -1,7 +1,10 @@
 import type { ShareRow } from '@mesa/core';
 import { Copy, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { said } from '@/components/status/Toast';
+import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,10 +15,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { StopSharingDialog } from '@/features/sessions/share/StopSharingDialog';
 import { day, notInBrowser, shareError, until } from '@/features/sessions/share/shareWords';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { useMatches } from '../useMatches';
 
@@ -24,11 +29,13 @@ const SOON = 3 * 86_400_000;
 
 /** Every share of this profile: its link to copy again, and Stop sharing. */
 export function SharesTable() {
+  const now = useNow();
   const shares = useCommand('share.list');
   const call = useCall();
   const { clipboard } = usePlatform();
   const { acting, act } = useAct();
   const matches = useMatches('Shared sessions links stop sharing remove expires');
+  const [stopping, setStopping] = useState<ShareRow>();
   const copy = (share: ShareRow) =>
     act(async () => {
       const link = await call('share.link', { share: share.id });
@@ -43,9 +50,17 @@ export function SharesTable() {
       return removed.ok ? undefined : { text: shareError(removed.error), tone: 'alert' };
     });
   return (
-    <div data-setting-row hidden={!matches} data-testid="shares">
+    <div data-setting-row hidden={!matches} data-testid="shares" className="px-4 py-3">
       {!shares.data ? (
-        <Muted>{shares.error?.message ?? 'Reading your shares...'}</Muted>
+        shares.error ? (
+          <RetryAlert
+            title="Your shares could not be read"
+            message={shares.error.message}
+            onRetry={shares.refresh}
+          />
+        ) : (
+          <Working>Reading your shares</Working>
+        )
       ) : shares.data.length === 0 ? (
         <Muted>Nothing is shared. Share a session from its actions menu.</Muted>
       ) : (
@@ -81,11 +96,11 @@ export function SharesTable() {
                     title={new Date(share.expiresAt).toLocaleString()}
                     className={cn(
                       !share.ended &&
-                        Date.parse(share.expiresAt) - Date.now() < SOON &&
+                        Date.parse(share.expiresAt) - now < SOON &&
                         'text-state-waiting',
                     )}
                   >
-                    {share.ended ? 'Expired' : until(share.expiresAt)}
+                    {share.ended ? 'Expired' : until(share.expiresAt, now)}
                   </TableCell>
                   <TableCell className="text-muted-foreground" title={share.store}>
                     {share.own ? 'Own bucket' : share.ownServer ? 'Own server' : 'Mesa'}
@@ -113,7 +128,7 @@ export function SharesTable() {
                             className="text-destructive hover:text-destructive"
                             aria-label={`Stop sharing ${title}`}
                             disabled={acting}
-                            onClick={() => void stop(share)}
+                            onClick={() => setStopping(share)}
                           >
                             Stop sharing
                           </Button>
@@ -126,6 +141,12 @@ export function SharesTable() {
             })}
           </TableBody>
         </Table>
+      )}
+      {stopping && (
+        <StopSharingDialog
+          onStop={() => void stop(stopping)}
+          onCancel={() => setStopping(undefined)}
+        />
       )}
     </div>
   );

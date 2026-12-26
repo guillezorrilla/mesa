@@ -27,7 +27,7 @@ fn hooks(agent: &str, home: &Path, me: &[String]) -> Judged<Value> {
         return crate::hooks::codex::status(&crate::hooks::codex::home(home), me);
     }
     if agent == "antigravity" {
-        return crate::agents::antigravity::status(home, me);
+        return crate::agents::antigravity::hooks::status(home, me);
     }
     let file = crate::hooks::install::claude(home);
     Some(
@@ -37,6 +37,8 @@ fn hooks(agent: &str, home: &Path, me: &[String]) -> Judged<Value> {
 }
 
 const UNREADABLE: &str = "Native hook configuration could not be read";
+const STALE: &str = "Mesa hooks are stale; run mesa hooks install";
+const MISSING: &str = "Run mesa hooks install";
 
 /// The hook event that brings `agent` Mesa's words: `event`, or Antigravity's one for all of them.
 fn told_at<'a>(agent: &str, event: &'a str) -> &'a str {
@@ -53,12 +55,9 @@ fn instructions(agent: &str, hooks: &Result<Value, String>) -> Value {
     };
     let start = told_at(agent, "SessionStart");
     if h["stale"] == true {
-        status(
-            "conflicting",
-            "Mesa hooks are stale; run mesa hooks install",
-        )
+        status("conflicting", STALE)
     } else if h["events"][start] != true {
-        status("missing", "Run mesa hooks install")
+        status("missing", MISSING)
     } else if agent == "codex" && h["trusted"]["SessionStart"] != true {
         status("conflicting", "Review and trust the Mesa hook in Codex")
     } else {
@@ -66,10 +65,12 @@ fn instructions(agent: &str, hooks: &Result<Value, String>) -> Value {
     }
 }
 
-/// Why Mesa cannot tell a new session of `agent` anything as it starts, when it cannot.
-pub(crate) fn untold(agent: &str, home: &Path, me: &[String]) -> Option<String> {
+/// Why Mesa cannot tell a new session of `agent` anything as it starts, when it cannot, and whether
+/// installing the hooks mends it.
+pub(crate) fn untold(agent: &str, home: &Path, me: &[String]) -> Option<(String, bool)> {
     let said = instructions(agent, &hooks(agent, home, me)?);
-    (said["state"] != "configured").then(|| said["reason"].as_str().unwrap_or_default().to_owned())
+    let why = said["reason"].as_str().unwrap_or_default();
+    (said["state"] != "configured").then(|| (why.to_owned(), [STALE, MISSING].contains(&why)))
 }
 
 /// `decisionStatus`: the decision tool and automatic advice, each with when it was last seen.
@@ -207,7 +208,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .map(Value::Object)
         .collect();
     let now: std::collections::HashMap<String, Option<String>> =
-        crate::sessions::board::look::parents_now(&records)
+        crate::sessions::board::successors::parents_now(&records)
             .into_iter()
             .collect();
     let up_of = |id: &str| now.get(id).cloned().flatten();

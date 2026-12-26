@@ -1,9 +1,7 @@
 //! `mesa library history` and `take-back`, what a library adds to the Audit log, and who cannot go while a
 //! change of theirs waits, against the fakes of tests/common/company.rs.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::audit::holds_nothing_private;
 use common::company::{BO, CY, Company, SKILL, skill};

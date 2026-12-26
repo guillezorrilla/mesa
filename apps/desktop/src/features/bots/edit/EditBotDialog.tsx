@@ -1,7 +1,10 @@
 import type { BotDetail, ProjectRow } from '@mesa/core';
 import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { RetryState } from '@/components/status/RetryState';
 import { said } from '@/components/status/Toast';
+import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,11 +27,14 @@ type Props = { bots: Bots; projects: readonly ProjectRow[] | undefined };
 export function EditBotDialog(props: Props & { name: string }) {
   const call = useCall();
   const [read, setRead] = useState<{ bot?: BotDetail; failed?: string }>({});
+  const [again, setAgain] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Try again reads it again.
   useEffect(() => {
+    setRead({});
     void call('bots.show', { name: props.name }).then((reply) =>
       setRead(reply.ok ? { bot: reply.data } : { failed: reply.error.message }),
     );
-  }, [call, props.name]);
+  }, [call, props.name, again]);
   if (read.bot) return <EditBot {...props} bot={read.bot} />;
   return (
     <BotDialogFrame
@@ -40,7 +46,13 @@ export function EditBotDialog(props: Props & { name: string }) {
       left={null}
       footer={null}
     >
-      {read.failed ? <p role="alert">{read.failed}</p> : <Muted>Loading the bot...</Muted>}
+      <div className="grid h-full place-items-center">
+        {read.failed ? (
+          <RetryState message={read.failed} onRetry={() => setAgain(again + 1)} />
+        ) : (
+          <Working>Reading the bot</Working>
+        )}
+      </div>
     </BotDialogFrame>
   );
 }
@@ -120,9 +132,7 @@ function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
       footer={
         <>
           {refused ? (
-            <p role="alert" className="min-w-0 flex-1 text-destructive text-xs">
-              {refused}
-            </p>
+            <ErrorLine className="min-w-0 flex-1">{refused}</ErrorLine>
           ) : (
             <Muted size="xs" className="min-w-0 flex-1">
               {unagreed
@@ -132,14 +142,19 @@ function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
                   : ''}
             </Muted>
           )}
-          <Button type="button" variant="ghost" onClick={close}>
+        </>
+      }
+      dirty={change.length > 0}
+      buttons={(cancel) => (
+        <>
+          <Button type="button" variant="outline" onClick={cancel}>
             Cancel
           </Button>
           <Button type="submit" data-testid="edit-bot-save" disabled={acting || !ready}>
             Save changes
           </Button>
         </>
-      }
+      )}
     >
       <BotSettings
         draft={draft}

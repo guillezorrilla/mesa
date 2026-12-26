@@ -10,6 +10,8 @@ const Verdict = z.strictObject({
   /** The review agent's confidence, 0 to 1, kept as Faro keeps its own (AGENTS.md). */
   confidence: z.number().min(0).max(1).optional(),
   round: z.number().int().positive(),
+  /** The program that gave it, as the project's agent can change; absent on one kept before. */
+  agent: z.string().optional(),
   at: z.string(),
 });
 export type CommentVerdict = z.infer<typeof Verdict>;

@@ -21,7 +21,7 @@ pub fn versions(call: &Call, state: &State, good: &[Good]) {
         if state.way == Way::PullRequests {
             // On a line before the repository's own words, which may claim anything.
             let url = g.url.iter().map(|url| format!(", {url}"));
-            let by = approval(g.approver.as_deref());
+            let by = approval(g.number, g.approver.as_deref());
             return format!(
                 "Mesa: {by}{}\n\"{title}\", from {}",
                 url.collect::<String>(),
@@ -230,7 +230,7 @@ fn tell(call: &Call, id: &str, title: &str, detail: &str) {
     let _ = crate::notifications::inbox::library_notice(
         call,
         &format!("library:{id}"),
-        &crate::notifications::inbox::title(title),
+        &crate::notifications::items::title(title),
         detail,
     );
 }

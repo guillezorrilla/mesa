@@ -1,8 +1,7 @@
 //! The app cases of a bot's items (ADR-0039): `mesa bots items`, what happened to each, and the
 //! same in the Home chat.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};

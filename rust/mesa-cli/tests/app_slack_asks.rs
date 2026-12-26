@@ -1,9 +1,7 @@
 //! An accepted mention on its way to a bot and its answer on the way back, against the fake Slack of
 //! tests/common/slack.rs and the fake claude of tests/common/bots.rs.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 

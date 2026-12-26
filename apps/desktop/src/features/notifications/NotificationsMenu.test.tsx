@@ -1,10 +1,18 @@
 // @vitest-environment happy-dom
 import type { DoctorReport, InboxItem } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
-import { useState } from 'react';
+import { act, useState } from 'react';
 import { expect, test } from 'vitest';
 import { OpenSettingsContext } from '@/features/settings/useOpenSettings';
-import { click, envelope, failure, fakeBridge, renderWithMesa, toastTexts } from '@/lib/testing';
+import {
+  click,
+  deferred,
+  envelope,
+  failure,
+  fakeBridge,
+  renderWithMesa,
+  toastTexts,
+} from '@/lib/testing';
 import { NotificationsMenu } from './NotificationsMenu';
 
 const hooks: InboxItem = {
@@ -576,4 +584,46 @@ test('a notice of someone who asked from Slack allows them, and goes', async () 
     'U0PEBBLE',
   ]);
   expect(byTestId('inbox-item')).toHaveLength(0);
+});
+
+test('a gate refused after the menu closed says why when it opens again, until it closes', async () => {
+  const gate: InboxItem = {
+    ...finished,
+    kind: 'gate',
+    title: 'Metres or feet?',
+    gate: { id: 'g-metres00', options: ['metres', 'feet'], question: 'Metres or feet?' },
+  };
+  const reply = deferred();
+  const { bridge } = fakeBridge({
+    notifications: () => envelope([gate]),
+    'gates resolve': () => reply.promise,
+  });
+  function Menu() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen((last) => !last)}>
+          Toggle
+        </button>
+        <NotificationsMenu
+          open={open}
+          onOpenChange={() => {}}
+          onSession={() => {}}
+          onDoctor={() => {}}
+          onAutomations={() => {}}
+          onSettings={() => {}}
+          onRecheck={async () => {}}
+        />
+      </>
+    );
+  }
+  const byTestId = await renderWithMesa(<Menu />, bridge);
+  await click(button('metres'));
+  await click(button('Toggle'));
+  await act(async () => reply.resolve(failure('gate g-metres00 was resolved')));
+  await click(button('Toggle'));
+  expect(byTestId('inbox-panel')[0]?.textContent).toContain('gate g-metres00 was resolved');
+  await click(button('Toggle'));
+  await click(button('Toggle'));
+  expect(byTestId('inbox-panel')[0]?.textContent).not.toContain('gate g-metres00 was resolved');
 });

@@ -1,11 +1,11 @@
 import type { CloudErrorGroup, CloudLogEntry } from '@mesa/core';
 import { groupQuery, occurrenceRuns, type ServiceConfig } from '@mesa/core/browser';
 import { ScanSearch } from 'lucide-react';
-import { useMemo } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useOptional } from '@/lib/calls/useCommand';
 import type { CloudFilters } from '@/lib/client/projects/logs';
+import { useNow } from '@/lib/time/useNow';
 import { clockTime, dayTime } from '../../shared/logLines';
 import { MessagePanel } from '../entries/MessagePanel';
 import { RepeatRun } from '../entries/RepeatRun';
@@ -55,14 +55,12 @@ export function ErrorOccurrencesPanel(props: {
   filters: CloudFilters;
   onExplore: () => void;
 }) {
+  const now = useNow();
   const { gcp } = useCloudLogsConfig();
-  const query = useMemo(
-    () => ({ ...occurrenceFilters(props.group, props.filters, gcp), limit: PAGE }),
-    [props.group, props.filters, gcp],
-  );
+  const query = { ...occurrenceFilters(props.group, props.filters, gcp), limit: PAGE };
   const first = useOptional('logs.gcp', query);
   const older = useOlderEntries(first.data?.entries, query, PAGE);
-  const runs = useMemo(() => occurrenceRuns(older.entries), [older.entries]);
+  const runs = occurrenceRuns(older.entries);
   if (!older.entries.length)
     return (
       <Muted size="xs">
@@ -84,7 +82,7 @@ export function ErrorOccurrencesPanel(props: {
       <div className="flex flex-wrap items-center gap-2 font-sans">
         <Muted size="xs">
           Showing {older.entries.length.toLocaleString()} of {props.group.count.toLocaleString()},
-          back to {dayTime(older.entries.at(-1)?.time ?? null)}
+          back to {dayTime(older.entries.at(-1)?.time ?? null, now)}
         </Muted>
         {!older.end && (
           <Button

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useResetState } from '@/lib/useResetState';
 import { Held } from '../Held';
 import { useSettings } from '../useSettings';
 
@@ -11,8 +11,7 @@ export function RangeField(props: {
   max: number;
 }) {
   const { acting, save } = useSettings();
-  const [draft, setDraft] = useState(props.value);
-  useEffect(() => setDraft(props.value), [props.value]);
+  const [draft, setDraft] = useResetState(props.value, props.value);
   const release = () => {
     if (draft !== props.value) save(props.path, draft);
   };

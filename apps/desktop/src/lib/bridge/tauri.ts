@@ -6,7 +6,7 @@ import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { Bridge } from '../client';
 import { fromBase64 } from './bytes';
-import type { BrowserSelection, Platform, UpdateStatus } from './platform';
+import type { BrowserSelection, Platform, PreviewWants, UpdateStatus } from './platform';
 
 /** The real bridge: the Rust `run_mesa` command, which runs the mesa CLI here or on `machine`. */
 export const tauriBridge =
@@ -34,7 +34,12 @@ function withBrowserLifecycle<T>(sessionId: string, task: () => Promise<T>): Pro
  */
 export const tauriPlatform = (machine?: string): Platform => ({
   lifecycle: {
-    onCloseRequested: (handler) => getCurrentWindow().onCloseRequested(handler),
+    onCloseRequested: (handler) =>
+      getCurrentWindow().onCloseRequested((event) => {
+        handler(event);
+        // Unheard, Rust asks by itself, so a page that hangs keeps nobody in the app (quit.rs).
+        void invoke('close_heard');
+      }),
     close: () => getCurrentWindow().close(),
   },
   deepLinks: { current: getCurrent, onOpen: onOpenUrl },
@@ -55,6 +60,16 @@ export const tauriPlatform = (machine?: string): Platform => ({
         ? listen<string>('machine://sessions', (event) => event.payload === machine && handler())
         : listen('sessions://changed', () => handler()),
   },
+  files: {
+    onChanged: async (folders, handler) => {
+      const watchId = await invoke<string>('files_watch', { folders });
+      const unlisten = await listen(`files://changed/${watchId}`, () => handler());
+      return () => {
+        unlisten();
+        void invoke('files_unwatch', { watchId });
+      };
+    },
+  },
   machines: {
     show: (name) => invoke('machine_show', { machine: name }),
     connect: (name) => invoke('machine_connect', { machine: name }),
@@ -62,6 +77,11 @@ export const tauriPlatform = (machine?: string): Platform => ({
       listen<Parameters<typeof handler>[0]>('machine://status', (event) => handler(event.payload)),
     onVault: (handler) => listen<string>('machine://vault', (event) => handler(event.payload)),
     signIn: (name, agent) => invoke('sign_in_open', { machine: name, agent }),
+    signInCode: (name, host, agree, more) =>
+      invoke('code_sign_in_open', { machine: name, host, agree, more }),
+    install: (name, cols, rows) => invoke('install_open', { machine: name, cols, rows }),
+    welcome: (name, agent, cols, rows) =>
+      invoke('welcome_open', { machine: name, agent, cols, rows }),
   },
   // An undefined count removes the badge.
   dock: { badge: (count) => getCurrentWindow().setBadgeCount(count || undefined) },
@@ -98,6 +118,24 @@ export const tauriPlatform = (machine?: string): Platform => ({
     open: (sessionId, url, bounds) =>
       withBrowserLifecycle(sessionId, () =>
         invoke('browser_open', { session: sessionId, url, ...bounds }),
+      ),
+    preview: (sessionId, page, bounds) =>
+      withBrowserLifecycle(sessionId, () =>
+        invoke('preview_open', { session: sessionId, page, ...bounds }),
+      ),
+    allow: (sessionId, folder) =>
+      withBrowserLifecycle(sessionId, () =>
+        invoke('preview_allow', { session: sessionId, folder }),
+      ),
+    previewState: (sessionId) =>
+      withBrowserLifecycle(sessionId, () => invoke('preview_state', { session: sessionId })),
+    onPreviewPage: (listener) =>
+      listen<{ session: string; path: string }>('preview://page', (event) =>
+        listener(event.payload),
+      ),
+    onWants: (listener) =>
+      listen<{ session: string; wants: PreviewWants }>('preview://asks', (event) =>
+        listener(event.payload),
       ),
     navigate: (sessionId, url) =>
       withBrowserLifecycle(sessionId, () =>

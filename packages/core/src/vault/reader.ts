@@ -10,6 +10,7 @@ export type VaultPreview =
   | { preview: 'markdown'; frontmatter: Frontmatter; body: string; links: VaultLink[] }
   | { preview: 'canvas'; nodes: number; edges: number; texts: string[]; canvas: CanvasData | null }
   | { preview: 'base'; yaml: string; views?: string[] }
+  | { preview: 'image'; type: string; bytes: string }
   | { preview: 'unsupported'; reason: string };
 
 export type VaultRead = VaultItem & {

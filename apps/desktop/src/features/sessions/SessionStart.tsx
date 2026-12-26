@@ -2,6 +2,8 @@ import type { Agent, ProjectRow, SessionModel } from '@mesa/core';
 import { DEFAULT_AGENT, supportsAgentCapability } from '@mesa/core/browser';
 import { FolderPlus, Send } from 'lucide-react';
 import { useState } from 'react';
+import { RetryState } from '@/components/status/RetryState';
+import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -56,14 +58,13 @@ export function SessionStart(props: {
         // The bar above says why, and checks again.
         <Muted>Choose a running session on the left to go on with it.</Muted>
       ) : !projects && props.projectsError ? (
-        <div className="space-y-3 text-center">
-          <Muted role="alert">{props.projectsError.message}</Muted>
-          <Button variant="outline" onClick={props.onRetryProjects}>
-            Retry projects
-          </Button>
-        </div>
+        <RetryState
+          title="Your projects could not be read"
+          message={props.projectsError.message}
+          onRetry={() => props.onRetryProjects?.()}
+        />
       ) : !projects ? (
-        <Muted>Loading projects...</Muted>
+        <Working>Loading projects</Working>
       ) : projects.length === 0 ? (
         <Button
           data-testid="empty-add-project"
@@ -91,7 +92,7 @@ export function SessionStart(props: {
           <Label htmlFor="session-start-goal" className="sr-only">
             First message
           </Label>
-          <div className="flex items-end gap-2 rounded-xl border bg-card/45 p-4 focus-within:border-ring">
+          <div className="flex items-end gap-2 rounded-xl border border-input bg-card/45 p-4 focus-within:border-ring">
             <Textarea
               id="session-start-goal"
               data-testid="session-start-goal"

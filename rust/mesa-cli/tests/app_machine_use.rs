@@ -1,9 +1,7 @@
 //! The app cases of `mesa machines moves use` (ADR-0051): what was on here is on there, and at no moment in
 //! both.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::bots::{chat, hook, inside, with_claude};
 use common::machine_moves::{MOVE, OWN, UNDO, USE, go, row, set_up, two, undo, why, wiped};
@@ -65,6 +63,15 @@ fn what_was_on_here_is_on_there_and_paused_here() {
     let data = two.mac.json(&USE, &[])["data"].clone();
     assert_eq!(data["bots"], json!([]));
     assert_eq!(on(&two.there), ["harbor-check"]);
+}
+
+#[test]
+fn the_text_names_each_place_once() {
+    let two = copied();
+    let args: Vec<&str> = USE.into_iter().filter(|a| *a != "--json").collect();
+    let (_, out, err) = two.mac.run(&args, "", &[]);
+    let words = "paused on this Mac, and started on";
+    assert!(out.contains(words) && !out.contains("on on"), "{out}{err}");
 }
 
 #[test]

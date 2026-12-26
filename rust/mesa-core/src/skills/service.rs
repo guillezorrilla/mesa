@@ -238,7 +238,7 @@ fn read_library(dir: &str) -> Result<Vec<Skill>, Failure> {
             let message = format!("{file}: needs a name and a description in its frontmatter");
             Failure::new("invalid_config", message)
         };
-        let frontmatter = crate::vault::reading::list::frontmatter(&text).ok_or_else(invalid)?;
+        let frontmatter = crate::vault::reading::note::frontmatter(&text).ok_or_else(invalid)?;
         let (skill, description) = frontmatter_skill(&frontmatter, None).ok_or_else(invalid)?;
         if skill != name {
             let message = format!("{file}: name is {skill}, not {name}");
@@ -593,7 +593,7 @@ pub fn linker(call: &Call, project: &str) -> Option<Linker> {
 pub fn run_linker(call: &Call, project: Option<&str>, run: Option<&str>) -> Option<Linker> {
     let library_dir = library_dir().ok()?;
     let (_, mut enabled) = scope(call, project).ok()?;
-    let pipeline = crate::sessions::run::skill::PIPELINE;
+    let pipeline = crate::sessions::run::headless::PIPELINE;
     if let Some(skill) = run.filter(|s| pipeline.contains(s) && !enabled.iter().any(|e| e == s)) {
         enabled.push(skill.to_owned());
     }
@@ -790,7 +790,7 @@ fn settings_map(file: &str, key: &str) -> Map<String, Value> {
 /// skill, or its text or YAML throws (inventory.ts reads that as invalid metadata).
 fn read_skill(folder: &str, require_name: bool) -> Option<(String, String)> {
     let text = String::from_utf8_lossy(&fs::read(format!("{folder}/SKILL.md")).ok()?).into_owned();
-    let frontmatter = crate::vault::reading::list::frontmatter(&text)?;
+    let frontmatter = crate::vault::reading::note::frontmatter(&text)?;
     let named = frontmatter.get("name").is_some_and(|n| match n {
         Value::Null | Value::Bool(false) => false,
         Value::String(s) => !s.is_empty(),
@@ -847,7 +847,7 @@ fn document(call: &Call) -> Option<ExitCode> {
     }
     let text = call.values.value("text").unwrap_or_default();
     let revision = call.values.value("revision").unwrap_or_default();
-    let changed = crate::projects::files::change("write", checkout, file, "", text, revision);
+    let changed = crate::projects::files::change("write", checkout, file, "", text, Some(revision));
     Some(crate::projects::files::changed_answer(
         json,
         changed,

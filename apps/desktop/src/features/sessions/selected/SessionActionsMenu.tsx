@@ -2,7 +2,7 @@ import type { SavedPrompt, TreeRow } from '@mesa/core';
 import { isRun, takesPrompt } from '@mesa/core/browser';
 import { Download, MoreVertical } from 'lucide-react';
 import { Fragment, useRef } from 'react';
-import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/controls/IconButton';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -76,19 +76,11 @@ export function SessionActionsMenu({
     <div className="relative">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            ref={trigger}
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Session actions"
-            className="text-muted-foreground"
-          >
-            <MoreVertical aria-hidden />
-          </Button>
+          <IconButton ref={trigger} icon={MoreVertical} label="Session actions" />
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="max-h-(--radix-dropdown-menu-content-available-height) w-60 overflow-y-auto"
+          className="w-60"
           onCloseAutoFocus={(event) => {
             if (!toBox.current) return;
             toBox.current = false;

@@ -94,7 +94,7 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
         ));
     }
     if crate::sessions::share::opening::files::told(call, &found).is_some()
-        && let Some(why) = crate::sessions::show::untold(to, Path::new(&ctx.home), &ctx.me)
+        && let Some((why, _)) = crate::sessions::show::untold(to, Path::new(&ctx.home), &ctx.me)
     {
         let message = format!("{to} would not be told of the share this session is from. {why}");
         return Err(fail(json, "agent_unavailable", &message));
@@ -232,7 +232,7 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
         outputs.insert("agentSessionId".into(), a.clone());
     }
     let summary = format!("Swapped session {id} to {to}");
-    let (receipt, unkept) = crate::sessions::start::open::guardrail_receipt(
+    let (receipt, unkept) = crate::sessions::start::receipt::guardrail_receipt(
         &ctx,
         &record,
         None,

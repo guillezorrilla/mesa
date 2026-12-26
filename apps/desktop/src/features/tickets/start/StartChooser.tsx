@@ -1,7 +1,8 @@
 import type { ProjectRow } from '@mesa/core';
-import { CornerDownLeft, LoaderCircle } from 'lucide-react';
+import { CornerDownLeft } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -104,7 +105,8 @@ export function StartChooser(props: {
         data-testid="start-chooser"
         aria-describedby={undefined}
         showCloseButton={false}
-        className="gap-0 rounded-xl bg-popover p-0 shadow-2xl sm:max-w-md"
+        size="small"
+        className="gap-0 rounded-xl bg-popover p-0 shadow-2xl"
         onKeyDown={onKeyDown}
         // Not the first row, so a key is heard before anything is chosen.
         onOpenAutoFocus={(event) => {
@@ -212,7 +214,7 @@ export function StartChooser(props: {
           >
             {starting ? 'Starting...' : 'Start session'}
             {starting ? (
-              <LoaderCircle aria-hidden className="size-3.5 animate-spin opacity-70" />
+              <Spinner className="size-3.5 opacity-70" />
             ) : (
               <CornerDownLeft aria-hidden className="size-3.5 opacity-70" />
             )}

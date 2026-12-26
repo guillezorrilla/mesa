@@ -1,8 +1,10 @@
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { GuideField } from '../../GuideField';
 import { GuideRow } from '../../GuideRow';
+import { Middle } from '../../Middle';
 import { useGiveAccess } from './useGiveAccess';
 
 /** Lets people into the library at GitHub: by name, by team, or by a work email GitHub invites. */
@@ -129,8 +131,14 @@ export function GiveAccess() {
             </GuideRow>
           ))}
         </ul>
+      ) : access.error ? (
+        <RetryAlert
+          title="Who is in could not be read"
+          message={access.error.message}
+          onRetry={() => void access.refresh()}
+        />
       ) : (
-        <Muted>{access.error?.message ?? 'Reading who is in...'}</Muted>
+        <Middle>Reading who is in</Middle>
       )}
     </div>
   );

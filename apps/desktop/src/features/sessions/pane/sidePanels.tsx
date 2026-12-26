@@ -1,105 +1,79 @@
-import type { Bot, NativeResponse, TreeRow } from '@mesa/core';
-import { diffable, GENERAL_PROJECT, reviewable, sessionFolder } from '@mesa/core/browser';
+import type { TreeRow } from '@mesa/core';
+import {
+  counted,
+  diffable,
+  FIXED_SHORTCUTS,
+  GENERAL_PROJECT,
+  sessionFolder,
+} from '@mesa/core/browser';
 import {
   Bot as BotIcon,
+  Folder,
+  GitBranch,
   GitCompareArrows,
   Globe,
   Link2,
-  type LucideIcon,
-  MessageSquareQuote,
+  ListChecks,
   ScrollText,
+  Search,
   Users,
 } from 'lucide-react';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useState } from 'react';
 import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
 import { botLabel } from '@/features/bots/botName';
 import { BotPanel } from '@/features/bots/panel/BotPanel';
-import type { OpenRun } from '@/features/bots/panel/ChatsTab';
 import { LogsPanel } from '@/features/logs/local/LogsPanel';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
-import type { Platform } from '@/lib/bridge/platform';
-import { type CrewActions, CrewPanel } from '../crew/CrewPanel';
+import { CrewPanel } from '../crew/CrewPanel';
 import { crewStamp } from '../crew/crewPlan';
 import { DiffPanel } from '../diff/DiffPanel';
 import { BrowserPanel } from '../review/browser/BrowserPanel';
-import { RepliesPanel } from '../review/RepliesPanel';
 import { SharedPanel } from '../share/SharedPanel';
+import { ChecksColumn } from './checks/ChecksColumn';
+import { FilesColumn } from './files/FilesColumn';
+import { SearchColumn } from './files/SearchColumn';
+import { GitPanel } from './git/GitPanel';
+import type { PanelContext, SidePanel, SidePanelId } from './panelTypes';
 
-/** What a panel was opened on: the reply to review, the page to load, the bot's item. */
-export type PanelTarget = {
-  reviewResponse?: NativeResponse;
-  browserTarget?: { url: string };
-  botTarget?: { item: string };
-};
-
-/** What says whether a session can show a panel. */
-type PanelFacts = {
-  row: TreeRow;
-  /** It coordinates tasks, so it has a Crew before it has any worker. */
-  coordinates: boolean;
-  /** The bot it belongs to. */
-  bot?: Bot;
-  /** Its Logs stream and actions, while its project shows the Logs panel. */
-  logs?: LogsActions;
-};
-
-/** What a panel's content is drawn from. */
-export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
-  rows?: readonly TreeRow[];
-  target: PanelTarget;
-  /** The Crew panel's Send and Stop. */
-  crew: CrewActions;
-  /** Puts a prompt in the selected session's empty chat composer, while it shows one. */
-  suggest?: (text: string) => boolean;
-  /** Opens a rule's run beside its bot's chat, or that chat. */
-  openRun?: OpenRun;
-  /** The run shown in place of the selected session's chat, by its id. */
-  shownRun?: string;
-  /** Shows another panel of the same session. */
-  show: (panel: SidePanelId) => void;
-  /** The pane is over the whole session area. */
-  full: boolean;
-  /** A menu of the pane is open over the content, which a native view would hide. */
-  covered: boolean;
-};
-
-type Entry = {
-  id: string;
-  label: string;
-  icon: LucideIcon;
-  shortcut: string;
-  /** Its name and picture when they are the session's own. */
-  face?: (facts: PanelFacts) => { label: string; picture: ReactNode } | undefined;
-  available: (facts: PanelFacts) => boolean;
-  /** Something new to see in it, in words; its button wears a dot. */
-  alert?: (facts: PanelFacts) => string | undefined;
-  render: (context: PanelContext) => ReactNode;
-  /** Lets go of what it holds outside the page, once it is closed for `session`. */
-  closed?: (session: string, platform: Platform) => void;
-};
-
-const projectOf = (row: TreeRow) =>
+export const projectOf = (row: TreeRow) =>
   row.managed && row.project !== GENERAL_PROJECT ? row.project : undefined;
-const checkoutOf = (row: TreeRow) => (row.managed ? sessionFolder(row) : undefined);
-const branchOf = (row: TreeRow) =>
+/** The folder a session works in, none for its project's own. */
+export const checkoutOf = (row: TreeRow) => (row.managed ? sessionFolder(row) : undefined);
+export const branchOf = (row: TreeRow) =>
   row.managed ? (row.cwd ? row.gitBranch || undefined : row.worktree?.branch) : undefined;
 
 /** The Logs stream is the selected session's only: another's panel waits on the last it had. */
 function KeptLogs({ logs }: { logs?: LogsActions }) {
-  const last = useRef(logs);
-  if (logs) last.current = logs;
-  return last.current && <LogsPanel logs={last.current} />;
+  const [last, setLast] = useState(logs);
+  if (logs && logs !== last) setLast(logs);
+  return last && <LogsPanel logs={logs ?? last} />;
 }
 
+const hasProject = ({ row }: { row: TreeRow }) => Boolean(projectOf(row));
+/** What draws a panel for a session of a project, given that and the folder it works in. */
+const inProject =
+  (
+    draw: (
+      at: { session: string; project: string; checkout?: string },
+      context: PanelContext,
+    ) => ReactNode,
+  ) =>
+  (context: PanelContext) => {
+    const { row } = context;
+    const project = projectOf(row);
+    return project && draw({ session: row.id, project, checkout: checkoutOf(row) }, context);
+  };
+
 /**
- * Every panel the side pane can show beside a session, in the switch's order (CONTEXT.md, Side
- * pane). A new panel is one entry here: the pane, its switch, its menu, its keys and the shortcuts
- * list read this.
+ * Every panel the side pane can show beside a session, in the order of the column's icons, the
+ * column's own before those that open as a tab (CONTEXT.md, Side pane). A new panel is one entry here: the pane, its switch, its menu, its keys
+ * and the shortcuts list read this.
  */
-const PANELS = [
+export const SIDE_PANELS: readonly SidePanel[] = [
   {
     id: 'bot',
     label: 'Bot',
+    place: 'column',
     icon: BotIcon,
     shortcut: 'Mod+Shift+O',
     face: ({ bot }) =>
@@ -119,6 +93,7 @@ const PANELS = [
   {
     id: 'shared',
     label: 'Shared',
+    place: 'column',
     icon: Link2,
     shortcut: 'Mod+Shift+S',
     available: ({ row }) => row.managed && Boolean(row.shareFiles),
@@ -130,31 +105,66 @@ const PANELS = [
     ),
   },
   {
-    id: 'diff',
-    label: 'Diff',
-    icon: GitCompareArrows,
-    shortcut: 'Mod+Shift+D',
-    available: ({ row }) => diffable(row) && Boolean(projectOf(row)),
-    render: ({ row, full }) => {
-      const project = projectOf(row);
-      return (
-        diffable(row) &&
-        project && (
-          <DiffPanel
-            sessionId={row.id}
-            project={project}
-            checkout={checkoutOf(row)}
-            branch={branchOf(row)}
-            state={row.lastState.state}
-            full={full}
-          />
-        )
-      );
-    },
+    id: 'files',
+    label: 'Files',
+    place: 'column',
+    icon: Folder,
+    shortcut: 'Mod+Shift+E',
+    available: hasProject,
+    render: inProject((at, { file, search }) => (
+      <FilesColumn {...at} file={file} onSearch={search} />
+    )),
+  },
+  {
+    id: 'search',
+    label: 'Search',
+    place: 'column',
+    icon: Search,
+    shortcut: FIXED_SHORTCUTS.findInFiles,
+    available: hasProject,
+    render: inProject((at, { target }) => <SearchColumn {...at} asked={target.searchTarget} />),
+  },
+  {
+    id: 'git',
+    label: 'Git',
+    place: 'column',
+    icon: GitBranch,
+    shortcut: 'Mod+Shift+G',
+    available: hasProject,
+    mark: ({ work }) =>
+      work?.changed
+        ? { count: work.changed, says: counted(work.changed, 'changed file') }
+        : work?.ahead
+          ? { count: 0, says: `${counted(work.ahead, 'commit')} ahead` }
+          : undefined,
+    render: inProject((at, { row, pr, file, show }) => (
+      <GitPanel
+        {...at}
+        pr={pr?.number}
+        shown={file?.path}
+        all={
+          diffable(row)
+            ? { shortcut: panelOf('diff').shortcut, show: () => show('diff') }
+            : undefined
+        }
+        onChecks={() => show('checks')}
+      />
+    )),
+  },
+  {
+    id: 'checks',
+    label: 'Checks',
+    place: 'column',
+    icon: ListChecks,
+    shortcut: 'Mod+Shift+H',
+    available: ({ row, branch }) => hasProject({ row }) && Boolean(branch),
+    alert: ({ pr }) => (pr?.failing ? 'a check fails' : undefined),
+    render: inProject((at, { branch }) => branch && <ChecksColumn {...at} branch={branch} />),
   },
   {
     id: 'crew',
     label: 'Crew',
+    place: 'column',
     icon: Users,
     shortcut: 'Mod+Shift+C',
     available: ({ row, coordinates }) => row.managed && (row.children.length > 0 || coordinates),
@@ -169,45 +179,47 @@ const PANELS = [
     ),
   },
   {
-    id: 'review',
-    label: 'Replies',
-    icon: MessageSquareQuote,
-    shortcut: 'Mod+Shift+R',
-    available: ({ row }) => reviewable(row),
-    render: ({ row, target }) => (
-      <RepliesPanel
-        key={target.reviewResponse?.source ?? ''}
-        sessionId={row.id}
-        initialResponse={target.reviewResponse}
-        project={projectOf(row)}
-        checkout={checkoutOf(row)}
-      />
-    ),
-  },
-  {
-    id: 'browser',
-    label: 'Browser',
-    icon: Globe,
-    shortcut: 'Mod+Shift+B',
-    available: ({ row }) => row.managed,
-    render: ({ row, target, covered }) => (
-      <BrowserPanel sessionId={row.id} initialUrl={target.browserTarget} covered={covered} />
-    ),
-    closed: (session, platform) => void platform.browser.close(session).catch(() => undefined),
-  },
-  {
     id: 'logs',
     label: 'Logs',
+    place: 'column',
     icon: ScrollText,
     shortcut: 'Mod+Shift+L',
     available: ({ logs }) => Boolean(logs),
     alert: ({ logs }) => (logs?.watch.dot ? 'a new error' : undefined),
     render: ({ logs }) => <KeptLogs logs={logs} />,
   },
-] as const satisfies readonly (Entry & { id: SidePanelId })[];
-
-export type SidePanelId = 'bot' | 'shared' | 'diff' | 'crew' | 'review' | 'browser' | 'logs';
-export type SidePanel = Entry & { id: SidePanelId };
-export const SIDE_PANELS: readonly SidePanel[] = PANELS;
-/** A panel as the switch and the menu list it, by its own name and picture. */
-export type ListedPanel = SidePanel & { picture?: ReactNode };
+  {
+    id: 'diff',
+    label: 'All changes',
+    place: 'area',
+    icon: GitCompareArrows,
+    shortcut: 'Mod+Shift+D',
+    available: ({ row }) => diffable(row) && hasProject({ row }),
+    render: inProject(
+      ({ session, ...at }, { row, full }) =>
+        diffable(row) && (
+          <DiffPanel
+            sessionId={session}
+            {...at}
+            branch={branchOf(row)}
+            state={row.lastState.state}
+            full={full}
+          />
+        ),
+    ),
+  },
+  {
+    id: 'browser',
+    label: 'Browser',
+    place: 'area',
+    icon: Globe,
+    shortcut: 'Mod+Shift+B',
+    available: ({ row }) => row.managed,
+    render: ({ row, target, covered }) => (
+      <BrowserPanel sessionId={row.id} target={target.browserTarget} covered={covered} />
+    ),
+    closed: (session, platform) => void platform.browser.close(session).catch(() => undefined),
+  },
+];
+export const panelOf = (id: SidePanelId) =>
+  SIDE_PANELS.find((panel) => panel.id === id) as SidePanel;

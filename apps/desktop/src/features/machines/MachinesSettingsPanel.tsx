@@ -1,22 +1,38 @@
-import type { Machine, MachineTest } from '@mesa/core';
-import { Plus, Server } from 'lucide-react';
-import { useState } from 'react';
-import { ErrorLine } from '@/components/status/ErrorLine';
+import type { MachineRemoved } from '@mesa/core';
+import { Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
-import { useAct } from '@/lib/calls/useAct';
-import { aboutMac, type Place, PlaceContext, usePlace } from '@/lib/place/usePlace';
+import { aboutMac, PlaceContext, usePlace } from '@/lib/place/usePlace';
+import { useEvery } from '@/lib/time/useEvery';
 import { askMac } from './askMac';
-import { MachineState } from './MachineState';
-import { RulesNote } from './RulesNote';
-import { TestResult } from './TestResult';
-import { VaultCopyNote } from './VaultCopyNote';
+import { CLOUDS } from './cloud/clouds';
+import { NOW_MS } from './cloud/useCloud';
+import { MachineRow } from './MachineRow';
+import { OutLink } from './OutLink';
 
 /** Settings > Machines: the list this Mac keeps, whatever the window shows. */
 export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
   const place = usePlace();
+  const { mac } = place;
   const machines = place.known?.machines ?? [];
+  /** The machines that have a copy of this Mac's work, which can be undone. */
+  const [copied, setCopied] = useState<string[]>([]);
+  /** The one that was taken off the list last, and what is left of it. */
+  const [gone, setGone] = useState<MachineRemoved>();
+  /** What Mesa said of the one that was deleted last. */
+  const [deleted, setDeleted] = useState<string>();
+  useEffect(() => {
+    void askMac(mac, 'machines.moves').then(
+      (read) =>
+        read.ok && setCopied(read.data.flatMap(({ state, to }) => (state === 'undone' ? [] : to))),
+    );
+  }, [mac]);
+  // One is being made or deleted, maybe with its window closed; between two parts nothing is said of it.
+  const works = machines.some(({ cloud }) => cloud?.now || cloud?.at);
+  useEvery(place.refreshKnown, works ? NOW_MS : undefined);
   return (
     <PlaceContext value={aboutMac(place)}>
       <SettingSection
@@ -25,7 +41,15 @@ export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
         description="Mesa on another computer, reached over SSH. This list is kept on this Mac."
       >
         {machines.map((machine) => (
-          <MachineRow key={machine.name} machine={machine} place={place} onOpen={onOpen} />
+          <MachineRow
+            key={machine.name}
+            machine={machine}
+            place={place}
+            copied={copied.includes(machine.name)}
+            onOpen={onOpen}
+            onRemoved={setGone}
+            onDeleted={setDeleted}
+          />
         ))}
         <SettingRow
           icon={Plus}
@@ -44,142 +68,26 @@ export function MachinesSettingsPanel({ onOpen }: { onOpen: () => void }) {
               Add machine
             </Button>
           }
-        />
-      </SettingSection>
-    </PlaceContext>
-  );
-}
-
-function MachineRow(props: { machine: Machine; place: Place; onOpen: () => void }) {
-  const { machine, place } = props;
-  const { mac } = place;
-  const { acting, act } = useAct();
-  const [asking, setAsking] = useState(false);
-  const [tried, setTried] = useState<{ test?: MachineTest; error?: string }>();
-  const shown = place.machine === machine.name;
-  const test = async () => {
-    setAsking(false);
-    setTried({});
-    const answer = await askMac(mac, 'machines.test', { name: machine.name });
-    setTried(answer.ok ? { test: answer.data } : { error: answer.error.message });
-    return undefined;
-  };
-  const remove = async () => {
-    const gone = await askMac(mac, 'machines.remove', { name: machine.name });
-    if (!gone.ok) {
-      setTried({ error: gone.error.message });
-      return undefined;
-    }
-    if (shown) place.show();
-    await place.refreshKnown();
-    return undefined;
-  };
-  return (
-    <SettingRow
-      icon={Server}
-      title={machine.name}
-      description={`${machine.alias === machine.name ? '' : `${machine.alias} in your SSH config. `}Profile ${machine.profile}`}
-      keywords="machine server ssh linux remote"
-      control={
-        <span className="flex items-center gap-1">
-          {shown && place.status && (
-            <span className="mr-2">
-              <MachineState status={place.status} />
-            </span>
-          )}
-          {!shown && (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`Open ${machine.name}`}
-              onClick={() => {
-                props.onOpen();
-                place.show(machine.name);
-              }}
-            >
-              Open
-            </Button>
-          )}
-          {shown && !place.live && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={place.status?.state !== 'away'}
-              onClick={place.connect}
-            >
-              Connect
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={acting}
-            aria-label={`Test ${machine.name}`}
-            onClick={() => void act(test)}
-          >
-            Test
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={`Setup of ${machine.name}`}
-            onClick={() => {
-              props.onOpen();
-              place.setup(machine.name);
-            }}
-          >
-            Setup
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={`Move this Mac to ${machine.name}`}
-            onClick={() => {
-              props.onOpen();
-              place.move(machine.name);
-            }}
-          >
-            Move this Mac
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-destructive"
-            disabled={acting}
-            aria-expanded={asking}
-            aria-label={`Remove ${machine.name}`}
-            onClick={() => setAsking(!asking)}
-          >
-            Remove
-          </Button>
-        </span>
-      }
-    >
-      {(machine.company || machine.copy || tried || asking) && (
-        <div className="space-y-2">
-          <RulesNote company={machine.company} />
-          <VaultCopyNote machine={machine.name} copy={machine.copy} />
-          {tried && !tried.error && <TestResult test={tried.test} />}
-          <ErrorLine>{tried?.error}</ErrorLine>
-          {asking && (
-            <div className="flex items-center gap-3 text-sm">
-              <p className="flex-1">
-                Takes {machine.name} off this Mac's list. Its sessions, vault and sign-ins stay on
-                the machine, and so does its copy here. Your SSH config is not changed. To delete
-                the machine itself, use Add machine, Guide me, How to delete it.
-              </p>
-              <Button
-                size="sm"
-                variant="destructive"
-                disabled={acting}
-                onClick={() => void act(remove)}
-              >
-                Remove {machine.name}
-              </Button>
+        >
+          {deleted && <Muted role="status">{deleted}</Muted>}
+          {gone?.cloud && gone.link && (
+            <div role="status" className="space-y-2">
+              <Muted>
+                {gone.name} goes on costing money until you delete it at{' '}
+                {CLOUDS[gone.cloud.id].short}.
+              </Muted>
+              <OutLink link={gone.link} />
             </div>
           )}
-        </div>
-      )}
-    </SettingRow>
+          {gone?.keyLeft && (
+            <Muted role="status">
+              The line of Mesa's key could not be taken out on {gone.name}. It opens nothing any
+              more, as this Mac has forgotten the key. To tidy up, delete the line that ends with
+              "mesa" in ~/.ssh/authorized_keys on the machine.
+            </Muted>
+          )}
+        </SettingRow>
+      </SettingSection>
+    </PlaceContext>
   );
 }

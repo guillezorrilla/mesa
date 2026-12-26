@@ -22,7 +22,7 @@ export function SidebarMoreMenu(props: {
             key={id}
             data-testid={`nav-${id}`}
             aria-current={current ? 'page' : undefined}
-            className="aria-[current=page]:bg-accent"
+            className="aria-[current=page]:bg-picked"
             onSelect={open}
           >
             <Icon aria-hidden className="size-4" /> {label}

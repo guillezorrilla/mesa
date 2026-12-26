@@ -23,7 +23,7 @@ const LINE: usize = 160;
 pub fn message(id: &str, at: Option<&str>, text: &str, from: &str) -> Value {
     let mut m = json!({"id": id, "at": at, "text": text, "from": from});
     if from == "you"
-        && let Some(reports) = crate::reports::delivery::read_prompt(text)
+        && let Some(reports) = crate::reports::prompt::read_prompt(text)
     {
         m["reports"] = json!(reports);
     }

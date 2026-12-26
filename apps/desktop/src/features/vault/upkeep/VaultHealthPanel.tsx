@@ -1,33 +1,12 @@
-import type { VaultHealth } from '@mesa/core';
 import { ScanSearch } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useCall } from '@/lib/calls/useCommand';
+import { useVaultHealth } from './useVaultHealth';
 
 /** An explicit read-only check; the containing VaultContent remounts when its profile changes. */
 export function VaultHealthPanel({ onSelect }: { onSelect: (path: string) => void }) {
-  const call = useCall();
-  const [report, setReport] = useState<VaultHealth>();
-  const [error, setError] = useState<string>();
-  const [checking, setChecking] = useState(false);
-  const active = useRef(true);
-  useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-    };
-  }, []);
-  const check = async () => {
-    setChecking(true);
-    setReport(undefined);
-    setError(undefined);
-    const result = await call('vault.health');
-    if (!active.current) return;
-    setChecking(false);
-    if (result.ok) setReport(result.data);
-    else setError(result.error.message);
-  };
+  const { report, error, checking, check } = useVaultHealth();
   return (
     <section
       data-testid="vault-health-panel"
@@ -49,11 +28,7 @@ export function VaultHealthPanel({ onSelect }: { onSelect: (path: string) => voi
           <ScanSearch aria-hidden /> {checking ? 'Checking...' : 'Check health'}
         </Button>
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <ErrorLine>{error}</ErrorLine>}
       {report && (
         <>
           <p role="status" className="text-sm">

@@ -33,6 +33,8 @@ export function machinePlatform(
     },
     // A file of the Mac's has no path there.
     fileDrops: { onDrop: async () => () => {} },
+    // Its folders are not on this Mac to watch.
+    files: { onChanged: async () => () => {} },
     // Its sessions go on while the Mac sleeps.
     awake: {
       hold: () => Promise.reject(new Error('not for a machine')),

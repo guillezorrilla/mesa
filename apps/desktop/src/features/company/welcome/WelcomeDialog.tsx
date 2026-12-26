@@ -61,7 +61,7 @@ export function WelcomeDialog(props: { told: Told; onRead: () => void; onClose: 
           ? 'What that means for you.'
           : `${signsIn ? 'Sign in with your work account to start.' : 'Shown once.'} It stays in Settings > Organization.`
       }
-      size="wide"
+      size="medium"
       finished
       submit={{
         label,

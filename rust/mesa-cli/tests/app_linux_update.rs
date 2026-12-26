@@ -1,9 +1,7 @@
 //! `mesa update install` on Linux, from a feed and a file of the case's own (fixtures/update: a script
 //! that says it is 99.0.0, signed as that version and as 98.0.0 with a key made for this test).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -38,7 +36,12 @@ fn machine() -> (Live, PathBuf) {
     let folder = live.home.join(".local/bin");
     std::fs::create_dir_all(&folder).unwrap();
     let mesa = folder.join("mesa");
-    std::fs::copy(env!("CARGO_BIN_EXE_mesa"), &mesa).unwrap();
+    // By a program of its own: Linux runs no file that a child another case starts holds open.
+    let copied = Command::new("cp")
+        .arg(env!("CARGO_BIN_EXE_mesa"))
+        .arg(&mesa)
+        .status();
+    assert!(copied.unwrap().success());
     (live, mesa)
 }
 

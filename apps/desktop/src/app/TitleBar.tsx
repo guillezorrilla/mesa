@@ -1,7 +1,7 @@
 import type { DoctorReport, ProjectRow } from '@mesa/core';
 import { Coffee, DollarSign } from 'lucide-react';
 import type { RefObject } from 'react';
-import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/controls/IconButton';
 import { HelpMenu } from '@/features/help/HelpMenu';
 import { RulesNote } from '@/features/machines/RulesNote';
 import { NotificationsMenu } from '@/features/notifications/NotificationsMenu';
@@ -78,19 +78,14 @@ export function TitleBar(props: {
             ['Office', COMMAND_ICONS.office, 'office', 'office'],
           ] as const
         ).map(([label, Icon, kind, id]) => (
-          <Button
+          <IconButton
             key={id}
-            variant="ghost"
-            size="icon-sm"
             data-testid={`nav-${id}`}
-            aria-label={label}
+            icon={Icon}
+            label={label}
             aria-current={view.kind === kind ? 'page' : undefined}
-            title={label}
-            className="text-muted-foreground hover:text-foreground"
             onClick={() => navigate({ kind })}
-          >
-            <Icon aria-hidden className="size-4" />
-          </Button>
+          />
         ))}
         <HelpMenu
           onShortcuts={() => props.onOverlay('shortcuts')}

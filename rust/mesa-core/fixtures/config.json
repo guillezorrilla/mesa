@@ -97,9 +97,12 @@
     "webLinks": "mesa"
   },
   "editor": {
+    "openIn": "mesa",
+    "autosave": true,
     "fontSize": 13,
     "tabSize": 2,
-    "wordWrap": false,
+    "wordWrap": true,
+    "markdown": "rendered",
     "vim": false,
     "external": []
   },

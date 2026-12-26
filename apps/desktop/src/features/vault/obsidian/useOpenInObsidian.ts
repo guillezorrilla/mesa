@@ -1,5 +1,5 @@
 import type { Result, UnknownVault } from '@mesa/core';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, use, useMemo } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { useCall } from '@/lib/calls/useCommand';
 
@@ -31,7 +31,7 @@ export const unknownVault = (error: { details?: unknown }) =>
 export function useOpenInObsidian() {
   const call = useCall();
   const toast = useToast();
-  const guide = useContext(AddVaultContext);
+  const guide = use(AddVaultContext);
   return useMemo(() => {
     const settle = async <T>(open: () => Promise<Result<T>>): Promise<T | undefined> => {
       const result = await open();
