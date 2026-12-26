@@ -34,10 +34,15 @@ const entry = (id: string, minutesAgo: number, message: string, extra: object = 
   ...extra,
 });
 const GCP = { projects: ['tide-tables-123', 'harbour-web-456'], envs: { beta: 'x', prod: 'y' } };
-const config = (gcp?: object, fixProjects: Record<string, string> = {}) => {
+const config = (
+  gcp?: object,
+  fixProjects: Record<string, string> = {},
+  defaultAgent = 'claude',
+) => {
   const base = (HEALTHY.config as (args: string[]) => { data: object })([]).data;
   return envelope({
     ...base,
+    defaultAgent,
     logs: {
       panel: true,
       cloudTab: true,
@@ -347,7 +352,7 @@ test('Errors: incidents and lone groups on the left, the origin open on the righ
   const platform = fakePlatform();
   const sent: string[] = [];
   const { bridge, calls } = fakeBridge({
-    config: () => config(GCP),
+    config: () => config(GCP, {}, 'codex'),
     'logs asks': () => envelope({ asks: [] }),
     'logs errors': () =>
       envelope({ env: 'beta', warnings: [], groups: GROUPS, incidents: [INCIDENT] }),
@@ -425,10 +430,11 @@ test('Errors: incidents and lone groups on the left, the origin open on the righ
       ?.parentElement?.querySelector<HTMLElement>('[role="switch"]') ?? undefined,
   );
   expect(list?.textContent).not.toContain('MooringSyncTimeoutException');
+  expect(q('[aria-label="Log agent: Codex, Mesa default"]')).toBeDefined();
   await click(button('Summarise'));
   await attached();
   expect(calls.find((argv) => argv[2] === 'ask')).toEqual(
-    expect.arrayContaining(['--severity=error']),
+    expect.arrayContaining(['--severity=error', '--agent=codex']),
   );
   expect(q('[aria-label="Summary"]')?.textContent).toContain('One incident');
   // The selection followed the sort, so the pane shown now is read again.
@@ -447,6 +453,7 @@ test('Errors: incidents and lone groups on the left, the origin open on the righ
   await attached();
   const opens = calls.filter((argv) => argv[2] === 'session');
   expect(opens).toHaveLength(3);
+  expect(opens.every((argv) => argv.includes('--agent=codex'))).toBe(true);
   expect(opens[2]).toEqual(expect.arrayContaining(['--allow-prod', '--yes']));
   // The group goes on stdin, for core to fence and mask; the app writes no goal of its own.
   expect(JSON.parse(sent[2] ?? '{}')).toMatchObject({ project: 'tide-tables-123' });
@@ -455,13 +462,12 @@ test('Errors: incidents and lone groups on the left, the origin open on the righ
     await fill(question, text);
     await click(q('[aria-label="Ask about this error"] button[type="submit"]'));
     await attached();
-    // This fixture returns the same unmapped config on every read.
-    await click(q('[data-testid="confirm-cloud-project"]'));
-    await attached();
+    expect(q('[data-testid="cloud-project-dialog"]')).toBeUndefined();
   };
   await askGroup('Who was affected?');
   expect(view().mode).toBe('errors');
   const asked = calls.filter((argv) => argv[2] === 'ask').at(-1);
+  expect(asked).toContain('--agent=codex');
   expect(asked).toContain('--project=tide-tables-123');
   expect(asked?.join(' ')).toContain('"TideTableNotFoundException: no table for station"');
   expect(q('[aria-label="Ask about this error"]')?.textContent).toContain('One incident');
@@ -481,7 +487,7 @@ test('Errors: incidents and lone groups on the left, the origin open on the righ
   expect(calls.filter((argv) => argv[2] === 'ask').at(-1)).toContain('--conversation=c1');
 });
 
-test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fold, Ask in words writes the query, Claude reads the selection and its query applies', async () => {
+test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fold, Ask in words writes the query, Antigravity reads the selection and its query applies', async () => {
   const entries = [
     entry('a1', 1, 'lookup failed for order 18240', { fields: { company: 'Lantern Cove' } }),
     entry('a2', 1.1, 'lookup failed for order 18233', { fields: { company: 'Lantern Cove' } }),
@@ -566,9 +572,21 @@ test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fo
   await click(q('[data-id="b1"] [role="option"]'));
   await attached();
   expect(q<HTMLTextAreaElement>('[aria-label="Query"]')?.value).toContain('AND "checkout stalled"');
+  const pickAgent = async (label: string) => {
+    await click(q('[aria-label^="Log agent:"]'));
+    await attached();
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) =>
+        item.textContent?.includes(label),
+      ),
+    );
+    await attached();
+  };
+  await pickAgent('Antigravity CLI');
   await fill(q<HTMLInputElement>('[aria-label="Ask in words"]'), 'errors for Quiet Reef');
   await click(button('Write query'));
   await attached();
+  expect(calls.find((argv) => argv[2] === 'query')).toContain('--agent=antigravity');
   const written = 'severity>=ERROR AND jsonPayload.company="Quiet Reef"';
   // The written query waits in the bar, highlighted, until the person runs it.
   expect(q<HTMLTextAreaElement>('[aria-label="Query"]')?.value).toBe(written);
@@ -586,22 +604,24 @@ test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fo
   expect(searchBox?.value).toBe('Explain this entry');
   expect(reads(calls, 'ask')).toBe(0);
   await fill(searchBox, 'Root cause of this timeout');
-  expect(q('form[aria-label="Search logs"] button[type="submit"]')?.textContent).toBe('Ask Claude');
+  expect(q('form[aria-label="Search logs"] button[type="submit"]')?.textContent).toBe(
+    'Ask Antigravity CLI',
+  );
   expect(reads(calls, 'ask')).toBe(0);
   await click(q('form[aria-label="Search logs"] button[type="submit"]'));
   await attached();
-  // No service shown maps to a project yet: which code to read is asked once, and kept.
-  expect(q('[data-testid="cloud-project-dialog"]')?.textContent).toContain(
-    'Read code from which project?',
-  );
-  await click(q('[data-testid="confirm-cloud-project"]'));
-  await attached();
-  expect(calls.some((argv) => argv.join(' ').includes('logs.fixProjects'))).toBe(true);
+  // Antigravity receives logs only. Production still requires confirmation.
+  expect(q('[data-testid="cloud-project-dialog"]')).toBeUndefined();
+  expect(calls.some((argv) => argv.join(' ').includes('logs.fixProjects'))).toBe(false);
   expect(q('[data-testid="prod-ask-dialog"]')?.textContent).toContain('tide-tables-123');
   await click(q('[data-testid="confirm-prod-ask"]'));
   await attached();
   const asked = calls.filter((argv) => argv[2] === 'ask').at(-1) ?? [];
   expect(asked).toContain('--allow-prod');
+  expect(asked).toContain('--agent=antigravity');
+  expect(asked.some((arg) => arg.startsWith('--stream='))).toBe(false);
+  await pickAgent('Mesa default');
+  expect(q('[aria-label="Log agent: Claude, Mesa default"]')).toBeDefined();
   expect(asked.at(-1)).toBe('About the selected entries [a1]: Root cause of this timeout');
   expect(view().ask).toBe('c1');
 });

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import type { CloudFilters } from '@/lib/client/projects/logs';
 import { useResetState } from '@/lib/useResetState';
+import { useLogAgent } from '../useLogAgent';
 import { useSlashFocus } from './useSlashFocus';
 
 const question =
@@ -21,6 +22,7 @@ export function LogSearchField(props: {
   onSearch: (filters: CloudFilters) => void;
   onAsk: (question: string) => Promise<boolean>;
 }) {
+  const { name } = useLogAgent();
   const { filters } = props;
   const [mode, setMode] = useState('auto');
   const [text, setText] = useResetState(filters.text ?? '', filters.text);
@@ -55,7 +57,7 @@ export function LogSearchField(props: {
         >
           <NativeSelectOption value="auto">Auto</NativeSelectOption>
           <NativeSelectOption value="search">Search only</NativeSelectOption>
-          <NativeSelectOption value="ask">Ask Claude</NativeSelectOption>
+          <NativeSelectOption value="ask">Ask {name}</NativeSelectOption>
         </NativeSelect>
         <NativeSelect
           aria-label="Minimum severity"
@@ -76,13 +78,13 @@ export function LogSearchField(props: {
         <Button type="submit" disabled={ask && (!value || props.busy)} className="min-w-32">
           {ask ? <Sparkles aria-hidden /> : <Search aria-hidden />}
           <span id="log-search-action" aria-live="polite">
-            {ask ? 'Ask Claude' : 'Search'}
+            {ask ? `Ask ${name}` : 'Search'}
           </span>
         </Button>
       </form>
       {ask && (
         <p className="-my-1 text-xs text-muted-foreground" role="status">
-          Claude reads recent logs matching your filters and gets the IDs of selected entries.
+          {name} reads recent logs matching your filters and gets the IDs of selected entries.
           Choose Search only to find these words instead.
         </p>
       )}

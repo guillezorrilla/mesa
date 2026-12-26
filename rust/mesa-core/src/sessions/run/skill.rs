@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, usage_error};
+use crate::sessions::run::agy_logs;
 use crate::sessions::run::headless::{PIPELINE, TEXT_ONLY, headless, lean_profile};
 use crate::sessions::start::launch::{Ctx, GENERAL};
 use crate::shared::process::shell_word;
@@ -264,9 +265,19 @@ fn start(
     let agent_session_id =
         (agent == "claude").then(|| crate::shared::state::uuid().expect("a UUID"));
     let runs = crate::profile::context::path_of(call, "runs");
+    let agy_logs = general && skill == "cloud-logs" && agent == "antigravity" && given.is_some();
     let folder = match dir {
+        None if agy_logs => format!(
+            "{}/cloud-logs-agy",
+            crate::profile::context::path_of(call, "generalRuns")
+        ),
         Some(dir) => dir.to_owned(),
         None => crate::profile::context::path_of(call, "generalRuns"),
+    };
+    let given = if agy_logs {
+        given.map(|s| agy_logs::context(&s))
+    } else {
+        given
     };
     let command = |id: &str| {
         headless(
@@ -280,16 +291,17 @@ fn start(
         )
     };
     let line = |id: &str| {
+        let input = crate::agents::reading::run_result::input_file(&runs, id);
+        let output = crate::agents::reading::run_result::output_file(&runs, id);
+        if agy_logs {
+            return agy_logs::launch(&command(id), &input, &output);
+        }
         let stdin = if given.is_some() {
-            shell_word(&crate::agents::reading::run_result::input_file(&runs, id))
+            shell_word(&input)
         } else {
             "/dev/null".to_owned()
         };
-        format!(
-            "exec {} <{stdin} >{}",
-            command(id),
-            shell_word(&crate::agents::reading::run_result::output_file(&runs, id))
-        )
+        format!("exec {} <{stdin} >{}", command(id), shell_word(&output))
     };
     if let Some(message) = crate::sessions::start::launch::command_refusal(&line("xxxxxxxx")) {
         return Some(Err(Failure::new("usage", &message)));
@@ -373,7 +385,18 @@ fn start(
         if let Err(code) = mkdir(&folder) {
             return Some(Err(code));
         }
-        crate::skills::service::run_linker(call, None, Some(skill))?.link(&folder)?;
+        if agy_logs {
+            // A dedicated workspace hook also denies search_web, outside agy's permission rules.
+            let hooks = format!("{folder}/.agents");
+            if let Err(code) = mkdir(&hooks) {
+                return Some(Err(code));
+            }
+            if let Err(code) = agy_logs::install(Path::new(&hooks)) {
+                return Some(Err(code));
+            }
+        } else {
+            crate::skills::service::run_linker(call, None, Some(skill))?.link(&folder)?;
+        }
     }
     let mut fields = Map::new();
     fields.insert("kind".into(), json!("run"));

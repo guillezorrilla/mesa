@@ -10,7 +10,7 @@ import type { CloudAsked, CloudFilters } from '@/lib/client/projects/logs';
 import { useLatest } from '@/lib/useLatest';
 import { clampWidth, type WidthBounds } from '@/lib/window/useKeptWidth';
 import { useWindowWidth } from '@/lib/window/useWindowWidth';
-import { ClaudePanel } from '../ask/ClaudePanel';
+import { AskPanel } from '../ask/AskPanel';
 import { useLogAsk } from '../ask/useLogAsk';
 import { useCloudCopy } from '../entries/useCloudCopy';
 import { useOlderEntries } from '../entries/useOlderEntries';
@@ -32,13 +32,13 @@ import { useExplorerQuery } from './useExplorerQuery';
 import { useServiceKinds } from './useServiceKinds';
 import { ViewFilterChips } from './ViewFilterChips';
 
-/** The Claude panel's width bounds; its widest is half the window, set when it draws. */
-const CLAUDE_WIDTH: WidthBounds = { min: 288, max: 1200, initial: 352, step: 32 };
+/** The conversation panel's width bounds; its widest is half the window, set when it draws. */
+const PANEL_WIDTH: WidthBounds = { min: 288, max: 1200, initial: 352, step: 32 };
 
 /**
- * The Explorer (CONTEXT.md, Cloud Logs), shaped like the Cloud Console's Logs Explorer with Claude
+ * The Explorer (CONTEXT.md, Cloud Logs), shaped like the Cloud Console's Logs Explorer with an agent
  * beside it: the query bar, the fields the entries carry (resizable and hidable, kept), the chips of
- * the clauses the pane wrote, the results, and the Claude panel, whose context is the query, its
+ * the clauses the pane wrote, the results, and the conversation panel, whose context is the query, its
  * results and the selected entries. The bar follows the query that ran; one edited and not run yet
  * says so and dims the results, so what shows always matches the query that read it.
  */
@@ -63,19 +63,19 @@ export function CloudExplorerPanel(props: {
   const [focus, setFocus] = useState<string>();
   const [keptOpen, keepOpen] = useLogsKept('explorer.claude', false);
   const [open, setOpen] = useState<boolean | undefined>();
-  const claude = open ?? (props.showConversation || keptOpen);
-  const setClaude = (shown: boolean) => {
+  const panelOpen = open ?? (props.showConversation || keptOpen);
+  const setPanelOpen = (shown: boolean) => {
     setOpen(shown);
     keepOpen(shown);
   };
   const [editor, setEditor] = useState(false);
-  const [claudeKept, keepClaude] = useLogsKept('claude.width', CLAUDE_WIDTH.initial);
+  const [keptWidth, keepWidth] = useLogsKept('claude.width', PANEL_WIDTH.initial);
   const half = Math.round(useWindowWidth() / 2);
-  const claudeBounds = {
-    ...CLAUDE_WIDTH,
-    max: Math.max(CLAUDE_WIDTH.min, half),
+  const panelBounds = {
+    ...PANEL_WIDTH,
+    max: Math.max(PANEL_WIDTH.min, half),
   };
-  const claudeWidth = clampWidth(claudeBounds, claudeKept);
+  const panelWidth = clampWidth(panelBounds, keptWidth);
   const [draft, setDraft] = useState(props.draft);
   const [saving, setSaving] = useState<CloudFilters>();
   // The last entries read stay while the next query reads, so the panes do not blank.
@@ -103,7 +103,7 @@ export function CloudExplorerPanel(props: {
     shown,
   );
   const onQuestion = (question: string) => {
-    setClaude(true);
+    setPanelOpen(true);
     return ask.ask(
       picked.length
         ? `About the selected entries ${picked.map((id) => `[${id}]`).join(' ')}: ${question}`
@@ -164,14 +164,14 @@ export function CloudExplorerPanel(props: {
               <PanelLeftOpen aria-hidden /> Fields
             </Button>
           )}
-          {!claude && (
+          {!panelOpen && (
             <Button
               size="sm"
               variant="ghost"
-              aria-label="Open Claude"
-              onClick={() => setClaude(true)}
+              aria-label={`Open ${ask.name}`}
+              onClick={() => setPanelOpen(true)}
             >
-              <PanelRightOpen aria-hidden /> Claude
+              <PanelRightOpen aria-hidden /> {ask.name}
             </Button>
           )}
         </div>
@@ -208,7 +208,7 @@ export function CloudExplorerPanel(props: {
           gridTemplateColumns: [
             pane.hidden ? '' : `minmax(0, ${pane.width}px)`,
             'minmax(min(24rem, 100%), 1fr)',
-            claude ? `minmax(0, ${claudeWidth}px)` : '',
+            panelOpen ? `minmax(0, ${panelWidth}px)` : '',
           ].join(' '),
         }}
       >
@@ -253,17 +253,17 @@ export function CloudExplorerPanel(props: {
             actions={actions}
           />
         </div>
-        {claude && (
+        {panelOpen && (
           <div className="relative min-h-0 min-w-0 overflow-hidden rounded-lg border">
             <ResizeHandle
-              label="Resize Claude"
+              label={`Resize ${ask.name}`}
               edge="left"
-              width={claudeWidth}
-              bounds={claudeBounds}
+              width={panelWidth}
+              bounds={panelBounds}
               keep={384 + (pane.hidden ? 0 : pane.width + 12) + 24}
-              onWidth={(next) => keepClaude(clampWidth(claudeBounds, next))}
+              onWidth={(next) => keepWidth(clampWidth(panelBounds, next))}
             />
-            <ClaudePanel
+            <AskPanel
               filters={props.filters}
               conversation={props.conversation}
               selected={picked}
@@ -278,7 +278,7 @@ export function CloudExplorerPanel(props: {
               onSaveView={(own) => setSaving(withOwn(props.filters, own))}
               onCarry={cloudSession.carry}
               onFix={cloudSession.fixAsk}
-              onClose={() => setClaude(false)}
+              onClose={() => setPanelOpen(false)}
             />
           </div>
         )}

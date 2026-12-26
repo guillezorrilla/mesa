@@ -33,7 +33,7 @@ export function CloudLogsScreen(props: {
   onView: (next: CloudLogsView) => void;
   onSession: (id: string) => void;
 }) {
-  const { loaded, gcp, refresh } = useCloudLogsConfig();
+  const { loaded, gcp, refresh, logs } = useCloudLogsConfig();
   const asks = useCommand('logs.asks');
   const [saving, setSaving] = useState(false);
   const { mode } = props;
@@ -98,6 +98,7 @@ export function CloudLogsScreen(props: {
     <section aria-label="Cloud Logs" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
       <CloudFilterBar
         gcp={gcp}
+        mask={logs?.mask !== false}
         mode={mode}
         filters={restored.filters}
         env={env}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { useCall } from '@/lib/calls/useCommand';
 import type { CloudFilters } from '@/lib/client/projects/logs';
+import { useLogAgent } from '../useLogAgent';
 import { type ClauseState, withClause, withoutClause } from './explorerQuery';
 import { editedSearch, searchQuery } from './searchQuery';
 
@@ -13,6 +14,7 @@ export function useExplorerQuery(
   filters: CloudFilters,
   onFilters: (filters: CloudFilters) => void,
 ) {
+  const { agent } = useLogAgent();
   const call = useCall();
   const toast = useToast();
   const active = searchQuery(filters);
@@ -45,7 +47,7 @@ export function useExplorerQuery(
   const edited = !written && query.trim() !== active.trim();
   /** Writes the query from the person's own words, for them to run. */
   const write = async (sentence: string) => {
-    const found = await call('logs.query', { ...filters, sentence });
+    const found = await call('logs.query', { ...filters, agent, sentence });
     if (!found.ok) return toast(found.error.message);
     setQuery(searchQuery({ ...filters, filter: found.data.query }));
     setWritten(true);

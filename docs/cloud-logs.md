@@ -4,7 +4,15 @@ Open **Cloud logs** in the sidebar. Choose your Google Cloud projects on first u
 
 - **What broke after a deploy?** In **Error Reporting**, compare the first occurrence of a group with the deploy markers on its chart. Check the service and revision before drawing conclusions. **New** and **Back again** reflect Google's history across environments.
 - **Which request failed?** In **Logs Explorer**, enter a request ID or customer name. Choose **ERROR+** for errors and more severe entries. Select a result to inspect its **Payload**.
-- **Why did it fail?** Ask a question in the error group or in the Explorer search box. In **Auto**, check whether the button says **Search** or **Ask Claude** before pressing Enter. **Search only** always looks for the words you typed. **Ask Claude** reads a fresh sample of recent logs matching your filters. Your question includes the IDs of selected entries. Older entries may fall outside the sample.
+- **Why did it fail?** Ask a question in the error group or in the Explorer search box. In **Auto**, check whether the button says **Search** or **Ask** followed by the agent name before pressing Enter. **Search only** always looks for the words you typed. The selected agent reads a fresh sample of recent logs matching your filters. Your question includes the IDs of selected entries. Older entries may fall outside the sample.
+
+## Choose an agent
+
+The menu beside **Query library** shows the agent for both tabs. **Mesa default** follows your profile. Pick Claude Code, Codex or Antigravity CLI to override it for Cloud logs on this Mac. Choose **Mesa default** again to follow changes to your profile.
+
+The choice applies to the next question, summary, query draft or session you start here. A follow-up includes earlier turns, even if you switch agents. Start a new conversation to keep the previous exchange separate. Claude streams its answer and can read mapped project code and run additional read-only log queries. Codex and Antigravity answer from the supplied log context and conversation when the run finishes. If Antigravity skips the workspace hook that guards log access, Mesa withholds the logs and rejects the answer. Choose another agent in the menu. To investigate the code with any agent, choose **Fix in session**.
+
+On the command line, pass `--agent codex`, `--agent antigravity` (also `agy`) or `--agent claude` to `mesa logs ask`, `mesa logs query` or `mesa logs session`. The menu only changes the desktop preference.
 
 ## Where actions moved
 
@@ -24,5 +32,5 @@ Open **Cloud logs** in the sidebar. Choose your Google Cloud projects on first u
 | Include, exclude or pin a field | Search **Fields**, expand **More fields**, add or exclude a value, or choose **Show as column** for up to two fields. Remove a filter chip to undo it. |
 | Service and severity counts, histogram, deploys | Check **Fields** and **Timeline** in Explorer. Look at the labels to see whether counts cover the range or only loaded entries. |
 | Inspect, filter or copy a result | Expand repeats and long messages. Select an entry for **Show matching**, **Hide matching**, **Copy** and **Payload**. Use **Load older** for earlier entries. |
-| Ask history, quick prompts and citations | Reopen a conversation from **Query library** under **Asks**. In the Claude panel, use quick prompts, follow citations, apply or copy a suggested query, or run or save a query from the answer. |
+| Ask history, quick prompts and citations | Reopen a conversation from **Query library** under **Asks**. In the conversation panel, use quick prompts, follow citations, apply or copy a suggested query, or run or save a query from the answer. |
 | Fix or continue in a session | Choose **Fix in session** on a group, selected entry or answer. Pick a code project if prompted. **Open in a session** continues the conversation. Production confirmations, masking settings and session guardrails still apply. |

@@ -2339,10 +2339,11 @@ Add the views a YAML file holds to the saved views; one of a kept name replaces 
 
 Example: `mesa logs views import views.yaml`
 
-### `mesa logs ask <question> [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>] [--conversation <string>] [--code <string>] [--stream <string>] [--allow-prod]`
+### `mesa logs ask <question> [--agent <string>] [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>] [--conversation <string>] [--code <string>] [--stream <string>] [--allow-prod]`
 
 Answer a question about the Cloud Logs entries with an agent that reads the range's summary, the entries and the code of the project the services map to (read-only), may run read-only queries and cites entries by id; --conversation follows up; an env named prod asks once per GCP project first
 
+- `--agent <string>`: Use claude, codex or antigravity (agy) for this run
 - `--env <string>`: One of logs.gcp's envs (default: the first)
 - `--service <string>`: Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
 - `--trace <string>`: Only entries of this trace id, in any of the projects
@@ -2361,10 +2362,11 @@ Answer a question about the Cloud Logs entries with an agent that reads the rang
 
 Example: `mesa logs ask "what errors happen most?" --env beta --severity error`
 
-### `mesa logs query <sentence> [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>]`
+### `mesa logs query <sentence> [--agent <string>] [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>]`
 
 Turn a sentence into a Cloud Logging query with an agent in General (Ask in words): it reads the query shown and the context field names, never their values
 
+- `--agent <string>`: Use claude, codex or antigravity (agy) for this run
 - `--env <string>`: One of logs.gcp's envs (default: the first)
 - `--service <string>`: Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
 - `--trace <string>`: Only entries of this trace id, in any of the projects
@@ -2397,10 +2399,11 @@ What the Ask started with --stream <token> has answered so far, while it runs; n
 
 Example: `mesa logs asking ask-7f3c2a9e`
 
-### `mesa logs session <project> [--conversation <string>] [--env <string>] [--allow-prod] [--yes]`
+### `mesa logs session <project> [--agent <string>] [--conversation <string>] [--env <string>] [--allow-prod] [--yes]`
 
 Start a session in a registered project (or general) that fixes a Cloud Logs error group, read as JSON on stdin, or carries an Ask conversation on (--conversation); its goal fences the log text as data and masks it, a prod group asks first, and the goal passes the guardrail
 
+- `--agent <string>`: Use claude, codex or antigravity (agy) for this session
 - `--conversation <string>`: The Ask conversation to carry on (mesa logs asks)
 - `--env <string>`: The env the group was read in, for the prod check
 - `--allow-prod`: Confirm, once for the GCP project, a group read from prod
