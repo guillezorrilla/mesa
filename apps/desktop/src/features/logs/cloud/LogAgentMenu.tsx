@@ -46,7 +46,7 @@ export function LogAgentMenu() {
         ))}
         <DropdownMenuSeparator />
         <p className="px-2 py-1 text-xs text-muted-foreground">
-          For questions, query drafts and fixes. Follow-ups include earlier messages.
+          Only Claude can read project code during questions. Follow-ups include earlier messages.
         </p>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -462,9 +462,7 @@ test('Errors: incidents and lone groups on the left, the origin open on the righ
     await fill(question, text);
     await click(q('[aria-label="Ask about this error"] button[type="submit"]'));
     await attached();
-    // This fixture returns the same unmapped config on every read.
-    await click(q('[data-testid="confirm-cloud-project"]'));
-    await attached();
+    expect(q('[data-testid="cloud-project-dialog"]')).toBeUndefined();
   };
   await askGroup('Who was affected?');
   expect(view().mode).toBe('errors');
@@ -612,13 +610,9 @@ test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fo
   expect(reads(calls, 'ask')).toBe(0);
   await click(q('form[aria-label="Search logs"] button[type="submit"]'));
   await attached();
-  // No service shown maps to a project yet: which code to read is asked once, and kept.
-  expect(q('[data-testid="cloud-project-dialog"]')?.textContent).toContain(
-    'Read code from which project?',
-  );
-  await click(q('[data-testid="confirm-cloud-project"]'));
-  await attached();
-  expect(calls.some((argv) => argv.join(' ').includes('logs.fixProjects'))).toBe(true);
+  // Antigravity receives logs only. Production still requires confirmation.
+  expect(q('[data-testid="cloud-project-dialog"]')).toBeUndefined();
+  expect(calls.some((argv) => argv.join(' ').includes('logs.fixProjects'))).toBe(false);
   expect(q('[data-testid="prod-ask-dialog"]')?.textContent).toContain('tide-tables-123');
   await click(q('[data-testid="confirm-prod-ask"]'));
   await attached();

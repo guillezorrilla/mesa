@@ -77,6 +77,7 @@ export function useLogAsk(
   };
   const ask = async (question: string, over?: CloudFilters) => {
     if (!question.trim()) return false;
+    if (agent !== 'claude') return send({ question, over });
     const asked = over?.services ?? filters.services ?? [];
     const unmapped = asked.length
       ? asked.filter((ref) => !mappedProject(fixProjects, ref))

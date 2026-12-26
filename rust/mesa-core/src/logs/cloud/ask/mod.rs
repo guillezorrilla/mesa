@@ -193,6 +193,17 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     let logs = &config["logs"];
     let mask = logs["mask"] != json!(false);
     let agent = general_agent(&config, agent);
+    let named = call.values.value("code");
+    if agent != "claude"
+        && named.is_some_and(|name| {
+            !matches!(name, "general" | crate::sessions::start::launch::GENERAL)
+        })
+    {
+        return Some(usage_error(
+            json,
+            "Only Claude can read project code during Ask. Use --agent claude or omit --code.",
+        ));
+    }
     let ask_model = logs["askModel"]
         .as_str()
         .filter(|_| agent == "claude")
@@ -226,7 +237,6 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
             return Some(usage_error(json, &message));
         }
     }
-    let named = call.values.value("code");
     if named.is_some() && caller.in_window {
         let message = "Naming the code an Ask reads (--code) is a person's to do: from the app, or a terminal outside a Mesa session";
         return Some(usage_error(json, message));
@@ -259,7 +269,11 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
             })
             .collect(),
     };
-    let code = code_project(&logs["fixProjects"], &refs, named);
+    let code = if agent == "claude" {
+        code_project(&logs["fixProjects"], &refs, named)
+    } else {
+        None
+    };
     let filter = read
         .filters
         .iter()

@@ -264,7 +264,12 @@ fn start(
     let agent_session_id =
         (agent == "claude").then(|| crate::shared::state::uuid().expect("a UUID"));
     let runs = crate::profile::context::path_of(call, "runs");
+    let agy_logs = general && skill == "cloud-logs" && agent == "antigravity";
     let folder = match dir {
+        None if agy_logs => format!(
+            "{}/cloud-logs-agy",
+            crate::profile::context::path_of(call, "generalRuns")
+        ),
         Some(dir) => dir.to_owned(),
         None => crate::profile::context::path_of(call, "generalRuns"),
     };
@@ -373,7 +378,26 @@ fn start(
         if let Err(code) = mkdir(&folder) {
             return Some(Err(code));
         }
-        crate::skills::service::run_linker(call, None, Some(skill))?.link(&folder)?;
+        if agy_logs {
+            // A dedicated workspace hook also denies search_web, outside agy's permission rules.
+            let hooks = format!("{folder}/.agents");
+            if let Err(code) = mkdir(&hooks) {
+                return Some(Err(code));
+            }
+            let guard = json!({"mesa-cloud-logs": {"PreToolUse": [{
+                "matcher": ".*",
+                "hooks": [{"type": "command", "command": r#"printf '%s' '{"decision":"deny"}'"#}]
+            }]}});
+            if let Err(code) = crate::shared::state::written(
+                &Path::new(&hooks).join("hooks.json"),
+                guard.to_string().as_bytes(),
+                0o600,
+            ) {
+                return Some(Err(code));
+            }
+        } else {
+            crate::skills::service::run_linker(call, None, Some(skill))?.link(&folder)?;
+        }
     }
     let mut fields = Map::new();
     fields.insert("kind".into(), json!("run"));
