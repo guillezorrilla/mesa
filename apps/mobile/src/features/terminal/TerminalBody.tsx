@@ -1,5 +1,6 @@
 import type { PhoneDetail } from '@mesa/core/phone';
 import { ErrorNote } from '@/components/ErrorNote';
+import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import { SessionBar } from '../sessions/SessionBar';
 import { SessionHeader } from '../sessions/SessionHeader';
 import { SessionMenu } from '../sessions/SessionMenu';
@@ -12,10 +13,12 @@ import { TerminalOutput } from './TerminalOutput';
 export function TerminalBody({
   detail,
   error,
+  keptAt,
   onChange,
 }: {
   detail: PhoneDetail;
   error?: string;
+  keptAt?: number;
   onChange: () => void;
 }) {
   return (
@@ -27,7 +30,7 @@ export function TerminalBody({
         id={detail.row.id}
         header={
           <>
-            {error ? <ErrorNote text={error} /> : null}
+            {error ? <ErrorNote text={error} /> : <UpdatedLine at={keptAt} />}
             <SessionHeader row={detail.row} now={Date.now()} />
           </>
         }

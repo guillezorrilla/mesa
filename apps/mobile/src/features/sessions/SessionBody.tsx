@@ -4,6 +4,7 @@ import { ErrorNote } from '@/components/ErrorNote';
 import { RoundButton } from '@/components/RoundButton';
 import { Screen } from '@/components/Screen';
 import type { Outgoing } from '../compose/useSend';
+import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import { liveOf } from '../steps/liveOf';
 import { OutputPane } from '../terminal/OutputPane';
 import { ChatBottom } from './ChatBottom';
@@ -22,7 +23,7 @@ import type { SessionDetail } from './useSessionDetail';
  * orca's terminal tab.
  */
 export function SessionBody({ session, echoes }: { session: SessionDetail; echoes: Outgoing[] }) {
-  const { detail, error } = use(session.read);
+  const { detail, error, keptAt } = use(session.read);
   const [output, setOutput] = useState(false);
   if (!detail)
     return (
@@ -45,7 +46,11 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
         />
         <SessionMenu row={detail.row} archived={detail.archived} onDone={session.again} />
       </SessionBar>
-      {error ? <ErrorNote text={error} /> : null}
+      {error ? (
+        <ErrorNote text={error} />
+      ) : (
+        <UpdatedLine at={keptAt} className="px-4 py-1 text-center" />
+      )}
       {output ? (
         <OutputPane id={detail.row.id} />
       ) : (

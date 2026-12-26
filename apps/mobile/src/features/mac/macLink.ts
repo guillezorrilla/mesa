@@ -11,6 +11,8 @@ import {
 } from '@mesa/core/phone';
 import { randomUUID } from 'expo-crypto';
 import { againOnTimeout } from './againOnTimeout';
+import { callLog } from './callLog';
+import type { KeptAnswer, KeptAnswers, KeptCall, KeptMethod } from './kept/keptAnswers';
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** How long after a dropped socket the app dials again, while it is in front. */
@@ -19,14 +21,20 @@ const REDIAL_MS = 3000;
 /**
  * The phone's line to the Mac (ADR-0027): the Pairing's mailbox over the broker's socket or the
  * Mac's own (#1129), calls that wait for their answers, the updates the Mac pushes, the path in
- * use, and when the Mac was last heard. `keepTaken` saves the last seq taken, so a box the broker
- * replays is refused after a restart.
+ * use, how its calls went (`log`), and when the Mac was last heard. `keepTaken` saves the last seq
+ * taken, so a box the broker replays is refused after a restart; `answers` keeps the last answers
+ * for the next cold start.
  */
-export function macLink(pairing: PhonePairing, keepTaken: (takenSeq: number) => void) {
+export function macLink(
+  pairing: PhonePairing,
+  keepTaken: (takenSeq: number) => void,
+  answers: Pick<KeptAnswers, 'keep' | 'get'>,
+) {
   const updates = new Set<(update: UpdateMessage) => void>();
   const paths = new Set<(path: MacPath) => void>();
   let heardAt: number | undefined;
   let wanted = false;
+  const log = callLog(Date.now);
   const line = phoneLine(
     { connect: webSocketConnect, now: () => new Date(), wait, newId: randomUUID },
     { ...pairing, token: pairing.phoneToken, keys: phoneKeys(pairing) },
@@ -37,10 +45,13 @@ export function macLink(pairing: PhonePairing, keepTaken: (takenSeq: number) => 
         for (const listener of updates) listener(message);
       },
       path: (path) => {
+        if (wanted && path === 'relay') log.redialed('direct');
         for (const listener of paths) listener(path);
       },
       closed: () => {
-        if (wanted) setTimeout(() => wanted && line.connect(), REDIAL_MS);
+        if (!wanted) return;
+        log.redialed('relay');
+        setTimeout(() => wanted && line.connect(), REDIAL_MS);
       },
       taken: keepTaken,
     },
@@ -49,12 +60,24 @@ export function macLink(pairing: PhonePairing, keepTaken: (takenSeq: number) => 
     set.add(listener);
     return () => void set.delete(listener);
   };
+  const call = async <M extends PhoneCall['method']>(
+    request: Extract<PhoneCall, { method: M }>,
+    timeoutMs?: number,
+  ): Promise<CallResult<M>> => {
+    const result = await log.timed(request.method, line.path, () => line.call(request, timeoutMs));
+    answers.keep(pairing.pairingId, request, result);
+    return result;
+  };
   return {
-    call: line.call,
+    call,
     /** A read (never a write): asked once more when the Mac did not answer in time. */
     read: <M extends PhoneCall['method']>(
-      call: Extract<PhoneCall, { method: M }>,
-    ): Promise<CallResult<M>> => againOnTimeout(() => line.call(call)),
+      request: Extract<PhoneCall, { method: M }>,
+    ): Promise<CallResult<M>> => againOnTimeout(() => call(request)),
+    /** The answer kept from the last time `request` was asked, to show while it is asked again. */
+    kept: <M extends KeptMethod>(
+      request: Extract<KeptCall, { method: M }>,
+    ): KeptAnswer<M> | undefined => answers.get(pairing.pairingId, request),
     /** Holds the socket open, dialing again after a drop, until `close`. */
     connect: () => {
       wanted = true;
@@ -62,12 +85,15 @@ export function macLink(pairing: PhonePairing, keepTaken: (takenSeq: number) => 
     },
     close: () => {
       wanted = false;
+      log.paused();
       line.close();
     },
     /** Each update the Mac pushes; returns the unsubscribe. */
     onUpdate: (listener: (update: UpdateMessage) => void) => listen(updates, listener),
     /** The path to the Mac now: the relay, or direct on a LAN or a tailnet. */
     path: line.path,
+    /** How the newest calls went, for the Connection screen. */
+    log,
     /** Each change of path; returns the unsubscribe. */
     onPath: (listener: (path: MacPath) => void) => listen(paths, listener),
     /**

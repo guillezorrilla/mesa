@@ -1,5 +1,8 @@
 import type { CallResult, PhoneCall } from '@mesa/core/phone';
 import { startTransition, use, useState, useTransition } from 'react';
+import { settled } from '@/lib/settled';
+import type { KeptCall } from './kept/keptAnswers';
+import { useAskKept } from './kept/useAskKept';
 import { MacContext } from './macContext';
 import { keepLast, type MacRead, tryCall } from './tryCall';
 
@@ -12,11 +15,19 @@ import { keepLast, type MacRead, tryCall } from './tryCall';
  */
 export function useMacRead<M extends PhoneCall['method']>(
   call: Extract<PhoneCall, { method: M }>,
-  /** For a call that can take longer than most to answer, such as a large diff. */
-  timeoutMs?: number,
+  {
+    timeoutMs,
+    showKept = false,
+  }: {
+    /** For a call that can take longer than most to answer, such as a large diff. */
+    timeoutMs?: number;
+    /** A tab's call: its kept answer (keptAnswers) shows at once while the Mac is asked. */
+    showKept?: boolean;
+  } = {},
 ) {
+  type Answer = Promise<MacRead<CallResult<M>>>;
   const link = use(MacContext);
-  const read = async (last?: Promise<MacRead<CallResult<M>>>): Promise<MacRead<CallResult<M>>> =>
+  const read = async (last?: Answer): Answer =>
     link
       ? keepLast(
           await tryCall(link, () =>
@@ -26,17 +37,28 @@ export function useMacRead<M extends PhoneCall['method']>(
           last,
         )
       : {};
-  const [answer, setAnswer] = useState(() => read());
+  /** What a Mac's screen starts with: its kept answer, still to be asked again, or a first read. */
+  const first = (): { answer: Answer; stale: boolean } => {
+    const kept = showKept ? link?.kept(call as KeptCall) : undefined;
+    return kept
+      ? {
+          answer: settled({ result: kept.result as CallResult<M>, keptAt: kept.at }),
+          stale: true,
+        }
+      : { answer: read(), stale: false };
+  };
+  const [{ answer, stale }, setShown] = useState(first);
   const [readMac, setReadMac] = useState(link);
   if (readMac !== link) {
     setReadMac(link);
-    setAnswer(read());
+    setShown(first());
   }
   const [refreshing, startPull] = useTransition();
   // The promise is made here, not in an updater, which React may run again while it suspends.
   const ask = (start: typeof startTransition) => {
     const next = read(answer);
-    start(() => setAnswer(next));
+    start(() => setShown({ answer: next, stale: false }));
   };
+  useAskKept(stale, () => ask(startTransition), link);
   return { answer, again: () => ask(startTransition), pull: () => ask(startPull), refreshing };
 }

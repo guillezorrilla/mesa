@@ -14,7 +14,7 @@ const EVERY_MS = 60_000;
  */
 export function useInboxLive() {
   const link = use(MacContext);
-  const read = useMacRead({ method: 'inbox' });
+  const read = useMacRead({ method: 'inbox' }, { showKept: true });
   const onUpdate = useEffectEvent(read.again);
   useEffect(
     () =>
