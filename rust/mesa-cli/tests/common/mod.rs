@@ -127,7 +127,8 @@ const READERS: [&str; 9] = [
     "/usr/sbin/scutil",
     "/usr/libexec/PlistBuddy",
 ];
-const TIMEOUT: Duration = Duration::from_secs(60);
+/// Only for a command that hangs: GitHub's Mac takes over a minute for one that takes 10 s here.
+const TIMEOUT: Duration = Duration::from_secs(300);
 // What the binary says of a call no unit answers (unanswered.rs).
 const UNANSWERED: &str = "is not available in this build";
 
