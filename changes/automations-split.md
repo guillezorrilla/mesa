@@ -2,4 +2,4 @@
 type: changed
 ---
 
-Automations shows each rule's trigger and last run beside its switch. Select a rule to see its history, or use Needs you to find pending approvals and failures.
+Automations now shows each rule beside its run history. Use Needs you to find approvals, failures and held runs, then open a bot's schedule or resume it from the same screen.

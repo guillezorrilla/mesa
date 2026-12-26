@@ -1,24 +1,4 @@
 import type { AutomationRule, AutomationRun } from '@mesa/core';
-import { cronWords } from '@mesa/core/browser';
-import { PR_EVENTS } from './triggers';
-
-export function whenLabel(rule: AutomationRule) {
-  switch (rule.when) {
-    case 'cron':
-      return cronWords(rule.cron ?? '');
-    case 'file':
-      return `${rule.file} changes`;
-    case 'state':
-      return `Session becomes ${rule.state}`;
-    case 'ticket':
-      return rule.view ? `New ticket in ${rule.view}` : 'New ticket';
-    case 'asked':
-      return 'Bot asked';
-    case 'pr':
-      return `PR: ${PR_EVENTS.find(([event]) => event === rule.pr)?.[1] ?? 'Event'}`;
-  }
-}
-
 export type RuleRow = {
   key: string;
   rule: AutomationRule;

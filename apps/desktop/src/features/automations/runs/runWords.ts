@@ -3,11 +3,13 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  CirclePause,
   CircleSlash,
   CircleX,
   LoaderCircle,
   type LucideIcon,
 } from 'lucide-react';
+import type { Bots } from '@/features/bots/useBots';
 
 /** A run's status as a person reads it: its word, its mark and the mark's colour. */
 export const RUN_MARKS: Record<
@@ -26,6 +28,17 @@ export const RUN_MARKS: Record<
   cancelled: { label: 'Cancelled', icon: CircleSlash, ink: 'text-muted-foreground' },
   skipped: { label: 'Skipped', icon: CircleSlash, ink: 'text-muted-foreground' },
 };
+
+export function heldBy(run: AutomationRun, bots: Bots | undefined) {
+  const name = run.rule.bot;
+  return run.status === 'queued' && name && bots?.named(name)?.paused ? name : undefined;
+}
+
+export function runMark(run: AutomationRun, bots: Bots | undefined) {
+  return heldBy(run, bots)
+    ? { label: 'Held', icon: CirclePause, ink: 'text-state-waiting' }
+    : RUN_MARKS[run.status];
+}
 
 /** What started a run, in words: who did what, and `on`, the pull request or ticket it is about. */
 export function startedBy({ rule, trigger }: AutomationRun): { what: string; on?: string } {

@@ -4,10 +4,13 @@ import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { BotMark } from '@/features/bots/avatar/BotMark';
+import { botLabel } from '@/features/bots/botName';
+import { useBotsContext } from '@/features/bots/useBots';
 import { stamp } from '@/features/bots/when';
 import { useNow } from '@/lib/time/useNow';
 import { useNavigate } from '@/lib/window/useNavigate';
-import { RUN_MARKS, startedBy } from './runWords';
+import { ResumeBotButton } from './ResumeBotButton';
+import { heldBy, runMark, startedBy } from './runWords';
 
 /** The session a run started or typed into, else the one its rule names. */
 const sessionOf = (run: AutomationRun) =>
@@ -19,6 +22,7 @@ const open = (run: AutomationRun) => run.status === 'pending' || run.status === 
 export function AutomationRunsPanel(props: {
   runs: AutomationRun[];
   acting: boolean;
+  onChanged: () => void;
   onAction: (action: 'approve' | 'cancel', id: string) => void;
 }) {
   const visible = [
@@ -34,7 +38,13 @@ export function AutomationRunsPanel(props: {
       {visible.length ? (
         <ul className="divide-y border-t">
           {visible.map((run) => (
-            <RunRow key={run.id} run={run} acting={props.acting} onAction={props.onAction} />
+            <RunRow
+              onChanged={props.onChanged}
+              key={run.id}
+              run={run}
+              acting={props.acting}
+              onAction={props.onAction}
+            />
           ))}
         </ul>
       ) : (
@@ -48,12 +58,15 @@ export function AutomationRunsPanel(props: {
 function RunRow(props: {
   run: AutomationRun;
   acting: boolean;
+  onChanged: () => void;
   onAction: (action: 'approve' | 'cancel', id: string) => void;
 }) {
   const now = useNow();
   const { run, acting, onAction } = props;
   const navigate = useNavigate();
-  const { label, icon: Icon, ink } = RUN_MARKS[run.status];
+  const bots = useBotsContext();
+  const held = heldBy(run, bots);
+  const { label, icon: Icon, ink } = runMark(run, bots);
   const { what, on } = startedBy(run);
   const { url, excerpt } = run.trigger;
   const session = sessionOf(run);
@@ -87,7 +100,11 @@ function RunRow(props: {
         {excerpt && (
           <p className="line-clamp-2 break-words border-l-2 pl-3 text-foreground/85">{excerpt}</p>
         )}
-        {run.reason && <p className="break-words text-muted-foreground">{run.reason}</p>}
+        {held ? (
+          <p>{botLabel(held)} is paused. This run will wait until you resume the bot.</p>
+        ) : (
+          run.reason && <p className="break-words text-muted-foreground">{run.reason}</p>
+        )}
         {Array.isArray(run.result?.checked) && (
           <p className="text-muted-foreground">
             Checked {count('checked')}, skipped {count('skipped')}, refreshed {count('refreshed')}
@@ -96,7 +113,10 @@ function RunRow(props: {
       </div>
       <div>
         {open(run) ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {bots && held && (
+              <ResumeBotButton bots={bots} name={held} onChanged={props.onChanged} />
+            )}
             <Button
               size="sm"
               variant="ghost"

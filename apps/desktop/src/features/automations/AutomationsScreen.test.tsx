@@ -2,6 +2,7 @@
 import type { AutomationRule } from '@mesa/core';
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
+import { BotsContext, useBots } from '@/features/bots/useBots';
 import {
   click,
   envelope,
@@ -9,6 +10,8 @@ import {
   fakeBridge,
   PROJECTS,
   renderWithMesa,
+  testBot,
+  testBotDetail,
   toastTexts,
 } from '@/lib/testing';
 import { NavigateContext } from '@/lib/window/useNavigate';
@@ -449,4 +452,76 @@ test('split view keeps approvals and past rules reachable within the project fil
   expect(button('View Briefing')).toBeUndefined();
   await click(button('Needs you 1'));
   expect(button('View Old rule')).toBeDefined();
+});
+
+test('a paused bot opens its schedule without starting chat and resumes only after confirmation', async () => {
+  const at = '2026-10-02T12:00:00Z';
+  let bot = testBot('scout', { paused: { at } });
+  const rule = {
+    name: 'Weekly',
+    project: 'tide',
+    when: 'cron',
+    cron: '0 9 * * 1',
+    run: 'ask',
+    enabled: true,
+    bot: bot.name,
+    preset: 'weekly',
+    guardrail: 'allow',
+  };
+  const { bridge, calls } = fakeBridge({
+    'bots list': () => envelope([bot]),
+    'bots show': () => envelope(testBotDetail(bot)),
+    'bots resume': () => {
+      bot = testBot('scout');
+      return envelope({ items: [{ name: 'scout', ok: true, result: {} }] });
+    },
+    'automations list': () => envelope([rule]),
+    'automations status': () =>
+      envelope({
+        installed: true,
+        loaded: true,
+        runs: [
+          {
+            id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            rule,
+            trigger: { kind: 'cron', at, value: '9' },
+            status: 'queued',
+            reason: bot.paused
+              ? 'scout is paused: nothing reaches it until mesa bots resume scout'
+              : undefined,
+          },
+        ],
+      }),
+  });
+  function Screen() {
+    const value = useBots({ sessions: [], navigateLatest: vi.fn() });
+    return (
+      <BotsContext value={value}>
+        <AutomationsScreen />
+      </BotsContext>
+    );
+  }
+  const byTestId = await renderWithMesa(<Screen />, bridge);
+  expect(button('View Weekly')?.textContent).toContain('Held');
+  expect(button('Needs you 1')).toBeDefined();
+  expect(button('Remove')).toBeUndefined();
+  expect(button('Cancel Weekly')).toBeDefined();
+  expect(document.body.textContent).not.toContain('mesa bots resume');
+  await click(button("Open Scout's schedule"));
+  expect(byTestId('bot-schedule')[0]?.textContent).toContain('Heartbeat');
+  expect(calls.some((c) => c[2] === 'chat')).toBe(false);
+  await click(byTestId('close-schedule')[0]);
+  await click(button('Resume Scout'));
+  await click(
+    byTestId('resume-automation-bot')[0]?.querySelector<HTMLButtonElement>(
+      'button[type="button"]',
+    ) ?? undefined,
+  );
+  expect(byTestId('resume-automation-bot')).toHaveLength(0);
+  expect(calls.some((c) => c[2] === 'resume')).toBe(false);
+  await click(button('Resume Scout'));
+  await click(byTestId('resume-bot')[0]);
+  expect(calls).toContainEqual(['--json', 'bots', 'resume', '--', 'scout']);
+  expect(button('View Weekly')?.textContent).toContain('Queued');
+  expect(button('Resume Scout')).toBeUndefined();
 });

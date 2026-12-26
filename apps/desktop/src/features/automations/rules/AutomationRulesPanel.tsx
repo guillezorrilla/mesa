@@ -114,6 +114,7 @@ export function AutomationRulesPanel(props: {
             ...(rules.data ?? []).map((r) => r.project),
             ...(scheduler.data?.runs ?? []).map((r) => r.rule.project),
           ]}
+          onChanged={refresh}
           rules={shown ?? []}
           runs={runs}
           acting={acting}

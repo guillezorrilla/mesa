@@ -2,11 +2,14 @@ import { projectLabel } from '@mesa/core/browser';
 import { Bot, Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Switch } from '@/components/ui/switch';
+import { botLabel } from '@/features/bots/botName';
+import { useBotsContext } from '@/features/bots/useBots';
 import { stamp } from '@/features/bots/when';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
-import { RUN_MARKS } from '../runs/runWords';
-import { type RuleRow, whenLabel } from './ruleRows';
+import { runMark } from '../runs/runWords';
+import type { RuleRow } from './ruleRows';
+import { startWords } from './ruleWords';
 import { TRIGGERS } from './triggers';
 
 const columns =
@@ -20,6 +23,7 @@ export function RuleList(props: {
   offer: (name: string) => ReactNode;
   known: boolean;
 }) {
+  const bots = useBotsContext();
   const now = useNow();
   const groups = [
     ['Your rules', props.rows.filter((r) => !r.archived && !r.rule.bot)],
@@ -42,7 +46,7 @@ export function RuleList(props: {
               </div>
               {rows.map(({ key, rule, runs, archived }) => {
                 const last = runs.at(-1);
-                const mark = last && RUN_MARKS[last.status];
+                const mark = last && runMark(last, bots);
                 const Icon = TRIGGERS.find(([when]) => when === rule.when)?.[2] ?? Bot;
                 const Status = mark?.icon ?? Clock;
                 return (
@@ -70,13 +74,13 @@ export function RuleList(props: {
                             <span className="font-medium">{rule.name}</span>
                             <span className="block text-muted-foreground text-xs">
                               {projectLabel(rule.project)}
-                              {rule.bot && ` / ${rule.bot}`}
+                              {rule.bot && ` / ${botLabel(rule.bot)}`}
                               {!archived && !rule.enabled && ' / Off'}
                             </span>
                           </span>
                         </span>
                         <span className="col-span-2 pl-7 text-muted-foreground @lg/list:col-span-1 @lg/list:pl-0">
-                          {whenLabel(rule)}
+                          {startWords(rule)}
                         </span>
                         <span className="col-span-2 flex flex-wrap items-center gap-x-2 pl-7 text-xs @lg/list:col-span-1 @lg/list:block @lg/list:pl-0">
                           <span
@@ -95,7 +99,7 @@ export function RuleList(props: {
                           )}
                         </span>
                       </button>
-                      {archived ? (
+                      {archived || rule.preset ? (
                         <span className="w-11 shrink-0" />
                       ) : (
                         <Switch

@@ -1,19 +1,24 @@
 import type { AutomationRule, AutomationRun } from '@mesa/core';
 import { describeAutomation } from '@mesa/core/browser';
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Bot, Pencil, Trash2 } from 'lucide-react';
 import { type ComponentProps, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { CountPill } from '@/components/figures/CountPill';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
+import { botLabel } from '@/features/bots/botName';
+import { BotScheduleDialog } from '@/features/bots/panel/schedule/BotScheduleDialog';
+import { useBotsContext } from '@/features/bots/useBots';
 import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
 import { cn } from '@/lib/utils';
 import { AutomationRunsPanel } from '../runs/AutomationRunsPanel';
+import { heldBy } from '../runs/runWords';
 import { RuleList } from './RuleList';
 import { ruleRows } from './ruleRows';
 
 type Props = Pick<ComponentProps<typeof RuleList>, 'acting' | 'onToggle' | 'offer'> & {
+  onChanged: () => void;
   names: string[];
   project: string;
   onProject: (project: string) => void;
@@ -25,13 +30,18 @@ type Props = Pick<ComponentProps<typeof RuleList>, 'acting' | 'onToggle' | 'offe
 };
 
 export function RuleWorkspace(props: Props) {
+  const bots = useBotsContext();
+  const [schedule, setSchedule] = useState<string>();
+  const opened = bots?.named(schedule);
   const [picked, pick] = useState<string>();
   const [tab, setTab] = useState<'All' | 'Needs you' | 'Off'>('All');
   const all = ruleRows(props.rules, props.runs ?? []);
   const tabs = {
     All: all,
     'Needs you': all.filter(
-      (r) => r.runs.some((run) => run.status === 'pending') || r.runs.at(-1)?.status === 'failed',
+      (r) =>
+        r.runs.some((run) => run.status === 'pending' || heldBy(run, bots)) ||
+        r.runs.at(-1)?.status === 'failed',
     ),
     Off: all.filter((r) => !r.archived && !r.rule.enabled),
   };
@@ -39,8 +49,16 @@ export function RuleWorkspace(props: Props) {
   const selected = rows.find((r) => r.key === picked);
   const active = selected ?? rows[0];
   const rule = active?.rule;
+  const bot = bots?.named(rule?.bot);
   return (
     <>
+      {opened && (
+        <BotScheduleDialog
+          bot={opened}
+          onChanged={props.onChanged}
+          onClose={() => setSchedule(undefined)}
+        />
+      )}
       <div
         className={cn(
           'flex flex-wrap-reverse items-end justify-between gap-x-3 border-b',
@@ -113,20 +131,18 @@ export function RuleWorkspace(props: Props) {
             </Button>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="mr-auto font-semibold text-lg">{rule.name}</h3>
-              {!active.archived && (
+              {!active.archived && !rule.preset && (
                 <>
-                  {!rule.preset && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={props.acting}
-                      aria-label={`Edit ${rule.name}`}
-                      onClick={() => props.onEdit(rule)}
-                    >
-                      <Pencil />
-                      Edit
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={props.acting}
+                    aria-label={`Edit ${rule.name}`}
+                    onClick={() => props.onEdit(rule)}
+                  >
+                    <Pencil />
+                    Edit
+                  </Button>
                   <IconButton
                     label="Remove"
                     icon={Trash2}
@@ -142,8 +158,20 @@ export function RuleWorkspace(props: Props) {
                 {rule.goal || rule.prompt}
               </p>
             )}
+            {bot && (
+              <Button
+                size="sm"
+                variant="link"
+                className="px-0"
+                onClick={() => setSchedule(bot.name)}
+              >
+                <Bot />
+                Open {botLabel(bot.name)}'s schedule
+              </Button>
+            )}
             {props.runs && (
               <AutomationRunsPanel
+                onChanged={props.onChanged}
                 runs={active.runs}
                 acting={props.acting}
                 onAction={props.onAction}
