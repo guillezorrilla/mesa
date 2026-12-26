@@ -284,3 +284,12 @@
   background-color: var(--state-waiting);
   color: var(--background);
 }
+
+::highlight(chat-match) {
+  background: color-mix(in srgb, var(--state-waiting) 35%, transparent);
+}
+
+::highlight(chat-current) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}

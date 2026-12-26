@@ -1,15 +1,17 @@
 import type { ChatItem, Config, SessionChat } from '@mesa/core';
-import { Fragment, useEffect, useEffectEvent, useMemo } from 'react';
+import { Fragment, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
 import { EntryRow } from '@/features/bots/activity/EntryRow';
-import { type HomeRow, homeRows, runRows } from '@/features/bots/activity/homeRows';
+import type { HomeRow } from '@/features/bots/activity/homeRows';
 import { RunRow } from '@/features/bots/activity/RunRow';
 import type { RunTab } from '@/features/bots/activity/useChatTabs';
 import { WorkedRow } from '@/features/bots/activity/WorkedRow';
 import { CommandRow } from '../commands/CommandRow';
-import { commandCards } from '../commands/commandCards';
 import { ReportCard } from '../crew/ReportCard';
 import { WorkerStartCard } from '../crew/WorkerStartCard';
+import { rowId, type useRows } from '../navigation/history';
+import { RowChoices } from '../reading/reading';
+import type { useChatScroll } from '../useChatScroll';
 import { ChatRow } from './ChatRow';
 import { EditedFiles } from './EditedFiles';
 import { turnEdits } from './turnEdits';
@@ -22,52 +24,26 @@ import { turnEdits } from './turnEdits';
 export function ChatMessages(props: {
   sessionId: string;
   chat: SessionChat | undefined;
-  /** The session takes a command card's changes: a Structured one's live chat. */
-  cards: boolean;
-  working: boolean;
+  transcript: ReturnType<typeof useRows>;
+  scroll: ReturnType<typeof useChatScroll>;
+  divider?: HomeRow;
   run?: RunTab;
   terminal?: Config['terminal'];
   onCopyCode: (code: string) => void;
   onOpenDiff?: () => void;
   onFocusComposer: () => void;
-  onOlder: () => void;
 }) {
-  const { chat, run, working } = props;
-  const messages = useMemo(() => chat?.messages ?? [], [chat]);
+  const {
+    chat,
+    run,
+    transcript: { rows, cards, missing },
+    scroll,
+  } = props;
+  const [choices] = useState(() => new Map<string, unknown>());
+  const messages = chat?.messages ?? [];
   const edited = turnEdits(messages);
-  const cards = useMemo(
-    () => (props.cards ? commandCards(messages) : { cards: new Map(), folded: new Set() }),
-    [props.cards, messages],
-  );
-  const newestCard = [...cards.cards.keys()].at(-1);
-  const activity = chat?.activity;
-  const all = useMemo<HomeRow[]>(
-    () =>
-      activity
-        ? homeRows(messages, activity, working)
-        : messages.map((message) => ({ kind: 'message', message })),
-    [messages, activity, working],
-  );
-  const rows = run ? runRows(all, run.id) : all;
-  // A run from before what is read: further back, until it is there or nothing is older.
-  const missing = Boolean(run && chat?.more && !rows);
-  const older = useEffectEvent(props.onOlder);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each longer chat looks again.
-  useEffect(() => {
-    if (missing) older();
-  }, [missing, messages]);
-  if (run && !rows && chat)
-    return (
-      <li>
-        <Muted role="status" className="text-center">
-          {missing
-            ? 'Reading further back'
-            : `${run.name} is not in this chat${run.note ? `: ${run.note}` : '.'}`}
-        </Muted>
-      </li>
-    );
+  const newestCard = cards && [...cards.keys()].at(-1);
   const message = (item: ChatItem, inWork = false) => {
-    if (cards.folded.has(item)) return null;
     const files = edited.get(item);
     return (
       <>
@@ -75,7 +51,7 @@ export function ChatMessages(props: {
           <CommandRow
             message={item}
             sessionId={props.sessionId}
-            placed={cards.cards.get(item)}
+            placed={cards?.get(item)}
             newest={item === newestCard}
             replied={/^(agent|steps)$/.test(messages[messages.indexOf(item) + 1]?.from ?? '')}
             terminal={props.terminal}
@@ -102,7 +78,7 @@ export function ChatMessages(props: {
       </>
     );
   };
-  return (rows ?? []).map((row) => {
+  const draw = (row: HomeRow) => {
     if (row.kind === 'entry') return <EntryRow key={row.entry.id} entry={row.entry} />;
     if (row.kind === 'run') return <RunRow key={row.run.id} run={row.run} prompt={row.prompt} />;
     if (row.kind === 'worked')
@@ -112,5 +88,38 @@ export function ChatMessages(props: {
         </WorkedRow>
       );
     return <Fragment key={row.message.id}>{message(row.message)}</Fragment>;
-  });
+  };
+  return (
+    <RowChoices value={choices}>
+      <div className="flow-root" ref={scroll.list} style={{ paddingBottom: scroll.tail }}>
+        {missing && run && chat && (
+          <Muted role="status" className="text-center">
+            {chat.more
+              ? 'Reading further back'
+              : `${run.name} is not in this chat${run.note ? `: ${run.note}` : '.'}`}
+          </Muted>
+        )}
+        {scroll.visible.map(({ index, gap }) => {
+          const row = rows[index];
+          if (!row) return null;
+          const id = rowId(row);
+          return (
+            <ol
+              key={id}
+              data-chat-row={id}
+              style={{ marginTop: gap }}
+              className="flex min-w-0 flex-col gap-6 pb-6"
+            >
+              {row === props.divider && (
+                <li className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+                  Where you left off
+                </li>
+              )}
+              {draw(row)}
+            </ol>
+          );
+        })}
+      </div>
+    </RowChoices>
+  );
 }

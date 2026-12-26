@@ -1872,7 +1872,7 @@
       "flags": {
         "count": {
           "type": "string",
-          "description": "How many of the newest replies, 20 by default"
+          "description": "How many of the newest replies, 20 by default, or all for the whole conversation"
         },
         "follow": {
           "type": "boolean",

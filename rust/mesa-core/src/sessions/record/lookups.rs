@@ -23,7 +23,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             session(call, call.one("source")?)
         }
         "chat" => {
-            if let Some(code) = whole_flag(call, "count") {
+            if call.values.value("count") != Some("all")
+                && let Some(code) = whole_flag(call, "count")
+            {
                 return Some(code);
             }
             // sessionChat checks the count before it reads the record, a follow's too.

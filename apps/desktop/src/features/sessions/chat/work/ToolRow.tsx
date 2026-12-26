@@ -1,12 +1,12 @@
 import type { ChatStepLine } from '@mesa/core';
 import { Check, ChevronRight, CircleAlert, FilePenLine } from 'lucide-react';
-import { useState } from 'react';
 import { Stat } from '@/components/figures/Stat';
 import { Notice } from '@/components/status/Notice';
 import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
+import { useRowChoice } from '../reading/reading';
 import { ToolDetails } from './ToolDetails';
 
 function Running({ step }: { step: ChatStepLine }) {
@@ -26,7 +26,7 @@ function Quiet({ at }: { at: number }) {
 }
 
 export function ToolRow({ steps }: { steps: ChatStepLine[] }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRowChoice(`tool:${steps[0]?.editGroup ?? steps[0]?.id}`, false);
   const step = steps[0];
   if (!step) return null;
   const edit = step.kind === 'edit';

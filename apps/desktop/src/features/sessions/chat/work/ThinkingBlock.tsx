@@ -1,10 +1,11 @@
 import type { ChatStepLine } from '@mesa/core';
 import { Brain, ChevronRight } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { use, useLayoutEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { ChatReading, useRowChoice } from '../reading/reading';
 
 export function ThinkingBlock({ step }: { step: ChatStepLine }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRowChoice(`thought:${step.id}`, use(ChatReading).settings.thinking);
   const body = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const live = step.status === 'running';

@@ -1,11 +1,11 @@
 import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
 import { cn } from '@/lib/utils';
+import { useRowChoice } from '../reading/reading';
 import { YOU } from './ChatRow';
 
 /** A long prompt Mesa wrote, in one line that opens it. */
-export function FoldedPrompt({ summary, text }: { summary: string; text: string }) {
-  const [open, setOpen] = useState(false);
+export function FoldedPrompt({ summary, text, id }: { id: string; summary: string; text: string }) {
+  const [open, setOpen] = useRowChoice(`prompt:${id}`, false);
   return (
     <div className="flex min-w-0 max-w-full flex-col items-end gap-2">
       <button

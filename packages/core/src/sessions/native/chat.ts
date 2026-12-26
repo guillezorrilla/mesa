@@ -8,6 +8,8 @@ import type { ChatFileEdit } from './file-edits.js';
  * stderr); its source as its id.
  */
 export type ChatMessage = {
+  /** Only while the host has text deltas without a completed message. */
+  streaming?: true;
   /** The prompt id shared by a turn. Older clients and shared conversations omit it. */
   turnId?: string;
   footer?: {
