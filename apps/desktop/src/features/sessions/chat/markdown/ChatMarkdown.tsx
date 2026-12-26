@@ -19,11 +19,12 @@ type Props = React.ComponentProps<typeof MarkdownView>;
 
 // The compiler can reuse the Markdown subtree for each unchanged string, even
 // when a new tail makes the parent build a different array.
-function Part({ text, link, image, code, onCopyCode }: Props) {
+function Part({ text, reveal, link, image, code, onCopyCode }: Props) {
   const { settings, save } = use(ChatReading);
   return (
     <MarkdownView
       text={text}
+      reveal={reveal && settings.smooth}
       link={link}
       image={image}
       code={code}
@@ -38,10 +39,17 @@ function Part({ text, link, image, code, onCopyCode }: Props) {
 }
 
 export function ChatMarkdown({ text, streaming, ...parts }: Props & { streaming?: boolean }) {
-  return blocks(text, !!streaming).map((part, index) => (
+  const partsOfText = blocks(text, !!streaming);
+  return partsOfText.map((part, index) => (
     <Fragment key={part.start}>
       {index > 0 && '\n'}
-      <Part {...parts} text={part.text} />
+      <Part
+        {...parts}
+        text={part.text}
+        reveal={
+          !!streaming && index === partsOfText.length - 1 && text.trimEnd().endsWith(part.text)
+        }
+      />
     </Fragment>
   ));
 }

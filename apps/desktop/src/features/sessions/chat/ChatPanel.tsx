@@ -188,7 +188,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         <ChatNavigation
           turns={turns(transcript.rows)}
           first={scroll.first}
-          jump={scroll.jump}
+          jump={(id) => scroll.jump(id, 0)}
           searching={searching}
           find={find}
           loading={history.loading}

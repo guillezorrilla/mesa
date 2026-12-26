@@ -1,13 +1,14 @@
-import { ArrowDown, ArrowUp, CornerLeftUp, Search, Settings2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, CornerLeftUp, Search, Settings2, X } from 'lucide-react';
 import { use, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
 import { ReadingDialog } from '../reading/ReadingDialog';
 import { ChatReading } from '../reading/reading';
 import type { turns } from './history';
+import { TurnMinimap } from './TurnMinimap';
 import type { useChatFind } from './useChatFind';
 
 type Turn = ReturnType<typeof turns>[number];
@@ -89,23 +90,39 @@ export function ChatNavigation(props: {
         ) : (
           <>
             {sticky && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="min-w-0 justify-start text-muted-foreground"
-                    aria-label="Jump back to prompt"
-                    onClick={() => jump(active.id)}
+              <>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="min-w-0 justify-start text-muted-foreground"
+                      aria-label="Jump back to prompt"
+                      onClick={() => jump(active.id)}
+                    >
+                      <CornerLeftUp aria-hidden />
+                      <span className="truncate">{active.text}</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-h-60 max-w-sm overflow-auto whitespace-pre-wrap break-words">
+                    {active.text}
+                  </TooltipContent>
+                </Tooltip>
+                <Popover key={active.id}>
+                  <PopoverTrigger asChild>
+                    <IconButton size="icon-xs" icon={ChevronDown} label="Expand prompt" />
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    aria-label="Full prompt"
+                    className="w-96 max-w-[90vw]"
                   >
-                    <CornerLeftUp aria-hidden />
-                    <span className="truncate">{active.text}</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent className="max-h-60 max-w-sm overflow-auto whitespace-pre-wrap break-words">
-                  {active.text}
-                </TooltipContent>
-              </Tooltip>
+                    <div className="max-h-[40vh] overflow-auto whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
+                      {active.text}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </>
             )}
             <IconButton
               className="ml-auto"
@@ -120,48 +137,7 @@ export function ChatNavigation(props: {
         {dialog && <ReadingDialog close={() => setDialog(false)} />}
       </div>
       {settings.minimap && turns.length > 1 && (
-        <nav
-          aria-label="Turn minimap"
-          className="absolute top-10 right-1 bottom-3 z-10 flex w-4 flex-col justify-center"
-        >
-          {turns.map((turn, i) => (
-            <Tooltip key={turn.id}>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={`Turn ${i + 1}: ${turn.text.slice(0, 90)}`}
-                  aria-current={active === turn ? 'step' : undefined}
-                  tabIndex={(active ?? turns[0]) === turn ? 0 : -1}
-                  className="group flex min-h-0 max-h-5 flex-1 items-center justify-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => jump(turn.id)}
-                  onKeyDown={(e) => {
-                    const next = (
-                      {
-                        ArrowUp: i - 1,
-                        ArrowDown: i + 1,
-                        Home: 0,
-                        End: turns.length - 1,
-                      } as Record<string, number>
-                    )[e.key];
-                    if (next === undefined) return;
-                    e.preventDefault();
-                    e.currentTarget.closest('nav')?.querySelectorAll('button')[next]?.focus();
-                  }}
-                >
-                  <span
-                    className={cn(
-                      'h-0.5 max-h-full rounded-full group-hover:w-4 group-focus-visible:w-4',
-                      active === turn ? 'w-3 bg-primary' : 'w-2 bg-muted-foreground/50',
-                    )}
-                  />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="left" className="line-clamp-5 break-words">
-                {turn.text.slice(0, 500)}
-              </TooltipContent>
-            </Tooltip>
-          ))}
-        </nav>
+        <TurnMinimap turns={turns} active={active} jump={jump} />
       )}
     </TooltipProvider>
   );

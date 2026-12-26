@@ -1,10 +1,14 @@
 import { Maximize2, Minimize2 } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, use } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { cn } from '@/lib/utils';
+import { ChatReading } from '../reading/reading';
 
 export function ChatTable({ children }: { children: ReactNode }) {
-  const [wide, setWide] = useState(false);
+  const {
+    settings: { wideTables: wide },
+    save,
+  } = use(ChatReading);
   return (
     <div>
       <div className="flex justify-end">
@@ -13,7 +17,7 @@ export function ChatTable({ children }: { children: ReactNode }) {
           icon={wide ? Minimize2 : Maximize2}
           label={wide ? 'Fit table' : 'Widen table'}
           active={wide}
-          onClick={() => setWide(!wide)}
+          onClick={() => save({ wideTables: !wide })}
         />
       </div>
       <div

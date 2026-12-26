@@ -577,6 +577,15 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
     document.querySelector<HTMLButtonElement>(
       `[data-chat-message="r3"] button[aria-label="${label}"]`,
     ) ?? undefined;
+  const marks = document.querySelectorAll<HTMLButtonElement>(
+    'nav[aria-label="Turn minimap"] button',
+  );
+  expect(marks).toHaveLength(45);
+  await press(marks[0], 'Home');
+  await press(marks[0], 'ArrowDown');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Turn 2: Survey 2');
+  await press(marks[0], 'End');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Turn 108: Survey 108');
   await click(action('Raw Markdown'));
   await click(action('Quote message'));
   await click(button('Turn 108: Survey 108'));
@@ -607,6 +616,8 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
       }),
     );
   const render = vi.spyOn(markdown, 'MarkdownView');
+  await live('The lighthouse is on the western shore');
+  expect(document.querySelector('[data-stream-tail]')?.textContent).toContain('shore');
   const table = 'Settled paragraph\n\n| A | B |\n| --- | --- |\n| x | y |\n';
   await live(`${table}| partial`);
   expect(document.querySelector('tbody')?.textContent).toBe('xy');
@@ -620,6 +631,7 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
   expect(render.mock.calls.filter(([p]) => p.text === 'Settled paragraph')).toHaveLength(1);
   render.mockRestore();
   await live(rich, false);
+  expect(document.querySelector('[data-stream-tail]')).toBeNull();
   expect(region()?.textContent).toBe(rich);
   const announcement = region()?.firstChild;
   await live(rich, false);
@@ -642,6 +654,7 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
       (r) => r.textContent === 'Cmd+Enter',
     ),
   );
+  await click(button('Smooth streaming text'));
   await click(button('Spellcheck'));
   await click(button('Turn minimap'));
   await click(button('Show timestamps'));
@@ -651,6 +664,10 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
   expect(document.querySelector('nav[aria-label="Turn minimap"]')).toBeNull();
   expect(document.querySelector('[data-chat-row] time')).toBeNull();
   expect(composer()?.getAttribute('spellcheck')).toBe('false');
+  await live('The light is on');
+  expect(document.querySelector('[data-stream-tail]')).toBeNull();
+  await live(table, false);
+  expect(button('Fit table')).toBeTruthy();
   await fill(composer(), 'Keep the lamp');
   await press(composer(), 'Enter');
   expect(onSend).not.toHaveBeenCalled();

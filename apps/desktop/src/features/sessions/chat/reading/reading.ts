@@ -14,6 +14,8 @@ const defaults = {
   shortcut: 'enter' as 'enter' | 'command',
   spellcheck: true,
   wrap: false,
+  wideTables: false,
+  smooth: true,
 };
 type Reading = typeof defaults;
 export const ChatReading = createContext({
