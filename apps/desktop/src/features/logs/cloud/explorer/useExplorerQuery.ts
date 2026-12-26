@@ -34,7 +34,7 @@ export function useExplorerQuery(
   };
   const run = (next: string) => apply({ ...filters, filter: next.trim() || undefined });
   const runEditor = (next: string) =>
-    apply(next === active ? filters : { ...filters, ...editedSearch(next) });
+    apply(next === active ? filters : { ...filters, ...editedSearch(next, filters.filter) });
   const add = (clause: string, exclude = false) => run(withClause(ran, clause, exclude));
   // A clause the fields pane sets: in, excluded, or taken out, on its own line of the query that
   // ran (what the pane and the chips show), so an edit not run yet is not run with it.

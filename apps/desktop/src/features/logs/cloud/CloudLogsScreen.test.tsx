@@ -917,4 +917,9 @@ test('Explorer: literal search, recent and suggested queries run without asking 
   await attached();
   expect(lastRead(calls)).toContain('--severity=warning');
   expect(search?.value).toBe('');
+  const either = '(httpRequest.status=500) OR (httpRequest.status=503)';
+  await fill(editor, `severity>=ERROR\nAND ${either}`);
+  await click(q('button[title="Run (Cmd+Enter)"]'));
+  await attached();
+  expect(lastRead(calls)).toContain(`--filter=${either}`);
 });

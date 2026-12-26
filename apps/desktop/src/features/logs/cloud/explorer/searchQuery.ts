@@ -19,7 +19,7 @@ export function searchQuery({ severity, text, filter }: CloudFilters) {
 }
 
 /** Only lift the controls' exact syntax back out. Other Logging expressions stay intact. */
-export function editedSearch(query: string): CloudFilters {
+export function editedSearch(query: string, previous?: string): CloudFilters {
   const raw = query.trim();
   const [head, ...rest] = raw.split('\nAND ');
   const severity = CLOUD_SEVERITIES.find((level) => head === `severity>=${level.toUpperCase()}`);
@@ -32,7 +32,11 @@ export function editedSearch(query: string): CloudFilters {
     (severity || text) &&
     (!remaining || (remaining.startsWith('(') && remaining.endsWith(')')))
   ) {
-    return { severity, text, filter: remaining.slice(1, -1) || undefined };
+    return {
+      severity,
+      text,
+      filter: remaining === `(${previous})` && previous ? previous : remaining || undefined,
+    };
   }
   return { severity: undefined, text: undefined, filter: raw || undefined };
 }

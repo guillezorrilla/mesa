@@ -8,7 +8,6 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/calls/useCommand';
 import type { CloudFilters } from '@/lib/client/projects/logs';
-import { useResetState } from '@/lib/useResetState';
 import type { CloudMode } from '@/lib/window/workspaceView';
 import { CloudFilterBar } from './CloudFilterBar';
 import { projectsLabel } from './entries/cloudLines';
@@ -20,6 +19,7 @@ import type { CloudLogsView } from './types';
 import { useCloudLogsConfig } from './useCloudLogsConfig';
 import { CloudQueryLibrary } from './views/CloudQueryLibrary';
 import { SaveViewDialog } from './views/SaveViewDialog';
+import { useRecentQueries } from './views/useRecentQueries';
 
 /**
  * Logs' main area (CONTEXT.md, Cloud Logs): the setup until logs.gcp is set, then
@@ -38,22 +38,7 @@ export function CloudLogsScreen(props: {
   const asks = useCommand('logs.asks');
   const [saving, setSaving] = useState(false);
   const { mode } = props;
-  // Keep recent searches in this window only, within the configured projects.
-  const [recent, setRecent] = useResetState<CloudFilters[]>([], gcp?.projects.join(','));
-  const remember = (query: CloudFilters) => {
-    const { text, severity, filter } = query;
-    const next = { text, severity, filter };
-    if (text || severity || filter) {
-      setRecent((items) =>
-        [
-          next,
-          ...items.filter(
-            (item) => item.text !== text || item.filter !== filter || item.severity !== severity,
-          ),
-        ].slice(0, 5),
-      );
-    }
-  };
+  const { recent, remember } = useRecentQueries(gcp?.projects.join(','));
   // Kept filters a setup change made stale (a removed env or project) fall back: the view is
   // rewritten once with what is left, and a note says what changed until the next choice.
   const restored = gcp
