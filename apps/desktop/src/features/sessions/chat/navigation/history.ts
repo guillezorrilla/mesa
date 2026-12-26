@@ -71,13 +71,30 @@ export function rowId(row: HomeRow) {
 }
 
 export function turns(rows: HomeRow[]) {
-  return rows.flatMap((row, index) => {
-    if (row.kind === 'run') return [{ id: row.run.id, index, text: row.run.rule }];
-    if (row.kind !== 'message') return [];
+  const result: { id: string; index: number; text: string; prompt: string; reply?: string }[] = [];
+  let promptId: string | undefined;
+  for (const [index, row] of rows.entries()) {
+    if (row.kind === 'run') {
+      promptId = row.promptId;
+      const prompt = row.prompt ?? row.run.rule;
+      result.push({ id: row.run.id, index, prompt, text: mesaPrompt(prompt) ?? prompt });
+    }
+    if (row.kind !== 'message') continue;
     const item = row.message;
-    if (item.from !== 'command' && (item.from !== 'you' || item.reports)) return [];
-    return [{ id: item.turnId ?? item.id, index, text: mesaPrompt(item.text) ?? item.text }];
-  });
+    if (item.from === 'command' || (item.from === 'you' && !item.reports)) {
+      promptId = item.turnId ?? item.id;
+      result.push({
+        id: item.id,
+        index,
+        prompt: item.text,
+        text: mesaPrompt(item.text) ?? item.text,
+      });
+    } else if (item.from === 'agent' && !item.reports) {
+      const turn = result.at(-1);
+      if (turn && (!item.turnId || item.turnId === promptId)) turn.reply = item.text.slice(0, 180);
+    }
+  }
+  return result;
 }
 
 function words(item: ChatItem) {
