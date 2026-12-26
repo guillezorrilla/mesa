@@ -146,7 +146,7 @@ test('a listing that fails shows its message and Retry, which reads again; envs 
             error: {
               code: 'invalid_config',
               message: 'gcloud has no signed-in account: run gcloud auth login',
-              details: { reason: 'signed_out', fix: 'gcloud auth login' },
+              details: { reason: 'signed_out', fix: 'gcloud auth login', action: 'login' },
             },
           }
         : envelope({ current: 'tide-tables-123', projects: PROJECTS.slice(0, 3), groups: {} }),
@@ -164,7 +164,8 @@ test('a listing that fails shows its message and Retry, which reads again; envs 
     );
   expect(alerts()).toEqual([expect.stringContaining('gcloud has no signed-in account')]);
   expect(q('[aria-label="GCP projects"]')).toBeUndefined();
-  const again = () => click(q('[aria-label="Set up Cloud Logs"] [role="alert"] button:last-child'));
+  expect(button('Sign in to Google Cloud')).toBeDefined();
+  const again = () => click(button('Try again'));
   fail = false;
   await again();
   await attached();
