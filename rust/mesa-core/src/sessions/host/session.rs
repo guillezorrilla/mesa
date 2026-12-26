@@ -97,12 +97,22 @@ fn show(s: &Status) {
 }
 
 /// host.ts's `send`: journalled, then written; whether it waits for the turn running.
-fn send(s: &mut Status, session: &Session, runner: &Runner, text: &str, images: &[String]) -> bool {
+fn send(
+    s: &mut Status,
+    session: &Session,
+    runner: &Runner,
+    text: &str,
+    images: &[String],
+    send_id: Option<&str>,
+) -> bool {
     let queued = s.busy;
     s.busy = true;
     let mut sent = json!({"type": "user", "text": text});
     if !images.is_empty() {
         sent["images"] = json!(images);
+    }
+    if let Some(id) = send_id {
+        sent["sendId"] = json!(id);
     }
     session.journal("sent", sent);
     runner.send(text, images);
@@ -247,6 +257,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let launched = crate::agents::runner::Launch {
         session_id,
         resume,
+        fork_point: fork.and(text("forkPoint")),
         fork,
         args,
         acp,
@@ -263,13 +274,14 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         let mut s = lock(&status);
         match goal {
             Some(goal) => {
-                send(&mut s, &session, &runner, &goal, &[]);
+                send(&mut s, &session, &runner, &goal, &[], None);
             }
             None => s.doing = "idle".into(),
         }
         show(&s);
     }
     let (on_status, on_session, watched) = (status.clone(), session.clone(), agent.clone());
+    let chat_call = call.clone();
     let exited = runner.watch(move |line, signal| {
         let mut s = lock(&on_status);
         // Kept as the text it was when it is not JSON (or JSON serde_json is unsure of).
@@ -291,7 +303,11 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             s.limits.saw(snapshot);
         }
         let Some(signal) = signal else { return };
+        let ended = signal.turn_ended;
         apply(&mut s, &on_session, signal);
+        if ended {
+            crate::sessions::input::chat::advance(&chat_call, &on_session.id);
+        }
         show(&s);
     });
     let (on_status, on_session, on_runner) = (status.clone(), session.clone(), runner.clone());
@@ -311,12 +327,35 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             return json!({"ok": false, "error": refused.message});
         }
         let reply = if kind == "send" {
+            let delivery = text("delivery");
+            if delivery == Some("next") && s.busy {
+                return json!({"ok":false,"error":"Another turn started"});
+            }
+            if delivery == Some("steer") && asked_of == "codex" {
+                let prompt = text("text").unwrap_or_default();
+                let images = images_of(request);
+                let Some(verdict) = on_runner.steer(prompt, &images) else {
+                    return json!({"ok":false,"error":"Codex has no active turn to steer"});
+                };
+                drop(s);
+                return match verdict.recv_timeout(std::time::Duration::from_secs(4)) {
+                    Ok(true) => {
+                        on_session.journal("sent",json!({"type":"user","text":prompt,"images":images,"sendId":request["sendId"]}));
+                        json!({"ok":true})
+                    }
+                    Ok(false) => json!({"ok":false,"error":"Codex refused this steer"}),
+                    Err(_) => {
+                        json!({"ok":false,"unsure":true,"error":"Codex did not confirm this steer"})
+                    }
+                };
+            }
             let queued = send(
                 &mut s,
                 &on_session,
                 &on_runner,
                 text("text").unwrap_or_default(),
                 &images_of(request),
+                text("sendId"),
             );
             json!({"ok": true, "queued": queued})
         } else {
@@ -333,7 +372,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                     // hears a reason: a typed one is its next message.
                     let typed = !why.is_empty() && why != super::structured::DENIED;
                     if !heard && typed {
-                        send(&mut s, &on_session, &on_runner, why, &[]);
+                        send(&mut s, &on_session, &on_runner, why, &[], None);
                     }
                 }
                 "interrupt" => {

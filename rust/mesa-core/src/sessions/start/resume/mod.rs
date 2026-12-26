@@ -154,6 +154,8 @@ pub fn resume(
         "additional",
         "agentSessionId",
         "forkOf",
+        "forkPoint",
+        "forkCut",
         "goal",
         "bot",
         "reads",

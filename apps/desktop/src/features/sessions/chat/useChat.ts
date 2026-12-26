@@ -17,13 +17,15 @@ const SKEW_MS = 5_000;
  * a slash command, written since.
  */
 export const transcriptHolds = (messages: readonly ChatItem[], sent: SentPrompt) =>
-  messages.some(
-    (message) =>
-      (message.from === 'command'
-        ? message.text === sent.prompt.trim()
-        : message.from === 'you' && message.text.includes(sent.prompt.trim())) &&
-      (message.at === null || Date.parse(message.at) >= sent.at - SKEW_MS),
-  );
+  sent.sendId
+    ? messages.some((m) => m.from !== 'steps' && m.sendId === sent.sendId)
+    : messages.some(
+        (message) =>
+          (message.from === 'command'
+            ? message.text === sent.prompt.trim()
+            : message.from === 'you' && message.text.includes(sent.prompt.trim())) &&
+          (message.at === null || Date.parse(message.at) >= sent.at - SKEW_MS),
+      );
 
 /**
  * Session `sessionId`'s chat from its transcript, read again as its hooks write and on the

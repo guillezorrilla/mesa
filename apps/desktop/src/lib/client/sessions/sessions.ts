@@ -2,6 +2,8 @@ import type {
   AdvertisedUrl,
   Agent,
   Answered,
+  ChatAttachment,
+  ChatQueued,
   ConversationSearch,
   CrewRow,
   DecisionDeliveryStatus,
@@ -133,6 +135,32 @@ export const sessionsCommands = {
     Recorded<{ session: string; interrupted: true }>
   >(({ id }) => ['interrupt', '--', id]),
   /** A session's chat, its newest `count` replies and the prompts among them (sessionChat). */
+  'chat.submit': commandWithStdin<
+    {
+      session: string;
+      message: ChatQueued;
+      action: 'send' | 'queue' | 'steer' | 'cancel' | 'edit' | 'deliver';
+      yes?: boolean;
+    },
+    Recorded<{ id: string; queue: ChatQueued[]; waiting?: 'paused' }>
+  >(
+    ({ session }) => ['chat', '--action', '--', session],
+    ({ action, message, yes }) => JSON.stringify({ ...message, action, yes }),
+  ),
+  'chat.attach': commandWithStdin<
+    { session: string; name: string; image: boolean; data: string },
+    ChatAttachment
+  >(
+    ({ session }) => ['chat', '--action', '--', session],
+    ({ name, image, data }) => JSON.stringify({ action: 'attach', name, image, data }),
+  ),
+  'chat.fork': commandWithStdin<
+    { session: string; id: string; count: number },
+    Recorded<SessionRecord>
+  >(
+    ({ session, count }) => ['chat', '--action', '--count', String(count), '--', session],
+    ({ id }) => JSON.stringify({ action: 'fork', id }),
+  ),
   'sessions.chat': commandWith<{ id: string; count: number }, SessionChat>(({ id, count }) => [
     'chat',
     '--count',

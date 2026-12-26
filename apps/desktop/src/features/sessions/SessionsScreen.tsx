@@ -180,10 +180,23 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
                   refused={
                     prompt.refused?.id === props.selectedSession ? prompt.refused.text : undefined
                   }
-                  onSend={(text, form, image) => {
+                  onForked={(id, edit) => {
+                    props.onSelectSession?.(id);
+                    if (edit)
+                      void prompt.send(id, edit.text, edit.form, false, undefined, edit.submission);
+                    else void look();
+                  }}
+                  onSend={(text, form, image, submission) => {
                     // What is sent goes to the chat itself.
                     tabs.show();
-                    void prompt.send(props.selectedSession ?? '', text, form, false, image);
+                    void prompt.send(
+                      props.selectedSession ?? '',
+                      text,
+                      form,
+                      false,
+                      image,
+                      submission,
+                    );
                   }}
                   image={prompt.image}
                   onPickImage={() => prompt.pickImage(props.selectedSession ?? '')}

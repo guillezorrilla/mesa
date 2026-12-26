@@ -10,9 +10,12 @@ import { cn } from '@/lib/utils';
 import { PendingPromptCard } from '../answer/PendingPromptCard';
 import { awaitsAnswer, PromptCard } from '../answer/PromptCard';
 import type { CrewActions } from '../crew/CrewPanel';
-import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
+import type { SendChat, SentPrompt } from '../selected/prompt/useSessionPrompt';
+import { MessageTools } from './actions/MessageTools';
+import { MessageContext, type OnForked, useMessageActions } from './actions/useMessageActions';
 import { AdvisorWait } from './composer/AdvisorWait';
 import { ChatComposer, type FillComposer } from './composer/ChatComposer';
+import { QueueStack } from './composer/QueueStack';
 import { useInterrupt } from './composer/useInterrupt';
 import { SessionControlsPanel } from './controls/SessionControlsPanel';
 import { CrewChat } from './crew/CrewChat';
@@ -41,7 +44,8 @@ type ChatPanelProps = {
   sent?: SentPrompt;
   /** Why the last prompt was not sent: a guardrail's block, or the send's failure. */
   refused?: string;
-  onSend: (prompt: string, form: HTMLFormElement, image?: SessionImage) => void;
+  onSend: SendChat;
+  onForked?: OnForked;
   /** The image picked to send with the next prompt, and picking or dropping it. */
   image?: SessionImage;
   onPickImage?: () => void;
@@ -118,7 +122,9 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
     read,
     newest,
   );
-  return (
+  const actions = useMessageActions(props.sessionId, read, scroller, props.row, props.onForked);
+  const blocked = read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt);
+  const panel = (
     <section
       aria-label={`Session ${props.sessionId} chat`}
       className="relative flex h-full min-w-0 flex-1 flex-col"
@@ -217,13 +223,23 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         <AdvisorWait row={props.row} />
         <CrewStrip />
         {!props.run && <PlanProgress messages={messages} />}
+        <MessageTools />
+        {!props.run && chat?.queue?.length ? (
+          <QueueStack
+            session={props.sessionId}
+            chat={chat}
+            working={interrupt.working}
+            blocked={blocked}
+          />
+        ) : null}
         <ChatComposer
+          chat={chat}
           fieldRef={composer}
           fillRef={props.fillRef}
           sessionId={props.sessionId}
           bot={props.row?.managed && props.row.home ? props.row.bot : undefined}
           acting={props.acting}
-          answerAbove={read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt)}
+          answerAbove={blocked}
           suggestion={chat?.suggestion}
           files={
             props.row?.project
@@ -266,6 +282,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
       </div>
     </section>
   );
+  return <MessageContext value={actions}>{panel}</MessageContext>;
 }
 
 /** The prompt card's place above the composer. */

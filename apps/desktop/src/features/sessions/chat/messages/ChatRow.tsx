@@ -3,12 +3,12 @@ import type { ReactNode } from 'react';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { READING } from '@/components/text/prose';
 import { decoded, isPage, isWeb } from '@/features/files/fileHref';
-import { cn } from '@/lib/utils';
+import { MessageActions } from '../actions/MessageActions';
 import { ChatImage } from './ChatImage';
 import { FileLink } from './FileLink';
 import { FoldedPrompt } from './FoldedPrompt';
 import { isPath } from './isPath';
-import { MessageTime } from './MessageTime';
+
 import { mesaPrompt } from './mesaPrompt';
 import { PathText } from './PathText';
 import { StepRun } from './StepRun';
@@ -41,8 +41,7 @@ export function ChatRow(props: { message: ChatItem; onCopyCode: (code: string) =
   if (message.from === 'steps') return <StepRun run={message} />;
   const folded = message.from === 'you' ? mesaPrompt(message.text) : undefined;
   return (
-    <li className={cn('group/row relative flex', message.from === 'you' && 'justify-end')}>
-      <MessageTime at={message.at} side={message.from === 'you' ? 'right' : 'left'} />
+    <MessageActions message={message}>
       {folded ? (
         <FoldedPrompt summary={folded} text={message.text} />
       ) : message.from === 'you' ? (
@@ -60,6 +59,6 @@ export function ChatRow(props: { message: ChatItem; onCopyCode: (code: string) =
           />
         </div>
       )}
-    </li>
+    </MessageActions>
   );
 }
