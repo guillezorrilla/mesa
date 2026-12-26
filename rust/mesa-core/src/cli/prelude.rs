@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use crate::cli::dispatch::{self, Step};
 
-pub fn run(_command: &str) -> ExitCode {
+pub fn run(hook_output: impl std::io::Write) -> ExitCode {
     let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
     // runCli has no such exit: only the entrypoint's start does.
     if hook_outside_session(&argv) && !crate::serve::served::active() {
@@ -21,7 +21,7 @@ pub fn run(_command: &str) -> ExitCode {
             crate::cli::help::answer(&call).unwrap_or_else(|| crate::cli::unanswered::run(&argv))
         }
         Some(Step::Run(call)) if call.name.split(' ').next() == Some("hook") => {
-            crate::hooks::command::run(&call)
+            crate::hooks::command::run(&call, hook_output)
         }
         _ => crate::cli::unanswered::run(&argv),
     }

@@ -22,7 +22,7 @@ fn main() -> ExitCode {
     let argv: Vec<OsString> = std::env::args_os().collect();
     if let Ok(matches) = cli::command().try_get_matches_from(&argv) {
         let (command, _) = matches.subcommand().unwrap_or((cli::ROOT, &matches));
-        if let Some(code) = dispatch(command) {
+        if let Some(code) = dispatch(command, std::io::stdout()) {
             return code;
         }
     }

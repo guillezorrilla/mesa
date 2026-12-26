@@ -17,7 +17,7 @@ use crate::hooks::plan::*;
 /// A session record, as a value: a field it lacks reads as null.
 pub(crate) type Record = Value;
 
-pub fn run(call: &Call) -> ExitCode {
+pub fn run(call: &Call, out: impl std::io::Write) -> ExitCode {
     // When the hook fired: an event's `at` (processStartedAt).
     let fired = crate::serve::served::started_iso().unwrap_or_else(crate::shared::state::now_iso);
     let failed = |what: &str| {
@@ -34,7 +34,7 @@ pub fn run(call: &Call) -> ExitCode {
     match call.name.as_str() {
         "hook ask-guard" => ask_guard(call, &text).unwrap_or_else(|| failed("the event")),
         "hook plan-guard" => crate::bots::advisor::plan::guard(call, &text),
-        _ => agent_hook(call, &text, &fired).unwrap_or_else(|f| f.answer(call.json)),
+        _ => agent_hook(call, &text, &fired, out).unwrap_or_else(|f| f.answer(call.json)),
     }
 }
 
@@ -57,7 +57,12 @@ pub(crate) fn config_if_any(call: &Call) -> Option<Option<Value>> {
 }
 
 /// `mesa hook <agent>`: `hookEvent`, the event logged and what follows from it.
-fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure> {
+fn agent_hook(
+    call: &Call,
+    input: &str,
+    fired: &str,
+    mut out: impl std::io::Write,
+) -> Result<ExitCode, Failure> {
     let unrecorded = || {
         Failure::internal(format!(
             "mesa {}: the event could not be recorded",
@@ -293,18 +298,16 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     if plan.messages {
         use crate::sessions::input::queue;
         let output = std::cell::Cell::new(None);
-        let write = |words: &str| {
-            use std::io::Write;
+        let mut write = |words: &str| {
             let Some(answer) = hook_answer(agent, &event, &prefix, words) else {
                 return false;
             };
-            let mut out = std::io::stdout().lock();
             let ok = writeln!(out, "{answer}").and_then(|_| out.flush()).is_ok();
             output.set(Some(ok));
             ok
         };
         if let Some(turn) = reports {
-            crate::reports::delivery::at_hook(call, dir, &turn, &event, write);
+            crate::reports::delivery::at_hook(call, dir, &turn, &event, &mut write);
         }
         if output.get().is_none() {
             let used = if prefix.is_empty() {
