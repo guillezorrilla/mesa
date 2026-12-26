@@ -137,6 +137,9 @@ test('leaving the Logs tab and coming back keeps it as left, with no new read: t
     sort.value = 'newest';
     sort.dispatchEvent(new Event('change', { bubbles: true }));
   }
+  await click(button('Query library'));
+  expect(q('[role="dialog"][aria-label="Query library"]')?.textContent).toContain('Saved views');
+  await click(button('Query library'));
   const tabs = q('[role="tablist"][aria-label="Cloud log views"]');
   expect(tabs?.querySelector('[aria-selected="true"]')?.textContent).toContain('Error Reporting');
   expect(tabs?.textContent).toContain('Find recurring and new errors');

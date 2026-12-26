@@ -1,8 +1,17 @@
-import { Download, MessageSquareText, MoreHorizontal, Plus, Settings2, Upload } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  Download,
+  Library,
+  MessageSquareText,
+  MoreHorizontal,
+  Plus,
+  Settings2,
+  Upload,
+} from 'lucide-react';
+import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,35 +19,33 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
-import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { CloudEnvsDialog } from '../setup/CloudEnvsDialog';
+import type { CloudLogsView } from '../types';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { CloudViewsPanel } from './CloudViewsPanel';
 import { SaveViewDialog } from './SaveViewDialog';
+
+type LibraryProps = {
+  view: CloudLogsView;
+  onView: (view: CloudLogsView) => void;
+};
 
 const ROW =
   'group flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring';
 
 /**
- * The list side of Logs (CONTEXT.md, Cloud Logs): the saved views, which open in the Explorer,
+ * The Query library (CONTEXT.md, Cloud Logs): the saved views, which open in the Explorer,
  * with Add view for the filters shown; the newest Ask conversations; and a menu that edits the envs,
  * and exports and imports the views as YAML.
  */
-export function CloudLogsSection(props: {
-  view: WorkspaceView;
-  onView: (view: WorkspaceView) => void;
-}) {
+export function CloudLogsSection(props: LibraryProps) {
   const { views, gcp, refresh, removeView, exportViews, importViews } = useCloudLogsConfig();
   const asks = useCommand('logs.asks');
   const [adding, setAdding] = useState(false);
   const [editingEnvs, setEditingEnvs] = useState(false);
-  const logs = props.view.kind === 'logs' ? props.view : undefined;
-  // A new Ask lands in the list as soon as the view moves to it.
-  useEffect(() => {
-    if (logs?.ask) void asks.refresh();
-  }, [logs?.ask, asks.refresh]);
   return (
     <div className="grid gap-4">
       <div className="grid gap-1">
@@ -72,7 +79,7 @@ export function CloudLogsSection(props: {
         </div>
         <CloudViewsPanel
           views={views}
-          onOpen={(query) => props.onView({ kind: 'logs', mode: 'explorer', query })}
+          onOpen={(query) => props.onView({ mode: 'explorer', query })}
           onRemove={(name) => void removeView(name)}
         />
       </div>
@@ -84,13 +91,12 @@ export function CloudLogsSection(props: {
               <li key={ask.id}>
                 <button
                   type="button"
-                  aria-current={logs?.ask === ask.id ? 'page' : undefined}
+                  aria-current={props.view.ask === ask.id ? 'page' : undefined}
                   className={cn(ROW, 'aria-[current=page]:bg-picked')}
                   onClick={() =>
                     props.onView({
-                      kind: 'logs',
                       mode: 'explorer',
-                      query: ask.turns.at(-1)?.query,
+                      query: ask.turns.at(-1)?.query ?? {},
                       ask: ask.id,
                     })
                   }
@@ -125,7 +131,33 @@ export function CloudLogsSection(props: {
           }}
         />
       )}
-      {adding && <SaveViewDialog filters={logs?.query ?? {}} onDone={() => setAdding(false)} />}
+      {adding && <SaveViewDialog filters={props.view.query} onDone={() => setAdding(false)} />}
     </div>
+  );
+}
+
+export function CloudQueryLibrary(props: LibraryProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="sm" aria-label="Query library">
+          <Library aria-hidden /> Query library
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        aria-label="Query library"
+        className="max-h-[var(--radix-popover-content-available-height)] w-80 overflow-y-auto"
+      >
+        <CloudLogsSection
+          view={props.view}
+          onView={(view) => {
+            setOpen(false);
+            props.onView(view);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }

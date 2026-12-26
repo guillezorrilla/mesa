@@ -39,6 +39,7 @@ export function CloudFilterBar(props: {
   env: string | undefined;
   onMode: (mode: CloudMode) => void;
   onFilters: (filters: CloudFilters) => void;
+  library: ReactNode;
   actions?: ReactNode;
 }) {
   const { filters } = props;
@@ -48,9 +49,12 @@ export function CloudFilterBar(props: {
     <div className="flex flex-wrap items-center gap-2 [&_[data-slot=native-select-wrapper]]:w-auto">
       <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b">
         <TabLine label="Cloud log views" tabs={tabs} value={props.mode} onChange={props.onMode} />
-        <span className="inline-flex items-center gap-1.5 pb-2 text-xs text-muted-foreground">
-          <Cloud aria-hidden className="size-4" /> Google Cloud
-        </span>
+        <div className="flex items-center gap-3 pb-2">
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Cloud aria-hidden className="size-4" /> Google Cloud
+          </span>
+          {props.library}
+        </div>
       </div>
       <CloudProjectSwitcher
         gcp={props.gcp}

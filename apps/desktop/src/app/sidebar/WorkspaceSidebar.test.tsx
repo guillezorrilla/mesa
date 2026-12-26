@@ -74,7 +74,7 @@ test('each place opens its screen, from the rows, the rail and More', async () =
     expect(byTestId('reviews-screen')[0]?.textContent).toContain('Trim the harbour map tiles');
     expect(byTestId('nav-reviews')[0]?.getAttribute('aria-current')).toBe('page');
     await click(byTestId('nav-logs')[0]);
-    expect(document.querySelector('section[aria-label="Logs"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="Query library"]')).not.toBeNull();
     await openMore('doctor');
     expect(byTestId('doctor-panel')).toHaveLength(1);
     await click(labelled('More'));

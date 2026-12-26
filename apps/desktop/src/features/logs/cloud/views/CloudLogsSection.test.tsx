@@ -45,7 +45,7 @@ test("the Logs tab's menu exports the saved views to a folder picked and imports
         : envelope({ views: [{ name: 'prod 5xx', filter: 'httpRequest.status>=500' }] }),
   });
   await renderWithMesa(
-    <CloudLogsSection view={{ kind: 'logs' }} onView={() => {}} />,
+    <CloudLogsSection view={{ mode: 'errors' }} onView={() => {}} />,
     bridge,
     fakePlatform({ folder: '/tmp/share', file: '/tmp/share/views.yaml' }),
   );
@@ -85,7 +85,7 @@ test('own views come first; metric views wait in a closed From metrics group; pa
     config: () => envelope({ ...base, logs: { ...base.logs, views } }),
     'logs asks': () => envelope({ asks: [] }),
   });
-  await renderWithMesa(<CloudLogsSection view={{ kind: 'logs' }} onView={() => {}} />, bridge);
+  await renderWithMesa(<CloudLogsSection view={{ mode: 'errors' }} onView={() => {}} />, bridge);
   await attached();
   const names = (label: string) =>
     [...document.querySelectorAll(`[aria-label="${label}"] li`)].map((li) => li.textContent);
