@@ -22,6 +22,11 @@ import {
 import { ChatPanel } from './ChatPanel';
 import { transcriptHolds } from './useChat';
 
+// KaTeX checks standards mode when MarkdownView imports remark-math, before tests run.
+vi.hoisted(() => {
+  Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat', configurable: true });
+});
+
 beforeEach(() => localStorage.clear());
 
 const at = '2026-09-28T12:00:00.000Z';
@@ -466,10 +471,7 @@ test('a command its agent answers with a reply says nothing of missing output', 
 test('chat_long_history searches, recycles and reads a streaming Bot Home', async ({
   onTestFinished,
 }) => {
-  // happy-dom omits the standards-mode flag that KaTeX checks on import.
-  Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat', configurable: true });
   onTestFinished(() => {
-    Reflect.deleteProperty(document, 'compatMode');
     vi.restoreAllMocks();
     localStorage.removeItem('mesa.chat.default.reading');
     localStorage.removeItem('mesa.chat.default.ccddbb11');
