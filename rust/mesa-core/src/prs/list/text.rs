@@ -33,7 +33,7 @@ pub(super) fn text(prs: &[Value], blocked: &[Value], problems: &[Value], none: &
         .map(|p| {
             let since = &p["since"];
             let n = |k: &str| since[k].as_u64().unwrap_or_default();
-            let evidence = if p["bucket"] == "updated" {
+            let mut evidence = if p["bucket"] == "updated" {
                 let commits = counted(n("commits") as usize, "commit");
                 let replies = if n("replies") == 1 {
                     "reply"
@@ -49,6 +49,11 @@ pub(super) fn text(prs: &[Value], blocked: &[Value], problems: &[Value], none: &
             } else {
                 String::new()
             };
+            let sessions = crate::prs::sessions::words(p);
+            if !sessions.is_empty() {
+                let gap = if evidence.is_empty() { "" } else { "; " };
+                evidence.push_str(&format!("{gap}session {sessions}"));
+            }
             vec![
                 s(p, "project"),
                 format!("#{}", p["number"]),

@@ -15,6 +15,8 @@ import { RowSubject } from './RowSubject';
 export function QueueRow(props: {
   pr: PrRow;
   review?: RowReview;
+  /** The session behind it. */
+  session: ReactNode;
   onOpen: () => void;
   onChecks: () => void;
   /** Its one button. */
@@ -26,7 +28,10 @@ export function QueueRow(props: {
       <TableCell className={cn('pl-1', NARROW.subject)}>
         <RowSubject pr={pr} review={props.review} onOpen={props.onOpen} />
       </TableCell>
-      <TableCell className={cn('whitespace-normal text-[13px]', NARROW.fact, NARROW.firstFact)}>
+      <TableCell className={cn('text-[13px]', NARROW.fact, NARROW.firstFact)}>
+        {props.session}
+      </TableCell>
+      <TableCell className={cn('whitespace-normal text-[13px]', NARROW.fact)}>
         <CommentsFact threads={pr.threads} />
       </TableCell>
       <TableCell className={cn('text-[13px]', NARROW.fact)}>

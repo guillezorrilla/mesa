@@ -13,7 +13,8 @@ import { FoldedText } from '@/components/text/FoldedText';
 import { Muted } from '@/components/text/Muted';
 import { Progress } from '@/components/ui/progress';
 import { useNow } from '@/lib/time/useNow';
-import { reviewSessionsOf } from '../../reviewSessions';
+import { reviewSessionsOf, sessionsBehind } from '../../reviewSessions';
+import { SessionFact } from '../../SessionFact';
 import { progressWords, standing, whyAll } from '../standing';
 import { ReviewRules } from './ReviewRules';
 
@@ -28,6 +29,7 @@ export function AboutPanel(props: {
   const [all, setAll] = useState(false);
   const whole = whyAll(props.since);
   const last = reviewSessionsOf(props.sessions, pr).all.at(-1);
+  const behind = sessionsBehind(props.sessions, pr);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] divide-y text-[13px]">
       <Part name="Description">
@@ -46,6 +48,12 @@ export function AboutPanel(props: {
             ['Branch', <Mono key="branch">{pr.branch}</Mono>],
             ['Into', <Mono key="base">{pr.base}</Mono>],
             ['Updated', relativeAgo(pr.updatedAt, now)],
+            [
+              'Session',
+              behind.length > 0 && (
+                <SessionFact key="session" sessions={behind} board={props.sessions} />
+              ),
+            ],
             [
               'Review',
               last?.review && (

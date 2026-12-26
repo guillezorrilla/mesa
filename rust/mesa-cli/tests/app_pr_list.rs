@@ -318,3 +318,37 @@ fn a_limit_stops_the_read_and_keeps_the_list() {
     assert_eq!(listed["problems"], wait);
     assert_eq!(listed["prs"][0]["since"], first["prs"][0]["since"]);
 }
+
+/// Who is behind each pull request comes from Mesa's own records: a review, findings and a branch,
+/// with no more calls.
+#[test]
+fn the_sessions_behind_them_ask_bitbucket_nothing() {
+    let cove = cove();
+    cove.look(&[]);
+    let (_, before) = cove.look(&[]);
+    let review = json!({"pr": 1, "round": 1, "mode": "drafts", "head": "a".repeat(40)});
+    cove.live.session("ho000001", json!({"bot": "scout"}));
+    cove.live
+        .session("rev00001", json!({"review": review, "parent": "ho000001"}));
+    cove.live.session(
+        "aaaa0001",
+        json!({"name": "Tide alarms", "gitBranch": "feat/tide"}),
+    );
+    let found = json!({"findings": [{"id": "9", "session": "ho000001", "agent": "claude", "score": 8,
+        "at": "2026-01-02T09:00:00Z", "body": "Round once"}]});
+    cove.live.write(
+        ".mesa/default/prs/lantern-cove/4.findings.json",
+        &found.to_string(),
+    );
+    let (listed, asked) = cove.look(&[]);
+    assert_eq!(asked, before);
+    let behind = |number: u32| {
+        let rows = listed["prs"].as_array().unwrap();
+        let row = rows.iter().find(|row| row["number"] == number).unwrap();
+        let session = &row["sessions"][0];
+        json!([session["id"], session["bot"], session["as"]])
+    };
+    assert_eq!(behind(1), json!(["rev00001", "scout", "review"]));
+    assert_eq!(behind(3), json!(["aaaa0001", null, "branch"]));
+    assert_eq!(behind(4), json!(["ho000001", "scout", "findings"]));
+}

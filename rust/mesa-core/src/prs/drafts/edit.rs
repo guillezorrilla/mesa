@@ -52,7 +52,7 @@ fn edited(call: &Call) -> Result<ExitCode, Failure> {
                 Some(session) => {
                     let words = Words {
                         session: &session,
-                        agent: writer(call, &session),
+                        by: writer(call, &session),
                         text,
                         score: findings.score(&rows),
                         general: (at.provider == "github").then(|| is_summary(id)),

@@ -102,19 +102,30 @@ impl Crew {
         ids.filter(|id| self.bot_of(id) == Some(bot)).collect()
     }
 
-    /// The session that works on `branch` of `project`: the newest, before that one that has not ended.
-    pub fn on_branch(&self, project: &str, branch: &str) -> Option<&Value> {
+    pub fn records(&self) -> impl Iterator<Item = &Value> {
+        self.records.values()
+    }
+
+    /// The sessions that work on `branch` of `project`, newest first: in a worktree made for it, or
+    /// where their agent went to it.
+    pub fn on_branch(&self, project: &str, branch: &str) -> Vec<&Value> {
         let on = |r: &&Value| {
-            let own = r["worktree"]["branch"].as_str().or(r["gitBranch"].as_str());
             r["project"] == project
-                && own == Some(branch)
+                && (r["worktree"]["branch"] == branch || r["gitBranch"] == branch)
                 && r["kind"] == "interactive"
                 && r["agent"] != "terminal"
                 // A review's worktree is on the branch of the pull request it reads.
                 && r.get("review").is_none()
         };
-        let found = self.records.values().filter(on);
-        found.max_by_key(|r| (!is_over(r), r["startedAt"].as_str()))
+        let mut found: Vec<&Value> = self.records().filter(on).collect();
+        found.sort_by_key(|r| std::cmp::Reverse((r["startedAt"].as_str(), r["id"].as_str())));
+        found
+    }
+
+    /// The session that wrote `branch` of `project`: the newest, before that one that has not ended.
+    pub fn author(&self, project: &str, branch: &str) -> Option<&Value> {
+        let on = self.on_branch(project, branch);
+        on.iter().find(|r| !is_over(r)).or(on.first()).copied()
     }
 
     /// The sessions of `bot` not over yet, newest first, so a child comes before its parent.
