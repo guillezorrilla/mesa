@@ -91,6 +91,14 @@ fn chat_switch_preserves_settings_for_claude() {
     assert_eq!(controls["data"]["model"], "sonnet");
     assert_eq!(controls["data"]["effort"], "high");
     assert_eq!(record(&live, id)["agentMode"], "auto");
+    live.write("argv", "");
+    let switched = live.json(&["sessions", "view", id, "terminal", "--json"], &[]);
+    assert_eq!(switched["ok"], true, "{switched}");
+    let argv = once(&live, "argv", "--resume");
+    assert!(
+        argv.contains("--permission-mode auto --model sonnet --effort high"),
+        "{argv}"
+    );
 }
 
 #[test]

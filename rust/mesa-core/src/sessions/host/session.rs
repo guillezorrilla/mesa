@@ -278,6 +278,17 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             Some(Some(value)) => crate::shared::formats::js_json::as_js(&value),
             _ => json!(line),
         };
+        // A reader can switch views as soon as the open reply makes the controls visible.
+        if let Some(sid) = signal.as_ref().and_then(|s| s.session_id.as_deref())
+            && !sid.is_empty()
+            && s.recorded.as_deref() != Some(sid)
+            && let Some(Ok(_)) =
+                crate::sessions::record::store::update(&on_session.sessions, &on_session.id, |_| {
+                    vec![("agentSessionId", Some(json!(sid)))]
+                })
+        {
+            s.recorded = Some(sid.to_owned());
+        }
         on_session.journal("event", raw.clone());
         if let Some(log) = &mut s.unhooked {
             log.saw(&raw);
@@ -412,13 +423,5 @@ fn apply(s: &mut Status, session: &Session, signal: Signal) {
     }
     if let Some(cost) = signal.cost {
         s.cost = cost;
-    }
-    if let Some(sid) = signal.session_id.filter(|sid| !sid.is_empty())
-        && s.recorded.as_deref() != Some(sid.as_str())
-    {
-        s.recorded = Some(sid.clone());
-        let _ = crate::sessions::record::store::update(&session.sessions, &session.id, |_| {
-            vec![("agentSessionId", Some(json!(sid)))]
-        });
     }
 }

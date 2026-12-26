@@ -32,6 +32,15 @@ pub(crate) fn empty(r: &Map<String, Value>) -> bool {
             .is_some_and(|events| events.iter().any(|e| e["type"] == "send"))
 }
 
+/// A prompt typed in the terminal is recorded by the hook alone.
+pub(super) fn unprompted(ctx: &Ctx, r: &Map<String, Value>) -> bool {
+    empty(r)
+        && r.get("id").and_then(Value::as_str).is_some_and(|id| {
+            crate::hooks::events::read(&Path::new(&ctx.sessions).join("events"), id)
+                .is_some_and(|events| !events.iter().any(|e| e["event"] == "UserPromptSubmit"))
+        })
+}
+
 /// Carry the conversation and settings after the previous process has stopped.
 pub(super) fn prepare(
     ctx: &Ctx,
@@ -44,7 +53,8 @@ pub(super) fn prepare(
     if text("view") == Some("structured") {
         // Codex assigns a thread id before it writes a rollout. ACP can do the same.
         if let Some(id) = next.get("agentSessionId").and_then(Value::as_str)
-            && (empty(old) || agent == "codex" && next.get("view").is_some_and(|v| v == "terminal"))
+            && (agent == "codex" && next.get("view").is_some_and(|v| v == "terminal")
+                || unprompted(ctx, old))
             && crate::usage::readers::transcript(agent, id) == Some(None)
         {
             next.shift_remove("agentSessionId");
@@ -95,13 +105,20 @@ pub(super) fn prepare(
         && let Some(preset) = crate::agents::permission_modes::CODEX_PRESETS
             .iter()
             .find(|p| turn["approval_policy"] == p.1 && turn["sandbox_policy"]["type"] == p.3)
-        && next.get("agentMode").is_none_or(|saved| {
-            saved == "full-access" || saved == preset.0 || preset.0 == "read-only"
-        })
+        && may_restore(&ctx.config["agents"]["codex"], next, preset.0, preset.3)
         && crate::profile::managed::agents::mode(agent, preset.0).is_ok()
     {
         next.insert("agentMode".into(), preset.0.into());
     }
+}
+
+/// A rollout may narrow a launch setting. A partial or custom profile is not a preset.
+fn may_restore(profile: &Value, next: &Map<String, Value>, preset: &str, sandbox: &str) -> bool {
+    if let Some(saved) = next.get("agentMode") {
+        return saved == "full-access" || saved == preset || preset == "read-only";
+    }
+    profile.get("sandbox").is_none_or(|s| s == sandbox)
+        && (preset != "full-access" || profile["approvalPolicy"] != "on-request")
 }
 
 /// One terminal launch for switch, wake and resume. An empty Claude session has a

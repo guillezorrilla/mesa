@@ -434,7 +434,7 @@ fn its_shell_knows_the_session_in_either_view() {
 }
 
 #[test]
-fn a_codex_session_switches_between_terminal_and_chat_before_its_first_message() {
+fn chat_switch_preserves_settings_and_the_empty_codex_thread_id_until_terminal() {
     let live = home();
     let id = opened(&live, "terminal");
     assert!(record(&live, &id)["agentSessionId"].is_null());

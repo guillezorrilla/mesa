@@ -105,7 +105,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
     }
     // resumeCommand: a background job's id, else the conversation's; its window attaches to a job.
     let conversation = text("backgroundId").or(text("agentSessionId"));
-    if conversation.is_none() && !restart::empty(&found) {
+    if conversation.is_none() && !restart::unprompted(ctx, &found) {
         let message = format!("session {id} has no conversation to reopen");
         return Some(Err(("usage", message)));
     };

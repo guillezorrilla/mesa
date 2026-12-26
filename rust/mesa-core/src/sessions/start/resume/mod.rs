@@ -37,7 +37,9 @@ pub fn resume(
         return Some(Err((failure.code, failure.message)));
     }
     let project = text("project")?.to_owned();
-    if text("backgroundId").or(text("agentSessionId")).is_none() && !super::restart::empty(old) {
+    if text("backgroundId").or(text("agentSessionId")).is_none()
+        && !super::restart::unprompted(ctx, old)
+    {
         let open = if project == GENERAL {
             "--general"
         } else {
