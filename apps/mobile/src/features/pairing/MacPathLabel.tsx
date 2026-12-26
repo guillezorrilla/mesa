@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
-import { macPathText } from '../../mac/macPathText';
+import { macPathText } from '../mac/macPathText';
 
 const ICONS = { lan: Wifi, tailscale: Network, relay: Cloud } as const;
 

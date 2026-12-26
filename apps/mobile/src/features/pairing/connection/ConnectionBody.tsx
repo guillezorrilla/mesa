@@ -5,8 +5,8 @@ import { Screen } from '@/components/Screen';
 import { Text } from '@/components/ui/text';
 import { useNow } from '@/lib/useNow';
 import type { CallLog } from '../../mac/callLog';
+import { MacPathLabel } from '../MacPathLabel';
 import { connectionText } from './connectionText';
-import { MacPathLabel } from './MacPathLabel';
 import { timeParts, usualTime } from './usualTime';
 
 /** The path in use, one sentence on how the line is doing, and the usual time of a call. */
@@ -31,7 +31,7 @@ export function ConnectionBody({ name, path, log }: { name: string; path: MacPat
         ) : (
           <Text className="text-xl font-medium">No call answered yet</Text>
         )}
-        <Text variant="muted">Usual time of a call</Text>
+        {time ? <Text variant="muted">Usual time of a call</Text> : null}
       </View>
     </Screen>
   );

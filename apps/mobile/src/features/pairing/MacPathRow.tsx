@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { macPathText } from '../mac/macPathText';
-import { MacPathLabel } from './connection/MacPathLabel';
+import { MacPathLabel } from './MacPathLabel';
 
 /** Which path the phone takes to this Mac, opening how that line is doing (ConnectionScreen). */
 export function MacPathRow({ path, onPress }: { path: MacPath; onPress: () => void }) {

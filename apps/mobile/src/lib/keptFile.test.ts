@@ -1,6 +1,6 @@
+import { memoryFiles } from '@mesa/core/testing';
 import { expect, test } from 'vitest';
 import { keptFile } from './keptFile';
-import { memoryFiles } from './memoryFiles';
 
 test('a value is read back from its file, one over the limit leaves none, and remove empties it', () => {
   const files = memoryFiles();

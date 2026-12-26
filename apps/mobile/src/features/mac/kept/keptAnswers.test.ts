@@ -1,6 +1,6 @@
 import { callResults, type PhoneDetail, type PhoneRow } from '@mesa/core/phone';
+import { memoryFiles } from '@mesa/core/testing';
 import { expect, test } from 'vitest';
-import { memoryFiles } from '../../../lib/memoryFiles';
 import { keptAnswers } from './keptAnswers';
 
 const row: PhoneRow = {
@@ -36,6 +36,12 @@ test('only the session opened last is kept, and no call outside the tabs', () =>
   expect(answers.get('mac-a', { method: 'session', id: 's1' })).toBeUndefined();
   expect(answers.get('mac-a', { method: 'session', id: 's2' })?.result.row.id).toBe('s2');
   expect([...texts.keys()]).toEqual(['answer-mac-a-session.json']);
+});
+
+test('no terminal output is kept with a session', () => {
+  const texts = new Map<string, string>();
+  run(texts).keep('mac-a', { method: 'session' }, { ...detail('s1'), tail: ['$ cat plan.md'] });
+  expect([...texts.values()].join()).not.toContain('plan.md');
 });
 
 test("unpairing removes that Mac's files alone, and an answer still on its way is not kept", () => {

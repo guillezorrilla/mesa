@@ -51,7 +51,7 @@ Epic #902 pairs an iPhone with Mesa so a person is pinged when a session needs t
 
 **No account.** The pairing is the authentication (ADR-0014's amendment). The app keeps the pairing key in the Keychain and, since #1326, the Mac's last answers in its caches (below).
 
-**The last answers are kept on the phone (#1326, 2026-12-25).** Every cold start waited one round trip on a busy screen, longer on the relay. The phone now keeps the last answer to `sessions`, `inbox`, `usage`, `prs` and the last opened `session`, per paired Mac, and shows it with its age while the Mac is asked again (`features/mac/kept/`). They hold sessions' text in the clear, so they stay in the app's own container, in its caches folder, which no backup takes and iOS may empty; they are at most 1 MB a Mac, an equal part per call, and Unpair removes that Mac's. One this version of the app cannot read (`callResults`) is dropped. Diffs, files and terminal output are never kept.
+**The last answers are kept on the phone (#1326, 2026-12-25).** Every cold start waited one round trip on a busy screen, longer on the relay. The phone now keeps the last answer to `sessions`, `inbox`, `usage`, `prs` and the last opened `session`, per paired Mac, and shows it with its age while the Mac is asked again (`features/mac/kept/`). They hold sessions' text in the clear, so they stay in the app's own container, in its caches folder, which no backup takes and iOS may empty; they are at most 1 MB a Mac, each call with its own part of it, and Unpair removes that Mac's. One this version of the app cannot read (`callResults`) is dropped. Diffs, files and terminal output are never kept.
 
 ## Evidence
 

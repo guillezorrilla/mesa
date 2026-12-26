@@ -1,8 +1,9 @@
 import type { PhoneRow } from '@mesa/core/phone';
-import { startTransition, useEffect, useEffectEvent, useState, useTransition } from 'react';
+import { startTransition, useEffect, useState, useTransition } from 'react';
 import { settled } from '@/lib/settled';
 import { useRepeatWhileActive } from '@/lib/useRepeatWhileActive';
 import { useGates } from '../gates/useGates';
+import { useAskKept } from '../mac/kept/useAskKept';
 import type { Mac } from '../mac/macsContext';
 import { rememberMac } from '../mac/sessionMacs';
 import { useMacs } from '../mac/useMacs';
@@ -98,10 +99,7 @@ export function useAgentsLive() {
     open.refresh();
   };
   useRepeatWhileActive(RENEW_MS, () => relist(startTransition));
-  const relistKept = useEffectEvent(() => {
-    if (kept.length) relist(startTransition);
-  });
-  useEffect(() => relistKept(), []);
+  useAskKept(kept.length > 0, () => relist(startTransition));
 
   /** Shows `update` to the row's list at once, then asks its Mac; a refusal relists. */
   const showThenAsk = (

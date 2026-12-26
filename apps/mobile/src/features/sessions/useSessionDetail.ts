@@ -1,7 +1,8 @@
 import { type PhoneDetail, REWATCH_MS, SESSION_REPLIES } from '@mesa/core/phone';
-import { startTransition, useEffect, useEffectEvent, useState, useTransition } from 'react';
+import { startTransition, useState, useTransition } from 'react';
 import { settled } from '@/lib/settled';
 import { useRepeatWhileActive } from '@/lib/useRepeatWhileActive';
+import { useAskKept } from '../mac/kept/useAskKept';
 import type { MacLink } from '../mac/macLink';
 import { keepLast, tryCall } from '../mac/tryCall';
 import { useMac } from '../mac/useMac';
@@ -51,10 +52,7 @@ export function useSessionDetail(id: string) {
     const next = read(link, id, count, detail);
     startTransition(() => setDetail(next));
   };
-  const askIfKept = useEffectEvent(() => {
-    if (kept) again();
-  });
-  useEffect(() => askIfKept(), []);
+  useAskKept(kept !== undefined, again);
   const older = () => {
     const more = Math.min(count + PAGE, SESSION_REPLIES.most);
     if (more === count || loadingOlder) return;

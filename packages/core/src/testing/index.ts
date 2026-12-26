@@ -5,6 +5,7 @@ export * from './agents.js';
 export * from './env.js';
 export * from './errors.js';
 export * from './git.js';
+export * from './memory-files.js';
 export * from './pairing-broker.js';
 export * from './prompts.js';
 export * from './sessions.js';

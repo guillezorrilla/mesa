@@ -1,18 +1,27 @@
 import { type CallResult, callResults, type PhoneCall } from '@mesa/core/phone';
 import { keptFile, type TextFile } from '../../../lib/keptFile';
 
-/** The calls whose last answer is kept: the tabs', and the session opened last. */
-const KEPT = ['sessions', 'inbox', 'usage', 'prs', 'session'] as const;
-export type KeptMethod = (typeof KEPT)[number];
+/**
+ * The calls whose last answer is kept, the tabs' and the session opened last, and the most bytes of
+ * each: 1 MB a Mac in all, most of it the conversation's. A larger answer is not kept.
+ */
+const MAX_BYTES = {
+  sessions: 100_000,
+  inbox: 100_000,
+  usage: 100_000,
+  prs: 100_000,
+  session: 600_000,
+};
+export type KeptMethod = keyof typeof MAX_BYTES;
+const KEPT = Object.keys(MAX_BYTES) as KeptMethod[];
 export type KeptCall = Extract<PhoneCall, { method: KeptMethod }>;
 /** An answer as last given, and when. */
 export type KeptAnswer<M extends KeptMethod> = { at: number; result: CallResult<M> };
 
-/** One Mac's answers take at most 1 MB, an equal part each; a larger answer is not kept. */
-const MAX_BYTES = 1_000_000 / KEPT.length;
+const isKept = (method: string): method is KeptMethod => method in MAX_BYTES;
 
-const isKept = (method: string): method is KeptMethod =>
-  (KEPT as readonly string[]).includes(method);
+/** `result` as it is kept: a session's without its terminal output, which never is. */
+const withoutOutput = (result: object) => ('tail' in result ? { ...result, tail: [] } : result);
 
 /** The answer a file holds; undefined when this version of the app cannot read it. */
 const parse = (method: KeptMethod) => (text: string) => {
@@ -33,7 +42,7 @@ export function keptAnswers(open: (name: string) => TextFile, now: () => number)
   const files = new Map<string, ReturnType<typeof load>>();
   const dropped = new Set<string>();
   const load = (name: string, method: KeptMethod) => {
-    const file = keptFile(open(name), parse(method), undefined, MAX_BYTES);
+    const file = keptFile(open(name), parse(method), undefined, MAX_BYTES[method]);
     // One an older version kept and this one cannot read is of no more use.
     if (!file.get()) file.remove();
     return file;
@@ -49,7 +58,10 @@ export function keptAnswers(open: (name: string) => TextFile, now: () => number)
     keep<M extends PhoneCall['method']>(mac: string, call: { method: M }, result: CallResult<M>) {
       if (!isKept(call.method) || dropped.has(mac)) return;
       try {
-        fileOf(mac, call.method).set({ at: now(), result } as KeptAnswer<KeptMethod>);
+        fileOf(mac, call.method).set({
+          at: now(),
+          result: withoutOutput(result),
+        } as KeptAnswer<KeptMethod>);
       } catch {}
     },
     /** The last answer to `call`; for `session`, only when that session was the last one read. */

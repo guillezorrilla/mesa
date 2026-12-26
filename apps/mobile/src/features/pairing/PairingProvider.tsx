@@ -23,8 +23,9 @@ export function PairingProvider({ children }: { children: ReactNode }) {
       await pairingClient(fetch, pairing.broker)
         .remove(pairing.pairingId, pairing.phoneToken)
         .catch(() => undefined);
-    await pairingStore.forget(pairingId);
+    // First, so a file that cannot be removed leaves the Mac paired, to be unpaired again.
     macAnswers.drop(pairingId);
+    await pairingStore.forget(pairingId);
     setPairings((all) => all.filter((p) => p.pairingId !== pairingId));
   };
 

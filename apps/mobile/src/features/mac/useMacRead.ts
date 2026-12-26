@@ -1,7 +1,8 @@
 import type { CallResult, PhoneCall } from '@mesa/core/phone';
-import { startTransition, use, useEffect, useEffectEvent, useState, useTransition } from 'react';
+import { startTransition, use, useState, useTransition } from 'react';
 import { settled } from '@/lib/settled';
 import type { KeptCall } from './kept/keptAnswers';
+import { useAskKept } from './kept/useAskKept';
 import { MacContext } from './macContext';
 import { keepLast, type MacRead, tryCall } from './tryCall';
 
@@ -58,10 +59,6 @@ export function useMacRead<M extends PhoneCall['method']>(
     const next = read(answer);
     start(() => setShown({ answer: next, stale: false }));
   };
-  const askIfStale = useEffectEvent(() => {
-    if (stale) ask(startTransition);
-  });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another Mac's kept answer is asked again too
-  useEffect(() => askIfStale(), [link]);
+  useAskKept(stale, () => ask(startTransition), link);
   return { answer, again: () => ask(startTransition), pull: () => ask(startPull), refreshing };
 }

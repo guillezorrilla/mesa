@@ -30,10 +30,19 @@ test('a timeout or a redial is said with its reason until the Mac answers, then 
   });
   expect(text('relay', [redial, timeout])).toEqual({
     trouble: true,
-    text: 'Connecting to Studio again: the connection to the relay closed (just now).',
+    text: 'The connection to the relay closed (just now), so your phone opens a new one to Studio.',
   });
+  expect(text('relay', [{ ...redial, lost: 'direct' }]).text).toBe(
+    "The direct connection to Studio closed (just now), so calls go through Mesa's relay.",
+  );
   expect(text('lan', [call({ outcome: 'failed' }), timeout])).toEqual({
     trouble: false,
     text: 'Reconnected to Studio after a dead line: a call got no answer in 10 s (3m ago).',
   });
+});
+
+test('a call that timed out while the Mac answered another is no dead line', () => {
+  const slow = call({ method: 'prs', at: now - 95_000, ms: 90_000, outcome: 'timeout' });
+  const meanwhile = call({ at: now - 30_000 });
+  expect(text('lan', [slow, meanwhile])).toEqual(text('lan', [meanwhile]));
 });

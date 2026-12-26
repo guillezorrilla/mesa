@@ -89,7 +89,12 @@ export function AgentList({
                 />
               </View>
             ) : (
-              <UpdatedLine key={one.mac} at={one.keptAt} className="px-4" />
+              <UpdatedLine
+                key={one.mac}
+                at={one.keptAt}
+                name={several ? nameOf(one.mac) : undefined}
+                className="px-4"
+              />
             ),
           )}
           <AgentFilters macs={macs} projects={projects} filter={shown} onChange={onFilter} />
