@@ -130,3 +130,26 @@ test('a shared session is marked on its card until its link ends, and the mark o
   expect(asked).toEqual(['aaaaaaaa']);
   expect((await card(false, at('2026-01-01T00:00:00.000Z')))('session-shared')).toEqual([]);
 });
+
+test('a card shows its coding agent icon in both full and compact views, and none for a plain terminal', async () => {
+  for (const [agent, label] of [
+    ['claude', 'Claude Code'],
+    ['codex', 'Codex'],
+    ['antigravity', 'Antigravity CLI'],
+  ] as const) {
+    for (const compact of [false, true]) {
+      const row = { ...managedRow('aaaaaaaa', { agent }), depth: 0 } as TreeRow;
+      const button = (await card(compact, row))('sidebar-session')[0];
+      const logo = button?.querySelector(`[data-logo="${agent}"]`);
+      expect(logo).not.toBeNull();
+      expect(logo?.parentElement?.getAttribute('aria-label')).toBe(label);
+      expect(logo?.parentElement?.getAttribute('title')).toBe(label);
+    }
+  }
+  const terminal = {
+    ...managedRow('bbbbbbbb', { kind: 'terminal', agent: 'terminal' }),
+    depth: 0,
+  } as TreeRow;
+  const button = (await card(false, terminal))('sidebar-session')[0];
+  expect(button?.querySelector('[data-logo]')).toBeNull();
+});

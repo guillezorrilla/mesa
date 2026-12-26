@@ -209,3 +209,15 @@ test("a worker row archives its own session from its hover X and its right-click
   await click(items[0]);
   expect(archived).toEqual(['tides001', 'buoys001']);
 });
+
+test('worker rows show each worker agent icon', async () => {
+  const { byTestId } = await sidebar([
+    SESSIONS[0] as (typeof SESSIONS)[number],
+    child('codex001', 1, { agent: 'codex', name: 'codex-worker' }),
+    child('agy00001', 2, { agent: 'antigravity', name: 'agy-worker' }),
+  ]);
+  const logos = byTestId('sidebar-worker').map((row) =>
+    row.querySelector('[data-logo]')?.getAttribute('data-logo'),
+  );
+  expect(logos).toEqual(['codex', 'antigravity']);
+});

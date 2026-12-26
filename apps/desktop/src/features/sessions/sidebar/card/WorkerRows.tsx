@@ -3,6 +3,7 @@ import { crewTitle, doingNow, reportedState, shortAgo } from '@mesa/core/browser
 import { TriangleAlert, X } from 'lucide-react';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
+import { SessionAgentIcon } from '../../state/SessionAgentIcon';
 import { StateIcon } from '../../state/StateIcon';
 import { useUnreadContext } from '../../useUnread';
 import { SessionsMenu } from './SessionsMenu';
@@ -97,12 +98,12 @@ export function WorkerRows(props: {
                 {/* Clears the time, and the setup mark, which sit over this line's end. */}
                 <span
                   className={cn(
-                    'truncate',
+                    'flex min-w-0 items-center gap-1.5',
                     setups.length ? 'pr-15' : 'pr-10',
-                    unread && 'font-bold',
                   )}
                 >
-                  {title}
+                  <SessionAgentIcon agent={session.agent} />
+                  <span className={cn('truncate', unread && 'font-bold')}>{title}</span>
                 </span>
                 {doing && (
                   <span

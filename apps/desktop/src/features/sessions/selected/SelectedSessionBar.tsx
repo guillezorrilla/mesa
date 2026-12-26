@@ -20,6 +20,7 @@ import type { ShownView } from '../chat/view/useSessionView';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
 import { AlertDot } from '../pane/header/PaneSwitch';
 import type { SidePaneView } from '../pane/useSidePane';
+import { SessionAgentIcon } from '../state/SessionAgentIcon';
 import { AgentSwitcher } from './AgentSwitcher';
 import { SelectedSessionDetails } from './details/SelectedSessionDetails';
 
@@ -141,7 +142,10 @@ export function SelectedSessionBar({
             onHandoff={(agent) => onDialog({ kind: 'handoff', row, agent })}
           />
         ) : (
-          <span className="text-xs text-muted-foreground">{row?.agent}</span>
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <SessionAgentIcon agent={row?.agent} decorative className="size-3.5 opacity-100" />
+            {row?.agent}
+          </span>
         )}
         {row && recoverable(row) && (
           <span className="text-xs text-state-waiting">Terminal ended</span>

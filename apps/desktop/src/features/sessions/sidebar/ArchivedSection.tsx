@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
 import { RemoveDialog } from '../dialogs/ending/RemoveDialog';
+import { SessionAgentIcon } from '../state/SessionAgentIcon';
 import { useSessionAct } from '../useSessionAct';
 import { useSessionCommands } from '../useSessionCommands';
 
@@ -111,7 +112,10 @@ export function ArchivedSection(props: {
                     className="flex items-center gap-1 rounded-md py-1 pr-0.5 pl-2 text-xs hover:bg-accent"
                   >
                     <div className="min-w-0 flex-1" title={row.id}>
-                      <p className="truncate font-medium">{sessionTitle(row)}</p>
+                      <p className="flex items-center gap-1.5 font-medium">
+                        <SessionAgentIcon agent={row.agent} />
+                        <span className="truncate">{sessionTitle(row)}</span>
+                      </p>
                       {row.archivedAt && (
                         <p className="truncate text-muted-foreground">
                           archived {relativeAgo(row.archivedAt, now)}

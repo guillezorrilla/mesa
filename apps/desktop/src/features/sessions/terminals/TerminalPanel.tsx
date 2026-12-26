@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import type { OpenWay } from '@/features/files/useOpenFile';
 import type { WebLinkPlace } from '@/features/terminal/links/LinkMenuItems';
 import { Terminal } from '@/features/terminal/Terminal';
+import { SessionAgentIcon } from '../state/SessionAgentIcon';
 import { MessageActions } from './MessageActions';
 
 /**
@@ -13,6 +14,7 @@ import { MessageActions } from './MessageActions';
  */
 export function TerminalPanel(props: {
   sessionId: string;
+  agent?: string;
   preferences?: Config['terminal'];
   busy: boolean;
   onOpenExternal: () => void;
@@ -52,7 +54,10 @@ export function TerminalPanel(props: {
     >
       {!props.selected && (
         <CardHeader className="flex flex-row items-center justify-between gap-2 border-b px-4 py-2">
-          <CardTitle className="min-w-0 truncate font-mono text-sm">{props.sessionId}</CardTitle>
+          <CardTitle className="flex min-w-0 items-center gap-1.5 font-mono text-sm">
+            <SessionAgentIcon agent={props.agent} className="size-3.5" />
+            <span className="truncate">{props.sessionId}</span>
+          </CardTitle>
           <div className="flex shrink-0 gap-1">
             {props.grid && (
               <Button
