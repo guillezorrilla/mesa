@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test } from 'vitest';
-import { attached, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
+import { attached, click, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { HEALTHY } from '@/lib/testing/healthy';
 import { CloudLogsScreen } from '../CloudLogsScreen';
 
@@ -104,6 +104,11 @@ test("the Explorer's histogram marks a deploy in its service's colour, and the q
     expect.arrayContaining(['logs', 'deploys', '--since=1h']),
   );
 
+  await click(
+    [...document.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Show query'),
+    ),
+  );
   const query = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Query"]');
   const suggestions = () =>
     [...document.querySelectorAll('[aria-label="Suggestions"] button')].map((b) => b.textContent);

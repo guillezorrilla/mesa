@@ -2,14 +2,13 @@ import type { AskOwn, CloudAsk, CloudLogEntry } from '@mesa/core';
 import { PanelRightClose, SquareArrowOutUpRight, SquarePen } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Muted } from '@/components/text/Muted';
-import type { CloudAsked, CloudFilters } from '@/lib/client/projects/logs';
-import { CloudProjectDialog } from '../session/CloudProjectDialog';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 import { AskComposerField } from './AskComposerField';
+import { AskDialogs } from './AskDialogs';
 import { AskPendingPanel } from './AskPendingPanel';
 import { AskTurnPanel } from './AskTurnPanel';
 import { askInvestigations } from './askInvestigations';
-import { ProdAskDialog } from './ProdAskDialog';
-import { useLogAsk } from './useLogAsk';
+import type { useLogAsk } from './useLogAsk';
 
 /**
  * Claude beside the Explorer (CONTEXT.md, Ask (logs)): a kept conversation whose context is the
@@ -22,12 +21,11 @@ export function ClaudePanel(props: {
   filters: CloudFilters;
   conversation: CloudAsk | undefined;
   selected: readonly string[];
-  /** The services of the entries shown (`<project>/<service>`), for which code to read. */
-  shown: readonly string[];
+  ask: ReturnType<typeof useLogAsk>;
+  onQuestion: (question: string) => Promise<boolean>;
   /** The selected entry the company or user investigation reads its field from. */
   entry?: CloudLogEntry;
   draft?: string;
-  onAsked: (asked: CloudAsked) => void;
   onNew: () => void;
   onCite: (id: string) => void;
   onApply: (query: string) => void;
@@ -38,12 +36,8 @@ export function ClaudePanel(props: {
   onFix: (conversation: string, code?: string) => void;
   onClose: () => void;
 }) {
-  const ask = useLogAsk(props.filters, props.conversation?.id, props.onAsked, props.shown);
+  const { ask } = props;
   const turns = props.conversation?.turns ?? [];
-  const withSelection = (question: string) =>
-    props.selected.length
-      ? `About the selected entries ${props.selected.map((id) => `[${id}]`).join(' ')}: ${question}`
-      : question;
   return (
     <aside aria-label="Claude" className="flex h-full min-h-0 min-w-0 flex-col border-l bg-panel">
       <header className="flex items-center gap-1 border-b px-3 py-2">
@@ -99,24 +93,9 @@ export function ClaudePanel(props: {
         draft={props.draft}
         investigations={askInvestigations(props.filters, props.entry)}
         onInvestigate={(investigation) => void ask.ask(investigation.question, investigation.over)}
-        onAsk={(question) => ask.ask(withSelection(question))}
+        onAsk={props.onQuestion}
       />
-      {ask.picking && (
-        <CloudProjectDialog
-          title="Read code from which project?"
-          description={`Claude reads this project's code, read-only, to follow the stacks of ${ask.picking.join(', ')}. Asked once: Fix in session uses it too.`}
-          submit="Ask"
-          onPick={(project) => void ask.pick(project)}
-          onCancel={ask.cancelPick}
-        />
-      )}
-      {ask.confirming && (
-        <ProdAskDialog
-          projects={ask.confirming}
-          onConfirm={() => void ask.confirm()}
-          onCancel={ask.cancel}
-        />
-      )}
+      <AskDialogs ask={ask} />
     </aside>
   );
 }

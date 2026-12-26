@@ -13,6 +13,7 @@ pub mod gcloud;
 pub mod gcp;
 pub mod google;
 pub mod noise;
+pub mod queries;
 pub mod query;
 pub mod session;
 pub mod setup;

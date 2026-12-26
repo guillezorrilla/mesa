@@ -186,7 +186,11 @@ export function FieldsPanel(props: {
   const hidden = groups.fields.filter((f) => f.tier === 'unique').length;
   return (
     <nav ref={nav} aria-label="Fields" className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-1 border-b p-1.5">
+      <header className="flex items-center justify-between pt-1 pr-1 pl-3">
+        <h3 className="text-sm font-semibold">Fields</h3>
+        <IconButton label="Hide fields" icon={PanelLeftClose} onClick={props.onHide} />
+      </header>
+      <div className="border-b p-2 pt-1">
         <div className="relative min-w-0 flex-1">
           <Search
             aria-hidden
@@ -200,7 +204,6 @@ export function FieldsPanel(props: {
             onChange={(event) => setSearch(event.currentTarget.value)}
           />
         </div>
-        <IconButton label="Hide fields" icon={PanelLeftClose} onClick={props.onHide} />
       </div>
       {!entries.length ? (
         <Muted size="xs" className="p-3">
@@ -210,7 +213,8 @@ export function FieldsPanel(props: {
         <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-1 overflow-y-auto p-1 pb-3 [scrollbar-gutter:stable]">
           {props.volume && !props.volume.counted && (
             <Muted size="xs" className="px-2 pt-1">
-              Service and severity counts are of the entries shown: {props.volume.why}.
+              Service and severity counts are of the entries shown
+              {props.volume.why ? `: ${props.volume.why}` : ''}.
             </Muted>
           )}
           {section(matched(groups.services))}

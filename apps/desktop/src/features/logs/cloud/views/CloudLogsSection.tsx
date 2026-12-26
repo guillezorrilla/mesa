@@ -10,8 +10,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useCommand } from '@/lib/calls/useCommand';
+import { useCommand, useCommandWhen } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
+import { searchQuery, searchScope } from '../explorer/searchQuery';
 import { CloudEnvsDialog } from '../setup/CloudEnvsDialog';
 import type { CloudLogsView } from '../types';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
@@ -20,6 +21,7 @@ import { SaveViewDialog } from './SaveViewDialog';
 
 export type LibraryProps = {
   view: CloudLogsView;
+  recent: readonly CloudLogsView['query'][];
   onView: (view: CloudLogsView) => void;
 };
 
@@ -34,6 +36,9 @@ const ROW =
 export function CloudLogsSection(props: LibraryProps) {
   const { views, gcp, refresh, removeView, exportViews, importViews } = useCloudLogsConfig();
   const asks = useCommand('logs.asks');
+  const queries = useCommandWhen(Boolean(gcp), 'logs.queries', props.recent).data;
+  const run = (query: CloudLogsView['query']) =>
+    props.onView({ mode: 'explorer', query: { ...searchScope(props.view.query), ...query } });
   const [adding, setAdding] = useState(false);
   const [editingEnvs, setEditingEnvs] = useState(false);
   return (
@@ -73,6 +78,36 @@ export function CloudLogsSection(props: LibraryProps) {
           onRemove={(name) => void removeView(name)}
         />
       </div>
+      {gcp && (
+        <>
+          <div className="grid gap-1">
+            <SectionLabel className="px-2">Suggested queries</SectionLabel>
+            {queries?.suggested.map(({ name, query }) => (
+              <button key={name} type="button" className={ROW} onClick={() => run(query)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <div className="grid min-w-0 gap-1">
+            <SectionLabel className="px-2">Recent queries</SectionLabel>
+            <Muted size="xs" className="px-2">
+              {queries?.recent.length
+                ? 'Run with the current services and time range.'
+                : 'Searches in this window appear here.'}
+            </Muted>
+            {queries?.recent.map((query) => {
+              const label = searchQuery(query);
+              return (
+                <button type="button" className={ROW} key={label} onClick={() => run(query)}>
+                  <span className="truncate" title={label}>
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
       <div className="grid gap-1">
         <SectionLabel className="px-2">Asks</SectionLabel>
         {asks.data?.asks.length ? (

@@ -7,6 +7,13 @@ use serde_json::{Value, json};
 
 use crate::library::host::{Host, Place, Refusal, clean};
 
+/// What the host could tell us, with one line for any pull requests it left out.
+#[derive(Default)]
+pub struct Merges {
+    pub read: Vec<Merge>,
+    pub missing: Option<String>,
+}
+
 /// A commit of the main branch that a pull request brought.
 #[derive(Clone, Debug)]
 pub struct Merge {
@@ -85,7 +92,7 @@ impl Place {
     }
 
     /// What brought each of the newest commits, where that was a pull request.
-    pub fn merges(&self) -> Result<Vec<Merge>, Refusal> {
+    pub fn merges(&self) -> Result<Merges, Refusal> {
         if self.host == Host::Bitbucket {
             return self.merges_at_bitbucket();
         }
@@ -109,7 +116,10 @@ impl Place {
         };
         let commits = answer["ref"]["target"]["history"]["nodes"].as_array();
         let commits = commits.ok_or_else(|| self.host.unread())?;
-        Ok(commits.iter().filter_map(one).collect())
+        Ok(Merges {
+            read: commits.iter().filter_map(one).collect(),
+            missing: None,
+        })
     }
 
     /// `url` when it is a page of this very repository, as a person opens it.
