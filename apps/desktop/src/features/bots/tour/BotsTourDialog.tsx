@@ -2,7 +2,6 @@ import { CalendarClock, Clock, GitPullRequest, Hash, MessagesSquare, Zap } from 
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import {
-  DIALOG_WIDTH,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -10,7 +9,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { botLabel } from '../botName';
 import { useBotsTourContext } from './useBotsTour';
@@ -44,7 +42,8 @@ export function BotsTourDialog() {
     <Dialog open onOpenChange={(open) => !open && tour.dismiss()}>
       <DialogContent
         data-testid="bots-tour-dialog"
-        className={cn('gap-0 overflow-hidden p-0', DIALOG_WIDTH.large)}
+        size="large"
+        className="gap-0 overflow-hidden p-0"
       >
         <div className="grid sm:grid-cols-[1fr_19rem]">
           <div className="flex min-w-0 flex-col gap-6 p-6">

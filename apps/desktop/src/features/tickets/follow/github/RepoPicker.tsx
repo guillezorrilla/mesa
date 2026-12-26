@@ -1,5 +1,6 @@
-import { BookMarked, Check, ChevronDown, Loader2, Plus } from 'lucide-react';
+import { BookMarked, Check, ChevronDown, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { GiveAccessLink } from '../../github/GiveAccessLink';
 import type { useRepoAccess } from '../../github/useRepoAccess';
 import { StepLabel } from '../StepLabel';
@@ -40,8 +41,8 @@ export function RepoPicker(props: {
     ),
     waiting: (
       <>
-        <Loader2 aria-hidden className="size-3.5 animate-spin" /> Finish on GitHub: tick the repos
-        Mesa may read, then come back here.
+        <Spinner className="size-3.5" /> Finish on GitHub: tick the repos Mesa may read, then come
+        back here.
       </>
     ),
     added: (

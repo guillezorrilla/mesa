@@ -1,6 +1,7 @@
 import type { WorktreeAction, WorktreeDetails, WorktreeRow } from '@mesa/core';
 import { branchLabel, formatBytes, timeAgo, worktreeName } from '@mesa/core/browser';
-import { Folder, FolderGit2, LoaderCircle, PinOff, Play, RefreshCw, Trash2 } from 'lucide-react';
+import { Folder, FolderGit2, PinOff, Play, RefreshCw, Trash2 } from 'lucide-react';
+import { Spinner } from '@/components/status/Spinner';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { RowAction } from './RowAction';
@@ -45,7 +46,7 @@ export function CheckoutRow(props: {
         : undefined;
   const status = (
     <>
-      {props.applying && <LoaderCircle aria-hidden className="size-3 shrink-0 animate-spin" />}
+      {props.applying && <Spinner className="size-3" />}
       <span className="truncate">{statusOf(tree, props.applying)}</span>
     </>
   );

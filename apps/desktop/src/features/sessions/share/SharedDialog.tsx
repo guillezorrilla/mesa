@@ -41,7 +41,8 @@ export function SharedDialog(props: {
     <Dialog open onOpenChange={(open) => !open && !doing && props.onClose()}>
       <DialogContent
         data-testid="shared-dialog"
-        className="grid-cols-[minmax(0,1fr)] sm:max-w-xl"
+        size="medium"
+        className="grid-cols-[minmax(0,1fr)]"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           (event.currentTarget as HTMLElement).focus();

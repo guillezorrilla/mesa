@@ -1,6 +1,7 @@
 import { CODEX_REVIEW_TITLE, type SystemOneProvider } from '@mesa/core/browser';
 import { type ReactNode, useId, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
@@ -139,10 +140,10 @@ export function ConnectModelDialog(props: {
         />
       </Field>
       {failure && (
-        <p role="alert" className="text-xs text-destructive">
+        <ErrorLine className="text-xs">
           {failure.code === 'invalid_config' ? `That ${secret} was rejected. ` : ''}
           {failure.message}.
-        </p>
+        </ErrorLine>
       )}
       <div className="grid gap-0.5 border-t pt-3">
         <Muted size="xs">{price}</Muted>

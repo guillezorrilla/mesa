@@ -1,4 +1,5 @@
 import { ScanSearch } from 'lucide-react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useVaultHealth } from './useVaultHealth';
@@ -27,11 +28,7 @@ export function VaultHealthPanel({ onSelect }: { onSelect: (path: string) => voi
           <ScanSearch aria-hidden /> {checking ? 'Checking...' : 'Check health'}
         </Button>
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <ErrorLine>{error}</ErrorLine>}
       {report && (
         <>
           <p role="status" className="text-sm">

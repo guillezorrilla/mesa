@@ -44,7 +44,8 @@ export function ImportWorkspaceDialog(props: {
         setup
         {...guard.watch}
         data-testid="import-workspace-dialog"
-        className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-xl"
+        size="medium"
+        className="max-h-[calc(100vh-2rem)] overflow-y-auto"
         onCloseAutoFocus={
           props.returnFocus
             ? (event) => {

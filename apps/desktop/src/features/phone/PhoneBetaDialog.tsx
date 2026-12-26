@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Button } from '@/components/ui/button';
 import {
-  DIALOG_WIDTH,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -14,7 +13,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
-import { cn } from '@/lib/utils';
 
 const FORM_QR = `data:image/svg+xml;utf8,${encodeURIComponent(linkQr(PHONE_BETA_URL).svg)}`;
 
@@ -65,7 +63,8 @@ function PhoneBetaDialog(props: { onClose: () => void; onPhoneSettings: () => vo
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent
         data-testid="phone-beta-dialog"
-        className={cn('gap-0 overflow-hidden p-0', DIALOG_WIDTH.medium)}
+        size="medium"
+        className="gap-0 overflow-hidden p-0"
       >
         <div className="grid sm:grid-cols-[1fr_auto]">
           <div className="flex min-w-0 flex-col gap-6 p-6">

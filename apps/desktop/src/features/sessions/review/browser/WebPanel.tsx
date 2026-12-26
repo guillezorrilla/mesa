@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { PanelBody } from '../../pane/PanelBody';
 import { BrowserAnnotation } from './BrowserAnnotation';
 import { BrowserPageBar } from './BrowserPageBar';
@@ -43,11 +44,7 @@ export function WebPanel({
         onReload={page.reload}
         onOpenExternal={() => review.openExternal(page.current)}
       />
-      {error && (
-        <p role="alert" className="p-2 text-xs text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <ErrorLine className="p-2 text-xs">{error}</ErrorLine>}
       {page.current && (
         <BrowserPageBar
           current={page.current}

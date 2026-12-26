@@ -37,7 +37,7 @@ export function useTypedGuard(more?: () => boolean, setup = false) {
     stay: () => setGoing(undefined),
     ask: going && (
       <Dialog open onOpenChange={(open) => !open && setGoing(undefined)}>
-        <DialogContent className="sm:max-w-md" data-testid="discard-typed" showCloseButton={false}>
+        <DialogContent size="small" data-testid="discard-typed" showCloseButton={false}>
           <DialogHeader>
             <DialogTitle>{setup ? 'Leave this setup?' : 'Discard what you typed?'}</DialogTitle>
             <DialogDescription>

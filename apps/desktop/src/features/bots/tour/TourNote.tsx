@@ -1,8 +1,8 @@
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
-import { StepBar } from '@/components/steps/StepBar';
 import { cn } from '@/lib/utils';
+import { StepBar } from './StepBar';
 import { TOUR_STEPS, type TourStep } from './useBotsTour';
 
 /** One step of the bots tour, where it happens: how far along it is, what to do, and its buttons. */

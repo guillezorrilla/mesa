@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Stat } from '@/components/figures/Stat';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -244,8 +245,8 @@ export function NewShareDialog(props: {
         </p>
       )}
       {problem && (
-        <div role="alert" data-testid="share-error" className="grid justify-items-start gap-2">
-          <p className="text-sm text-destructive">{shareError(problem)}</p>
+        <div data-testid="share-error" className="grid justify-items-start gap-2">
+          <ErrorLine>{shareError(problem)}</ErrorLine>
           {reasonOf(problem) === 'no_own_store' && openSettings && (
             <Button type="button" size="sm" variant="outline" onClick={() => show('sharing')}>
               Open Settings &gt; Sharing

@@ -1,6 +1,7 @@
 import type { DoctorReport, InboxItem } from '@mesa/core';
 import { Bell, Settings2 } from 'lucide-react';
 import { useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -99,9 +100,7 @@ export function NotificationsMenu(props: {
             </div>
           </div>
           {gateRefused && (
-            <p role="alert" className="border-b px-4 py-2 text-xs text-state-failed">
-              {gateRefused}
-            </p>
+            <ErrorLine className="border-b px-4 py-2 text-xs">{gateRefused}</ErrorLine>
           )}
           <ul className="max-h-[60vh] overflow-y-auto">
             {items.map((item) => (

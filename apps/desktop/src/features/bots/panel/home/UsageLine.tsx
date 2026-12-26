@@ -4,6 +4,7 @@ import { CircleDollarSign } from 'lucide-react';
 import { useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ToneProgress } from '@/components/figures/ToneProgress';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useCommand } from '@/lib/calls/useCommand';
@@ -67,11 +68,7 @@ function UsageCard({ bot }: { bot: Bot }) {
         value={days}
         onChange={setDays}
       />
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error.message}
-        </p>
-      )}
+      {error && <ErrorLine>{error.message}</ErrorLine>}
       {data?.days === days ? (
         <>
           <p>

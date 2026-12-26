@@ -1,5 +1,6 @@
-import { Copy, Download, Loader2 } from 'lucide-react';
+import { Copy, Download } from 'lucide-react';
 import { useState } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { useToast } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
@@ -70,11 +71,7 @@ export function InstallButton(props: {
       disabled={state === 'installing'}
       onClick={() => void install()}
     >
-      {state === 'installing' ? (
-        <Loader2 aria-hidden className="animate-spin" />
-      ) : (
-        <Download aria-hidden />
-      )}
+      {state === 'installing' ? <Spinner /> : <Download aria-hidden />}
       {state === 'installing' ? 'Installing...' : `Install ${props.name}`}
     </Button>
   );

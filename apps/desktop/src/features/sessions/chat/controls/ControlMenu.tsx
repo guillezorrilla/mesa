@@ -1,6 +1,7 @@
 import type { ControlChoice } from '@mesa/core/browser';
-import { Check, Loader2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useState } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -57,9 +58,7 @@ export function ControlMenu(props: {
           className="h-7 gap-1.5 px-2 text-xs"
         >
           {props.trigger}
-          {props.busy && (
-            <Loader2 aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
-          )}
+          {props.busy && <Spinner className="size-3" />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

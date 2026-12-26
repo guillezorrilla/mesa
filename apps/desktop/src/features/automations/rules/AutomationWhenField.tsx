@@ -3,6 +3,7 @@ import { AGENT_STATES } from '@mesa/core/browser';
 import { GitFork } from 'lucide-react';
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import { SectionLabel } from '@/components/layout/SectionLabel';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -170,11 +171,7 @@ function TicketViewField(props: {
           tab. Until then the rule queues nothing.
         </p>
       )}
-      {views.error && (
-        <p role="alert" className="text-xs text-destructive">
-          {views.error.message}
-        </p>
-      )}
+      {views.error && <ErrorLine className="text-xs">{views.error.message}</ErrorLine>}
     </div>
   );
 }

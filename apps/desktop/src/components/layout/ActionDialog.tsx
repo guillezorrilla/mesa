@@ -1,17 +1,17 @@
-import { Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { cn } from '@/lib/utils';
 import { useScrollEnds } from '@/lib/window/useScrollEnds';
 import { useTypedGuard } from '@/lib/window/useTypedGuard';
 import { ErrorLine } from '../status/ErrorLine';
 import { Button } from '../ui/button';
 import {
-  DIALOG_WIDTH,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  type DialogSize,
   DialogTitle,
 } from '../ui/dialog';
 
@@ -28,7 +28,7 @@ export function ActionDialog(props: {
   title: ReactNode;
   description: ReactNode;
   /** `small` unless told; `window` has its two rules always, for columns that scroll by themselves. */
-  size?: keyof typeof DIALOG_WIDTH;
+  size?: DialogSize;
   /** What went wrong, over the buttons. */
   error?: ReactNode;
   /** A third way out, far from the others: Delete, Remove. */
@@ -67,10 +67,8 @@ export function ActionDialog(props: {
     <Dialog open onOpenChange={(open) => !open && cancel()}>
       <DialogContent
         data-testid={props.testId}
-        className={cn(
-          'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 p-0',
-          DIALOG_WIDTH[size],
-        )}
+        size={size}
+        className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 p-0"
         setup={props.setup}
         {...(props.kept ? {} : guard.watch)}
         // The first Escape in a search field empties it, as it does everywhere.
@@ -139,7 +137,7 @@ export function ActionDialog(props: {
               data-testid={submit.testId}
               disabled={submit.disabled}
             >
-              {working && <Loader2 aria-hidden className="animate-spin" />}
+              {working && <Spinner />}
               {submit.label}
             </Button>
           </DialogFooter>

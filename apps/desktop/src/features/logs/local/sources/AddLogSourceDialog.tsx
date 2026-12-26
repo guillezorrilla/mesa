@@ -42,8 +42,9 @@ export function AddLogSourceDialog(props: {
       <DialogContent
         setup
         data-testid="add-log-source-dialog"
+        size="medium"
         // Its rows may hold long paths: each grid child may shrink, so they truncate.
-        className="sm:max-w-xl [&>*]:min-w-0"
+        className="[&>*]:min-w-0"
       >
         <DialogHeader>
           <DialogTitle>Add a log source</DialogTitle>

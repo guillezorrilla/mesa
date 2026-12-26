@@ -8,12 +8,14 @@ import { cn } from '@/lib/utils';
 import { Button } from './button';
 
 /** The four widths a dialog has: a question, a form or list, something to read, a workspace. */
-export const DIALOG_WIDTH = {
+const DIALOG_WIDTH = {
   small: 'sm:max-w-md',
   medium: 'sm:max-w-xl',
   large: 'sm:max-w-3xl',
   window: 'sm:max-w-5xl',
 };
+export type DialogSize = keyof typeof DIALOG_WIDTH;
+
 const onToast = (event: { target: EventTarget | null; detail?: { originalEvent?: Event } }) =>
   ((event.detail?.originalEvent?.target ?? event.target) as Element | null)?.closest?.(
     '[data-toasts]',
@@ -60,11 +62,13 @@ function DialogContent({
   onInteractOutside,
   onEscapeKeyDown,
   setup = false,
+  size = 'small',
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   /** It keeps track of something: only its buttons and its X leave it, never Escape or a click outside. */
   setup?: boolean;
+  size?: DialogSize;
 }) {
   const before = React.useRef<Element | null>(null);
   const own = React.useRef<HTMLDivElement>(null);
@@ -106,7 +110,8 @@ function DialogContent({
           onEscapeKeyDown?.(event);
         }}
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg',
+          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+          DIALOG_WIDTH[size],
           className,
         )}
         {...props}

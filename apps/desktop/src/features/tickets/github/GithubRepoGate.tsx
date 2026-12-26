@@ -1,5 +1,5 @@
-import { Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Spinner } from '@/components/status/Spinner';
 import { GiveAccessLink } from './GiveAccessLink';
 import { useRepoAccess } from './useRepoAccess';
 
@@ -10,7 +10,7 @@ import { useRepoAccess } from './useRepoAccess';
  */
 export function GithubRepoGate(props: { children: ReactNode }) {
   const access = useRepoAccess();
-  if (!access.repos) return <Loader2 aria-label="Reading repos" className="size-4 animate-spin" />;
+  if (!access.repos) return <Spinner aria-label="Reading repos" className="size-4" />;
   if (access.repos.length) return props.children;
   const waiting = access.status.step === 'waiting';
   return (

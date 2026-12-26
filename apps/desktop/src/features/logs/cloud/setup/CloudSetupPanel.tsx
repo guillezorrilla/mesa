@@ -1,6 +1,6 @@
-import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Spinner } from '@/components/status/Spinner';
 import { StepStack } from '@/components/steps/StepStack';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -109,7 +109,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
       />
       <footer className="flex justify-end">
         <Button disabled={!some || saving} onClick={() => void save()}>
-          {saving && <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />}
+          {saving && <Spinner />}
           {saving
             ? 'Saving...'
             : !some

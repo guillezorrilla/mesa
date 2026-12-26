@@ -87,7 +87,8 @@ export function DiscoveryDialog(props: {
       <DialogContent
         setup
         data-testid="discovery-dialog"
-        className="flex max-h-[calc(100vh-2rem)] flex-col sm:max-w-3xl"
+        size="large"
+        className="flex max-h-[calc(100vh-2rem)] flex-col"
         onCloseAutoFocus={
           props.returnFocus
             ? (event) => {

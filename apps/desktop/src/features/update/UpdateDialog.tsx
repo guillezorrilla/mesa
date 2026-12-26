@@ -27,7 +27,7 @@ export function UpdateDialog() {
           showCloseButton={false}
           onEscapeKeyDown={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
-          className="sm:max-w-md"
+          size="small"
         >
           <DialogHeader>
             <DialogTitle>This version of Mesa was withdrawn</DialogTitle>
@@ -56,7 +56,7 @@ export function UpdateDialog() {
   if ((!ready && !unsupported) || status.dismissed) return null;
   return (
     <Dialog open onOpenChange={(open) => !open && void later()}>
-      <DialogContent data-testid="update-ready" className="sm:max-w-md">
+      <DialogContent data-testid="update-ready" size="small">
         <DialogHeader>
           <DialogTitle>Update Mesa</DialogTitle>
           <DialogDescription>

@@ -1,5 +1,6 @@
 import { CalendarClock, X } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { PlaceText } from '@/lib/place/PlaceText';
 import { cn } from '@/lib/utils';
@@ -103,7 +104,5 @@ function InstallButton(props: {
 
 /** Why the install did not work. */
 export const InstallFailure = ({ message }: { message: string }) => (
-  <p role="alert" className="mt-1.5 break-words text-destructive text-xs">
-    The scheduler could not be installed: {message}
-  </p>
+  <ErrorLine className="mt-1.5 text-xs">The scheduler could not be installed: {message}</ErrorLine>
 );

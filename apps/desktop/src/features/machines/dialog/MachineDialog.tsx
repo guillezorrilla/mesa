@@ -1,8 +1,7 @@
 import type { CloudId } from '@mesa/core';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { DIALOG_WIDTH, Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { aboutMac, PlaceContext, usePlace } from '@/lib/place/usePlace';
-import { cn } from '@/lib/utils';
 import { CloudPage } from '../cloud/CloudPage';
 import { ConnectPage } from '../connect/ConnectPage';
 import { StartPage } from '../connect/StartPage';
@@ -49,10 +48,8 @@ export function MachineDialog(props: PageProps & { view: MachineView; onClose: (
             event.preventDefault();
             if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
           }}
-          className={cn(
-            'flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0',
-            DIALOG_WIDTH.medium,
-          )}
+          size="medium"
+          className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0"
         >
           <HoldContext value={guard}>
             {view.view === 'start' && <StartPage onView={onView} />}

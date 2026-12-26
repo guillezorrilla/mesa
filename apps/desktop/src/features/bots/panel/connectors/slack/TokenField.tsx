@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
 
 const PREFIX = { app: 'xapp-', bot: 'xoxb-' } as const;
@@ -35,9 +36,9 @@ export function TokenField(props: {
         }}
       />
       {wrong && (
-        <p role="alert" className="text-destructive text-xs">
+        <ErrorLine className="text-xs">
           That is not the {label}: it starts with {PREFIX[name]}
-        </p>
+        </ErrorLine>
       )}
     </div>
   );

@@ -114,7 +114,7 @@ export function ImprovementCard(props: { news: BotImprovements; onDone: () => Pr
           disabled={acting}
           onClick={() => answer(undefined, false)}
         >
-          Got it
+          Done
         </Button>
       )}
     </NeedCard>

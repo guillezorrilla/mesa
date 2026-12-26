@@ -30,7 +30,8 @@ export function BotDialogFrame(props: {
         setup
         data-testid={props.testId}
         {...guard.watch}
-        className="h-[min(42rem,calc(100dvh-2rem))] gap-0 overflow-hidden p-0 sm:max-w-5xl"
+        size="window"
+        className="h-[min(42rem,calc(100dvh-2rem))] gap-0 overflow-hidden p-0"
       >
         <form
           className="grid min-h-0 grid-cols-[minmax(11rem,16rem)_minmax(0,1fr)]"

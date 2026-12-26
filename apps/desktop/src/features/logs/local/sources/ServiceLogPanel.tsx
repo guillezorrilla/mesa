@@ -1,6 +1,7 @@
-import { LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { CopyField } from '@/components/controls/CopyField';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Spinner } from '@/components/status/Spinner';
 import { NumberedStep } from '@/components/steps/NumberedStep';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -154,9 +155,7 @@ export function ServiceLogPanel(props: {
     <div className="grid min-w-0 gap-4">
       <ServiceField service={service} />
       {service.file.error ? (
-        <p role="alert" className="text-xs text-state-failed">
-          {service.file.error}
-        </p>
+        <ErrorLine className="text-xs">{service.file.error}</ErrorLine>
       ) : (
         <Steps service={service} />
       )}
@@ -166,7 +165,7 @@ export function ServiceLogPanel(props: {
             'Mesa already reads this service.'
           ) : source ? (
             <>
-              <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+              <Spinner className="size-3.5" />
               Waiting for the first line
             </>
           ) : (

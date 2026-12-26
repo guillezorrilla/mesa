@@ -1,6 +1,7 @@
 import { timeAgo } from '@mesa/core/browser';
-import { LoaderCircle, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
+import { Spinner } from '@/components/status/Spinner';
 import { useNow } from '@/lib/time/useNow';
 import type { Review } from './reviewStore';
 
@@ -13,7 +14,7 @@ export function ScanState(props: { review: Review; onScan: () => void }) {
     <span className="ml-auto flex items-center gap-1 text-xs font-normal text-muted-foreground">
       {scanning ? (
         <>
-          <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+          <Spinner className="size-3.5" />
           {scanning.total > 0 ? `Scanning ${scanning.done} of ${scanning.total}` : 'Scanning'}
         </>
       ) : (

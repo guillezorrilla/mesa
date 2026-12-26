@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { SectionLabel } from '@/components/layout/SectionLabel';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -239,11 +240,7 @@ export function AutomationRuleDialog(props: {
               onChange={setPicked}
             />
             <input type="hidden" name="project" value={project} />
-            {projects.error && (
-              <p role="alert" className="text-sm text-destructive">
-                {projects.error.message}
-              </p>
-            )}
+            {projects.error && <ErrorLine>{projects.error.message}</ErrorLine>}
           </div>
           <div className="space-y-2">
             <SectionLabel>When</SectionLabel>
