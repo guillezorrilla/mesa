@@ -4453,7 +4453,7 @@
         },
         "agent": {
           "type": "string",
-          "description": "claude, codex, or antigravity; default: the project mesa.yaml, else the profile default"
+          "description": "claude, codex or antigravity; default: the parent's agent, then the project's, then the profile's"
         },
         "attach": {
           "type": "boolean",
@@ -4585,7 +4585,7 @@
         },
         "agent": {
           "type": "string",
-          "description": "claude, codex or antigravity; default: the project, else the profile"
+          "description": "claude, codex or antigravity; default: the parent's agent, then the project's, then the profile's"
         },
         "model": {
           "type": "string",

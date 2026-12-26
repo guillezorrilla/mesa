@@ -4,7 +4,7 @@ Start an agent session for a project in a new tmux window
 
 Flags:
   --general                  Start without a project in the profile home folder
-  --agent <string>           claude, codex, or antigravity; default: the project mesa.yaml, else the profile default
+  --agent <string>           claude, codex or antigravity; default: the parent's agent, then the project's, then the profile's
   --attach                   Attach this terminal to the new window
   --terminal                 Start a plain shell session with no coding agent
   --run <string>             With --terminal: a command line the shell runs first, then the shell stays open

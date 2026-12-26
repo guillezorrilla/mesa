@@ -81,6 +81,7 @@ export function SessionDialogs({
     <>
       {dialog?.kind === 'worker' && (
         <WorkerDialog
+          parentAgent={dialog.row.agent}
           sessionId={dialog.row.id}
           project={dialog.row.project}
           bot={dialog.row.bot}

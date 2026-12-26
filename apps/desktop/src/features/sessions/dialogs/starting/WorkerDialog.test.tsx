@@ -7,6 +7,7 @@ import { WorkerDialog } from './WorkerDialog';
 const render = (started: [string, SessionModel][]) =>
   renderWithMesa(
     <WorkerDialog
+      parentAgent="claude"
       sessionId="lead0001"
       project="lantern-cove"
       disabled={false}
@@ -34,10 +35,11 @@ test('New worker passes the chosen model and effort, and neither when left at De
   ]);
 });
 
-test('New worker offers the models of the agent its project runs on', async () => {
-  const project = { name: 'lantern-cove', path: '/work/lantern-cove', agent: 'codex' };
+test('New worker offers the models of the parent agent over the project default', async () => {
+  const project = { name: 'lantern-cove', path: '/work/lantern-cove', agent: 'claude' };
   await renderWithMesa(
     <WorkerDialog
+      parentAgent="codex"
       sessionId="lead0001"
       project="lantern-cove"
       disabled={false}

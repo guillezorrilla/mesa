@@ -187,3 +187,24 @@ fn worker_task_file_missing_json() {
         2,
     );
 }
+
+#[test]
+fn children_default_to_their_parents_agent() {
+    let live = common::Live::new();
+    live.tool("codex", "echo 'codex-cli 0.179.0'\n");
+    live.tool("agy", "echo 1.6.4\n");
+    live.tool("claude", common::bots::CLAUDE);
+    let parent = "ab12cd34";
+    let inside = common::bots::inside(parent);
+    live.session(parent, serde_json::json!({"agent": "codex"}));
+    let worker = ["worker", "lantern-cove", "count the boats", "--json"];
+    assert_eq!(live.json(&worker, &inside)["data"]["agent"], "codex");
+
+    live.session(parent, serde_json::json!({"agent": "antigravity"}));
+    let open = ["open", "lantern-cove", "--parent", parent, "--json"];
+    assert_eq!(live.json(&open, &[])["data"]["agent"], "antigravity");
+    let explicit = [&open[..], &["--agent", "claude"]].concat();
+    assert_eq!(live.json(&explicit, &[])["data"]["agent"], "claude");
+    let root = ["open", "lantern-cove", "--no-parent", "--json"];
+    assert_eq!(live.json(&root, &inside)["data"]["agent"], "claude");
+}

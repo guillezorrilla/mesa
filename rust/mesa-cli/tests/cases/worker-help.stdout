@@ -4,7 +4,7 @@ Start a worker: a child of this session in its own worktree, with the task as it
 
 Flags:
   --task <string>        Start this ready task (mesa tasks) in place of a task text: its spec is the goal, and the worker's done or failed report settles it
-  --agent <string>       claude, codex or antigravity; default: the project, else the profile
+  --agent <string>       claude, codex or antigravity; default: the parent's agent, then the project's, then the profile's
   --model <string>       The agent's model for this session, such as sonnet; default: the agent's own
   --effort <string>      Its effort, such as low, medium or high; default: the agent's own
   --view <string>        terminal (its TUI) or structured (mesa host); default: the profile
