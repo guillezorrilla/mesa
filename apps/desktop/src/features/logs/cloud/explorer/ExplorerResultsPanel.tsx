@@ -3,6 +3,7 @@ import { occurrenceRuns } from '@mesa/core/browser';
 import { History } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
+import { WorkingState } from '@/components/status/WorkingState';
 import { Button } from '@/components/ui/button';
 import type { CloudFilters } from '@/lib/client/projects/logs';
 import { cn } from '@/lib/utils';
@@ -69,13 +70,9 @@ export function ExplorerResultsPanel(props: {
         )}
       >
         {!props.read ? (
-          <CenteredState
-            message={
-              props.busy
-                ? 'Reading log entries. You can still edit the search.'
-                : 'Check the read error above and try again.'
-            }
-          />
+          props.busy && (
+            <WorkingState>Reading log entries. You can still edit the search.</WorkingState>
+          )
         ) : !older.entries.length ? (
           <CenteredState message="No entries match. Try a different time range, service or search." />
         ) : (

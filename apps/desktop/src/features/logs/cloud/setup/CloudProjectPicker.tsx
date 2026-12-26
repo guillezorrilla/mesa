@@ -4,6 +4,7 @@ import { Search } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { FilterChip } from '@/components/controls/FilterChip';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { CenteredState } from '@/components/status/CenteredState';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import type { CommandError } from '@/lib/calls/useCommand';
@@ -234,15 +235,19 @@ export function CloudProjectPicker(props: {
               ))}
             </ul>
           ) : (
-            <p className="px-3 py-3 text-xs text-muted-foreground">
-              {text.trim()
-                ? `No project matches ${text.trim()}. Clear the search or try a project ID.`
-                : tab === 'recent'
-                  ? 'No recent projects yet. Choose All to find a project.'
-                  : tab === 'starred'
-                    ? 'No starred projects: star one under All.'
-                    : 'No projects are visible. Check your Google Cloud account or ask for project access.'}
-            </p>
+            <CenteredState
+              message={
+                text.trim()
+                  ? `No project matches ${text.trim()}. Clear the search or try a project ID.`
+                  : tab === 'recent'
+                    ? 'No recent projects yet. Choose All to find a project.'
+                    : tab === 'starred'
+                      ? 'No starred projects: star one under All.'
+                      : org && projects.length
+                        ? 'No projects in this organization. Choose All organizations to see other projects.'
+                        : 'No projects are visible. Check your Google Cloud account or ask for project access.'
+              }
+            />
           )}
         </div>
       </div>
