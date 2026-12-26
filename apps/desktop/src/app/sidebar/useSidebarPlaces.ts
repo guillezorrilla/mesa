@@ -54,12 +54,12 @@ export function useSidebarPlaces(props: {
         ...place('automations', 'Automations', COMMAND_ICONS.automations, { kind: 'automations' }),
         count: pendingRuns,
       },
+      place('logs', 'Logs', COMMAND_ICONS.logs, { kind: 'logs' }),
     ],
     more: [
       place('vault', 'Vault', Library, { kind: 'vault' }),
       place('map', 'Map', MapIcon, { kind: 'map' }),
       place('daily', 'Daily', Clock3, { kind: 'daily' }),
-      place('logs', 'Logs', COMMAND_ICONS.logs, { kind: 'logs' }),
       place('doctor', 'Doctor', COMMAND_ICONS.doctor, { kind: 'doctor' }),
       place('shortcuts', 'Shortcuts', COMMAND_ICONS.shortcuts, { kind: 'shortcuts' }),
     ],

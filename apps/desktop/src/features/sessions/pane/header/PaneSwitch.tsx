@@ -49,18 +49,22 @@ export function PaneSwitch(props: {
         className="flex items-center @md:gap-0.5"
         onKeyDown={onKeyDown}
       >
-        {columns.map(({ id, label, icon: Icon, picture, shortcut }) => {
+        {columns.map(({ id, label, icon: Icon, picture, shortcut, marked }) => {
           const on = id === current;
           const alert = on ? undefined : alerts[id];
           return (
-            <PaneTip key={id} text={label} shortcut={shortcut}>
+            <PaneTip
+              key={id}
+              text={marked ? `${label}, ${marked.says}` : label}
+              shortcut={shortcut}
+            >
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 role="tab"
                 aria-selected={on}
-                aria-label={alert ? `${label}, ${alert}` : label}
+                aria-label={[label, alert, marked?.says].filter(Boolean).join(', ')}
                 tabIndex={id === stop ? 0 : -1}
                 className={cn(
                   ICON,
@@ -72,6 +76,7 @@ export function PaneSwitch(props: {
               >
                 {picture ?? <Icon aria-hidden />}
                 {on && <span className="hidden @md:inline">{label}</span>}
+                {marked && <WorkMark count={marked.count} />}
                 {alert && <AlertDot />}
               </Button>
             </PaneTip>
@@ -96,6 +101,20 @@ export function PaneSwitch(props: {
         </PaneTip>
       ))}
     </div>
+  );
+}
+
+/** How many files changed, on the corner of Git's icon; a dot when all is committed and only ahead. */
+function WorkMark({ count }: { count: number }) {
+  return count > 0 ? (
+    <span
+      aria-hidden
+      className="absolute top-0 right-0 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-state-working px-1 font-medium text-[10px] text-background leading-none tabular-nums"
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  ) : (
+    <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-state-working" />
   );
 }
 

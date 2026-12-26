@@ -3,22 +3,45 @@ import { useLook } from '@/lib/calls/useCommand';
 
 const EVERY_MS = 10_000;
 
+/** A checkout's work not in its base yet: files not committed, and with none, its commits ahead. */
+export type CheckoutWork = { changed: number; ahead: number };
+
 /**
- * The branch a checkout is on now, looked at again now and then and as `moment` changes; undefined
- * until it is known, and with no branch. An agent switches it without telling Mesa.
+ * The branch a checkout is on now and the work in it, looked at again now and then and as `open`,
+ * the panel beside it, changes; undefined until it is known. An agent switches it without telling
+ * Mesa. With no panel open nobody sees the commits ahead, so they are not read.
  */
-export function useCheckoutBranch(project?: string, checkout?: string, moment?: string) {
+export function useCheckoutBranch(project?: string, checkout?: string, open?: string) {
   const look = useLook();
-  const [found, setFound] = useState<{ key: string; branch?: string }>();
+  const [found, setFound] = useState<{ key: string; branch?: string; work: CheckoutWork }>();
   const key = `${project} ${checkout}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new moment is a reason to look again.
   useEffect(() => {
     if (!project) return;
+    const key = `${project} ${checkout}`;
     let over = false;
+    let asked = 0;
+    let shown = 0;
     const read = async () => {
-      const result = await look('git.status', { project, checkout });
-      if (over || !result.ok) return;
-      setFound({ key: `${project} ${checkout}`, branch: result.data.branch ?? undefined });
+      const turn = ++asked;
+      // A slow look never replaces what a later one found.
+      const late = () => over || turn < shown;
+      const status = await look('git.status', { project, checkout });
+      if (late() || !status.ok) return;
+      shown = turn;
+      const branch = status.data.branch ?? undefined;
+      const changed = status.data.changes.length;
+      setFound((was) => ({
+        key,
+        branch,
+        work: {
+          changed,
+          ahead: was?.key === key && was.branch === branch ? was.work.ahead : 0,
+        },
+      }));
+      if (changed || !open) return;
+      const branches = await look('git.branches', { project, checkout });
+      if (late() || !branches.ok) return;
+      setFound({ key, branch, work: { changed, ahead: branches.data.ahead ?? 0 } });
     };
     const timer = window.setInterval(() => void read(), EVERY_MS);
     void read();
@@ -26,6 +49,6 @@ export function useCheckoutBranch(project?: string, checkout?: string, moment?: 
       over = true;
       window.clearInterval(timer);
     };
-  }, [look, project, checkout, moment]);
-  return found?.key === key ? found.branch : undefined;
+  }, [look, project, checkout, open]);
+  return found?.key === key ? found : undefined;
 }

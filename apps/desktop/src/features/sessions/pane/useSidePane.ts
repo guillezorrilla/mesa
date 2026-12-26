@@ -40,10 +40,10 @@ export function useSidePane(props: {
   const coordinates = useCoordinates(row?.id, row?.lastState.state);
   const bot = useBotsContext()?.ofSession(row?.id);
   const project = row && projectOf(row);
-  const live = useCheckoutBranch(project, row && checkoutOf(row), side.open);
-  const branch = live ?? (row && branchOf(row));
+  const checked = useCheckoutBranch(project, row && checkoutOf(row), side.open);
+  const branch = checked?.branch ?? (row && branchOf(row));
   const pr = useBranchPr(project, branch, side.open === 'checks');
-  const facts = row && { row, coordinates, bot, logs, branch, pr };
+  const facts = row && { row, coordinates, bot, logs, branch, pr, work: checked?.work };
   // A chat has the shared conversation in it: the panel waits for the terminal.
   const inChat = (panel?: SidePanelId) => Boolean(props.chat) && panel === 'shared';
   const column = row && !inChat(side.open) ? side.open : undefined;
@@ -63,7 +63,11 @@ export function useSidePane(props: {
   /** The column's icons; an open one stays listed while what it needs is read again. */
   const listed = SIDE_PANELS.filter(
     (panel) => available.includes(panel) || shown.includes(panel.id),
-  ).map((panel) => ({ ...panel, ...(facts && panel.face?.(facts)) }));
+  ).map((panel) => ({
+    ...panel,
+    ...(facts && panel.face?.(facts)),
+    marked: facts && panel.mark?.(facts),
+  }));
   const alerts = Object.fromEntries(
     available.map((panel) => [panel.id, facts && panel.alert?.(facts)]),
   ) as Partial<Record<SidePanelId, string>>;

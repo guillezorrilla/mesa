@@ -1,5 +1,11 @@
 import type { TreeRow } from '@mesa/core';
-import { diffable, FIXED_SHORTCUTS, GENERAL_PROJECT, sessionFolder } from '@mesa/core/browser';
+import {
+  counted,
+  diffable,
+  FIXED_SHORTCUTS,
+  GENERAL_PROJECT,
+  sessionFolder,
+} from '@mesa/core/browser';
 import {
   Bot as BotIcon,
   Folder,
@@ -125,6 +131,12 @@ export const SIDE_PANELS: readonly SidePanel[] = [
     icon: GitBranch,
     shortcut: 'Mod+Shift+G',
     available: hasProject,
+    mark: ({ work }) =>
+      work?.changed
+        ? { count: work.changed, says: counted(work.changed, 'changed file') }
+        : work?.ahead
+          ? { count: 0, says: `${counted(work.ahead, 'commit')} ahead` }
+          : undefined,
     render: inProject((at, { row, pr, file, show }) => (
       <GitPanel
         {...at}
