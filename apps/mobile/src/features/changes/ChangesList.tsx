@@ -1,6 +1,7 @@
 import type { CallResult, ChangedFile } from '@mesa/core/phone';
 import { use } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
+import { CardSlice } from '@/components/CardSlice';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Text } from '@/components/ui/text';
 import type { MacRead } from '../mac/tryCall';
@@ -45,13 +46,15 @@ export function ChangesList({
           <Text className="px-4 py-8 text-center text-muted-foreground">No changes yet.</Text>
         ) : undefined
       }
-      renderItem={({ item }) => (
-        <ChangedFileRow
-          file={item}
-          viewed={seen.has(viewedKey(item))}
-          onPress={() => onOpen(item)}
-          onToggleViewed={() => onToggleViewed(viewedKey(item))}
-        />
+      renderItem={({ item, index }) => (
+        <CardSlice first={index === 0} last={index === files.length - 1} className="mx-3">
+          <ChangedFileRow
+            file={item}
+            viewed={seen.has(viewedKey(item))}
+            onPress={() => onOpen(item)}
+            onToggleViewed={() => onToggleViewed(viewedKey(item))}
+          />
+        </CardSlice>
       )}
     />
   );

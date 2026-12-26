@@ -1,6 +1,7 @@
 import type { CallResult } from '@mesa/core/phone';
 import { use } from 'react';
 import { FlatList, View } from 'react-native';
+import { CardSlice } from '@/components/CardSlice';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Text } from '@/components/ui/text';
 import type { MacRead } from '../mac/tryCall';
@@ -36,8 +37,10 @@ export function HistoryList({
           </View>
         ) : undefined
       }
-      renderItem={({ item }) => (
-        <ConversationRow conversation={item} now={now} onPress={() => resume(item)} />
+      renderItem={({ item, index }) => (
+        <CardSlice first={index === 0} last={index === conversations.length - 1} className="mx-3">
+          <ConversationRow conversation={item} now={now} onPress={() => resume(item)} />
+        </CardSlice>
       )}
       ListFooterComponent={
         note ? (

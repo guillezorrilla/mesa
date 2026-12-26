@@ -1,5 +1,6 @@
 import { PHONE_PUSH_LABELS, PHONE_PUSH_MODES, type PhonePushes } from '@mesa/core/phone';
 import { Switch, View } from 'react-native';
+import { CardGroup } from '@/components/CardGroup';
 import { ChoiceChips } from '@/components/ChoiceChips';
 import { ErrorNote } from '@/components/ErrorNote';
 import { FormField } from '@/components/FormField';
@@ -19,43 +20,49 @@ const AWAY_AFTER = [1, 5, 10, 15, 30].map(
 export function PushesForm({ initial }: { initial: PhonePushes }) {
   const { pushes, change, error } = useSetPushes(initial);
   return (
-    <View className="gap-5 rounded-xl border border-border bg-card p-4">
-      <FormField
-        label="Push to this phone"
-        hint="When a session asks a question or needs permission. Sealed on your Mac."
-      >
-        <ChoiceChips
-          label="Push to this phone"
-          choices={MODES}
-          value={pushes.push}
-          onChange={(push) => change({ push })}
-        />
-      </FormField>
-      {pushes.push === 'away' ? (
-        <FormField
-          label="Away after"
-          hint="Your Mac counts you away once it has had no input this long, or is locked."
-        >
-          <ChoiceChips
-            label="Away after"
-            choices={AWAY_AFTER}
-            value={String(pushes.awayAfter)}
-            onChange={(minutes) => change({ awayAfter: Number(minutes) })}
-          />
-        </FormField>
-      ) : null}
-      <View className="flex-row items-center gap-3">
-        <View className="flex-1 gap-0.5">
-          <Text className="font-medium">Finished turns</Text>
-          <Text variant="muted">A push when a session finishes a turn, too.</Text>
+    <View className="gap-3">
+      <CardGroup>
+        <View className="p-4">
+          <FormField
+            label="Push to this phone"
+            hint="When a session asks a question or needs permission. Sealed on your Mac."
+          >
+            <ChoiceChips
+              label="Push to this phone"
+              choices={MODES}
+              value={pushes.push}
+              onChange={(push) => change({ push })}
+            />
+          </FormField>
         </View>
-        <Switch
-          value={pushes.finished}
-          disabled={pushes.push === 'never'}
-          accessibilityLabel="Push finished turns"
-          onValueChange={(finished) => change({ finished })}
-        />
-      </View>
+        {pushes.push === 'away' ? (
+          <View className="p-4">
+            <FormField
+              label="Away after"
+              hint="Your Mac counts you away once it has had no input this long, or is locked."
+            >
+              <ChoiceChips
+                label="Away after"
+                choices={AWAY_AFTER}
+                value={String(pushes.awayAfter)}
+                onChange={(minutes) => change({ awayAfter: Number(minutes) })}
+              />
+            </FormField>
+          </View>
+        ) : null}
+        <View className="flex-row items-center gap-3 p-4">
+          <View className="flex-1 gap-0.5">
+            <Text className="font-medium">Finished turns</Text>
+            <Text variant="muted">A push when a session finishes a turn, too.</Text>
+          </View>
+          <Switch
+            value={pushes.finished}
+            disabled={pushes.push === 'never'}
+            accessibilityLabel="Push finished turns"
+            onValueChange={(finished) => change({ finished })}
+          />
+        </View>
+      </CardGroup>
       {error ? <ErrorNote text={error} /> : null}
     </View>
   );

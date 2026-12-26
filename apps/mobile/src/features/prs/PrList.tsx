@@ -2,6 +2,7 @@ import type { CallResult } from '@mesa/core/phone';
 import { router } from 'expo-router';
 import { type ReactNode, use } from 'react';
 import { RefreshControl, SectionList, View } from 'react-native';
+import { CardSlice } from '@/components/CardSlice';
 import { CountChips } from '@/components/CountChips';
 import { ErrorNote } from '@/components/ErrorNote';
 import { GroupHeader } from '@/components/GroupHeader';
@@ -74,17 +75,19 @@ export function PrList({
           count={section.data.length}
         />
       )}
-      renderItem={({ item }) => (
-        <PrRow
-          pr={item}
-          now={now}
-          onPress={() =>
-            router.push({
-              pathname: '/work/pr',
-              params: { project: item.project, number: String(item.number) },
-            })
-          }
-        />
+      renderItem={({ item, index, section }) => (
+        <CardSlice first={index === 0} last={index === section.data.length - 1} className="mx-3">
+          <PrRow
+            pr={item}
+            now={now}
+            onPress={() =>
+              router.push({
+                pathname: '/work/pr',
+                params: { project: item.project, number: String(item.number) },
+              })
+            }
+          />
+        </CardSlice>
       )}
     />
   );

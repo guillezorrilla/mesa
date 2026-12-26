@@ -23,7 +23,7 @@ export function ChangedFileRow({
   onToggleViewed: () => void;
 }) {
   return (
-    <View className="flex-row items-center bg-background">
+    <View className="flex-row items-center bg-card">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={changedFileLabel(file, viewed)}

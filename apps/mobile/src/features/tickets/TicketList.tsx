@@ -2,6 +2,7 @@ import { type CallResult, groupByStatus } from '@mesa/core/phone';
 import { router } from 'expo-router';
 import { type ReactNode, use, useState } from 'react';
 import { RefreshControl, SectionList, View } from 'react-native';
+import { CardSlice } from '@/components/CardSlice';
 import { CountChips } from '@/components/CountChips';
 import { ErrorNote } from '@/components/ErrorNote';
 import { GroupHeader } from '@/components/GroupHeader';
@@ -88,16 +89,18 @@ export function TicketList({
           onToggle={() => setPicked(new Map(picked).set(section.id, !section.open))}
         />
       )}
-      renderItem={({ item }) => (
-        <TicketRow
-          ticket={item}
-          onPress={() =>
-            router.push({
-              pathname: '/work/ticket',
-              params: { id: item.id, project, ...(item.site ? { site: item.site } : {}) },
-            })
-          }
-        />
+      renderItem={({ item, index, section }) => (
+        <CardSlice first={index === 0} last={index === section.data.length - 1} className="mx-3">
+          <TicketRow
+            ticket={item}
+            onPress={() =>
+              router.push({
+                pathname: '/work/ticket',
+                params: { id: item.id, project, ...(item.site ? { site: item.site } : {}) },
+              })
+            }
+          />
+        </CardSlice>
       )}
     />
   );

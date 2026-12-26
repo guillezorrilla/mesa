@@ -1,10 +1,9 @@
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
 import { View } from 'react-native';
+import { CardGroup } from '@/components/CardGroup';
 import { InfoRow } from '@/components/InfoRow';
 import { Screen } from '@/components/Screen';
-import { Card, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import { aboutRows } from './aboutRows';
 
 /** The app's version, build, runtime and running update. */
@@ -19,16 +18,13 @@ export function AboutScreen() {
   });
   return (
     <Screen>
-      <Card className="py-1">
-        <CardContent className="px-5">
-          {rows.map((row, index) => (
-            <View key={row.label}>
-              {index > 0 && <Separator />}
-              <InfoRow label={row.label} value={row.value} />
-            </View>
-          ))}
-        </CardContent>
-      </Card>
+      <CardGroup>
+        {rows.map((row) => (
+          <View key={row.label} className="px-4 py-1">
+            <InfoRow label={row.label} value={row.value} />
+          </View>
+        ))}
+      </CardGroup>
     </Screen>
   );
 }
