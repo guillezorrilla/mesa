@@ -39,6 +39,7 @@ async function load(url) {
 }
 
 const copy = document.querySelector('[data-copy]');
+const copyLabel = copy?.cloneNode(true);
 copy?.addEventListener('click', async () => {
   try {
     const text = await (await load(copy.dataset.copy)).text();
@@ -48,7 +49,7 @@ copy?.addEventListener('click', async () => {
     copy.textContent = 'Copy failed. Use Raw Markdown';
   }
   setTimeout(() => {
-    copy.textContent = 'Copy Markdown';
+    copy.replaceChildren(...copyLabel.cloneNode(true).childNodes);
   }, 3000);
 });
 
@@ -68,7 +69,7 @@ if (input) {
       entries ??= load('/docs/search.json').then((response) => response.json());
       const index = await entries;
       const query = input.value.toLowerCase().trim();
-      if (!query) return hide();
+      if (!query || results.hidden) return hide();
       const words = query.split(/\s+/);
       const matches = [];
       for (const { title, href, text } of index) {
@@ -86,16 +87,29 @@ if (input) {
         matches.push({ score, title, href, snippet: text.slice(start, start + 125) });
       }
       matches.sort((a, b) => b.score - a.score);
+      const guides = matches.filter((m) => !m.href.startsWith('/docs/cli'));
+      const commands = matches.filter((m) => m.href.startsWith('/docs/cli'));
+      const groups = [
+        ['Guides', guides],
+        ['CLI commands', commands],
+      ];
+      if (commands.length && matches[0] === commands[0]) groups.reverse();
       results.textContent = matches.length ? '' : 'No matches. Try a shorter phrase.';
-      for (const match of matches.slice(0, 12)) {
-        const link = document.createElement('a');
-        link.href = match.href;
-        link.textContent = match.title;
-        const detail = document.createElement('small');
-        detail.textContent = match.snippet;
-        link.append(detail);
-        link.addEventListener('click', hide);
-        results.append(link);
+      for (const [label, items] of groups) {
+        if (!items.length) continue;
+        const heading = document.createElement('b');
+        heading.textContent = label;
+        results.append(heading);
+        for (const match of items.slice(0, 6)) {
+          const link = document.createElement('a');
+          link.href = match.href;
+          link.textContent = match.title;
+          const detail = document.createElement('small');
+          detail.textContent = match.snippet;
+          link.append(detail);
+          link.addEventListener('click', hide);
+          results.append(link);
+        }
       }
     } catch {
       entries = undefined;
@@ -103,7 +117,7 @@ if (input) {
     }
   }
   input.addEventListener('input', update);
-  input.addEventListener('focus', update);
+  input.addEventListener('click', update);
   document.addEventListener('pointerdown', (e) => {
     if (!search.contains(e.target)) hide();
   });
@@ -115,13 +129,10 @@ if (input) {
     if (e.key === 'Enter' && e.target === input) results.querySelector('a')?.click();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      const next =
-        e.target === input
-          ? results.firstElementChild
-          : e.key === 'ArrowDown'
-            ? e.target.nextElementSibling
-            : e.target.previousElementSibling;
-      (next ?? input).focus();
+      const links = Array.from(results.querySelectorAll('a'));
+      const position = links.indexOf(e.target);
+      const next = position + (e.key === 'ArrowDown' ? 1 : -1);
+      (links[next] ?? input).focus();
     }
   });
   document.addEventListener('keydown', (e) => {
@@ -131,10 +142,70 @@ if (input) {
       browse.setAttribute('aria-expanded', 'false');
       input.focus();
       input.select();
+      update();
     }
     if (e.key === 'Escape' && !results.hidden) {
       input.focus();
       hide();
     }
   });
+}
+
+const filter = document.querySelector('.filter');
+if (filter) {
+  const field = filter.querySelector('input');
+  const buttons = filter.querySelectorAll('button');
+  let category = 'All';
+  function apply() {
+    const query = field.value.trim().toLowerCase();
+    let count = 0;
+    for (const release of document.querySelectorAll('.history article')) {
+      const version = release.querySelector('h2').textContent.toLowerCase();
+      let found = false;
+      for (const group of release.querySelectorAll('[data-kind]')) {
+        group.hidden =
+          (category !== 'All' && group.dataset.kind !== category) ||
+          !(version.includes(query) || group.textContent.toLowerCase().includes(query));
+        if (!group.hidden) found = true;
+      }
+      for (const total of release.querySelectorAll('[data-count]')) {
+        total.hidden = category !== 'All' && total.dataset.count !== category;
+      }
+      release.hidden = !found;
+      if (found) release.querySelector('details').open = count++ === 0 || Boolean(query);
+    }
+    document.querySelector('#empty').hidden = count > 0;
+  }
+  field.addEventListener('input', apply);
+  for (const button of buttons)
+    button.addEventListener('click', () => {
+      category = button.textContent;
+      for (const item of buttons) item.setAttribute('aria-pressed', String(button === item));
+      apply();
+    });
+}
+
+const outline = document.querySelector('.outline');
+if (outline) {
+  const headings = [...document.querySelectorAll('.docs article h2[id]')];
+  let current;
+  const mark = () => {
+    const heading = headings.findLast((h) => h.getBoundingClientRect().top <= 120);
+    if (heading === current) return;
+    current = heading;
+    outline.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    if (!heading) return;
+    const link = outline.querySelector('a[href="#' + heading.id + '"]');
+    link?.setAttribute('aria-current', 'location');
+    if (
+      link &&
+      link.offsetParent &&
+      (link.offsetTop < outline.scrollTop ||
+        link.offsetTop + link.offsetHeight > outline.scrollTop + outline.clientHeight)
+    ) {
+      outline.scrollTop = link.offsetTop - outline.clientHeight / 2;
+    }
+  };
+  document.addEventListener('scroll', mark, { passive: true });
+  mark();
 }

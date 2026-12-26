@@ -2,7 +2,7 @@
 
 For whoever looks after Mesa at a company. The guide in **Settings > Organization > Set up Mesa for a company** asks a few questions and makes one file for your device management. All of it is optional: pick only the parts you want, stop when you like, and come back later. No setting on your own Mac changes; a library you make or join in the guide is there at once.
 
-What the people in your company see is in [company-people.md](/docs/company-people).
+What the people in your company see is in [company people](/docs/company-people).
 
 **Try it on one Mac first.** Nobody has uploaded this file to a real device management product yet. The other things nobody has tried for real are [below](#not-tried-for-real).
 
@@ -16,9 +16,9 @@ One question at a time, beside a list of every step. The shared skills, the work
 | Rules for agents | Which agents people can start, whether agents ask before they act, stricter checks on risky commands, and what else people may use | It holds for what is started in Mesa. An agent started in a plain terminal follows its own settings, [below](#the-agents-own-settings) |
 | Shared skills and bots | A new private repository, or the skills you have already | [Below](#shared-skills) |
 | Shared sessions | Who can open a session someone shares: only your people, anyone with the link, or nobody | Only your people costs nothing, and they do nothing for it. To keep shares in your own storage, use the terminal: your provider may charge for it, and each person adds a key once |
-| Work sign-in | Which work accounts people have, with every ending of your company's emails | You sign in once to try it, and Mesa keeps nothing of that. If the provider says your account belongs to another domain, the guide offers to add it. More in [company-sign-in.md](/docs/company-sign-in) |
-| Record of the work | A folder you share, or a tool you have | More in [audit-log.md](/docs/audit-log) |
-| Server | Mesa's server, or one of your own with its address | Mesa's costs nothing. Your own runs in your Cloudflare account, which Cloudflare bills to you: [broker.md](/docs/enterprise#set-the-limits). Mesa asks the address before it is kept, and says which parts are set up. Phone notifications do not arrive with it, and a Mac that used Mesa before unpairs and pairs its phone, and connects its ticket tools again |
+| Work sign-in | Which work accounts people have, with every ending of your company's emails | You sign in once to try it, and Mesa keeps nothing of that. If the provider says your account belongs to another domain, the guide offers to add it. More in [company sign in](/docs/company-sign-in) |
+| Record of the work | A folder you share, or a tool you have | More in [audit log](/docs/audit-log) |
+| Server | Mesa's server, or one of your own with its address | Mesa's costs nothing. Your own runs in your Cloudflare account, which Cloudflare bills to you: [broker](/docs/enterprise#set-the-limits). Mesa asks the address before it is kept, and says which parts are set up. Phone notifications do not arrive with it, and a Mac that used Mesa before unpairs and pairs its phone, and connects its ticket tools again |
 | Look it over | Nothing: you read what your people will read, and see what you left out | It turns nothing on. After a change you look again |
 | Turn it on for your Macs | Which app manages your Macs | Save the file, and send it with the message Mesa wrote to whoever looks after that app |
 | Invite your people | Who gets the shared skills | Send them the message with one link |

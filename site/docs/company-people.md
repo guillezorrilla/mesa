@@ -1,6 +1,6 @@
 # On a work Mac
 
-For people whose company set Mesa up. If you look after Mesa at your company, see [company-setup.md](/docs/company-setup).
+For people whose company set Mesa up. If you look after Mesa at your company, see [company setup](/docs/company-setup).
 
 ## When your company manages Mesa
 

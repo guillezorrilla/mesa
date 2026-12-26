@@ -10,6 +10,8 @@ In the first chat, review the milestones your bot proposes. Open **Home** to see
 
 ## Connect Slack
 
+For the guided setup, open **Connectors > Slack > Connect** and follow [Connect Slack](/docs/slack). Or use the CLI:
+
 1. Run `mesa slack manifest --link` and use the link to create your own Slack app. Install it in the workspace. Create an app-level token with **connections:write** and copy the bot token from OAuth & Permissions.
 2. Copy your Slack member ID from your profile. Run `mesa slack connect --me YOUR_MEMBER_ID` on the Mac that will run your bot. Paste the two tokens only at the hidden prompts. Mesa checks them and saves them in Keychain.
 3. Invite the app into a channel. Mention the app, then the bot name, as in **@Mesa scout Why did forecasts disappear after the deploy?** Include the details in the mention. The app cannot read the rest of the thread.
@@ -19,4 +21,4 @@ In the first chat, review the milestones your bot proposes. Open **Home** to see
 
 Only you can ask by default. Use `mesa slack askers add MEMBER_ID` for someone you trust. Their requests reach an agent running with your access. Use a read-only bot for questions, set a weekly budget and pause the bot when you need to.
 
-For tickets, enable Asks and add the label `bot:scout`. On a supported ticket or pull request start a comment with `@mesa scout`. Review any proposal to change the bot's own settings before applying it.
+Review [the bot inbox](/docs/bot-work) and [set up milestones and schedules](/docs/goals). For tickets, enable Asks and add the label `bot:scout`. On a supported ticket or pull request start a comment with `@mesa scout`. Review any proposal to change the bot's own settings before applying it.

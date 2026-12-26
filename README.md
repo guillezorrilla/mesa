@@ -1,8 +1,4 @@
-<p align="center">
-  <img src="docs/assets/mesa-mark.png" width="86" height="86" alt="Mesa">
-</p>
-
-<h1 align="center">Ask in Slack. Review in Mesa.</h1>
+[![Mesa. Your coding agents in Slack.](site/img/og.jpg)](https://mesaai.dev)
 
 <p align="center">
   Give a bot a job in Slack. Follow its work on your Mac. Answer from your iPhone.<br>
@@ -24,9 +20,9 @@
   <img src="https://img.shields.io/badge/macOS-14%2B-lightgrey?logo=apple" alt="macOS 14 or later">
 </p>
 
-[![Scout reports 24 passing tests and asks whether to open a pull request. The bot's Home panel shows its work list and weekly budget.](site/img/bots.webp)](https://mesaai.dev/bots)
-
 ## Bots and Slack
+
+[![Scout reports 24 passing tests and asks whether to open a pull request. The bot's Home panel shows its work list and weekly budget.](site/img/bots.webp)](https://mesaai.dev/bots)
 
 > **Maya in #incidents** &nbsp; @Mesa scout Why did forecasts disappear after the deploy?
 
@@ -34,7 +30,7 @@ Scout finds 412 failures. The importer saved `LC-04` as `LC-4`. A decision in th
 
 Give your own bot a standing goal, choose who can ask it for help, and set a weekly budget. A bot can work from a Slack mention, a ticket, a pull request or a schedule. Its chat, memory and work list stay together.
 
-**[Connect Slack](https://mesaai.dev/docs/bots#connect-slack)** · [Create a bot](https://mesaai.dev/docs/bots) · [Set up a schedule](https://mesaai.dev/docs/automations)
+**[Watch Scout at work](https://mesaai.dev/bots#watch)** · [Connect Slack](https://mesaai.dev/docs/slack) · [Create a bot](https://mesaai.dev/docs/bots) · [Schedule a check-in](https://mesaai.dev/docs/goals)
 
 ## From a production error to a patch
 
@@ -44,7 +40,7 @@ Give your own bot a standing goal, choose who can ask it for help, and set a wee
 
 **Investigate Cloud logs**
 
-Compare a spike with a deploy. Ask your agent about a group of Google Cloud errors, then choose **Fix in session**.
+Compare a spike with a deploy. Ask your agent about a group of Google Cloud errors, then choose **Fix in session**. [Watch the investigation](https://mesaai.dev/features/logs#watch).
 
 [![Cloud logs with an error group selected, its stack trace and the option to start a fix](site/img/logs.webp)](https://mesaai.dev/docs/logs)
 

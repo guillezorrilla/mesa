@@ -22,34 +22,31 @@
 <header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
 <button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
 <nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a aria-current="page" href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="repo" href="https://github.com/guillezorrilla/mesa">GitHub <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right" aria-hidden="true"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg></a>
 <a class="button small" href="/download">Download</a></div></header>
-<main id="content"><article class="wrap prose release"><a href="/changelog">All releases</a><h1>Mesa 0.1.2</h1><time>2026-10-05</time><h3>Features</h3>
-<ul>
-<li><strong>app</strong>: honest roles and keyboard multi-select in the Sessions tab (#512) (#550)</li>
-<li><strong>app</strong>: explain or adopt running sessions discovery cannot tick (#510) (#549)</li>
-<li><strong>app</strong>: show sessions where a project is additional on that project's views (#548)</li>
-<li><strong>app</strong>: show first-run discovery before the tour (#546)</li>
-<li><strong>release</strong>: write release notes and CHANGELOG from typed PR titles (#518)</li>
+<main id="content"><article class="wrap release"><a href="/changelog">All releases</a><h1>Mesa 0.1.2</h1><time datetime="2026-10-05">Oct 5, 2026</time><div class="changes"><section data-kind="New"><h2><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>New</h2><ul>
+<li><strong>app</strong>: honest roles and keyboard multi-select in the Sessions tab (#512) <a href="https://github.com/guillezorrilla/mesa/pull/550">#550</a></li>
+<li><strong>app</strong>: explain or adopt running sessions discovery cannot tick (#510) <a href="https://github.com/guillezorrilla/mesa/pull/549">#549</a></li>
+<li><strong>app</strong>: show sessions where a project is additional on that project's views <a href="https://github.com/guillezorrilla/mesa/pull/548">#548</a></li>
+<li><strong>app</strong>: show first-run discovery before the tour <a href="https://github.com/guillezorrilla/mesa/pull/546">#546</a></li>
+<li><strong>release</strong>: write release notes and CHANGELOG from typed PR titles <a href="https://github.com/guillezorrilla/mesa/pull/518">#518</a></li>
 </ul>
-<h3>Fixes</h3>
-<ul>
-<li><strong>sessions</strong>: quality pass over P13 (#537) (#553)</li>
-<li><strong>sessions</strong>: cut the bytes mesa discover reads, scan once per Add to Mesa run (#551)</li>
-<li><strong>sessions</strong>: one partial-failure exit for bulk commands, adopt worktree conversations under their project (#547)</li>
-<li><strong>sessions</strong>: start Codex --with sessions with the workspace-write sandbox (#515) (#544)</li>
-<li><strong>sessions</strong>: check every repo for git blockers before rm across projects (#543)</li>
+</section><section data-kind="Fixed"><h2><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wrench" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"></path></svg>Fixed</h2><ul>
+<li><strong>sessions</strong>: quality pass over P13 (#537) <a href="https://github.com/guillezorrilla/mesa/pull/553">#553</a></li>
+<li><strong>sessions</strong>: cut the bytes mesa discover reads, scan once per Add to Mesa run <a href="https://github.com/guillezorrilla/mesa/pull/551">#551</a></li>
+<li><strong>sessions</strong>: one partial-failure exit for bulk commands, adopt worktree conversations under their project <a href="https://github.com/guillezorrilla/mesa/pull/547">#547</a></li>
+<li><strong>sessions</strong>: start Codex --with sessions with the workspace-write sandbox (#515) <a href="https://github.com/guillezorrilla/mesa/pull/544">#544</a></li>
+<li><strong>sessions</strong>: check every repo for git blockers before rm across projects <a href="https://github.com/guillezorrilla/mesa/pull/543">#543</a></li>
 </ul>
-<h3>Performance</h3>
-<ul>
-<li><strong>sessions</strong>: read a Claude Code name from the last 1 MiB of its transcript (#513) (#542)</li>
+</section><section data-kind="Performance"><h2><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-gauge" aria-hidden="true"><path d="m12 14 4-4"></path><path d="M3.34 19a10 10 0 1 1 17.32 0"></path></svg>Performance</h2><ul>
+<li><strong>sessions</strong>: read a Claude Code name from the last 1 MiB of its transcript (#513) <a href="https://github.com/guillezorrilla/mesa/pull/542">#542</a></li>
 </ul>
-<h3>Other</h3>
-<ul>
-<li><strong>readme</strong>: describe P13 multi-project and discovery changes (#552)</li>
-<li><strong>sessions</strong>: move new-session record creation out of launch.ts (#545)</li>
-<li><strong>readme</strong>: drop Faro, add discovery, multi-project sessions and bulk archive (#519)</li>
+</section><section data-kind="Other"><h2><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layers lucide-layers-3" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></svg>Other</h2><ul>
+<li><strong>readme</strong>: describe P13 multi-project and discovery changes <a href="https://github.com/guillezorrilla/mesa/pull/552">#552</a></li>
+<li><strong>sessions</strong>: move new-session record creation out of launch.ts <a href="https://github.com/guillezorrilla/mesa/pull/545">#545</a></li>
+<li><strong>readme</strong>: drop Faro, add discovery, multi-project sessions and bulk archive <a href="https://github.com/guillezorrilla/mesa/pull/519">#519</a></li>
 </ul>
-</article></main>
+</section></div></article></main>
 <footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
 <nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
 <nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>

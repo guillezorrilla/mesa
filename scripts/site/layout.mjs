@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import { features } from './features.mjs';
+import { icon } from './media.mjs';
 
 export const read = (path) => readFileSync(path, 'utf8');
 // Use the Markdown renderer already installed for the phone app.
@@ -59,6 +60,7 @@ export function page(path, title, description, body) {
 <header class="nav"><div class="wrap">${brand}
 <button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
 <nav id="links" aria-label="Main">${nav.replace(`href="/${path.split('/')[1]}"`, `aria-current="page" href="/${path.split('/')[1]}"`)}</nav>
+<a class="repo" href="https://github.com/guillezorrilla/mesa">GitHub ${icon('ArrowUpRight', 16)}</a>
 <a class="button small" href="/download">Download</a></div></header>
 <main id="content">${body}</main>
 ${footer}
@@ -67,6 +69,18 @@ ${footer}
 }
 
 export const alt = {
+  agents: 'Coding Agents settings with permission choices for headless runs.',
+  library: 'The Company library panel for joining or starting a private library.',
+  notifications: 'Notification Center and session event settings.',
+  editor: 'Files settings for opening files and configuring the editor.',
+  models: 'Smarter decisions shows the available decision models.',
+  worktrees: 'Git and worktree settings, including the automatic cleanup interval.',
+  goals: 'Scout tracks days without missing forecasts, with milestones and reports.',
+  schedule: 'Heartbeat and daily, weekly and monthly check-ins on the Schedule tab.',
+  connectors: 'Connectors shows Slack and the Connect action.',
+  steps: 'The expanded steps show the files Scout read and the command it ran.',
+  fix: 'Fix in session asks which project should receive the selected error and its samples.',
+  slack: 'Connect Slack walks through creating a Slack app and inviting it to a channel.',
   machines: 'Machines settings with two SSH hosts and controls to open a host or add another.',
   bots: 'Scout reports 24 passing tests and asks whether to open a pull request. Its Home panel lists the next steps and weekly spend.',
   chat: "Chat search highlights the forecast question and matching replies beside Scout's work list.",

@@ -20,7 +20,7 @@ Version 1. The fields come in this order, and one with no value is left out.
 | `at` | When it happened, ISO 8601 in UTC |
 | `logged` | When the line was made |
 | `profile`, `project` | The Mesa profile, and the project when there is one |
-| `org`, `person` | `org.id` and `org.person` of the managed config when the line was made. While a person is signed in with the company ([company-sign-in.md](/docs/company-sign-in)), `person` is `<issuer>#<id>` of theirs. A variable the device management did not fill in names nobody |
+| `org`, `person` | `org.id` and `org.person` of the managed config when the line was made. While a person is signed in with the company ([company sign in](/docs/company-sign-in)), `person` is `<issuer>#<id>` of theirs. A variable the device management did not fill in names nobody |
 | `mac` | `audit.mac` of the managed config, else a random name this Mac keeps in `~/.mesa/mac-id`. It is not the id of the anonymous install count |
 | `app` | Mesa's version |
 | `action` | What was done, from the lists below |
@@ -54,7 +54,7 @@ A Receipt that is changed after its line was written gives another line with the
 | Action | When |
 | --- | --- |
 | `log.started` | The first line of each log. `reason` is `new`, `place_changed` (another sink, profile or project list) or `record_lost` (Mesa's own record of what it wrote is gone or does not read). `data.before` is the `log`, `seq` and `hash` of the last line of the log it follows, when that is known |
-| `log.test` | Someone tried the place from the guide that sets Mesa up for a company ([company-setup.md](/docs/company-setup)). It is the only line of its own log |
+| `log.test` | Someone tried the place from the guide that sets Mesa up for a company ([company setup](/docs/company-setup)). It is the only line of its own log |
 | `log.alive` | Once a day when there was nothing else to send, so that a silence means something |
 | `log.failing`, `log.caught_up` | Sending stopped working, with a code as its `reason`; it works again |
 | `log.unreadable` | A record that does not read, so that spoiling a file is seen |
@@ -110,7 +110,7 @@ The token is in the person's login Keychain, as the password of service `mesa.au
 
 A batch that did not arrive is sent again with the same bytes and the same `Idempotency-Key`, after 1, 2, 4 minutes and so on up to an hour. A server that took a batch and could not say so gets it twice: keep one of each `log` and `seq`.
 
-A listed profile's scheduler cannot be uninstalled. Mesa does not install it by itself: the person's Continue on the page that tells them about the record does ([company-people.md](/docs/company-people)), or `mesa automations install`, and `mesa doctor` warns while it is not there, or when records have waited more than a day.
+A listed profile's scheduler cannot be uninstalled. Mesa does not install it by itself: the person's Continue on the page that tells them about the record does ([company people](/docs/company-people)), or `mesa automations install`, and `mesa doctor` warns while it is not there, or when records have waited more than a day.
 
 ## Checking what came
 

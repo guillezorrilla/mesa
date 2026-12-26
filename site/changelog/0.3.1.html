@@ -22,26 +22,24 @@
 <header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
 <button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
 <nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a aria-current="page" href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="repo" href="https://github.com/guillezorrilla/mesa">GitHub <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right" aria-hidden="true"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg></a>
 <a class="button small" href="/download">Download</a></div></header>
-<main id="content"><article class="wrap prose release"><a href="/changelog">All releases</a><h1>Mesa 0.3.1</h1><time>2026-10-14</time><h3>Added</h3>
-<ul>
-<li>Diffs in a pull request's Files tab: opening it lists the changed files and shows each one's diff, inline or side by side, as the session changes panel does, and <code>mesa prs diff</code> prints the same patch. (#822)</li>
+<main id="content"><article class="wrap release"><a href="/changelog">All releases</a><h1>Mesa 0.3.1</h1><time datetime="2026-10-14">Oct 14, 2026</time><div class="changes"><section data-kind="New"><h2><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>New</h2><ul>
+<li>Diffs in a pull request's Files tab: opening it lists the changed files and shows each one's diff, inline or side by side, as the session changes panel does, and <code>mesa prs diff</code> prints the same patch. <a href="https://github.com/guillezorrilla/mesa/pull/822">#822</a></li>
 </ul>
-<h3>Changed</h3>
-<ul>
-<li>Following a board, list, repo or view now shows everyone's tickets at first: Only mine starts off, so turn it on to see just the tickets assigned to you. (#822)</li>
-<li>Searching for a Jira board or saved filter to follow now searches as you type, a moment after you pause, instead of waiting for Enter. (#822)</li>
-<li>Your comments on a pull request read as conversations: each thread is a card with its file and line, your comment and the latest reply on one rail, and its state as a colored pill and edge. (#822)</li>
-<li>Project names in the Reviews list stand out like they do in the Sessions list: each one has its folder in the project's color and reads in full contrast. (#822)</li>
-<li>Each session keeps its side panel: open Diff, Replies or Browser on one session, switch to another, and when you come back the panel is still open as you left it, on the same file and scroll. (#822)</li>
-<li>Assign to me is a check beside a ticket's start buttons, always in view, instead of only under Options; it keeps the project's choice for the next ticket as before. (#822)</li>
+</section><section data-kind="Changed"><h2><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-refresh-cw" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>Changed</h2><ul>
+<li>Following a board, list, repo or view now shows everyone's tickets at first: Only mine starts off, so turn it on to see just the tickets assigned to you. <a href="https://github.com/guillezorrilla/mesa/pull/822">#822</a></li>
+<li>Searching for a Jira board or saved filter to follow now searches as you type, a moment after you pause, instead of waiting for Enter. <a href="https://github.com/guillezorrilla/mesa/pull/822">#822</a></li>
+<li>Your comments on a pull request read as conversations: each thread is a card with its file and line, your comment and the latest reply on one rail, and its state as a colored pill and edge. <a href="https://github.com/guillezorrilla/mesa/pull/822">#822</a></li>
+<li>Project names in the Reviews list stand out like they do in the Sessions list: each one has its folder in the project's color and reads in full contrast. <a href="https://github.com/guillezorrilla/mesa/pull/822">#822</a></li>
+<li>Each session keeps its side panel: open Diff, Replies or Browser on one session, switch to another, and when you come back the panel is still open as you left it, on the same file and scroll. <a href="https://github.com/guillezorrilla/mesa/pull/822">#822</a></li>
+<li>Assign to me is a check beside a ticket's start buttons, always in view, instead of only under Options; it keeps the project's choice for the next ticket as before. <a href="https://github.com/guillezorrilla/mesa/pull/822">#822</a></li>
 </ul>
-<h3>Fixed</h3>
-<ul>
-<li>A project's configured worktree base now decides what its diff and recycle compare against, even when the clone's remembered default branch on origin is out of date. (#822)</li>
-<li>A new session gets its name from your first message right away, while its first turn is still working, instead of only after that turn ends. (#822)</li>
+</section><section data-kind="Fixed"><h2><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wrench" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"></path></svg>Fixed</h2><ul>
+<li>A project's configured worktree base now decides what its diff and recycle compare against, even when the clone's remembered default branch on origin is out of date. <a href="https://github.com/guillezorrilla/mesa/pull/822">#822</a></li>
+<li>A new session gets its name from your first message right away, while its first turn is still working, instead of only after that turn ends. <a href="https://github.com/guillezorrilla/mesa/pull/822">#822</a></li>
 </ul>
-</article></main>
+</section></div></article></main>
 <footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
 <nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
 <nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>

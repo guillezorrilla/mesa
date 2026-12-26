@@ -19,8 +19,10 @@ test('published pages, screenshots and docs search results link to existing dest
     if (url.hash) expect(page, source).toContain('id="' + url.hash.slice(1) + '"');
   };
   for (const [path, page] of pages) {
-    for (const [, href] of page.matchAll(/(?:href|src)="([^"]+)"/g)) check(href, path);
+    for (const [, href] of page.matchAll(/(?:href|src|poster)="([^"]+)"/g)) check(href, path);
   }
+  for (const [, href] of read('README.md').matchAll(/https:\/\/mesaai\.dev(\/[^)"\s]*)/g))
+    check(href, '/');
   const results = JSON.parse(read('site/docs/search.json'));
   for (const { href } of results) check(href, '/docs');
   expect(results).toContainEqual(
@@ -29,4 +31,20 @@ test('published pages, screenshots and docs search results link to existing dest
   for (const [, version] of read('CHANGELOG.md').matchAll(/^## (\S+) - /gm)) {
     expect(pages.get('/changelog')).toContain('href="/changelog/' + version + '"');
   }
+});
+
+test('each guide is reachable in the sidebar and each CLI command has a search result', () => {
+  const sidebar = read('site/docs.html').split('id="chapters"')[1].split('</nav>')[0];
+  for (const file of readdirSync('site/docs').filter((f) => f.endsWith('.md'))) {
+    const path = file === 'start.md' ? '/docs' : '/docs/' + file.slice(0, -3);
+    expect(sidebar).toContain('href="' + path + '"');
+    expect(read('site' + path + '.html')).toContain('data-copy="/docs/' + file + '"');
+  }
+  const entries: { href: string }[] = JSON.parse(read('site/docs/search.json'));
+  const indexed = new Set(entries.map((e) => e.href));
+  const commands = read('site/docs/cli.md').match(/^### /gm) ?? [];
+  const headings = [...read('site/docs/cli.html').matchAll(/<h3 id="([^"]+)"/g)];
+  expect(headings.length).toBeGreaterThan(0);
+  expect(headings).toHaveLength(commands.length);
+  for (const [, id] of headings) expect(indexed.has('/docs/cli#' + id), id).toBe(true);
 });
