@@ -22,6 +22,7 @@ const PING_MS: u64 = 1000;
 
 /// FOLLOW_ACTIONS: the commands a follow runs, by their words.
 const FOLLOW_ACTIONS: &[&[&str]] = &[
+    &["chat", "--action"],
     &["send"],
     &["answer"],
     &["interrupt"],
@@ -60,16 +61,23 @@ fn followed_session(argv: &[String]) -> Option<&str> {
 /// stdin), its envelope as JSON.parse reads it.
 /// shortcut: a child the front door hands to the original may be forwarded to the app's command
 /// socket, where the in-process run is not; run the call in this process once calls can be.
-fn run(words: &[String]) -> Value {
+fn run(words: &[String], input: Option<&str>) -> Value {
     let ran = crate::shared::self_path::exe()
         .ok_or(std::io::ErrorKind::NotFound.into())
         .and_then(|me| {
-            std::process::Command::new(me)
+            let mut child = std::process::Command::new(me)
                 .arg("--json")
                 .args(words)
-                .stdin(Stdio::null())
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
                 .stderr(Stdio::null())
-                .output()
+                .spawn()?;
+            if let Some(input) = input
+                && let Some(mut stdin) = child.stdin.take()
+            {
+                let _ = stdin.write_all(input.as_bytes());
+            }
+            child.wait_with_output()
         });
     let internal =
         |message: &str| json!({"ok": false, "error": {"code": "internal", "message": message}});
@@ -98,7 +106,7 @@ fn request(line: &str, session: &str) -> Option<Value> {
         .map(crate::sessions::host::client::js_string)
         .collect();
     let reply = if followed_session(&words) == Some(session) {
-        run(&words)
+        run(&words, request["stdin"].as_str())
     } else {
         let message = format!("a chat's follow runs only {session}'s chat actions");
         json!({"ok": false, "error": {"code": "usage", "message": message}})
@@ -187,8 +195,23 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut changed = Vec::new();
     // The first look always runs: the original checks `open` before stdin is read at all.
     let mut first_look = true;
+    let queue_file = crate::sessions::input::chat::path(call, &id);
+    let mut queue = read.data.get("queue").cloned().unwrap_or_else(|| json!([]));
+    let mut queue_time = None;
     while std::mem::take(&mut first_look) || open.load(Ordering::SeqCst) {
         std::thread::sleep(Duration::from_millis(FOLLOW_MS));
+        let modified = std::fs::metadata(&queue_file)
+            .and_then(|m| m.modified())
+            .ok();
+        if modified != queue_time
+            && let Ok(next) = crate::sessions::input::chat::queue(&queue_file)
+        {
+            queue_time = modified;
+            if next != queue {
+                queue = next;
+                emit(&json!({"type":"queue","queue":queue}));
+            }
+        }
         // The journal only grows: it is read again, and folded, only when it has.
         let now = std::fs::metadata(&file).map_or(0, |m| m.len());
         if size != Some(now) {
@@ -208,6 +231,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 || shown.iter().zip(&items).any(|(a, b)| a["id"] != b["id"]);
             if reset {
                 let mut chat = json!({"type":"chat","count":items.len(),"messages":items,"more":read.data["more"]});
+                chat["queue"] = queue.clone();
+                for key in ["profile", "delivery"] {
+                    chat[key] = read.data[key].clone();
+                }
                 if !activity.is_null() {
                     chat["activity"] = activity.clone();
                 }

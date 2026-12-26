@@ -485,22 +485,46 @@ fn a_bots_modes_are_antigravitys() {
 }
 
 #[test]
-fn a_terminal_session_switches_to_chat_before_its_first_message() {
+fn chat_switch_preserves_settings_for_an_empty_antigravity_terminal() {
     let live = home();
-    let id = opened(&live, &["--view", "terminal"]);
+    let id = opened(
+        &live,
+        &[
+            "--view",
+            "terminal",
+            "--model",
+            "gemini-argon",
+            "--effort",
+            "low",
+        ],
+    );
     assert!(record(&live, &id)["agentSessionId"].is_null());
     let switched = mesa(&live, &["sessions", "view", &id, "structured"], &[]);
     assert_eq!(switched["switched"], true, "{switched}");
     assert_eq!(switched["view"], "structured", "{switched}");
+    assert_eq!(switched["agentMode"], "auto", "{switched}");
     let opened = once(&live, &format!("opened-{id}"), "session/new");
     assert!(opened.contains(r#""method":"session/new""#), "{opened}");
     let controls = until(&live, &["sessions", "controls", &id], |c| {
-        c["models"][0] == "gemini-neon"
+        c["mode"] == "auto" && c["models"][0] == "gemini-neon"
     });
-    assert_eq!(controls["models"][0], "gemini-neon", "{controls}");
+    assert_eq!(controls["mode"], "auto", "{controls}");
+    assert_eq!(controls["model"], "gemini-argon");
+    assert_eq!(controls["effort"], "low");
     assert_eq!(record(&live, &id)["agentSessionId"], CONVERSATION);
     mesa(&live, &["send", &id, "Count the boats"], &[]);
     chat_says(&live, &id, "Counted 3 boats");
+    mesa(&live, &["sessions", "mode", &id, "default"], &[]);
+    mesa(&live, &["sessions", "view", &id, "terminal"], &[]);
+    let argv = once(&live, &format!("argv-{id}"), "--conversation");
+    for flag in ["request-review", "--model=gemini-argon", "--effort=low"] {
+        assert!(argv.contains(flag), "{argv}");
+    }
+    mesa(&live, &["stop", &id], &[]);
+    let resumed = mesa(&live, &["resume", &id], &[]);
+    assert_eq!(resumed["agentMode"], "default");
+    assert_eq!(resumed["effort"], "low");
+    assert_eq!(resumed["model"], "gemini-argon");
 }
 
 #[test]

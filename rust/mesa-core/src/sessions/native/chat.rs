@@ -291,7 +291,22 @@ fn chat_messages(read: &Responses, count: usize, dated: bool) -> Option<(Vec<Val
 
 /// The prompt owns its turn, even if several replies follow. At a page boundary the prompt
 /// can be outside the window, in which case keep the item's own stable key.
-pub(crate) fn identify(items: &mut [Value]) {
+pub(crate) fn identify(items: &mut Vec<Value>) {
+    // Repeated terminal errors can arrive without a new prompt. Never fold across work or input.
+    items.dedup_by(|next, first| {
+        if first["from"] != "agent"
+            || next["from"] != "agent"
+            || !first["footer"]["error"].is_string()
+            || first["footer"]["error"] != next["footer"]["error"]
+            || first["text"] != next["text"]
+        {
+            return false;
+        }
+        let count = first["footer"]["repeated"].as_u64().unwrap_or(1) + 1;
+        first["footer"] = next["footer"].clone();
+        first["footer"]["repeated"] = json!(count);
+        true
+    });
     let mut turn = None;
     for item in items {
         if matches!(item["from"].as_str(), Some("you" | "command")) {
@@ -393,7 +408,10 @@ pub(crate) fn chat_of(
     let mut unavailable = read.unavailable;
     if !more && let Some(from) = forked_from(call, record) {
         let first = messages.iter().find_map(|m| m["at"].as_str());
-        let started = record.get("startedAt").and_then(Value::as_str);
+        let started = record
+            .get("forkCut")
+            .or_else(|| record.get("startedAt"))
+            .and_then(Value::as_str);
         let cut = first.into_iter().chain(started).min().unwrap_or_default();
         let left = size.map(|n| n.saturating_sub(read.rows.len()));
         let (mut earlier, older) =
@@ -487,7 +505,10 @@ fn before_fork(
         return Some(Ok((items, read.truncated && bytes < u64::MAX)));
     };
     let first = items.first().and_then(|m| m["at"].as_str());
-    let started = from.get("startedAt").and_then(Value::as_str);
+    let started = from
+        .get("forkCut")
+        .or_else(|| from.get("startedAt"))
+        .and_then(Value::as_str);
     let cut = first.into_iter().chain(started).min().unwrap_or_default();
     let (mut all, older) = match before_fork(
         call,
@@ -544,6 +565,20 @@ fn read_chat(call: &Call) -> Result<Read, ExitCode> {
         },
     )?;
     let mut data = json!({"messages": messages, "count": messages.len(), "more": more});
+    if record.get("view").and_then(Value::as_str) == Some("structured") {
+        let queue =
+            crate::sessions::input::chat::queue(&crate::sessions::input::chat::path(call, id))
+                .map_err(|e| e.answer(json))?;
+        if queue.as_array().is_some_and(|q| !q.is_empty()) {
+            data["queue"] = queue;
+        }
+        data["delivery"] = match record["agent"].as_str() {
+            Some("codex") => json!("steer"),
+            Some("claude") => json!("midTurn"),
+            _ => json!("next"),
+        };
+        data["profile"] = json!(crate::profile::context::current(call));
+    }
     if let Some(why) = unavailable {
         data["unavailable"] = json!(why);
     }

@@ -384,3 +384,212 @@ fn chat_long_history() {
         assert!(settled.get("streaming").is_none());
     }
 }
+
+#[test]
+fn chat_queue_and_fork() {
+    use serde_json::{Value, json};
+    let live = common::Live::new();
+    let id = "c0de1234";
+    let native = "5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e11";
+    let action =
+        |body: Value| live.said(&["chat", id, "--action", "--json"], &body.to_string(), &[]);
+    let chat = || live.json(&["chat", id, "--json"], &[])["data"].clone();
+    live.session(
+        id,
+        json!({"agent":"codex","view":"structured","agentSessionId":native}),
+    );
+    let staged =
+        action(json!({"action":"attach","name":"map.png","data":"iVBORw0KGgo=","image":true}));
+    assert_eq!(staged["ok"], true, "{staged}");
+    let files = json!([staged["data"]]);
+    let first = action(json!({"action":"queue","id":"one","text":"light","files":files}));
+    assert_eq!(first["ok"], true, "{first}");
+    action(json!({"action":"queue","id":"two","text":"light"}));
+    action(json!({"action":"edit","id":"one","text":"lamp","files":files}));
+    assert_eq!(chat()["queue"][0]["text"], "lamp");
+    assert_eq!(chat()["queue"][1]["text"], "light");
+    action(json!({"action":"cancel","id":"two"}));
+    let stale = action(json!({"action":"convert","id":"two","text":"light"}));
+    assert!(
+        stale["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("no longer queued"),
+        "{stale}"
+    );
+    let changed = action(json!({"action":"deliver","id":"one","text":"old","yes":true}));
+    assert!(
+        changed["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("changed"),
+        "{changed}"
+    );
+    action(json!({"action":"edit","editing":true,"id":"one","text":"lamp","files":files}));
+    action(json!({"action":"next","id":"tick"}));
+    assert_eq!(chat()["queue"][0]["editing"], true);
+    assert!(chat()["queue"][0]["error"].is_null());
+    action(json!({"action":"edit","id":"one","text":"lamp","files":files}));
+    let refused = action(json!({"action":"convert","id":"one"}));
+    assert_eq!(refused["ok"], false, "{refused}");
+    let saved = chat();
+    assert_eq!(saved["queue"].as_array().unwrap().len(), 1);
+    assert_eq!(saved["queue"][0]["files"], files);
+    assert!(saved["queue"][0]["error"].is_string());
+    let journal = format!(".mesa/default/sessions/journals/{id}.jsonl");
+    let mut log = String::new();
+    for n in [1, 2] {
+        for row in [
+            json!({"sent":{"type":"user","text":"same","sendId":format!("s{n}")}}),
+            json!({"event":{"method":"item/completed","params":{"item":{"id":format!("msg{n}"),"type":"agentMessage","text":"ready"}}}}),
+            json!({"event":{"method":"turn/completed","params":{"turn":{"id":format!("turn{n}"),"status":"completed"}}}}),
+        ] {
+            let mut entry = row;
+            entry["at"] = json!(format!("2026-01-01T10:00:0{n}.000Z"));
+            log += &format!("{entry}\n");
+        }
+    }
+    live.write(&journal, &log);
+    live.write(
+        &format!(".codex/sessions/2026/01/01/rollout-2026-01-01T10-00-00-{native}.jsonl"),
+        "",
+    );
+    let source = chat();
+    assert_eq!(source["messages"][0]["sendId"], "s1");
+    assert_eq!(source["messages"][1]["forkPoint"], "turn1", "{source}");
+    live.tool(
+        "codex",
+        r#"[ "$1" = app-server ] || exit 0
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*) echo '{"id":"initialize#1","result":{}}' ;;
+    *'"method":"thread/fork"'*) printf '%s\n' "$line" > "$HOME/turn-fork"
+      echo '{"id":"thread/fork#2","result":{"thread":{"id":"copy-1"},"model":"tern"}}' ;;
+    *'"method":"turn/start"'*)
+      printf '%s\n' "$line" >> "$HOME/turn-starts"
+      echo '{"method":"turn/started","params":{"turn":{"id":"active"}}}' ;;
+    *'"method":"turn/steer"'*)
+      echo "$line" | sed 's/.*"id":"\([^"]*\)".*/{"id":"\1","error":{"code":-32000,"message":"refused"}}/'
+      echo '{"method":"turn/completed","params":{"turn":{"id":"active","status":"completed"}}}' ;;
+  esac
+done"#,
+    );
+    let fork = action(json!({"action":"fork","id":source["messages"][1]["id"]}));
+    assert_eq!(fork["ok"], true, "{fork}");
+    assert_ne!(fork["data"]["id"], id);
+    let asked = common::bots::once(&live, "turn-fork", "thread/fork");
+    assert!(asked.contains(r#""lastTurnId":"turn1""#), "{asked}");
+    assert_eq!(chat()["messages"], source["messages"]);
+    assert_eq!(live.read(&journal), log);
+    let copy = fork["data"]["id"].as_str().unwrap();
+    let post = |body: Value| {
+        live.said(
+            &["chat", copy, "--action", "--json"],
+            &body.to_string(),
+            &[],
+        )
+    };
+    let prompt = json!({"action":"send","id":"original","text":"first"});
+    let sent = post(prompt.clone());
+    assert_eq!(sent["ok"], true, "{sent}");
+    common::bots::once(&live, "turn-starts", "first");
+    assert_eq!(post(prompt)["ok"], true);
+    // Exercise the desktop's actual stdin route while the host is busy.
+    {
+        use std::io::{BufRead, BufReader, Write};
+        use std::process::Stdio;
+        let mut follow = live
+            .command(&["chat", copy, "--follow"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(follow.stdout.take().unwrap())
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(&l.unwrap()).unwrap());
+        assert_eq!(lines.next().unwrap()["delivery"], "steer");
+        let queued = json!({"action":"queue","id":"later","text":"second"});
+        let request = json!({"type":"run","id":"r1","argv":["chat","--action","--",copy],"stdin":queued.to_string()});
+        writeln!(follow.stdin.as_mut().unwrap(), "{request}").unwrap();
+        let reply = lines.find(|line| line["type"] == "reply").unwrap();
+        assert_eq!(reply["reply"]["data"]["queue"][0]["id"], "later", "{reply}");
+        drop(follow.stdin.take());
+        for _ in lines {}
+        assert!(follow.wait().unwrap().success());
+    }
+    let refused = post(json!({"action":"steer","id":"now","text":"interject"}));
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("refused"),
+        "{refused}"
+    );
+    let starts = common::bots::once(&live, "turn-starts", "second");
+    assert_eq!(starts.lines().count(), 2, "{starts}");
+    let snapshot = live.json(&["chat", copy, "--json"], &[]);
+    assert_eq!(
+        snapshot["data"]["messages"][1]["sendId"], "later",
+        "{snapshot}"
+    );
+    assert_eq!(chat()["messages"], source["messages"]);
+
+    let next = "ade12345";
+    live.session(next, json!({"agent":"antigravity","view":"structured"}));
+    assert_eq!(
+        live.json(&["chat", next, "--json"], &[])["data"]["delivery"],
+        "next"
+    );
+    let refused = live.said(
+        &["chat", next, "--action", "--json"],
+        r#"{"action":"steer","id":"one","text":"stop"}"#,
+        &[],
+    );
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("next turn"),
+        "{refused}"
+    );
+
+    let claude = "fab12345";
+    live.session(
+        claude,
+        json!({"agent":"claude","view":"structured","agentSessionId":native}),
+    );
+    let row = |event: Value| {
+        format!(
+            "{}\n",
+            json!({"at":"2026-01-01T10:00:00.000Z","event":event})
+        )
+    };
+    let response = "78ee03c0-cef8-45bf-b20a-b60550b61b10";
+    let lines = row(
+        json!({"type":"assistant","uuid":response,"message":{"content":[{"type":"text","text":"Lit"}]}}),
+    ) + &row(json!({"type":"result","duration_ms":2000}));
+    live.write(
+        &format!(".mesa/default/sessions/journals/{claude}.jsonl"),
+        &lines,
+    );
+    let data = live.json(&["chat", claude, "--json"], &[])["data"].clone();
+    assert_eq!(data["delivery"], "midTurn");
+    assert_eq!(data["messages"][0]["forkPoint"], response, "{data}");
+    live.tool(
+        "claude",
+        r#"case "$1" in agents) echo '[]'; exit 0 ;; --version) echo 2.1.358; exit 0 ;; esac
+printf '%s\n' "$@" > "$HOME/claude-args"
+while IFS= read -r line; do :; done"#,
+    );
+    let fork = live.said(
+        &["chat", claude, "--action", "--json"],
+        &json!({"action":"fork","id":data["messages"][0]["id"]}).to_string(),
+        &[],
+    );
+    assert_eq!(fork["ok"], true, "{fork}");
+    let asked = common::bots::once(&live, "claude-args", "--resume-session-at");
+    assert!(
+        asked.contains(&format!("--resume-session-at\n{response}")),
+        "{asked}"
+    );
+}

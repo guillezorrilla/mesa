@@ -40,7 +40,7 @@ fn reach(sandbox: &str) -> usize {
 }
 
 /// How much Antigravity's mode does with nobody asked, from the one that does least.
-fn freedom(mode: &str) -> usize {
+pub(crate) fn freedom(mode: &str) -> usize {
     let all = ["plan", "default", "accept-edits", "auto"];
     all.iter().position(|m| *m == mode).unwrap_or(all.len())
 }
@@ -135,20 +135,15 @@ pub fn over(managed: &Managed, agent: &str, mode: &str) -> Option<&'static str> 
         };
     }
     let presets = crate::agents::permission_modes::CODEX_PRESETS;
-    let (_, policy, sandbox) = presets.into_iter().find(|preset| preset.0 == mode)?;
+    let (_, policy, _, sandbox) = presets.into_iter().find(|preset| preset.0 == mode)?;
     let key = "agents.codex.bypass";
-    if sandbox == "dangerFullAccess" && managed.profile(key).is_some_and(|b| b == false) {
+    if sandbox == "danger-full-access" && managed.profile(key).is_some_and(|b| b == false) {
         return Some(key);
     }
     let key = "agents.codex.approvalPolicy";
     if managed.profile(key).is_some_and(|p| p != policy) {
         return Some(key);
     }
-    let sandbox = match sandbox {
-        "readOnly" => "read-only",
-        "workspaceWrite" => "workspace-write",
-        _ => "danger-full-access",
-    };
     let key = "agents.codex.sandbox";
     match managed.profile(key).and_then(Value::as_str) {
         Some(most) if reach(sandbox) > reach(most) => Some(key),

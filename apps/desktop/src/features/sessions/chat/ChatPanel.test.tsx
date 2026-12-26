@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { ChatItem, ChatMessage, ChatRun, SessionChat, SharedConversation } from '@mesa/core';
 import { act } from 'react';
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import * as markdown from '@/components/text/MarkdownView';
 import { type Bots, BotsContext } from '@/features/bots/useBots';
 import {
@@ -21,6 +21,8 @@ import {
 } from '@/lib/testing';
 import { ChatPanel } from './ChatPanel';
 import { transcriptHolds } from './useChat';
+
+beforeEach(() => localStorage.clear());
 
 const at = '2026-09-28T12:00:00.000Z';
 const said = (from: ChatMessage['from'], text: string, id = text): ChatMessage => ({
@@ -571,11 +573,18 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
   await click(work());
   await press(input, 'Escape');
   expect(document.activeElement).toBe(composer());
+  const action = (label: string) =>
+    document.querySelector<HTMLButtonElement>(
+      `[data-chat-message="r3"] button[aria-label="${label}"]`,
+    ) ?? undefined;
+  await click(action('Raw Markdown'));
+  await click(action('Quote message'));
   await click(button('Turn 108: Survey 108'));
   expect(edit()).toBeUndefined();
-  await act(async () => {
-    composer()?.dispatchEvent(new CustomEvent('mesa-chat-jump', { bubbles: true, detail: 'q3' }));
-  });
+  await click(button('Jump to quoted message'));
+  expect(document.activeElement?.getAttribute('data-chat-message')).toBe('r3');
+  expect(action('Show formatted message')).toBeTruthy();
+  await click(button('Remove quote'));
   expect(document.body.textContent).toContain('+bright');
   expect(work()?.getAttribute('aria-expanded')).toBe('false');
   await click(button('Turn 108: Survey 108'));
@@ -616,7 +625,9 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
   await live(rich, false);
   expect(region()?.firstChild).toBe(announcement);
   expect(document.querySelector('[data-turn-stats]')?.textContent).toContain('tern');
-  expect(document.querySelector('pre')?.textContent).toContain('graph LR');
+  expect(document.querySelector('[data-chat-message="tail"] pre')?.textContent).toContain(
+    'graph LR',
+  );
   await act(async () => {
     await import('./markdown/Equation');
   });

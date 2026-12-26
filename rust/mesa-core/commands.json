@@ -1877,6 +1877,10 @@
         "follow": {
           "type": "boolean",
           "description": "Then follow a Structured session: one JSON line per new or changed item, and the prompt its agent waits on as it comes and goes, until stdin closes or it ends; a JSON line on stdin runs one of the chat's actions for it in this process"
+        },
+        "action": {
+          "type": "boolean",
+          "description": "Read a Chat action as JSON on stdin: send, queue, edit, cancel, steer, convert, deliver, next, attach or fork"
         }
       },
       "example": "mesa chat a1b2c3d4 --count 5"

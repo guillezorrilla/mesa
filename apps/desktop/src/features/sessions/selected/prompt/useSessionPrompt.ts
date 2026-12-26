@@ -1,4 +1,4 @@
-import type { SessionImage } from '@mesa/core';
+import type { ChatQueued, SessionImage } from '@mesa/core';
 import { type RefObject, useState } from 'react';
 import { type Message, warningOf } from '@/components/status/Toast';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
@@ -9,7 +9,20 @@ import { useAskMentioned } from '../../mention/useAskMentioned';
 import type { SessionAct } from '../../useSessionAct';
 
 /** A prompt the app typed into a session, and when (Date.now()). */
-export type SentPrompt = { id: string; prompt: string; at: number };
+export type ChatSubmission = {
+  action: 'send' | 'steer' | 'queue';
+  message: ChatQueued;
+  mentionText: string;
+  accepted: () => void;
+};
+export type SendChat = (
+  prompt: string,
+  form: HTMLFormElement,
+  image?: SessionImage,
+  submission?: ChatSubmission,
+) => void;
+
+export type SentPrompt = { id: string; sendId?: string; prompt: string; at: number };
 
 /**
  * The selected session's prompt: the image picked to send with it, kept only while its session
@@ -47,20 +60,39 @@ export function useSessionPrompt({
     form: HTMLFormElement,
     yes = false,
     attachment?: SessionImage,
+    submission?: ChatSubmission,
   ) =>
     act(async (): Promise<Message | undefined> => {
       setRefused(undefined);
       // Shown in the chat at once, before the CLI answers; taken back below when it is not sent.
-      const shown = attachment ? undefined : { id, prompt, at: Date.now() };
+      const shown =
+        attachment || submission?.action === 'queue'
+          ? undefined
+          : { id, prompt, at: Date.now(), sendId: submission?.message.id };
       if (shown) setSent(shown);
-      const sent = attachment
-        ? await call('image.send', { image: attachment, note: prompt, yes })
-        : await call('sessions.send', { id, prompt, yes });
+      const sent = submission
+        ? await call('chat.submit', {
+            session: id,
+            action: submission.action,
+            message: submission.message,
+            yes,
+          })
+        : attachment
+          ? await call('image.send', { image: attachment, note: prompt, yes })
+          : await call('sessions.send', { id, prompt, yes });
       if (sent.ok) {
-        form.reset();
+        if (submission) {
+          if (!('id' in sent.data) || sent.data.id !== submission.message.id)
+            return {
+              text: 'Chat did not confirm this message. Check the conversation before sending again.',
+              tone: 'alert',
+            };
+          submission.accepted();
+        } else form.reset();
         if (attachment) setImage(undefined);
         closeDialog();
-        const asked = await askMentioned(id, prompt);
+        if (submission?.action === 'queue') return warningOf(sent.data);
+        const asked = await askMentioned(id, submission?.mentionText ?? prompt);
         if ('waiting' in sent.data && sent.data.waiting === 'paused') {
           setSent((last) => (last === shown ? undefined : last));
           const held = 'This bot is paused: it gets this once you resume it.';
@@ -76,7 +108,7 @@ export function useSessionPrompt({
       setSent((last) => (last === shown ? undefined : last));
       const check = guardrailOf(error);
       if (check?.verdict === 'ask' && !yes) {
-        openDialog({ kind: 'guardrail', id, prompt, form, check, image: attachment });
+        openDialog({ kind: 'guardrail', id, prompt, form, check, image: attachment, submission });
         return undefined;
       }
       closeDialog();

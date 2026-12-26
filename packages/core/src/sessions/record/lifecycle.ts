@@ -59,7 +59,7 @@ export const diffable = (s: SessionRow): s is ManagedRow =>
   s.managed && s.project !== GENERAL_PROJECT;
 /** A Mesa session whose agent has exited and whose conversation can reopen. */
 export const resumable = (s: SessionRow) =>
-  s.managed && exited(s) && Boolean(s.agentSessionId) && !s.resumedBy;
+  s.managed && exited(s) && Boolean(s.agentSessionId || s.resumeEmpty) && !s.resumedBy;
 /** A saved run with no usable terminal that has not been explicitly ended or hidden. */
 export const recoverable = (s: SessionRow): s is ManagedRow =>
   s.managed &&
