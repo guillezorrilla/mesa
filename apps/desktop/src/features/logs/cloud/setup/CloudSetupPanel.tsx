@@ -18,7 +18,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
  * Cloud Logs' first run (CONTEXT.md, Cloud Logs): the GCP projects (every one the account sees,
  * loaded once), envs suggested from their GKE clusters and Cloud Run services, and saved views from
  * their log-based metrics; Save writes logs.gcp. Later, the toolbar's project switcher changes the
- * projects and the Logs menu's Edit envs the envs.
+ * projects and the Logs menu's Edit environments the envs.
  */
 export function CloudSetupPanel(props: { onSaved: () => void }) {
   const found = useOptional('logs.gcpProjects', {});
@@ -75,8 +75,8 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
           },
           {
             id: 'envs',
-            title: 'Envs (optional)',
-            line: 'Each env is a Logging filter applied in every project. Rows of one name join.',
+            title: 'Environments (optional)',
+            line: 'Group logs by environment, such as staging or production. Filters with the same name match either source.',
             done: some && envCount > 0,
             opens: some,
             body: (
@@ -111,7 +111,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
             ? 'Saving...'
             : !some
               ? 'Save'
-              : `Save ${plural(picked.length, 'project')}${envCount ? ` and ${plural(envCount, 'env')}` : ''}`}
+              : `Save ${plural(picked.length, 'project')}${envCount ? ` and ${plural(envCount, 'environment')}` : ''}`}
         </Button>
       </footer>
     </section>

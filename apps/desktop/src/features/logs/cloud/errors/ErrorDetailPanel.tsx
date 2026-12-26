@@ -105,7 +105,9 @@ export function ErrorDetailPanel(props: {
           <span>First seen {dayTime(group.firstSeen, now) || 'unknown'}</span>
           <span>Last seen {dayTime(group.lastSeen, now) || 'unknown'}</span>
           {group.reported && (
-            <span>{group.reported.count.toLocaleString()} in all envs (Error Reporting)</span>
+            <span>
+              {group.reported.count.toLocaleString()} across all environments (Error Reporting)
+            </span>
           )}
           {afterDeploy && (
             <span className="inline-flex items-center gap-1 font-medium text-state-waiting">

@@ -204,7 +204,7 @@ export function CloudProjectPicker(props: {
               ))}
             </div>
           ) : rows.length ? (
-            <ul aria-label="GCP projects" style={{ height: rows.length * ROW_HEIGHT }}>
+            <ul aria-label="Google Cloud projects" style={{ height: rows.length * ROW_HEIGHT }}>
               {drawn.map((row, i) => (
                 <li
                   key={row.key}

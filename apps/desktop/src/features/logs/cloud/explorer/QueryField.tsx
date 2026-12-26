@@ -131,7 +131,7 @@ export function QueryField(props: {
         <Sparkles aria-hidden className="size-3.5 shrink-0 text-state-working" />
         <Input
           aria-label="Ask in words"
-          placeholder="Ask in words, for example: errors for one customer since the last deploy"
+          placeholder="Describe a filter, for example errors for one customer since the last deploy"
           className="min-w-0 h-8 text-xs"
           value={words}
           onChange={(event) => setWords(event.currentTarget.value)}

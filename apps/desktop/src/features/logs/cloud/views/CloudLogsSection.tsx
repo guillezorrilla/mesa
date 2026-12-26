@@ -59,7 +59,7 @@ export function CloudLogsSection(props: LibraryProps) {
             <DropdownMenuContent align="end">
               {gcp && (
                 <DropdownMenuItem onSelect={() => setEditingEnvs(true)}>
-                  <Settings2 aria-hidden /> Edit envs
+                  <Settings2 aria-hidden /> Edit environments
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
