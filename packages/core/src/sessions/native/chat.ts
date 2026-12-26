@@ -5,9 +5,25 @@ import type { ChatFileEdit } from './file-edits.js';
 /**
  * One message of a session's chat: the agent's reply, the person's prompt, or a slash command the
  * person ran (`text` the command as typed, `output` what it printed, colours kept, `error` when to
- * stderr); its revision as its id.
+ * stderr); its source as its id.
  */
 export type ChatMessage = {
+  /** The prompt id shared by a turn. Older clients and shared conversations omit it. */
+  turnId?: string;
+  footer?: {
+    model?: string;
+    elapsedMs?: number;
+    error?: string;
+    resetsAt?: string;
+    usage?: {
+      inputTokens?: number;
+      outputTokens?: number;
+      cacheReadTokens?: number;
+      cacheCreationTokens?: number;
+      cachedInputTokens?: number;
+      reasoningOutputTokens?: number;
+    };
+  };
   id: string;
   at: string | null;
   text: string;
@@ -31,6 +47,26 @@ export type ChildReport = {
 
 /** One step of a run as its list shows it: a line, whether it is still going or failed, and the workers it started. */
 export type ChatStepLine = {
+  kind?: string;
+  name?: string;
+  target?: string;
+  input?: string;
+  output?: string;
+  thinking?: string;
+  plan?: { text: string; status: 'pending' | 'in_progress' | 'completed' }[];
+  /** Id of the first consecutive edit of this file. */
+  editGroup?: string;
+  hunk?: string[];
+  added?: number;
+  removed?: number;
+  /** Shown even with the run folded. */
+  visible?: true;
+  startedAt?: string;
+  elapsedMs?: number;
+  showElapsed?: true;
+  /** Epoch milliseconds at which a running step shows its timer or quiet notice. */
+  elapsedAt?: number;
+  quietAt?: number;
   id: string;
   line: string;
   status: string;
@@ -45,6 +81,7 @@ export type ChatStepLine = {
  * sentence ("Read 3 files, ran 2 commands"). Its id is its first step's.
  */
 export type ChatRun = {
+  turnId?: string;
   id: string;
   at: string | null;
   text: string;

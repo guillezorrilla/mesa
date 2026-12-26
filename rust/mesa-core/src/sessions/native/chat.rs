@@ -45,6 +45,7 @@ fn clip(text: &str, max: usize) -> String {
 /// stepLine: a step as its run lists it, with the workers its `mesa worker` call started.
 fn step_line(step: &Step, workers: Vec<String>) -> Value {
     let mut line = plain_step_line(step);
+    super::work::inspect(step, &mut line);
     if !workers.is_empty() {
         line["workers"] = json!(workers);
     }
@@ -53,7 +54,10 @@ fn step_line(step: &Step, workers: Vec<String>) -> Value {
 
 fn plain_step_line(step: &Step) -> Value {
     let (status, line) = match &step.kind {
-        StepKind::Thought { text } => ("done", crate::agents::reading::turns::first_line_of(text)),
+        StepKind::Thought { text } => (
+            step.status,
+            crate::agents::reading::turns::first_line_of(text),
+        ),
         StepKind::Edit {
             path,
             added,
@@ -123,6 +127,8 @@ fn run_sentence(steps: &[&Step]) -> String {
         .iter()
         .map(|&(key, n)| match key {
             "edit" => counted("Edited", edited.len(), "file", "files"),
+            "notice" => counted("Shared", n, "update", "updates"),
+            "answer" => counted("Answered", n, "question", "questions"),
             "thought" if n == 1 => "Thought".to_owned(),
             "thought" => format!("Thought {n} times"),
             "plan" if n == 1 => "Updated the plan".to_owned(),
@@ -160,7 +166,7 @@ fn run_sentence(steps: &[&Step]) -> String {
 }
 
 /// chatRun: a run of steps (time order) as one item, none when there are none.
-pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
+pub fn chat_run(steps: &[&Step], at: Option<&str>, live: bool) -> Option<Value> {
     let first = steps.first()?;
     let tools: Vec<Option<(&str, &str)>> = steps
         .iter()
@@ -170,12 +176,18 @@ pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
         })
         .collect();
     let workers = crate::sessions::native::worker_starts::by_step(&tools);
+    let mut lines = steps
+        .iter()
+        .zip(workers)
+        .map(|(s, w)| step_line(s, w))
+        .collect::<Vec<_>>();
+    super::work::group(&mut lines, live);
     let mut run = json!({
         "id": format!("steps:{}", first.id),
         "at": at,
         "text": run_sentence(steps),
         "from": "steps",
-        "steps": steps.iter().zip(workers).map(|(s, w)| step_line(s, w)).collect::<Vec<_>>(),
+        "steps": lines,
     });
     // sumFileEdits: one per file, its lines summed, in first-edit order.
     let mut edits: Vec<(String, usize, usize)> = Vec::new();
@@ -186,6 +198,7 @@ pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
             removed,
             ..
         } = &step.kind
+            && step.status != "failed"
         {
             match edits.iter_mut().find(|e| &e.0 == path) {
                 Some(e) => {
@@ -218,7 +231,11 @@ fn chat_messages(read: &Responses, count: usize, dated: bool) -> Option<(Vec<Val
             .collect();
         steps.reverse();
         let own = steps.last().and_then(|step| step.at.as_deref());
-        chat_run(&steps, if dated { own } else { at })
+        chat_run(
+            &steps,
+            if dated { own } else { at },
+            newer == 0 && steps.iter().any(|s| s.status == "running"),
+        )
     };
     let said_before = |newer: usize| -> Option<Vec<Value>> {
         // Prompts first, then commands, as the two lists are; then by time, newest first.
@@ -236,7 +253,7 @@ fn chat_messages(read: &Responses, count: usize, dated: bool) -> Option<(Vec<Val
             said.into_iter()
                 .map(|s| {
                     let from = if s.command { "command" } else { "you" };
-                    let mut m = message(&s.revision, s.at.as_deref(), &s.text, from);
+                    let mut m = message(&s.source, s.at.as_deref(), &s.text, from);
                     if let Some(output) = &s.output {
                         if let Some(report) = s
                             .command
@@ -260,16 +277,27 @@ fn chat_messages(read: &Responses, count: usize, dated: bool) -> Option<(Vec<Val
     let mut items: Vec<Value> = run_before(0, None).into_iter().collect();
     items.extend(said_before(0)?);
     for (index, row) in read.rows.iter().take(count).enumerate() {
-        items.push(message(
-            &row.revision,
-            row.at.as_deref(),
-            &row.text,
-            "agent",
-        ));
+        let mut item = message(&row.source, row.at.as_deref(), &row.text, "agent");
+        if !row.footer.is_null() {
+            item["footer"] = row.footer.clone();
+        }
+        items.push(item);
         items.extend(run_before(index + 1, row.at.as_deref()));
         items.extend(said_before(index + 1)?);
     }
     Some((items, read.rows.len() > count))
+}
+
+/// The prompt owns its turn, even if several replies follow. At a page boundary the prompt
+/// can be outside the window, in which case keep the item's own stable key.
+pub(crate) fn identify(items: &mut [Value]) {
+    let mut turn = None;
+    for item in items {
+        if matches!(item["from"].as_str(), Some("you" | "command")) {
+            turn = Some(item["id"].clone());
+        }
+        item["turnId"] = turn.clone().unwrap_or_else(|| item["id"].clone());
+    }
 }
 
 /// What `mesa chat` read: the session's record, its transcript's chat (oldest first, before any
@@ -358,6 +386,9 @@ pub(crate) fn chat_of(
         (messages, suggestion) =
             crate::sessions::host::live_chat::fold(call, record, &lines, &history)
                 .ok_or_else(|| unread("journal"))??;
+    }
+    if !structured {
+        identify(&mut messages);
     }
     let nothing = messages.is_empty();
     Ok(Chat {
@@ -550,6 +581,7 @@ mod tests {
                 target: String::new(),
                 output: String::new(),
             },
+            inspect: Default::default(),
             at: None,
         };
         let script = tool("script");

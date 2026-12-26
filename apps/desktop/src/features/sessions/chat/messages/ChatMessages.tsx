@@ -102,7 +102,7 @@ export function ChatMessages(props: {
       </>
     );
   };
-  return (rows ?? []).map((row, index) => {
+  return (rows ?? []).map((row) => {
     if (row.kind === 'entry') return <EntryRow key={row.entry.id} entry={row.entry} />;
     if (row.kind === 'run') return <RunRow key={row.run.id} run={row.run} prompt={row.prompt} />;
     if (row.kind === 'worked')
@@ -111,10 +111,6 @@ export function ChatMessages(props: {
           {() => row.items.map((item) => <Fragment key={item.id}>{message(item, true)}</Fragment>)}
         </WorkedRow>
       );
-    return (
-      // Two prompts with the same words share an id: the place tells them apart.
-      // biome-ignore lint/suspicious/noArrayIndexKey: messages are stateless and only prepend.
-      <Fragment key={`${index}:${row.message.id}`}>{message(row.message)}</Fragment>
-    );
+    return <Fragment key={row.message.id}>{message(row.message)}</Fragment>;
   });
 }

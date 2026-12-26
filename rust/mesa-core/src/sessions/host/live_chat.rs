@@ -3,6 +3,8 @@
 //! stream-json, codex-stream-chat.ts for Codex's app-server events) and merged with it
 //! (chat_merge.rs), and the prompt Claude suggests next. `None` is unsure.
 
+mod updates;
+
 use std::collections::HashSet;
 use std::path::Path;
 use std::process::ExitCode;
@@ -10,7 +12,9 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::agents::reading::codex_command;
-use crate::agents::reading::turns::{Event, HUNK_LINES, Step, StepKind, first_line_of, keep};
+use crate::agents::reading::turns::{
+    Event, HUNK_LINES, Inspection, Step, StepKind, first_line_of, keep,
+};
 use crate::cli::dispatch::Call;
 use crate::cli::output::fail;
 use crate::sessions::host::chat_merge::{History, Hosted, beside, merge};
@@ -27,16 +31,19 @@ struct Stream {
     /// The steps already in the chat: an agent may name one again.
     begun: HashSet<String>,
     live: String,
+    thought: Option<String>,
     command: Option<usize>,
     seq: usize,
     cwd: String,
+    stats: crate::agents::reading::turn_stats::TurnStats,
+    turn_start: usize,
 }
 
 impl Stream {
     /// closeRun: the open run closed into an item.
     fn close_run(&mut self, at: &str) {
         let steps: Vec<&Step> = self.run.iter().collect();
-        if let Some(run) = crate::sessions::native::chat::chat_run(&steps, Some(at)) {
+        if let Some(run) = crate::sessions::native::chat::chat_run(&steps, Some(at), false) {
             let steps = std::mem::take(&mut self.run);
             if steps.iter().any(|s| s.status == "running") {
                 self.going.push((self.items.len(), steps, at.to_owned()));
@@ -58,14 +65,16 @@ impl Stream {
         for (item, steps, at) in &mut self.going {
             steps.iter_mut().try_for_each(&mut change)?;
             let steps: Vec<&Step> = steps.iter().collect();
-            self.items[*item] = crate::sessions::native::chat::chat_run(&steps, Some(at))?;
+            self.items[*item] = crate::sessions::native::chat::chat_run(&steps, Some(at), false)?;
         }
         Some(())
     }
 
     /// A call's result, in the run that has it.
-    fn finish(&mut self, id: &str, failed: bool, output: &str) -> Option<()> {
-        self.change(|step| crate::agents::reading::turns::finish(step, id, failed, output))
+    fn finish(&mut self, id: &str, failed: bool, output: &str, at: &str) -> Option<()> {
+        self.change(|step| {
+            crate::agents::reading::turns::finish(step, id, failed, output, Some(at))
+        })
     }
 
     /// add: one more message, numbered by the fold.
@@ -84,6 +93,9 @@ impl Stream {
     /// streamChatSent: a prompt, or a slash command whose output follows.
     fn sent(&mut self, text: &str, at: &str) {
         self.close_run(at);
+        if self.stats.started.is_none() {
+            self.stats.start(at);
+        }
         let command = text.starts_with('/');
         self.add(at, text, if command { "command" } else { "you" });
         if command {
@@ -112,7 +124,11 @@ impl Stream {
     fn end_turn(&mut self, at: &str, text: &str, error: bool, turns: Option<f64>) {
         self.change(|step| {
             if step.status == "running" {
-                step.status = "failed";
+                step.status = if matches!(step.kind, StepKind::Thought { .. }) {
+                    "done"
+                } else {
+                    "failed"
+                };
             }
             Some(())
         });
@@ -132,7 +148,8 @@ impl Stream {
                 self.with_command("error", json!(true));
             }
         }
-        self.command = None;
+        self.thought = None;
+        self.going.clear();
     }
 
     /// foldStreamEvent: one of Claude's stream events.
@@ -142,6 +159,13 @@ impl Stream {
         }
         match e["type"].as_str() {
             Some("delta") if e["kind"] == "text" => self.live.push_str(e["text"].as_str()?),
+            Some("delta") if e["kind"] == "thinking" => {
+                let id = self
+                    .thought
+                    .get_or_insert_with(|| format!("stream:{}:thought:{}", self.seq, e["index"]))
+                    .clone();
+                self.thinking(&id, e["text"].as_str()?, at, false)?;
+            }
             Some("assistant") => {
                 for (index, block) in e["content"].as_array()?.iter().enumerate() {
                     if block["type"] == "text" {
@@ -164,8 +188,17 @@ impl Stream {
                         &prefix,
                     )?;
                     for event in events {
-                        if let Event::Start(step) = event {
-                            self.begin(step);
+                        if let Event::Start(mut step) = event {
+                            if let StepKind::Thought { text } = &step.kind {
+                                let id = self
+                                    .thought
+                                    .take()
+                                    .unwrap_or_else(|| format!("{prefix}:thought"));
+                                self.thinking(&id, text, at, true)?;
+                            } else {
+                                step.at = Some(at.into());
+                                self.begin(step);
+                            }
                         }
                     }
                 }
@@ -180,7 +213,7 @@ impl Stream {
                     "",
                 )? {
                     if let Event::Result { id, failed, output } = event {
-                        self.finish(&id, failed, &output)?;
+                        self.finish(&id, failed, &output, at)?;
                     }
                 }
             }
@@ -198,7 +231,13 @@ impl Stream {
     fn codex(&mut self, e: &Value, at: &str) -> Option<()> {
         match e["type"].as_str() {
             Some("delta") if e["kind"] == "text" => self.live.push_str(e["text"].as_str()?),
-            Some("item_started") => self.started(&e["item"])?,
+            Some("delta") if e["kind"] == "reasoning" => {
+                self.thinking(e["itemId"].as_str()?, e["text"].as_str()?, at, false)?
+            }
+            Some("delta") if e["kind"] == "output" => {
+                self.output(e["itemId"].as_str()?, e["text"].as_str()?, at)?
+            }
+            Some("item_started") => self.started(&e["item"], at)?,
             Some("item_completed") => self.completed(&e["item"], at)?,
             Some("turn_completed") => {
                 let failed = e["status"] == "failed";
@@ -213,7 +252,7 @@ impl Stream {
     }
 
     /// started: an item's steps in the run, once each.
-    fn started(&mut self, item: &Value) -> Option<()> {
+    fn started(&mut self, item: &Value, at: &str) -> Option<()> {
         let id = item["id"].as_str()?;
         let tool = |kind, name: String, target: String| {
             vec![Step {
@@ -225,7 +264,12 @@ impl Stream {
                     target,
                     output: String::new(),
                 },
-                at: None,
+                inspect: Inspection::input(match kind {
+                    "command" => &item["command"],
+                    "web" => &item["query"],
+                    _ => &item["arguments"],
+                }),
+                at: Some(at.into()),
             }]
         };
         let text = |k: &str| item[k].as_str().unwrap_or("");
@@ -258,7 +302,8 @@ impl Stream {
             Some("webSearch") => tool("web", "web_search".into(), first_line_of(text("query"))),
             _ => Vec::new(),
         };
-        for step in steps {
+        for mut step in steps {
+            step.at = Some(at.into());
             self.begin(step);
         }
         Some(())
@@ -267,19 +312,20 @@ impl Stream {
     fn completed(&mut self, item: &Value, at: &str) -> Option<()> {
         let id = item["id"].as_str()?;
         let text = item["text"].as_str().unwrap_or("");
-        let thought = |text: &str| -> Option<Step> {
-            Some(Step {
-                id: id.to_owned(),
-                status: "done",
-                kind: StepKind::Thought { text: keep(text)? },
-                at: None,
-            })
-        };
         match item["kind"].as_str() {
             Some("agentMessage") if item["phase"] == "commentary" => {
                 self.live.clear();
                 if !js_trim(text).is_empty() {
-                    self.begin(thought(text)?);
+                    let mut step = crate::agents::reading::turns::tool(
+                        id,
+                        "notice",
+                        "Commentary",
+                        first_line_of(text),
+                        "done",
+                    );
+                    step.inspect.result = keep(text);
+                    step.at = Some(at.into());
+                    self.begin(step);
                 }
             }
             // A plan is what its Plan mode says in the end.
@@ -289,13 +335,11 @@ impl Stream {
                 self.add(at, text, "agent");
             }
             Some("reasoning") => {
-                if !js_trim(text).is_empty() {
-                    self.begin(thought(text)?);
-                }
+                self.thinking(id, text, at, true)?;
             }
             Some("contextCompaction") => self.with_command("output", json!("Context compacted")),
             kind => {
-                self.started(item)?;
+                self.started(item, at)?;
                 let status = item["status"].as_str();
                 let failed = matches!(status, Some("failed" | "declined"))
                     || (kind == Some("commandExecution")
@@ -304,10 +348,14 @@ impl Stream {
                         && item["error"].as_str().is_some_and(|e| !e.is_empty()));
                 let output = match kind {
                     Some("commandExecution") => item["output"].as_str().unwrap_or(""),
-                    Some("mcpToolCall") => item["error"].as_str().unwrap_or(""),
+                    Some("mcpToolCall") => item["error"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .or(item["output"].as_str())
+                        .unwrap_or(""),
                     _ => "",
                 };
-                self.finish(id, failed, output)?;
+                self.finish(id, failed, output, at)?;
             }
         }
         Some(())
@@ -317,7 +365,7 @@ impl Stream {
     fn into_items(self) -> Vec<Value> {
         let mut items = self.items;
         let steps: Vec<&Step> = self.run.iter().collect();
-        items.extend(crate::sessions::native::chat::chat_run(&steps, None));
+        items.extend(crate::sessions::native::chat::chat_run(&steps, None, true));
         if !self.live.is_empty() {
             let id = format!("stream:{}", self.seq);
             items.push(json!({"id": id, "at": null, "text": self.live, "from": "agent"}));
@@ -385,12 +433,17 @@ fn change_edit(id: String, change: &Value) -> Step {
             removed,
             hunk,
         },
+        inspect: Inspection {
+            edit_name: Some("fileChange".into()),
+            input: keep(diff),
+            ..Inspection::default()
+        },
         at: None,
     }
 }
 
 /// A journal entry: its time, what Mesa sent, or the event the agent printed.
-type Entry = (String, Option<Value>, Option<String>);
+type Entry = (String, Option<Value>, Option<Value>);
 
 /// The chat merged with its journal, and the suggestion.
 pub type Folded = (Vec<Value>, Option<String>);
@@ -412,11 +465,7 @@ fn entries(lines: &[&str]) -> Option<Vec<Entry>> {
             (Some(sent), _) if crate::shared::formats::js_json::truthy(sent) => {
                 out.push((at, Some(sent.clone()), None))
             }
-            (_, Some(event)) => out.push((
-                at,
-                None,
-                Some(crate::shared::formats::js_json::compact(event)),
-            )),
+            (_, Some(event)) => out.push((at, None, Some(event.clone()))),
             _ => {}
         }
     }
@@ -453,9 +502,12 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
         going: Vec::new(),
         begun: HashSet::new(),
         live: String::new(),
+        thought: None,
         command: None,
         seq: 0,
         cwd: cwd.to_owned(),
+        stats: Default::default(),
+        turn_start: 0,
     };
     for (at, sent, event) in entries(lines)? {
         let kind = sent.as_ref().and_then(|s| s["type"].as_str());
@@ -463,6 +515,8 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
             let said = said(sent);
             if kind == Some("user") && !said.is_empty() {
                 s.sent(&said, &at);
+            } else if kind == Some("allow") && agent == "codex" {
+                s.answered(sent, &at);
             } else if kind == Some("model") && agent == "claude" {
                 // `/model` (claude answers its control request, not the chat), then `/effort`.
                 if let Some(model) = sent["model"].as_str() {
@@ -474,11 +528,23 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
                 }
             }
         } else if let Some(event) = event {
-            let e = parse_event(agent, &event)?;
+            let mut e = parse_event(agent, &crate::shared::formats::js_json::compact(&event))?;
+            s.facts(&event, &e, &at);
+            if e["item"]["kind"] == "mcpToolCall" {
+                let call = &event["params"]["item"];
+                e["item"]["arguments"] = call["arguments"].clone();
+                if !call["result"].is_null() {
+                    e["item"]["output"] =
+                        json!(crate::shared::formats::js_json::compact(&call["result"]));
+                }
+            }
             if agent == "codex" {
                 s.codex(&e, &at)?;
             } else {
                 s.claude(&e, &at)?;
+            }
+            if matches!(e["type"].as_str(), Some("turn_completed" | "result")) {
+                s.settle(&at);
             }
         }
     }
@@ -492,7 +558,7 @@ fn suggestion(lines: &[&str]) -> Option<Option<String>> {
         if sent.as_ref().is_some_and(|s| s["type"] == "user") {
             found = None;
         } else if let Some(event) = event {
-            let e = parse_event("claude", &event)?;
+            let e = parse_event("claude", &crate::shared::formats::js_json::compact(&event))?;
             match e["type"].as_str() {
                 Some("init") => found = None,
                 Some("suggestion") => {
@@ -538,19 +604,26 @@ pub fn hosted(lines: &[&str], agent: &str) -> Option<Hosted> {
         return Some(Hosted::default());
     }
     let entries = entries(lines)?;
-    let events = entries
-        .iter()
-        .filter_map(|(at, _, event)| Some((at.as_str(), event.as_deref()?)));
-    Some(Hosted::of(events))
+    let events = entries.iter().filter_map(|(at, _, event)| {
+        Some((
+            at.as_str(),
+            crate::shared::formats::js_json::compact(event.as_ref()?),
+        ))
+    });
+    let events: Vec<_> = events.collect();
+    Some(Hosted::of(events.iter().map(|(at, e)| (*at, e.as_str()))))
 }
 
 /// `history` with journal `lines` of `agent`'s session merged in, and the suggestion.
 pub fn folded(lines: &[&str], folder: &str, agent: &str, history: &History) -> Option<Folded> {
     let items = journal_items(lines, folder, agent)?;
-    if agent == "claude" {
-        return Some((merge(history.items.clone(), items)?, suggestion(lines)?));
-    }
-    Some((beside(history, items), None))
+    let (mut items, suggestion) = if agent == "claude" {
+        (merge(history.items.clone(), items)?, suggestion(lines)?)
+    } else {
+        (beside(history, items), None)
+    };
+    crate::sessions::native::chat::identify(&mut items);
+    Some((items, suggestion))
 }
 
 /// liveChat for Structured record `r`: `history` with its journal's `lines` merged in, and the

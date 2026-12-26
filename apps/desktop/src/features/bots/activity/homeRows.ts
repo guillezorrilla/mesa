@@ -34,7 +34,15 @@ function folded(messages: readonly ChatItem[], working: boolean) {
     const reply = body.at(-1)?.from === 'agent' ? body.at(-1) : undefined;
     const work = reply ? body.slice(0, -1) : body;
     const end = body.at(-1)?.at;
-    if (going || !work.some((item) => item.from === 'steps')) {
+    // A second fold would hide a failure, diff or Crew card the Chat run leaves out.
+    const exposed = work.some(
+      (item) =>
+        item.from === 'steps' &&
+        item.steps.some(
+          (step) => step.workers?.length || (step.visible && step.kind !== 'thought'),
+        ),
+    );
+    if (going || exposed || !work.some((item) => item.from === 'steps')) {
       for (const message of body) push({ kind: 'message', message }, message.at);
       return;
     }
