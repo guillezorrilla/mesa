@@ -66,6 +66,12 @@ case "$mode" in
     # Perl, as a shell reads a line of 4 MB in 4 million reads.
     count() {{ perl -e '$| = 1; my ($what, $shell, $mode) = @ARGV;
       while (my $line = <STDIN>) {{
+        # Stop after exactly one file part, independent of the requests before it.
+        if ($what eq "cutpart") {{
+          print $line;
+          if (index($line, q(\"do\":\"part\")) >= 0) {{ unlink $mode; last; }}
+          next;
+        }}
         my $n = 0;
         if (open my $f, "<", $mode) {{ $n = <$f>; close $f; $n =~ s/^$what//; }}
         if ($n <= 0) {{ unlink $mode; kill "TERM", $shell if $what ne "cut"; last; }}
