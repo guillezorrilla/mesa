@@ -17,9 +17,9 @@ import {
 import { NavigateContext } from '@/lib/window/useNavigate';
 import { AutomationsScreen } from './AutomationsScreen';
 
-const button = (label: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-    (b) => b.textContent === label || b.getAttribute('aria-label') === label,
+const button = (label: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
   );
 const byId = (id: string) => document.getElementById(id) ?? undefined;
 const type = (id: string, value: string) =>
@@ -469,6 +469,8 @@ test('a paused bot opens its schedule without starting chat and resumes only aft
     guardrail: 'allow',
   };
   const { bridge, calls } = fakeBridge({
+    projects: () => envelope(PROJECTS),
+    'automations add': () => failure('Choose a different name'),
     'bots list': () => envelope([bot]),
     'bots show': () => envelope(testBotDetail(bot)),
     'bots resume': () => {
@@ -490,6 +492,12 @@ test('a paused bot opens its schedule without starting chat and resumes only aft
               ? 'scout is paused: nothing reaches it until mesa bots resume scout'
               : undefined,
           },
+          {
+            id: '01ARZ3NDEKTSV4RRFFQ69G5FAW',
+            rule,
+            trigger: { kind: 'cron', at: '2026-10-03T12:00:00Z', value: '10' },
+            status: 'cancelled',
+          },
         ],
       }),
   });
@@ -510,18 +518,24 @@ test('a paused bot opens its schedule without starting chat and resumes only aft
   await click(button("Open Scout's schedule"));
   expect(byTestId('bot-schedule')[0]?.textContent).toContain('Heartbeat');
   expect(calls.some((c) => c[2] === 'chat')).toBe(false);
+  await click(button('Add', byTestId('bot-schedule')[0]));
+  await type('automation-name', 'New rule');
+  await type('automation-prompt', 'Check recent tickets');
+  await click(byTestId('automation-add')[0]);
+  expect(calls.some((c) => c[2] === 'add')).toBe(true);
+  expect(byTestId('bot-schedule')).toHaveLength(1);
+  expect(byTestId('automation-rule-dialog')).toHaveLength(1);
+  await type('automation-name', '');
+  await type('automation-prompt', '');
+  await click(button('Cancel', byTestId('automation-rule-dialog')[0]));
   await click(byTestId('close-schedule')[0]);
   await click(button('Resume Scout'));
-  await click(
-    byTestId('resume-automation-bot')[0]?.querySelector<HTMLButtonElement>(
-      'button[type="button"]',
-    ) ?? undefined,
-  );
+  await click(button('Cancel', byTestId('resume-automation-bot')[0]));
   expect(byTestId('resume-automation-bot')).toHaveLength(0);
   expect(calls.some((c) => c[2] === 'resume')).toBe(false);
   await click(button('Resume Scout'));
   await click(byTestId('resume-bot')[0]);
   expect(calls).toContainEqual(['--json', 'bots', 'resume', '--', 'scout']);
-  expect(button('View Weekly')?.textContent).toContain('Queued');
+  expect(byTestId('automation-run')[0]?.textContent).toContain('Queued');
   expect(button('Resume Scout')).toBeUndefined();
 });

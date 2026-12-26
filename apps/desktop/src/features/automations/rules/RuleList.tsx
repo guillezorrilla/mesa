@@ -7,7 +7,7 @@ import { useBotsContext } from '@/features/bots/useBots';
 import { stamp } from '@/features/bots/when';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
-import { runMark } from '../runs/runWords';
+import { attentionRun, runMark } from '../runs/runWords';
 import type { RuleRow } from './ruleRows';
 import { startWords } from './ruleWords';
 import { TRIGGERS } from './triggers';
@@ -46,6 +46,7 @@ export function RuleList(props: {
               </div>
               {rows.map(({ key, rule, runs, archived }) => {
                 const last = runs.at(-1);
+                const attention = attentionRun(runs, bots);
                 const mark = last && runMark(last, bots);
                 const Icon = TRIGGERS.find(([when]) => when === rule.when)?.[2] ?? Bot;
                 const Status = mark?.icon ?? Clock;
@@ -92,6 +93,11 @@ export function RuleList(props: {
                             <Status aria-hidden className="size-3.5" />
                             {mark?.label ?? (props.known ? 'No runs' : 'Unknown')}
                           </span>
+                          {attention && attention !== last && (
+                            <span className="block font-medium text-state-waiting">
+                              {runMark(attention, bots).label}
+                            </span>
+                          )}
                           {last && (
                             <span className="text-muted-foreground">
                               {stamp(last.endedAt ?? last.trigger.at, now)}

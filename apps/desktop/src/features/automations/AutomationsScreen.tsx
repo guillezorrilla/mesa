@@ -12,7 +12,7 @@ export function AutomationsScreen(props: { opened?: { project?: string } }) {
       <AutomationRulesPanel
         automations={automations}
         project={project || undefined}
-        onProject={setProject}
+        workspace={{ onProject: setProject }}
       />
     </section>
   );

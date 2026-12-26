@@ -1,9 +1,9 @@
 import type { Bot } from '@mesa/core';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { RetryAlert } from '@/components/status/RetryAlert';
-import { useCommand } from '@/lib/calls/useCommand';
 import { botLabel } from '../../botName';
 import { ScheduleTab } from './ScheduleTab';
+import { useBotSchedule } from './useBotSchedule';
 
 /** Open Schedule without starting a Home session, even for a paused bot. */
 export function BotScheduleDialog({
@@ -15,11 +15,7 @@ export function BotScheduleDialog({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const detail = useCommand('bots.show', { name: bot.name });
-  const refresh = async () => {
-    onChanged();
-    await detail.refresh();
-  };
+  const { detail, refresh } = useBotSchedule(bot.name, onChanged);
   return (
     <ActionDialog
       testId="bot-schedule"

@@ -13,7 +13,7 @@ import { useBotsContext } from '@/features/bots/useBots';
 import { ProjectFilterField } from '@/features/projects/filter/ProjectFilterField';
 import { cn } from '@/lib/utils';
 import { AutomationRunsPanel } from '../runs/AutomationRunsPanel';
-import { heldBy } from '../runs/runWords';
+import { attentionRun } from '../runs/runWords';
 import { RuleList } from './RuleList';
 import { ruleRows } from './ruleRows';
 
@@ -38,11 +38,7 @@ export function RuleWorkspace(props: Props) {
   const all = ruleRows(props.rules, props.runs ?? []);
   const tabs = {
     All: all,
-    'Needs you': all.filter(
-      (r) =>
-        r.runs.some((run) => run.status === 'pending' || heldBy(run, bots)) ||
-        r.runs.at(-1)?.status === 'failed',
-    ),
+    'Needs you': all.filter((r) => attentionRun(r.runs, bots)),
     Off: all.filter((r) => !r.archived && !r.rule.enabled),
   };
   const rows = tabs[tab];

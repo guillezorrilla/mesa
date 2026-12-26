@@ -1,5 +1,5 @@
 import type { AutomationRule } from '@mesa/core';
-import { describeAutomation, projectLabel } from '@mesa/core/browser';
+import { describeAutomation } from '@mesa/core/browser';
 import { CalendarClock, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
@@ -11,12 +11,13 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { BotMark } from '@/features/bots/avatar/BotMark';
+import { useBotsContext } from '@/features/bots/useBots';
 import { stamp } from '@/features/bots/when';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
-import { RUN_MARKS } from '../runs/runWords';
+import { heldBy, runMark } from '../runs/runWords';
 import { BackgroundRuns } from '../scheduler/BackgroundRuns';
 import { SchedulerOffer, SchedulerStep } from '../scheduler/SchedulerStep';
 import type { Automations } from '../useAutomations';
@@ -27,9 +28,10 @@ import { RuleWorkspace } from './RuleWorkspace';
 export function AutomationRulesPanel(props: {
   automations: Automations;
   project?: string;
-  onProject?: (project: string) => void;
+  workspace?: { onProject: (project: string) => void };
 }) {
   const now = useNow();
+  const bots = useBotsContext();
   const { rules, scheduler, refresh } = props.automations;
   const run = useRun();
   const { act, acting } = useAct();
@@ -63,11 +65,11 @@ export function AutomationRulesPanel(props: {
   const runs = scheduler.data?.runs.filter(
     (r) => !props.project || r.rule.project === props.project,
   );
-  const empty = shown?.length === 0 && (!props.onProject || !runs?.length);
+  const empty = shown?.length === 0 && (!props.workspace || !runs?.length);
   const lastRun = (name: string, project: string) =>
     runs?.filter((r) => r.rule.name === name && r.rule.project === project).at(-1);
   const add = (
-    <Button onClick={() => setAdding(true)}>{props.onProject && <Plus />}Add automation</Button>
+    <Button onClick={() => setAdding(true)}>{props.workspace && <Plus />}Add automation</Button>
   );
   // One cause is said once, over whichever could not be read.
   const failed = [
@@ -79,7 +81,7 @@ export function AutomationRulesPanel(props: {
   ].filter((each, i, all) => each && all.findIndex((one) => one?.message === each.message) === i);
   return (
     <section aria-label="Automation rules" className="space-y-3">
-      {props.onProject && (
+      {props.workspace && (
         <PageHeader title="Automations">
           <div className="flex flex-wrap gap-2">
             <BackgroundRuns {...props.automations} />
@@ -88,7 +90,7 @@ export function AutomationRulesPanel(props: {
         </PageHeader>
       )}
       <SchedulerStep scheduler={scheduler} />
-      {!props.onProject && !empty && add}
+      {!props.workspace && !empty && add}
       {failed.map((each) => each && <RetryAlert key={each.title} {...each} onRetry={refresh} />)}
       {!rules.error && !rules.data && (
         <div className="grid min-h-60">
@@ -105,11 +107,11 @@ export function AutomationRulesPanel(props: {
           />
         </div>
       )}
-      {props.onProject ? (
+      {props.workspace ? (
         <RuleWorkspace
           key={props.project}
           project={props.project ?? ''}
-          onProject={props.onProject}
+          onProject={props.workspace.onProject}
           names={[
             ...(rules.data ?? []).map((r) => r.project),
             ...(scheduler.data?.runs ?? []).map((r) => r.rule.project),
@@ -164,12 +166,6 @@ export function AutomationRulesPanel(props: {
                         {rule.name}
                       </button>
                     )}
-                    {!props.project && (
-                      <span className="font-normal text-muted-foreground">
-                        {' '}
-                        · {projectLabel(rule.project)}
-                      </span>
-                    )}
                     {!rule.enabled && (
                       <span className="font-normal text-muted-foreground"> · disabled</span>
                     )}
@@ -183,32 +179,34 @@ export function AutomationRulesPanel(props: {
                   <p className="text-muted-foreground text-sm">{describeAutomation(rule)}</p>
                   {last && (
                     <Muted size="xs">
-                      Last run {RUN_MARKS[last.status].label.toLowerCase()},{' '}
+                      Last run {runMark(last, bots).label.toLowerCase()},{' '}
                       {stamp(last.endedAt ?? last.trigger.at, now)}
-                      {last.reason ? `: ${last.reason}` : ''}
+                      {last.reason && !heldBy(last, bots) ? `: ${last.reason}` : ''}
                     </Muted>
                   )}
                   <div className="relative">{offer(rule.name)}</div>
                 </div>
-                <div className="relative flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={acting}
-                    aria-label={`${rule.enabled ? 'Disable' : 'Enable'} ${rule.name}`}
-                    onClick={() => toggle(rule)}
-                  >
-                    {rule.enabled ? 'Disable' : 'Enable'}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={acting}
-                    onClick={() => setRemove(rule.name)}
-                  >
-                    Remove
-                  </Button>
-                </div>
+                {!rule.preset && (
+                  <div className="relative flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={acting}
+                      aria-label={`${rule.enabled ? 'Disable' : 'Enable'} ${rule.name}`}
+                      onClick={() => toggle(rule)}
+                    >
+                      {rule.enabled ? 'Disable' : 'Enable'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={acting}
+                      onClick={() => setRemove(rule.name)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           );
