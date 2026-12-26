@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useResetState } from '@/lib/useResetState';
@@ -36,6 +37,14 @@ export function TextField(props: {
     disabled: acting,
     'aria-invalid': Boolean(error),
     onBlur: commit,
+    // The window around it stays on this Escape, which puts the text back.
+    'data-changed': draft !== props.value || undefined,
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDraft(props.value);
+        setError('');
+      } else if (event.key === 'Enter' && !props.multiline) commit();
+    },
   };
   return (
     <Held id={props.id} path={props.path} value={props.value || 'Empty'}>
@@ -58,7 +67,6 @@ export function TextField(props: {
               setDraft(event.currentTarget.value);
               setError('');
             }}
-            onKeyDown={(event) => event.key === 'Enter' && commit()}
           />
         )}
         {error && (

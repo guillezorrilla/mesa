@@ -1,5 +1,7 @@
 import type { SourceRow } from '@mesa/core';
 import { describeSource } from '@mesa/core/browser';
+import { useState } from 'react';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { ConnectButton } from '@/features/sources/ConnectButton';
@@ -13,6 +15,7 @@ import { useCompany } from '../useSettings';
 
 /** The profile's Connections: one row per source, to connect, reconnect, or disconnect it. */
 export function ConnectionSettingsPanel() {
+  const [leaving, setLeaving] = useState<SourceRow>();
   const list = useCommand('sources.list');
   const run = useRun();
   const { acting, act } = useAct();
@@ -53,7 +56,7 @@ export function ConnectionSettingsPanel() {
                   size="sm"
                   variant="ghost"
                   disabled={acting}
-                  onClick={() => disconnect(source)}
+                  onClick={() => setLeaving(source)}
                 >
                   Disconnect
                 </Button>
@@ -62,6 +65,24 @@ export function ConnectionSettingsPanel() {
           }
         />
       ))}
+      {leaving && (
+        <ActionDialog
+          testId="disconnect-source"
+          title={`Disconnect ${leaving.label}?`}
+          description="Mesa forgets the sign-in and can no longer read its pages and issues. What you imported stays."
+          submit={{
+            label: 'Disconnect',
+            testId: 'disconnect-source-sure',
+            disabled: acting,
+            variant: 'destructive',
+          }}
+          onSubmit={() => {
+            setLeaving(undefined);
+            disconnect(leaving);
+          }}
+          onCancel={() => setLeaving(undefined)}
+        />
+      )}
     </SettingSection>
   );
 }

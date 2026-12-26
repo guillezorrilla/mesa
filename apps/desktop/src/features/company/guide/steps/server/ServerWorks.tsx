@@ -1,11 +1,10 @@
 import type { CompanyPart, CompanyServer } from '@mesa/core';
-import { ErrorLine } from '@/components/status/ErrorLine';
-import { Muted } from '@/components/text/Muted';
-import { Button } from '@/components/ui/button';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { useOptional } from '@/lib/calls/useCommand';
 import { listed } from '@/lib/text/listed';
 import { Caution } from '../../Caution';
 import { GuideRow } from '../../GuideRow';
+import { Middle } from '../../Middle';
 import { Question } from '../../Question';
 import type { CompanyGuide } from '../../useCompanyGuide';
 
@@ -52,14 +51,13 @@ export function ServerWorks(props: {
           ))}
         </ul>
       )}
-      {!server && !error && <Muted>Asking what is set up...</Muted>}
+      {!server && !error && <Middle>Asking what is set up</Middle>}
       {error && (
-        <div className="flex items-center justify-between gap-3">
-          <ErrorLine className="min-w-0 break-words">{error.message}</ErrorLine>
-          <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
-            Try again
-          </Button>
-        </div>
+        <RetryAlert
+          title="It could not be asked what is set up"
+          message={error.message}
+          onRetry={() => void refresh()}
+        />
       )}
       <Caution>
         <ul className="grid gap-1.5">

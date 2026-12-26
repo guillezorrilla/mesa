@@ -48,8 +48,8 @@ export function CheckStep(props: {
   return (
     <>
       <p className="break-words text-sm leading-6" data-testid="move-summary">
-        <span className="font-medium">{projectWords(projects)}</span>
-        {along ? <> will be copied, with {along}</> : ' will be copied'}.
+        <span className="font-medium">{projectWords(projects)}</span> will be copied to {name}
+        {along && <>, with {along}</>}.
       </p>
       {asked.length > 0 && (
         <section className="space-y-2" aria-label="Also copy these?">

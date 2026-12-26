@@ -30,7 +30,7 @@ export function StartLibraryDialog(props: { onClose: () => void }) {
         testId="library-started"
         title="Your library is ready"
         description={`It is the private repository ${started.repository}. A change is a pull request there, and what is merged reaches every Mac by itself.`}
-        size="wide"
+        size="medium"
         finished
         submit={{ label: 'Done', testId: 'library-started-done', disabled: false }}
         onSubmit={props.onClose}
@@ -63,7 +63,7 @@ export function StartLibraryDialog(props: { onClose: () => void }) {
       testId="library-start"
       title="Start a library for your company"
       description={`Mesa makes a private repository on ${host}, called mesa-library. Your colleagues get the skills in it.`}
-      size="wide"
+      size="medium"
       note={
         host === 'GitHub'
           ? 'Mesa asks GitHub to require one approval.'

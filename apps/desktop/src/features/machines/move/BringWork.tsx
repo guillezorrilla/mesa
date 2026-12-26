@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ErrorLine } from '@/components/status/ErrorLine';
+import { Notice } from '@/components/status/Notice';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -19,7 +19,7 @@ export function BringWork(props: { name: string; choice: ReturnType<typeof useCh
   return (
     <section aria-label="Bring your work" className="space-y-2">
       <h3 className="font-medium text-sm">Bring your work</h3>
-      <ErrorLine>{error}</ErrorLine>
+      {error && <Notice title="Your projects could not be read">{error}</Notice>}
       <div className="divide-y overflow-hidden rounded-lg border">
         <div className="flex items-center gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">

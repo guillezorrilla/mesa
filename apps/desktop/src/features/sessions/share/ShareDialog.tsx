@@ -55,7 +55,7 @@ export function ShareDialog(props: {
     );
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-      <DialogContent data-testid="share-dialog" className="sm:max-w-lg">
+      <DialogContent data-testid="share-dialog" className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Share session</DialogTitle>
           <DialogDescription>A read-only copy of this session, by link.</DialogDescription>

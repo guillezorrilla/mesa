@@ -224,7 +224,7 @@ test('Requirements: Continue waits for tmux and the hooks; Install fixes tmux, I
   expect(stepTitle(byTestId)).toBe('3Your projects and conversations');
 });
 
-test('Requirements: Skip for now moves on without the hooks', async () => {
+test('Requirements: Skip moves on without the hooks', async () => {
   const { byTestId, calls, state } = await setup({ profile: true, step: 0 });
   state.tmux = true;
   await click(byTestId('onboarding-recheck')[0]);
@@ -307,7 +307,7 @@ test('First session: Start session opens it with Claude and completes onboarding
   expect(byTestId('onboarding')).toEqual([]);
 });
 
-test("First session: I'll do it later completes onboarding without a session", async () => {
+test('First session: Not now completes onboarding without a session', async () => {
   const { byTestId, calls } = await setup({ profile: true, step: 2, projects: [project('cove')] });
   await click(byTestId('onboarding-later')[0]);
   expect(calls.filter((args) => args[1] === 'open')).toEqual([]);

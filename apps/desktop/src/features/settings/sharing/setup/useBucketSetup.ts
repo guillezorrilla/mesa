@@ -4,6 +4,7 @@ import { type CommandError, useCall } from '@/lib/calls/useCommand';
 import type { BucketChoice } from '@/lib/client/sessions/share';
 
 export type Step = 'provider' | 'which' | 'name' | 'make' | 'paste' | 'done';
+const ORDER: readonly Step[] = ['provider', 'which', 'name', 'make', 'paste', 'done'];
 
 /** Where the setup starts: from nothing, or at one part of a bucket that is set up. */
 export type Start = {
@@ -47,6 +48,8 @@ export function useBucketSetup(start: Start = {}) {
   const [options, setOptions] = useState<Options>({ ...EMPTY, ...start.choice });
   const [keepOld, setKeepOld] = useState(false);
   const [step, setStep] = useState<Step>(start.choice ? 'name' : 'provider');
+  /** The furthest step that can be opened: another answer to an earlier one closes what came of it. */
+  const [reached, setReached] = useState(step);
   const [page, setPage] = useState(0);
   const [guide, setGuide] = useState<ShareGuide>();
   const [refusal, setRefusal] = useState<Refusal>();
@@ -75,6 +78,7 @@ export function useBucketSetup(start: Start = {}) {
   };
   const change = (next: Partial<Options>) => {
     setRefusal(undefined);
+    setReached(step);
     setOptions({ ...options, ...next });
   };
   const go = (to: Step, at = 0) => {
@@ -82,6 +86,7 @@ export function useBucketSetup(start: Start = {}) {
     setRefusal(undefined);
     setPage(at);
     setStep(to);
+    if (ORDER.indexOf(to) > ORDER.indexOf(reached)) setReached(to);
   };
 
   return {
@@ -97,9 +102,20 @@ export function useBucketSetup(start: Start = {}) {
     wrong,
     connected,
     busy,
-    setKeepOld,
-    setMake,
-    setProvider,
+    setKeepOld: (keep: boolean) => {
+      setReached(step);
+      setKeepOld(keep);
+    },
+    setMake: (next: ShareGuide['make']) => {
+      setReached(step);
+      setMake(next);
+    },
+    setProvider: (next: ShareProvider | 'other') => {
+      setReached(step);
+      setProvider(next);
+    },
+    /** Whether `other` is a step that was reached. */
+    been: (other: Step) => ORDER.indexOf(other) <= ORDER.indexOf(reached),
     change,
     go,
     setPaste: (text: string) => {

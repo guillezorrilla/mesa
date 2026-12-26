@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { Config, DoctorReport, ProjectRow } from '@mesa/core';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   choose,
   click,
@@ -9,6 +9,7 @@ import {
   failure,
   fakeBridge,
   fakePlatform,
+  fill,
   PROJECTS,
   pick,
   toasts,
@@ -820,4 +821,24 @@ test('Status bar previews the chips and saves its switch, layout, percent and hi
     ['appearance.statusBarPercent', '"remaining"'],
     ['appearance.statusBarHidden', '["antigravity"]'],
   ]);
+});
+
+test('Escape puts a changed text back and keeps the window, then closes it', async () => {
+  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+  const onOpenChange = vi.fn();
+  await renderSettings(bridge, { category: 'git', onOpenChange });
+  const field = document.querySelector<HTMLInputElement>('[placeholder="e.g. main"]');
+  const pressEscape = () =>
+    act(async () => {
+      field?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    });
+  await fill(field ?? undefined, 'low-tide');
+  await pressEscape();
+  expect(field?.value).toBe('');
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await pressEscape();
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(sets(calls)).toEqual([]);
 });

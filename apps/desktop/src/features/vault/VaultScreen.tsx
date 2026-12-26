@@ -3,6 +3,7 @@ import { ExternalLink, FolderPlus, Settings2, Table2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast, warningOf } from '@/components/status/Toast';
+import { WorkingState } from '@/components/status/WorkingState';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
@@ -134,7 +135,7 @@ export function VaultScreen({
   const { acting, act } = useAct();
   const setup = (
     <Button
-      variant="outline"
+      size="sm"
       disabled={acting}
       onClick={() =>
         void act(async () => {
@@ -191,15 +192,22 @@ export function VaultScreen({
             </Button>
           </PageHeader>
           {!look ? (
-            <Muted>Reading the vault...</Muted>
+            <div className="grid min-h-[50vh]">
+              <WorkingState>Reading the vault</WorkingState>
+            </div>
           ) : !look.list.ok ? (
             <VaultUnlisted
               error={look.list.error}
               status={look.status}
+              onRetry={look.refresh}
               actions={
                 <>
                   {look.list.error.code === 'not_found' && look.status && setup}
-                  {settings}
+                  {onSettings && (
+                    <Button size="sm" variant="outline" onClick={onSettings}>
+                      <Settings2 aria-hidden /> Vault settings
+                    </Button>
+                  )}
                 </>
               }
             />

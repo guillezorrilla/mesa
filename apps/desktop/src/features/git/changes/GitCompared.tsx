@@ -1,7 +1,10 @@
 import { counted } from '@mesa/core/browser';
+import { CircleCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ListPane } from '@/components/layout/ListPane';
-import { Muted } from '@/components/text/Muted';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
 import { DiffFileList } from '../diff/fileList/DiffFileList';
 import { DiffViewMenu } from '../diff/look/DiffViewMenu';
 import { useDiffLook } from '../diff/look/useDiffLook';
@@ -74,13 +77,23 @@ export function GitCompared(props: {
               )}
             </DiffStack>
           ) : (
-            <Muted className="grid flex-1 place-items-center">
-              {diff.data
-                ? `No changes since ${base}.`
-                : diff.error
-                  ? `Could not compare with ${base}: ${diff.error.message}`
-                  : 'Reading changes...'}
-            </Muted>
+            <div className="grid flex-1">
+              {diff.data ? (
+                <CenteredState
+                  icon={CircleCheck}
+                  title="No changes"
+                  message={`Nothing changed since ${base}.`}
+                />
+              ) : diff.error ? (
+                <RetryState
+                  title={`Could not compare with ${base}`}
+                  message={diff.error.message}
+                  onRetry={diff.refresh}
+                />
+              ) : (
+                <WorkingState>Reading the changes</WorkingState>
+              )}
+            </div>
           )}
         </section>
       </div>

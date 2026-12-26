@@ -1,6 +1,6 @@
 import type { SourceId } from '@mesa/core';
 import { NOTES_MAX_ITEMS } from '@mesa/core/browser';
-import { FolderTree, Play, Search } from 'lucide-react';
+import { Play, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { useTypedGuard } from '@/lib/window/useTypedGuard';
 import { IncludeDescendantsDialog } from '../IncludeDescendantsDialog';
 import { SourceTreeChildren } from './SourceTreeChildren';
 import { usePicked } from './usePicked';
@@ -46,22 +47,23 @@ export function SourcePickerDialog(props: {
   const tooMany = props.notes && count > NOTES_MAX_ITEMS;
   const links = [...picker.picked.values()].map((item) => item.url);
   const [only] = links;
+  // Only the ticks are lost: what is typed is a search.
+  const guard = useTypedGuard(() => count > 0, true);
+  const leave = () => guard.leave(props.onClose);
   /** Starts importing the ticked items, and closes; `then` once they are in. */
   const submit = (then?: () => void) => {
     props.onImport(links, then);
     props.onClose();
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+    <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent
+        setup
         data-testid="source-picker-dialog"
-        className="flex max-h-[calc(100vh-2rem)] flex-col sm:max-w-2xl"
+        className="flex max-h-[calc(100vh-2rem)] flex-col sm:max-w-3xl"
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FolderTree aria-hidden className="size-5 text-muted-foreground" />
-            Browse {props.label}
-          </DialogTitle>
+          <DialogTitle>Browse {props.label}</DialogTitle>
           <DialogDescription>
             Tick the pages and issues to import into {props.project}.
           </DialogDescription>
@@ -121,7 +123,7 @@ export function SourcePickerDialog(props: {
               />
               Write notes
             </Label>
-            <Button variant="outline" onClick={props.onClose}>
+            <Button variant="outline" onClick={leave}>
               Cancel
             </Button>
             <Button
@@ -141,6 +143,7 @@ export function SourcePickerDialog(props: {
             </Button>
           </div>
         </DialogFooter>
+        {guard.ask}
         {picker.asking && (
           <IncludeDescendantsDialog
             page={picker.asking}

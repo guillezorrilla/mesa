@@ -1,16 +1,34 @@
-import { Button } from '../ui/button';
+import type { ReactNode } from 'react';
 import { CenteredState } from './CenteredState';
+import { RetryButton } from './RetryButton';
+import { useSaidInPlace } from './Toast';
 
-/** A read that failed, in the middle of the space of what it was to show: why, and Try again. */
-export function RetryState(props: { message: string; onRetry: () => void }) {
+/** A read that failed, in the middle of the space of what it was to show: what, why, and Try again. */
+export function RetryState(props: {
+  title?: string;
+  message: string;
+  /** More that helps, after why. */
+  hint?: ReactNode;
+  onRetry: () => unknown;
+  /** Another way to mend it, beside Try again. */
+  action?: ReactNode;
+}) {
+  useSaidInPlace(props.message);
   return (
     <CenteredState
       alert
-      message={props.message}
+      title={props.title}
+      message={
+        <>
+          {props.message}
+          {props.hint && <span className="mt-1 block">{props.hint}</span>}
+        </>
+      }
       action={
-        <Button size="sm" variant="outline" onClick={props.onRetry}>
-          Try again
-        </Button>
+        <>
+          <RetryButton onRetry={props.onRetry} />
+          {props.action}
+        </>
       }
     />
   );

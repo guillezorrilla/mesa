@@ -54,7 +54,7 @@ function AskToMerge(props: { pr: PrRow; onChanged: () => Promise<void>; onClose:
     return (
       <ActionDialog
         testId="merge-pr-dialog"
-        size="wide"
+        size="medium"
         title={`Merge #${number}?`}
         description={why ?? show.error?.message ?? 'Reading how it is merged...'}
         submit={{ label: 'Merge', testId: 'confirm-merge-pr', disabled: true }}

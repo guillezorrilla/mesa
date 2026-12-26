@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
+import { type LucideIcon, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Muted } from '../text/Muted';
 
@@ -13,19 +13,28 @@ export function CenteredState(props: {
   alert?: boolean;
   action?: ReactNode;
 }) {
-  const Icon = props.icon;
+  const Icon = props.alert ? TriangleAlert : props.icon;
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-3 p-6 text-center font-sans">
-      {Icon && <Icon aria-hidden className="size-8 text-muted-foreground/60" />}
-      {props.title && <p className="font-medium text-base">{props.title}</p>}
+    <div className="flex min-h-full flex-col items-center justify-center gap-2 px-6 py-3 text-center font-sans">
+      {Icon && (
+        <Icon
+          aria-hidden
+          className={props.alert ? 'size-6 text-state-failed' : 'size-6 text-muted-foreground'}
+        />
+      )}
+      {(props.title || props.alert) && (
+        <h3 className="font-medium text-base">{props.title ?? 'This did not load'}</h3>
+      )}
       {props.alert ? (
-        <p role="alert" className="max-w-md text-xs text-state-failed">
+        <p role="alert" className="max-w-sm text-muted-foreground text-sm">
           {props.message}
         </p>
       ) : (
         <Muted className="max-w-sm">{props.message}</Muted>
       )}
-      {props.action}
+      {props.action && (
+        <div className="mt-2 flex flex-wrap justify-center gap-2">{props.action}</div>
+      )}
     </div>
   );
 }

@@ -45,7 +45,14 @@ test('setup walks Install, Sign in, Connect Bitbucket and Check, resuming from w
     bridge,
     platform,
   );
-  const states = () => byTestId('pr-setup-step').map((s) => s.dataset.state);
+  const states = () =>
+    [...(byTestId('pr-setup')[0]?.querySelectorAll('li') ?? [])].map((step) =>
+      step.textContent?.includes(', done')
+        ? 'done'
+        : step.querySelector('button')
+          ? 'current'
+          : 'later',
+    );
   expect(document.body.textContent).toContain('Connect Bitbucket');
   expect(states()).toEqual(['current', 'later', 'later', 'later']);
 

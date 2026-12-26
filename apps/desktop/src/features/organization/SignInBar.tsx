@@ -1,9 +1,8 @@
 import type { SignInStatus } from '@mesa/core';
 import { Copy, Lock } from 'lucide-react';
-import { useState } from 'react';
 import { WorkspaceBar } from '@/components/status/WorkspaceBar';
 import { Button } from '@/components/ui/button';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCopied } from '@/lib/bridge/useCopied';
 import type { Company } from './company';
 import { providerName, type SignIn } from './useSignIn';
 
@@ -60,8 +59,7 @@ function lockedWords(
  * and while one waits for the browser. The window stays: only what is new does not start.
  */
 export function SignInBar({ signIn, company }: { signIn: SignIn; company: Company | undefined }) {
-  const { clipboard } = usePlatform();
-  const [copied, setCopied] = useState<string>();
+  const { copied, copy } = useCopied();
   const { status } = signIn;
   if (!status?.provider || !company) return null;
   const bar = { label: 'Company sign-in', testId: 'sign-in-bar', icon: Lock };
@@ -73,13 +71,8 @@ export function SignInBar({ signIn, company }: { signIn: SignIn; company: Compan
         title="Go to your browser to sign in."
         text={`Mesa continues by itself. ${RUNNING}`}
       >
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!url}
-          onClick={() => url && void clipboard.write(url).then(() => setCopied(url))}
-        >
-          <Copy aria-hidden /> {url && copied === url ? 'Copied' : 'Copy sign-in link'}
+        <Button size="sm" variant="outline" disabled={!url} onClick={() => url && copy(url)}>
+          <Copy aria-hidden /> {copied ? 'Copied' : 'Copy sign-in link'}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => void signIn.cancel()}>
           Cancel

@@ -97,7 +97,7 @@ test('one field takes an address, and the free names of the SSH config are one p
   expect(sent()).toEqual([['--', `ssh -p 2222 ${TO}`]]);
   // What Mesa cannot start on is said, and the way back is there.
   expect(text()).toContain('no such address');
-  await click(document.querySelector<HTMLElement>('[aria-label="Back"]') ?? undefined);
+  await click(button('Back'));
   expect(text()).toContain('Connect to one you have');
 });
 

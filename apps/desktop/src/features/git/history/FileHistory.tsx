@@ -1,10 +1,12 @@
 import type { GitGraphCommit } from '@mesa/core';
-import { X } from 'lucide-react';
+import { GitCommitHorizontal, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ListPane } from '@/components/layout/ListPane';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
 import { CutStartText } from '@/components/text/CutStartText';
-import { Muted } from '@/components/text/Muted';
 import { DiffViewMenu } from '../diff/look/DiffViewMenu';
 import { useDiffLook } from '../diff/look/useDiffLook';
 import type { OpenFile } from '../diff/stack/DiffStack';
@@ -59,13 +61,23 @@ export function FileHistory(props: {
                 onShow={({ oid }) => history.pick(oid)}
               />
             ) : (
-              <Muted className="p-4">
-                {history.error
-                  ? `Could not read the history: ${history.error.message}`
-                  : history.read
-                    ? 'No commit holds this file yet.'
-                    : 'Loading commits...'}
-              </Muted>
+              <div className="grid h-full">
+                {history.error ? (
+                  <RetryState
+                    title="The history could not be read"
+                    message={history.error.message}
+                    onRetry={history.refresh}
+                  />
+                ) : history.read ? (
+                  <CenteredState
+                    icon={GitCommitHorizontal}
+                    title="No commit holds this file yet"
+                    message="Its first commit shows here."
+                  />
+                ) : (
+                  <WorkingState>Reading the commits</WorkingState>
+                )}
+              </div>
             )}
           </section>
         </ListPane>

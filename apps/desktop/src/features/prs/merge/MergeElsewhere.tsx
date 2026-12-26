@@ -10,7 +10,7 @@ export function MergeElsewhere(props: { pr: Mergeable; way: string; onClose: () 
   return (
     <ActionDialog
       testId="merge-pr-dialog"
-      size="wide"
+      size="medium"
       title={`Merge #${pr.number} on ${host}`}
       description={`${pr.project} merges into ${pr.base} with "${props.way}" by default, which Mesa cannot do.${
         pr.merge?.methods?.length

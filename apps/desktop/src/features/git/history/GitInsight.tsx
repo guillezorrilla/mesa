@@ -1,5 +1,6 @@
 import { RefreshCw } from 'lucide-react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
+import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -81,7 +82,7 @@ export function GitInsight(props: { project: string; checkout?: string }) {
           {prs.limited && <Muted size="xs">Only the latest 100 PRs were checked.</Muted>}
         </div>
       )}
-      {!insight.data && insight.busy && <Muted>Reading repository insight...</Muted>}
+      {!insight.data && insight.busy && <Working>Reading the insights</Working>}
     </section>
   );
 }

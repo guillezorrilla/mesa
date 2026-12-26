@@ -123,7 +123,7 @@ test('a copy that could not be looked up is not taken for none', async () => {
   expect(text()).toContain('Mesa on this Mac did not answer.');
   expect(button('Copy everything')).toBeUndefined();
   there = true;
-  await click(button('Check again'));
+  await click(button('Try again'));
   expect(text()).toContain('tide has your work');
 });
 
@@ -164,7 +164,7 @@ test('coming back opens what is not finished, and the menu goes on to where to w
   };
   const back = await open(answers);
   expect(back.text()).toContain('Connect your code');
-  await click(button('Skip for now'));
+  await click(button('Skip'));
   expect(back.text()).toContain('Where do you want to work from now on?');
 });
 
@@ -173,6 +173,6 @@ test('Connect your code from the menu goes on to where to work while the copy is
     { 'machines moves': () => envelope([moved()]), 'machines code': () => envelope(signedOut) },
     { view: 'code', name: 'tide' },
   );
-  await click(button('Skip for now'));
+  await click(button('Skip'));
   expect(text()).toContain('Where do you want to work from now on?');
 });

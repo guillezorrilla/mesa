@@ -1,3 +1,4 @@
+import { TriangleAlert } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -5,8 +6,13 @@ import { cn } from '@/lib/utils';
 export function ErrorLine({ className, children, ...props }: ComponentProps<'p'>) {
   if (!children) return null;
   return (
-    <p role="alert" className={cn('text-destructive text-sm', className)} {...props}>
-      {children}
+    <p
+      role="alert"
+      className={cn('flex items-start gap-2 text-destructive text-sm', className)}
+      {...props}
+    >
+      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
     </p>
   );
 }

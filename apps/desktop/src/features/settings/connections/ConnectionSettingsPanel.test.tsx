@@ -66,6 +66,9 @@ test('Disconnect removes the connection', async () => {
     },
   });
   await click(button('Disconnect'));
+  await click(
+    document.querySelector<HTMLElement>('[data-testid="disconnect-source-sure"]') ?? undefined,
+  );
   expect(calls).toContainEqual(['--json', 'sources', 'disconnect', 'atlassian']);
   expect(labels()).toEqual(['Connect']);
 });

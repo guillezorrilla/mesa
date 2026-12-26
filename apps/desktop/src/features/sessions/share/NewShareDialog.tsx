@@ -70,7 +70,7 @@ export function NewShareDialog(props: {
           ? `A read-only copy of "${preview.title}". ${readers(audience, company)} can read it until ${end}.`
           : `A read-only copy of "${sessionTitle(row)}". Nothing is shared yet.`
       }
-      size="wide"
+      size="medium"
       note={
         counting ? (
           <span role="status">Checking what will be shared...</span>

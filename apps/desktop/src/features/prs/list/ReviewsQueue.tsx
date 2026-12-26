@@ -1,6 +1,6 @@
 import type { PrList, PrRow, PrSetupRow, TreeRow } from '@mesa/core';
 import { type ReactNode, useRef } from 'react';
-import { RetryAlert } from '@/components/status/RetryAlert';
+import { RetryState } from '@/components/status/RetryState';
 import type { Place } from '@/features/files/tabs/places';
 import { useScrollPlace } from '@/features/files/viewer/scrollPlace';
 import { prKey } from '../prKey';
@@ -95,11 +95,13 @@ export function ReviewsQueue(
         {props.children}
         {!data && !error && <QueueSkeleton />}
         {!data && error && (
-          <RetryAlert
-            title="The pull requests could not be read"
-            message={error.message}
-            onRetry={() => void refresh()}
-          />
+          <div className="grid h-4/5 min-h-64">
+            <RetryState
+              title="The pull requests could not be read"
+              message={error.message}
+              onRetry={refresh}
+            />
+          </div>
         )}
         {data && groups.length === 0 && (
           <QueueEmpty

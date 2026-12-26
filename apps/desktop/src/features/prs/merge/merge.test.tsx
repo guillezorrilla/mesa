@@ -33,7 +33,7 @@ test("Merge confirms with the checks and the repository's way, then merges what 
   });
   await click(at('merge-pr'));
   expect(dialog()).toContain('the default of storefront on GitHub.');
-  await click(button('Not yet'));
+  await click(button('Cancel'));
   expect(asked('merge')).toEqual([]);
 
   await click(at('merge-pr'));

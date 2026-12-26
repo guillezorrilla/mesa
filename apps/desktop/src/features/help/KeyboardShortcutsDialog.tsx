@@ -1,11 +1,16 @@
 import type { Shortcuts } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, FIXED_SHORTCUTS } from '@mesa/core/browser';
-import { Keyboard, X } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/controls/IconButton';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import {
+  DIALOG_WIDTH,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 import { CustomShortcut } from './CustomShortcut';
 import { ShortcutRow } from './ShortcutRow';
 import { CUSTOM, FILE_AREA, PROJECT, SIDE_PANE } from './shortcutNames';
@@ -30,22 +35,18 @@ export function KeyboardShortcutsDialog(props: {
     >
       <DialogContent
         data-testid="shortcut-settings"
-        showCloseButton={false}
         onEscapeKeyDown={(event) => {
           if (!recording) return;
           event.preventDefault();
           setRecording(undefined);
         }}
-        className="gap-0 overflow-hidden bg-card p-0 sm:max-w-3xl"
+        className={cn('gap-0 overflow-hidden bg-card p-0', DIALOG_WIDTH.large)}
       >
-        <div className="flex items-center justify-between border-b p-4">
-          <DialogTitle className="flex items-center gap-3 font-semibold">
-            <Keyboard aria-hidden className="size-5 text-state-waiting" /> Keyboard Shortcuts
-          </DialogTitle>
+        <div className="flex min-h-15 items-center border-b py-3 pr-14 pl-6">
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogDescription className="sr-only">Mesa's keyboard shortcuts.</DialogDescription>
-          <IconButton label="Close" icon={X} onClick={() => props.onOpenChange(false)} />
         </div>
-        <div className="grid max-h-[70vh] gap-8 overflow-y-auto p-5 sm:grid-cols-2">
+        <div className="grid max-h-[70vh] gap-8 overflow-y-auto px-6 py-5 sm:grid-cols-2">
           <section aria-label="Global">
             <SectionLabel className="mb-3">Global</SectionLabel>
             {CUSTOM.map(({ key, label }) => (

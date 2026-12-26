@@ -39,7 +39,7 @@ export function AutomationRunsPanel(props: {
           ))}
         </ul>
       ) : (
-        <Muted>No automation runs yet.</Muted>
+        <Muted>No runs yet. Each one shows here once a rule fires.</Muted>
       )}
     </section>
   );

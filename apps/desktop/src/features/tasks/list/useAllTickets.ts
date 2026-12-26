@@ -74,7 +74,7 @@ export function useAllTickets(ask: {
     },
     refresh: () => {
       setTurn((last) => last + 1);
-      void list.refresh();
+      return list.refresh();
     },
     reading,
     loadMore: (entry: TrackerTickets) => void loadMore(entry),

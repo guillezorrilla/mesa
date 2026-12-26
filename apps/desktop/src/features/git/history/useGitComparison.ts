@@ -18,6 +18,7 @@ export function useGitComparison(
   return {
     data: compared.data,
     error: compared.error,
+    refresh: compared.refresh,
     stack,
     added: sum('added'),
     removed: sum('removed'),

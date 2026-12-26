@@ -1,8 +1,7 @@
 import { Check, Copy } from 'lucide-react';
-import { useState } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { IconButton } from '@/components/controls/IconButton';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCopied } from '@/lib/bridge/useCopied';
 
 /** How the person makes a token at Atlassian. The page may have chosen all of it already, which Atlassian does not promise. */
 export function TokenSteps(props: { url: string; scopes: string[]; uses: string[] }) {
@@ -32,8 +31,7 @@ export function TokenSteps(props: { url: string; scopes: string[]; uses: string[
 }
 
 function Scope({ scope, use }: { scope: string; use: string | undefined }) {
-  const { clipboard } = usePlatform();
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopied();
   return (
     <li className="flex items-center gap-2 py-1 pr-1 pl-3 text-xs">
       <div className="min-w-0 flex-1 select-text">
@@ -43,7 +41,7 @@ function Scope({ scope, use }: { scope: string; use: string | undefined }) {
       <IconButton
         label={`Copy ${scope}`}
         icon={copied ? Check : Copy}
-        onClick={() => void clipboard.write(scope).then(() => setCopied(true))}
+        onClick={() => copy(scope)}
       />
     </li>
   );

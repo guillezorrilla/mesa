@@ -1,8 +1,8 @@
 import { CalendarClock, Clock, GitPullRequest, Hash, MessagesSquare, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
+  DIALOG_WIDTH,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { botLabel } from '../botName';
 import { useBotsTourContext } from './useBotsTour';
@@ -43,16 +44,15 @@ export function BotsTourDialog() {
     <Dialog open onOpenChange={(open) => !open && tour.dismiss()}>
       <DialogContent
         data-testid="bots-tour-dialog"
-        className="gap-0 overflow-hidden p-0 sm:max-w-3xl"
+        className={cn('gap-0 overflow-hidden p-0', DIALOG_WIDTH.large)}
       >
         <div className="grid sm:grid-cols-[1fr_19rem]">
-          <div className="flex min-w-0 flex-col gap-6 p-7">
-            <DialogHeader className="gap-3 text-left">
-              <Badge variant="secondary">New in Mesa 1.0</Badge>
-              <DialogTitle className="text-2xl">Meet bots</DialogTitle>
+          <div className="flex min-w-0 flex-col gap-6 p-6">
+            <DialogHeader>
+              <DialogTitle>Meet bots</DialogTitle>
               <DialogDescription>
-                A bot is an agent that stays. It has a name, a goal and a memory, and works on your
-                Mac even when you ask from somewhere else.
+                New in Mesa 1.0. A bot is an agent that stays. It has a name, a goal and a memory,
+                and works on your Mac even when you ask from somewhere else.
               </DialogDescription>
             </DialogHeader>
             <ul className="grid gap-4">
@@ -107,11 +107,11 @@ export function BotsTourDialog() {
             </Wake>
           </figure>
         </div>
-        <DialogFooter className="border-t px-6 py-3">
-          <Button size="sm" variant="ghost" onClick={tour.dismiss}>
+        <DialogFooter className="flex-row justify-end border-t px-6 py-4">
+          <Button variant="outline" onClick={tour.dismiss}>
             Not now
           </Button>
-          <Button size="sm" onClick={tour.start}>
+          <Button data-first-focus onClick={tour.start}>
             {tour.existing ? `Show me with ${botLabel(tour.existing)}` : 'Make my first bot'}
           </Button>
         </DialogFooter>

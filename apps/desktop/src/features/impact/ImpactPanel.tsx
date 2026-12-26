@@ -1,5 +1,10 @@
+import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
+import { Button } from '@/components/ui/button';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { ImpactSessionCard } from './ImpactSessionCard';
 
@@ -46,9 +51,38 @@ export function ImpactPanel(props: {
         )}
         <SegmentedControl label="Period" options={PERIODS} value={days} onChange={setDays} />
       </div>
-      <p data-testid="impact-summary" className="max-w-3xl text-lg leading-relaxed">
-        {report.data?.sentence ?? (report.error ? report.error.message : 'Reading...')}
-      </p>
+      {!report.data ? (
+        <div className="grid min-h-[50vh]">
+          {report.error ? (
+            <RetryState
+              title="Impact could not be read"
+              message={report.error.message}
+              onRetry={report.refresh}
+            />
+          ) : (
+            <WorkingState>Reading what Mesa did</WorkingState>
+          )}
+        </div>
+      ) : sessions.length === 0 ? (
+        <div className="grid min-h-[50vh]">
+          <CenteredState
+            icon={Sparkles}
+            title="No moments yet"
+            message={<span data-testid="impact-summary">{report.data.sentence}</span>}
+            action={
+              days === 7 && (
+                <Button size="sm" variant="outline" onClick={() => setDays(30)}>
+                  Show the last 30 days
+                </Button>
+              )
+            }
+          />
+        </div>
+      ) : (
+        <p data-testid="impact-summary" className="max-w-3xl text-lg leading-relaxed">
+          {report.data.sentence}
+        </p>
+      )}
       <div className="grid gap-3">
         {sessions.map((s) => (
           <ImpactSessionCard

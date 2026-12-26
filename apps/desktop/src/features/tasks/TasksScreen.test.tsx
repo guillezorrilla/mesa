@@ -73,7 +73,7 @@ test('a tracker that fails says so beside the others, one never signed in to ask
 
   await click(radio('ClickUp'));
   expect(notices()).toEqual(['ClickUp Sign in with your ClickUp workspaceConnect']);
-  expect(byTestId('tasks-screen')[0]?.textContent).toContain('Connect a tracker to see');
+  expect(byTestId('tasks-screen')[0]?.textContent).toContain('Connect a tracker above to see');
   expect(words()).toContain('tickets --tracker clickup');
 });
 
@@ -112,7 +112,7 @@ test('search, Has a session and Assigned to me narrow the list, and a saved view
     'no such words',
   );
   expect(byTestId('tasks-screen')[0]?.textContent).toContain(
-    'No ticket matches among those read so far.',
+    'No ticket matches among those read so far',
   );
   await fill(document.querySelector<HTMLInputElement>('[aria-label="Search tickets"]'), '');
   await click(button('Has a session'));

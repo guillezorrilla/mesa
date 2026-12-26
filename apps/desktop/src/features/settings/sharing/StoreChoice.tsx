@@ -28,7 +28,7 @@ export function StoreChoice(props: { onSetUp: (start: Start) => void }) {
       return undefined;
     });
   return (
-    <div data-setting-row hidden={!matches}>
+    <div data-setting-row hidden={!matches} className="p-3">
       <RadioGroup
         aria-label="Store"
         className="gap-2"

@@ -41,7 +41,7 @@ export function PullRequestTextDialog(props: {
   return (
     <ActionDialog
       testId="pr-text-dialog"
-      size="wide"
+      size="medium"
       title="Pull request text"
       description={
         writing

@@ -1,4 +1,6 @@
 import { Smartphone } from 'lucide-react';
+import { useState } from 'react';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/lib/time/useNow';
 import { describePairing } from '../../phone/describePairing';
@@ -13,6 +15,7 @@ import { useCompany } from '../useSettings';
 export function PhoneSettingsPanel() {
   const now = useNow();
   const { status, code, acting, pair, unpair } = usePhonePairing();
+  const [unpairing, setUnpairing] = useState(false);
   const paired = status?.paired === true;
   const off = useCompany()?.value('phone.pairing') === false;
   return (
@@ -35,7 +38,7 @@ export function PhoneSettingsPanel() {
               size="sm"
               variant={paired ? 'ghost' : 'secondary'}
               disabled={acting}
-              onClick={paired ? unpair : pair}
+              onClick={paired ? () => setUnpairing(true) : pair}
             >
               {paired ? 'Unpair' : code ? 'New code' : 'Pair phone'}
             </Button>
@@ -44,6 +47,24 @@ export function PhoneSettingsPanel() {
       >
         {code && <PairingCodePanel code={code} />}
       </SettingRow>
+      {unpairing && (
+        <ActionDialog
+          testId="unpair-phone"
+          title="Unpair this phone?"
+          description="It stops showing your sessions and getting their notifications. Pair it again with a new code."
+          submit={{
+            label: 'Unpair',
+            testId: 'unpair-phone-sure',
+            disabled: acting,
+            variant: 'destructive',
+          }}
+          onSubmit={() => {
+            setUnpairing(false);
+            void unpair();
+          }}
+          onCancel={() => setUnpairing(false)}
+        />
+      )}
     </SettingSection>
   );
 }

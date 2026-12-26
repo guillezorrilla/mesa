@@ -3,13 +3,13 @@ import { counted } from '@mesa/core/browser';
 import { ArrowRightLeft, type LucideIcon, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { ErrorLine } from '@/components/status/ErrorLine';
+import { StepStack } from '@/components/steps/StepStack';
 import { Muted } from '@/components/text/Muted';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { type Copied, CopiedStep, type Ending } from './CopiedStep';
-import { MoveStep } from './MoveStep';
+import { MOVE_PARTS } from './moveWords';
 
 const ASK: Record<
   Ending,
@@ -54,7 +54,7 @@ function endedTitle(how: Ending, { stays }: MoveEnd) {
 const outcome = ({ removed, stays }: MoveEnd) =>
   stays.length > 0
     ? `${counted(removed, 'thing')} removed, ${stays.length} left where ${stays.length === 1 ? 'it was' : 'they were'}.`
-    : 'You can close this.';
+    : 'There is nothing left to do.';
 
 /** One thing to do with the copy, besides keeping both. */
 function Way(props: {
@@ -124,12 +124,14 @@ export function CopiedDialog(props: {
     setFailed(undefined);
     setAsking(undefined);
   };
-  const alert = <ErrorLine className="break-words">{failed}</ErrorLine>;
   if (asking)
     return (
       <ActionDialog
         testId="move-projects"
-        size="wide"
+        size="medium"
+        // Opened on its own it is the move itself; over the copy it is a question, and Escape goes back.
+        setup={!!copied.left}
+        error={failed}
         title={ASK[asking].title}
         description={ASK[asking].after}
         submit={{
@@ -142,13 +144,14 @@ export function CopiedDialog(props: {
         onCancel={back}
       >
         <CopiedStep copied={copied} asking={asking} ended={undefined} />
-        {alert}
       </ActionDialog>
     );
   return (
     <ActionDialog
       testId="move-projects"
-      size="wide"
+      size="medium"
+      setup
+      error={failed}
       title={ended ? endedTitle(ended.how, ended.result) : 'Your copy is ready'}
       description={
         ended
@@ -156,40 +159,54 @@ export function CopiedDialog(props: {
           : 'Everything was copied and checked. Nothing is removed here.'
       }
       finished
-      submit={{ label: ended ? 'Close' : 'Keep both', testId: 'move-keep', disabled: acting }}
+      submit={{ label: ended ? 'Done' : 'Keep both', testId: 'move-keep', disabled: acting }}
       onSubmit={close}
       onCancel={close}
     >
       {ended ? (
         <CopiedStep copied={copied} asking={undefined} ended={ended} />
       ) : (
-        <MoveStep at={3}>
-          <CopiedStep copied={copied} asking={undefined} ended={undefined} />
-          <div className="divide-y overflow-hidden rounded-lg border bg-card/60">
-            <Way
-              testId="move-open-profile"
-              icon={ArrowRightLeft}
-              title={`Open ${copied.to} profile`}
-              line="Mesa switches to the copy."
-              disabled={acting}
-              onClick={() => run(props.onOpen)}
-            />
-            {(['undo', 'finish'] as const).map((how) => (
-              <Way
-                key={how}
-                testId={`move-${how}`}
-                icon={ASK[how].icon}
-                title={ASK[how].open}
-                line={ASK[how].line}
-                danger={how === 'finish'}
-                disabled={acting}
-                onClick={() => setAsking(how)}
-              />
-            ))}
-          </div>
-        </MoveStep>
+        <StepStack
+          className="min-h-[27rem]"
+          at={2}
+          onOpen={() => {}}
+          parts={MOVE_PARTS.map((part, index) => ({
+            ...part,
+            done: index < 2,
+            opens: false,
+            body: index === 2 && (
+              <>
+                {/* Not a way out of it: a second Enter would take it. */}
+                <div data-first-focus tabIndex={-1} className="outline-none">
+                  <CopiedStep copied={copied} asking={undefined} ended={undefined} />
+                </div>
+                <div className="divide-y overflow-hidden rounded-lg border bg-card/60">
+                  <Way
+                    testId="move-open-profile"
+                    icon={ArrowRightLeft}
+                    title={`Open ${copied.to} profile`}
+                    line="Mesa switches to the copy."
+                    disabled={acting}
+                    onClick={() => run(props.onOpen)}
+                  />
+                  {(['undo', 'finish'] as const).map((how) => (
+                    <Way
+                      key={how}
+                      testId={`move-${how}`}
+                      icon={ASK[how].icon}
+                      title={ASK[how].open}
+                      line={ASK[how].line}
+                      danger={how === 'finish'}
+                      disabled={acting}
+                      onClick={() => setAsking(how)}
+                    />
+                  ))}
+                </div>
+              </>
+            ),
+          }))}
+        />
       )}
-      {alert}
     </ActionDialog>
   );
 }

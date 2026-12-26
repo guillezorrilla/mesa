@@ -16,8 +16,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { Company } from '@/features/organization/company';
-import { usePlatform } from '@/lib/bridge/MesaRoot';
+import { useCopied } from '@/lib/bridge/useCopied';
 import { useNow } from '@/lib/time/useNow';
+import { StopSharingDialog } from './StopSharingDialog';
 import { day, notInBrowser, readers, until } from './shareWords';
 import { useMadeShare } from './useMadeShare';
 
@@ -33,12 +34,20 @@ export function SharedDialog(props: {
   const now = useNow();
   const { share, off } = props;
   const mesaOnly = notInBrowser(share);
-  const { clipboard } = usePlatform();
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopied();
+  const [stopping, setStopping] = useState(false);
   const { link, since, doing, failure, act } = useMadeShare(props);
   return (
     <Dialog open onOpenChange={(open) => !open && !doing && props.onClose()}>
-      <DialogContent data-testid="shared-dialog" className="grid-cols-[minmax(0,1fr)] sm:max-w-lg">
+      <DialogContent
+        data-testid="shared-dialog"
+        className="grid-cols-[minmax(0,1fr)] sm:max-w-xl"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+        tabIndex={-1}
+      >
         <DialogHeader>
           <DialogTitle>Shared session</DialogTitle>
           <DialogDescription>
@@ -52,11 +61,7 @@ export function SharedDialog(props: {
           >
             {link ?? '...'}
           </p>
-          <Button
-            data-testid="share-copy"
-            disabled={!link}
-            onClick={() => link && void clipboard.write(link).then(() => setCopied(true))}
-          >
+          <Button data-testid="share-copy" disabled={!link} onClick={() => link && copy(link)}>
             {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
             {copied ? 'Copied' : 'Copy link'}
           </Button>
@@ -106,18 +111,21 @@ export function SharedDialog(props: {
         <ErrorLine data-testid="share-error">{failure}</ErrorLine>
         <DialogFooter className="sm:justify-between">
           <Button
-            variant="outline"
-            className="text-destructive hover:text-destructive"
+            variant="ghost"
+            className="-ml-3 text-destructive hover:text-destructive"
             data-testid="share-stop"
             disabled={Boolean(doing)}
-            onClick={() => void act('stop')}
+            onClick={() => setStopping(true)}
           >
             <Trash2 aria-hidden /> {doing === 'stop' ? 'Stopping...' : 'Stop sharing'}
           </Button>
           <Button variant="outline" disabled={Boolean(doing)} onClick={props.onClose}>
-            Done
+            Close
           </Button>
         </DialogFooter>
+        {stopping && (
+          <StopSharingDialog onStop={() => void act('stop')} onCancel={() => setStopping(false)} />
+        )}
       </DialogContent>
     </Dialog>
   );

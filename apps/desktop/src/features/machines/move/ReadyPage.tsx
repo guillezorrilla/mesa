@@ -1,5 +1,4 @@
 import { use, useState } from 'react';
-import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -56,10 +55,18 @@ export function ReadyPage(props: {
       }
       return undefined;
     });
-  const open = (
-    <Button variant={moved ? 'default' : 'outline'} disabled={acting} onClick={() => first(leave)}>
-      {onOpen ? `Open ${name}` : 'Close'}
+  // While its work can still be brought, going without it is a way out, far from the main button.
+  const without = empty ? (
+    <Button variant="outline" disabled={acting} onClick={() => first(start)}>
+      {acting ? 'Starting...' : 'Start empty'}
     </Button>
+  ) : (
+    !moved &&
+    onOpen && (
+      <Button variant="outline" disabled={acting} onClick={() => first(leave)}>
+        Open {name}
+      </Button>
+    )
   );
   return (
     <MachinePage
@@ -69,31 +76,34 @@ export function ReadyPage(props: {
           ? 'Sign in to an agent, and your sessions can go on.'
           : 'Sign in to an agent, and bring your work.'
       }
-      foot={
+      error={failed}
+      aside={
         works && (
           <>
-            <ErrorLine>{failed}</ErrorLine>
-            <div className="flex justify-end gap-2">
-              {moved && (
-                <Button variant="outline" onClick={() => first(props.onMore)}>
-                  Copy more
-                </Button>
-              )}
-              {empty ? (
-                <Button variant="outline" disabled={acting} onClick={() => first(start)}>
-                  {acting ? 'Starting' : 'Start empty'}
-                </Button>
-              ) : (
-                open
-              )}
-              {!moved && (
-                <Button disabled={acting || !choice.ready} onClick={() => first(props.onCopy)}>
-                  {choice.whole ? 'Copy everything' : 'Copy these'}
-                </Button>
-              )}
-            </div>
+            {moved && (
+              <Button variant="outline" onClick={() => first(props.onMore)}>
+                Copy more
+              </Button>
+            )}
+            {without}
           </>
         )
+      }
+      out={works && !moved ? 'Not now' : 'Close'}
+      foot={
+        works &&
+        (moved ? (
+          !empty &&
+          onOpen && (
+            <Button disabled={acting} onClick={() => first(leave)}>
+              Open {name}
+            </Button>
+          )
+        ) : (
+          <Button disabled={acting || !choice.ready} onClick={() => first(props.onCopy)}>
+            {choice.whole ? 'Copy everything' : 'Copy these'}
+          </Button>
+        ))
       }
     >
       <RulesNote company={known?.company} />

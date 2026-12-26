@@ -1,5 +1,6 @@
 import type { ShareGuide } from '@mesa/core';
 import { LockKeyhole } from 'lucide-react';
+import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Textarea } from '@/components/ui/textarea';
 import { StepFoot } from './StepFoot';
@@ -41,9 +42,9 @@ export function PasteStep(props: { setup: BucketSetupState; guide: ShareGuide })
         nowhere else.
       </Muted>
       {setup.busy && (
-        <Muted size="xs" role="status">
+        <Working>
           Mesa tries the bucket with a small file. A new key can take a minute to work.
-        </Muted>
+        </Working>
       )}
       <StepFoot
         onBack={() => setup.go('make', Math.max(0, guide.steps.length - 1))}

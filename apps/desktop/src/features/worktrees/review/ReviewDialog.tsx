@@ -40,7 +40,7 @@ export function ReviewDialog(props: {
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
         data-testid="review-worktrees"
-        className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 p-0 sm:max-w-[640px]"
+        className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 p-0 sm:max-w-3xl"
       >
         <DialogHeader className="px-6 pt-4 pb-4">
           <div className="flex h-5 items-center gap-2 pr-8">

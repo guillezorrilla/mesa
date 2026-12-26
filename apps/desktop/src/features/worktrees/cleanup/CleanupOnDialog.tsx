@@ -27,7 +27,7 @@ export function CleanupOnDialog(props: {
   return (
     <ActionDialog
       testId="cleanup-on"
-      size={projects.length > 0 ? 'list' : undefined}
+      size={projects.length > 0 ? 'medium' : 'small'}
       title={`Remove finished worktrees after ${counted(days, 'day')}?`}
       description={
         found === undefined

@@ -114,7 +114,11 @@ test('Bases feedback and pending writes belong to the profile, including an empt
     [...document.querySelectorAll('button')].find((node) =>
       node.textContent?.includes('Write Bases views'),
     );
-  const feedback = () => document.querySelector('[role="status"]')?.textContent;
+  // Reading the vault is a status too.
+  const feedback = () =>
+    [...document.querySelectorAll('[role="status"]')].find((at) =>
+      at.textContent?.startsWith('Bases'),
+    )?.textContent;
   await click(button());
   expect(feedback()).toBe('Bases: wrote 2, kept 0.');
   await click(button());
@@ -743,7 +747,7 @@ test('the screen looks again every five seconds and on focus: an outside edit sh
     listed = NOTES.filter((n) => n.path !== 'wiki/currents.md');
     await later(5);
     expect(byTestId('vault-item')[0]?.textContent).toBe(
-      'This item no longer exists: wiki/currents.md.',
+      'This item no longer existswiki/currents.md',
     );
     expect(byTestId('vault-file').map((row) => row.title)).not.toContain('wiki/currents.md');
     expect(byTestId('vault-panel')[0]?.textContent).toContain('7 items in /h/vault');
@@ -843,7 +847,7 @@ test('a missing folder, a vault that does not open, an empty one, and one not la
   expect(state(byTestId)).toEqual([
     [
       'unlisted',
-      'The vault did not openvault /h/vault is not a folderChoose a vault folder in Settings, under General > Vault.',
+      'The vault did not openvault /h/vault is not a folderChoose a vault folder in Settings, under General > Vault. Try again',
     ],
   ]);
   expect(toastTexts(byTestId)).toEqual([]);
@@ -920,12 +924,12 @@ test('switching the profile clears the list, the selection, and the search at on
   await select(byTestId, 'wiki/currents.md');
   await search('tide');
   expect(results(byTestId)).toHaveLength(2);
-  expect(byTestId('vault-item')[0]?.textContent).toContain('Reading wiki/currents.md...');
+  expect(byTestId('vault-item')[0]?.textContent).toContain('Reading wiki/currents.md');
   await focus(); // the first profile's next look, still running at the switch
 
   await act(async () => use(other.bridge));
   expect(showsFirst()).toEqual([]);
-  expect(byTestId('vault-panel')[0]?.textContent).toContain('Reading the vault...');
+  expect(byTestId('vault-panel')[0]?.textContent).toContain('Reading the vault');
   expect([byTestId('vault-result'), byTestId('vault-item'), byTestId('vault-file')]).toEqual([
     [],
     [],

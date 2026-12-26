@@ -1,4 +1,3 @@
-import { CircleArrowUp, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -31,10 +30,7 @@ export function UpdateDialog() {
           className="sm:max-w-md"
         >
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ShieldAlert aria-hidden className="size-5 text-destructive" />
-              This version of Mesa was withdrawn
-            </DialogTitle>
+            <DialogTitle>This version of Mesa was withdrawn</DialogTitle>
             <DialogDescription>{status.revoked.reason}</DialogDescription>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">{describeUpdate(status)}</p>
@@ -62,10 +58,7 @@ export function UpdateDialog() {
     <Dialog open onOpenChange={(open) => !open && void later()}>
       <DialogContent data-testid="update-ready" className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <CircleArrowUp aria-hidden className="size-5 text-ring" />
-            Update Mesa
-          </DialogTitle>
+          <DialogTitle>Update Mesa</DialogTitle>
           <DialogDescription>
             {ready ? `v${status.version} is ready to install.` : `v${status.version} is available.`}
           </DialogDescription>
@@ -75,7 +68,7 @@ export function UpdateDialog() {
         </p>
         <DialogFooter>
           <Button variant="outline" onClick={() => void later()}>
-            Later
+            Not now
           </Button>
           {ready ? (
             <Button onClick={() => void install()}>Install</Button>

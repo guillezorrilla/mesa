@@ -1,16 +1,18 @@
 import type { SlackStatus } from '@mesa/core';
-import { ArrowLeft, ExternalLink as LinkIcon } from 'lucide-react';
+import { ExternalLink as LinkIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { CopyField } from '@/components/controls/CopyField';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { StepBar } from '@/components/steps/StepBar';
+import { RetryAlert } from '@/components/status/RetryAlert';
+import { Working } from '@/components/status/Working';
+import { StepStack } from '@/components/steps/StepStack';
 import { Muted } from '@/components/text/Muted';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useCommand } from '@/lib/calls/useCommand';
 import { SetupClicks } from './SetupClicks';
 import { TokenField } from './TokenField';
-import { APPS, idsOf, STEPS, type Step, useSlackSetup } from './useSlackSetup';
+import { APPS, idsOf, type Step, useSlackSetup } from './useSlackSetup';
 import { WhoField } from './WhoField';
 
 const TITLES: Record<Step, string> = {
@@ -32,8 +34,8 @@ function SlackPage({ href, children }: { href: string; children: ReactNode }) {
 }
 
 /**
- * Connects Slack one step a page: each opens the Slack page it is about and says what to click
- * there. The two tokens are only ever in their inputs, which are emptied as they are sent.
+ * Connects Slack, one step open at a time: each opens the Slack page it is about and says what to
+ * click there. The two tokens are only ever in their inputs, which are emptied as they are sent.
  */
 export function SlackSetupDialog(props: {
   slack: SlackStatus;
@@ -45,6 +47,7 @@ export function SlackSetupDialog(props: {
   const {
     steps,
     at,
+    reached,
     step,
     last,
     given,
@@ -60,14 +63,14 @@ export function SlackSetupDialog(props: {
   } = useSlackSetup(props);
   const body = useRef<HTMLDivElement>(null);
   const linked = manifest.data !== undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each page gives its first control the focus, once it has one that is not disabled.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each step gives its first control the focus, once it has one that is not disabled.
   useEffect(() => {
     const first = `[data-step=${step}] :is(input, a, button)`;
     body.current?.querySelector<HTMLElement>(first)?.focus();
   }, [step, linked, acting]);
 
   const pages: Record<Step, ReactNode> = {
-    create: manifest.data && (
+    create: manifest.data ? (
       <>
         <SlackPage href={manifest.data.link}>Open Slack</SlackPage>
         <SetupClicks>
@@ -86,6 +89,15 @@ export function SlackSetupDialog(props: {
           </div>
         </details>
       </>
+    ) : manifest.error && !manifest.busy ? (
+      <RetryAlert
+        className="w-full"
+        title="Mesa could not prepare the app"
+        message={manifest.error.message}
+        onRetry={() => void manifest.refresh()}
+      />
+    ) : (
+      <Working>Preparing the app.</Working>
     ),
     app: (
       <>
@@ -163,23 +175,20 @@ export function SlackSetupDialog(props: {
   return (
     <ActionDialog
       testId="slack-setup"
-      size="wide"
-      title={TITLES[step]}
+      size="medium"
+      setup
+      dirty={reached > 0}
+      title="Connect Slack"
       description={
         slack.connected
           ? "Slack needs new tokens. They stay in this Mac's Keychain."
-          : "Connect Slack: about 5 minutes, once. Its tokens stay in this Mac's Keychain."
+          : "About 5 minutes, once. The tokens stay in this Mac's Keychain."
       }
-      note={
+      error={failure}
+      aside={
         at > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="-ml-3 text-foreground"
-            disabled={acting}
-            onClick={() => go(at - 1)}
-          >
-            <ArrowLeft aria-hidden /> Back
+          <Button type="button" variant="outline" disabled={acting} onClick={() => go(at - 1)}>
+            Back
           </Button>
         )
       }
@@ -192,19 +201,18 @@ export function SlackSetupDialog(props: {
       // While it connects, closing would not stop it.
       onCancel={() => !acting && props.onClose()}
     >
-      <StepBar at={at + 1} of={steps.length} />
-      <div ref={body} className="min-h-56">
-        {STEPS.map((name) => (
-          // Hidden and not gone: a token is only in its input.
-          <div key={name} data-step={name} hidden={name !== step}>
-            <div className="grid justify-items-start gap-4 *:max-w-full">{pages[name]}</div>
-          </div>
-        ))}
-        {failure && (
-          <p role="alert" className="mt-3 text-destructive text-xs">
-            {failure}
-          </p>
-        )}
+      <div ref={body} className={steps.length > 3 ? 'min-h-[33rem]' : 'min-h-[27rem]'}>
+        <StepStack
+          at={at}
+          onOpen={go}
+          parts={steps.map((name, index) => ({
+            id: name,
+            title: TITLES[name],
+            done: index < reached,
+            opens: index <= reached && !acting,
+            body: <div className="grid justify-items-start gap-4 *:max-w-full">{pages[name]}</div>,
+          }))}
+        />
       </div>
     </ActionDialog>
   );

@@ -1,10 +1,13 @@
 import { counted } from '@mesa/core/browser';
-import { ArrowUpDown, Undo2 } from 'lucide-react';
+import { ArrowUpDown, CircleCheck, SearchX, Undo2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { ListPane } from '@/components/layout/ListPane';
-import { Muted } from '@/components/text/Muted';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
+import { WorkingState } from '@/components/status/WorkingState';
+import { Button } from '@/components/ui/button';
 import { GitBranches } from '../branch/GitBranches';
 import { GitStashes } from '../branch/GitStashes';
 import { GitSyncPanel } from '../branch/GitSyncPanel';
@@ -82,8 +85,6 @@ export function GitUncommitted(props: {
               onClick={() => setDiscarding({ changes, all: true })}
             />
           </div>
-          {!status.data && status.busy && <Muted className="p-4">Loading Git status...</Muted>}
-          {status.data && !changes.length && <Muted className="p-4">Working tree clean.</Muted>}
           <GitChangeList
             sections={sections}
             files={stack.files}
@@ -145,17 +146,42 @@ export function GitUncommitted(props: {
               )}
             </DiffStack>
           ) : (
-            status.data && (
-              <Muted className="grid flex-1 place-items-center">
-                {!changes.length
-                  ? 'Nothing to commit.'
-                  : !stack.files.length
-                    ? 'No changes match the filter.'
-                    : work.error
-                      ? `Could not read the changes: ${work.error.message}`
-                      : 'Reading changes...'}
-              </Muted>
-            )
+            <div className="grid flex-1">
+              {!status.data && status.error ? (
+                <RetryState
+                  title="The changes could not be read"
+                  message={status.error.message}
+                  onRetry={changed}
+                />
+              ) : !status.data ? (
+                <WorkingState>Reading the changes</WorkingState>
+              ) : !changes.length ? (
+                <CenteredState
+                  icon={CircleCheck}
+                  title="Nothing to commit"
+                  message="Working tree clean. Changed files show here."
+                />
+              ) : !stack.files.length ? (
+                <CenteredState
+                  icon={SearchX}
+                  title="No changes match the filter"
+                  message="Try a part of a file's path."
+                  action={
+                    <Button size="sm" variant="outline" onClick={() => list.setFilter('')}>
+                      Clear the filter
+                    </Button>
+                  }
+                />
+              ) : work.error ? (
+                <RetryState
+                  title="The changes could not be read"
+                  message={work.error.message}
+                  onRetry={changed}
+                />
+              ) : (
+                <WorkingState>Reading the changes</WorkingState>
+              )}
+            </div>
           )}
         </section>
       </div>

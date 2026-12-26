@@ -28,7 +28,8 @@ export function WhichStep({ setup }: { setup: BucketSetupState }) {
         onBack={() => setup.go('provider')}
         next="Continue"
         busy={setup.busy}
-        onNext={() => void setup.fill()}
+        // Filled in once: what was typed since stays.
+        onNext={() => (setup.been('name') ? setup.go('name') : void setup.fill())}
       />
     </>
   );

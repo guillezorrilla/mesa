@@ -40,7 +40,7 @@ export function RemoveDialog(props: {
   return (
     <ActionDialog
       testId="remove-dialog"
-      size="wide"
+      size="medium"
       title={`Remove ${sessionLabel(row)}`}
       description="This deletes, and cannot be undone:"
       submit={{

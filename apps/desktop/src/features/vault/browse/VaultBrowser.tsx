@@ -1,9 +1,10 @@
 import type { VaultInventory, VaultItem } from '@mesa/core';
 import { matchesVaultFilter, VAULT_CATEGORIES, VAULT_KINDS } from '@mesa/core/browser';
-import { FileText, Link2Off } from 'lucide-react';
+import { FileText, FileX, Link2Off } from 'lucide-react';
 import { useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
 import { ListPane } from '@/components/layout/ListPane';
+import { CenteredState } from '@/components/status/CenteredState';
 import { Muted } from '@/components/text/Muted';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -31,18 +32,20 @@ function ItemDetails(props: {
   const { item, onSelect } = props;
   if (!item)
     return (
-      <div
-        data-testid="vault-item"
-        className="grid min-w-0 flex-1 place-items-center p-8 text-center text-sm text-muted-foreground"
-      >
-        <div className="space-y-3">
-          <FileText aria-hidden className="mx-auto size-10 opacity-40" />
-          <p>
-            {props.selected
-              ? `This item no longer exists: ${props.selected}.`
-              : 'Select an item to read it here.'}
-          </p>
-        </div>
+      <div data-testid="vault-item" className="grid min-w-0 flex-1">
+        {props.selected ? (
+          <CenteredState
+            icon={FileX}
+            title="This item no longer exists"
+            message={<span className="break-all">{props.selected}</span>}
+          />
+        ) : (
+          <CenteredState
+            icon={FileText}
+            title="No item selected"
+            message="Select an item to read it here."
+          />
+        )}
       </div>
     );
   const Icon = KIND_ICONS[item.kind];

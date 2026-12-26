@@ -25,7 +25,11 @@ export function StartPage({ onView }: PageProps) {
     else onView({ view: 'connect', to });
   };
   return (
-    <MachinePage title="Add a machine" line="Its sessions go on while this Mac sleeps.">
+    <MachinePage
+      title="Add a machine"
+      line="Its sessions go on while this Mac sleeps."
+      out="Cancel"
+    >
       <form className="space-y-2" onSubmit={connect} noValidate>
         <label htmlFor="machine-to" className="block font-medium text-sm">
           Connect to one you have

@@ -19,7 +19,7 @@ export function MachineDoor() {
       <div className="w-full max-w-sm space-y-5">
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <h1 className="flex min-w-0 items-center gap-2.5 text-lg font-semibold">
+            <h1 className="flex min-w-0 items-center gap-2.5 text-xl font-semibold tracking-tight">
               <Server aria-hidden className="size-5 shrink-0 text-muted-foreground" />
               <span className="truncate">{machine}</span>
             </h1>

@@ -40,6 +40,7 @@ export function AddLogSourceDialog(props: {
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent
+        setup
         data-testid="add-log-source-dialog"
         // Its rows may hold long paths: each grid child may shrink, so they truncate.
         className="sm:max-w-xl [&>*]:min-w-0"

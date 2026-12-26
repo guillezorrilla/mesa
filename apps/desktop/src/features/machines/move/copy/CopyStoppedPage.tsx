@@ -18,13 +18,20 @@ export function CopyStoppedPage(props: {
           ? 'Part of the copy may still be there. This Mac still has everything.'
           : 'What arrived stays there, and is not sent twice. This Mac is not changed.'
       }
-      foot={
-        <div className="flex justify-end gap-2">
-          <Button variant={undoing ? 'default' : 'outline'} onClick={onUndo}>
+      aside={
+        !undoing && (
+          <Button variant="outline" onClick={onUndo}>
             Undo the copy
           </Button>
-          {!undoing && <Button onClick={props.onGoOn}>Go on</Button>}
-        </div>
+        )
+      }
+      out="Close"
+      foot={
+        undoing ? (
+          <Button onClick={onUndo}>Undo the copy</Button>
+        ) : (
+          <Button onClick={props.onGoOn}>Go on</Button>
+        )
       }
     >
       <Muted>

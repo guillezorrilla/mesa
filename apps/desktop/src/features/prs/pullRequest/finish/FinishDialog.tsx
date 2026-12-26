@@ -73,7 +73,8 @@ export function FinishDialog(props: {
   return (
     <ActionDialog
       testId="finish-review-dialog"
-      size="wide"
+      size="medium"
+      kept
       title={pr.mine ? 'Send your comments' : 'Finish your review'}
       description={
         mine
@@ -81,7 +82,6 @@ export function FinishDialog(props: {
           : `You have no draft comments, so only your ${pr.mine ? '' : 'verdict and '}words go to ${host}.`
       }
       note={empty ? 'Write a few words, or comment on a line first.' : undefined}
-      cancel="Not yet"
       submit={{
         label: busy ? 'Sending' : SEND[as],
         testId: 'confirm-finish-review',

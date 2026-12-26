@@ -32,13 +32,14 @@ export function AgentSettingsPanel(props: { doctor?: DoctorReport }) {
         id="overview"
         title="Overview"
         description="Installed Coding Agents and native settings"
+        note="Model selection stays in each agent's native configuration. Mesa does not translate one agent's permissions into another's; a handoff uses the target agent's own defaults."
       >
-        <div data-setting-row hidden={!overview} className="grid gap-2 sm:grid-cols-2">
+        <div data-setting-row hidden={!overview} className="divide-y">
           {AGENT_NAMES.map((agent) => {
             const binary = AGENT_EXECUTABLES[agent];
             const check = props.doctor?.checks.find((found) => found.name === binary);
             return (
-              <div key={agent} className="rounded-lg border bg-card/60 px-4 py-3">
+              <div key={agent} className="px-4 py-3">
                 <p className="flex items-center justify-between gap-2 text-sm">
                   {AGENT_LABELS[agent]}
                   <span
@@ -61,10 +62,6 @@ export function AgentSettingsPanel(props: { doctor?: DoctorReport }) {
             );
           })}
         </div>
-        <Muted size="xs" className="rounded-lg border bg-card/40 px-4 py-3">
-          Model selection stays in each agent's native configuration. Mesa does not translate one
-          agent's permissions into another's; a handoff uses the target agent's own defaults.
-        </Muted>
       </SettingSection>
       <LaunchSettingsPanel />
       <SettingSection

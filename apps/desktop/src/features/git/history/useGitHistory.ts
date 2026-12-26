@@ -23,10 +23,7 @@ export function useGitHistory(target: { project: string; checkout?: string }, re
     const page = await run('git.graph', { ...read, skip });
     return page && commitsOf(page);
   });
-  const refresh = () => {
-    void graph.refresh();
-    void branches.refresh();
-  };
+  const refresh = () => Promise.all([graph.refresh(), branches.refresh()]);
   useRefreshOnStamp(revision, refresh);
   return { branch, setBranch, branches, typed, setTyped, search, graph, pages, refresh };
 }

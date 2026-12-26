@@ -135,7 +135,7 @@ export function SharedContents(props: {
           </span>
         </>
       }
-      size="wide"
+      size="medium"
       note={SHARED_NOTE}
       submit={{
         label: starting ? 'Opening...' : getting ? 'Get the project' : 'Continue',

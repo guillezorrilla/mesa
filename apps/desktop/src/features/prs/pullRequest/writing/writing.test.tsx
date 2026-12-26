@@ -251,7 +251,7 @@ test('a finish that fails keeps the words and says why; once sent the screen has
   expect(byTestId('finish-review-dialog')[0]?.textContent).toContain(
     'your drafts are still pending',
   );
-  await click(button('Not yet'));
+  await click(button('Cancel'));
   await click(byTestId('finish-review')[0]);
   expect(box('Your words')?.value).toBe('Two things to fix');
   fails = false;
