@@ -19,6 +19,7 @@ import type { CloudLogsView } from './types';
 import { useCloudLogsConfig } from './useCloudLogsConfig';
 import { CloudQueryLibrary } from './views/CloudQueryLibrary';
 import { SaveViewDialog } from './views/SaveViewDialog';
+import { useRecentQueries } from './views/useRecentQueries';
 
 /**
  * Logs' main area (CONTEXT.md, Cloud Logs): the setup until logs.gcp is set, then
@@ -37,6 +38,7 @@ export function CloudLogsScreen(props: {
   const asks = useCommand('logs.asks');
   const [saving, setSaving] = useState(false);
   const { mode } = props;
+  const { recent, remember } = useRecentQueries(gcp?.projects.join(','));
   // Kept filters a setup change made stale (a removed env or project) fall back: the view is
   // rewritten once with what is left, and a note says what changed until the next choice.
   const restored = gcp
@@ -60,7 +62,11 @@ export function CloudLogsScreen(props: {
   const library = (
     <CloudQueryLibrary
       view={{ mode, query: restored.filters, ask: props.ask }}
-      onView={props.onView}
+      recent={recent}
+      onView={(view) => {
+        if (!view.ask) remember(view.query);
+        props.onView(view);
+      }}
     />
   );
   if (!gcp)
@@ -133,7 +139,11 @@ export function CloudLogsScreen(props: {
           filters={filters}
           conversation={asks.data?.asks.find((a) => a.id === props.ask)}
           draft={props.prompt}
-          onFilters={(query) => go({ query })}
+          showConversation={Boolean(props.ask || props.prompt)}
+          onFilters={(query) => {
+            remember(query);
+            go({ query });
+          }}
           onAsked={(asked) => {
             void asks.refreshEverywhere();
             go({ ask: asked.conversation, prompt: undefined });

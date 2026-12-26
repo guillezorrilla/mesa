@@ -48,6 +48,11 @@ fn logs_asking_json() {
 }
 
 #[test]
+fn logs_queries_json() {
+    case("logs-queries-json", &["logs", "queries", "--json"], 0);
+}
+
+#[test]
 fn logs_asks_help() {
     case("logs-asks-help", &["logs", "asks", "--help"], 0);
 }

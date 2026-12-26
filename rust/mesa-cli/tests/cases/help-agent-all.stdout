@@ -2379,6 +2379,12 @@ Turn a sentence into a Cloud Logging query with an agent in General (Ask in word
 
 Example: `mesa logs query "checkout errors for Lantern Cove since the deploy" --env beta`
 
+### `mesa logs queries`
+
+List suggested Cloud Logs queries and the last five distinct searches from an optional JSON array on stdin, newest first
+
+Example: `mesa logs queries --json`
+
 ### `mesa logs asks`
 
 List the kept Ask conversations, newest first, with their questions
