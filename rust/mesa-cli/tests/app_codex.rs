@@ -562,6 +562,8 @@ fn chat_switch_preserves_settings() {
     let resumed = mesa(&live, &["resume", id], &[]);
     let id = resumed["id"].as_str().unwrap();
     check(id);
+    // Let the host finish writing the turn before the fixture marks the session asleep.
+    reads(&live, id, "idle");
     let mut sleeping = record(&live, id);
     sleeping["sleeping"] = json!({"at": "2026-01-01T11:00:00.000Z"});
     live.session(id, sleeping);
