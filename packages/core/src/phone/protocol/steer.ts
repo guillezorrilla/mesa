@@ -9,6 +9,7 @@ export const queuedMessage = z.object({
   at: z.string(),
   /** Why it could not be typed when the turn ended; it stays until the person removes it. */
   error: z.string().optional(),
+  uncertain: z.boolean().optional(),
 });
 export type QueuedMessage = z.infer<typeof queuedMessage>;
 

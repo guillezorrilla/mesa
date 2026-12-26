@@ -325,6 +325,33 @@ mod parent_news {
             assert!(!hook(&live, agent, "Stop", "Sorted.").contains("c3c3c3c3 ("));
             assert!(!live.home.join("unexpected").exists());
         }
+        for ack in [true, false] {
+            let live = family("codex");
+            live.idle_codex(PARENT);
+            if !ack {
+                live.write("no-ack", "yes");
+            }
+            let sent = deliver(&live);
+            assert_eq!(
+                sent[0]["status"],
+                if ack { "delivered" } else { "uncertain" },
+                "{sent}"
+            );
+            assert!(live.read("native").contains("c3c3c3c3 ("));
+            assert_eq!(deliver(&live), json!([]));
+            assert!(!hook(&live, "codex", "Stop", "Sorted.").contains("c3c3c3c3 ("));
+            assert_eq!(live.read("native").matches("c3c3c3c3 (").count(), 1);
+            if !ack {
+                let held = live.json(&["queue", "list", PARENT, "--json"], &[])["data"].clone();
+                assert_eq!(held[0]["uncertain"], true, "{held}");
+                live.json(
+                    &["queue", "remove", held[0]["id"].as_str().unwrap(), "--json"],
+                    &[],
+                );
+            }
+            assert_eq!(pending(&live), 0);
+            assert!(!live.home.join("unexpected").exists());
+        }
     }
 
     #[test]

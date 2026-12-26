@@ -93,7 +93,10 @@ export function useSessionPrompt({
         closeDialog();
         if (submission?.action === 'queue') return warningOf(sent.data);
         const asked = await askMentioned(id, submission?.mentionText ?? prompt);
-        if ('waiting' in sent.data && sent.data.waiting === 'hook') {
+        if (
+          'waiting' in sent.data &&
+          (sent.data.waiting === 'hook' || sent.data.waiting === 'uncertain')
+        ) {
           setSent((last) => (last === shown ? undefined : last));
           return warningOf(sent.data);
         }

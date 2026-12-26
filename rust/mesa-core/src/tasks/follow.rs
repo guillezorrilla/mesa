@@ -167,7 +167,7 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
     };
     match crate::sessions::input::send::sent_with(call, &to, &prompt, None, flags) {
         Some(Ok(done)) => {
-            if done.result.get("waiting").is_some_and(|w| w == "hook") {
+            if done.result.contains_key("waiting") {
                 how = "queued";
             }
             warnings.extend(done.warning);

@@ -64,7 +64,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     let error = m["error"]
                         .as_str()
                         .filter(|e| !e.is_empty())
-                        .map(|e| format!(" (not sent: {e})"))
+                        .map(|e| {
+                            if m["uncertain"] == true {
+                                format!(" ({e})")
+                            } else {
+                                format!(" (not sent: {e})")
+                            }
+                        })
                         .unwrap_or_default();
                     format!(
                         "{} {} {}{error}\n  {}",

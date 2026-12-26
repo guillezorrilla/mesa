@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::reports::ledger;
 use crate::reports::prompt::{prompt, text};
+use crate::sessions::input::handoff::{self, Outcome};
 use crate::sessions::input::queue::CONTEXT_CHARS;
 
 /// reports.ts `QUIET_HOLD_SECONDS`.
@@ -199,7 +200,8 @@ pub fn collect_all(
 /// `dueNow`: each report not held, and each held or riding one that rides with its parent's due
 /// news.
 pub fn due_now(reports: &[Value]) -> Vec<Value> {
-    let alone = |r: &Value| r.get("heldUntil").is_none() && r["rides"] != true;
+    let alone =
+        |r: &Value| r["uncertain"] != true && r.get("heldUntil").is_none() && r["rides"] != true;
     let woken: Vec<&Value> = reports
         .iter()
         .filter(|r| alone(r))
@@ -207,7 +209,10 @@ pub fn due_now(reports: &[Value]) -> Vec<Value> {
         .collect();
     reports
         .iter()
-        .filter(|r| alone(r) || (r["rides"] == true && woken.contains(&&r["parent"])))
+        .filter(|r| {
+            alone(r)
+                || (r["uncertain"] != true && r["rides"] == true && woken.contains(&&r["parent"]))
+        })
         .cloned()
         .collect()
 }
@@ -293,14 +298,14 @@ pub fn due_dry(
     Some(due_now(&mine))
 }
 
-/// A speaking parent hook takes due reports only after its output has reached the pipe.
-pub(crate) fn at_hook(
+/// The parent's own hook or native queue takes the same guarded batch, once.
+pub(crate) fn handoff(
     call: &crate::cli::dispatch::Call,
     dir: &Path,
     turn: &crate::hooks::plan::TurnReports,
-    event: &str,
-    write: impl FnOnce(&str) -> bool,
-) -> Option<()> {
+    via: &str,
+    write: impl FnOnce(&str) -> Outcome,
+) -> Option<Vec<String>> {
     let parent = turn.parent.as_str();
     // Nothing is sent to a session while the managed config is broken or a sign-in is missing; the
     // reports wait.
@@ -315,7 +320,13 @@ pub(crate) fn at_hook(
         &turn.records,
         turn.hold,
         parent,
-        |text| allowed(call, project, text) && write(text),
+        |text| {
+            if allowed(call, project, text) {
+                write(text)
+            } else {
+                Outcome::Retry
+            }
+        },
     )?;
     if claimed.is_empty() {
         return None;
@@ -323,19 +334,22 @@ pub(crate) fn at_hook(
     let prompt = prompt(&claimed)?;
 
     let mut outputs = json!({
-        "via": format!("{event} hook"),
+        "via": via,
         "chars": prompt.encode_utf16().count(),
         "confidence": 1,
     });
     if let Some(tokens) = record.get("context").and_then(context_tokens) {
         outputs["contextTokens"] = tokens;
     }
-    let ids: Vec<&Value> = claimed.iter().map(|r| &r["id"]).collect();
+    let ids: Vec<String> = claimed
+        .iter()
+        .filter_map(|r| r["id"].as_str().map(str::to_owned))
+        .collect();
     let action = crate::receipts::write::Action {
         kind_type: "action",
         kind: "decision",
         summary: format!(
-            "Gave {} child reports to session {parent} at {event}",
+            "Gave {} child reports to session {parent} via {via}",
             claimed.len()
         ),
         project: Some(project.to_owned()),
@@ -351,7 +365,7 @@ pub(crate) fn at_hook(
         let profile = crate::profile::context::name(call).unwrap_or_default();
         let _ = crate::receipts::write::kept(vault, &profile, &argv, action);
     }
-    Some(())
+    Some(ids)
 }
 
 fn allowed(call: &crate::cli::dispatch::Call, project: &str, text: &str) -> bool {
@@ -384,7 +398,7 @@ fn claim_at_hook(
     records: &[Value],
     hold: f64,
     parent: &str,
-    write: impl FnOnce(&str) -> bool,
+    write: impl FnOnce(&str) -> Outcome,
 ) -> Option<Vec<Value>> {
     let Ok((pending, _)) = collect_all(file, events, records, hold)? else {
         return Some(Vec::new());
@@ -401,9 +415,20 @@ fn claim_at_hook(
         return Some(Vec::new());
     }
     match ledger::change(file, |state| {
-        let (next, claimed) = ledger::claim(state, &ids)?;
+        let (next, claimed) = ledger::claim(state.clone(), &ids)?;
+        let ids = claimed
+            .iter()
+            .filter_map(|r| r["id"].as_str())
+            .collect::<Vec<_>>();
         let text = prompt(&claimed)?;
-        (!claimed.is_empty() && write(&text)).then_some((next, claimed))
+        if !handoff::checkpoint(file, state.clone(), &ids) {
+            return None;
+        }
+        match write(&text) {
+            Outcome::Accepted => Some((next, claimed)),
+            Outcome::Retry => Some((state, Vec::new())),
+            Outcome::Uncertain => None,
+        }
     })? {
         Ok(claimed) => Some(claimed),
         Err(_) => Some(Vec::new()),

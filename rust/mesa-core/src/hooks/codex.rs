@@ -45,7 +45,7 @@ pub fn home(home: &Path) -> PathBuf {
     }
 }
 
-fn file(codex: &Path) -> HookFile {
+pub(super) fn file(codex: &Path) -> HookFile {
     HookFile {
         path: codex.join("hooks.json"),
         agent: "codex",

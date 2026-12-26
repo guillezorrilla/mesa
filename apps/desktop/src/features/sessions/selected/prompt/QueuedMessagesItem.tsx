@@ -17,7 +17,11 @@ export function QueuedMessagesItem(props: { sessionId: string; onSelect: () => v
         <span>
           {counted(queued.length, 'message')} {terminal ? 'queued' : 'from your phone'}
           <span className="block text-muted-foreground text-xs">
-            {queued.some((message) => message.error) ? 'Not sent' : status}
+            {queued.some((message) => message.uncertain)
+              ? 'Check delivery'
+              : queued.some((message) => message.error)
+                ? 'Not sent'
+                : status}
           </span>
         </span>
       </DropdownMenuItem>

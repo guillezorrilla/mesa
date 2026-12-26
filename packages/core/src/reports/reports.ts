@@ -20,6 +20,7 @@ export const ChildReportSchema = z.object({
   kind: z.enum(['finished', 'waiting', 'ended', 'question', 'gate', ...EXPLICIT_KINDS]),
   at: z.string(),
   message: z.string().optional(),
+  uncertain: z.boolean().optional(),
   outcome: z.enum(['succeeded', 'failed']).optional(),
   /** A `question` report's question id, which its answer names (`mesa reports reply`). */
   question: z.string().optional(),

@@ -2580,7 +2580,7 @@ Example: `mesa report done "Counted 12 tide tables; none missing" --files docs/t
 
 ### `mesa reports [session] [--deliver]`
 
-List pending child reports. With --deliver, send to idle Chat parents and leave Terminal news for agent hooks
+List pending child reports. With --deliver, send to idle Chat or supported Codex parents and keep other news for agent hooks
 
 - `--deliver`: Send due reports to idle Chat parents. Terminal parents receive news through hooks, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report
 
@@ -3025,7 +3025,7 @@ Example: `mesa prompts remove Review`
 
 ### `mesa queue list [session]`
 
-List messages waiting for a Terminal agent hook or queued from the phone
+List messages waiting for a Terminal hook, queued from the phone or needing a delivery check
 
 Example: `mesa queue list a1b2c3d4`
 
@@ -3399,7 +3399,7 @@ Example: `mesa search lantern`
 
 ### `mesa send <session> <prompt> [--force] [--yes] [--from <string>] [--no-from]`
 
-Send a guarded prompt to Chat or queue it for a Terminal agent hook. See mesa queue list for pending messages
+Send a guarded prompt through Chat, the native Codex queue or a Terminal hook. See mesa queue list for pending messages
 
 - `--force`: Send anyway: past a guardrail block or ask, a pane that runs a shell, or, as a person, an agent waiting on one
 - `--yes`: Send past a guardrail ask (a strict project) without asking y/N

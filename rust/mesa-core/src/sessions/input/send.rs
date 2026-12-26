@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
+use super::handoff::{Outcome, UNCERTAIN};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::sessions::record::store::GENERAL_PROJECT;
@@ -102,7 +103,7 @@ pub fn deliver(
     } else {
         let mut data = Map::new();
         for key in [
-            "sent", "session", "from", "chars", "override", "woke", "queued", "waiting",
+            "sent", "session", "from", "chars", "override", "woke", "queued", "waiting", "via",
         ] {
             if let Some(v) = r.get(key) {
                 data.insert(key.into(), v.clone());
@@ -112,6 +113,12 @@ pub fn deliver(
     };
     let chars = &r["chars"];
     let mut text = match r.get("woke") {
+        _ if r.get("via").is_some_and(|via| via == "codex-queue") => {
+            format!("Codex accepted {chars} characters for {id}")
+        }
+        _ if r.get("waiting").is_some_and(|w| w == "uncertain") => {
+            format!("delivery to {id} is uncertain")
+        }
         _ if r["sent"] == false => format!("queued {chars} characters for {id}"),
         Some(_) if !plain => format!("woke {id}, then sent {chars} characters to {id}"),
         _ => format!("sent {chars} characters to {id}"),
@@ -119,7 +126,7 @@ pub fn deliver(
     if let Some(from) = r.get("from").and_then(Value::as_str).filter(|_| !plain) {
         text.push_str(&format!(" from {from}"));
     }
-    if r.contains_key("queued") && r["sent"] == true && !plain {
+    if r.contains_key("queued") && r["sent"] == true && !r.contains_key("via") && !plain {
         text.push_str(", queued until its turn ends");
     }
     data.insert("receipt".into(), done.receipt);
@@ -507,7 +514,7 @@ pub fn sent_with(
         None => typed.clone(),
     };
     let sender_id = sender.as_ref().and_then(|r| r["id"].as_str());
-    let queued = if structured {
+    let (queued, outcome) = if structured {
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         let mut request = json!({"type": "send", "text": text});
         if let Some(send_id) = send_id {
@@ -538,25 +545,37 @@ pub fn sent_with(
                 &message,
             ))));
         }
-        reply["queued"] == true
+        (reply["queued"] == true, Outcome::Accepted)
     } else {
         if text.encode_utf16().count() > super::queue::CONTEXT_CHARS {
             return Some(Err(Refused::Failed(Failure::usage(
                 "message too long for a Terminal hook, send a shorter message or switch to Chat",
             ))));
         }
-        if let Err(reason) =
-            super::queue::add(&super::queue::terminal(call), id, &text, yes, sender_id)
-        {
-            return Some(Err(Refused::Failed(
-                Failure::internal(format!("could not queue for {id}: {reason}"))
-                    .with(json!({"safeNoSend": true})),
-            )));
-        }
-        true
+        let native = (command == "codex")
+            .then(|| crate::agents::codex::queue::idle(&r))
+            .flatten();
+        let outcome = match super::queue::add(
+            &super::queue::terminal(call),
+            id,
+            &text,
+            yes,
+            sender_id,
+            native,
+        ) {
+            Ok(outcome) => outcome,
+            Err(reason) => {
+                return Some(Err(Refused::Failed(
+                    Failure::internal(format!("could not queue for {id}: {reason}"))
+                        .with(json!({"safeNoSend": true})),
+                )));
+            }
+        };
+        (true, outcome)
     };
+    let accepted = outcome == Outcome::Accepted;
     let chars = typed.chars().count();
-    let problems = if structured {
+    let problems = if accepted {
         recorded(dir, id, sender_id, chars)
     } else {
         Vec::new()
@@ -570,9 +589,18 @@ pub fn sent_with(
         )
     });
     let mut result = Map::new();
-    result.insert("sent".into(), json!(structured));
-    if !structured {
-        result.insert("waiting".into(), json!("hook"));
+    result.insert("sent".into(), json!(accepted));
+    if !accepted {
+        result.insert(
+            "waiting".into(),
+            json!(if outcome == Outcome::Retry {
+                "hook"
+            } else {
+                "uncertain"
+            }),
+        );
+    } else if !structured {
+        result.insert("via".into(), json!("codex-queue"));
     }
     result.insert("session".into(), json!(id));
     result.insert("project".into(), json!(project));
@@ -626,9 +654,13 @@ pub fn sent_with(
             (kept, receipt_warning) = crate::receipts::write::kept(vault, &profile, &argv, a);
         }
     }
-    let pending = (!structured).then(|| format!(
-        "Terminal messages wait for an agent hook and cannot start a turn. The recipient can check mesa queue list {id} --json"
-    ));
+    let pending = match outcome {
+        Outcome::Accepted => None,
+        Outcome::Uncertain => Some(UNCERTAIN.to_owned()),
+        Outcome::Retry => Some(format!(
+            "Waiting for an agent hook. Start a turn if idle. Check mesa hooks status and mesa queue list {id} --json"
+        )),
+    };
     let warnings: Vec<String> = pending
         .into_iter()
         .chain(typed_warning)

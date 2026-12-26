@@ -3,7 +3,8 @@ import type { Override } from '../../decisions/guardrail.js';
 export type Sent = {
   sent: boolean;
   /** Accepted for a future agent hook, or held by a paused bot. */
-  waiting?: 'hook' | 'paused';
+  waiting?: 'hook' | 'paused' | 'uncertain';
+  via?: 'codex-queue';
   session: string;
   project: string;
   /** The session that sent it, or null. */

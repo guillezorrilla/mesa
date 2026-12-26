@@ -139,7 +139,10 @@ pub(crate) fn plan(
             .and_then(|c| c["decisions"]["model"].as_str().map(str::to_owned))
             .unwrap_or_else(|| "none".into())
     };
-    let speaking = (call.values.given("continues") || agent == "antigravity") && !call.json;
+    let speaking = !call.json
+        && (call.values.given("continues")
+            || agent == "antigravity"
+            || (event == "UserPromptSubmit" && super::file::legacy_prompt(Path::new(home), agent)));
     let accepts = match event {
         "UserPromptSubmit" => true,
         "PreInvocation" => agent == "antigravity",
@@ -161,9 +164,11 @@ pub(crate) fn plan(
         && let Some(Ok(Some(ledger))) = crate::reports::ledger::read(Path::new(
             &crate::profile::context::path_of(call, "reports"),
         ))
-        && ledger["pending"]
-            .as_array()
-            .is_some_and(|pending| pending.iter().any(|m| m["parent"] == r["id"]))
+        && ledger["pending"].as_array().is_some_and(|pending| {
+            pending
+                .iter()
+                .any(|m| m["parent"] == r["id"] && m["uncertain"] != true)
+        })
     {
         plan.reports = turn_reports(call, &config()?, dir, r["id"].as_str()?).flatten();
     }

@@ -5,7 +5,7 @@ import type { SessionState } from '../record/states.js';
 export type IdleDelivery = {
   session: string;
   /**
-   * `delivered`: accepted by Chat. `queued`: waiting for a hook. `waiting`: the session is not idle, so it waits for the next pass.
+   * `delivered`: accepted by Chat or Codex's native queue. `queued`: waiting for a hook. `waiting`: the session is not idle, so it waits for the next pass.
    * `failed`: refused before anything was typed, so it waits too. `blocked`: the guardrail
    * refused it, and `uncertain`: the send broke mid-way; neither is sent again.
    */

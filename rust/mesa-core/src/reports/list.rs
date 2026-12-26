@@ -1,7 +1,7 @@
 //! `mesa reports [session]` (reports/report-delivery.ts `list`, the CLI's commands/reports.ts):
 //! the pending child reports and open questions, every parent's or one's, collected first from
 //! the children's hook logs when reports are on. Idle Chat delivery uses the host socket.
-//! Terminal parents pick up the same ledger from their own hook.
+//! Terminal parents use their own hook or the native Codex queue.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -12,8 +12,8 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data};
 use crate::reports::ledger;
 
-/// report-delivery.ts `deliver`: each idle parent's due reports typed as one prompt (claimed
-/// first, given back when the send typed nothing); busy parents wait, held reports stay pending.
+/// Deliver a batch to an eligible parent. Claim it before the handoff so concurrent
+/// callbacks cannot deliver it again.
 fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
     let json = call.json;
     // Before any is claimed.
@@ -91,6 +91,49 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     "the parent asked the person a question"
                 } else if !crate::reports::delivery::hook_ready(call, r, &pending) {
                     "The guardrail or hook size limit prevents automatic delivery. Read pending news with mesa reports --json"
+                } else if asked.is_none()
+                    && r["lastState"]["confidence"]
+                        .as_f64()
+                        .is_some_and(|c| c >= threshold)
+                    && let Some(thread) = crate::agents::codex::queue::idle(r)
+                    && matches!(crate::bots::home::held::paused_home(call, r), Ok(None))
+                    && let Ok(Some(pane)) = crate::sessions::window::tmux::found_window(call, r)
+                    && pane["dead"] != true
+                    && pane["command"] == "codex"
+                {
+                    use crate::sessions::input::handoff::Outcome;
+                    let turn = crate::hooks::plan::TurnReports {
+                        parent: parent.to_owned(),
+                        records: records.clone(),
+                        hold,
+                    };
+                    let mut uncertain = false;
+                    let sent = crate::reports::delivery::handoff(
+                        call,
+                        dir,
+                        &turn,
+                        "codex queue",
+                        |text| {
+                            if thread.accepted(text) {
+                                Outcome::Accepted
+                            } else {
+                                uncertain = true;
+                                Outcome::Uncertain
+                            }
+                        },
+                    );
+                    if let Some(sent) = sent {
+                        deliveries.push(json!({"session":parent,"status":"delivered","via":"codex-queue","reports":sent,
+                            "state":r["lastState"]["state"],"confidence":r["lastState"]["confidence"]}));
+                        continue;
+                    }
+                    if uncertain {
+                        deliveries.push(json!({"session":parent, "status":"uncertain","reports":ids,
+                            "reason":crate::sessions::input::handoff::UNCERTAIN,
+                            "state":r["lastState"]["state"],"confidence":r["lastState"]["confidence"]}));
+                        continue;
+                    }
+                    "Check pending news with mesa reports --json"
                 } else {
                     "Terminal news waits for the parent's next agent hook. Read pending news with mesa reports --json"
                 };
@@ -254,6 +297,7 @@ fn line(r: &Value) -> String {
         None => String::new(),
     };
     let held = match r["heldUntil"].as_str().filter(|v| !v.is_empty()) {
+        _ if r["uncertain"] == true => format!(" {}", crate::sessions::input::handoff::UNCERTAIN),
         Some(until) if r["rides"] == true => {
             format!(" held until {until}, or with the next report")
         }

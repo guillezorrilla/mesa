@@ -315,6 +315,29 @@ impl Live {
         script(&self.bin.join(name), body);
     }
 
+    /// A native queue that requires a persisted attempt before accepting the message.
+    pub fn idle_codex(&self, id: &str) {
+        self.tool(
+            "tmux",
+            &format!(
+                r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@{id}\t123\tcodex\t/\t1\t0\t\t\tlatest\n' ;;
+  *) echo "$*" >> "$HOME/unexpected"; exit 97 ;;
+esac"#
+            ),
+        );
+        self.tool("codex", r#"if [ "$*" = 'queue --help' ]; then
+  echo 'Usage: codex queue --thread <THREAD> --message <TEXT>'; exit 0
+fi
+if [ "$#" != 4 ] || [ "$1" != queue ] || [ "$2" != --thread ] || [ "$3" != 4b1c0de0-0000-4000-8000-000000000001 ]; then
+  echo "wrong target" >> "$HOME/unexpected"; exit 97
+fi
+grep -q '"uncertain": true' "$HOME/.mesa/default/"*json || exit 99
+printf '%s\n' "$4" >> "$HOME/native"
+[ ! -f "$HOME/no-ack" ] || exit 1
+echo "Queued message 01a2b46d-ae85-7c52-846f-bb27d4d069d0 for thread $3.""#);
+    }
+
     pub fn managed_file(&self) -> PathBuf {
         self.root.join("managed/com.guillezorrilla.mesa.plist")
     }

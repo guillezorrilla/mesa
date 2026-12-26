@@ -216,7 +216,12 @@ An idle placement says nothing about a person's unfinished input. A pane check r
 
 - Chat keeps the host socket (ADR-0029 and ADR-0045). Terminal sends use a private, locked queue. No fallback sends keys, reads the pane or opens a second process on the conversation.
 - Claude Code and Codex return context at UserPromptSubmit and PostToolUse. Update hooks for these events. PostToolUse runs synchronously so stdout reaches the agent. Antigravity takes context on PreInvocation. A speaking Stop can also continue with messages and due Child reports. A Terminal Codex continuation can show "Blocked by hook".
-- With no safe callback, including while idle, messages wait for the next turn or explicit handling with mesa queue list and remove. Child reports stay in their ledger for the parent or its successor. The same callbacks can carry pending child news mid-turn. A failed stdout write leaves the batch pending. A crash after a flush and before the atomic save can replay it. The model provides no acknowledgement.
+- Without a native queue or a safe callback, messages wait for the next turn or explicit handling with mesa queue list and remove. Child reports stay in their ledger for the parent or its successor. The same callbacks can carry pending child news mid-turn. A failed stdout write leaves the batch pending. Before writing, Mesa marks the exact batch uncertain under its existing lock. A crash leaves those items visible for manual inspection in the queue and excludes them from automated delivery. The model provides no acknowledgement.
 - The CLI cases named terminal_delivery in app_send.rs and app_reports.rs use fake windows that refuse pane access, with invented events for each agent.
 
 Hook formats follow the [Codex](https://developers.openai.com/codex/hooks/), [Claude Code](https://code.claude.com/docs/en/hooks) and [Antigravity](https://antigravity.google/docs/hooks/) references.
+
+
+An isolated Codex CLI 0.180.0 process running with --no-daemon accepted a second turn through `codex queue --thread <uuid> --message=<text>`. The loopback Responses stub saw the second marker once. Both turns completed in the same rollout. No key, input read or --resume was involved. For an idle live Codex Terminal Mesa checks the native queue capability, uses the saved UUID only, and verifies the acknowledgement names that thread. Unsupported clients stay on hook delivery. A native acknowledgement confirms queue acceptance only. An ambiguous attempt stays visible without automatic retry.
+
+Existing synchronous UserPromptSubmit registrations that forward stdout can still take context. Old silent or asynchronous hooks cannot. Updating those hooks remains a user action and Mesa never grants Codex trust.

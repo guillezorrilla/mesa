@@ -294,7 +294,7 @@ Commands:
   ports [session]                                 List the local URLs sessions' dev servers printed in their windows, listening first, or one session's
   pr-events                                       List new PR events (checks, reviews, comments) for live sessions' branches; --deliver forwards them into idle sessions
   report <kind> <text>                            Report your work to the session that started you: done, failed, or blocked (it must act), or ask it a question; it goes to your parent with Mesa's other child reports
-  reports [session]                               List pending child reports. With --deliver, send to idle Chat parents and leave Terminal news for agent hooks
+  reports [session]                               List pending child reports. With --deliver, send to idle Chat or supported Codex parents and keep other news for agent hooks
   reports reply <question> <answer>               Answer a worker's question through mesa send and mark it answered
   reports deny <worker>                           From a worker's parent: turn down the worker's permission prompt with a reason, which it gets as its next message; the person can still answer first, and the first answer wins
   reports allow <worker>                          From a worker's parent, with sessions.coordinatorAllows on: allow the worker's permission prompt once, with a reason; refused when a project's mesa.yaml sets coordinatorAllows: false or the guardrail blocks or asks
@@ -345,7 +345,7 @@ Commands:
   prompts                                         List saved prompts in the active profile
   prompts save <name> <text>                      Save a named prompt exactly as supplied; --replace updates an existing name
   prompts remove <name>                           Remove a named saved prompt from the active profile
-  queue list [session]                            List messages waiting for a Terminal agent hook or queued from the phone
+  queue list [session]                            List messages waiting for a Terminal hook, queued from the phone or needing a delivery check
   queue remove <id>                               Remove a queued message before the agent takes it
   projects                                        List the projects registered with this profile
   projects clone <url>                            Clone an HTTPS/SSH repository or Mesa project link into this profile and register it
@@ -384,7 +384,7 @@ Commands:
   rm <session>                                    Remove a session's record, hook log, output log, and a run's output, and with flags its worktree and branch; with --descendants, exits 2 when any item failed
   run <skill> [args...]                           Run a skill headlessly on a project in a new tmux window, once the guardrail allows its prompt, wait for it, and print its result, agent session id, and cost when available; exits 1 when the run is not ok
   search [words...]                               Find places, actions, settings, projects, and sessions, best match first
-  send <session> <prompt>                         Send a guarded prompt to Chat or queue it for a Terminal agent hook. See mesa queue list for pending messages
+  send <session> <prompt>                         Send a guarded prompt through Chat, the native Codex queue or a Terminal hook. See mesa queue list for pending messages
   machines                                        List the machines this Mac knows: Mesa on another computer, reached over SSH. mesa --machine <name> <command> runs a command on one
   machines list                                   List the machines this Mac knows
   machines add <alias>                            Add a machine by its name in your SSH config without connecting to it; Mesa never changes that file

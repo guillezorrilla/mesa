@@ -5,7 +5,7 @@ Subcommands:
   reports deny <worker>              From a worker's parent: turn down the worker's permission prompt with a reason, which it gets as its next message; the person can still answer first, and the first answer wins
   reports allow <worker>             From a worker's parent, with sessions.coordinatorAllows on: allow the worker's permission prompt once, with a reason; refused when a project's mesa.yaml sets coordinatorAllows: false or the guardrail blocks or asks
 
-List pending child reports. With --deliver, send to idle Chat parents and leave Terminal news for agent hooks
+List pending child reports. With --deliver, send to idle Chat or supported Codex parents and keep other news for agent hooks
 
 Flags:
   --deliver  Send due reports to idle Chat parents. Terminal parents receive news through hooks, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report

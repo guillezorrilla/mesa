@@ -82,6 +82,22 @@ fn is_mesa_hook(hook: &Map<String, Value>, agent: &str) -> bool {
         })
 }
 
+/// Before --continues, Mesa's UserPromptSubmit already returned Faro advice. Only accept an
+/// unflagged prompt when the installed command is the old synchronous, stdout-preserving one.
+pub(super) fn legacy_prompt(home: &Path, agent: &str) -> bool {
+    let file = match agent {
+        "claude" => super::install::claude(home),
+        "codex" => super::codex::file(&super::codex::home(home)),
+        _ => return false,
+    };
+    let Some(Ok(loaded)) = load(&file.path) else {
+        return false;
+    };
+    let hooks = mesa_hooks(&loaded.settings, "UserPromptSubmit", agent);
+    matches!(hooks.as_slice(), [hook] if !hook.contains_key("async")
+        && hook["command"].as_str().is_some_and(|s| s.ends_with(&tail(agent, Some("SessionStart")))))
+}
+
 /// `read`: no file, or one of only whitespace, is empty settings in two spaces; a file that is not a
 /// JSON object is refused.
 pub fn read(path: &Path) -> Judged<Loaded> {

@@ -189,7 +189,23 @@ esac"#,
         }
         let submit = json!({"session_id":native, "hook_event_name":"UserPromptSubmit",
             "conversationId":native,"hookEventName":"PreInvocation","invocationNum":0});
-        let answer = hook(&submit, &["--continues"]);
+        if agent != "antigravity" {
+            let settings = if agent == "codex" {
+                ".codex/hooks.json"
+            } else {
+                ".claude/settings.json"
+            };
+            let install = |redirect: &str| {
+                let command =
+                    format!(r#"[ -z "$MESA_SESSION_ID" ] || mesa hook {agent} {redirect} || true"#);
+                live.write(settings,&json!({"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":command}]}]}}).to_string());
+            };
+            install(">/dev/null 2>&1");
+            hook(&submit, &[]);
+            assert_eq!(list().as_array().unwrap().len(), 2);
+            install("2>/dev/null");
+        }
+        let answer = hook(&submit, &[]);
         let words = if agent == "antigravity" {
             &answer["injectSteps"][0]["ephemeralMessage"]
         } else {
@@ -232,6 +248,29 @@ esac"#,
         assert_eq!(list(), json!([]));
         live.session(id, json!({"agent":agent,"agentSessionId":native}));
         let file = ".mesa/default/session-queue.json";
+        if agent == "codex" {
+            live.idle_codex(id);
+            let data = live.json(&["send", id, "Wake up", "--json"], &inside("from0001"));
+            assert_eq!(data["data"]["via"], "codex-queue", "{data}");
+            assert_eq!(data["data"]["sent"], true);
+            assert!(
+                live.read("native")
+                    .starts_with("--message=[mesa] from session from0001")
+            );
+            assert!(live.read("native").ends_with("Wake up\n"));
+            assert_eq!(list(), json!([]));
+            live.write("no-ack", "yes");
+            let unsure = live.json(&["send", id, "Never repeat", "--json"], &[]);
+            assert_eq!(unsure["data"]["waiting"], "uncertain", "{unsure}");
+            assert_eq!(list()[0]["uncertain"], true);
+            assert!(!stop(native, false).to_string().contains("Never repeat"));
+            let held = list();
+            live.json(
+                &["queue", "remove", held[0]["id"].as_str().unwrap(), "--json"],
+                &inside(id),
+            );
+            assert_eq!(list(), json!([]));
+        }
         live.write(file, "broken");
         let failed = live.said(&["send", id, "Save me", "--json"], "", &[]);
         assert_eq!(failed["error"]["details"]["safeNoSend"], true, "{failed}");

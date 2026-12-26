@@ -32,11 +32,13 @@ export function QueuedMessagesPanel(props: { sessionId: string }) {
                   message.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'
                 }
               >
-                {message.error
-                  ? `Not sent: ${message.error}`
-                  : message.from === 'terminal'
-                    ? 'Waiting for an agent hook. Start a turn if the session is idle.'
-                    : `Queued ${relativeAgo(message.at, now)}, sent when this turn ends`}
+                {message.uncertain
+                  ? message.error
+                  : message.error
+                    ? `Not sent: ${message.error}`
+                    : message.from === 'terminal'
+                      ? 'Waiting for an agent hook. Start a turn if the session is idle.'
+                      : `Queued ${relativeAgo(message.at, now)}, sent when this turn ends`}
               </p>
             </div>
             <Button
