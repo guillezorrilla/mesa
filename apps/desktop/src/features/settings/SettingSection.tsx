@@ -10,6 +10,8 @@ export function SettingSection(props: {
   /** The small label over the rows, with its icon. */
   group?: string;
   groupIcon?: LucideIcon;
+  /** One line under the rows, about all of them. */
+  note?: ReactNode;
   children: ReactNode;
 }) {
   const GroupIcon = props.groupIcon;
@@ -32,6 +34,7 @@ export function SettingSection(props: {
       <div className="rounded-lg border bg-card/60 [&>[data-setting-row]:not([hidden])~[data-setting-row]]:border-t">
         {props.children}
       </div>
+      {props.note && <Muted size="xs">{props.note}</Muted>}
     </section>
   );
 }

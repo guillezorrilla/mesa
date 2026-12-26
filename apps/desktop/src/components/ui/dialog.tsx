@@ -89,9 +89,12 @@ function DialogContent({
         // Focus goes back to what opened it.
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event);
-          if (event.defaultPrevented) return;
+          const to = before.current;
+          // The page itself is nothing to go back to, and would close a menu opened since.
+          if (event.defaultPrevented || !(to instanceof HTMLElement) || to === document.body)
+            return;
           event.preventDefault();
-          (before.current as HTMLElement | null)?.focus?.();
+          to.focus();
         }}
         // A notice over the dialog is not outside of it.
         onInteractOutside={(event) => {

@@ -50,7 +50,13 @@ export function useTypedGuard(more?: () => boolean, setup = false) {
             <Button variant="outline" onClick={() => setGoing(undefined)}>
               {setup ? 'Stay' : 'Keep editing'}
             </Button>
-            <Button variant="destructive" onClick={going}>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setGoing(undefined);
+                going();
+              }}
+            >
               {setup ? 'Leave' : 'Discard'}
             </Button>
           </DialogFooter>

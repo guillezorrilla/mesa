@@ -6,36 +6,17 @@ import { IconButton } from '@/components/controls/IconButton';
 import { type Message, warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { MachinesSettingsPanel } from '@/features/machines/MachinesSettingsPanel';
 import { companyOf, unusable } from '@/features/organization/company';
-import { OrganizationPanel } from '@/features/organization/OrganizationPanel';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { LiveActions } from '@/lib/place/LiveActions';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 import { useTypedGuard } from '@/lib/window/useTypedGuard';
-import { AgentSettingsPanel } from './agents/AgentSettingsPanel';
 import { CATEGORIES, type SettingsCategory } from './categories';
-import { ConnectionSettingsPanel } from './connections/ConnectionSettingsPanel';
-import { DecisionSettingsPanel } from './decisions/DecisionSettingsPanel';
-import { FilesSettingsPanel } from './files/FilesSettingsPanel';
-import { AdvancedSettingsPanel } from './general/AdvancedSettingsPanel';
-import { GeneralSettingsPanel } from './general/GeneralSettingsPanel';
-import { LibrarySettingsPanel } from './library/LibrarySettingsPanel';
-import { NotificationSettingsPanel } from './notifications/NotificationSettingsPanel';
-import { PhonePushSection } from './phone/PhonePushSection';
-import { PhoneSettingsPanel } from './phone/PhoneSettingsPanel';
-import { ProjectSettingsPanel } from './project/ProjectSettingsPanel';
-import { SessionSettingsPanel } from './sessions/SessionSettingsPanel';
-import { SharingSettingsPanel } from './sharing/SharingSettingsPanel';
-import { TerminalSettingsPanel } from './terminal/TerminalSettingsPanel';
+import { type SettingsDestination, SettingsPage } from './SettingsPage';
 import { SettingsQuery } from './useMatches';
 import { SettingsContext } from './useSettings';
-import { WorktreeSettingsPanel } from './worktrees/WorktreeSettingsPanel';
-
-/** Screens the settings window hands off to; it closes first. */
-type SettingsDestination = 'doctor' | 'prompts' | 'shortcuts' | 'backup' | 'usage' | 'company';
 
 /** The Settings window: the profile, a searchable category tree, and each category's rows. */
 export function SettingsDialog(props: {
@@ -57,17 +38,11 @@ export function SettingsDialog(props: {
       <DialogContent
         data-testid="settings"
         showCloseButton={false}
-        // Escape first leaves the field it is in: a search empties, typed text goes back.
+        // The first Escape empties a search, or puts a changed text back.
         onEscapeKeyDown={(event) => {
           const at = event.target;
           if (!(at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement)) return;
-          if (
-            ['checkbox', 'radio', 'range'].includes(at.type) ||
-            (at.type === 'search' && !at.value)
-          )
-            return;
-          event.preventDefault();
-          if (at.type !== 'search') at.blur();
+          if ((at.type === 'search' && at.value) || 'changed' in at.dataset) event.preventDefault();
         }}
         className="grid h-[85vh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden bg-card p-0 sm:max-w-5xl"
       >
@@ -113,7 +88,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
     props.onNavigate(to);
   };
   const show = (next: SettingsCategory, section?: string) => {
-    if (next !== category) return guard.leave(() => turn(next, section));
+    if (next !== category || query) return guard.leave(() => turn(next, section));
     turn(next, section);
   };
   const turn = (next: SettingsCategory, section?: string) => {
@@ -131,50 +106,16 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
       });
     });
   };
-  const page = (id: SettingsCategory) =>
-    ({
-      general: (
-        <GeneralSettingsPanel
-          doctor={props.doctor}
-          doctorBusy={props.doctorBusy}
-          onRecheck={props.onRecheck}
-          onDoctor={() => go('doctor')}
-          onBotsTour={() => props.onOpenChange(false)}
-          onReplayTour={() => {
-            props.onOpenChange(false);
-            props.onReplayTour();
-          }}
-        />
-      ),
-      organization: <OrganizationPanel onGuide={() => go('company')} />,
-      sessions: <SessionSettingsPanel onSavedPrompts={() => go('prompts')} />,
-      terminal: <TerminalSettingsPanel onShortcuts={() => go('shortcuts')} />,
-      files: <FilesSettingsPanel />,
-      git: <WorktreeSettingsPanel />,
-      projects: <ProjectSettingsPanel project={props.project} onChanged={props.onChanged} />,
-      notifications: <NotificationSettingsPanel />,
-      agents: <AgentSettingsPanel doctor={props.doctor} />,
-      connections: <ConnectionSettingsPanel />,
-      machines: <MachinesSettingsPanel onOpen={() => props.onOpenChange(false)} />,
-      phone: (
-        <>
-          <PhoneSettingsPanel />
-          <PhonePushSection />
-        </>
-      ),
-      sharing: <SharingSettingsPanel />,
-      library: <LibrarySettingsPanel />,
-      decisions: <DecisionSettingsPanel />,
-      advanced: <AdvancedSettingsPanel onBackup={() => go('backup')} onUsage={() => go('usage')} />,
-    })[id];
   // The machines are this Mac's; every other setting is the shown place's, off while it is away.
   const settingsOf = (id: SettingsCategory) =>
     id === 'machines' ? (
-      page(id)
+      <SettingsPage id={id} go={go} {...props} />
     ) : (
       // LiveActions has no box, so the space between the sections is given in it.
       <LiveActions>
-        <div className="space-y-8">{page(id)}</div>
+        <div className="space-y-8">
+          <SettingsPage id={id} go={go} {...props} />
+        </div>
       </LiveActions>
     );
   const known = companyOf(config.data);
@@ -231,7 +172,8 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
               placeholder="Search settings"
               value={query}
               onChange={(next) =>
-                query
+                // The page changes as a search begins and as it ends.
+                !query === !next
                   ? setQuery(next)
                   : guard.leave(() => {
                       guard.stay();

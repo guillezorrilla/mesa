@@ -59,7 +59,7 @@ test('one row keeps the single-session text and Delete permanently', async () =>
   const dialog = byTestId('archive-dialog')[0];
   expect(dialog?.querySelector('h2')?.textContent).toBe('Archive this session?');
   expect(dialog?.textContent).toContain(
-    'This will terminate "Fix the lantern" and its tmux process. This action cannot be undone.',
+    'This stops "Fix the lantern" and its tmux process. Its record and log stay in the archive.',
   );
   expect(dialog?.querySelectorAll('li')).toHaveLength(0);
   expect(buttons(dialog)).toContain('Delete permanently');

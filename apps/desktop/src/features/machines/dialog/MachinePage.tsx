@@ -32,7 +32,7 @@ export function MachinePage(props: {
 }) {
   const { onBack, aside, out } = props;
   const { first } = use(HoldContext);
-  const { ref, look, above, below } = useScrollEnds();
+  const { ref, onScroll, above, below } = useScrollEnds();
   return (
     <>
       <DialogHeader
@@ -43,7 +43,7 @@ export function MachinePage(props: {
       </DialogHeader>
       <section
         ref={ref}
-        onScroll={look}
+        onScroll={onScroll}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a long page scrolls by the keyboard.
         tabIndex={0}
         aria-label={props.title}

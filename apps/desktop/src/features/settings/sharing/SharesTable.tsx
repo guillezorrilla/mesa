@@ -50,7 +50,7 @@ export function SharesTable() {
       return removed.ok ? undefined : { text: shareError(removed.error), tone: 'alert' };
     });
   return (
-    <div data-setting-row hidden={!matches} data-testid="shares">
+    <div data-setting-row hidden={!matches} data-testid="shares" className="px-4 py-3">
       {!shares.data ? (
         shares.error ? (
           <RetryAlert

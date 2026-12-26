@@ -39,6 +39,7 @@ export function CopyField(props: {
           />
         )}
         <Button
+          type="button"
           size="sm"
           variant="ghost"
           className={cn('min-w-22 justify-start', props.multiline && 'mt-0.5')}

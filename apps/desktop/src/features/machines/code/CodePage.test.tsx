@@ -9,7 +9,7 @@ test('GitHub signs in with a code to type in the browser, and its projects are r
   // Which projects wait for it needs no word.
   expect(text()).not.toContain('reef');
   expect(text()).toContain('Whoever can sign in to tide can use these accounts from there.');
-  expect(button('Skip for now')).toBeTruthy();
+  expect(button('Skip')).toBeTruthy();
   await click(labelled('Sign in to GitHub'));
   expect(machines.calls).toEqual(['sign in to github on tide']);
   await say({ type: 'page', url: 'https://github.com/login/device', code: 'ABCD-1234' });
@@ -21,7 +21,7 @@ test('GitHub signs in with a code to type in the browser, and its projects are r
   expect(labelled('Accounts')?.textContent).toContain('ada');
   expect(text()).not.toContain('reef');
   expect(text()).not.toContain('Limit or take back');
-  expect(button('Skip for now')).toBeUndefined();
+  expect(button('Skip')).toBeUndefined();
   await click(button('Done'));
   expect(onClose).toHaveBeenCalled();
 });

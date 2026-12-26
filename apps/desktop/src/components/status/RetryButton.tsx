@@ -16,7 +16,7 @@ export function RetryButton({ onRetry }: { onRetry: () => unknown }) {
   };
   return (
     // Not disabled meanwhile: it would drop the focus.
-    <Button size="sm" variant="outline" aria-busy={busy} onClick={() => void again()}>
+    <Button type="button" size="sm" variant="outline" aria-busy={busy} onClick={() => void again()}>
       <RotateCw aria-hidden className={busy ? 'animate-spin' : undefined} /> Try again
     </Button>
   );

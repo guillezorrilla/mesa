@@ -87,22 +87,30 @@ export function NewBotDialog(props: {
                 />
               )}
             </div>
-            <Button type="button" variant="outline" className="ml-auto" onClick={cancel}>
-              Cancel
-            </Button>
-            <Button type="submit" data-testid="new-bot-create" disabled={acting || !bot.ready}>
-              {installs
-                ? scheduler.failed
-                  ? 'Try again'
-                  : guided
-                    ? 'Install scheduler and continue'
-                    : 'Install scheduler and create'
-                : guided
-                  ? 'Continue'
-                  : 'Create bot'}
-            </Button>
           </>
         )
+      }
+      buttons={
+        looks
+          ? undefined
+          : (cancel) => (
+              <>
+                <Button type="button" variant="outline" className="ml-auto" onClick={cancel}>
+                  Cancel
+                </Button>
+                <Button type="submit" data-testid="new-bot-create" disabled={acting || !bot.ready}>
+                  {installs
+                    ? scheduler.failed
+                      ? 'Try again'
+                      : guided
+                        ? 'Install scheduler and continue'
+                        : 'Install scheduler and create'
+                    : guided
+                      ? 'Continue'
+                      : 'Create bot'}
+                </Button>
+              </>
+            )
       }
     >
       {guided && !looks && (

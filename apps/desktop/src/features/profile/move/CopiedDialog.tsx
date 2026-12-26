@@ -176,7 +176,10 @@ export function CopiedDialog(props: {
             opens: false,
             body: index === 2 && (
               <>
-                <CopiedStep copied={copied} asking={undefined} ended={undefined} />
+                {/* Not a way out of it: a second Enter would take it. */}
+                <div data-first-focus tabIndex={-1} className="outline-none">
+                  <CopiedStep copied={copied} asking={undefined} ended={undefined} />
+                </div>
                 <div className="divide-y overflow-hidden rounded-lg border bg-card/60">
                   <Way
                     testId="move-open-profile"

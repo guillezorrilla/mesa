@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
+import { useSaidInPlace } from '@/components/status/Toast';
 import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { useCommand } from '@/lib/calls/useCommand';
@@ -53,11 +54,7 @@ export function LogDialog(props: { row: ManagedRow; onClose: () => void }) {
     >
       {!data ? (
         <div className="grid h-40 place-items-center">
-          {error ? (
-            <CenteredState alert title="The log did not load" message={error.message} />
-          ) : (
-            <Working>Reading the log</Working>
-          )}
+          {error ? <Unread message={error.message} /> : <Working>Reading the log</Working>}
         </div>
       ) : said ? (
         <Muted data-testid="log-said">{said}</Muted>
@@ -72,4 +69,10 @@ export function LogDialog(props: { row: ManagedRow; onClose: () => void }) {
       )}
     </ActionDialog>
   );
+}
+
+/** Refresh, in the footer, reads it again. */
+function Unread({ message }: { message: string }) {
+  useSaidInPlace(message);
+  return <CenteredState alert title="The log did not load" message={message} />;
 }

@@ -63,7 +63,7 @@ test('the dialog shows period cards, the daily chart by model, agents, and days 
     bridge,
   );
   const panel = () => text('usage-panel', byTestId);
-  expect(panel()).toContain('Usage & Estimated Costs');
+  expect(panel()).toContain('Usage and estimated costs');
   expect(panel()).toContain('Today$0.00');
   expect(panel()).toContain('Last 7 days$0.27');
   expect(panel()).toContain('$0.27 over 30 days');

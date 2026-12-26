@@ -19,7 +19,7 @@ const NEEDED: readonly (readonly [check: string, title: string])[] = [
 
 /**
  * What sessions need: tmux and an agent, each installable here, then Mesa's hooks, which the
- * person installs with a click since they change the agents' own settings. Skip for now leaves
+ * person installs with a click since they change the agents' own settings. Skip leaves
  * the hooks for Settings.
  */
 export function RequirementsStep(props: {
@@ -109,7 +109,7 @@ export function RequirementsStep(props: {
         </Button>
         {healthy && !ready && (
           <Button variant="ghost" data-testid="onboarding-skip-hooks" onClick={props.onNext}>
-            Skip for now
+            Skip
           </Button>
         )}
         <Button

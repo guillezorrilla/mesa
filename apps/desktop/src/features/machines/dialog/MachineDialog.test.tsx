@@ -131,13 +131,22 @@ test('while a sign-in runs, Escape does nothing and the X asks first', async () 
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-test('a field that is filled in keeps the window, and an empty one does not', async () => {
-  const { onClose } = await open({ view: 'start' }, { 'machines hosts': () => envelope([]) });
+test('Escape never closes it, and Cancel asks first when a field is filled in', async () => {
+  const { onClose, byTestId } = await open(
+    { view: 'start' },
+    { 'machines hosts': () => envelope([]) },
+  );
   await fill('machine-to', 'otter@tide.example');
   await pressEscape();
+  expect(byTestId('machine-stop')).toHaveLength(0);
+  await click(button('Cancel'));
+  expect(byTestId('machine-stop')).toHaveLength(1);
+  await click(button('Keep going'));
   expect(onClose).not.toHaveBeenCalled();
   await fill('machine-to', '');
   await pressEscape();
+  expect(onClose).not.toHaveBeenCalled();
+  await click(button('Cancel'));
   expect(onClose).toHaveBeenCalledOnce();
 });
 

@@ -51,13 +51,15 @@ export function ActionDialog(props: {
   setup?: boolean;
   /** Something other than text was filled in, so leaving asks. */
   dirty?: boolean;
+  /** What is typed is kept for next time, so leaving asks nothing. */
+  kept?: boolean;
   returnFocus?: HTMLElement | null;
   children?: ReactNode;
 }) {
   const { submit, size = 'small' } = props;
   const framed = size === 'window';
   const guard = useTypedGuard(() => Boolean(props.dirty), props.setup);
-  const { ref, look, above, below } = useScrollEnds();
+  const { ref, onScroll, above, below } = useScrollEnds();
   const cancel = () => guard.leave(props.onCancel);
   const working =
     submit.disabled && typeof submit.label === 'string' && submit.label.endsWith('...');
@@ -70,7 +72,7 @@ export function ActionDialog(props: {
           DIALOG_WIDTH[size],
         )}
         setup={props.setup}
-        {...guard.watch}
+        {...(props.kept ? {} : guard.watch)}
         // The first Escape in a search field empties it, as it does everywhere.
         onEscapeKeyDown={(event) => {
           const at = event.target;
@@ -105,7 +107,7 @@ export function ActionDialog(props: {
           {/* Taller fields scroll here, so the title and the buttons stay in the window. */}
           <div
             ref={ref}
-            onScroll={look}
+            onScroll={onScroll}
             className={cn(
               'grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto',
               !framed && 'gap-4 px-6 py-1',

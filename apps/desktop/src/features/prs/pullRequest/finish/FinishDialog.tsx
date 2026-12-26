@@ -74,6 +74,7 @@ export function FinishDialog(props: {
     <ActionDialog
       testId="finish-review-dialog"
       size="medium"
+      kept
       title={pr.mine ? 'Send your comments' : 'Finish your review'}
       description={
         mine

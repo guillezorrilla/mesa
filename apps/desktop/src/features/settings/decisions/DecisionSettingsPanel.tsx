@@ -1,7 +1,6 @@
 import type { SystemOneProvider } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { Muted } from '@/components/text/Muted';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { SettingSection } from '../SettingSection';
@@ -39,6 +38,13 @@ export function DecisionSettingsPanel() {
       id="models"
       title="Decision models"
       description="When its own rules are unsure, Mesa can ask a hosted decision model, so each session gets the right notes and checks. Optional: with none, nothing leaves this Mac."
+      note={
+        model === 'none' && (
+          <span data-testid="decisions-rules-only">
+            No model in use: Mesa decides with its own rules.
+          </span>
+        )
+      }
     >
       {MODEL_ORDER.map((hosted) => (
         <DecisionModelRow
@@ -53,11 +59,6 @@ export function DecisionSettingsPanel() {
           onDisconnect={() => setLeaving(hosted)}
         />
       ))}
-      {model === 'none' && (
-        <Muted size="xs" data-testid="decisions-rules-only" className="px-1 pt-1">
-          No model in use: Mesa decides with its own rules.
-        </Muted>
-      )}
       {leaving && (
         <ActionDialog
           testId="disconnect-model"

@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { useTypedGuard } from '@/lib/window/useTypedGuard';
 import { DiscoveredProjectRow } from '../discovery/DiscoveredProjectRow';
 
 export function ImportWorkspaceDialog(props: {
@@ -30,14 +31,18 @@ export function ImportWorkspaceDialog(props: {
   const { pickFolder } = usePlatform();
   const { acting, act } = useAct();
   const run = useRun();
+  const guard = useTypedGuard(undefined, true);
+  // Once it is scanned, each import is done as it is pressed.
+  const leave = () => (discovered ? props.onCancel() : guard.leave(props.onCancel));
   const changePath = (value: string) => {
     setPath(value);
     setDiscovered(undefined);
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && !acting && props.onCancel()}>
+    <Dialog open onOpenChange={(open) => !open && !acting && leave()}>
       <DialogContent
         setup
+        {...guard.watch}
         data-testid="import-workspace-dialog"
         className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-xl"
         onCloseAutoFocus={
@@ -124,10 +129,11 @@ export function ImportWorkspaceDialog(props: {
           </div>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={acting} onClick={props.onCancel}>
+          <Button type="button" variant="outline" disabled={acting} onClick={leave}>
             {discovered ? 'Done' : 'Cancel'}
           </Button>
         </DialogFooter>
+        {guard.ask}
       </DialogContent>
     </Dialog>
   );
