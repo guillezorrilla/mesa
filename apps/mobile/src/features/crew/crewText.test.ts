@@ -1,6 +1,7 @@
 import type { PhoneTask } from '@mesa/core/phone';
 import { expect, test } from 'vitest';
 import {
+  crewLine,
   inTurn,
   mergeText,
   reportColor,
@@ -55,6 +56,22 @@ test("a task's words name what it waits for, and its colour its turn", () => {
   expect(taskColor('ready')).toBe('bg-state-working');
   expect(taskColor('pending')).toBe('bg-state-working');
   expect(taskColor('succeeded')).toBe('bg-state-done');
+});
+
+test('the line under a coordinator says who needs you, then what waits on a decision', () => {
+  const worker = (id: string, state: string) => ({ id, title: id, state, branch: null });
+  const calm = [worker('a', 'working'), worker('b', 'done')];
+  const gated = [task('x', 'blocked', { gate: 'g-1' })];
+  expect(crewLine({ workers: [...calm, worker('c', 'waiting-question')], tasks: gated })).toEqual({
+    words: '1 of 3 needs you',
+    needsYou: true,
+  });
+  expect(crewLine({ workers: calm, tasks: gated }).words).toBe('1 decision waits for you');
+  expect(crewLine({ workers: calm, tasks: [] })).toEqual({
+    words: '2 workers, none waiting',
+    needsYou: false,
+  });
+  expect(crewLine({ workers: [], tasks: [task('x', 'ready')] }).words).toBe('1 task');
 });
 
 test("a merge's outcome says merged, or how many files conflict", () => {

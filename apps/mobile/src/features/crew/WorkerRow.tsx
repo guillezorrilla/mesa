@@ -1,51 +1,72 @@
 import type { PhoneWorker } from '@mesa/core/phone';
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { StateDot } from '@/components/StateDot';
+import { AgentMark } from '@/components/AgentMark';
+import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
-import { stateColor, stateWords } from '../sessions/sessionState';
+import { rowTitle } from '../sessions/rowTitle';
+import { groupOf, stateColor, stateWords } from '../sessions/sessionState';
 import { inTurn, reportColor, reportWord } from './crewText';
 import { MergeButton } from './MergeButton';
 
-/** One worker: its state, branch and newest report; it opens its session; merge when it has a branch. */
+/**
+ * One worker of the open crew: its agent and state, its last words and its branch, which open its
+ * session; Answer while it asks, and Merge when it has a branch.
+ */
 export function WorkerRow({ worker }: { worker: PhoneWorker }) {
+  const title = rowTitle(worker.title);
+  const asks = groupOf(worker.state) === 'needs-you';
+  const open = () => router.push(`/agents/${worker.id}`);
   return (
-    <View className="gap-3 rounded-xl border border-border p-3">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${worker.title}, ${stateWords(worker.state)}`}
-        onPress={() => router.push(`/agents/${worker.id}`)}
-        className="gap-1 active:opacity-70"
-      >
-        <View className="flex-row items-center gap-2">
-          <StateDot color={stateColor(worker.state)} />
-          <Text numberOfLines={1} className="flex-1 font-medium">
-            {worker.title}
-          </Text>
-          <Text variant="muted">{stateWords(worker.state)}</Text>
-        </View>
-        {worker.branch ? (
-          <Text numberOfLines={1} className="font-mono text-xs text-muted-foreground">
-            {worker.branch}
-          </Text>
+    <View className="flex-row gap-3 px-4 py-3">
+      <AgentMark agent={worker.agent} stateColor={stateColor(worker.state)} />
+      <View className="flex-1 gap-2">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${title}, ${stateWords(worker.state)}`}
+          onPress={open}
+          className="gap-0.5 active:opacity-70"
+        >
+          <View className="flex-row items-center gap-2">
+            <Text numberOfLines={1} className="flex-1 font-medium">
+              {title}
+            </Text>
+            <Text variant="muted" className={asks ? 'text-state-waiting' : undefined}>
+              {stateWords(worker.state)}
+            </Text>
+          </View>
+          {worker.report ? (
+            <Text numberOfLines={3} variant="muted">
+              <Text className={`text-sm font-medium ${reportColor(worker.report)}`}>
+                {reportWord(worker.report)}
+              </Text>{' '}
+              {worker.report.message}
+            </Text>
+          ) : null}
+          {worker.branch ? (
+            <Text numberOfLines={1} className="font-mono text-xs text-muted-foreground">
+              {worker.branch}
+            </Text>
+          ) : null}
+        </Pressable>
+        {asks ? (
+          <Button
+            size="sm"
+            className="self-start"
+            accessibilityLabel={`Answer ${title}`}
+            onPress={open}
+          >
+            <Text>Answer</Text>
+          </Button>
+        ) : worker.branch ? (
+          <MergeButton
+            worker={worker.id}
+            branch={worker.branch}
+            // Mesa refuses a merge while the worker is in its turn, as the desktop's Merge does.
+            inTurn={inTurn(worker.state)}
+          />
         ) : null}
-        {worker.report ? (
-          <Text numberOfLines={3}>
-            <Text className={`font-medium ${reportColor(worker.report)}`}>
-              {reportWord(worker.report)}
-            </Text>{' '}
-            {worker.report.message}
-          </Text>
-        ) : null}
-      </Pressable>
-      {worker.branch ? (
-        <MergeButton
-          worker={worker.id}
-          branch={worker.branch}
-          // Mesa refuses a merge while the worker is in its turn, as the desktop's Merge does.
-          inTurn={inTurn(worker.state)}
-        />
-      ) : null}
+      </View>
     </View>
   );
 }

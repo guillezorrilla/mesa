@@ -1,39 +1,43 @@
 import type { PhoneCrew } from '@mesa/core/phone';
-import { use } from 'react';
-import { View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Section } from '@/components/Section';
+import { Separator } from '@/components/ui/separator';
 import { taskColor, taskOrder, taskWords } from './crewText';
 import { TaskRow } from './TaskRow';
 import { WorkerRow } from './WorkerRow';
 
-/** A coordinator's workers and task graph; nothing for a session with neither. */
-export function CrewBody({ read }: { read: Promise<PhoneCrew | undefined> }) {
-  const crew = use(read);
-  if (!crew) return null;
+/** The crew opened under its line: each worker, then the task graph; it scrolls past half the screen. */
+export function CrewPanel({ crew }: { crew: PhoneCrew }) {
+  const { height } = useWindowDimensions();
   return (
-    <>
-      {crew.workers.length ? (
-        <Section title="Crew">
-          {crew.workers.map((worker) => (
-            <WorkerRow key={worker.id} worker={worker} />
-          ))}
-        </Section>
-      ) : null}
+    <ScrollView
+      style={{ maxHeight: height / 2 }}
+      className="border-t border-border"
+      keyboardShouldPersistTaps="handled"
+    >
+      {crew.workers.map((worker, index) => (
+        <View key={worker.id}>
+          {index ? <Separator className="ml-4 w-auto" /> : null}
+          <WorkerRow worker={worker} />
+        </View>
+      ))}
       {crew.tasks.length ? (
-        <Section title="Tasks">
-          <View className="rounded-xl border border-border px-3">
-            {taskOrder(crew.tasks).map((task, index) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                color={taskColor(task.state)}
-                words={taskWords(task, crew)}
-                first={index === 0}
-              />
-            ))}
-          </View>
-        </Section>
+        <View className="border-t border-border px-4 pt-3">
+          <Section title="Tasks">
+            <View>
+              {taskOrder(crew.tasks).map((task, index) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  color={taskColor(task.state)}
+                  words={taskWords(task, crew)}
+                  first={index === 0}
+                />
+              ))}
+            </View>
+          </Section>
+        </View>
       ) : null}
-    </>
+    </ScrollView>
   );
 }
