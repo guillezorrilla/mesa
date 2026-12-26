@@ -224,6 +224,12 @@ fn open(
         },
         None => None,
     };
+    let by_bot = match crate::bots::crew::Crew::load(call) {
+        Ok(crew) => crew.caller_bot().is_some(),
+        Err(failure) => return Some(Err(failure)),
+    };
+    // A review a bot starts reports to it, whoever started the round before.
+    let parent = parent.filter(|_| !by_bot);
     let o = crate::sessions::start::open::Open {
         worker: false,
         project: Some(&at.project),
@@ -235,7 +241,7 @@ fn open(
         view: None,
         goal: Some(goal),
         parent,
-        no_parent: parent.is_none(),
+        no_parent: parent.is_none() && !by_bot,
         after: None,
         branch: checkout.is_none().then(|| branch.to_owned()),
         base: None,

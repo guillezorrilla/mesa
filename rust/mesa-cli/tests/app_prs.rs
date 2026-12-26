@@ -1651,6 +1651,27 @@ fn prs_start_follows_the_projects_usual_choice() {
     assert!(out.contains("pass one of --drafts and --post"), "{out}");
 }
 
+/// A bot's review is its worker, in its permission mode, even after a round the person started.
+#[test]
+fn prs_start_by_a_bot_is_its_worker() {
+    let live = reviewable();
+    let first = live.json(&START, &[])["data"]["session"].clone();
+    live.json(&["stop", first.as_str().unwrap(), "--force", "--json"], &[]);
+    bots::scout(&live);
+    bots::set(&live, &["permissionMode", "edits"]);
+    let (home, _) = bots::chat(&live);
+    let said = live.json(&START, &bots::inside(&home))["data"].clone();
+    let made = bots::record(&live, said["session"].as_str().unwrap());
+    assert_eq!(made["parent"], json!(home));
+    assert_eq!(made["permissionMode"], "edits");
+    assert_eq!(
+        (&made["review"]["round"], &made["review"]["mode"]),
+        (&json!(2), &json!("drafts"))
+    );
+    let words = bots::argv(&live, made["id"].as_str().unwrap());
+    assert!(words.contains("Bash(gh pr review:*)"), "{words}");
+}
+
 /// A project that usually posts: refused over my unsent drafts, and for an agent that cannot post,
 /// never left as drafts instead.
 #[test]
