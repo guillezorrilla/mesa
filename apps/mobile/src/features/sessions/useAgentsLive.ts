@@ -1,5 +1,6 @@
 import type { PhoneRow } from '@mesa/core/phone';
-import { startTransition, useEffect, useState, useTransition } from 'react';
+import { startTransition, useEffect, useEffectEvent, useState, useTransition } from 'react';
+import { settled } from '@/lib/settled';
 import { useRepeatWhileActive } from '@/lib/useRepeatWhileActive';
 import { useGates } from '../gates/useGates';
 import type { Mac } from '../mac/macsContext';
@@ -14,16 +15,26 @@ const RENEW_MS = 60_000;
 const KEEP_MS = 3 * RENEW_MS;
 const fresh = (update: MacUpdate) => Date.now() - update.at < KEEP_MS;
 
-/** One Mac's rows, its sessions remembered as its own; the last rows kept when it does not answer. */
+/** A Mac's rows as listed `at`, its sessions remembered as its own. */
+const listed = (mac: Mac, rows: PhoneRow[], at: number): Listing => {
+  rememberMac(
+    mac.id,
+    rows.map((row) => row.id),
+  );
+  return { mac: mac.id, rows, at };
+};
+
+/** The rows each Mac listed before this run of the app, for those that have any. */
+const keptListings = (macs: Mac[]): Listing[] =>
+  macs.flatMap((mac) => {
+    const kept = mac.link.kept({ method: 'sessions' });
+    return kept ? [{ ...listed(mac, kept.result.rows, kept.at), keptAt: kept.at }] : [];
+  });
+
+/** One Mac's rows; the last rows kept when it does not answer. */
 const list = (mac: Mac, last?: Listing): Promise<Listing> =>
   mac.link.read({ method: 'sessions' }).then(
-    ({ rows }) => {
-      rememberMac(
-        mac.id,
-        rows.map((row) => row.id),
-      );
-      return { mac: mac.id, rows, at: Date.now() };
-    },
+    ({ rows }) => listed(mac, rows, Date.now()),
     async () => ({
       mac: mac.id,
       rows: last?.rows ?? [],
@@ -55,7 +66,8 @@ const listAll = async (macs: Mac[], last?: Promise<Listing[]>) => {
 export function useAgentsLive() {
   const macs = useMacs();
   const ids = macs.map((mac) => mac.id).join();
-  const [listing, setListing] = useState(() => listAll(macs));
+  const [kept] = useState(() => keptListings(macs));
+  const [listing, setListing] = useState(() => (kept.length ? settled(kept) : listAll(macs)));
   // A Mac paired or unpaired is listed (or dropped) at once, not at the next minute's relist.
   const [listedFor, setListedFor] = useState(ids);
   if (listedFor !== ids) {
@@ -86,6 +98,10 @@ export function useAgentsLive() {
     open.refresh();
   };
   useRepeatWhileActive(RENEW_MS, () => relist(startTransition));
+  const relistKept = useEffectEvent(() => {
+    if (kept.length) relist(startTransition);
+  });
+  useEffect(() => relistKept(), []);
 
   /** Shows `update` to the row's list at once, then asks its Mac; a refusal relists. */
   const showThenAsk = (

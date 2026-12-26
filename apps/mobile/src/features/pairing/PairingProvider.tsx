@@ -1,5 +1,6 @@
 import { type PhonePairing, pairingClient } from '@mesa/core/phone';
 import { type ReactNode, use, useState } from 'react';
+import { macAnswers } from '../mac/kept/macAnswers';
 import { PairingContext } from './pairingContext';
 import { pairingStore } from './pairingStore';
 
@@ -23,6 +24,7 @@ export function PairingProvider({ children }: { children: ReactNode }) {
         .remove(pairing.pairingId, pairing.phoneToken)
         .catch(() => undefined);
     await pairingStore.forget(pairingId);
+    macAnswers.drop(pairingId);
     setPairings((all) => all.filter((p) => p.pairingId !== pairingId));
   };
 

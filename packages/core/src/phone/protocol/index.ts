@@ -48,6 +48,7 @@ export type { PhonePushes } from './pushes.js';
 export { MacCallError, macCalls } from './requests.js';
 export {
   type CallResult,
+  callResults,
   type PhoneCall,
   type PhoneDetail,
   type PhonePrompt,

@@ -21,12 +21,12 @@ export function SessionView({
   session: SessionDetail;
   reply: Reply;
 }) {
-  const { detail, error } = use(session.read);
+  const { detail, error, keptAt } = use(session.read);
   useReadWhileOpen(id, detail?.row.unread === true);
   if (detail?.row.terminal)
     return (
       <KeyboardScreen bar={<TerminalBar id={id} />}>
-        <TerminalBody detail={detail} error={error} onChange={session.again} />
+        <TerminalBody detail={detail} error={error} keptAt={keptAt} onChange={session.again} />
       </KeyboardScreen>
     );
   return (
