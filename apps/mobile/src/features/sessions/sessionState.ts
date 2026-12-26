@@ -1,4 +1,5 @@
-import { BUSY_STATES, WAITING_STATES } from '@mesa/core/phone';
+import { BUSY_STATES, type PhoneRow, WAITING_STATES } from '@mesa/core/phone';
+import type { StateLook } from '@/components/SessionRow';
 
 // How the phone reads a session state (CONTEXT.md, Session state): its group on the Agents tab,
 // its words, and its colour token. The sets are core's, so a new state lands in one place.
@@ -22,9 +23,10 @@ export const GROUP_TITLES: Record<Group, string> = {
 
 const WORDS: Record<string, string> = {
   working: 'Working',
-  'waiting-permission': 'Asking permission',
-  'waiting-question': 'Asking a question',
-  idle: 'Idle',
+  'waiting-permission': 'Asks permission',
+  'waiting-question': 'Asks a question',
+  // Its turn is over: the person reads one word for it, whether the agent still runs or not.
+  idle: 'Done',
   done: 'Done',
   failed: 'Failed',
   queued: 'Queued',
@@ -34,12 +36,31 @@ const WORDS: Record<string, string> = {
 /** A state as a person reads it; an unknown one (a newer Mac's) as it is. */
 export const stateWords = (state: string) => WORDS[state] ?? state;
 
-/** The state's colour, Mesa's state tokens as on the desktop; an unread finished one is green. */
+/**
+ * The state's colour, Mesa's state tokens as on the desktop; an unread finished one is green, and
+ * a queued one, which has not started, the working colour hollow.
+ */
 export function stateColor(state: string, unread = false) {
   const group = groupOf(state);
+  if (state === 'queued') return 'border-2 border-state-working';
   if (group === 'needs-you') return 'bg-state-waiting';
   if (group === 'working') return 'bg-state-working';
   if (unread) return 'bg-state-unread';
   if (state === 'failed') return 'bg-state-failed';
-  return state === 'idle' ? 'bg-state-idle' : 'bg-state-done';
+  return 'bg-state-done';
+}
+
+/**
+ * What a listed row says of its state (SessionRow's look). Its group's heading says Working or
+ * Done already, so the words are only what that leaves out: what it asks, queued, failed, new.
+ */
+export function rowLook(row: Pick<PhoneRow, 'state' | 'unread'>): StateLook {
+  const color = stateColor(row.state, row.unread);
+  const words = stateWords(row.state);
+  if (groupOf(row.state) === 'needs-you') return { color, words, tone: 'text-state-waiting' };
+  if (row.state === 'failed') return { color, words, tone: 'text-state-failed' };
+  if (row.state === 'queued' || row.state === 'stopped') return { color, words };
+  if (row.unread && groupOf(row.state) === 'done')
+    return { color, words: 'New', tone: 'text-state-done' };
+  return { color };
 }

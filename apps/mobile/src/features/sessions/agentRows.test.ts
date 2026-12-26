@@ -170,9 +170,11 @@ test("several Macs' rows merge in pairing order, each with its own updates, and 
 });
 
 test('a row names its Mac only among several', () => {
-  expect(placeOf('mesa', 'Studio')).toBe('mesa on Studio');
-  expect(placeOf(null, 'Studio')).toBe('Studio');
-  expect(placeOf('mesa')).toBe('mesa');
+  expect(placeOf('mesa', 'Studio')).toEqual(['mesa on Studio']);
+  expect(placeOf(null, 'Studio')).toEqual(['Studio']);
+  expect(placeOf('mesa')).toEqual(['mesa']);
+  expect(placeOf(null)).toEqual([]);
+  expect(placeOf('__mesa_general__')).toEqual(['General']);
 });
 
 test('Needs you counts every open gate and every waiting session, whatever the filter', () => {

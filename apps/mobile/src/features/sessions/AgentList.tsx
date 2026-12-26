@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import Bot from 'lucide-react-native/icons/bot';
 import { type ReactNode, use } from 'react';
 import { RefreshControl, SectionList, View } from 'react-native';
+import { CardSlice } from '@/components/CardSlice';
 import { EmptyState } from '@/components/EmptyState';
 import { GroupHeader } from '@/components/GroupHeader';
 import { SessionRow } from '@/components/SessionRow';
@@ -26,7 +27,8 @@ import {
 import { agentsEmpty } from './agentsEmpty';
 import { OfflineNote } from './OfflineNote';
 import { rowActions } from './rowActions';
-import { stateColor, stateWords } from './sessionState';
+import { rowTitle } from './rowTitle';
+import { rowLook } from './sessionState';
 
 /**
  * Every paired Mac's sessions under `header`, grouped Needs you (with open decision gates), Working, Done, live,
@@ -65,6 +67,28 @@ export function AgentList({
   const nameOf = (mac: string) => macs.find((m) => m.id === mac)?.name;
   const shownGates = gates.filter((gate) => !shown.mac || gate.mac === shown.mac);
   const now = Date.now();
+  const drawItem = (item: OnMac<PhoneRow> | OnMac<PhoneGate>) => {
+    if (isGate(item)) return <GateRow gate={item} />;
+    const actions = rowActions(item, {
+      mark: (unread) => onMark(item, unread),
+      archive: () => onArchive(item),
+    });
+    return (
+      <SwipeRow actions={actions}>
+        <SessionRow
+          row={item}
+          title={rowTitle(item.title)}
+          details={placeOf(item.project, several ? nameOf(item.mac) : undefined)}
+          look={rowLook(item)}
+          now={now}
+          onPress={() =>
+            router.push({ pathname: '/agents/[id]', params: { id: item.id, mac: item.mac } })
+          }
+          actions={actions}
+        />
+      </SwipeRow>
+    );
+  };
   return (
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
@@ -98,30 +122,11 @@ export function AgentList({
       renderSectionHeader={({ section }) => (
         <GroupHeader title={section.title} count={section.data.length} />
       )}
-      renderItem={({ item }) => {
-        if (isGate(item)) return <GateRow gate={item} />;
-        const actions = rowActions(item, {
-          mark: (unread) => onMark(item, unread),
-          archive: () => onArchive(item),
-        });
-        return (
-          <SwipeRow actions={actions}>
-            <SessionRow
-              row={{
-                ...item,
-                project: placeOf(item.project, several ? nameOf(item.mac) : undefined),
-              }}
-              stateColor={stateColor(item.state, item.unread)}
-              stateWords={stateWords(item.state)}
-              now={now}
-              onPress={() =>
-                router.push({ pathname: '/agents/[id]', params: { id: item.id, mac: item.mac } })
-              }
-              actions={actions}
-            />
-          </SwipeRow>
-        );
-      }}
+      renderItem={({ item, index, section }) => (
+        <CardSlice first={index === 0} last={index === section.data.length - 1} className="mx-3">
+          {drawItem(item)}
+        </CardSlice>
+      )}
     />
   );
 }

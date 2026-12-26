@@ -17,6 +17,9 @@
   /* Embedded by the expo-font plugin, so iOS picks each weight from the family by itself. */
   --font-sans: "IBM Plex Sans";
   --font-mono: "IBM Plex Mono";
+  /* Each agent's own colour under its logo, the same in light and dark. */
+  --color-agent-claude: #d97757;
+  --color-agent-antigravity: #4285f4;
 }
 
 @layer theme {

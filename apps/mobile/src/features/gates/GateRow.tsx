@@ -12,7 +12,7 @@ export function GateRow({ gate }: { gate: PhoneGate }) {
       accessibilityRole="button"
       accessibilityLabel={`Decide: ${gate.question}, for task ${gate.task}`}
       onPress={() => router.push(`/agents/gates/${gate.id}`)}
-      className="min-h-16 flex-row items-center gap-3 bg-background px-4 py-3 active:bg-accent"
+      className="min-h-16 flex-row items-center gap-3 bg-card px-4 py-3 active:bg-accent"
     >
       <Icon as={Signpost} className="size-4 text-state-waiting" />
       <View className="flex-1 gap-0.5">

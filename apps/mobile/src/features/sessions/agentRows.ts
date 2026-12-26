@@ -1,4 +1,4 @@
-import type { PhoneGate, PhoneRow, UpdateMessage } from '@mesa/core/phone';
+import { type PhoneGate, type PhoneRow, projectLabel, type UpdateMessage } from '@mesa/core/phone';
 import { GROUP_TITLES, type Group, groupOf } from './sessionState';
 
 /** `mac` keeps one paired Mac's rows (its pairing id); none keeps every Mac's. */
@@ -121,6 +121,9 @@ export const isGate = (item: PhoneRow | PhoneGate): item is PhoneGate => 'questi
 export const projectsOf = (rows: readonly PhoneRow[]) =>
   [...new Set(rows.flatMap((row) => (row.project ? [row.project] : [])))].sort();
 
-/** Where a row's session runs, as its row says it: its project, and its Mac among several. */
-export const placeOf = (project: string | null, mac?: string) =>
-  mac ? (project ? `${project} on ${mac}` : mac) : project;
+/** Where a row's session runs, as its row says it: its project in words, and its Mac among several. */
+export const placeOf = (project: string | null, mac?: string) => {
+  const name = project && projectLabel(project);
+  if (!mac) return name ? [name] : [];
+  return [name ? `${name} on ${mac}` : mac];
+};

@@ -30,8 +30,10 @@ test.each(themes)("every $name colour on the phone is the desktop's", (theme) =>
   }
 });
 
-test("the phone's radius is the desktop's", () => {
-  expect(declarations(mobile, /@theme \{/).get('radius')).toBe(
-    declarations(desktop, /^:root \{/m).get('radius'),
-  );
+test("the phone's radius and agent colours are the desktop's", () => {
+  const ours = declarations(mobile, /@theme \{/);
+  const theirs = declarations(desktop, /^:root \{/m);
+  expect(ours.get('radius')).toBe(theirs.get('radius'));
+  for (const agent of ['agent-claude', 'agent-antigravity'])
+    expect(ours.get(`color-${agent}`)).toBe(theirs.get(agent));
 });
