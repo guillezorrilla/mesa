@@ -54,19 +54,25 @@ pub(super) fn headless(
             let managed = |key: &str| crate::profile::managed::agents::value(key);
             let policy = managed("agents.codex.approvalPolicy");
             // A run that only writes text needs no more, whatever the company allows.
-            let sandbox = managed("agents.codex.sandbox").filter(|_| !text_only);
+            let read_only = text_only || read_tools.is_some();
+            let sandbox = managed("agents.codex.sandbox").filter(|_| !read_only);
             format!(
                 "{env}codex exec --json -C {} -c approval_policy={} -c sandbox_mode={} {prompt_word}",
                 shell_word(folder),
                 policy.as_deref().unwrap_or("never"),
-                sandbox.as_deref().unwrap_or(match text_only {
+                sandbox.as_deref().unwrap_or(match read_only {
                     true => "read-only",
                     false => "workspace-write",
                 })
             )
         }
         "antigravity" => format!(
-            "{env}agy --log-file {} --print {prompt_word} --output-format json",
+            "{env}agy {}--log-file {} --print {prompt_word} --output-format json",
+            if read_tools.is_some() {
+                "--mode plan --sandbox "
+            } else {
+                ""
+            },
             shell_word(&format!("{}/{id}.agy.log", ctx.logs))
         ),
         _ => {

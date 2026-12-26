@@ -10,7 +10,9 @@ import type { CloudFilters } from '@/lib/client/projects/logs';
 import type { CloudMode } from '@/lib/window/workspaceView';
 import { CloudServiceField } from './CloudServiceField';
 import { CLOUD_RANGES, type CloudRange } from './entries/cloudLines';
+import { LogAgentMenu } from './LogAgentMenu';
 import { CloudProjectSwitcher } from './setup/CloudProjectSwitcher';
+import { useLogAgent } from './useLogAgent';
 
 const VIEWS = [
   ['errors', Bug, 'Error Reporting', 'Find recurring and new errors'],
@@ -34,6 +36,7 @@ const tabs = VIEWS.map(
 /** Cloud Logs navigation above the scope shared by both views. */
 export function CloudFilterBar(props: {
   gcp: GcpLogs;
+  mask: boolean;
   mode: CloudMode;
   filters: CloudFilters;
   env: string | undefined;
@@ -42,18 +45,26 @@ export function CloudFilterBar(props: {
   library: ReactNode;
   actions?: ReactNode;
 }) {
+  const { name } = useLogAgent();
   const { filters } = props;
   const envs = Object.keys(props.gcp.envs);
   const set = (next: Partial<CloudFilters>) => props.onFilters({ ...filters, ...next });
   return (
     <div className="flex flex-wrap items-center gap-2 [&_[data-slot=native-select-wrapper]]:w-auto">
       <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b">
-        <TabLine label="Cloud log views" tabs={tabs} value={props.mode} onChange={props.onMode} />
-        <div className="flex items-center gap-3 pb-2">
+        <TabLine
+          className="gap-1 [&>button]:px-3 [&>button]:py-2"
+          label="Cloud log views"
+          tabs={tabs}
+          value={props.mode}
+          onChange={props.onMode}
+        />
+        <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <Cloud aria-hidden className="size-4" /> Google Cloud
           </span>
           {props.library}
+          <LogAgentMenu />
         </div>
       </div>
       <CloudProjectSwitcher
@@ -107,7 +118,7 @@ export function CloudFilterBar(props: {
       {props.env === 'prod' && props.mode === 'explorer' && (
         <span className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11.5px] text-muted-foreground">
           <span aria-hidden className="size-1.5 rounded-full bg-state-waiting" />
-          prod: Claude reads masked entries
+          prod: {name} reads {props.mask ? 'masked' : 'unmasked'} entries
         </span>
       )}
       <div className="ml-auto flex items-center gap-1">{props.actions}</div>

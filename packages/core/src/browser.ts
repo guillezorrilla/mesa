@@ -14,6 +14,7 @@ export {
   type Agent,
   ANTIGRAVITY_MODES,
   agentCapabilityReport,
+  agentLabel,
   CLAUDE_PERMISSION_MODES,
   CODEX_APPROVAL_POLICIES,
   CODEX_SANDBOXES,

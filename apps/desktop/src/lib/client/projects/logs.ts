@@ -1,4 +1,5 @@
 import type {
+  Agent,
   CloudAsk,
   CloudDeploys,
   CloudErrorGroup,
@@ -52,7 +53,7 @@ export type CloudAsked = Omit<CloudRead, 'envs'> & {
   answer: string;
   cited: string[];
   queries: { project?: string; filter: string }[];
-  run: { session: string; durationMs: number; costUsd?: number; model?: string };
+  run: { session: string; agent?: Agent; durationMs: number; costUsd?: number; model?: string };
   /** The registered project whose code the run read. */
   code?: string;
 };
@@ -217,15 +218,17 @@ export const logsCommands = {
   ]),
   'logs.ask': commandWith<
     CloudFilters & {
+      agent: Agent;
       question: string;
       conversation?: string;
       allowProd?: boolean;
       stream?: string;
     },
     CloudAsked
-  >(({ question, conversation, allowProd, stream, metric: _, ...filters }) => [
+  >(({ agent, question, conversation, allowProd, stream, metric: _, ...filters }) => [
     'logs',
     'ask',
+    `--agent=${agent}`,
     ...cloudFlags(filters),
     ...(conversation ? [`--conversation=${conversation}`] : []),
     ...(stream ? [`--stream=${stream}`] : []),
@@ -258,6 +261,7 @@ export const logsCommands = {
   'logs.session': commandWithStdin<
     {
       project: string;
+      agent: Agent;
       group?: CloudErrorGroup;
       conversation?: string;
       env?: string;
@@ -266,9 +270,10 @@ export const logsCommands = {
     },
     { session: { id: string } }
   >(
-    ({ project, conversation, env, allowProd, yes }) => [
+    ({ agent, project, conversation, env, allowProd, yes }) => [
       'logs',
       'session',
+      `--agent=${agent}`,
       ...(conversation ? [`--conversation=${conversation}`] : []),
       ...(env ? [`--env=${env}`] : []),
       ...(allowProd ? ['--allow-prod'] : []),
@@ -278,8 +283,15 @@ export const logsCommands = {
     ],
     ({ group }) => (group ? JSON.stringify(group) : ''),
   ),
-  'logs.query': commandWith<CloudFilters & { sentence: string }, { query: string }>(
-    ({ sentence, ...filters }) => ['logs', 'query', ...cloudFlags(filters), '--', sentence],
+  'logs.query': commandWith<CloudFilters & { sentence: string; agent: Agent }, { query: string }>(
+    ({ agent, sentence, ...filters }) => [
+      'logs',
+      'query',
+      `--agent=${agent}`,
+      ...cloudFlags(filters),
+      '--',
+      sentence,
+    ],
   ),
   /** `make: false` names the path only; the folder is made once the person copies it. */
   'logs.file': commandWith<

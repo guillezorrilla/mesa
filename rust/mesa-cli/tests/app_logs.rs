@@ -25,6 +25,20 @@ fn logs_add_text() {
 }
 
 #[test]
+fn logs_rejects_unknown_agents_before_a_read() {
+    let live = common::Live::new();
+    for action in ["ask", "query", "session"] {
+        let (code, out, _) = live.run(
+            &["logs", action, "sample", "--agent=missing", "--json"],
+            "",
+            &[],
+        );
+        assert_eq!(code, Some(2));
+        assert!(out.contains("--agent must be"), "{out}");
+    }
+}
+
+#[test]
 fn logs_ask_json() {
     case(
         "logs-ask-json",

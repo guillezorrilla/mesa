@@ -4214,6 +4214,10 @@
         "question"
       ],
       "flags": {
+        "agent": {
+          "type": "string",
+          "description": "Use claude, codex or antigravity (agy) for this run"
+        },
         "env": {
           "type": "string",
           "description": "One of logs.gcp's envs (default: the first)"
@@ -4287,6 +4291,10 @@
         "sentence"
       ],
       "flags": {
+        "agent": {
+          "type": "string",
+          "description": "Use claude, codex or antigravity (agy) for this run"
+        },
         "env": {
           "type": "string",
           "description": "One of logs.gcp's envs (default: the first)"
@@ -4362,6 +4370,10 @@
         "project"
       ],
       "flags": {
+        "agent": {
+          "type": "string",
+          "description": "Use claude, codex or antigravity (agy) for this session"
+        },
         "conversation": {
           "type": "string",
           "description": "The Ask conversation to carry on (mesa logs asks)"

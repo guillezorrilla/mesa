@@ -12,6 +12,20 @@ use crate::cli::dispatch::Call;
 /// gcp-config.ts `PROD_ASK`.
 const PROD_ASK: &str = "Entries Ask reads are sent to the model";
 
+/// An explicit agent for an investigation or handoff. Reject unknown names before any cloud read.
+pub(super) fn requested(call: &Call) -> Result<Option<&str>, ExitCode> {
+    match call.values.value("agent") {
+        Some("agy") => Ok(Some("antigravity")),
+        Some(name) if crate::agents::command::binary(name).is_none() => {
+            Err(crate::cli::output::usage_error(
+                call.json,
+                "--agent must be claude, codex or antigravity (agy)",
+            ))
+        }
+        agent => Ok(agent),
+    }
+}
+
 /// `Caller`: whether mesa runs in a Mesa window, and the run session whose it is.
 pub struct Caller {
     pub in_window: bool,

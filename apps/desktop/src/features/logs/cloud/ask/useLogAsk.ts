@@ -4,6 +4,7 @@ import { useToast } from '@/components/status/Toast';
 import { useCall } from '@/lib/calls/useCommand';
 import type { CloudAsked, CloudFilters } from '@/lib/client/projects/logs';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
+import { useLogAgent } from '../useLogAgent';
 
 /** How often the answer is read while it streams: faster than the Logs panel's poll, so it reads as typing. */
 const STREAM_MS = 700;
@@ -24,10 +25,15 @@ export function useLogAsk(
   onAsked: (asked: CloudAsked) => void,
   shown: readonly string[] = [],
 ) {
+  const { agent, name } = useLogAgent();
   const call = useCall();
   const toast = useToast();
   const { fixProjects, rememberFix } = useCloudLogsConfig();
-  const [asking, setAsking] = useState<{ question: string; stream: string; text: string }>();
+  const [asking, setAsking] = useState<{
+    question: string;
+    stream: string | undefined;
+    text: string;
+  }>();
   const [confirming, setConfirming] = useState<Asked & { projects: string[] }>();
   const [picking, setPicking] = useState<Asked & { refs: string[] }>();
   const stream = asking?.stream;
@@ -47,15 +53,16 @@ export function useLogAsk(
     return () => window.clearInterval(timer);
   }, [stream, call]);
   const send = async ({ question, over }: Asked, allowProd = false) => {
-    const token = crypto.randomUUID();
+    const token = agent === 'claude' ? crypto.randomUUID() : undefined;
     setAsking({ question, stream: token, text: '' });
     const result = await call('logs.ask', {
       ...filters,
       ...over,
       question,
+      agent,
       conversation,
       allowProd,
-      stream: token,
+      ...(token ? { stream: token } : {}),
     });
     setAsking(undefined);
     if (result.ok) {
@@ -84,6 +91,7 @@ export function useLogAsk(
   };
   return {
     ask,
+    name,
     busy: asking !== undefined,
     /** The question being answered and the answer so far. */
     asking,
