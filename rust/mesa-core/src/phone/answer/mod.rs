@@ -33,7 +33,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "inbox" => inbox(call),
         "prompt" => prompt(call, text("id")),
         "prompts" => prompts(call),
-        "send" => reply(call, kept, asked),
+        "send" => reply(call, asked),
         "answer" => answer_prompt(call, asked),
         "act" => act(call, asked),
         "unqueue" => {
@@ -129,12 +129,6 @@ pub fn busy(state: &Value) -> bool {
     matches!(state.as_str(), Some("working" | "queued"))
 }
 
-/// answer.ts `managed`: the session the call names, as the board has it now or archived, as the
-/// phone shows it; not_found for one that is no Mesa session's.
-fn managed(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
-    managed_row(call, kept, id).map(|row| crate::phone::serve::rows::to_phone_row(&row))
-}
-
 /// `managed`'s board row, as the board has it.
 pub fn managed_row(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
     let find = |rows: Vec<Value>| rows.into_iter().find(|r| r["id"] == id);
@@ -156,9 +150,15 @@ pub fn managed_row(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> 
 /// answer-steer.ts `reply`: typed now through `mesa send` (`mesa type` for a plain terminal), or,
 /// to a session at work the guardrail lets through, queued for when its turn ends; a stop the
 /// guardrail makes is the phone's ask or block.
-fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
+fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
     let id = asked["id"].as_str().unwrap_or_default();
-    let row = managed(call, kept, id)?;
+    let board = crate::sessions::board::look::delivery(call)
+        .and_then(Result::ok)
+        .ok_or("mesa phone serve cannot read the board")?;
+    let row = crate::phone::serve::rows::managed(&board)
+        .find(|r| r["id"] == id)
+        .map(crate::phone::serve::rows::to_phone_row)
+        .ok_or_else(|| format!("no session {id}"))?;
     let terminal = row["terminal"] == true;
     let mut text = asked["text"].as_str().unwrap_or_default().to_owned();
     if let Some(image) = asked["image"].as_str().filter(|i| !i.is_empty()) {

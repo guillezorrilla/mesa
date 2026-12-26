@@ -323,6 +323,16 @@ fn batch(
     (outcome, messages)
 }
 
+/// Unconfirmed transfers are set aside for review. A refused reply still holds later replies.
+pub(crate) fn next_replies(held: &[Value]) -> impl Iterator<Item = &Value> {
+    let mut tried = std::collections::HashSet::new();
+    held.iter().filter(move |item| {
+        item["uncertain"] != true
+            && tried.insert(item["session"].as_str().unwrap_or_default())
+            && item.get("error").is_none()
+    })
+}
+
 /// The listener's earlier snapshot may have been cancelled or forwarded by another listener.
 pub(crate) fn forward(
     file: &Path,
@@ -362,13 +372,17 @@ fn interrupted_phone_transfer_is_not_forwarded_twice() {
     let file = dir.join("phone-queue.json");
     let item =
         json!({"id":"one", "session":"a1b2c3d4","text":"Once", "at":"2026-01-01T11:00:00.000Z"});
-    std::fs::write(&file, json!([item]).to_string()).unwrap();
+    let mut later = item.clone();
+    later["id"] = json!("two");
+    std::fs::write(&file, json!([item, later]).to_string()).unwrap();
     forward(&file, "one", |_| {
         assert_eq!(all(&file).unwrap()[0]["uncertain"], true);
         Err(json!({"unanswered":true}))
     })
     .unwrap();
     forward(&file, "one", |_| panic!("duplicate send")).unwrap();
+    let held = all(&file).unwrap();
+    assert_eq!(next_replies(&held).next().unwrap()["id"], "two");
     assert!(remove(&file, "one").unwrap());
     forward(&file, "one", |_| panic!("cancelled send")).unwrap();
     std::fs::remove_dir_all(dir).unwrap();
