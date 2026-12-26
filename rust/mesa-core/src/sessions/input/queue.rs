@@ -36,6 +36,15 @@ fn parse(file: &Path, read: Option<Option<Value>>) -> Result<Vec<Value>, String>
                     Value::String(m[k].as_str().ok_or_else(invalid)?.into()),
                 );
             }
+            if file.ends_with(TERMINAL)
+                && let Some(sender) = m.get("sender")
+            {
+                let id = sender
+                    .as_str()
+                    .filter(|s| context::is_session_id(s))
+                    .ok_or_else(invalid)?;
+                out.insert("sender".into(), json!(id));
+            }
             match &m["error"] {
                 Value::Null if m.get("error").is_none() => {}
                 Value::String(e) => {
@@ -78,7 +87,13 @@ fn change<R>(file: &Path, next: impl FnOnce(Vec<Value>) -> (Vec<Value>, R)) -> R
 }
 
 /// `add`: a reply held for `session` until its turn ends.
-pub fn add(file: &Path, session: &str, text: &str, yes: bool) -> Result<(), String> {
+pub fn add(
+    file: &Path,
+    session: &str,
+    text: &str,
+    yes: bool,
+    sender: Option<&str>,
+) -> Result<(), String> {
     let id = crate::shared::state::uuid().ok_or("no id")?;
     let id = if file.ends_with(TERMINAL) {
         format!("m-{id}")
@@ -87,7 +102,11 @@ pub fn add(file: &Path, session: &str, text: &str, yes: bool) -> Result<(), Stri
     };
     let at = crate::shared::state::now_iso();
     change(file, |mut held| {
-        held.push(json!({"id": id, "text": text, "at": at, "session": session, "yes": yes}));
+        let mut message = json!({"id": id, "text": text, "at": at, "session": session, "yes": yes});
+        if let Some(sender) = sender {
+            message["sender"] = json!(sender);
+        }
+        held.push(message);
         (held, ())
     })
 }
@@ -151,6 +170,7 @@ pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
                 continue;
             }
             m.as_object_mut().unwrap().remove("yes");
+            m.as_object_mut().unwrap().remove("sender");
             m["from"] = json!(source);
             entries.push(m);
         }
@@ -179,13 +199,13 @@ pub fn deliver(call: &Call, session: &str, budget: usize, write: impl FnOnce(&st
     if !file.exists() || crate::signin::may_work().is_err() {
         return;
     }
-    let _ = change(&file, |mut held| {
+    let Ok(delivered) = change(&file, |mut held| {
         let mut batch = String::new();
-        let mut count = 0;
+        let mut records = Vec::new();
         let mut left = budget;
         for message in held.iter().filter(|m| m["session"] == session) {
             let text = message["text"].as_str().unwrap();
-            let separator = if count == 0 { "" } else { "\n\n" };
+            let separator = if records.is_empty() { "" } else { "\n\n" };
             let size = text.encode_utf16().count() + separator.len();
             if size > left {
                 break;
@@ -193,17 +213,30 @@ pub fn deliver(call: &Call, session: &str, budget: usize, write: impl FnOnce(&st
             left -= size;
             batch.push_str(separator);
             batch.push_str(text);
-            count += 1;
+            let sender = message["sender"].as_str().map(str::to_owned);
+            let body = match (sender.as_ref(), text.split_once('\n')) {
+                (Some(_), Some((_, body))) => body,
+                _ => text,
+            };
+            records.push((sender, body.chars().count()));
         }
-        if count > 0 && write(&batch) {
-            held.retain(|m| {
-                if m["session"] != session || count == 0 {
-                    return true;
-                }
-                count -= 1;
-                false
-            });
+        if records.is_empty() || !write(&batch) {
+            return (held, Vec::new());
         }
-        (held, ())
-    });
+        let mut count = records.len();
+        held.retain(|m| {
+            if m["session"] != session || count == 0 {
+                return true;
+            }
+            count -= 1;
+            false
+        });
+        (held, records)
+    }) else {
+        return;
+    };
+    let dir = context::path_of(call, "sessions");
+    for (sender, chars) in delivered {
+        super::send::recorded(Path::new(&dir), session, sender.as_deref(), chars);
+    }
 }

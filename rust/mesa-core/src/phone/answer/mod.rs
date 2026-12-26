@@ -179,7 +179,7 @@ fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
         let check = crate::decisions::guardrail::check(call, &typed, scope)
             .ok_or("mesa phone serve does not check this reply in Rust yet")?;
         if check.verdict == "allow" || (check.verdict == "ask" && yes) {
-            crate::sessions::input::queue::add(&queue_file(call)?, id, text, yes)?;
+            crate::sessions::input::queue::add(&queue_file(call)?, id, text, yes, None)?;
             return Ok(json!({"status": "queued"}));
         }
     }

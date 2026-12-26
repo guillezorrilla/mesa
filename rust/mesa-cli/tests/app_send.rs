@@ -80,6 +80,8 @@ esac"#,
         let sent = live.json(&["send", id, "Tide\nreport", "--json"], &inside("from0001"));
         assert_eq!(sent["data"]["sent"], false, "{sent}");
         assert_eq!(sent["data"]["queued"], true);
+        let events = |session: &str| common::bots::record(&live, session)["events"].clone();
+        assert_eq!(events(id), json!([]));
         let held = list();
         let reading =
             |who| live.json(&["queue", "list", id, "--json"], &inside(who))["data"].clone();
@@ -115,6 +117,9 @@ esac"#,
             _ => &answer["reason"],
         };
         assert_eq!(words, text, "{answer}");
+        assert_eq!(events(id)[0]["from"], "from0001");
+        assert_eq!(events(id)[0]["chars"], 11);
+        assert_eq!(events("from0001")[0]["to"], id);
         assert_eq!(list(), json!([]));
         assert!(!stop(native, false).to_string().contains("Tide"));
         let mid = live.json(&["send", id, "Mid-turn", "--json"], &inside("from0001"));
@@ -225,6 +230,12 @@ esac"#,
         let missing = live.said(&["send", id, "no host", "--json"], "", &[]);
         assert_eq!(missing["error"]["code"], "not_found", "{missing}");
         assert_eq!(list(), json!([]));
+        live.session(id, json!({"agent":agent,"agentSessionId":native}));
+        let file = ".mesa/default/session-queue.json";
+        live.write(file, "broken");
+        let failed = live.said(&["send", id, "Save me", "--json"], "", &[]);
+        assert_eq!(failed["error"]["details"]["safeNoSend"], true, "{failed}");
+        assert_eq!(live.read(file), "broken");
         assert!(!live.home.join("unexpected").exists());
     }
 }

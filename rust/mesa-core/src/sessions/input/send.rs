@@ -506,6 +506,7 @@ pub fn sent_with(
         Some(s) => format!("{}\n{typed}", header(s)),
         None => typed.clone(),
     };
+    let sender_id = sender.as_ref().and_then(|r| r["id"].as_str());
     let queued = if structured {
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         let mut request = json!({"type": "send", "text": text});
@@ -544,7 +545,9 @@ pub fn sent_with(
                 "message too long for a Terminal hook, send a shorter message or switch to Chat",
             ))));
         }
-        if let Err(reason) = super::queue::add(&super::queue::terminal(call), id, &text, yes) {
+        if let Err(reason) =
+            super::queue::add(&super::queue::terminal(call), id, &text, yes, sender_id)
+        {
             return Some(Err(Refused::Failed(
                 Failure::internal(format!("could not queue for {id}: {reason}"))
                     .with(json!({"safeNoSend": true})),
@@ -553,31 +556,12 @@ pub fn sent_with(
         true
     };
     let chars = typed.chars().count();
-    let at = crate::shared::state::now_iso();
-    let mut problems = Vec::new();
-    if structured {
-        let mut event = Map::new();
-        event.insert("type".into(), json!("send"));
-        event.insert("at".into(), json!(at));
-        event.insert("chars".into(), json!(chars));
-        if let Some(s) = &sender {
-            event.insert("from".into(), s["id"].clone());
-        }
-        let received = add_event(dir, id, Value::Object(event), &mut problems);
-        if let Some(s) = &sender {
-            let sid = s["id"].as_str()?;
-            if received {
-                let sent = json!({"type": "sent", "at": at, "chars": chars, "to": id});
-                add_event(dir, sid, sent, &mut problems);
-            } else {
-                problems.push(format!("no sent event on {sid}"));
-            }
-        }
-    }
-    let from_id = sender
-        .as_ref()
-        .map(|s| s["id"].clone())
-        .unwrap_or(Value::Null);
+    let problems = if structured {
+        recorded(dir, id, sender_id, chars)
+    } else {
+        Vec::new()
+    };
+    let from_id = json!(sender_id);
     // sendPrompt's result, then the wake's merged in (input.ts `send`).
     let typed_warning = (!problems.is_empty()).then(|| {
         format!(
@@ -656,6 +640,26 @@ pub fn sent_with(
         receipt: kept,
         warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
     }))
+}
+
+/// Only the host or a successful hook write counts as a send. A cancelled queue entry does not.
+pub(super) fn recorded(dir: &Path, id: &str, sender: Option<&str>, chars: usize) -> Vec<String> {
+    let at = crate::shared::state::now_iso();
+    let mut problems = Vec::new();
+    let mut event = json!({"type":"send", "at":at, "chars":chars});
+    if let Some(sender) = sender {
+        event["from"] = json!(sender);
+    }
+    let received = add_event(dir, id, event, &mut problems);
+    if let Some(sid) = sender {
+        if received {
+            let sent = json!({"type": "sent", "at": at, "chars": chars, "to": id});
+            add_event(dir, sid, sent, &mut problems);
+        } else {
+            problems.push(format!("no sent event on {sid}"));
+        }
+    }
+    problems
 }
 
 /// send.ts `addEvent`: one event onto record `id` under its lock, or why not as a problem.
