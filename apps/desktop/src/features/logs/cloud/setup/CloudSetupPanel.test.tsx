@@ -38,15 +38,17 @@ const q = <T extends Element = HTMLElement>(selector: string) =>
   document.querySelector<T>(selector) ?? undefined;
 /** The project rows shown, pinned and grouped (not the groups' headers). */
 const rowNames = () =>
-  [...document.querySelectorAll('[aria-label="GCP projects"] li')]
+  [...document.querySelectorAll('[aria-label="Google Cloud projects"] li')]
     .filter((li) => li.querySelector('[role="checkbox"]'))
     .map((li) => li.textContent);
 const groupRows = () =>
   [
-    ...document.querySelectorAll<HTMLElement>('[aria-label="GCP projects"] button[aria-expanded]'),
+    ...document.querySelectorAll<HTMLElement>(
+      '[aria-label="Google Cloud projects"] button[aria-expanded]',
+    ),
   ].map((b) => `${b.getAttribute('aria-expanded') === 'true' ? '-' : '+'} ${b.textContent}`);
 const rowBox = (text: string) =>
-  [...document.querySelectorAll<HTMLElement>('[aria-label="GCP projects"] li')]
+  [...document.querySelectorAll<HTMLElement>('[aria-label="Google Cloud projects"] li')]
     .find((li) => li.textContent?.includes(text))
     ?.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined;
 const button = (text: string) =>
@@ -97,26 +99,31 @@ test('envs are suggested for the projects picked, the guessed ones checked; rena
   await attached();
   await click(rowBox('harbour-web-456'));
   await attached();
-  await click(button('Envs (optional)'));
+  await click(button('Environments (optional)'));
   const suggested = () =>
-    [...document.querySelectorAll<HTMLElement>('[aria-label="Suggested envs"] li')].map((li) => ({
-      text: li.textContent,
-      on: li.querySelector('[role="checkbox"]')?.getAttribute('aria-checked'),
-    }));
+    [...document.querySelectorAll<HTMLElement>('[aria-label="Suggested environments"] li')].map(
+      (li) => ({
+        text: li.textContent,
+        on: li.querySelector('[role="checkbox"]')?.getAttribute('aria-checked'),
+      }),
+    );
   expect(suggested()).toEqual([
     { text: expect.stringContaining('GKE cluster harbour-prod'), on: 'true' },
     { text: expect.stringContaining('GKE cluster sandbox'), on: 'false' },
     { text: expect.stringContaining('Cloud Run services ending -beta'), on: 'true' },
   ]);
   // A sandbox renamed beta is checked and joins the Cloud Run beta rule.
-  await fill(q<HTMLInputElement>('[aria-label="Env name for GKE cluster sandbox"]'), 'beta');
-  await click(button('Custom env'));
-  await fill(q<HTMLInputElement>('[aria-label="Env name"]'), 'jobs');
   await fill(
-    q<HTMLInputElement>('[aria-label="Env filter"]'),
+    q<HTMLInputElement>('[aria-label="Environment name for GKE cluster sandbox"]'),
+    'beta',
+  );
+  await click(button('Custom environment'));
+  await fill(q<HTMLInputElement>('[aria-label="Environment name"]'), 'jobs');
+  await fill(
+    q<HTMLInputElement>('[aria-label="Environment filter"]'),
     'resource.labels.namespace_name="jobs"',
   );
-  await click(button('Save 2 projects and 3 envs'));
+  await click(button('Save 2 projects and 3 environments'));
   await attached();
   const setup = calls.find((argv) => argv[2] === 'setup') ?? [];
   expect(setup).toEqual(
@@ -146,7 +153,7 @@ test('a listing that fails shows its message and Retry, which reads again; envs 
             error: {
               code: 'invalid_config',
               message: 'gcloud has no signed-in account: run gcloud auth login',
-              details: { reason: 'signed_out', fix: 'gcloud auth login' },
+              details: { reason: 'signed_out', fix: 'gcloud auth login', action: 'login' },
             },
           }
         : envelope({ current: 'tide-tables-123', projects: PROJECTS.slice(0, 3), groups: {} }),
@@ -163,12 +170,13 @@ test('a listing that fails shows its message and Retry, which reads again; envs 
       (a) => a.textContent,
     );
   expect(alerts()).toEqual([expect.stringContaining('gcloud has no signed-in account')]);
-  expect(q('[aria-label="GCP projects"]')).toBeUndefined();
-  const again = () => click(q('[aria-label="Set up Cloud Logs"] [role="alert"] button:last-child'));
+  expect(q('[aria-label="Google Cloud projects"]')).toBeUndefined();
+  expect(button('Sign in to Google Cloud')).toBeDefined();
+  const again = () => click(button('Try again'));
   fail = false;
   await again();
   await attached();
-  await click(button('Envs (optional)'));
+  await click(button('Environments (optional)'));
   expect(alerts()).toEqual([expect.stringContaining('gcloud failed: quota exceeded')]);
   envsFail = false;
   await again();
@@ -176,7 +184,7 @@ test('a listing that fails shows its message and Retry, which reads again; envs 
   expect(alerts()).toEqual([]);
   expect(rowNames()[0]).toContain('Tide tables');
   expect(calls.filter((argv) => argv[2] === 'projects')).toHaveLength(2);
-  expect(document.querySelector('[aria-label="Suggested envs"]')?.textContent).toContain(
+  expect(document.querySelector('[aria-label="Suggested environments"]')?.textContent).toContain(
     'GKE cluster harbour-prod',
   );
 });

@@ -1,6 +1,5 @@
-import type { CloudErrorGroup } from '@mesa/core';
-import { ALL_ENVS, groupQuery, plainTitle } from '@mesa/core/browser';
-import { BookmarkPlus } from 'lucide-react';
+import { ALL_ENVS, plainTitle } from '@mesa/core/browser';
+import { ArrowLeft, BookmarkPlus } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { KeptScreen } from '@/components/layout/KeptScreen';
 import { CenteredState } from '@/components/status/CenteredState';
@@ -38,6 +37,7 @@ export function CloudLogsScreen(props: {
   const asks = useCommand('logs.asks');
   const [saving, setSaving] = useState(false);
   const { mode } = props;
+  const [origin, setOrigin] = useState<{ title: string; view: CloudLogsView }>();
   const { recent, remember } = useRecentQueries(gcp?.projects.join(','));
   // Kept filters a setup change made stale (a removed env or project) fall back: the view is
   // rewritten once with what is left, and a note says what changed until the next choice.
@@ -64,6 +64,7 @@ export function CloudLogsScreen(props: {
       view={{ mode, query: restored.filters, ask: props.ask }}
       recent={recent}
       onView={(view) => {
+        setOrigin(undefined);
         if (!view.ask) remember(view.query);
         props.onView(view);
       }}
@@ -79,22 +80,20 @@ export function CloudLogsScreen(props: {
   const env = restored.filters.env ?? Object.keys(gcp.envs)[0];
   // The env is resolved once, so both views and the bar agree on it.
   const filters = { ...restored.filters, env };
+  // Keep the originating group and conversation mounted even if Explorer changes its range.
+  const errorFilters =
+    origin && mode === 'explorer'
+      ? { ...origin.view.query, env: origin.view.query.env ?? Object.keys(gcp.envs)[0] }
+      : filters;
   const go = (next: Partial<CloudLogsView>) => {
     setNotes([]);
     props.onView({ mode, query: restored.filters, ask: props.ask, ...next });
   };
-  const askAbout = (group: CloudErrorGroup) =>
-    go({
-      mode: 'explorer',
-      query: {
-        ...restored.filters,
-        projects: [group.project],
-        services: undefined,
-        filter: groupQuery(group, gcp),
-      },
-      ask: undefined,
-      prompt: `Explain this error and what likely causes it: ${plainTitle(group.message)}`,
-    });
+  const back = () => {
+    if (origin) go(origin.view);
+    else go({ mode: 'errors' });
+    setOrigin(undefined);
+  };
   return (
     <section aria-label="Cloud Logs" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
       <CloudFilterBar
@@ -102,7 +101,7 @@ export function CloudLogsScreen(props: {
         mode={mode}
         filters={restored.filters}
         env={env}
-        onMode={(next) => go({ mode: next })}
+        onMode={(next) => (next === 'errors' ? back() : go({ mode: next }))}
         onFilters={(query) => go({ query })}
         library={library}
         actions={
@@ -113,6 +112,16 @@ export function CloudLogsScreen(props: {
           )
         }
       />
+      {mode === 'explorer' && origin && (
+        <div className="-my-2 flex min-w-0 items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={back}>
+            <ArrowLeft aria-hidden /> Back to error
+          </Button>
+          <span className="truncate text-xs text-muted-foreground" title={origin.title}>
+            {origin.title}
+          </span>
+        </div>
+      )}
       {notes.length > 0 && (
         <Muted size="xs" role="status" className="-mt-2 text-state-waiting">
           {notes.join(' ')}
@@ -120,16 +129,22 @@ export function CloudLogsScreen(props: {
       )}
       {mode === 'errors' && env !== undefined && env !== ALL_ENVS && (
         <Muted size="xs" className="-mt-2">
-          Errors in {env}, grouped from its logs; New, Back again and all-env counts from Error
-          Reporting.
+          Errors in {env}, grouped from its logs. Google Cloud reports New and Back again across all
+          environments.
         </Muted>
       )}
       <KeptScreen shown={mode === 'errors'}>
         <CloudErrorsPanel
-          filters={filters}
+          filters={errorFilters}
           reading={`${projectsLabel(gcp.projects)}${env && env !== ALL_ENVS ? ` ${env}` : ''}`}
-          onAsk={askAbout}
-          onExplore={(query) => go({ mode: 'explorer', query, ask: undefined })}
+          onAsked={() => void asks.refreshEverywhere()}
+          onExplore={(query, group) => {
+            setOrigin({
+              title: plainTitle(group.message),
+              view: { mode: 'errors', query: restored.filters, ask: props.ask },
+            });
+            go({ mode: 'explorer', query, ask: undefined });
+          }}
           onSession={props.onSession}
         />
       </KeptScreen>

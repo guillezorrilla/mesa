@@ -21,6 +21,7 @@ pub(super) struct Tried {
     pub ledger: Ledger,
     pub roster: Roster,
     pub refused: Vec<Refused>,
+    pub missing: Option<String>,
 }
 
 pub(super) fn tried(
@@ -77,6 +78,7 @@ pub(super) fn tried(
     walked.refused.retain(|(n, _)| *n > good.number);
     Ok(Tried {
         way: Way::Signed,
+        missing: None,
         refused: Refused::all(walked.refused, &roster.refused),
         good,
         ledger: walked.ledger,
@@ -95,11 +97,14 @@ fn by_merges(
     if !repo.in_main(start) {
         return Err("the version this invitation names is not in the library's main branch".into());
     }
-    let merges = crate::library::host::place(&invitation.url)?.merges();
-    let newest = merged::newest(repo, (start, last), shipped, &merges.unwrap_or_default());
+    let merges = crate::library::host::place(&invitation.url)?
+        .merges()
+        .unwrap_or_default();
+    let newest = merged::newest(repo, (start, last), shipped, &merges.read);
     let good = newest.map_err(|(_, why)| why)?;
     Ok(Tried {
         way: Way::PullRequests,
+        missing: merges.missing,
         ledger: Ledger::start(good.number, &good.commit),
         good,
         roster: Roster::default(),

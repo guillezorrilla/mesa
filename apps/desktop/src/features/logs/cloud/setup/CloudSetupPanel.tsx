@@ -18,7 +18,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
  * Cloud Logs' first run (CONTEXT.md, Cloud Logs): the GCP projects (every one the account sees,
  * loaded once), envs suggested from their GKE clusters and Cloud Run services, and saved views from
  * their log-based metrics; Save writes logs.gcp. Later, the toolbar's project switcher changes the
- * projects and the Logs menu's Edit envs the envs.
+ * projects and the Logs menu's Edit environments the envs.
  */
 export function CloudSetupPanel(props: { onSaved: () => void }) {
   const found = useOptional('logs.gcpProjects', {});
@@ -36,7 +36,6 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
     if (!picked.length) setPicked([current]);
   }
   const envCount = Object.keys(envs).length;
-  const fix = (found.error?.details as { fix?: string } | undefined)?.fix;
   const save = () =>
     act(async () => {
       const saved = await setup(picked, envs);
@@ -50,7 +49,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
     <section aria-label="Set up Cloud Logs" className="mx-auto w-full max-w-2xl space-y-4 py-6">
       <PageHeader
         title="Read your Google Cloud logs"
-        description="Mesa reads the projects with your own gcloud sign-in, so it keeps no Google token."
+        description="Pick at least one project, then save to see its errors and log entries. Mesa uses your Google Cloud CLI (gcloud) sign-in."
       />
       <StepStack
         at={at}
@@ -59,7 +58,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
           {
             id: 'projects',
             title: 'Projects',
-            line: 'The GCP projects your services log to, read together.',
+            line: 'Select the Google Cloud projects where your services write logs.',
             done: some,
             opens: true,
             body: (
@@ -69,17 +68,15 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
                 current={current}
                 picked={picked}
                 onPicked={setPicked}
-                error={
-                  found.error && !found.busy ? { message: found.error.message, fix } : undefined
-                }
+                error={found.busy ? undefined : found.error}
                 onRetry={() => void found.refresh()}
               />
             ),
           },
           {
             id: 'envs',
-            title: 'Envs (optional)',
-            line: 'Each env is a Logging filter applied in every project. Rows of one name join.',
+            title: 'Environments (optional)',
+            line: 'Group logs by environment, such as staging or production. Filters with the same name match either source.',
             done: some && envCount > 0,
             opens: some,
             body: (
@@ -95,7 +92,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
           {
             id: 'views',
             title: 'Saved views (optional)',
-            line: "Filters you open in Explore. A log-based metric's view also counts over days.",
+            line: 'Reusable searches in Logs Explorer. A log-based metric can show counts over several days.',
             done: some && importing,
             opens: some,
             body: (
@@ -114,7 +111,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
             ? 'Saving...'
             : !some
               ? 'Save'
-              : `Save ${plural(picked.length, 'project')}${envCount ? ` and ${plural(envCount, 'env')}` : ''}`}
+              : `Save ${plural(picked.length, 'project')}${envCount ? ` and ${plural(envCount, 'environment')}` : ''}`}
         </Button>
       </footer>
     </section>

@@ -23,6 +23,7 @@ pub(crate) fn run_within(args: &[&str], seconds: u64) -> Option<Result<Value, Re
 
 /// The reason of a read that Bitbucket refused as Mesa asked too much (429).
 pub(crate) const LIMITED: &str = "limited";
+pub(crate) const WAIT: &str = "Bitbucket asks Mesa to wait. Try again in a minute.";
 
 /// One call's JSON, its failure told apart when it is the limit.
 fn answer_of(ran: Ran) -> Result<Value, ReadFailure> {
@@ -48,6 +49,17 @@ fn ran(args: &[&str], seconds: u64) -> Option<Ran> {
     crate::code::programs::twg(&all, seconds)
 }
 
+/// Both get and activity can return usable items even when twg exits 3.
+pub(crate) fn batch_answer(args: &[&str]) -> Option<Result<Value, ReadFailure>> {
+    let ran = ran(args, 60)?;
+    if let Some(Some(raw)) = crate::shared::formats::js_json::parse(&ran.stdout)
+        && raw["items"].is_array()
+    {
+        return Some(Ok(raw));
+    }
+    Some(answer_of(ran))
+}
+
 /// The pull requests one `get` gave, and the numbers of those that did not read.
 pub(crate) struct Batch {
     pub prs: Vec<Value>,
@@ -59,19 +71,28 @@ pub(crate) struct Batch {
 /// The pull requests `ids` of `repo`, BATCH at most, with their comments and build statuses. twg fails the
 /// whole call when it could not read one of them, or a part of one, and gives the rest all the same.
 pub(crate) fn batch(repo: &str, ids: &[String]) -> Option<Result<Batch, ReadFailure>> {
+    batch_with(repo, ids, &["--comments", "--statuses"])
+}
+
+/// The library needs only the pull requests themselves, without the extra reads for Reviews.
+pub(crate) fn batch_with(
+    repo: &str,
+    ids: &[String],
+    extra: &[&str],
+) -> Option<Result<Batch, ReadFailure>> {
     let mut args = vec!["bitbucket", "pull-requests", "get"];
     args.extend(ids.iter().map(String::as_str));
-    args.extend(["--comments", "--statuses", "--repo", repo]);
-    let ran = ran(&args, 60)?;
-    let several = crate::shared::formats::js_json::parse(&ran.stdout).flatten();
-    let several = several.and_then(|mut raw| match raw.get_mut("items")?.take() {
-        Value::Array(items) => Some(items),
-        _ => None,
-    });
+    args.extend_from_slice(extra);
+    args.extend(["--repo", repo]);
+    let mut raw = match batch_answer(&args)? {
+        Ok(raw) => raw,
+        Err(("failed", why)) if ids.len() == 1 && !is_refused(why.as_deref()) => Value::Null,
+        Err(failure) => return Some(Err(failure)),
+    };
     let mut limited = false;
-    let prs = match several {
+    let prs = match raw.get_mut("items").map(Value::take) {
         // `{ok, data}` each.
-        Some(items) => {
+        Some(Value::Array(items)) => {
             limited = items.iter().any(|i| {
                 let parts = i["data"]["_failures"].as_array().into_iter().flatten();
                 is_limited(&i["error"]) || parts.into_iter().any(is_limited)
@@ -79,12 +100,9 @@ pub(crate) fn batch(repo: &str, ids: &[String]) -> Option<Result<Batch, ReadFail
             let read = items.into_iter().filter(|i| i["ok"] == true);
             read.map(|mut i| i["data"].take()).collect()
         }
-        // One alone is itself, or fails as a call does.
-        None => match answer_of(ran) {
-            Ok(raw) => vec![raw],
-            Err(("failed", why)) if ids.len() == 1 && !is_refused(why.as_deref()) => Vec::new(),
-            Err(failure) => return Some(Err(failure)),
-        },
+        // One alone may be wrapped in data, or fail as a call does.
+        _ if raw.is_null() || raw["ok"] == false => Vec::new(),
+        _ => vec![raw.get_mut("data").map(Value::take).unwrap_or(raw)],
     };
     let missing = ids.iter().filter(|id| {
         let is = |pr: &Value| number_of(pr).as_ref() == Some(id);

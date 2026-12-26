@@ -3,6 +3,7 @@ import { use } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/lib/time/useNow';
+import { useRowChoice } from '../reading/reading';
 import { MessageContext } from './useMessageActions';
 
 function Continue({ at }: { at: string }) {
@@ -23,18 +24,34 @@ function Continue({ at }: { at: string }) {
 }
 
 export function ReplyFooter({ message }: { message: ChatMessage }) {
+  const [expanded, setExpanded] = useRowChoice(`usage:${message.id}`, false);
   const footer = message.footer;
   if (!footer) return null;
   const { model, elapsedMs, usage, error, resetsAt } = footer;
-  const parts = [model, elapsedMs != null && `${Math.round(elapsedMs / 100) / 10}s`];
-  if (usage)
-    for (const [name, value] of Object.entries(usage)) {
-      const label = name.replace('Tokens', '').replace(/[A-Z]/g, (s) => ` ${s.toLowerCase()}`);
-      parts.push(`${value.toLocaleString()} ${label}`);
-    }
+  const tokens = Object.entries(usage ?? {}).map(([name, value]) => {
+    const label = name.replace('Tokens', '').replace(/[A-Z]/g, (s) => ` ${s.toLowerCase()}`);
+    return `${value.toLocaleString()} ${label}`;
+  });
   return (
     <div className="mt-1 flex flex-wrap items-center gap-2 text-muted-foreground text-xs tabular-nums">
-      <span data-turn-stats>{parts.filter(Boolean).join(' · ')}</span>
+      <div data-turn-stats className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        {model && <span className="font-medium">{model}</span>}
+        {elapsedMs != null && <span>{Math.round(elapsedMs / 100) / 10}s</span>}
+        {tokens.length > 0 && (
+          <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+            <summary className="cursor-pointer rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+              {usage?.outputTokens != null
+                ? `${usage.outputTokens.toLocaleString()} output tokens`
+                : 'Token usage'}
+            </summary>
+            <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+              {tokens.map((token) => (
+                <li key={token}>{token}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
       {error && error !== message.text && <ErrorLine>{error}</ErrorLine>}
       {footer.repeated && <span>Repeated {footer.repeated} times</span>}
       {error && resetsAt && <Continue at={resetsAt} />}

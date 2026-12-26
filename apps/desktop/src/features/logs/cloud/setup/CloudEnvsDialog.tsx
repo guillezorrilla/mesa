@@ -5,7 +5,7 @@ import { CloudEnvPicker } from './CloudEnvPicker';
 import { useEnvRows } from './useEnvRows';
 
 /**
- * The Logs menu's Edit envs (CONTEXT.md, Cloud Logs): the kept envs and the suggestions for the
+ * The Logs menu's Edit environments (CONTEXT.md, Cloud Logs): the kept envs and the suggestions for the
  * projects read (useEnvRows); Save writes the envs and keeps the projects.
  */
 export function CloudEnvsDialog(props: {
@@ -19,11 +19,11 @@ export function CloudEnvsDialog(props: {
   return (
     <ActionDialog
       testId="cloud-envs-dialog"
-      title="Envs"
-      description="Each env is a Logging filter applied in every project; rows of one name join."
+      title="Environments"
+      description="Each environment filters logs in all selected projects. Filters with the same name match either source."
       size="medium"
       submit={{
-        label: `Save ${count} ${count === 1 ? 'env' : 'envs'}`,
+        label: `Save ${count} ${count === 1 ? 'environment' : 'environments'}`,
         testId: 'save-cloud-envs',
         disabled: false,
       }}

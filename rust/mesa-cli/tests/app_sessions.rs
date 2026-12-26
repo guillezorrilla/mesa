@@ -519,3 +519,91 @@ fn sessions_follow_codex_rename_without_a_listing() {
     assert_eq!(row["agentName"], "harbor");
     assert_eq!(row["name"], "mine");
 }
+
+#[test]
+fn session_pr_discovery_skips_show_even_with_other_branches() {
+    let live = Live::new();
+    live.session("aa000001", serde_json::json!({}));
+    live.session("bb000002", serde_json::json!({"gitBranch": "tide"}));
+    live.tool("gh", r#"echo "$1" >> "$HOME/asked"; echo '[]'"#);
+    let shown = live.json(&["show", "aa000001", "--json"], &[]);
+    assert_eq!(shown["data"]["id"], "aa000001");
+    assert!(!live.home.join("asked").exists(), "{}", live.read("asked"));
+}
+
+#[test]
+fn session_pr_discovery_shares_a_list_and_a_missed_branch_between_overlapping_looks() {
+    use serde_json::json;
+    let live = Live::new();
+    live.write(".mesa/default/pr-branches.json", "broken cache");
+    live.session("aa000001", json!({"gitBranch": "tide"}));
+    let mut pr = json!({"number": 7, "title": "Tide", "url": "https://github.com/acme/cove/pull/7",
+        "headRefName": "tide", "isCrossRepository": false, "state": "OPEN", "isDraft": false,
+        "updatedAt": "2026-01-01T00:00:00Z", "mergedAt": null, "closedAt": null});
+    live.write("head", &json!([pr]).to_string());
+    pr["isCrossRepository"] = json!(true);
+    live.write("list", &json!(vec![pr; 100]).to_string());
+    // Run a second board before gh returns each answer. Only the outer look can start another.
+    live.tool(
+        "gh",
+        r#"
+case "$1 $2" in
+  '--version '|'auth status') exit 0 ;;
+  'pr list') case "$5" in --head) kind=head ;; *) kind=list ;; esac ;;
+  *) exit 97 ;;
+esac
+echo "$kind" >> "$HOME/asked"
+if [ -n "$OUTER" ]; then
+  OUTER= "$OUTER" sessions --all --json > "$HOME/during-$kind" || exit 1
+fi
+if [ "$kind" = head ] && [ "$6" != tide ]; then echo '[]'; else cat "$HOME/$kind"; fi
+"#,
+    );
+    let args = ["sessions", "--all", "--json"];
+    let first = live.json(&args, &[("OUTER", env!("CARGO_BIN_EXE_mesa"))]);
+    assert_eq!(first["data"][0]["pr"]["number"], 7, "{first}");
+    for kind in ["list", "head"] {
+        let during: serde_json::Value =
+            serde_json::from_str(&live.read(&format!("during-{kind}"))).unwrap();
+        assert_eq!(during["ok"], true);
+    }
+    assert_eq!(live.json(&args, &[])["data"][0]["pr"]["number"], 7);
+    assert_eq!(live.read("asked"), "list\nhead\n");
+
+    // Five misses per look, including negative answers kept for the rest of the minute.
+    for n in 1..=6 {
+        live.session(
+            &format!("bb00000{n}"),
+            json!({"gitBranch": format!("new-{n}")}),
+        );
+    }
+    for (count, outer) in [(6, ""), (7, env!("CARGO_BIN_EXE_mesa")), (7, "")] {
+        live.json(&args, &[("OUTER", outer)]);
+        assert_eq!(
+            live.read("asked"),
+            format!("list\n{}", "head\n".repeat(count))
+        );
+    }
+    // The competing look during the last miss still saw the previous good answer.
+    let during: serde_json::Value = serde_json::from_str(&live.read("during-head")).unwrap();
+    assert!(
+        during["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["pr"]["number"] == 7)
+    );
+
+    // An unregistered project's session still shows but must not trigger an auth probe.
+    live.session("cc000001", json!({"project": "gone", "gitBranch": "old"}));
+    live.tool("gh", r#"echo "$1" >> "$HOME/probed"; exit 1"#);
+    let listed = live.json(&args, &[]);
+    assert!(
+        listed["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == "cc000001")
+    );
+    assert!(!live.home.join("probed").exists());
+}

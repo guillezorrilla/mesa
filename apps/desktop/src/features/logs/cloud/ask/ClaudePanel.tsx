@@ -3,17 +3,16 @@ import { PanelRightClose, SquareArrowOutUpRight, SquarePen } from 'lucide-react'
 import { IconButton } from '@/components/controls/IconButton';
 import { Muted } from '@/components/text/Muted';
 import type { CloudFilters } from '@/lib/client/projects/logs';
-import { CloudProjectDialog } from '../session/CloudProjectDialog';
 import { AskComposerField } from './AskComposerField';
+import { AskDialogs } from './AskDialogs';
 import { AskPendingPanel } from './AskPendingPanel';
 import { AskTurnPanel } from './AskTurnPanel';
 import { askInvestigations } from './askInvestigations';
-import { ProdAskDialog } from './ProdAskDialog';
 import type { useLogAsk } from './useLogAsk';
 
 /**
  * Claude beside the Explorer (CONTEXT.md, Ask (logs)): a kept conversation whose context is the
- * query's whole range, its results and the selected entries, the answer streaming in; answers cite
+ * query, a sample of matching logs and the selected entry IDs, the answer streaming in; answers cite
  * entries that highlight in the results, a suggested query has Apply query, and each shows its
  * model, time and cost with Fix in session; Open in a session carries the conversation on in a
  * project the person picks; quick investigations; masking and the first prod Ask's confirmation stay.
@@ -83,8 +82,8 @@ export function ClaudePanel(props: {
         {ask.asking && <AskPendingPanel question={ask.asking.question} text={ask.asking.text} />}
         {!turns.length && !ask.asking && (
           <Muted size="xs">
-            Ask about the entries shown: Claude reads the query, its results and the entries you
-            select.
+            Claude reads recent logs matching your filters. Selecting entries includes their IDs.
+            Older entries may fall outside the sample.
           </Muted>
         )}
       </ol>
@@ -96,22 +95,7 @@ export function ClaudePanel(props: {
         onInvestigate={(investigation) => void ask.ask(investigation.question, investigation.over)}
         onAsk={props.onQuestion}
       />
-      {ask.picking && (
-        <CloudProjectDialog
-          title="Read code from which project?"
-          description={`Claude reads this project's code, read-only, to follow the stacks of ${ask.picking.join(', ')}. Asked once: Fix in session uses it too.`}
-          submit="Ask"
-          onPick={(project) => void ask.pick(project)}
-          onCancel={ask.cancelPick}
-        />
-      )}
-      {ask.confirming && (
-        <ProdAskDialog
-          projects={ask.confirming}
-          onConfirm={() => void ask.confirm()}
-          onCancel={ask.cancel}
-        />
-      )}
+      <AskDialogs ask={ask} />
     </aside>
   );
 }

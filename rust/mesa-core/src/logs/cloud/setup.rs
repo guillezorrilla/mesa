@@ -234,6 +234,10 @@ fn projects(call: &Call) -> Option<ExitCode> {
     };
     let out = match out {
         Ok(out) => out,
+        Err((code, _, Some(details))) if details["reason"] == "permission_denied" => {
+            let message = "Sign in with an account that can list the Google Cloud projects you need, or request project access and try again.";
+            return Some(gcloud::fail(call, (code, message.into(), Some(details))));
+        }
         Err(e) => return Some(gcloud::fail(call, e)),
     };
     let rows = match gcloud::json_list(&out) {

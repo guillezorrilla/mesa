@@ -10,7 +10,7 @@ import {
   splitMessage,
   startedAfter,
 } from '@mesa/core/browser';
-import { ExternalLink, MessageSquareText, Rocket, ScanSearch, Wrench } from 'lucide-react';
+import { ExternalLink, Rocket, ScanSearch, Wrench } from 'lucide-react';
 import { ExternalLink as Link } from '@/components/controls/ExternalLink';
 import { CountPill } from '@/components/figures/CountPill';
 import { Sparkline } from '@/components/figures/Sparkline';
@@ -29,6 +29,7 @@ import { fieldClause } from '../explorer/explorerQuery';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { ErrorBadge } from './ErrorBadge';
 import { ErrorOccurrencesPanel } from './ErrorOccurrencesPanel';
+import { ErrorQuestionField } from './ErrorQuestionField';
 
 function Section(props: { title: string; children: React.ReactNode }) {
   return (
@@ -53,7 +54,8 @@ export function ErrorDetailPanel(props: {
   /** The range's deploys (useDeploys). */
   deploys: readonly CloudDeploy[];
   onSelect: (key: string) => void;
-  onAsk: (group: CloudErrorGroup) => void;
+  onAsked: () => void;
+  onCarry: (conversation: string) => void;
   onFix: (group: CloudErrorGroup) => void;
   onExplore: (query: CloudFilters) => void;
 }) {
@@ -103,7 +105,9 @@ export function ErrorDetailPanel(props: {
           <span>First seen {dayTime(group.firstSeen, now) || 'unknown'}</span>
           <span>Last seen {dayTime(group.lastSeen, now) || 'unknown'}</span>
           {group.reported && (
-            <span>{group.reported.count.toLocaleString()} in all envs (Error Reporting)</span>
+            <span>
+              {group.reported.count.toLocaleString()} across all environments (Error Reporting)
+            </span>
           )}
           {afterDeploy && (
             <span className="inline-flex items-center gap-1 font-medium text-state-waiting">
@@ -114,9 +118,6 @@ export function ErrorDetailPanel(props: {
         <div className="flex flex-wrap items-center gap-1.5">
           <Button size="sm" className="h-7" onClick={() => explore()}>
             <ScanSearch aria-hidden /> View in Logs Explorer
-          </Button>
-          <Button size="sm" variant="outline" className="h-7" onClick={() => props.onAsk(group)}>
-            <MessageSquareText aria-hidden /> Ask about this
           </Button>
           <Button size="sm" variant="outline" className="h-7" onClick={() => props.onFix(group)}>
             <Wrench aria-hidden /> Fix in session
@@ -146,6 +147,14 @@ export function ErrorDetailPanel(props: {
             <ExternalLink aria-hidden /> Open in Cloud Console
           </Link>
         </div>
+        <ErrorQuestionField
+          key={JSON.stringify(occurrences)}
+          filters={occurrences}
+          group={group}
+          onAsked={props.onAsked}
+          onCarry={props.onCarry}
+          onExplore={props.onExplore}
+        />
       </header>
       {group.spark && (
         <Section title="Over the range">

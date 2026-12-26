@@ -367,6 +367,15 @@ fn logs_projects_json() {
 }
 
 #[test]
+fn logs_projects_denied() {
+    let live = common::Live::new();
+    live.tool("gcloud", "echo PERMISSION_DENIED >&2; exit 1\n");
+    let reply = live.said(&["logs", "projects", "--json"], "", &[]);
+    assert!(common::message(&reply).contains("request project access"));
+    assert_eq!(reply["error"]["details"]["action"], "login");
+}
+
+#[test]
 fn logs_projects_no_gcloud_text() {
     case("logs-projects-no-gcloud-text", &["logs", "projects"], 3);
 }

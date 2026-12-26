@@ -24,6 +24,7 @@ import { SlashMenu } from '../../slash/SlashMenu';
 import { useSlashMenu } from '../../slash/useSlashMenu';
 import { ChatReading } from '../reading/reading';
 import { DraftButtons, DraftChips } from './DraftChips';
+import { midTurn } from './delivery';
 import { useAttachments } from './useAttachments';
 import { useDraft } from './useDraft';
 
@@ -115,19 +116,16 @@ export function ChatComposer(props: {
   const stopping = props.stop?.working && !state.occupied && !image ? props.stop : undefined;
   const busy = state.loading || props.acting || props.answerAbove || attachments.pending;
   // Bot fan-out happens on a direct send, never from a later queue replay.
-  const working =
-    props.stop?.working && delivery && !text.trimStart().startsWith('/') && !asksOthers;
+  const duringTurn =
+    props.stop?.working && delivery && !text.trimStart().startsWith('/') && !asksOthers
+      ? midTurn[delivery]
+      : undefined;
   const submit = (form: HTMLFormElement, queue = false) => {
     if (busy || (!state.occupied && !image)) return;
     const prompt = state.text;
     if (!image && !state.draft.files.length && props.onCommand?.(prompt)) return state.clear();
     if (delivery && !image) {
-      const action =
-        queue || (working && delivery === 'next')
-          ? 'queue'
-          : working && delivery === 'steer'
-            ? 'steer'
-            : 'send';
+      const action = queue ? 'queue' : (duringTurn?.action ?? 'send');
       props.onSend(prompt, form, undefined, { ...state.submit(), action });
     } else {
       legacy.current = state.submit();
@@ -255,7 +253,7 @@ export function ChatComposer(props: {
         />
         {ghost && <Kbd className="mb-2 shrink-0">Tab</Kbd>}
         <DraftButtons state={state} />
-        {working && state.occupied && delivery !== 'next' && (
+        {duringTurn && duringTurn.action !== 'queue' && state.occupied && (
           <Button
             type="button"
             size="sm"
@@ -287,15 +285,7 @@ export function ChatComposer(props: {
             size="icon-sm"
             className="rounded-full"
             disabled={busy}
-            aria-label={
-              working
-                ? delivery === 'next'
-                  ? 'Queue'
-                  : delivery === 'steer'
-                    ? 'Steer'
-                    : 'Send mid-turn'
-                : 'Send'
-            }
+            aria-label={duringTurn?.label ?? 'Send'}
           >
             <ArrowUp aria-hidden />
           </Button>
@@ -306,11 +296,9 @@ export function ChatComposer(props: {
           Send asks the mentioned bots now.
         </Muted>
       )}
-      {working && delivery !== 'next' && !props.answerAbove && (
+      {duringTurn?.hint && !props.answerAbove && (
         <Muted size="xs" className="px-2 pt-1">
-          {delivery === 'steer'
-            ? 'Steer Codex now or queue for the next turn.'
-            : 'Claude accepts mid-turn input. Queue waits for the next turn.'}
+          {duringTurn.hint}
         </Muted>
       )}
       {props.midTurnNote && props.stop?.working && !props.answerAbove && (

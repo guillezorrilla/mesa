@@ -34,6 +34,7 @@ export const transcriptHolds = (messages: readonly ChatItem[], sent: SentPrompt)
  */
 /** What a chat view reads, from the transcript (useChat) or the live stream (useFollowedChat). */
 export type ChatRead = {
+  cards?: boolean;
   chat: SessionChat | undefined;
   error: CommandError | undefined;
   sending: SentPrompt | undefined;

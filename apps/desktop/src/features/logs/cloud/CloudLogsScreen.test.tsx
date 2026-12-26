@@ -205,7 +205,7 @@ test('a kept choice that no longer exists falls back with a note: a removed env 
   await attached();
   await attached();
   const note = q('[aria-label="Cloud Logs"] [role="status"]')?.textContent ?? '';
-  expect(note).toContain('The env staging is no longer set up: showing beta.');
+  expect(note).toContain('The environment staging is no longer available. Showing beta.');
   expect(note).toContain('gone-project-9 is no longer in your projects: left out.');
   const read = lastRead(calls) ?? [];
   expect(read).toContain('--env=beta');
@@ -335,6 +335,12 @@ test('the group link opens its own occurrences without carrying an unrelated Exp
   expect(lastRead(calls)).toContain(before);
   expect(lastRead(calls)).toContain('--since=6h');
   expect(lastRead(calls)).not.toContain('--text=other customer');
+  await click(button('Back to error'));
+  await attached();
+  expect(view()).toMatchObject({ mode: 'errors', query: { text: 'other customer', since: '6h' } });
+  expect(q('[data-group][aria-pressed="true"]')?.getAttribute('data-group')).toBe(
+    row?.getAttribute('data-group'),
+  );
 });
 
 test('Errors: incidents and lone groups on the left, the origin open on the right with its stack, variants, context, related groups and actions', async () => {
@@ -444,16 +450,35 @@ test('Errors: incidents and lone groups on the left, the origin open on the righ
   expect(opens[2]).toEqual(expect.arrayContaining(['--allow-prod', '--yes']));
   // The group goes on stdin, for core to fence and mask; the app writes no goal of its own.
   expect(JSON.parse(sent[2] ?? '{}')).toMatchObject({ project: 'tide-tables-123' });
-  await click(button('Ask about this'));
+  const question = q<HTMLInputElement>('[aria-label="Question about this error"]');
+  const askGroup = async (text: string) => {
+    await fill(question, text);
+    await click(q('[aria-label="Ask about this error"] button[type="submit"]'));
+    await attached();
+    // This fixture returns the same unmapped config on every read.
+    await click(q('[data-testid="confirm-cloud-project"]'));
+    await attached();
+  };
+  await askGroup('Who was affected?');
+  expect(view().mode).toBe('errors');
+  const asked = calls.filter((argv) => argv[2] === 'ask').at(-1);
+  expect(asked).toContain('--project=tide-tables-123');
+  expect(asked?.join(' ')).toContain('"TideTableNotFoundException: no table for station"');
+  expect(q('[aria-label="Ask about this error"]')?.textContent).toContain('One incident');
+  await click(q('[aria-label="Ask about this error"] button[title="Show this entry"]'));
   await attached();
-  await click(button('Show query'));
-  expect(view()).toMatchObject({ mode: 'explorer', query: { projects: ['tide-tables-123'] } });
-  expect(q<HTMLTextAreaElement>('[aria-label="Query"]')?.value).toContain(
-    '"TideTableNotFoundException: no table for station"',
-  );
-  expect(q<HTMLTextAreaElement>('[aria-label="Question about the logs"]')?.value).toContain(
-    'Explain this error',
-  );
+  expect(lastRead(calls)).toContain('--filter=insertId="s1"');
+  const range = q<HTMLSelectElement>('select[aria-label="Time range"]');
+  if (!range) throw new Error('missing time range');
+  range.value = '6h';
+  range.dispatchEvent(new Event('change', { bubbles: true }));
+  await attached();
+  expect(view().query.since).toBe('6h');
+  await click(button('Back to error'));
+  await attached();
+  expect(q('[aria-label="Ask about this error"]')?.textContent).toContain('One incident');
+  await askGroup('How many?');
+  expect(calls.filter((argv) => argv[2] === 'ask').at(-1)).toContain('--conversation=c1');
 });
 
 test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fold, Ask in words writes the query, Claude reads the selection and its query applies', async () => {

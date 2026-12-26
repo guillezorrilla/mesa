@@ -32,19 +32,28 @@ enum Write {
     Record(String, Value),
     /// sessions/listing.json, as keptListing writes it.
     Listing(String),
-    /// pr-branches.json's value (withPullRequests' saveCache).
-    Prs(Value),
+}
+
+enum View {
+    Cards,
+    States,
+    Delivery,
 }
 
 /// The rows of `mesa sessions` in `scope` (board, all or archived), as boardLook gives them, or
 /// the tmux failure that fails the look.
 pub fn rows(call: &Call, scope: &str) -> Option<Result<Vec<Value>, Failed>> {
-    look(call, scope, true, false)
+    look(call, scope, true, View::Cards)
+}
+
+/// All sessions for callers that need their current state but never display a PR.
+pub(crate) fn states(call: &Call) -> Option<Result<Vec<Value>, Failed>> {
+    look(call, "all", true, View::States)
 }
 
 /// Delivery must never read pane contents or save a placement based on incomplete signals.
 pub fn delivery(call: &Call) -> Option<Result<Vec<Value>, Failed>> {
-    look(call, "board", false, true)
+    look(call, "board", false, View::Delivery)
 }
 
 /// One look; with `reconcile`, the exits and queued starts it finds due follow it.
@@ -52,7 +61,7 @@ fn look(
     call: &Call,
     scope: &str,
     reconcile: bool,
-    delivery: bool,
+    view: View,
 ) -> Option<Result<Vec<Value>, Failed>> {
     let registry_file = crate::profile::context::path(call, "registry")?;
     let registry = match crate::projects::registry::registry_read(Path::new(&registry_file)) {
@@ -272,7 +281,7 @@ fn look(
     };
     let codex_index = history::codex_home(&home).join("session_index.jsonl");
     // A delivery must never capture a pane, including other sessions in this look.
-    let screens = (!delivery).then_some(socket.as_str());
+    let screens = (!matches!(view, View::Delivery)).then_some(socket.as_str());
     let mut managed = Vec::new();
     for found in &in_scope {
         let id = found["id"].as_str()?.to_owned();
@@ -382,7 +391,7 @@ fn look(
         }
         managed.push(row);
     }
-    if delivery {
+    if matches!(view, View::Delivery) {
         // Placements without screen signals must never replace the board's own state.
         return Some(Ok(managed));
     }
@@ -447,10 +456,11 @@ fn look(
         });
     }
     let (rows, counted) = line_counts(call, &root, &registry, config.is_some(), managed)?;
-    let (rows, prs) = pull_requests(&root, &registry, rows, now_ms);
-    if let Some(prs) = prs {
-        writes.push(Write::Prs(prs));
-    }
+    let rows = if matches!(view, View::Cards) {
+        pull_requests(&root, &registry, rows, now_ms)
+    } else {
+        rows
+    };
     let (latest, asking) = match crew_reports(call)? {
         Ok(reports) => reports,
         Err(failure) => return Some(Err(failure.into())),
@@ -475,7 +485,7 @@ fn look(
         *row = crate::shared::formats::js_json::normalize(row);
     }
     if late.is_some() {
-        writes.retain(|write| matches!(write, Write::Prs(_)));
+        writes.clear();
     }
     // Every write. A file another process holds locked is not waited for or written (store.update
     // with wait: false): this look still shows what it learned, and the next one tries again.
@@ -483,7 +493,6 @@ fn look(
         let file = match &write {
             Write::Record(id, _) => sessions.join(format!("{id}.json")),
             Write::Listing(_) => listing_file.clone(),
-            Write::Prs(_) => root.join("pr-branches.json"),
         };
         match write {
             Write::Listing(text) => {
@@ -499,12 +508,6 @@ fn look(
                     let mut next = raw.clone();
                     merge_into(&mut next, before, &value);
                     crate::shared::state::Change::Next(Value::Object(next), ())
-                });
-            }
-            Write::Prs(value) => {
-                let value = crate::shared::formats::js_json::normalize(&value);
-                let _ = crate::shared::state::change_json_now::<(), ()>(&file, |_| {
-                    crate::shared::state::Change::Next(value, ())
                 });
             }
         }
@@ -532,7 +535,7 @@ fn look(
         }
     }
     if changed {
-        look(call, scope, false, false)
+        look(call, scope, false, view)
     } else {
         Some(Ok(rows))
     }

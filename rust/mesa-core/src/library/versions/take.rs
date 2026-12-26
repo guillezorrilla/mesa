@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::host::merges::Merge;
+use crate::library::host::merges::Merges;
 use crate::library::people::role_marks::{RoleChange, Roster};
 use crate::library::place::{Place, Refused, State};
 use crate::library::proposals::draft::Drafts;
@@ -79,7 +79,7 @@ pub fn take(call: &Call) -> Result<State, Failure> {
 #[derive(Default)]
 struct Heard {
     /// None when it did not answer, or was not asked.
-    merges: Option<Vec<Merge>>,
+    merges: Option<Merges>,
     asks_approval: Option<Option<bool>>,
 }
 
@@ -91,7 +91,7 @@ impl Heard {
         };
         let new = repo.main().is_some_and(|main| main != state.version.commit);
         Heard {
-            merges: if new || state.version.untold_since.is_some() {
+            merges: if new || state.version.untold_since.is_some() || state.missing.is_some() {
                 at.merges().ok()
             } else {
                 None
@@ -184,23 +184,32 @@ fn merged(
     place: &Place,
     repo: &Repo,
     state: &mut State,
-    merges: Option<Vec<Merge>>,
+    merges: Option<Merges>,
 ) -> Result<News, Failure> {
     state.refused.clear();
+    let answered = merges.is_some();
+    let read = match merges {
+        Some(merges) => {
+            state.missing = merges.missing;
+            merges.read
+        }
+        None => Vec::new(),
+    };
+    let complete = answered && state.missing.is_none();
     let last = state.version.commit.clone();
     if repo.main().as_deref() == Some(&last) {
-        if let (Some(since), Some(merges)) = (&state.version.untold_since, &merges)
-            && let Some(good) = merged::told_later(repo, (&state.start, since, &last), merges)
+        if answered
+            && let Some(since) = &state.version.untold_since
+            && let Some(good) = merged::told_later(repo, (&state.start, since, &last), &read)
         {
-            let since = untold(&good, true).then(|| since.clone());
+            let since = untold(&good, complete).then(|| since.clone());
             state.version = (&good).into();
             state.version.untold_since = since;
         }
         return Ok(News::default());
     }
     // Without an answer the commits' own words are shown until there is one.
-    let known = merges.as_deref().unwrap_or_default();
-    let newest = merged::newest(repo, (&state.start, Some(&last)), &shipped()?, known);
+    let newest = merged::newest(repo, (&state.start, Some(&last)), &shipped()?, &read);
     let good = match newest {
         Ok(good) => good,
         Err((number, why)) => {
@@ -211,7 +220,7 @@ fn merged(
     let was = state.clone();
     state.ledger = Ledger::start(good.number, &good.commit);
     let paused = used(place, repo, (&was, state), &good)?;
-    if untold(&good, merges.is_some()) {
+    if untold(&good, complete) {
         state.version.untold_since = Some(last);
     }
     Ok(News {

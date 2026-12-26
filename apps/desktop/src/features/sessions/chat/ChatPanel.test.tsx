@@ -3,6 +3,7 @@ import type { ChatItem, ChatMessage, ChatRun, SessionChat, SharedConversation } 
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import * as markdown from '@/components/text/MarkdownView';
+import { homeRows } from '@/features/bots/activity/homeRows';
 import { type Bots, BotsContext } from '@/features/bots/useBots';
 import {
   asking,
@@ -20,7 +21,13 @@ import {
   testBotDetail,
 } from '@/lib/testing';
 import { ChatPanel } from './ChatPanel';
+import { turns } from './navigation/history';
 import { transcriptHolds } from './useChat';
+
+// KaTeX checks standards mode when MarkdownView imports remark-math, before tests run.
+vi.hoisted(() => {
+  Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat', configurable: true });
+});
 
 beforeEach(() => localStorage.clear());
 
@@ -466,15 +473,19 @@ test('a command its agent answers with a reply says nothing of missing output', 
 test('chat_long_history searches, recycles and reads a streaming Bot Home', async ({
   onTestFinished,
 }) => {
-  // happy-dom omits the standards-mode flag that KaTeX checks on import.
-  Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat', configurable: true });
   onTestFinished(() => {
-    Reflect.deleteProperty(document, 'compatMode');
     vi.restoreAllMocks();
     localStorage.removeItem('mesa.chat.default.reading');
     localStorage.removeItem('mesa.chat.default.ccddbb11');
   });
   localStorage.setItem('mesa.chat.default.ccddbb11', JSON.stringify('r107'));
+  const brief = '[mesa] You are Scout, a bot: monitor the lamp';
+  const botRows = homeRows(
+    [said('you', brief, 'prompt'), { ...said('agent', 'All clear', 'response'), turnId: 'prompt' }],
+    [{ kind: 'run', id: 'run:lamp', at, source: 'Scheduled', rule: 'watch' }],
+    false,
+  );
+  expect(turns(botRows)[0]).toMatchObject({ id: 'run:lamp', prompt: brief, reply: 'All clear' });
   const messages: ChatItem[] = [];
   for (let i = 1; i <= 108; i++) {
     const turnId = `q${i}`;
@@ -577,6 +588,15 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
     document.querySelector<HTMLButtonElement>(
       `[data-chat-message="r3"] button[aria-label="${label}"]`,
     ) ?? undefined;
+  const marks = document.querySelectorAll<HTMLButtonElement>(
+    'nav[aria-label="Turn minimap"] button',
+  );
+  expect(marks).toHaveLength(45);
+  await press(marks[0], 'Home');
+  await press(marks[0], 'ArrowDown');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Turn 2: Survey 2');
+  await press(marks[0], 'End');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Turn 108: Survey 108');
   await click(action('Raw Markdown'));
   await click(action('Quote message'));
   await click(button('Turn 108: Survey 108'));
@@ -607,6 +627,8 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
       }),
     );
   const render = vi.spyOn(markdown, 'MarkdownView');
+  await live('The lighthouse is on the western shore');
+  expect(document.querySelector('[data-stream-tail]')?.textContent).toContain('shore');
   const table = 'Settled paragraph\n\n| A | B |\n| --- | --- |\n| x | y |\n';
   await live(`${table}| partial`);
   expect(document.querySelector('tbody')?.textContent).toBe('xy');
@@ -620,6 +642,7 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
   expect(render.mock.calls.filter(([p]) => p.text === 'Settled paragraph')).toHaveLength(1);
   render.mockRestore();
   await live(rich, false);
+  expect(document.querySelector('[data-stream-tail]')).toBeNull();
   expect(region()?.textContent).toBe(rich);
   const announcement = region()?.firstChild;
   await live(rich, false);
@@ -642,6 +665,7 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
       (r) => r.textContent === 'Cmd+Enter',
     ),
   );
+  await click(button('Smooth streaming text'));
   await click(button('Spellcheck'));
   await click(button('Turn minimap'));
   await click(button('Show timestamps'));
@@ -651,6 +675,10 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
   expect(document.querySelector('nav[aria-label="Turn minimap"]')).toBeNull();
   expect(document.querySelector('[data-chat-row] time')).toBeNull();
   expect(composer()?.getAttribute('spellcheck')).toBe('false');
+  await live('The light is on');
+  expect(document.querySelector('[data-stream-tail]')).toBeNull();
+  await live(table, false);
+  expect(button('Fit table')).toBeTruthy();
   await fill(composer(), 'Keep the lamp');
   await press(composer(), 'Enter');
   expect(onSend).not.toHaveBeenCalled();

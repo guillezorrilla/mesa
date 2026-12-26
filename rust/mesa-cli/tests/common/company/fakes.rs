@@ -79,6 +79,7 @@ case "$1 $2" in 'bitbucket repo'|'bitbucket pull-requests') name="$2-$3" ;; *) n
 [ -f "$D/$name" ] || { echo "$name: not found" >&2; exit 1; }
 if [ "$(head -c 1 "$D/$name")" = '!' ]; then tail -c +2 "$D/$name" >&2; exit 1; fi
 cat "$D/$name"
+if grep -q '"partial":true' "$D/$name"; then exit 3; fi
 "#;
 
 impl Company {

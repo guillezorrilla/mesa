@@ -40,8 +40,8 @@ export function CloudErrorsPanel(props: {
   filters: CloudFilters;
   /** Names the read in the status line: its projects and env. */
   reading: string;
-  onAsk: (group: CloudErrorGroup) => void;
-  onExplore: (query: CloudFilters) => void;
+  onAsked: () => void;
+  onExplore: (query: CloudFilters, group: CloudErrorGroup) => void;
   onSession: (id: string) => void;
 }) {
   const errors = useOptional('logs.errors', props.filters);
@@ -68,7 +68,12 @@ export function CloudErrorsPanel(props: {
   const items = errorItems(byKey, incidents ?? [], sort, newOnly);
   const first = items[0];
   const chosenKey =
-    selected && byKey.has(selected)
+    selected &&
+    items.some((item) =>
+      item.kind === 'group'
+        ? item.key === selected
+        : item.members.some((member) => member.key === selected),
+    )
       ? selected
       : first?.kind === 'incident'
         ? first.incident.origin
@@ -137,7 +142,7 @@ export function CloudErrorsPanel(props: {
               waiting ? (
                 <ErrorsSkeleton part="list" />
               ) : (
-                <CenteredState message="Errors read here once the range is read." />
+                <CenteredState message="Choose Refresh to read error groups for this time range." />
               )
             ) : items.length ? (
               <ul aria-label="Error groups" className="divide-y">
@@ -167,8 +172,8 @@ export function CloudErrorsPanel(props: {
               <CenteredState
                 message={
                   newOnly
-                    ? 'No new errors in this range.'
-                    : 'No errors in this range. Widen the range or pick another env.'
+                    ? 'No new errors in this range. Turn off New only to see recurring errors.'
+                    : 'No errors in this range. Choose a longer time range or another environment.'
                 }
               />
             )}
@@ -183,15 +188,23 @@ export function CloudErrorsPanel(props: {
               filters={props.filters}
               deploys={deploys}
               onSelect={setSelected}
-              onAsk={props.onAsk}
+              onAsked={props.onAsked}
+              onCarry={cloudSession.carry}
               onFix={cloudSession.fix}
-              onExplore={props.onExplore}
+              onExplore={(query) => {
+                setSelected(chosenKey);
+                props.onExplore(query, chosen);
+              }}
             />
           ) : waiting && !shown ? (
             <ErrorsSkeleton part="detail" />
           ) : (
             <CenteredState
-              message={shown ? 'Pick an error on the left to see it here.' : 'Nothing read yet.'}
+              message={
+                items.length
+                  ? 'Select an error group to see its details.'
+                  : 'Error details appear here when the list has results.'
+              }
             />
           )}
         </div>

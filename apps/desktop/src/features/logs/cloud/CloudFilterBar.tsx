@@ -62,13 +62,13 @@ export function CloudFilterBar(props: {
       />
       {envs.length > 0 && (
         <NativeSelect
-          aria-label="Env"
+          aria-label="Environment"
           size="sm"
           className="text-xs"
           value={props.env}
           onChange={(event) => set({ env: event.currentTarget.value, services: undefined })}
         >
-          <NativeSelectOption value={ALL_ENVS}>All envs</NativeSelectOption>
+          <NativeSelectOption value={ALL_ENVS}>All environments</NativeSelectOption>
           {envs.map((name) => (
             <NativeSelectOption key={name} value={name}>
               {name}
