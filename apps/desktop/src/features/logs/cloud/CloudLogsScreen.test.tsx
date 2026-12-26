@@ -308,6 +308,28 @@ const INCIDENT = {
   ],
 };
 
+test('the group link opens its own occurrences without carrying an unrelated Explorer filter', async () => {
+  const { bridge, calls } = keptBridge();
+  await renderWithMesa(
+    <Harness mode="errors" query={{ text: 'other customer', severity: 'warning', since: '6h' }} />,
+    bridge,
+  );
+  await attached();
+  const row = q('[data-group][aria-pressed="true"]');
+  expect(row?.textContent).toContain('First seen');
+  expect(row?.textContent).toContain('Last seen');
+  expect(row?.textContent).toContain('events');
+  const link = button('View in Logs Explorer', q('[aria-label="Error detail"] header'));
+  const before = lastRead(calls)?.find((arg) => arg.startsWith('--filter='));
+  expect(before).toBeDefined();
+  await click(link);
+  await attached();
+  expect(view().mode).toBe('explorer');
+  expect(lastRead(calls)).toContain(before);
+  expect(lastRead(calls)).toContain('--since=6h');
+  expect(lastRead(calls)).not.toContain('--text=other customer');
+});
+
 test('Errors: incidents and lone groups on the left, the origin open on the right with its stack, variants, context, related groups and actions', async () => {
   const platform = fakePlatform();
   const sent: string[] = [];
