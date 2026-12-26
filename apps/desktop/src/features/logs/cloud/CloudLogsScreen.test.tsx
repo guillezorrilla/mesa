@@ -533,7 +533,14 @@ test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fo
   expect(document.body.textContent).not.toContain('Written from your words');
   // Select an entry, then ask: the prod confirmation first, then the answer cites and suggests.
   await click(q('[data-id="a1"] [role="option"]'));
-  await fill(q<HTMLInputElement>('[aria-label="Search or ask about logs"]'), 'why?');
+  expect(q('[aria-label="Entry actions"]')?.textContent).not.toContain('Ask Claude');
+  await click(button('Explain selection'));
+  const searchBox = q<HTMLInputElement>('[aria-label="Search or ask about logs"]');
+  expect(searchBox?.value).toBe('Explain this entry');
+  expect(reads(calls, 'ask')).toBe(0);
+  await fill(searchBox, 'Root cause of this timeout');
+  expect(q('form[aria-label="Search logs"] button[type="submit"]')?.textContent).toBe('Ask Claude');
+  expect(reads(calls, 'ask')).toBe(0);
   await click(q('form[aria-label="Search logs"] button[type="submit"]'));
   await attached();
   // No service shown maps to a project yet: which code to read is asked once, and kept.
@@ -548,7 +555,7 @@ test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fo
   await attached();
   const asked = calls.filter((argv) => argv[2] === 'ask').at(-1) ?? [];
   expect(asked).toContain('--allow-prod');
-  expect(asked.at(-1)).toBe('About the selected entries [a1]: why?');
+  expect(asked.at(-1)).toBe('About the selected entries [a1]: Root cause of this timeout');
   expect(view().ask).toBe('c1');
 });
 
@@ -743,6 +750,9 @@ test('the fields pane: app fields first, plumbing under More, ids only when sear
   expect(q('[aria-label="Entries over time"]')?.textContent).toMatch(
     /24 entries read, .* per (1|2) s/,
   );
+  expect(q('[aria-label="Entries over time"] h3')?.textContent).toBe('Timeline');
+  expect(q('[aria-label="Fields"] h3')?.textContent).toBe('Fields');
+  expect(document.body.textContent).toContain('24 log entries');
   // An edited query that has not run says so; the placeholder is a generic example.
   await click(button('Show query'));
   const bar = q<HTMLTextAreaElement>('[aria-label="Query"]');

@@ -111,7 +111,7 @@ export function CloudExplorerPanel(props: {
     );
   };
   // The rows keep one actions object; what it calls is read from here at the time of the click.
-  const latest = useLatest({ add, fix: cloudSession.fix, copy, copyText, setClaude });
+  const latest = useLatest({ add, fix: cloudSession.fix, copy, copyText });
   const actions: EntryActions = {
     onSelect: (entry) =>
       setSelected((now) => {
@@ -121,11 +121,6 @@ export function CloudExplorerPanel(props: {
       }),
     onShow: (entry) => latest.current.add(matchingClause(entry)),
     onHide: (entry) => latest.current.add(matchingClause(entry), true),
-    onAsk: (entry) => {
-      setSelected(new Set([entry.id]));
-      latest.current.setClaude(true);
-      setDraft(`Explain this entry [${entry.id}]`);
-    },
     onFix: (entry) => latest.current.fix(entryGroup(entry)),
     onCopy: (entry, format) => latest.current.copy([entry], format),
     onCopyText: (text, what) => latest.current.copyText(text, what),
@@ -135,6 +130,8 @@ export function CloudExplorerPanel(props: {
       <LogSearchField
         filters={props.filters}
         editor={editor}
+        selected={picked.length}
+        onClear={() => setSelected(new Set())}
         busy={ask.busy}
         onSearch={props.onFilters}
         onAsk={onQuestion}
@@ -162,11 +159,6 @@ export function CloudExplorerPanel(props: {
           </Button>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          {picked.length > 0 && (
-            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-              {picked.length} selected · Clear
-            </Button>
-          )}
           {pane.hidden && (
             <Button size="sm" variant="ghost" onClick={() => pane.setHidden(false)}>
               <PanelLeftOpen aria-hidden /> Fields
