@@ -9,6 +9,18 @@ stage=${1:-all}
 case $stage in all | checks | test | mobile | rust-lint | rust-test | rust-mac | native) ;; *) echo "usage: pnpm verify [checks|test|mobile|rust-lint|rust-test|rust-mac|native] [vitest args]" >&2; exit 2 ;; esac
 [ $# -gt 0 ] && shift
 run() { [ "$stage" = all ] || [ "$stage" = "$1" ]; }
+# The app cases of the files named. Half of a case is waiting for a program, so two run for each core.
+app_cases() {
+  cases=''
+  for file in "$@"; do
+    # A name that matches nothing would run nothing, and pass.
+    grep -q "^mod $file;$" rust/mesa-cli/tests/app.rs || { echo "verify: $file is not in rust/mesa-cli/tests/app.rs" >&2; return 1; }
+    cases="$cases $file::"
+  done
+  # shellcheck disable=SC2086 # a file a word
+  RUST_TEST_THREADS=${RUST_TEST_THREADS:-$(($(getconf _NPROCESSORS_ONLN) * 2))} \
+    cargo test --quiet --package mesa-cli --test app --manifest-path rust/Cargo.toml -- $cases
+}
 
 if run checks; then
   pnpm lint
@@ -37,25 +49,25 @@ if run rust-lint; then
   sh scripts/release/no-test-names.sh rust/target/release/mesa
 fi
 if run rust-test; then
-  # The app cases (rust/mesa-cli/tests, which need tmux) and each ported crate's recorded cases
-  # (tests/cases.rs). A part has every nth test file, by name; the first has the unit and doc tests too.
-  part=''
-  [ "$stage" = all ] || part=${1:-}
-  files=''
-  if [ -n "$part" ]; then
-    files=$(cargo metadata --no-deps --format-version 1 --manifest-path rust/Cargo.toml |
-      jq -r '.packages[].targets[] | select(.kind == ["test"]) | .name' | LC_ALL=C sort -u |
-      awk -v k="${part%/*}" -v n="${part#*/}" 'NR % n == k % n { print "--test", $0 }')
-    [ -n "$files" ] || { echo "verify: no tests in part $part" >&2; exit 1; }
-    case $part in 1/*) files="--lib --bins $files" ;; esac
-  fi
-  # shellcheck disable=SC2086 # a flag a name
-  cargo test --quiet --workspace --no-fail-fast --manifest-path rust/Cargo.toml $files
-  case $part in 1/*) cargo test --quiet --workspace --doc --manifest-path rust/Cargo.toml ;; esac
+  # The app cases (rust/mesa-cli/tests, which need tmux) are one program. A part has every nth file
+  # of them, by name; the first has every other test too.
+  part=1/1
+  [ "$stage" = all ] || part=${1:-1/1}
+  files=$(cd rust/mesa-cli/tests && ls ./*.rs | sed 's|^\./||; s|\.rs$||' | grep -vx app |
+    awk -v k="${part%/*}" -v n="${part#*/}" 'NR % n == k % n')
+  [ -n "$files" ] || { echo "verify: no tests in part $part" >&2; exit 1; }
+  others=0
+  case $part in 1/*)
+    cargo test --quiet --workspace --exclude mesa-cli --no-fail-fast --manifest-path rust/Cargo.toml || others=$?
+    cargo test --quiet --package mesa-cli --bins --manifest-path rust/Cargo.toml || others=$? ;;
+  esac
+  # shellcheck disable=SC2086 # a file a word
+  app_cases $files
+  [ "$others" = 0 ]
 fi
 # The part of rust-test a pull request runs on a Mac: mesa-core's unit tests and the app cases of what
 # depends on macOS. The one list of them, by the parts in ci.yml's MAC_PATHS; to add one, name its file
-# in rust/mesa-cli/tests. Cargo fails on a name that is no test. A case that only passes through one of
+# in rust/mesa-cli/tests. A name that is no file of cases fails. A case that only passes through one of
 # those parts stays out: Linux runs it, and main runs it on a Mac.
 if [ "$stage" = rust-mac ]; then
   set -- app_keys app_audit_sink app_share_own app_slack \
@@ -66,9 +78,10 @@ if [ "$stage" = rust-mac ]; then
     app_about app_installs app_update app_whats_new \
     app_open app_panel app_ports app_resize app_send app_sessions app_type app_view app_windows
   echo "rust-mac: mesa-core and $*"
-  # shellcheck disable=SC2046 # a flag a name
-  cargo test --quiet --no-fail-fast --manifest-path rust/Cargo.toml --package mesa-core --package mesa-cli \
-    --lib $(printf -- '--test %s ' "$@")
+  others=0
+  cargo test --quiet --manifest-path rust/Cargo.toml --package mesa-core --lib || others=$?
+  app_cases "$@"
+  [ "$others" = 0 ]
 fi
 if run native; then
   cargo test --quiet --manifest-path apps/desktop/src-tauri/Cargo.toml

@@ -1,8 +1,6 @@
 //! The app cases of `mesa audit verify`: what was done to collected files, and what is no fault.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 

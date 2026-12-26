@@ -1,8 +1,7 @@
 //! The app cases of asking a bot on a ticket or a pull request (ADR-0039), over a fake of each
 //! provider's API and of each forge's CLI.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{LEDGER, once, refused, runs, scheduled, set, tick, with_claude};
 use common::{Live, case};

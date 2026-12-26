@@ -1,10 +1,8 @@
 //! What an HTML page shown beside a session is given (`mesa files preview`), tried by a page that asks
 //! for what is not its own.
-#![cfg(debug_assertions)]
 
 // Only common::Live: the recorded cases' half of the harness goes unused here.
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::{Live, message};
 use serde_json::{Value, json};

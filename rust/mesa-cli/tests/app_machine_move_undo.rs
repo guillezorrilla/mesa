@@ -1,9 +1,7 @@
 //! The app cases of taking a move to a machine back, and of copying again after it or to a machine that was
 //! made again (ADR-0051).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::machine_moves::{
     MOVE, UNDO, all, git, go, odd, row, same, set_up, two, undo, why, wiped,

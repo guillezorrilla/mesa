@@ -1,9 +1,7 @@
 //! The app cases of `mesa installs` (tests/cases), each run by tests/common, and what the install
 //! count (ADR-0026) sends to a broker on this Mac, as a release would.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::sync::{Arc, Mutex};
 

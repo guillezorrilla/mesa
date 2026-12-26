@@ -1,7 +1,6 @@
 //! The app cases of `mesa stop` (tests/cases), each run by tests/common.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::{Live, case};
 use serde_json::json;

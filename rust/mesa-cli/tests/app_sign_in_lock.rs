@@ -1,9 +1,7 @@
 //! What a required company sign-in stops while there is none, for how long one holds without a check, and
 //! what ends it (ADR-0046).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bots::{self, CLAUDE};

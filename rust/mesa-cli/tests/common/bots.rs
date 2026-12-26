@@ -39,7 +39,9 @@ pub const CLAUDE: &str = r#"case "$1" in
   agents) echo '[]'; exit 0 ;;
   --help) echo '(choices: "acceptEdits", "auto", "manual", "dontAsk")'; exit 0 ;;
 esac
-printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
+# Each in one move, as a case that waits for the file reads it at once.
+printf '%s\n' "$@" > "$HOME/new-argv-$MESA_SESSION_ID"
+mv "$HOME/new-argv-$MESA_SESSION_ID" "$HOME/argv-$MESA_SESSION_ID"
 for arg in "$@"; do
   case "$was" in --session-id|--resume) conversation=$arg ;; esac
   case "$arg" in --session-id=*|--resume=*) conversation=${arg#*=} ;; esac
@@ -57,7 +59,8 @@ while IFS= read -r line; do
   case "$line" in *'"type":"user"'*) ;; *) continue ;; esac
   said=$(printf '%s' "$line" | sed 's/.*"content":"\(.*\)"}}$/\1/; s/\\"/"/g')
   case "$said" in '[mesa] You are '*) ;; *) printf '%b\n' "$said" >> "$typed"; continue ;; esac
-  printf '%b\n' "$said" > "$HOME/brief-$MESA_SESSION_ID"
+  printf '%b\n' "$said" > "$HOME/new-brief-$MESA_SESSION_ID"
+  mv "$HOME/new-brief-$MESA_SESSION_ID" "$HOME/brief-$MESA_SESSION_ID"
 done
 "#;
 
@@ -112,7 +115,7 @@ pub fn inside(id: &str) -> [(&str, &str); 2] {
 
 /// The words claude started session `id` with, one a line.
 pub fn argv(live: &Live, id: &str) -> String {
-    once(live, &format!("argv-{id}"), "--allowedTools")
+    once(live, &format!("argv-{id}"), "\n")
 }
 
 /// What session `id`'s Chat was told first: its bot's brief.

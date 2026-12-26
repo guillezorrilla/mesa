@@ -1,8 +1,6 @@
 //! What Mesa says and does on a Linux machine that it does otherwise on a Mac (ADR-0048, ADR-0049).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::systemd::linux;
 use common::{Live, chmod, http, message};
@@ -107,7 +105,9 @@ fn agents_in_the_persons_own_folder_are_found() {
     let own = live.home.join(".local/bin");
     std::fs::create_dir_all(&own).unwrap();
     live.tool("claude", "echo '2.1.300 (Claude Code)'\n");
-    std::fs::rename(live.bin.join("claude"), own.join("claude")).unwrap();
+    let (from, to) = (live.bin.join("claude"), own.join("claude"));
+    std::fs::rename(common::script_body(&from), common::script_body(&to)).unwrap();
+    std::fs::rename(from, to).unwrap();
     // A command SSH runs has no login shell to add the folder.
     assert_eq!(check(&live, "claude")["ok"], true);
     let mut mac = live;

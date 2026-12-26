@@ -1,8 +1,7 @@
 //! The app cases of `mesa prs create`: the branch pushed under its own name, then the pull request,
 //! on GitHub (a fake gh) and on Bitbucket (a fake twg). Origin is a folder: nothing leaves the case.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::{Live, case, message};
 use serde_json::{Value, json};

@@ -204,9 +204,11 @@ esac
 
 /// Puts `cases` of a shell `case "$*"` before those of the fake `tool`.
 pub fn also(live: &Live, tool: &str, cases: &str) {
-    let real = live.bin.join(format!("{tool}-rest"));
-    std::fs::rename(live.bin.join(tool), &real).unwrap();
-    let rest = real.display();
+    let rest = format!("{tool}-rest");
+    let body = std::fs::read_to_string(super::script_body(&live.bin.join(tool))).unwrap();
+    live.tool(&rest, &body);
+    let rest = live.bin.join(rest);
+    let rest = rest.display();
     live.tool(
         tool,
         &format!("case \"$*\" in\n{cases}\nesac\nexec '{rest}' \"$@\"\n"),

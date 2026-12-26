@@ -1,9 +1,7 @@
 //! `mesa prs merge` and `mesa prs resolve` on GitHub and Bitbucket, behind a fake gh and twg, and what
 //! `prs show` and `prs finish` say of a merge and of a branch that moved.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::bots::{done, scout};
 use common::prs::{HEAD, also, on_bitbucket, on_github};

@@ -1,8 +1,6 @@
 //! The app cases of the keys that hide where a folder's history does not show them (ADR-0051).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;

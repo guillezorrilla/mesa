@@ -1,9 +1,7 @@
 //! The app cases of connecting a machine (ADR-0055): `mesa machines connect`, over a fake `ssh` that keeps
 //! OpenSSH's own rules of keys and sign-ins.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;

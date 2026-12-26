@@ -1,10 +1,8 @@
 //! The app cases of how `mesa prs` and `mesa prs show` wait: who I am is asked once, projects and the parts of
 //! one pull request are read side by side, one that fails holds back no other, and what was last read
 //! shows at once, but is never acted on.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::prs::{HEAD, also, on_bitbucket};

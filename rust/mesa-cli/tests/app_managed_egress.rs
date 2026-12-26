@@ -1,9 +1,7 @@
 //! What the company turns off of what Mesa sends (ADR-0043), from the CLI, a hook, the scheduler and
 //! the processes that live long.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};

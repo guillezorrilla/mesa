@@ -63,11 +63,15 @@ case "$mode" in
   old) read -r l; echo "$hello"; cat >/dev/null; exit 0 ;;
   # After so many requests, or replies, over all connections, the next one is lost with its connection.
   cut*|lost*) what=${{mode%%[0-9]*}}
-    count() {{ while IFS= read -r l; do
-      n=$(cat "$HOME/ssh.mode"); n=${{n#"$what"}}
-      [ "$n" -gt 0 ] || {{ rm "$HOME/ssh.mode"; [ "$what" = cut ] || kill $$; break; }}
-      printf '%s' "$what$((n-1))" > "$HOME/ssh.mode"; printf '%s\n' "$l"
-    done; }}
+    # Perl, as a shell reads a line of 4 MB in 4 million reads.
+    count() {{ perl -e '$| = 1; my ($what, $shell, $mode) = @ARGV;
+      while (my $line = <STDIN>) {{
+        my $n = 0;
+        if (open my $f, "<", $mode) {{ $n = <$f>; close $f; $n =~ s/^$what//; }}
+        if ($n <= 0) {{ unlink $mode; kill "TERM", $shell if $what ne "cut"; last; }}
+        open my $f, ">", $mode; print $f $what . ($n - 1); close $f;
+        print $line;
+      }}' "$what" $$ "$HOME/ssh.mode"; }}
     case "$what $last" in
       *git*) ;;
       cut*) count | there; code=$?; [ -f "$HOME/ssh.mode" ] || exit 255; exit $code ;;

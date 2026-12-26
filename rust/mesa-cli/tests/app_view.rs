@@ -1,8 +1,6 @@
 //! The app cases of `mesa view` (tests/cases), each run by tests/common.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::bots::{once, record};
 use common::{Live, case, until};

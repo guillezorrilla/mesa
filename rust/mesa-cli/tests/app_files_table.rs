@@ -1,9 +1,7 @@
 //! A CSV or TSV file shown as a table (`mesa files table`), which never writes it.
-#![cfg(debug_assertions)]
 
 // Only common::Live and case: the rest of the harness goes unused here.
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::{Live, case, message};
 use serde_json::{Value, json};

@@ -1,9 +1,7 @@
 //! The app cases of `mesa machines move` (ADR-0051): two invented homes over the fake `ssh`, what is on
 //! each before and after a copy, one that is cut off and a clash.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;

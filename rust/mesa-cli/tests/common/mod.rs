@@ -311,9 +311,7 @@ impl Live {
 
     /// A fake tool on the case's PATH (and MESA_TEST_BIN), replacing the refusing one.
     pub fn tool(&self, name: &str, body: &str) {
-        let path = self.bin.join(name);
-        let _ = std::fs::remove_file(&path);
-        script(&path, body);
+        script(&self.bin.join(name), body);
     }
 
     pub fn managed_file(&self) -> PathBuf {
@@ -618,13 +616,12 @@ fn lay_out_home(home: &Path) {
 
 fn fake_tools(bin: &Path, root: &Path) {
     let refuse = |tool: &str| format!("echo 'fake {tool}: refused in an app case' >&2\nexit 97\n");
-    let program = |tool: &str, body: String| (bin.join(tool), format!("#!/bin/sh\n{body}"));
-    let mut tools: Vec<(PathBuf, String)> = Vec::new();
-    tools.extend(REFUSED.iter().map(|tool| program(tool, refuse(tool))));
-    let scripted = SCRIPTED.iter();
-    tools.extend(
-        scripted.map(|(tool, answers)| program(tool, format!("{answers}{}", refuse(tool)))),
-    );
+    for tool in REFUSED {
+        script(&bin.join(tool), &refuse(tool));
+    }
+    for (tool, answers) in SCRIPTED {
+        script(&bin.join(tool), &format!("{answers}{}", refuse(tool)));
+    }
     let tmux = match on_path("tmux") {
         None => "echo 'app case: no tmux on PATH' >&2\nexit 1\n".to_owned(),
         // rust's tmux-safe guard: this case's TMUX_TMPDIR only, and no -S outside the case.
@@ -651,9 +648,7 @@ fn fake_tools(bin: &Path, root: &Path) {
             real = real.display(),
         ),
     };
-    tools.push(program("tmux", tmux));
-    // Before the links, so that none is written through.
-    programs(&tools);
+    script(&bin.join("tmux"), &tmux);
     for path in READERS {
         let name = Path::new(path).file_name().unwrap();
         std::os::unix::fs::symlink(path, bin.join(name)).unwrap();
@@ -997,8 +992,27 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
+/// A program at `path` that runs `body`, kept beside it as `<path>.sh`. The program is a link to one
+/// starter for the whole test process: macOS checks a file the first time it runs, which takes
+/// longer than most of what a case runs. Replace one with `Live::tool`: to write into it changes all.
 fn script(path: &Path, body: &str) {
-    programs(&[(path.to_owned(), format!("#!/bin/sh\n{body}"))]);
+    static STARTER: OnceLock<PathBuf> = OnceLock::new();
+    let starter = STARTER.get_or_init(|| {
+        let file = base().join("starter");
+        programs(&[(file.clone(), "#!/bin/sh\n. \"$0.sh\"\n".to_owned())]);
+        file
+    });
+    let kept = script_body(path);
+    for old in [path, &kept] {
+        let _ = std::fs::remove_file(old);
+    }
+    std::fs::write(kept, body).unwrap();
+    std::fs::hard_link(starter, path).unwrap();
+}
+
+/// Where the program `script` made at `path` keeps what it runs.
+pub fn script_body(path: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.sh", path.display()))
 }
 
 /// Each file written with its text, to be run. A shell writes them: a child that another test's

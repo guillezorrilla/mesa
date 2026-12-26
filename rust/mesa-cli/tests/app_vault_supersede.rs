@@ -1,9 +1,7 @@
 //! A decision that replaces an earlier one: `mesa vault save decision --supersedes`, a capture's
 //! `supersedes`, and what search, context and read then say.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::bots::{mesa, refused};

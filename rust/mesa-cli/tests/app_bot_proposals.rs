@@ -1,7 +1,6 @@
 //! The app cases of what a bot proposes and the person answers (ADR-0039).
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{done, inside, propose, refused, scout, set, tick};
 use common::{Live, case};

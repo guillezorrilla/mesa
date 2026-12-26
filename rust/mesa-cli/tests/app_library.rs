@@ -1,9 +1,7 @@
 //! `mesa library` against a git repository on this Mac in the company host's place: joining, taking
 //! approved versions, and each way round the approval of docs/spikes/org-repo.md refused.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::company::{ADA, BO, CY, Company, EVE, GH_ME, SKILL, skill};
 use common::touch::Touch;

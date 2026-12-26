@@ -1,8 +1,6 @@
 //! `mesa share`: a session sealed into a file or shared by link, and read again.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::share::{
     EXPIRES, ID, KEYS, Store, conversation, no_key_in, nowhere_but_the_keychain, owner_of, refused,

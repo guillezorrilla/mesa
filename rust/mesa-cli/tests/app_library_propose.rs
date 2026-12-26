@@ -1,10 +1,8 @@
 //! `mesa library change`, `diff`, `drop` and `propose`: a person's own copy of a company Skill, and what
 //! leaves the Mac, against fakes of GitHub's API, the Secure Enclave and ssh-keygen
 //! (tests/common/company.rs), and a git repository on this Mac.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::company::{BO, Company, REPO, SKILL, skill};
 use common::message;

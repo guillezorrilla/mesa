@@ -1,7 +1,6 @@
 //! The app cases of `mesa prs` (tests/cases), each run by tests/common.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::prs::{GH, HEAD, also, on_bitbucket, on_github};
 use common::{Live, bots, case, files, message, until};

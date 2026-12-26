@@ -1,9 +1,7 @@
 //! The app cases of a machine's sign-in to GitHub and Bitbucket (ADR-0057), over stand-ins for SSH, both
 //! hosts and their programs.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::io::Write;
 use std::path::PathBuf;

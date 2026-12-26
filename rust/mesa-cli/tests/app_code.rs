@@ -1,8 +1,6 @@
 //! The app cases of what a machine's projects need of their hosts (ADR-0057), and of the programs put there.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::code_hosts::Hosts;
 use common::http;
@@ -223,8 +221,11 @@ fn makers(hosts: &Hosts, wrong: bool) {
         ("arm64", "arm64")
     };
     let inside = format!("gh_9.0.1_linux_{gh_arch}");
-    let gh = std::fs::read(there.bin.join("gh")).unwrap();
-    let twg = std::fs::read(there.bin.join("twg")).unwrap();
+    let whole = |tool: &str| {
+        let body = std::fs::read(common::script_body(&there.bin.join(tool))).unwrap();
+        [b"#!/bin/sh\n", &body[..]].concat()
+    };
+    let (gh, twg) = (whole("gh"), whole("twg"));
     let packed = there.root.join("packed");
     std::fs::create_dir_all(packed.join(&inside).join("bin")).unwrap();
     std::fs::write(packed.join(&inside).join("bin/gh"), gh).unwrap();

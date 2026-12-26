@@ -1,9 +1,7 @@
 //! The app cases of a machine with more than one GitHub account (ADR-0057), over stand-ins for SSH, GitHub and
 //! gh: `pebble` is the account that was there first and `kelp` the other one.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use std::io::Write;
 use std::path::PathBuf;

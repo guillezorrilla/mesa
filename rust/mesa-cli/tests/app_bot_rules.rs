@@ -1,7 +1,6 @@
 //! The app cases of a bot's rules (ADR-0039): asked in its Home by the automations tick.
-#![cfg(debug_assertions)]
 
-mod common;
+use crate::common;
 
 use common::bots::{
     LEDGER, chat, hook, inside, later, once, refused, runs, scheduled, scout, set, tick,

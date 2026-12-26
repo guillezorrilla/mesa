@@ -1,8 +1,6 @@
 //! The app cases of a repository that arrives on a machine as git has it here (ADR-0051).
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::machine_moves::{git, go, odd, two, why};
 
