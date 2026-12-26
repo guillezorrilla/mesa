@@ -1,4 +1,5 @@
 import type { PhonePairing } from '@mesa/core/phone';
+import { router } from 'expo-router';
 import Monitor from 'lucide-react-native/icons/monitor';
 import { Suspense } from 'react';
 import { View } from 'react-native';
@@ -41,7 +42,14 @@ export function MacCard({ pairing }: { pairing: PhonePairing }) {
           <MacSeenLine info={info} />
         </Suspense>
         <Separator />
-        {path ? <MacPathRow path={path} /> : null}
+        {path ? (
+          <MacPathRow
+            path={path}
+            onPress={() =>
+              router.push({ pathname: '/connection', params: { mac: pairing.pairingId } })
+            }
+          />
+        ) : null}
         <InfoRow label="Pairing" value={pairing.pairingId} />
         <View className="flex-row gap-2 pt-1">
           <Button size="sm" variant="secondary" disabled={checking} onPress={refresh}>

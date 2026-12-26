@@ -996,7 +996,12 @@ Not: inbox (the Mac's notices), queue.
 
 ## Direct path
 
-The way the Phone reaches its Mac without the Broker: a socket of the Phone listener's own, on the Mac's LAN or Tailscale address, which the phone dials when the Mac tells it where (sealed, over the relay) and uses while it answers; elsewhere the boxes go by the relay. The same sealed boxes travel either way. Settings shows Direct or Relay per Mac. ADR-0028.
+The way the Phone reaches its Mac without the Broker: a socket of the Phone listener's own, on the Mac's LAN or Tailscale address, which the phone dials when the Mac tells it where (sealed, over the relay) and uses while it answers; elsewhere the boxes go by the relay. The same sealed boxes travel either way. Settings shows Direct or Relay per Mac, and that row opens Connection: how the line is doing in a sentence, the usual time of a call, and Copy, which takes the newest 20 calls (name, time, path and outcome, held in memory only, never what they said). ADR-0028.
+
+## Kept answer
+
+The Mac's last answer to one of the Phone's calls (the sessions, the Inbox, usage, pull requests, the session opened last), kept on the phone per Pairing and shown with its age ("Updated 3 min ago") while the Mac is asked again, or under the offline note when it does not answer. Unpair removes them. ADR-0027.
+Not: cache, offline mode.
 
 ## Phone push
 
