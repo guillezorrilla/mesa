@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesa 0.7.0 | Mesa</title>
+<meta name="description" content="Release notes for Mesa 0.7.0">
+<link rel="canonical" href="https://mesaai.dev/changelog/0.7.0">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/changelog/0.7.0">
+<meta property="og:title" content="Mesa 0.7.0 | Mesa">
+<meta property="og:description" content="Release notes for Mesa 0.7.0">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a aria-current="page" href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><article class="wrap prose release"><a href="/changelog">All releases</a><h1>Mesa 0.7.0</h1><time>2026-11-20</time><h3>Added</h3>
+<ul>
+<li>Command cards in Chat: a slash command such as <code>/usage</code>, <code>/model</code> or Codex's <code>/status</code> shows its panel in the chat in its own colours, live while it is open, with Esc, arrow, Tab and Enter keys to drive it and Open in terminal for anything more. (#1176)</li>
+<li>Chat mode for sessions: switch a Claude Code or Codex session between Terminal and Chat from its header or with Cmd+Shift+J, read its prompts and replies as a conversation with formatted Markdown, and type into the same running agent from the composer. Settings &gt; Terminal chooses which view new sessions open in, and <code>mesa chat &lt;id&gt;</code> prints the conversation. (#1174)</li>
+<li>Prompts and tool steps in chat: a permission or question prompt is answered from the chat, and what the agent did between replies shows as one row such as &quot;Read 3 files, ran 2 commands&quot; that opens to the steps. (#1175)</li>
+<li>Slash commands in chat: typing <code>/</code> at the start of the composer lists the commands and skills your session's agent has, Claude Code or Codex, and <code>mesa commands</code> prints the same list. (#1173)</li>
+<li>Leftover tmux servers in the Doctor: it lists the tmux servers left behind by profiles you deleted, and Stop them (or <code>mesa doctor --fix</code>) shuts them down, leaving alone any used within the last hour. (#1237)</li>
+<li>Unread sessions stand out on the phone: in the Agents list a session with news you have not read is tinted green, as on the Mac, and opening it on the phone marks it read. (#1244)</li>
+<li>Chat (beta) answers and stops from the keyboard: a permission or question card shows its options numbered, a number key selects one and Enter gives it, and while the agent works the Send button becomes Stop and Esc stops it, also from the CLI with <code>mesa interrupt</code>. (#1232)</li>
+<li>Model, effort, mode, context and usage controls for Structured sessions: a row under Chat's composer shows what the agent confirmed and changes it while the session runs, and <code>mesa sessions model</code>, <code>mesa sessions mode</code> and <code>mesa sessions controls</code> do the same from the CLI (Codex takes a new model and effort from its next turn). (#1213)</li>
+<li>Structured sessions on the phone: a session's screen shows the same chat as the Mac's, a reply growing as the agent writes it, and a reply sent from the phone reaches the agent through Mesa. (#1215)</li>
+<li>Prompt suggestions in Structured chat: after a turn, the prompt Claude Code predicts you send next shows dim in the empty composer, Tab or the Right arrow takes it and typing replaces it, and <code>mesa chat --json</code> includes it as <code>suggestion</code>. (#1221)</li>
+<li>Answer a Structured session's permission and question requests from Mesa: the card in the app, the phone and <code>mesa answer</code> allow (always, where Claude offers it) or deny with an optional reason, approve or decline a Codex command, and send an AskUserQuestion answer back as the chosen options or your typed text. (#1212)</li>
+<li>Messages reach Structured sessions: <code>mesa send</code>, child reports and <code>mesa reports --deliver</code> go to the agent through Mesa, a message sent mid-turn says it is queued, <code>mesa chat</code> shows a reply as it streams, and <code>mesa chat --follow</code> prints each new or changed item as a JSON line. (#1208)</li>
+<li>Settings and model cards in Structured chat: <code>/config</code> opens a searchable form of every setting the agent lists, with switches, choices and current values, and each change shows the agent's answer in the card; <code>/model</code> opens the same model and effort picker as the composer's footer, and <code>mesa sessions config</code> reads the current values from the CLI. (#1219)</li>
+<li>Usage and context cards in Structured chat: <code>/usage</code> shows each limit as a bar with when it resets and what contributes to it in a collapsed list, <code>/context</code> shows the window used and each category's share, and each card keeps the raw text one click away; the usage popover under the composer shows the same bars. (#1220)</li>
+<li>Structured view for Codex sessions: <code>mesa open --agent codex --view structured</code> (or Structured as the default in Settings) runs Codex through its app-server under Mesa, with its reply in <code>mesa chat</code> as it streams and a message sent mid-turn steering the turn, and the Terminal | Chat control (or <code>mesa sessions view</code>) switches it to Codex's own TUI on the same thread and back. (#1210)</li>
+<li>Structured view for Claude Code sessions: <code>mesa open --view structured</code> (and <code>mesa worker --view structured</code>, or Structured as the default in Settings) runs the agent under Mesa in its window, streaming every event to a journal that <code>mesa logs</code> prints. (#1207)</li>
+<li>Switch a Claude Code session between Structured and Terminal view: the Terminal | Chat control (or <code>mesa sessions view &lt;id&gt; structured|terminal</code>) stops one and resumes the same conversation in the same window, and while the agent is working it asks first, with Interrupt and switch or Cancel. (#1211)</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Mesa uses far less CPU while it watches your sessions: the app now keeps one helper process for its commands instead of starting a new one for every refresh, about half the CPU and one process instead of dozens a minute. (#1230)</li>
+<li>The Chat view is now labelled Chat (beta) in the session bar, the switch dialog and Settings; Terminal stays the default for new sessions. (#1223)</li>
+<li>Chat mode reads like a designed chat: one wide column from the replies to a composer docked as a card at the foot, tables drawn as tables, inline code as chips, times on hover, a + to attach an image, and an Edited card after each turn that changed files, whose See all opens the diff. (#1180)</li>
+<li>Mesa refreshes the board with about half the CPU: it asks Claude Code for its list of running sessions at most once a minute instead of on every refresh, and every Mesa command and hook starts faster. A Claude session started outside Mesa may take up to a minute to appear. (#1236)</li>
+<li>Agent hooks and mesa commands run about four times lighter while the app is open: they hand their work to the app's helper process instead of loading all of Mesa each time, and still run on their own when the app is closed. <code>mesa phone serve</code> and the commands that wait (<code>mesa wait</code>, <code>run</code>, <code>check</code>, <code>sources connect</code>, <code>vault capture</code>, <code>import</code> and <code>import refresh</code>) always run as their own process. (#1242)</li>
+<li>The /config card in Chat reads like a settings screen: one list grouped by topic, each setting with a readable name, a short description and one control, and settings at their default marked Default with a reset once changed, and Escape clears the search before it closes the card. (#1235)</li>
+<li>Cheaper coordinator wakes: a child report now asks the coordinator to act in one batch of commands, and mesa worker, open, stop and progress no longer print the whole session record, goal included, back to an agent that just typed it. (#1167)</li>
+<li>A session's chat and the phone's view of a watched session update with less work: each write to a long transcript reads only its new lines instead of the last 2 MB again, about ten times less CPU and a third of the memory peak. (#1241)</li>
+<li>Work on the phone: tickets are grouped by status (In Progress, Ready, Merged and the rest, done ones folded) with a chip per followed view as on the Mac, pull requests get a counted chip per review status, and the app remembers the tab's PRs or Tickets choice, the project, the view and the Agents filters when you leave and come back. (#1165)</li>
+<li>Quieter child reports: a coordinator is no longer woken just because a worker's turn ended without a report or a worker is waiting on you. That news arrives with the worker's next report, or alone after 15 idle minutes, which cut about a quarter of the tokens coordinators spent on reports. (#1166)</li>
+<li>Lighter sessions: Claude Code, Codex and Antigravity sessions now read and save the vault and ask the Decision model through the mesa CLI and its skills, so each session no longer keeps two Mesa server processes of about 50 to 70 MB running. Run Update hooks once so Codex runs the mesa commands without asking and Antigravity drops Mesa's old server entries. (#1239)</li>
+<li>Chat (beta) acts faster: sending, answering a permission or question, and changing the model, effort or mode now run inside the chat's open live stream instead of starting Mesa again each time, so an answer lands in under a tenth of a second and a model or mode change in about a third. (#1225)</li>
+<li>Chat (beta) answers at once: a model, effort or mode you pick shows straight away with a spinner until the agent confirms, a prompt or slash command shows the moment you press Enter, a permission or question card appears as soon as the agent asks, and a slash command run again shows its card again. (#1224)</li>
+<li>Chat (beta) picks its model and mode as Claude Desktop does: the footer opens a menu with the models by name and number keys 1 to 4, an Effort submenu and More models, and a Mode menu that names each mode and what it does, for Claude Code and now Codex too, whose approval presets can change mid-session; typing /model opens the menu instead of a card. (#1231)</li>
+<li>Chat on the live stream for Structured sessions: a reply appears as it is written and settles in place, the slash menu lists the commands and skills the session's agent reported, and slash commands show their output as text instead of a card read off the terminal. (#1214)</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>The app window no longer scrolls as a whole: a trackpad scroll or a focus change can't push the title bar out of view and leave empty space at the bottom. (#1217)</li>
+<li>Session cards show the agent's last reply as plain text: no stray asterisks, backticks or list dashes from its Markdown. (#1248)</li>
+<li>Slash commands in Chat put the command you typed in full first, so typing /usage and pressing Enter runs /usage, not /usage-credits. (#1247)</li>
+<li>Switching a Claude Code session to Chat no longer ends it when Claude's experimental Code Mode is on: Claude resumes a Code Mode conversation only in its terminal, so Mesa now says so and keeps the session in Terminal view; restoring such a session reopens it in Terminal view. (#1250)</li>
+<li>Switching a session between Terminal and Chat keeps it in the same window, so the app's Terminal goes on showing that session's agent instead of another session's. (#1226)</li>
+<li>Copying from a session's terminal keeps box drawing, accents and other non-ASCII text intact, instead of pasting as garbled characters like <code>‚îÇ</code>. (#1216)</li>
+<li>The app no longer grows in memory as you click through sessions: it keeps the selected session's terminal and the three you looked at most recently, and closes older hidden ones, which attach again with their history when you select them. (#1240)</li>
+</ul>
+</article></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

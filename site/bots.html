@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bots and Slack | Mesa</title>
+<meta name="description" content="Scout investigates a missing forecast, checks the fix and brings a pull request back to the team. Its memory, work list and weekly budget stay in Mesa.">
+<link rel="canonical" href="https://mesaai.dev/bots">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/bots">
+<meta property="og:title" content="Bots and Slack | Mesa">
+<meta property="og:description" content="Scout investigates a missing forecast, checks the fix and brings a pull request back to the team. Its memory, work list and weekly budget stay in Mesa.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a aria-current="page" href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><section class="heading wrap"><p class="label">Bots and Slack</p><h1>Give your team a bot they can ask in Slack.</h1><p>Scout investigates a missing forecast, checks the fix and brings a pull request back to the team. Its memory, work list and weekly budget stay in Mesa.</p><div class="actions"><a class="button" href="/docs/bots">Read the guide</a><a href="/download">Get Mesa</a></div></section><div class="wrap feature"><a class="screen" href="/img/bots.webp" aria-label="Enlarge screenshot. Scout reports 24 passing tests and asks whether to open a pull request. Its Home panel lists the next steps and weekly spend."><img fetchpriority="high" src="/img/bots.webp" alt="Scout reports 24 passing tests and asks whether to open a pull request. Its Home panel lists the next steps and weekly spend."></a><div class="steps prose"><section><h2>Give your bot a job</h2><p>Open <strong>Bots</strong> in the sidebar and choose <strong>+</strong>. Pick a template for CI failures, ticket triage or pull request review, or start with a goal. Choose a project and an agent. Try a specific goal such as &quot;Keep station imports green and flag any new failures.&quot;</p>
+</section><section><h2>Connect Slack</h2><ol>
+<li>Run <code>mesa slack manifest --link</code> and use the link to create your own Slack app. Install it in the workspace. Create an app-level token with <strong>connections:write</strong> and copy the bot token from OAuth &amp; Permissions.</li>
+<li>Copy your Slack member ID from your profile. Run <code>mesa slack connect --me YOUR_MEMBER_ID</code> on the Mac that will run your bot. Paste the two tokens only at the hidden prompts. Mesa checks them and saves them in Keychain.</li>
+<li>Invite the app into a channel. Mention the app, then the bot name, as in <strong>@Mesa scout Why did forecasts disappear after the deploy?</strong> Include the details in the mention. The app cannot read the rest of the thread.</li>
+<li>Check <code>mesa slack status</code> if nothing arrives. Keep the Mac awake. The bot answers in the thread after its Home chat is free.</li>
+</ol>
+</section><section><h2>Choose who can ask</h2><p>Only you can ask by default. Use <code>mesa slack askers add MEMBER_ID</code> for someone you trust. Their requests reach an agent running with your access. Use a read-only bot for questions, set a weekly budget and pause the bot when you need to.</p>
+</section></div><div class="actions"><a href="/docs/bots">Bots and Slack documentation</a><a href="/features">All features</a></div></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

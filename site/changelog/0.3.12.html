@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesa 0.3.12 | Mesa</title>
+<meta name="description" content="Release notes for Mesa 0.3.12">
+<link rel="canonical" href="https://mesaai.dev/changelog/0.3.12">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/changelog/0.3.12">
+<meta property="og:title" content="Mesa 0.3.12 | Mesa">
+<meta property="og:description" content="Release notes for Mesa 0.3.12">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a aria-current="page" href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><article class="wrap prose release"><a href="/changelog">All releases</a><h1>Mesa 0.3.12</h1><time>2026-11-02</time><h3>Changed</h3>
+<ul>
+<li>A session started on a ticket works on a branch that reads like its name: the ticket's key, then its title's words, such as har-219-berth-schedule-export, instead of the key alone. <code>mesa open --from &lt;ticket&gt; --worktree</code> names it the same way. (#872)</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>A message Mesa types into a session sends on its own again: a zero-width space, a bidi mark or a stray control character in it made Claude Code hold the message with &quot;Removed 1 invisible character&quot; until someone pressed Enter. Mesa now leaves those characters out. (#872)</li>
+</ul>
+</article></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

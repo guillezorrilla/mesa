@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesa 0.8.0 | Mesa</title>
+<meta name="description" content="Release notes for Mesa 0.8.0">
+<link rel="canonical" href="https://mesaai.dev/changelog/0.8.0">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/changelog/0.8.0">
+<meta property="og:title" content="Mesa 0.8.0 | Mesa">
+<meta property="og:description" content="Release notes for Mesa 0.8.0">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a aria-current="page" href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><article class="wrap prose release"><a href="/changelog">All releases</a><h1>Mesa 0.8.0</h1><time>2026-11-26</time><h3>Added</h3>
+<ul>
+<li>Cloud Logs: a Logs tab in the sidebar reads Google Cloud Logging for all your GCP projects with your own <code>gcloud</code> sign-in. It opens on Error Reporting's error groups, leaves load balancer and system noise out, lets you explore entries by service, field and trace, and answers questions in a conversation that cites the entries it used and can start a session to fix an error; set it up in the tab, picking projects from a list filtered as you type and envs suggested from your GKE clusters and Cloud Run services, or with <code>mesa logs setup</code>. When gcloud needs you to sign in again, the tab's Sign in to Google Cloud button runs <code>gcloud auth login</code> for you and reads again once you finish in the browser. Explorer's fields pane lists your app's own fields first, with search, value bars, include and exclude, and up to two fields pinned as columns. (#1259)</li>
+<li>Logs panel: a session with a project gets a Logs button that shows its local servers' output live, however they run (Docker containers, server sessions, a JetBrains IDE's console, any terminal through <code>mesa logs run</code>, or a log file anywhere), folds stack traces to your own code, filters to one request from its id, groups identical errors, mutes noisy lines, copies an error with its full stack ready to paste in Slack, Jira or a pull request, and sends the lines you pick to the agent to explain or fix, or starts a session with them; it can take the whole session area, and a project can hide it. (#1258)</li>
+<li>Customize the sidebar's tabs: right-click the tab bar to hide Reviews or Logs, drag tabs into your own order, and pick Labels, Compact or Icons; Settings and <code>mesa sidebar tabs</code> do the same, and a hidden tab still opens from Search and shows its count in Notifications. (#1262)</li>
+</ul>
+</article></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Key concepts - Docs | Mesa</title>
+<meta name="description" content="Mesa documentation for Key concepts.">
+<link rel="canonical" href="https://mesaai.dev/docs/concepts">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/docs/concepts">
+<meta property="og:title" content="Key concepts - Docs | Mesa">
+<meta property="og:description" content="Mesa documentation for Key concepts.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a aria-current="page" href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><div class="docs">
+<aside><div class="search"><label><input type="search" placeholder="Search docs" aria-label="Search docs" autocomplete="off" aria-controls="results"><kbd>⌘ K</kbd></label>
+<div id="results" hidden></div></div>
+<button type="button" id="browse" aria-expanded="false" aria-controls="chapters">Browse docs</button>
+<nav id="chapters" aria-label="Documentation"><b>Getting started</b><a href="/docs" >Quick start</a><a href="/docs/concepts" aria-current="page">Key concepts</a><b>Using Mesa</b><a href="/docs/bots" >Bots and Slack</a><a href="/docs/sessions" >Sessions and workers</a><a href="/docs/chat" >Chat and Terminal</a><a href="/docs/logs" >Cloud logs</a><a href="/docs/tickets" >Tasks and tickets</a><a href="/docs/reviews" >Git and reviews</a><a href="/docs/automations" >Automations</a><a href="/docs/vault" >Project memory</a><a href="/docs/decisions" >Faro and Advisors</a><a href="/docs/usage" >Usage and limits</a><a href="/docs/sharing" >Session sharing</a><a href="/docs/machines" >Remote machines</a><a href="/docs/iphone" >Mesa for iPhone</a><b>For teams</b><a href="/docs/enterprise" >Enterprise</a><a href="/docs/company-setup" >Company setup</a><a href="/docs/company-people" >On a work Mac</a><a href="/docs/company-sign-in" >Work sign-in</a><a href="/docs/audit-log" >Audit log</a><b>Reference</b><a href="/docs/cli" >CLI reference</a><a href="/docs/troubleshooting" >Troubleshooting</a><a href="/docs/privacy" >Privacy</a></nav></aside>
+<article class="prose"><div class="tools"><a href="/docs/concepts.md">Raw Markdown</a><button type="button" data-copy="/docs/concepts.md">Copy Markdown</button></div>
+<h1>Key concepts</h1><h2 id="agent">Agent</h2>
+<p>Claude Code, Codex or Antigravity CLI running with your own sign-in.</p>
+<h2 id="bot">Bot</h2>
+<p>A named agent with its own ongoing chat, goals, workers and memory.</p>
+<h2 id="advisor">Advisor</h2>
+<p>A bot that checks plans and answers questions for other bots and sessions.</p>
+<h2 id="session">Session</h2>
+<p>One conversation or terminal on a machine. You can leave it running, return to it or pass the work to another agent.</p>
+<h2 id="worktree">Worktree</h2>
+<p>A separate checkout of a Git repository. Use one per session to keep parallel edits apart.</p>
+<h2 id="worker">Worker</h2>
+<p>A child session that handles part of a job and reports its result to the coordinator.</p>
+<h2 id="task-graph">Task graph</h2>
+<p>A plan that records tasks and what each task must wait for. It survives a change of session.</p>
+<h2 id="decision-gate">Decision gate</h2>
+<p>A choice that pauses a task until a person answers.</p>
+<h2 id="handoff">Handoff</h2>
+<p>A fresh session that continues a goal using a note about what is verified and what remains.</p>
+<h2 id="vault">Vault</h2>
+<p>The Markdown folder where a profile keeps project notes, decisions and summaries.</p>
+<h2 id="guardrail">Guardrail</h2>
+<p>A check before an action. It can allow the action, ask for confirmation or block it.</p>
+<h2 id="machine">Machine</h2>
+<p>A Linux host with its own agents, sign-ins and vault, managed over SSH from the Mac.</p>
+
+<nav class="pager" aria-label="More guides"><a href="/docs"><small>Previous</small>Quick start</a><a href="/docs/bots"><small>Next</small>Bots and Slack</a></nav></article>
+<nav class="outline" aria-label="On this page"><b>On this page</b><a href="#agent">Agent</a><a href="#bot">Bot</a><a href="#advisor">Advisor</a><a href="#session">Session</a><a href="#worktree">Worktree</a><a href="#worker">Worker</a><a href="#task-graph">Task graph</a><a href="#decision-gate">Decision gate</a><a href="#handoff">Handoff</a><a href="#vault">Vault</a><a href="#guardrail">Guardrail</a><a href="#machine">Machine</a></nav></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

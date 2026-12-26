@@ -1,23 +1,20 @@
 <p align="center">
-  <img src="docs/assets/mesa-mark.png" width="112" height="112" alt="The Mesa mark">
+  <img src="docs/assets/mesa-mark.png" width="86" height="86" alt="Mesa">
 </p>
 
-<h1 align="center">Every agent remembers your project.</h1>
+<h1 align="center">Ask in Slack. Review in Mesa.</h1>
 
 <p align="center">
-  <strong>Mesa</strong> is the Mac app above Claude Code, Codex and Gemini.<br>
-  One shared memory across every project, your tickets and pull requests in one place, and proof of what it changed.<br>
-  Bots that keep working toward your goals, and an iPhone app to answer and steer every session away from your desk.
+  Give a bot a job in Slack. Follow its work on your Mac. Answer from your iPhone.<br>
+  Mesa runs <strong>Claude Code, Codex and Antigravity CLI</strong> with your own sign-ins and a shared memory of your projects.
 </p>
 
 <p align="center">
-  <a href="https://github.com/guillezorrilla/mesa/releases/latest/download/Mesa_universal.dmg"><strong>Download for macOS</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://forms.gle/NT6UXQe61MiSM7P26">iPhone beta</a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://mesaai.dev">Website</a>
-  &nbsp;&middot;&nbsp;
-  <a href="#quick-start">Quick start</a>
+  <a href="https://github.com/guillezorrilla/mesa/releases/latest/download/Mesa_universal.dmg"><strong>Download for Mac</strong></a>
+  &nbsp;&middot;&nbsp; <a href="https://mesaai.dev/bots">Explore Bots</a>
+  &nbsp;&middot;&nbsp; <a href="https://mesaai.dev/docs">Documentation</a>
+  &nbsp;&middot;&nbsp; <a href="https://mesaai.dev/download#linux">Linux CLI</a>
+  &nbsp;&middot;&nbsp; <a href="https://forms.gle/NT6UXQe61MiSM7P26">iPhone beta</a>
 </p>
 
 <p align="center">
@@ -27,143 +24,109 @@
   <img src="https://img.shields.io/badge/macOS-14%2B-lightgrey?logo=apple" alt="macOS 14 or later">
 </p>
 
-<p align="center">
-  <img src="site/img/02-diff.webp" alt="A Claude Code session reads the team's decision from the vault before writing code, with the Diff panel showing everything it changed since main">
-</p>
+[![Scout reports 24 passing tests and asks whether to open a pull request. The bot's Home panel shows its work list and weekly budget.](site/img/bots.webp)](https://mesaai.dev/bots)
 
-## Why Mesa
+## Bots and Slack
 
-Running agents side by side is solved: every agent manager gives you a board of terminals, and Claude Code and Codex now ship one of their own. Mesa works on what they leave out: **what each agent knows when it starts, and whether that help actually works.**
+> **Maya in #incidents** &nbsp; @Mesa scout Why did forecasts disappear after the deploy?
 
-> In paired tests, Claude Code solved **12 of 12** tasks with Mesa and **0 of 12** without it. Codex went from **3 to 10 of 12**, in about a fifth of the time per solved task. ([evaluation](docs/spikes/decision-assistance-evaluation.md))
+Scout finds 412 failures. The importer saved `LC-04` as `LC-4`. A decision in the project vault explains why the public ID must stay stable. Scout checks both formats, then asks whether to open a pull request.
 
-- **One memory, every agent.** Decisions, notes and session summaries land in one Obsidian vault of plain Markdown on your Mac. The next session reads it, in any project, with any agent. Import context from Jira, Confluence, Notion, Linear, ClickUp and GitHub.
-- **Proof, not promises.** A feature that claims to make agents better ships only if it beats plain Claude Code or Codex in a paired test. **Impact** shows what Mesa decided and kept for you, and what happened next; mark any moment **Not right**.
-- **Your whole workday.** Tickets from Jira, Linear, ClickUp and GitHub Issues, PR reviews on GitHub and Bitbucket, and a diff for every session, next to the agents doing the work.
-- **Bots that stay on the job.** Give one a goal and it keeps working toward it, on its own schedule, and brings you only what needs you.
-- **Use every agent, depend on none.** Claude Code, Codex and Gemini (through Antigravity CLI) run unchanged with your own subscriptions. No Mesa account and no API key.
+Give your own bot a standing goal, choose who can ask it for help, and set a weekly budget. A bot can work from a Slack mention, a ticket, a pull request or a schedule. Its chat, memory and work list stay together.
 
-## Bots
+**[Connect Slack](https://mesaai.dev/docs/bots#connect-slack)** · [Create a bot](https://mesaai.dev/docs/bots) · [Set up a schedule](https://mesaai.dev/docs/automations)
 
-A bot is a named agent that stays: one chat you always come back to, a memory in your vault, and its own workers.
-
-<p align="center">
-  <img src="site/img/09-bots.webp" alt="The bot Scout: its chat explains why main was red, and its panel shows one decision that needs you, the work in progress, planned and closed, and what it spent this week">
-</p>
-
-- **Goals it measures.** Give a bot a standing goal with milestones. A Heartbeat or a daily, weekly or monthly check-in wakes it to work toward them.
-- **Asked from anywhere.** Mention it in Slack, label a ticket `bot:<name>`, or start a comment with `@mesa <name>` on a ticket or a pull request (GitHub, Bitbucket, Jira, Linear, ClickUp). It works on your Mac and answers there, and you choose who else may ask.
-- **An Advisor before you.** An Advisor bot answers your sessions' questions and checks their plans and pull requests first. What only you can decide waits for you.
-- **You stay in charge.** A bot proposes changes to its own setup, and you apply, decline or undo them. A read-only bot answers and changes nothing. See what each one costs, set a weekly budget, and pause it at any time.
-- **Ready to start.** Pick a template (CI failures, Pull request review, Ticket triage and more), or let Mesa suggest bots from the work you repeat. Share one as a file.
-
-## Mesa for iPhone
-
-Your Mac keeps doing the work; your phone keeps you in it. Mesa for iPhone is in **private beta on TestFlight**: [request access](https://forms.gle/NT6UXQe61MiSM7P26) with your email and you get an invite, then pair it from **Settings > Phone** on your Mac (or `mesa phone pair`) by scanning the QR code.
+## From a production error to a patch
 
 <table>
-  <tr>
-    <td align="center" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/phone-agents-dark.webp"><img src="site/img/phone-agents-light.webp" width="240" alt="The Agents tab: one session needs you, two are working and three are done, across three projects"></picture></td>
-    <td align="center" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/phone-prompt-dark.webp"><img src="site/img/phone-prompt-light.webp" width="240" alt="A session asking permission to run pnpm test export, with Allow and Deny on the phone"></picture></td>
-    <td align="center" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/phone-chat-dark.webp"><img src="site/img/phone-chat-light.webp" width="240" alt="A session chat on the phone: the agent explains what it found, edits a file, and a live line says it is running the tests"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">Every session</td>
-    <td align="center">Allow or deny</td>
-    <td align="center">Watch it work</td>
-  </tr>
+<tr>
+<td width="50%" valign="top">
+
+**Investigate Cloud logs**
+
+Compare a spike with a deploy. Ask your agent about a group of Google Cloud errors, then choose **Fix in session**.
+
+[![Cloud logs with an error group selected, its stack trace and the option to start a fix](site/img/logs.webp)](https://mesaai.dev/docs/logs)
+
+</td>
+<td width="50%" valign="top">
+
+**Inspect the conversation**
+
+Search earlier turns, expand commands and edits, or switch to Terminal. Keep drafts and attachments as you move between sessions.
+
+[![Find in Chat highlights the forecast question and reply](site/img/chat.webp)](https://mesaai.dev/docs/chat)
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Start with a ticket**
+
+Follow Jira, Linear, GitHub Issues and ClickUp together. Ask for an investigation or start the implementation on a branch.
+
+[![A Jira ticket open beside the Tasks list](site/img/ticket.webp)](https://mesaai.dev/docs/tickets)
+
+</td>
+<td valign="top">
+
+**Review before posting**
+
+Check GitHub and Bitbucket pull requests, inspect draft findings and send line notes back to the agent in one prompt.
+
+[![Reviews lists pull requests waiting on you, with file counts and checks](site/img/reviews.webp)](https://mesaai.dev/docs/reviews)
+
+</td>
+</tr>
 </table>
 
-- **Pinged when it matters.** A notification when a session asks a question, needs permission or finishes while you are away, and badges for what needs you.
-- **Every session, live.** Needs you, Working and Done across your projects and Macs. A session's chat shows the agent's commands, reads and edits as they happen, and its terminal in its own colours.
-- **Reply and answer.** Answer a prompt with the same options as at your desk, or send the next step with a saved prompt or a screenshot; the guardrail checks every reply.
-- **Review and ship.** A session's changes file by file with notes on any line, commit, pull and push; pull requests with checks, threads and drafts, merged from the phone.
-- **Start and steer.** Start a session from a goal, a ticket or a past conversation, follow a coordinator's crew, resolve a decision gate, or drive a plain terminal with its key row.
-- **Inbox and usage.** Your Mac's notices, and what today, each day and each session cost.
-- **Sealed end to end.** Everything between the phone and your Mac is encrypted, so Mesa's relay carries only boxes it cannot open. On the same Wi-Fi or over Tailscale the phone talks to your Mac directly. No account; the Mac has to be awake.
+## Every agent remembers your project
 
-## Mesa on a machine
+Save the decision once. A new agent can find the reason for it even after a handoff. The vault is plain Markdown on your machine. Read it in Mesa, Obsidian or your editor, and bring in selected notes from Jira, Confluence, Notion, GitHub, ClickUp and Linear.
 
-New in 1.1. Run Mesa on a Linux machine of your own, and use it from the Mac app over SSH. Its sessions and bots go on day and night, also while your Mac sleeps.
+[![A Vault search opens the decision to preserve station IDs and the reason behind it](site/img/vault.webp)](https://mesaai.dev/docs/vault)
 
-- **Connect with one field.** Type `user@address` in **Settings > Machines > Add machine**, say yes to the machine and give your password once. Mesa makes a key of its own and installs itself after your yes. `mesa machines connect`
-- **Or let Mesa make one at Google, AWS or Azure.** Sign in, choose a name and a place, and press Create. It costs money there until you delete it, which Mesa does with its disk. `mesa machines create google|aws|azure`
-- **Bring your work.** One press copies your projects, ended sessions, bots, automations, settings and vault, or what you choose of them. Mesa asks before a file that may hold keys goes, the originals stay on your Mac, and bots start there only when you say so. `mesa machines move`
-- **Connect your code.** Sign the machine in to GitHub or Bitbucket from your Mac's browser. Git then pulls and pushes in every terminal there, and pull requests work. Nothing of your Mac's sign-ins or keys goes along. `mesa machines code`
-- **Its notes on your Mac.** The machine has the vault, and your Mac keeps a copy for reading.
+**Faro** can surface a relevant note and ask for evidence when a session claims to be done. **Advisors** check plans and pull requests. **Impact** shows which decisions reached a session, how confident Mesa was and what happened next.
 
-**Tried for real:** a machine at Google Cloud made by hand, with Claude Code and Antigravity. **Not tried for real yet:** one that Mesa makes at Google, AWS or Azure, Codex on a machine, and a sign-in to GitHub or Bitbucket from one. A company's rules on your Mac do not apply on a machine, and Mesa says so.
+In a [paired evaluation](docs/spikes/decision-assistance-evaluation.md#paired-workflows), Claude Code solved 12 of 12 runs with decision assistance and 0 of 12 without it. The six tasks each depended on a convention recorded in a project note.
 
-## Mesa for a company
+[How decisions work](docs/decisions.md) · [See Impact](https://mesaai.dev/features/decisions) · [Share a session](https://mesaai.dev/docs/sharing)
 
-Teach one agent, and the whole team has it. Every part is optional, and Mesa is free.
+## Run a crew across projects
 
-<p align="center">
-  <img src="site/img/11-company-guide.webp" alt="The company guide: a list of steps, from rules for agents to inviting your people, beside the question Do you want to share skills and bots?">
-</p>
+Give one agent the goal and let it start workers in separate Git worktrees. Watch for questions, permission requests and blockers on the Session Board, or open the Office to see each project as a room.
 
-- **Shared skills, bots and notes.** They live in a private repository of yours at GitHub or Bitbucket. A skill your team merges there reaches everyone in the library, and each person picks the bots they want. `mesa library`
-- **Rules for agents.** Choose which agents people can start, whether they ask before they act, and what Mesa may use.
-- **Shared sessions** that only your own people can open, or none.
-- **Work sign-in** before anyone starts an agent in Mesa ([how it works](docs/company-sign-in.md)).
-- **A record of the work,** without what people ask or what agents answer ([what is in it](docs/audit-log.md)).
-- **Your own server** in your Cloudflare account, if you do not want to use Mesa's ([how to set it up](docs/broker.md#a-broker-of-your-own)).
-
-**To start,** open **Settings > Organization > Set up Mesa for a company**, and try it on one Mac first. Rules, the sign-in and the record need an app that manages your Macs; sharing skills alone does not. [The guide for whoever sets it up](docs/company-setup.md) has every step, and [what people see](docs/company-people.md) is a page of its own.
-
-**What it does not do:** it does not stop a person who controls their Mac. **Not tried for real yet:** a Mac managed by a real device management product, sign-in with Microsoft, Okta or others, a Google Workspace with accounts on a second domain, and [what the guide lists](docs/company-setup.md#not-tried-for-real).
-
-## Features
+[![The Office shows eight sessions across three projects, each at its own desk](site/img/office.webp)](https://mesaai.dev/docs/sessions)
 
 | | |
 | --- | --- |
-| **Shared vault** | Project hubs, decisions with confidence, session summaries and a project map, captured as a session goes and read by every agent through the same `mesa-vault` tools. Adds only a few hundred tokens to a session. |
-| **Decision model** (optional) | CLEF (free on Cloudflare, about 1,000 decisions a day) or Jev hands each agent the project note that matters for your prompt, spots a session waiting for you when hooks are silent, and sends an agent back once for proof when it says "done" without it. |
-| **A vault that stays current** | A new decision can replace an earlier one, search shows what holds now, and Tidy up finds replaced and repeated notes for you to archive. `mesa vault tidy` |
-| **Impact** | What Mesa decided for you (a note brought into a prompt, a question the rules missed, a risky command stopped), who decided, how sure, and what happened next. `mesa impact` |
-| **Tickets** | Follow a Jira sprint, Linear cycle, ClickUp list or GitHub repo. **Investigate** finds the root cause with proof and leaves the code as it was; **Start goal** finishes the ticket, proven by tests and checks, then commits on a branch and pushes it. |
-| **PR reviews** | Every GitHub and Bitbucket pull request that needs you, across projects. Review sessions leave drafts only you can see, never approve or merge, and a re-review marks your earlier comments addressed or not. Reply to or resolve a thread, and merge the way the repository does, on either. |
-| **Diff per session** | Each session in its own worktree or branch; the Diff panel shows everything it changed since its base branch, in a folder tree. Leave notes on any line and send them to the agent as one prompt. One session can span several repositories on the same branch. |
-| **Prompts as buttons** | A session asking to run a command or make an edit, or asking a question, shows its options as buttons. `mesa prompt`, `mesa answer` |
-| **Crews** | A coordinator plans tasks with dependencies and hands each to a worker in its own worktree, on a cheaper model if you like. Workers report done, failed or blocked, ask questions, and merge back. Each is a card in the coordinator's chat to message, stop or give more work, and decision gates wait for your choice. `mesa worker`, `mesa tasks` |
-| **Git with an agent** | Commit messages and pull request text written for you, a failed pre-commit hook or a merge conflict handed to an agent to fix, and Discard changes. **Put it on GitHub** creates the repository for a project that is only on your Mac. `mesa git message`, `mesa git resolve` |
-| **Terminal or Chat** | Open a session in its own terminal or as a chat, and switch at any time in the same conversation. |
-| **Share a session** | Send a link to a sealed copy, without the keys Mesa recognizes. A colleague reads it in a browser or continues from it in Mesa, and it ends after 7 days unless you choose otherwise. It can go to a bucket of your own instead of Mesa's store, which was not tried with a real provider yet. `mesa share` |
-| **Handoff** | Pass a session to another agent, in the same tool or a different one, with its goal and a note, before its context fills. |
-| **Board** | Every session from every project, working, idle, done or waiting for you, with its branch, pull request, lines changed and last reply. Tile several in a grid; sessions keep running when the app closes. |
-| **Office** | A pixel office with one room per project, where every session is a character that types while it works and waves when it needs you. |
-| **Never lose a session** | Unread sessions turn green until you open them, sessions a restart closed come back on their own, archived ones wait in Archived, and idle ones can sleep to free memory and wake when you return. |
-| **Work apart from personal** | Copy chosen projects, with their notes, sessions and bots, to another profile. You see what goes first, and the originals stay until you remove them. `mesa profile move` |
-| **Bring what you have** | Mesa finds your last 30 days of Claude Code and Codex conversations and adopts them as sessions you can resume. |
-| **Guardrails** | Risky actions are allowed, asked or blocked, and every block is saved as a Receipt with its evidence. |
-| **Automations** | Start a session, ask a bot or run a skill on a schedule in plain words, when a pull request opens, fails a check or gets a review, on a new ticket, a file change or a session state. Each run says what started it. `mesa automations` |
-| **Cost and plan limits** | Estimated cost per day, model and agent, from public list prices, and how much of each Claude Code, Codex and Antigravity plan limit is used. Mesa can continue a session once its limit resets. `mesa usage limits` |
-| **Cheap by default** | Mesa's own background runs use cheaper models, such as Haiku. |
-| **Small things** | Drop a screenshot on a terminal, open a session's dev server from the title bar (`mesa ports`), run a project's checks with short output (`mesa check`), keep the Mac awake while agents work (`mesa awake`), and clean up finished worktrees. |
-| **CLI** | Every screen has a `mesa` command with `--json`, so scripts and agents can drive Mesa too. |
+| [Automations](https://mesaai.dev/docs/automations) | Trigger work from a schedule, file change, ticket or PR event. Review approvals and run history beside the rule. |
+| [Usage](https://mesaai.dev/docs/usage) | Check subscription limits and resets, compare daily token use and see estimated costs by model and session. |
+| [Remote machines](https://mesaai.dev/docs/machines) | Run bots and sessions on Linux over SSH while your Mac sleeps. Bring your own host or create one in Google Cloud, AWS or Azure. |
+| [Session links](https://mesaai.dev/docs/sharing) | Preview an encrypted snapshot, choose whether to include the diff and set an expiry. A teammate can read it in a browser or continue in Mesa. |
+| [Enterprise](https://mesaai.dev/enterprise) | Share skills, bots and notes in a private repo. Configure work sign-in, approval rules and audit records on managed Macs. |
+
+## Mesa for iPhone
 
 <table>
-  <tr>
-    <td width="33%"><img src="site/img/05-impact.webp" alt="Impact: what Mesa decided and kept for you, and what happened next"></td>
-    <td width="33%"><img src="site/img/03c-pr-comments.webp" alt="A PR review with drafts only you can see and earlier comments marked addressed, partly addressed or not addressed"></td>
-    <td width="33%"><img src="site/img/04-tickets.webp" alt="A project's Linear tickets with Start session, Investigate and Start goal"></td>
-  </tr>
-  <tr>
-    <td align="center">Impact</td>
-    <td align="center">PR reviews</td>
-    <td align="center">Tickets</td>
-  </tr>
-  <tr>
-    <td width="33%"><img src="site/img/09b-bot-goals.webp" alt="A bot's goal, Keep CI on main green, with two milestones and their readings against a target"></td>
-    <td width="33%"><img src="site/img/08-automations.webp" alt="Automations that start on a failed check, a new ticket, a review and a schedule, with what started each run"></td>
-    <td width="33%"><img src="site/img/10-office.webp" alt="The Office: a pixel room for each of three projects, with sessions and bots typing at their desks or resting"></td>
-  </tr>
-  <tr>
-    <td align="center">Bot goals</td>
-    <td align="center">Automations</td>
-    <td align="center">Office</td>
-  </tr>
+<tr>
+<td width="30%"><img src="site/img/phone-agents-dark.webp" alt="Sessions grouped by who needs an answer, who is working and who is done"></td>
+<td width="30%"><img src="site/img/phone-usage-dark.webp" alt="Costs and plan limits on iPhone"></td>
+<td>
+
+**Your Mac keeps working while you're away.**
+
+Filter sessions by project, answer questions and approve or deny commands. Review a diff, leave a note on a line or check your plan limits.
+
+Pair by QR from **Settings > Phone**. Keep the Mac awake. Traffic between the two devices is encrypted end to end.
+
+[Request the TestFlight beta](https://forms.gle/NT6UXQe61MiSM7P26) · [Pair your phone](https://mesaai.dev/docs/iphone)
+
+</td>
+</tr>
 </table>
+
 
 ## Install
 
@@ -195,11 +158,13 @@ mesa open my-app --from ENG-123 --as goal    # finish a ticket on its own branch
 mesa open my-api --with my-web --worktree    # one session in two repositories, one branch
 mesa sessions                                # every session, highest attention first
 mesa worker my-app "Add the CSV export"      # inside a session: a worker that reports back
-mesa handoff <session> --agent codex         # switch agents, keep the context
+mesa handoff SESSION_ID --note handoff.md --agent codex
 mesa bots create scout --goal "Keep CI green"  # a bot that stays on the job
 mesa phone pair                              # pair the iPhone app by QR
 mesa impact                                  # what Mesa decided for you
 ```
+
+[Search all CLI commands](https://mesaai.dev/docs/cli) · [Troubleshooting](https://mesaai.dev/docs/troubleshooting) · [Changelog](https://mesaai.dev/changelog)
 
 ## How it works
 
@@ -224,6 +189,7 @@ Requires Node 24, pnpm 11, Rust stable and tmux.
 
 ```sh
 pnpm install
+pnpm site         # rebuild the static website, guides and changelog
 pnpm dev          # build core and the Rust mesa, watch core, and launch the app
 pnpm verify       # lint, typecheck, test, build: the gate every change passes
 pnpm dev:link     # use this checkout's release build as `mesa` (after cargo build --release --manifest-path rust/mesa-cli/Cargo.toml)

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesa 0.5.0 | Mesa</title>
+<meta name="description" content="Release notes for Mesa 0.5.0">
+<link rel="canonical" href="https://mesaai.dev/changelog/0.5.0">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/changelog/0.5.0">
+<meta property="og:title" content="Mesa 0.5.0 | Mesa">
+<meta property="og:description" content="Release notes for Mesa 0.5.0">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a aria-current="page" href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><article class="wrap prose release"><a href="/changelog">All releases</a><h1>Mesa 0.5.0</h1><time>2026-11-13</time><h3>Added</h3>
+<ul>
+<li>Haptic feedback on your phone: a success tap when pairing, a reply, an answer, a new session or a merge lands, a warning when a guardrail or a conflict holds one back, an error tap when it fails, and a light tick when you change tabs or choices. Turn it off with the Haptics switch in the Mac tab. (#1117)</li>
+<li>Several Macs on one iPhone, and terminals from the phone: the iPhone app pairs with more than one Mac or profile, lists all their sessions in Agents with a filter per Mac, and unpairs each on its own; a plain terminal session opens with its live output, a command line and a key row (Ctrl, Esc, Tab, arrows, Enter), and <code>mesa type</code> and <code>mesa keys</code> do the same from the CLI. (#1104)</li>
+<li>The Inbox and usage on your phone: the Inbox tab lists the Mac's notices with their read state and opens the session or decision each names, and Usage shows estimated cost today, by day and by session with each session's context, and the cost alerts. Settings also picks which pushes the phone gets: when away, always or never, and finished turns on or off. (#1095)</li>
+<li>Pull requests on your phone: the Work tab's PRs list shows the pull requests that need you in Mesa's buckets, and a PR's screen shows its checks, description, your threads and drafts, and its files in the diff viewer; from there you can start a review session, reply to or resolve a thread, discard a draft, send a failed check to the session on the branch, and merge. On your Mac, Resolve on a PR's threads and <code>mesa prs resolve</code> do the same for a thread. (#1111)</li>
+<li>Start work from your phone: in Mesa's iPhone app, the + on Agents starts a session on any project with a goal (your saved prompts and a kept draft), the agent, a checkout, new or existing worktree and branch, and an optional session to wait for, then opens it once you confirm; the guardrail checks the goal first. The Work tab lists each project's followed tickets, assigns one to you and starts a session from it, and Past conversations searches your Claude Code and Codex history across projects and resumes one. (#1101)</li>
+<li>Replies your phone queued, on your Mac: a session's view lists the replies your phone queued while it worked, under the prompt box, each with Remove, and <code>mesa queue list</code> and <code>mesa queue remove</code> do the same; a removal reaches the phone within seconds. (#1098)</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Cheaper Explore agents: in a Mesa session, Claude Code's Explore subagent now runs on Haiku whenever the agent starts it without naming a model, instead of on the session's own model. (#1119)</li>
+<li>A session on your phone now reads like a messages app: the conversation runs oldest to newest with the latest reply just above the reply bar, your own messages as bubbles on the right and the agent's replies full width. It opens at the bottom and stays there as replies arrive; scroll up and it holds still, with a Jump to latest button that counts what came in. Scrolling to the top loads older replies, and queued replies, the pending prompt and the session's output (its last lines, tap to see all) sit at the bottom of the same flow. Your messages and older replies need the Mac on this release; an older Mac still shows its last 5 replies. (#1114)</li>
+<li>The phone listener uses far less of your Mac: it looks at your sessions only when one changes, or every 15 seconds, instead of every 2 seconds, and the phone says your Mac is slow to answer, not asleep or offline, when it heard from it in the last minute. (#1116)</li>
+<li>The phone's tabs are now Agents, Inbox, Work, Usage and Settings: each title sits right under the status bar at the same height, Agents searches from a button beside its title, the Inbox lists the newest notice first and marks one read with a swipe, and the Vault tab is gone. (#1125)</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>A session that finished its turn while a server or monitor keeps running in the background now gets its child sessions' reports, instead of holding them until that work ends. (#1121)</li>
+<li>The phone's Agents tab lists the same sessions as the Mac's sidebar: finished sessions and Mesa's own runs, such as Vault captures and Setup sessions, no longer appear there. (#1103)</li>
+</ul>
+</article></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

@@ -1,120 +1,140 @@
-(() => {
-  const $ = (s, r = document) => r.querySelector(s),
-    $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const nav = $('#nav');
-  addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 8), {
-    passive: true,
+const menu = document.querySelector('#menu');
+const browse = document.querySelector('#browse');
+for (const button of [menu, browse]) {
+  button?.addEventListener('click', () => {
+    button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
   });
+}
 
-  // hero viewer: auto-advancing tabs
-  const viewer = $('#viewer'),
-    imgs = $$('#vstage img'),
-    tabs = $$('.vtab'),
-    DUR = 7000;
-  let cur = 0,
-    timer;
-  viewer.style.setProperty('--dur', `${DUR}ms`);
-  function show(i, focus) {
-    cur = i;
-    imgs.forEach((im, j) => {
-      im.classList.toggle('on', j === i);
-    });
-    tabs.forEach((t, j) => {
-      t.setAttribute('aria-selected', j === i);
-      t.tabIndex = j === i ? 0 : -1;
-      const b = t.querySelector('i');
-      b.replaceWith(b.cloneNode());
-    });
-    if (focus) tabs[i].focus();
-    clearTimeout(timer);
-    if (!reduce) timer = setTimeout(() => show((cur + 1) % imgs.length), DUR);
-  }
-  for (const [i, t] of tabs.entries()) t.addEventListener('click', () => show(i));
-  $('.vtabs').addEventListener('keydown', (e) => {
-    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (d) {
-      e.preventDefault();
-      show((cur + d + tabs.length) % tabs.length, true);
+const switches = document.querySelectorAll('.switches button');
+for (const button of switches) {
+  button.addEventListener('click', () => {
+    for (const choice of switches) {
+      choice.setAttribute('aria-pressed', String(choice === button));
+      document.getElementById(choice.getAttribute('aria-controls')).hidden = choice !== button;
     }
   });
-  viewer.addEventListener('mouseenter', () => {
-    clearTimeout(timer);
-    viewer.classList.add('paused');
-  });
-  viewer.addEventListener('mouseleave', () => {
-    viewer.classList.remove('paused');
-    show(cur);
-  });
-  show(0);
+}
 
-  // workday list
-  const items = $$('.witem'),
-    wimg = $('#wimg');
-  function pick(i, focus) {
-    items.forEach((b, j) => {
-      b.setAttribute('aria-selected', j === i);
-      b.tabIndex = j === i ? 0 : -1;
-    });
-    wimg.style.opacity = 0;
-    setTimeout(
-      () => {
-        wimg.src = items[i].dataset.img;
-        wimg.alt = items[i].dataset.alt;
-        wimg.style.opacity = 1;
-      },
-      reduce ? 0 : 180,
-    );
-    if (focus) items[i].focus();
+for (const link of document.querySelectorAll('.screen')) {
+  link.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    const dialog = document.createElement('dialog');
+    const close = document.createElement('button');
+    close.textContent = 'Close';
+    dialog.setAttribute('aria-label', 'Screenshot');
+    dialog.append(close, link.querySelector('img').cloneNode());
+    dialog.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+async function load(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw Error(response.statusText);
+  return response;
+}
+
+const copy = document.querySelector('[data-copy]');
+copy?.addEventListener('click', async () => {
+  try {
+    const text = await (await load(copy.dataset.copy)).text();
+    await navigator.clipboard.writeText(text);
+    copy.textContent = 'Copied';
+  } catch {
+    copy.textContent = 'Copy failed. Use Raw Markdown';
   }
-  wimg.style.transition = 'opacity .25s ease';
-  for (const [i, b] of items.entries()) b.addEventListener('click', () => pick(i));
-  $('.wlist').addEventListener('keydown', (e) => {
-    const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (!d) return;
-    e.preventDefault();
-    const i = items.findIndex((b) => b.getAttribute('aria-selected') === 'true');
-    pick((i + d + items.length) % items.length, true);
-  });
-  items.forEach((b, i) => {
-    b.tabIndex = i === 0 ? 0 : -1;
-  });
+  setTimeout(() => {
+    copy.textContent = 'Copy Markdown';
+  }, 3000);
+});
 
-  // reveal on scroll, bars fill
-  const io = new IntersectionObserver(
-    (es) =>
-      es.forEach((e) => {
-        if (!e.isIntersecting) return;
-        e.target.classList.add('in');
-        io.unobserve(e.target);
-        if (e.target.hasAttribute('data-bars'))
-          $$('.track i', e.target).forEach((i) => {
-            i.style.width = `${i.dataset.w}%`;
-          });
-      }),
-    { threshold: 0, rootMargin: '0px 0px -40px 0px' },
-  );
-  $$('.rv').forEach((el) => {
-    io.observe(el);
-  });
-
-  $('#copy').addEventListener('click', async (e) => {
-    const b = e.currentTarget,
-      el = $('#cmd');
+const input = document.querySelector('.search input');
+const results = document.querySelector('#results');
+if (input) {
+  const search = input.closest('.search');
+  let entries;
+  const hide = () => {
+    results.hidden = true;
+  };
+  async function update() {
+    if (!input.value.trim()) return hide();
+    results.hidden = false;
+    results.textContent = 'Searching...';
     try {
-      await navigator.clipboard.writeText(el.textContent);
-      b.textContent = 'Copied';
+      entries ??= load('/docs/search.json').then((response) => response.json());
+      const index = await entries;
+      const query = input.value.toLowerCase().trim();
+      if (!query) return hide();
+      const words = query.split(/\s+/);
+      const matches = [];
+      for (const { title, href, text } of index) {
+        const heading = title.toLowerCase();
+        const body = text.toLowerCase();
+        if (!words.every((word) => heading.includes(word) || body.includes(word))) continue;
+        const score = heading.includes(query)
+          ? 3
+          : words.every((word) => heading.includes(word))
+            ? 2
+            : body.includes(query)
+              ? 1
+              : 0;
+        const start = Math.max(0, body.indexOf(words[0]) - 36);
+        matches.push({ score, title, href, snippet: text.slice(start, start + 125) });
+      }
+      matches.sort((a, b) => b.score - a.score);
+      results.textContent = matches.length ? '' : 'No matches. Try a shorter phrase.';
+      for (const match of matches.slice(0, 12)) {
+        const link = document.createElement('a');
+        link.href = match.href;
+        link.textContent = match.title;
+        const detail = document.createElement('small');
+        detail.textContent = match.snippet;
+        link.append(detail);
+        link.addEventListener('click', hide);
+        results.append(link);
+      }
     } catch {
-      const r = document.createRange();
-      r.selectNodeContents(el);
-      const s = getSelection();
-      s.removeAllRanges();
-      s.addRange(r);
-      b.textContent = 'Press Cmd+C';
+      entries = undefined;
+      results.textContent = 'Search could not load. Try again or browse the guides.';
     }
-    setTimeout(() => {
-      b.textContent = 'Copy';
-    }, 1800);
+  }
+  input.addEventListener('input', update);
+  input.addEventListener('focus', update);
+  document.addEventListener('pointerdown', (e) => {
+    if (!search.contains(e.target)) hide();
   });
-})();
+  search.addEventListener('focusout', (e) => {
+    if (!search.contains(e.relatedTarget)) hide();
+  });
+  search.addEventListener('keydown', (e) => {
+    if (results.hidden) return;
+    if (e.key === 'Enter' && e.target === input) results.querySelector('a')?.click();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next =
+        e.target === input
+          ? results.firstElementChild
+          : e.key === 'ArrowDown'
+            ? e.target.nextElementSibling
+            : e.target.previousElementSibling;
+      (next ?? input).focus();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      menu.setAttribute('aria-expanded', 'false');
+      browse.setAttribute('aria-expanded', 'false');
+      input.focus();
+      input.select();
+    }
+    if (e.key === 'Escape' && !results.hidden) {
+      input.focus();
+      hide();
+    }
+  });
+}

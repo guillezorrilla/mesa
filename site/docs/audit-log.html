@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit log - Docs | Mesa</title>
+<meta name="description" content="Mesa documentation for Audit log.">
+<link rel="canonical" href="https://mesaai.dev/docs/audit-log">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/docs/audit-log">
+<meta property="og:title" content="Audit log - Docs | Mesa">
+<meta property="og:description" content="Mesa documentation for Audit log.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a aria-current="page" href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><div class="docs">
+<aside><div class="search"><label><input type="search" placeholder="Search docs" aria-label="Search docs" autocomplete="off" aria-controls="results"><kbd>⌘ K</kbd></label>
+<div id="results" hidden></div></div>
+<button type="button" id="browse" aria-expanded="false" aria-controls="chapters">Browse docs</button>
+<nav id="chapters" aria-label="Documentation"><b>Getting started</b><a href="/docs" >Quick start</a><a href="/docs/concepts" >Key concepts</a><b>Using Mesa</b><a href="/docs/bots" >Bots and Slack</a><a href="/docs/sessions" >Sessions and workers</a><a href="/docs/chat" >Chat and Terminal</a><a href="/docs/logs" >Cloud logs</a><a href="/docs/tickets" >Tasks and tickets</a><a href="/docs/reviews" >Git and reviews</a><a href="/docs/automations" >Automations</a><a href="/docs/vault" >Project memory</a><a href="/docs/decisions" >Faro and Advisors</a><a href="/docs/usage" >Usage and limits</a><a href="/docs/sharing" >Session sharing</a><a href="/docs/machines" >Remote machines</a><a href="/docs/iphone" >Mesa for iPhone</a><b>For teams</b><a href="/docs/enterprise" >Enterprise</a><a href="/docs/company-setup" >Company setup</a><a href="/docs/company-people" >On a work Mac</a><a href="/docs/company-sign-in" >Work sign-in</a><a href="/docs/audit-log" aria-current="page">Audit log</a><b>Reference</b><a href="/docs/cli" >CLI reference</a><a href="/docs/troubleshooting" >Troubleshooting</a><a href="/docs/privacy" >Privacy</a></nav></aside>
+<article class="prose"><div class="tools"><a href="/docs/audit-log.md">Raw Markdown</a><button type="button" data-copy="/docs/audit-log.md">Copy Markdown</button></div>
+<h1>Audit log</h1><p>What a company can collect of the work done in Mesa: one JSON object a line, for each kept Receipt, each session's start and end, each usage reading and each event. The decision and its reasons are in ADR-0044.</p>
+<ul>
+<li><code>mesa audit export --to &lt;dir&gt; --json</code> appends what is new to <code>&lt;dir&gt;/audit-YYYY-MM-DD.jsonl</code> and prints <code>{written, cursor}</code>. Anyone can, for any profile, with or without a managed config. Each folder has a log of its own. What was written stays written: files that were moved away are not made again, and another folder gets everything.</li>
+<li>With <code>audit.sink</code> in the managed config, the scheduler sends the same lines each hour, from the profiles in <code>audit.profiles</code> and no other. <code>mesa audit status --json</code> prints <code>{sink, managed, lastSent, pending, held, lastError}</code>, with <code>profiles</code>, <code>sends</code> (whether this profile is one of them), <code>profileHere</code> (whether any profile on this Mac is) and <code>scheduler</code>.</li>
+</ul>
+<h2 id="a-line">A line</h2>
+<p>Version 1. The fields come in this order, and one with no value is left out.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>v</code></td>
+<td>The version of this form, <code>1</code></td>
+</tr>
+<tr>
+<td><code>log</code></td>
+<td>The id of the log the line is in, a random UUID. One Mac and profile has one log for each place it writes to</td>
+</tr>
+<tr>
+<td><code>seq</code></td>
+<td>The line's number in its log, from 1, with no gap</td>
+</tr>
+<tr>
+<td><code>prev</code></td>
+<td>The SHA-256, in hex, of the line before: its exact bytes, without the newline. Empty in line 1</td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td>The same for the same thing each time, so a line that arrives twice is known</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td><code>receipt</code>, <code>session</code>, <code>usage</code> or <code>event</code></td>
+</tr>
+<tr>
+<td><code>at</code></td>
+<td>When it happened, ISO 8601 in UTC</td>
+</tr>
+<tr>
+<td><code>logged</code></td>
+<td>When the line was made</td>
+</tr>
+<tr>
+<td><code>profile</code>, <code>project</code></td>
+<td>The Mesa profile, and the project when there is one</td>
+</tr>
+<tr>
+<td><code>org</code>, <code>person</code></td>
+<td><code>org.id</code> and <code>org.person</code> of the managed config when the line was made. While a person is signed in with the company (<a href="/docs/company-sign-in">company-sign-in.md</a>), <code>person</code> is <code>&lt;issuer&gt;#&lt;id&gt;</code> of theirs. A variable the device management did not fill in names nobody</td>
+</tr>
+<tr>
+<td><code>mac</code></td>
+<td><code>audit.mac</code> of the managed config, else a random name this Mac keeps in <code>~/.mesa/mac-id</code>. It is not the id of the anonymous install count</td>
+</tr>
+<tr>
+<td><code>app</code></td>
+<td>Mesa's version</td>
+</tr>
+<tr>
+<td><code>action</code></td>
+<td>What was done, from the lists below</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>The id or name of what it was done to</td>
+</tr>
+<tr>
+<td><code>result</code></td>
+<td><code>ok</code>, <code>refused</code> or <code>failed</code></td>
+</tr>
+<tr>
+<td><code>reason</code></td>
+<td>The managed key or a code; never a sentence</td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>What else the kind has, below</td>
+</tr>
+</tbody>
+</table>
+<p>A reader must leave out a field or an action it does not know. New optional fields and new actions keep the version. <code>v</code> rises only when a field changes its meaning or goes.</p>
+<p>A line is about 500 bytes. A text in it is at most 400 characters.</p>
+<h3 id="receipt"><code>receipt</code></h3>
+<p><code>action</code> is <code>receipt.&lt;kind&gt;</code> (docs/receipts.md) and <code>target</code> the Receipt's id. <code>data</code> has the Receipt's <code>type</code>, <code>status</code>, <code>session</code>, <code>actor</code>, <code>agent</code>, <code>org</code>, <code>person</code>, <code>costUsd</code>, its <code>decisions</code> with their probabilities and confidence, <code>dangerousFlags</code>, <code>sandboxOverride</code>, <code>override</code>, <code>via</code>, and counts such as <code>files</code>, <code>turns</code> and <code>bytes</code>. <code>command</code> is the command's name and its flags, each value as <code>***</code>.</p>
+<p>It is not the whole frontmatter, on purpose: a title, a rationale, a path, an error's message and what stood in the command are words someone wrote. A decision an agent saved has its options as <code>option-1</code>, <code>option-2</code>, with the odds they had.</p>
+<p>A Receipt that is changed after its line was written gives another line with the same <code>target</code>, so an edit shows.</p>
+<h3 id="session"><code>session</code></h3>
+<p><code>session.started</code> and <code>session.ended</code>, with the session's id as <code>target</code>. <code>data</code> has <code>type</code>, <code>agent</code>, <code>model</code>, <code>mode</code>, <code>effort</code>, <code>permissionMode</code>, <code>view</code>, <code>parent</code>, <code>checkout</code> (the home folder as <code>~</code>), <code>branch</code>, <code>started</code>, <code>ended</code>, <code>org</code> and <code>person</code>. Its name and its goal are not there. The branch's name and the checkout's path are: a person or an agent chose them, and a branch made from a ticket is named after its title.</p>
+<h3 id="usage"><code>usage</code></h3>
+<p><code>usage.read</code>, with the session's id as <code>target</code>. <code>data</code> has <code>reading</code>, <code>agent</code>, <code>model</code>, <code>tier</code>, <code>tokens</code>, <code>estimatedCostUsd</code> (list prices, not a bill), <code>org</code> and <code>person</code>. An agent may say more about the same message later; of the lines with one <code>reading</code>, the last counts.</p>
+<h3 id="event"><code>event</code></h3>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>log.started</code></td>
+<td>The first line of each log. <code>reason</code> is <code>new</code>, <code>place_changed</code> (another sink, profile or project list) or <code>record_lost</code> (Mesa's own record of what it wrote is gone or does not read). <code>data.before</code> is the <code>log</code>, <code>seq</code> and <code>hash</code> of the last line of the log it follows, when that is known</td>
+</tr>
+<tr>
+<td><code>log.test</code></td>
+<td>Someone tried the place from the guide that sets Mesa up for a company (<a href="/docs/company-setup">company-setup.md</a>). It is the only line of its own log</td>
+</tr>
+<tr>
+<td><code>log.alive</code></td>
+<td>Once a day when there was nothing else to send, so that a silence means something</td>
+</tr>
+<tr>
+<td><code>log.failing</code>, <code>log.caught_up</code></td>
+<td>Sending stopped working, with a code as its <code>reason</code>; it works again</td>
+</tr>
+<tr>
+<td><code>log.unreadable</code></td>
+<td>A record that does not read, so that spoiling a file is seen</td>
+</tr>
+<tr>
+<td><code>log.dropped</code></td>
+<td>The file of events on the Mac grew too large and its older half went; <code>data.events</code> is how many, those sent before among them</td>
+</tr>
+<tr>
+<td><code>config.read</code>, <code>config.changed</code>, <code>config.invalid</code>, <code>config.removed</code></td>
+<td>The scheduler saw the managed config for the first time or usable again, changed, not usable, or gone. <code>data.keys</code>, or <code>data.added</code>, <code>data.changed</code> and <code>data.removed</code>, are names of keys, never a value; <code>data.why</code> is Mesa's own sentence of what is wrong</td>
+</tr>
+<tr>
+<td><code>agent.refused</code>, <code>action.refused</code></td>
+<td>The rules refused an agent or a flag, or something else a person or an agent asked for, a change of a managed setting included. <code>target</code> is the agent or the command, <code>data.command</code> the command, <code>reason</code> the managed key. The same refusal again within an hour gives no line</td>
+</tr>
+<tr>
+<td><code>share.made</code>, <code>share.updated</code>, <code>share.removed</code></td>
+<td>A session was shared. <code>target</code> is the session; <code>data</code> has <code>store</code> (<code>mesa</code> or <code>own</code>), <code>audience</code> (<code>link</code>, or <code>company</code> for its people alone), <code>turns</code>, <code>files</code>, <code>bytes</code> and <code>expiresAt</code>. Not the share's id, link or key</td>
+</tr>
+<tr>
+<td><code>library.joined</code>, <code>library.left</code></td>
+<td>A profile joined a Company library or left it, its repository as <code>target</code></td>
+</tr>
+<tr>
+<td><code>library.adoption_proposed</code></td>
+<td>Someone asked their team to make a repository the Company library, with the pull request's <code>number</code></td>
+</tr>
+<tr>
+<td><code>library.moved</code></td>
+<td>Someone copied the library to another host, its new repository as <code>target</code> and the old one as <code>from</code></td>
+</tr>
+<tr>
+<td><code>library.access_given</code>, <code>library.access_ended</code>, <code>library.person_invited</code></td>
+<td>Someone changed who may open the library's repository, the <code>target</code>; nobody's name or address. <code>data.sure</code> is false when they may still get in. <code>data.only</code> is <code>invitation</code> when their invitation ended and GitHub then refused the rest</td>
+</tr>
+<tr>
+<td><code>library.role_given</code>, <code>library.role_confirmed</code>, <code>library.role_taken</code>, <code>library.owner_changed</code>, <code>library.key_accepted</code></td>
+<td>What the person at this Mac made of the library's people. <code>target</code> is the login at the host; <code>data</code> has its lasting <code>id</code>, and <code>role</code> and <code>parts</code>, or the <code>code</code> of the key</td>
+</tr>
+<tr>
+<td><code>library.proposed</code>, <code>library.sent_back</code></td>
+<td>The person at this Mac sent a change, or sent one back. <code>target</code> is <code>proposal-&lt;n&gt;</code>; <code>data.items</code> has the path of each Skill, bot or note</td>
+</tr>
+<tr>
+<td><code>library.version_approved</code>, <code>library.version_taken_back</code></td>
+<td>The person at this Mac signed the version <code>approved-&lt;n&gt;</code>. <code>data</code> has the <code>proposal</code> and <code>items</code>, or the <code>item</code> and the version it goes back <code>to</code></td>
+</tr>
+<tr>
+<td><code>library.bot_installed</code>, <code>library.bot_improved</code></td>
+<td>A company bot was installed here, or took a change. <code>target</code> is its name in the library; <code>data</code> has the kinds of the changed <code>parts</code> and whether it changed by <code>itself</code> or by the <code>person</code>'s yes, never a text</td>
+</tr>
+<tr>
+<td><code>library.version_used</code>, <code>library.version_refused</code></td>
+<td>This Mac uses the version <code>approved-&lt;n&gt;</code> from now on, or refused it, or the change of roles <code>roles-&lt;n&gt;</code></td>
+</tr>
+<tr>
+<td><code>project.moved_in</code>, <code>project.moved_out</code></td>
+<td>A person moved a project into this profile from another one on the Mac, or out of it. <code>target</code> is the project; <code>data.heldSessions</code> and <code>data.heldReceipts</code> are how many records of the whole move are held back</td>
+</tr>
+<tr>
+<td><code>machine.added</code>, <code>machine.removed</code></td>
+<td>A person added a machine to this Mac's list or took one off (Mesa on another computer, over SSH). <code>target</code> is its name in Mesa, never its address. The rules of the managed config and this log do not cover work on it</td>
+</tr>
+<tr>
+<td><code>machine.created</code>, <code>machine.deleted</code></td>
+<td>A person had Mesa make a machine at Google, Amazon or Microsoft, or delete it there (ADR-0058, ADR-0060). <code>target</code> is its name in Mesa, never its project or its account</td>
+</tr>
+<tr>
+<td><code>machine.vault_sent</code></td>
+<td>A person copied every note of this Mac's vault to a machine. <code>target</code> is the machine's name in Mesa</td>
+</tr>
+<tr>
+<td><code>machine.moved_to</code>, <code>machine.move_undone</code></td>
+<td>A person copied projects, sessions, bots, Automations or settings of this Mac to a machine, or removed that copy there. <code>target</code> is the machine's name in Mesa</td>
+</tr>
+<tr>
+<td><code>records.included</code></td>
+<td>The person let the records that were held back in. <code>data.sessions</code> and <code>data.receipts</code> are how many</td>
+</tr>
+<tr>
+<td><code>signin.in</code></td>
+<td>A person signed in with the company's provider. <code>target</code> is <code>&lt;issuer&gt;#&lt;id&gt;</code>, as in <code>person</code>; <code>data</code> has the <code>provider</code>, the <code>company</code> and the <code>email</code> address, which is in no other line of a sign-in</td>
+</tr>
+<tr>
+<td><code>signin.out</code></td>
+<td>The sign-in is gone. <code>reason</code> is <code>asked</code>, or why the hourly check ended it: <code>invalid_grant</code>, <code>admin_policy_enforced</code>, <code>no_company</code>, <code>company</code>, <code>another_person</code></td>
+</tr>
+<tr>
+<td><code>signin.refused</code></td>
+<td>A sign-in kept nobody. <code>reason</code> is the check that failed or the provider's code</td>
+</tr>
+<tr>
+<td><code>signin.locked</code></td>
+<td>Something did not start for want of a sign-in. <code>target</code> is the command and <code>reason</code> why: <code>nobody</code>, <code>company</code>, <code>provider_changed</code>, <code>grace_over</code>, <code>clock_moved_back</code>, <code>keychain</code>. The same again within an hour gives no line</td>
+</tr>
+</tbody>
+</table>
+<h2 id="what-is-never-in-a-line">What is never in a line</h2>
+<p>A prompt, a goal, a reply, a session's name, a note, a title, a file's content, a transcript, a key and a share link. Each kind names the fields it takes, and every text is then cleaned again of the profile's keys, of the shapes of keys the Guardrail knows, and of the key in a share link.</p>
+<h2 id="which-records-are-sent">Which records are sent</h2>
+<ul>
+<li>Only those of a profile <code>audit.profiles</code> names, also when two profiles share a vault: a Receipt says which profile it is of. <code>audit.projects</code> narrows it to records of those projects; a record of no project is then not sent. An event with no project is about the profile itself and is sent.</li>
+<li><strong>All of a listed profile's records, also those from before the company's file came.</strong> Someone who used a profile named <code>work</code> before has that history sent.</li>
+<li><strong>Not the records that came with projects moved from another profile</strong> (<code>mesa profile move</code>, ADR-0047): what those sessions and Receipts say of the time before the move is held back, in an export too, and <code>held</code> counts it. The log says that the projects came. <code>mesa audit include</code> lets them in, on a person's yes, and they follow with the next numbers. What a moved session does after the move is sent.</li>
+<li>With no such profile on the Mac nothing is sent, and <code>mesa doctor</code> and <code>mesa audit status</code> say so.</li>
+<li>While the managed config cannot be used nothing is sent. What waits is sent once it can.</li>
+</ul>
+<h2 id="where-it-goes">Where it goes</h2>
+<table>
+<thead>
+<tr>
+<th><code>audit.sink</code></th>
+<th>What Mesa does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{dir}</code></td>
+<td>Appends to <code>&lt;dir&gt;/&lt;mac&gt;-&lt;start of the log's id&gt;/audit-YYYY-MM-DD.jsonl</code>, the day being the one it was written on. <code>dir</code> itself must be there: Mesa does not make it, as a share that is not mounted would become a folder on the Mac</td>
+</tr>
+<tr>
+<td><code>{url, tokenKey}</code></td>
+<td>POSTs up to 1000 lines as <code>application/x-ndjson</code>, gzipped, with <code>Authorization: Bearer &lt;token&gt;</code>. Only a 2xx is an arrival; it follows no redirect</td>
+</tr>
+<tr>
+<td><code>{kind: splunk, url, tokenKey}</code></td>
+<td>The same to Splunk's HTTP Event Collector. A <code>url</code> with no path gets <code>/services/collector/event</code>. Each line is the <code>event</code>, as a string, with <code>time</code>, <code>host</code>, <code>source: mesa</code> and <code>sourcetype: mesa:audit</code>; not gzipped. Mesa does not ask for indexer acknowledgement: a 200 counts</td>
+</tr>
+<tr>
+<td><code>{kind: datadog, url, tokenKey}</code></td>
+<td>The same to Datadog's log intake. <code>url</code> is the intake of your site, such as <code>https://http-intake.logs.datadoghq.eu</code>. Each line is the <code>message</code>, with <code>ddsource</code> and <code>service</code> <code>mesa</code>. Datadog dates it by its arrival, as it takes nothing over 18 hours old; the time it happened is <code>at</code> in the line</td>
+</tr>
+<tr>
+<td><code>{kind: s3, endpoint, bucket, region, prefix}</code>, or <code>kind: gcs</code></td>
+<td>PUTs each batch as a file of its own, <code>&lt;prefix&gt;&lt;mac&gt;-&lt;start of the log's id&gt;/&lt;number of its first line&gt;.jsonl</code>, in AWS S3, R2, B2, MinIO or Google Cloud Storage. The key needs to put objects and nothing else. A key that can put can also write over: turn on versioning, or Object Lock, to keep what came first</td>
+</tr>
+</tbody>
+</table>
+<p>Splunk, Datadog, the buckets and the plain address were tested against fakes on this Mac made from the vendors' documents, and <strong>none was tried against the real service</strong>. Splunk's documents do not say whether its collector unpacks gzip, so Mesa sends it plain.</p>
+<p>The token is in the person's login Keychain, as the password of service <code>mesa.audit</code> and account <code>&lt;tokenKey&gt;</code>. For a bucket it is the access key and its secret, under the bucket's own name. <code>mesa audit key</code> puts it there. The token should be able to write and nothing else, as the person can read it.</p>
+<p>A batch that did not arrive is sent again with the same bytes and the same <code>Idempotency-Key</code>, after 1, 2, 4 minutes and so on up to an hour. A server that took a batch and could not say so gets it twice: keep one of each <code>log</code> and <code>seq</code>.</p>
+<p>A listed profile's scheduler cannot be uninstalled. Mesa does not install it by itself: the person's Continue on the page that tells them about the record does (<a href="/docs/company-people">company-people.md</a>), or <code>mesa automations install</code>, and <code>mesa doctor</code> warns while it is not there, or when records have waited more than a day.</p>
+<h2 id="checking-what-came">Checking what came</h2>
+<p><code>mesa audit verify &lt;folder&gt; --json</code> reads every <code>.jsonl</code> file in a folder and the folders in it, on any Mac, and prints <code>{intact, first, problems, repeated, logs}</code>. <code>first</code> names the first line that is wrong: <code>what</code> is <code>changed</code>, <code>removed</code> or <code>put_in</code>, with its <code>log</code>, <code>seq</code>, <code>file</code> and <code>line</code>. It exits 1 when there is one. Lines may be in any order, and a batch that came twice is counted in <code>repeated</code> and is no fault.</p>
+<ul>
+<li>The hash of a line is in the next one, so nothing vouches for the last line of a log, nor shows that lines after it are missing. Compare <code>logs[].last</code> with the time you expect, or wait for the next line. When Mesa started a new log itself, its first line vouches for the end of the one before.</li>
+<li>When two lines that follow each other were both changed, the first is named.</li>
+<li>For Splunk or Datadog, write the <code>event</code> or <code>message</code> strings to a <code>.jsonl</code> file, one a line and unchanged.</li>
+</ul>
+<h2 id="what-the-log-cannot-prove">What the log cannot prove</h2>
+<p>Mesa runs as the person, on a Mac the person uses. So:</p>
+<ul>
+<li>They can stop the log, or change or delete a record before it is sent: hourly, not at once. Mesa sends what it finds.</li>
+<li>They can write lines of their own, true or not, with the token on the Mac. A right chain proves that lines were not changed after they were made, not that what they say is true. <code>person</code> is who signed in or whom the managed config names, not who sat at the keyboard.</li>
+<li>They can start a new log, which looks like a new Mac's. Its first line says so when Mesa made it.</li>
+<li>They can run an agent without Mesa. None of that is here.</li>
+</ul>
+<p>What the company received cannot be changed from that Mac, if the token can only add. The number and the hash show a line that was changed, removed or put in afterwards, and <code>log.alive</code> makes a Mac that went silent stand out. The company has to look for that: Mesa cannot report its own absence.</p>
+
+<nav class="pager" aria-label="More guides"><a href="/docs/company-sign-in"><small>Previous</small>Work sign-in</a><a href="/docs/cli"><small>Next</small>CLI reference</a></nav></article>
+<nav class="outline" aria-label="On this page"><b>On this page</b><a href="#a-line">A line</a><a href="#what-is-never-in-a-line">What is never in a line</a><a href="#which-records-are-sent">Which records are sent</a><a href="#where-it-goes">Where it goes</a><a href="#checking-what-came">Checking what came</a><a href="#what-the-log-cannot-prove">What the log cannot prove</a></nav></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

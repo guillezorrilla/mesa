@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project memory | Mesa</title>
+<meta name="description" content="Write down why station IDs keep their leading zeros. The next session can find that decision, even when you switch from Claude Code to Codex.">
+<link rel="canonical" href="https://mesaai.dev/features/vault">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/features/vault">
+<meta property="og:title" content="Project memory | Mesa">
+<meta property="og:description" content="Write down why station IDs keep their leading zeros. The next session can find that decision, even when you switch from Claude Code to Codex.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a aria-current="page" href="/features">Features</a><a href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><section class="heading wrap"><p class="label">Project memory</p><h1>Every agent remembers your project.</h1><p>Write down why station IDs keep their leading zeros. The next session can find that decision, even when you switch from Claude Code to Codex.</p><div class="actions"><a class="button" href="/docs/vault">Read the guide</a><a href="/download">Get Mesa</a></div></section><div class="wrap feature"><a class="screen" href="/img/vault.webp" aria-label="Enlarge screenshot. The Vault search for station opens the decision to keep leading zeros and the reason behind it."><img fetchpriority="high" src="/img/vault.webp" alt="The Vault search for station opens the decision to keep leading zeros and the reason behind it."></a><div class="steps prose"><section><h2>Keep a decision</h2><p>Choose a vault during setup. Mesa stores notes as local Markdown. Open it in Mesa, Obsidian or your editor. Keep the reason beside a decision so an agent can tell when it applies.</p>
+</section><section><h2>Find it in another session</h2><p>Open <strong>More &gt; Vault</strong>, search for &quot;station&quot; and select the note. Or use <code>mesa vault context lantern-cove --json</code> followed by <code>mesa vault search station --project lantern-cove --json</code>. Use the returned path with <code>mesa vault read PATH</code>.</p>
+</section></div><div class="actions"><a href="/docs/vault">Project memory documentation</a><a href="/features">All features</a></div></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud logs - Docs | Mesa</title>
+<meta name="description" content="Compare an error spike with a deploy, inspect the failing requests and ask your agent what they have in common. Start the fix with the evidence attached.">
+<link rel="canonical" href="https://mesaai.dev/docs/logs">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/docs/logs">
+<meta property="og:title" content="Cloud logs - Docs | Mesa">
+<meta property="og:description" content="Compare an error spike with a deploy, inspect the failing requests and ask your agent what they have in common. Start the fix with the evidence attached.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a aria-current="page" href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><div class="docs">
+<aside><div class="search"><label><input type="search" placeholder="Search docs" aria-label="Search docs" autocomplete="off" aria-controls="results"><kbd>⌘ K</kbd></label>
+<div id="results" hidden></div></div>
+<button type="button" id="browse" aria-expanded="false" aria-controls="chapters">Browse docs</button>
+<nav id="chapters" aria-label="Documentation"><b>Getting started</b><a href="/docs" >Quick start</a><a href="/docs/concepts" >Key concepts</a><b>Using Mesa</b><a href="/docs/bots" >Bots and Slack</a><a href="/docs/sessions" >Sessions and workers</a><a href="/docs/chat" >Chat and Terminal</a><a href="/docs/logs" aria-current="page">Cloud logs</a><a href="/docs/tickets" >Tasks and tickets</a><a href="/docs/reviews" >Git and reviews</a><a href="/docs/automations" >Automations</a><a href="/docs/vault" >Project memory</a><a href="/docs/decisions" >Faro and Advisors</a><a href="/docs/usage" >Usage and limits</a><a href="/docs/sharing" >Session sharing</a><a href="/docs/machines" >Remote machines</a><a href="/docs/iphone" >Mesa for iPhone</a><b>For teams</b><a href="/docs/enterprise" >Enterprise</a><a href="/docs/company-setup" >Company setup</a><a href="/docs/company-people" >On a work Mac</a><a href="/docs/company-sign-in" >Work sign-in</a><a href="/docs/audit-log" >Audit log</a><b>Reference</b><a href="/docs/cli" >CLI reference</a><a href="/docs/troubleshooting" >Troubleshooting</a><a href="/docs/privacy" >Privacy</a></nav></aside>
+<article class="prose"><div class="tools"><a href="/docs/logs.md">Raw Markdown</a><button type="button" data-copy="/docs/logs.md">Copy Markdown</button></div>
+<h1>Cloud logs</h1><a class="screen" href="/img/logs.webp" aria-label="Enlarge screenshot. Cloud logs groups 412 missing station errors and shows the stack, first and last occurrence, and Fix in session."><img loading="lazy" src="/img/logs.webp" alt="Cloud logs groups 412 missing station errors and shows the stack, first and last occurrence, and Fix in session."></a><p>Compare an error spike with a deploy, inspect the failing requests and ask your agent what they have in common. Start the fix with the evidence attached.</p>
+<p>Open <strong>Cloud logs</strong> in the sidebar. Choose your Google Cloud projects on first use. Both tabs use the projects, environment, services and time range you choose.</p>
+<ul>
+<li><strong>What broke after a deploy?</strong> In <strong>Error Reporting</strong>, compare the first occurrence of a group with the deploy markers on its chart. Check the service and revision before drawing conclusions. <strong>New</strong> and <strong>Back again</strong> reflect Google's history across environments.</li>
+<li><strong>Which request failed?</strong> In <strong>Logs Explorer</strong>, enter a request ID or customer name. Choose <strong>ERROR+</strong> for errors and more severe entries. Select a result to inspect its <strong>Payload</strong>.</li>
+<li><strong>Why did it fail?</strong> Ask a question in the error group or in the Explorer search box. In <strong>Auto</strong>, check whether the button says <strong>Search</strong> or <strong>Ask</strong> followed by the agent name before pressing Enter. <strong>Search only</strong> always looks for the words you typed. The selected agent reads a fresh sample of recent logs matching your filters. Your question includes the IDs of selected entries. Older entries may fall outside the sample.</li>
+</ul>
+<h2 id="choose-an-agent">Choose an agent</h2>
+<p>The menu beside <strong>Query library</strong> shows the agent for both tabs. <strong>Mesa default</strong> follows your profile. Pick Claude Code, Codex or Antigravity CLI to override it for Cloud logs on this Mac. Choose <strong>Mesa default</strong> again to follow changes to your profile.</p>
+<p>The choice applies to the next question, summary, query draft or session you start here. A follow-up includes earlier turns, even if you switch agents. Start a new conversation to keep the previous exchange separate. Claude streams its answer and can read mapped project code and run additional read-only log queries. Codex and Antigravity answer from the supplied log context and conversation when the run finishes. If Antigravity skips the workspace hook that guards log access, Mesa withholds the logs and rejects the answer. Choose another agent in the menu. To investigate the code with any agent, choose <strong>Fix in session</strong>.</p>
+<p>On the command line, pass <code>--agent codex</code>, <code>--agent antigravity</code> (also <code>agy</code>) or <code>--agent claude</code> to <code>mesa logs ask</code>, <code>mesa logs query</code> or <code>mesa logs session</code>. The menu only changes the desktop preference.</p>
+<h2 id="where-actions-moved">Where actions moved</h2>
+<table>
+<thead>
+<tr>
+<th>Before the Cloud logs update</th>
+<th>Where to find it now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>More &gt; Logs, local server logs</td>
+<td>Open <strong>Cloud logs</strong> for cloud projects. The <strong>Logs</strong> panel in a session still shows local servers.</td>
+</tr>
+<tr>
+<td>Project setup, recent and starred projects</td>
+<td>Open the project picker to switch projects, star one or browse <strong>Recent</strong>, <strong>Starred</strong> and <strong>All</strong>.</td>
+</tr>
+<tr>
+<td>Edit envs, share views</td>
+<td>Open <strong>Query library</strong> and the <strong>Logs menu</strong> beside <strong>Saved views</strong> to edit environments or import and export views as YAML.</td>
+</tr>
+<tr>
+<td>Environment, services, time range, Your services only</td>
+<td>Use the shared filters above either tab. In <strong>Error Reporting</strong>, use <strong>Refresh</strong> or <strong>Cancel</strong>. In <strong>Logs Explorer</strong>, choose <strong>Try again</strong> after a failed read.</td>
+</tr>
+<tr>
+<td>Sort errors, New only, incidents, likely origin, Summarise</td>
+<td>In <strong>Error Reporting</strong>, sort by count, rise or newest. Use <strong>New only</strong> to narrow the list or <strong>Summarise</strong> for the range. Incident headings explain links between groups.</td>
+</tr>
+<tr>
+<td>Inspect a group</td>
+<td>Select a group to see timing, deploys, counts, stack, message variants, context, related errors and occurrences. Identical neighbours fold together. Use <strong>Load older</strong> to go further back.</td>
+</tr>
+<tr>
+<td>Open all in Explorer, filter by a context value</td>
+<td>Use <strong>View in Logs Explorer</strong> for the group or choose a context value to narrow the search. <strong>Back to error</strong> restores the group, filters and conversation.</td>
+</tr>
+<tr>
+<td>Copy error, open Google</td>
+<td>The group's <strong>Copy</strong> menu includes summary, query and Cloud Console link. <strong>Open in Cloud Console</strong> opens the group directly.</td>
+</tr>
+<tr>
+<td>Ask about this, add entries to Claude</td>
+<td>Ask and follow up in the group. In Explorer select one or more entries, then <strong>Explain selection</strong>. Review or edit the question before submitting it.</td>
+</tr>
+<tr>
+<td>Edit or generate a query</td>
+<td><strong>Show query</strong> opens the Logging editor with field and value suggestions. <strong>Write query</strong> drafts a filter from your words and waits for <strong>Run</strong>. Press <code>/</code> to focus search or the open editor, and Cmd+Enter to run the editor's query.</td>
+</tr>
+<tr>
+<td>Saved views and metric views</td>
+<td>Use <strong>Save as view</strong> in Explorer. <strong>Query library</strong> in either tab has saved views, views from metrics, suggestions and the last five distinct searches in this window for these projects. Recent searches use the current filters for services and time.</td>
+</tr>
+<tr>
+<td>Include, exclude or pin a field</td>
+<td>Search <strong>Fields</strong>, expand <strong>More fields</strong>, add or exclude a value, or choose <strong>Show as column</strong> for up to two fields. Remove a filter chip to undo it.</td>
+</tr>
+<tr>
+<td>Service and severity counts, histogram, deploys</td>
+<td>Check <strong>Fields</strong> and <strong>Timeline</strong> in Explorer. Look at the labels to see whether counts cover the range or only loaded entries.</td>
+</tr>
+<tr>
+<td>Inspect, filter or copy a result</td>
+<td>Expand repeats and long messages. Select an entry for <strong>Show matching</strong>, <strong>Hide matching</strong>, <strong>Copy</strong> and <strong>Payload</strong>. Use <strong>Load older</strong> for earlier entries.</td>
+</tr>
+<tr>
+<td>Ask history, quick prompts and citations</td>
+<td>Reopen a conversation from <strong>Query library</strong> under <strong>Asks</strong>. In the conversation panel, use quick prompts, follow citations, apply or copy a suggested query, or run or save a query from the answer.</td>
+</tr>
+<tr>
+<td>Fix or continue in a session</td>
+<td>Choose <strong>Fix in session</strong> on a group, selected entry or answer. Pick a code project if prompted. <strong>Open in a session</strong> continues the conversation. Production confirmations, masking settings and session guardrails still apply.</td>
+</tr>
+</tbody>
+</table>
+
+<nav class="pager" aria-label="More guides"><a href="/docs/chat"><small>Previous</small>Chat and Terminal</a><a href="/docs/tickets"><small>Next</small>Tasks and tickets</a></nav></article>
+<nav class="outline" aria-label="On this page"><b>On this page</b><a href="#choose-an-agent">Choose an agent</a><a href="#where-actions-moved">Where actions moved</a></nav></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

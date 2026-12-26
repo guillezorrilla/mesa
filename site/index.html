@@ -2,405 +2,50 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mesa: every agent remembers your project</title>
-<meta name="description" content="Mesa is the Mac app above Claude Code, Codex and Gemini: one shared memory of your projects, your tickets and pull requests in one place, proof of what it changed, and an iPhone app to answer and steer every session away from your desk.">
-<meta name="theme-color" content="#08090b">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask in Slack. Review in Mesa. | Mesa</title>
+<meta name="description" content="Give a bot a job in Slack. It runs Claude Code, Codex or Antigravity on your machine, remembers your project and replies in the thread.">
 <link rel="canonical" href="https://mesaai.dev/">
-<link rel="icon" type="image/png" href="/img/mark.png">
-<link rel="apple-touch-icon" href="/img/mark.png">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://mesaai.dev/">
-<meta property="og:title" content="Mesa: every agent remembers your project">
-<meta property="og:description" content="Mesa is the Mac app above Claude Code, Codex and Gemini: one shared memory of your projects, your tickets and pull requests in one place, proof of what it changed, and an iPhone app to answer and steer every session away from your desk.">
+<meta property="og:title" content="Ask in Slack. Review in Mesa. | Mesa">
+<meta property="og:description" content="Give a bot a job in Slack. It runs Claude Code, Codex or Antigravity on your machine, remembers your project and replies in the thread.">
 <meta property="og:image" content="https://mesaai.dev/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<script>document.documentElement.classList.add('js')</script>
 <link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
 </head>
 <body>
-<header class="nav" id="nav">
-  <div class="wrap">
-    <a class="logo" href="#top"><img src="img/mark.png" alt="" width="26" height="26">Mesa</a>
-    <nav class="nav-links" aria-label="Sections">
-      <a href="#iphone">iPhone</a><a href="#memory">Memory</a><a href="#proof">Proof</a><a href="#bots">Bots</a><a href="#workday">Tickets and reviews</a><a href="#company">For a company</a><a href="#faq">FAQ</a>
-    </nav>
-    <div class="nav-right">
-      <a class="btn btn-primary btn-sm" href="https://github.com/guillezorrilla/mesa/releases/latest/download/Mesa_universal.dmg">Download</a>
-    </div>
-  </div>
-</header>
-
-<main id="top">
-  <div class="wrap hero">
-    <a class="news rv" href="#company"><b>New</b>Mesa for a company<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
-    <h1 class="rv" style="--d:1">Every agent remembers your project.</h1>
-    <p class="lede rv" style="--d:2">Mesa is the Mac app above Claude Code, Codex and Gemini. It gives every session one shared memory of your projects, brings in your tickets, docs and pull requests, and shows you exactly what it changed. Bots keep working toward the goals you give them, and on your iPhone you answer and steer every session from anywhere.</p>
-    <div class="ctas rv" style="--d:3">
-      <a class="btn btn-accent" href="https://github.com/guillezorrilla/mesa/releases/latest/download/Mesa_universal.dmg"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c.02 2.6 2.28 3.47 2.3 3.48-.02.06-.36 1.24-1.19 2.45-.72 1.05-1.47 2.1-2.65 2.12-1.16.02-1.53-.69-2.86-.69-1.33 0-1.74.67-2.84.71-1.14.04-2-1.13-2.73-2.18-1.48-2.15-2.62-6.07-1.1-8.72.76-1.31 2.11-2.14 3.58-2.16 1.12-.02 2.17.75 2.86.75.68 0 1.96-.93 3.31-.79.56.02 2.15.23 3.17 1.71-.08.05-1.89 1.1-1.85 3.32ZM14.2 4.89c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.55 1.31-.56.65-1.05 1.68-.92 2.67.97.08 1.96-.49 2.57-1.22Z"/></svg>Download for macOS</a>
-      <a class="btn btn-ghost" href="#memory">See how it works</a>
-    </div>
-    <p class="meta rv" style="--d:4">Free &middot; macOS 14 or later &middot; your own agent subscriptions, no Mesa account</p>
-    <p class="stat rv" style="--d:5"><span>In paired tests, Claude Code solved <strong>12 of 12</strong> tasks with Mesa and <strong>0 of 12</strong> without it.</span><a href="#proof">See the proof</a></p>
-  </div>
-
-  <div class="wrap viewer rv" style="--d:5" id="viewer">
-    <div class="frame"><div class="stage" id="vstage">
-      <img class="on" src="img/02-diff.webp" width="2000" height="1250" alt="A Claude Code session reads a decision from the vault before writing code, with the Diff panel showing everything it changed since main">
-      <img src="img/01-board.webp" width="2000" height="1250" alt="An Investigate session reads a vault note about the login flow, then asks permission to run the test 20 times, highlighted as waiting on the board" loading="lazy">
-      <img src="img/05-impact.webp" width="2000" height="1250" alt="Impact: what Mesa decided and kept for you, and what happened next" loading="lazy">
-      <img src="img/03c-pr-comments.webp" width="2000" height="1250" alt="A pull request review with draft comments only you can see, and earlier comments marked addressed, partly addressed or not addressed" loading="lazy">
-      <img src="img/04-tickets.webp" width="2000" height="1250" alt="A project's Linear tickets, with Start session, Investigate and Start goal on the open ticket" loading="lazy">
-    </div></div>
-    <div class="vtabs" role="tablist" aria-label="Mesa at work">
-      <button type="button" class="vtab" role="tab" aria-selected="true" aria-controls="vstage">Memory at work<small>The agent reads the team's decision first</small><i></i></button>
-      <button type="button" class="vtab" role="tab" aria-selected="false" aria-controls="vstage">Investigate<small>Proof before any fix</small><i></i></button>
-      <button type="button" class="vtab" role="tab" aria-selected="false" aria-controls="vstage">Impact<small>What Mesa decided, and what happened</small><i></i></button>
-      <button type="button" class="vtab" role="tab" aria-selected="false" aria-controls="vstage">PR reviews<small>Drafts only you can see</small><i></i></button>
-      <button type="button" class="vtab" role="tab" aria-selected="false" aria-controls="vstage">Tickets<small>From ticket to pushed branch</small><i></i></button>
-    </div>
-  </div>
-
-  <section class="wrap iphone" id="iphone">
-    <div class="head center rv">
-      <p class="kick">Mesa for iPhone</p>
-      <h2>Your sessions, in your pocket.</h2>
-      <p>Get a ping when a session needs you, read what it did, allow the command, send the next step, review the diff and merge, all from your phone. Your Mac keeps doing the work.</p>
-      <div class="ctas">
-        <a class="btn btn-accent" href="https://forms.gle/NT6UXQe61MiSM7P26">Request TestFlight access</a>
-        <a class="btn btn-ghost" href="#sealed">How pairing works</a>
-      </div>
-      <p class="beta">Private beta on TestFlight. Send your email and you get an invite; then pair from Settings &gt; Phone on your Mac.</p>
-    </div>
-    <div class="phones rv" style="--d:1">
-      <figure class="phone"><img src="img/phone-chat-dark.webp" width="640" height="1391" alt="A session&#39;s chat on the phone: your message, the agent&#39;s finding, an edit, and a live line saying it is running the tests" loading="lazy"><figcaption>Watch it work</figcaption></figure>
-      <figure class="phone"><img src="img/phone-prompt-dark.webp" width="640" height="1391" alt="A session asking permission to run pnpm test export, with Allow and Deny on the phone" loading="lazy"><figcaption>Allow or deny</figcaption></figure>
-      <figure class="phone lead"><img src="img/phone-agents-dark.webp" width="640" height="1391" alt="The Agents tab: one session needs you, two are working and three are done, across three projects" loading="lazy"><figcaption>Every session</figcaption></figure>
-      <figure class="phone"><img src="img/phone-term-dark.webp" width="640" height="1391" alt="A dev server&#39;s terminal on the phone in its own colours, with a key row and a command line" loading="lazy"><figcaption>Live terminal</figcaption></figure>
-      <figure class="phone"><img src="img/phone-usage-dark.webp" width="640" height="1391" alt="Usage on the phone: today&#39;s estimated cost, the last 7 days, this month and a chart of the last 14 days" loading="lazy"><figcaption>What it costs</figcaption></figure>
-    </div>
-    <div class="basics">
-      <div class="rv"><b>Pinged when it matters</b><p>A notification when a session asks a question, needs permission or finishes while you are away. Badges count what needs you.</p></div>
-      <div class="rv" style="--d:1"><b>Every session, live</b><p>Needs you, Working and Done across every project and Mac, each chat showing the commands, reads and edits as they happen.</p></div>
-      <div class="rv" style="--d:2"><b>Reply and answer</b><p>Answer a prompt with the same options as at your desk, or send the next step with a saved prompt or a screenshot. The guardrail checks it first.</p></div>
-      <div class="rv"><b>Review and ship</b><p>A session&#39;s changes file by file with notes on any line, then commit and push. Pull requests with checks and threads, merged from the phone.</p></div>
-      <div class="rv" style="--d:1"><b>Start and steer</b><p>Start a session from a goal, a ticket or a past conversation, run a crew, resolve a decision gate, or drive a plain terminal with its key row.</p></div>
-      <div class="rv" style="--d:2"><b>Inbox and usage</b><p>Your Mac&#39;s notices, read or unread, and what today and each session cost, with a chart you can scrub.</p></div>
-    </div>
-    <div class="sources rv" id="sealed">
-      <div><h3>Sealed between your phone and your Mac.</h3><p>Scan a QR code in Settings &gt; Phone to pair. Everything that passes is encrypted end to end, so Mesa&#39;s relay only carries boxes it cannot open. On the same Wi-Fi or over Tailscale, the phone talks to your Mac directly. No account.</p></div>
-      <div class="chips"><span>Paired by QR</span><span>End-to-end encrypted</span><span>Direct on Wi-Fi</span><span>Tailscale</span><span class="soft">relay anywhere else</span><span class="soft">several Macs</span></div>
-    </div>
-  </section>
-
-  <section class="wrap" id="why">
-    <div class="head rv">
-      <h2>Running agents side by side is solved. Making them better is not.</h2>
-      <p>Every agent manager gives you more terminals, and Claude Code and Codex now ship a board of their own. Mesa works on what they leave out: what each agent knows when it starts, and whether the help it gets actually works.</p>
-    </div>
-    <div class="compare rv">
-      <table>
-        <thead><tr><th scope="col"><span class="lbl">What you get</span></th><th scope="col">Most agent managers</th><th scope="col" class="us">Mesa</th></tr></thead>
-        <tbody>
-          <tr><td>Parallel sessions, worktrees and a diff per session</td><td><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-          <tr><td>One memory shared by every agent and every project<small>Plain Markdown in your own Obsidian vault</small></td><td><span class="no">No</span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-          <tr><td>Context pulled in from Jira, Confluence, Notion, Linear, ClickUp and GitHub</td><td><span class="no">No</span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-          <tr><td>Published, paired evidence that it improves results</td><td><span class="no">No</span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-          <tr><td>A log of what it decided for you, which you can mark wrong</td><td><span class="no">No</span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-          <tr><td>Hand a session to a different agent mid-task</td><td><span class="no">No</span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-          <tr><td>Review your teammates' PRs on GitHub and Bitbucket<small>Not just your own agents' diffs</small></td><td><span class="no">No</span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-          <tr><td>Start work from Jira, Linear, ClickUp or GitHub tickets</td><td><span class="some">Some</span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-          <tr><td>Answer and steer every session from your iPhone<small>End-to-end encrypted, in private beta</small></td><td><span class="some">Some</span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-          <tr><td>A crew of workers that report back to one coordinator</td><td><span class="some">Some</span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-          <tr><td>Free, no account</td><td><span class="some">Some</span></td><td class="us"><span class="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Yes</span></span></td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="compare-note rv">Based on the public pages of local agent managers and the built-in agent views of Claude Code and Codex, November 2026.</p>
-  </section>
-
-  <section class="wrap" id="memory">
-    <div class="split">
-      <div class="copy rv">
-        <p class="kick">One memory</p>
-        <h3>A second brain every agent shares.</h3>
-        <p>What your agents decide lands in one Obsidian vault of plain Markdown on your Mac: project hubs, notes, decisions with their confidence, and session summaries. The next session reads it before it starts, in any project, with any agent.</p>
-        <ul class="ticks">
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Kept automatically.</b> A session's decisions are captured into the vault when it ends.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Yours, in plain files.</b> No vendor's cloud holds it, Obsidian opens it as is, and it outlives any tool.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Light on context.</b> Mesa adds a few hundred tokens to a session; the rest of the window stays for your work.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Kept current.</b> Tidy up finds notes that a newer decision replaced, and you pick which ones to archive.</span></li>
-        </ul>
-      </div>
-      <div class="pic rv" style="--d:1"><img src="img/06-vault.webp" width="2000" height="1250" alt="The vault with the decision Paginate with cursors, not offsets: its probabilities, confidence 0.86, rationale and backlinks" loading="lazy"></div>
-    </div>
-    <div class="sources rv">
-      <div><h3>Bring your team's knowledge in.</h3><p>Connect once, then import issues, pages and docs into a project's vault, where every agent can use them. An import can start a session on its own.</p></div>
-      <div class="chips"><span>Jira</span><span>Confluence</span><span>Notion</span><span>Linear</span><span>ClickUp</span><span>GitHub</span><span class="soft">or any public link</span></div>
-    </div>
-    <div class="flow">
-      <div class="rv"><b>Captured</b><p>Decisions and summaries land in the vault as a session goes.</p></div>
-      <div class="rv" style="--d:1"><b>Brought in</b><p>With a decision model, Mesa hands the agent the note that matters for your prompt.</p></div>
-      <div class="rv" style="--d:2"><b>Handed over</b><p>Pass a session to another agent with its goal and a note, before its context fills.</p></div>
-      <div class="rv" style="--d:3"><b>Adopted</b><p>Your last 30 days of Claude Code and Codex conversations become resumable sessions.</p></div>
-    </div>
-  </section>
-
-  <section class="wrap" id="proof">
-    <div class="head rv">
-      <p class="kick">Proof, not promises</p>
-      <h2>Agents solve more with Mesa, and you can see why.</h2>
-      <p>With a decision model connected, Mesa hands each agent the project note that matters for your prompt. We tested it on six coding tasks that each hinged on a team convention, two runs each.</p>
-    </div>
-    <div class="proof-grid">
-      <div class="trials">
-        <div class="trial rv" data-bars>
-          <div class="trial-top"><h3>Claude Code</h3><span class="delta">0 to 12 solved</span></div>
-          <div class="bar without"><span>On its own</span><div class="track"><i data-w="0"></i></div><b>0/12</b></div>
-          <div class="bar with"><span>With Mesa</span><div class="track"><i data-w="100"></i></div><b>12/12</b></div>
-        </div>
-        <div class="trial rv" style="--d:1" data-bars>
-          <div class="trial-top"><h3>Codex</h3><span class="delta">about 5x faster per solved task</span></div>
-          <div class="bar without"><span>On its own</span><div class="track"><i data-w="25"></i></div><b>3/12</b></div>
-          <div class="bar with"><span>With Mesa</span><div class="track"><i data-w="83.3"></i></div><b>10/12</b></div>
-        </div>
-        <div class="rule rv" style="--d:2"><b>Proven before it ships.</b> A feature meant to make agents better ships only if it beats plain Claude Code or Codex on the same tasks in a paired test, with gates that are never lowered.</div>
-      </div>
-      <div class="impact rv" style="--d:1">
-        <div class="pic"><img src="img/05-impact.webp" width="2000" height="1250" alt="Impact: in the last 7 days Mesa caught 3 questions the rules missed, brought 4 vault notes into prompts and stopped 1 risky command" loading="lazy"></div>
-        <p><b>Impact</b> shows what Mesa decided and kept for you, and what happened next: a note brought into a prompt, a question the rules missed, a risky command stopped, an agent asked for proof when it said "done" without it. Mark any moment <b>Not right</b> and it drops out.</p>
-      </div>
-    </div>
-    <div class="proof-foot rv"><span>The decision model is optional (CLEF is free for about 1,000 decisions a day). With no key, Mesa asks no model.</span><span>Six tasks, two runs each, paired with and without Mesa.</span></div>
-  </section>
-
-  <section class="wrap" id="bots">
-    <div class="split">
-      <div class="copy rv">
-        <p class="kick">Bots</p>
-        <h3>An agent that stays on the job.</h3>
-        <p>Give a bot a goal, such as keeping CI green. It keeps one chat you can always come back to, a memory in your vault, and its own workers, and it brings you only what needs you.</p>
-        <ul class="ticks">
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>It works on its own.</b> A schedule, a failed check, a review or a new ticket wakes it, and so can its goals.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>It shows its progress.</b> Goals have milestones it measures, and its work is a list you can open and answer in place.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>You stay in charge.</b> It proposes changes to its own setup, and you apply, decline or undo them. A read-only bot answers and changes nothing.</span></li>
-        </ul>
-      </div>
-      <div class="pic rv" style="--d:1"><img src="img/09-bots.webp" width="2000" height="1250" alt="The bot Scout: its chat explains why main was red, and its panel shows one decision that needs you, the work in progress, planned and closed, and what it spent this week" loading="lazy"></div>
-    </div>
-    <div class="sources rv">
-      <div><h3>Ask it where the work is.</h3><p>Mention it in Slack, label a ticket or comment on a pull request. It does the work on your Mac and answers in the same thread. You choose who else may ask.</p></div>
-      <div class="chips"><span>Slack</span><span>GitHub</span><span>Bitbucket</span><span>Jira</span><span>Linear</span><span>ClickUp</span></div>
-    </div>
-    <div class="basics">
-      <div class="rv"><b>An Advisor before you</b><p>One bot can answer your sessions' questions and check their plans and pull requests first. What only you can decide waits for you, with what it decided and why.</p></div>
-      <div class="rv" style="--d:1"><b>Ready to start</b><p>Pick a template such as CI failures, Pull request review or Ticket triage, or let Mesa suggest bots from the work you repeat.</p></div>
-      <div class="rv" style="--d:2"><b>A budget you set</b><p>See what each bot costs, cap its week, and pause it at any time. What comes in waits until you resume it.</p></div>
-    </div>
-  </section>
-
-  <section class="wrap" id="workday">
-    <div class="head rv">
-      <p class="kick">Your whole workday</p>
-      <h2>From the ticket to the review, without leaving Mesa.</h2>
-      <p>Your tickets, your teammates' pull requests and every session's changes live next to the agents doing the work.</p>
-    </div>
-    <div class="work">
-      <div class="wlist" role="tablist" aria-label="Workday features">
-        <button type="button" class="witem" role="tab" aria-selected="true" data-img="img/04-tickets.webp" data-alt="A Linear cycle with ticket ENG-123 open and Start session, Investigate and Start goal"><b>Tickets from every tracker</b><span>Follow Jira boards, Linear cycles, ClickUp lists and GitHub Issues per project. <em>Investigate</em> finds the root cause with proof and leaves the code as it was. <em>Start goal</em> finishes the ticket, proven by tests and checks, then commits on a branch and pushes it.</span></button>
-        <button type="button" class="witem" role="tab" aria-selected="false" data-img="img/03-reviews.webp" data-alt="The Reviews tab: GitHub and Bitbucket pull requests that need your review, grouped by project"><b>PR reviews on GitHub and Bitbucket</b><span>See every pull request that needs your review, across all projects. A review session leaves its findings as drafts only you can see, and never approves or merges. A re-review marks each earlier comment addressed, partly addressed or not addressed, and Merge lands it with squash, merge commit or rebase.</span></button>
-        <button type="button" class="witem" role="tab" aria-selected="false" data-img="img/02-diff.webp" data-alt="The Diff panel: 2 commits, 6 files, everything the session changed since main"><b>A diff for every session</b><span>Each session works in its own worktree. The Diff panel shows everything it changed since its base branch, in a folder tree. Leave notes on any line and send them all to the agent as one prompt.</span></button>
-        <button type="button" class="witem" role="tab" aria-selected="false" data-img="img/08-automations.webp" data-alt="Automations: ask a bot about a failed check or a new ticket, start a session on a review, and audit dependencies on weekdays, with what started each run"><b>Automations</b><span>Start a session, ask a bot or run a skill on a schedule you pick in plain words, when a pull request opens, fails a check or gets a review, or when a new ticket appears. Each run says what started it, and it asks you first when you want it to.</span></button>
-        <button type="button" class="witem" role="tab" aria-selected="false" data-img="img/07-cost.webp" data-alt="Usage: the plan limits of Claude Code and Codex with their resets, the cost today and over 7 and 30 days, and daily cost by model"><b>What it costs, and what is left</b><span>Estimated cost per day, per model and per agent across Claude Code, Codex and Antigravity CLI, from public list prices. A status bar shows how much of each plan limit is used, and Mesa can continue a session once its limit resets.</span></button>
-      </div>
-      <div class="wstage rv" style="--d:1"><div class="frame"><div class="stage"><img id="wimg" class="on" src="img/04-tickets.webp" width="2000" height="1250" alt="A Linear cycle with ticket ENG-123 open and Start session, Investigate and Start goal" loading="lazy"></div></div></div>
-    </div>
-    <div class="sources rv" id="share">
-      <div><h3>Share a session with a link.</h3><p>Mesa takes out the keys it recognizes and seals the copy on your Mac. A colleague reads it in a browser, or continues from it in Mesa on their own Mac.</p></div>
-      <div class="chips"><span>Sealed on your Mac</span><span>Read in a browser</span><span>Continued in Mesa</span><span class="soft">ends after 7 days, or when you say</span></div>
-    </div>
-  </section>
-
-  <section class="wrap" id="crew">
-    <div class="head rv">
-      <p class="kick">Crews</p>
-      <h2>One coordinator, many workers, one place to answer.</h2>
-      <p>A session can plan the work as tasks and hand each to a worker in its own worktree. You see the whole crew on one panel and step in only where a choice is yours.</p>
-    </div>
-    <div class="flow">
-      <div class="rv"><b>Planned</b><p>Tasks with what each waits on, so the next ones start as soon as their inputs are done.</p></div>
-      <div class="rv" style="--d:1"><b>Handed out</b><p>Each worker runs in its own worktree, on a cheaper model when the work is mechanical.</p></div>
-      <div class="rv" style="--d:2"><b>Reported</b><p>Workers say done, failed or blocked, with their evidence, and ask the coordinator when they are stuck.</p></div>
-      <div class="rv" style="--d:3"><b>Merged</b><p>Bring a worker&#39;s branch back with one click; a conflict stops cleanly and names the files.</p></div>
-    </div>
-    <div class="basics">
-      <div class="rv"><b>Prompts as buttons</b><p>A session asking to run a command or asking a question shows its options as buttons, on the Mac and on the phone.</p></div>
-      <div class="rv" style="--d:1"><b>Decision gates</b><p>An agent can stop on a choice only you may make; it waits in your Inbox, and one click or tap gives the agent your answer.</p></div>
-      <div class="rv" style="--d:2"><b>The crew in the chat</b><p>Each worker is a card in the coordinator&#39;s chat with its state and lines changed. Message it, stop it, or give it more work when it is done.</p></div>
-    </div>
-  </section>
-
-  <section class="wrap" id="board">
-    <div class="split flip">
-      <div class="copy rv">
-        <p class="kick">And the basics, done well</p>
-        <h3>Every session from every project on one board.</h3>
-        <p>Working, idle, done or waiting for you, with the branch each one is on. Tile several in a grid and keep them running when the app closes.</p>
-      </div>
-      <div class="pic rv" style="--d:1"><img src="img/01b-grid.webp" width="2000" height="1250" alt="The terminal grid with four live sessions from three projects" loading="lazy"></div>
-    </div>
-    <div class="basics">
-      <div class="rv"><b>Terminal or Chat</b><p>Claude Code, Codex and Gemini through Antigravity CLI, unchanged, with your own subscriptions. Open each in a terminal or as a chat.</p></div>
-      <div class="rv" style="--d:1"><b>One session, several repos</b><p>An API and its web client on the same branch, in one session.</p></div>
-      <div class="rv" style="--d:2"><b>A CLI for every screen</b><p>Every action has a <code>mesa</code> command with <code>--json</code>, so scripts and agents can drive Mesa too.</p></div>
-      <div class="rv"><b>Git with an agent</b><p>Commit messages and pull request text written for you, a failed hook or a merge conflict handed to an agent, and a project that is only on your Mac put on GitHub with one button.</p></div>
-      <div class="rv" style="--d:1"><b>Never lose a session</b><p>Unread sessions turn green, sessions a restart closed come back on their own, and idle ones can sleep to free memory and wake when you return.</p></div>
-      <div class="rv" style="--d:2"><b>Small things, handled</b><p>Drop a screenshot on a terminal, open a dev server from the title bar, keep the Mac awake while agents work, and clean up finished worktrees.</p></div>
-    </div>
-    <div class="split">
-      <div class="copy rv">
-        <p class="kick">The Office</p>
-        <h3>See who is busy at a glance.</h3>
-        <p>Every session is a character, with one room per project. They type while they work, wave when they need you and stroll when they are idle.</p>
-      </div>
-      <div class="pic rv" style="--d:1"><img src="img/10-office.webp" width="2000" height="1250" alt="The Office: a pixel room for each of three projects, with sessions and bots typing at their desks or resting" loading="lazy"></div>
-    </div>
-    <div class="term rv" style="margin-top:56px">
-      <div class="term-bar"><i></i><i></i><i></i><span>~/code</span></div>
-<pre><span class="pr">$ </span>mesa open my-app --from ENG-123 --as goal  <span class="cm"># finish a ticket on its own branch</span>
-<span class="pr">$ </span>mesa open my-api --with my-web --worktree  <span class="cm"># one session, two repositories</span>
-<span class="pr">$ </span>mesa worker my-app "Add the CSV export"    <span class="cm"># from a session: a worker that reports back</span>
-<span class="pr">$ </span>mesa handoff 7f2c --agent codex            <span class="cm"># switch agents, keep the context</span>
-<span class="pr">$ </span>mesa phone pair                            <span class="cm"># pair your iPhone by QR</span>
-<span class="pr">$ </span>mesa bots create scout --goal "Green CI"   <span class="cm"># a bot that stays on the job</span>
-<span class="pr">$ </span>mesa impact                                <span class="cm"># what Mesa decided for you</span></pre>
-    </div>
-  </section>
-
-  <section class="wrap" id="machines">
-    <div class="head rv">
-      <p class="kick">New in 1.1 &middot; Machines</p>
-      <h2>Close your Mac. The work goes on.</h2>
-      <p>Run Mesa on a Linux machine of your own, and use it from the Mac app over SSH. Its sessions and bots go on day and night, also while your Mac sleeps.</p>
-    </div>
-    <div class="basics">
-      <div class="rv"><b>Connect with one field</b><p>Type user@address, and Mesa makes a key and installs itself after your yes. No machine yet? Mesa makes one at Google, AWS or Azure after your yes, and deletes it when you say so. You pay the cloud for it.</p></div>
-      <div class="rv" style="--d:1"><b>Bring your work</b><p>One press copies your projects, ended sessions, bots, automations, settings and vault. Mesa asks before a file that may hold keys goes, and the originals stay on your Mac.</p></div>
-      <div class="rv" style="--d:2"><b>Read its notes at home</b><p>The machine has the vault. Your Mac keeps a copy for reading, which follows while the app shows the machine.</p></div>
-    </div>
-    <div class="term rv" style="margin-top:14px">
-      <div class="term-bar"><i></i><i></i><i></i><span>mesa for Linux: Ubuntu 22.04 or newer, x86-64 or arm64</span></div>
-<pre><span class="pr">$ </span>curl -fsSL https://github.com/guillezorrilla/mesa/releases/latest/download/install.sh | sh</pre>
-    </div>
-    <div class="limits untried rv">
-      <h3>What was tried, and what was not</h3>
-      <p>Mesa ran on a real machine at Google Cloud that was made by hand, with Claude Code and Antigravity. A machine that Mesa makes at Google, AWS or Azure, and Codex on a machine, have not been tried for real. A company's rules on your Mac do not apply on a machine, and Mesa says so.</p>
-    </div>
-  </section>
-
-  <section class="wrap" id="company">
-    <div class="head rv">
-      <p class="kick">Mesa for a company</p>
-      <h2>Teach one agent. The whole team has it.</h2>
-      <p>Your people share the skills, bots and notes that work. Add rules, a work sign-in or a record of the work if you need them. Each part is optional, and Mesa is free.</p>
-    </div>
-    <div class="split">
-      <div class="copy rv">
-        <h3>One shared library, in your own repository.</h3>
-        <p>It is a private repository of your company at GitHub or Bitbucket. An agent can draft a change. A person sends it, and your team decides what goes in.</p>
-        <ul class="ticks">
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Skills arrive by themselves.</b> Once your team accepts one, everyone in the library has it, in every project.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Bots wait for a yes.</b> Each person installs the ones they want, and each starts with its schedule off.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Notes are found together.</b> People and agents search the company's notes beside their own.</span></li>
-        </ul>
-      </div>
-      <div class="pic rv" style="--d:1"><img src="img/11-company-guide.webp" width="2000" height="1250" alt="The company guide: a list of steps, from rules for agents to inviting your people, beside the question Do you want to share skills and bots?" loading="lazy"></div>
-    </div>
-    <div class="basics">
-      <div class="rv"><b>Rules for agents</b><p>Choose which agents people can start, and whether they ask before they act. Turn on stricter checks for risky commands.</p></div>
-      <div class="rv" style="--d:1"><b>Shared sessions</b><p>Let only your own people open a session someone shares. Or turn sharing off.</p></div>
-      <div class="rv" style="--d:2"><b>Work sign-in</b><p>People sign in with their work account before they start an agent in Mesa.</p></div>
-      <div class="rv"><b>A record of the work</b><p>Which sessions ran, in which project, on which Mac, and what they cost. With the work sign-in it also says who. It goes to a place you choose, and never holds what people ask or what agents answer.</p></div>
-      <div class="rv" style="--d:1"><b>Your own server</b><p>Mesa's server costs nothing. You can run it in your own Cloudflare account instead, which Cloudflare may bill you for. Phone notifications do not arrive with it yet.</p></div>
-      <div class="rv" style="--d:2"><b>Or none of it</b><p>Share skills alone, and there are no rules on anyone's Mac. Come back for the rest on any day.</p></div>
-    </div>
-    <div class="split flip">
-      <div class="copy rv">
-        <h3>Your people see what you set.</h3>
-        <p>When you manage Mesa on their Mac, each person first reads one page: what you set, what you can see, and what you cannot. You read it before they do.</p>
-      </div>
-      <div class="pic rv" style="--d:1"><img src="img/12-company-page.webp" width="2000" height="1250" alt="The page a person reads first: what Lantern Cove set, what it sees, such as project names and what the work cost, and what it cannot see, such as what you ask an agent" loading="lazy"></div>
-    </div>
-    <div class="head rv start"><h3>How to start</h3></div>
-    <div class="flow">
-      <div class="rv"><b>Answer</b><p>In Mesa, open Settings &gt; Organization. A guide asks one question at a time, and changes no setting on your own Mac.</p></div>
-      <div class="rv" style="--d:1"><b>Look it over</b><p>Read the page your people will read. No rule is on yet.</p></div>
-      <div class="rv" style="--d:2"><b>Try one Mac</b><p>Rules, the sign-in and the record need an app that manages your Macs. Mesa makes one file for it. Keep that file private, as it can hold a password. Sharing skills alone needs no file.</p></div>
-      <div class="rv" style="--d:3"><b>Invite</b><p>Let your people into the library at GitHub or Bitbucket. Then send one link. It opens Mesa, or offers the download.</p></div>
-    </div>
-    <div class="limits rv">
-      <h3>What it does not do</h3>
-      <p>It does not stop a person who controls their Mac. They can run an agent without Mesa, or stop the record. Keep the rules that must hold where your code and your accounts are. Agents help, and a person decides.</p>
-    </div>
-    <div class="limits untried rv">
-      <h3>What nobody has tried yet</h3>
-      <p>These parts are built, but nobody has used them for real. Try them on one Mac first.</p>
-      <ul>
-        <li>A Mac managed by a real device management app, such as Jamf or Intune</li>
-        <li>Sign-in with Microsoft, Okta or others</li>
-        <li>Google sign-in for accounts on a second domain. One domain was tried, on a test build</li>
-        <li>The record in Splunk, Datadog, cloud storage or at a web address</li>
-        <li>A server of your own at Cloudflare</li>
-        <li>Letting people of a GitHub organization in from Mesa</li>
-        <li>At Bitbucket: a colleague's approval, rules on who may change the library, what a person sees when their access ends, and moving a library there or back</li>
-      </ul>
-      <p>To start or change a library at Bitbucket you also need Atlassian's own tool, twg, and an account with Jira or Confluence. Questions? Write to <a href="mailto:support@mesaai.dev">support@mesaai.dev</a>.</p>
-    </div>
-  </section>
-
-  <section class="wrap" id="privacy">
-    <div class="head center rv"><h2>Your work stays on your Mac.</h2><p>The app has no account, no usage analytics, and no server that can read your sessions or your notes. Until you connect a source or a phone, or share or send something, all it sends us is an anonymous install count, which you can turn off. What you share or read on your phone is sealed on your Mac first. <a href="/privacy" style="text-decoration:underline;text-underline-offset:3px">Read the privacy policy</a></p></div>
-    <div class="trio">
-      <div class="rv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><h3>Local by default</h3><p>Profiles, session records, receipts and the vault live on your Mac.</p></div>
-      <div class="rv" style="--d:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><h3>Agents run as you</h3><p>Your agents use your own sign-in. Mesa reads Claude Code's only to ask Anthropic for your plan limits, never keeps it, and you can turn that off.</p></div>
-      <div class="rv" style="--d:2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><h3>Tokens in the Keychain</h3><p>Connections to your trackers, docs and Slack keep their tokens in the macOS Keychain. On a Linux machine they are files that only your user can open.</p></div>
-    </div>
-  </section>
-
-  <section class="wrap" id="faq">
-    <div class="head center rv"><h2>Questions</h2></div>
-    <div class="faq">
-      <details class="rv"><summary>How is Mesa different from a board of agents?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Mesa has the board, but its point is what the agents know and whether it helps: one memory shared by every agent and project, context from your trackers and docs, a tested decision model, and an Impact log of what it did for you.</p></details>
-      <details class="rv"><summary>Is there a phone app?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Yes, Mesa for iPhone is in private beta on TestFlight. <a href="https://forms.gle/NT6UXQe61MiSM7P26">Request access</a> with your email and you get an invite. Then open Settings &gt; Phone on your Mac and scan the code.</p></details>
-      <details class="rv"><summary>Does my phone go through your servers?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Only as sealed boxes. The phone and your Mac encrypt everything end to end, so Mesa&#39;s relay cannot read it, and on the same Wi-Fi or over Tailscale they skip the relay and talk directly. Your Mac does the work, so it has to be awake.</p></details>
-      <details class="rv"><summary>Does my Mac have to stay on?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>For the sessions that run on it, yes. Sessions and bots on a Linux machine of yours go on without it, and you see them in the Mac app over SSH when you are back.</p></details>
-      <details class="rv"><summary>Is Mesa free?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Yes. Mesa is free and updates itself. You pay only for the agents you already use.</p></details>
-      <details class="rv"><summary>Do I need an API key?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>No. Your agents run as their own terminal apps with your own subscriptions. The decision model is optional: CLEF on a free Cloudflare account, or Jev with a TypeSafe key, kept in the macOS Keychain.</p></details>
-      <details class="rv"><summary>Which agents does it support?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Claude Code, Codex, and Gemini through Antigravity CLI. You can swap a fresh session's agent and hand work from one agent to another.</p></details>
-      <details class="rv"><summary>What do I need installed?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>macOS 14 or later, tmux, and at least one agent signed in. The first run installs tmux, Obsidian and the session hooks with a click each.</p></details>
-      <details class="rv"><summary>Does my code leave my Mac?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Not to us in a form we can read. Your agents talk to their own providers as always, and a session you share or open on your phone is sealed on your Mac first. On its own, Mesa sends an anonymous install count, looks for updates on GitHub, asks Claude to name a session that has no name, has your agent save a session&#39;s decisions to your notes, and asks your agents&#39; providers for your plan limits; you can turn the count, the names, the notes and the limits off. What you move to a machine of yours goes there over SSH, not through us. A bot connected to Slack posts its answers there. With a decision model connected, Mesa sends that provider short, capped excerpts for each decision, and you can turn it off per session.</p></details>
-    </div>
-  </section>
-
-  <div class="wrap final rv" id="download">
-    <img src="img/mark.png" alt="" width="64" height="64">
-    <h2>Give your agents a memory.</h2>
-    <p>Download Mesa, pick a vault, and your next session starts where the last one stopped.</p>
-    <div class="ctas">
-      <a class="btn btn-accent" href="https://github.com/guillezorrilla/mesa/releases/latest/download/Mesa_universal.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for macOS</a>
-      <a class="btn btn-ghost" href="https://forms.gle/NT6UXQe61MiSM7P26">Get the iPhone beta</a>
-    </div>
-    <div class="copyline"><code id="cmd">mkdir -p ~/.local/bin &amp;&amp; ln -s /Applications/Mesa.app/Contents/MacOS/mesa ~/.local/bin/mesa</code><button type="button" id="copy">Copy</button></div>
-    <small>Optional: put the <code>mesa</code> CLI on your PATH after installing.</small>
-  </div>
-
-  <footer class="wrap">
-    <a class="logo" href="#top" style="font-size:16px"><img src="img/mark.png" alt="" width="22" height="22" style="width:22px;height:22px">Mesa</a>
-    <span>The Mac app above your coding agents</span>
-    <nav aria-label="Footer"><a href="#iphone">iPhone</a><a href="#memory">Memory</a><a href="#proof">Proof</a><a href="#bots">Bots</a><a href="#workday">Tickets and reviews</a><a href="#machines">Machines</a><a href="#company">For a company</a><a href="#faq">FAQ</a><a href="#download">Download</a><a href="/privacy">Privacy</a></nav>
-  </footer>
-</main>
-
-<script src="/main.js" defer></script>
-</body>
-</html>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><section id="top" class="hero wrap">
+<h1>Ask in Slack. Review in Mesa.</h1><p>Give a bot a job in Slack. It runs Claude Code, Codex or Antigravity on your machine, remembers your project and replies in the thread.</p>
+<div class="actions"><a class="button" href="https://github.com/guillezorrilla/mesa/releases/latest/download/Mesa_universal.dmg"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v13m-6-6 6 6 6-6M4 15v6h16v-6"/></svg>Download for Mac</a><a class="button ghost" href="/docs">Read the docs</a></div>
+<small>Free for macOS 14+ &nbsp; · &nbsp; <a href="/download#linux">Linux CLI</a> &nbsp; · &nbsp; <a href="/download#iphone">iPhone beta</a></small>
+</section>
+<section class="tour wrap" aria-label="Product tour">
+<div class="switches"><button type="button" aria-pressed="true" aria-controls="tour-bots"><img src="/img/scout.svg" width="22" height="22" alt="">Bots and Slack</button><button type="button" aria-pressed="false" aria-controls="tour-logs">Cloud logs</button><button type="button" aria-pressed="false" aria-controls="tour-chat">Chat and Terminal</button><button type="button" aria-pressed="false" aria-controls="tour-reviews">Git and reviews</button><button type="button" aria-pressed="false" aria-controls="tour-automations">Automations</button><button type="button" aria-pressed="false" aria-controls="tour-sessions">Sessions and workers</button></div>
+<figure id="tour-bots" ><a class="screen" href="/img/bots.webp" aria-label="Enlarge screenshot. Scout reports 24 passing tests and asks whether to open a pull request. Its Home panel lists the next steps and weekly spend."><img fetchpriority="high" src="/img/bots.webp" alt="Scout reports 24 passing tests and asks whether to open a pull request. Its Home panel lists the next steps and weekly spend."></a><figcaption>Give your team a bot they can ask in Slack. <a href="/bots">Explore Bots and Slack</a></figcaption></figure><figure id="tour-logs" hidden><a class="screen" href="/img/logs.webp" aria-label="Enlarge screenshot. Cloud logs groups 412 missing station errors and shows the stack, first and last occurrence, and Fix in session."><img loading="lazy" src="/img/logs.webp" alt="Cloud logs groups 412 missing station errors and shows the stack, first and last occurrence, and Fix in session."></a><figcaption>Take a production error straight to the code. <a href="/features/logs">Explore Cloud logs</a></figcaption></figure><figure id="tour-chat" hidden><a class="screen" href="/img/chat.webp" aria-label="Enlarge screenshot. Chat search highlights the forecast question and matching replies beside Scout's work list."><img loading="lazy" src="/img/chat.webp" alt="Chat search highlights the forecast question and matching replies beside Scout's work list."></a><figcaption>Find the turn that changed the plan. <a href="/features/chat">Explore Chat and Terminal</a></figcaption></figure><figure id="tour-reviews" hidden><a class="screen" href="/img/reviews.webp" aria-label="Enlarge screenshot. Pull requests waiting for review, with checks, changed lines and review actions."><img loading="lazy" src="/img/reviews.webp" alt="Pull requests waiting for review, with checks, changed lines and review actions."></a><figcaption>Review the patch while the context is fresh. <a href="/features/reviews">Explore Git and reviews</a></figcaption></figure><figure id="tour-automations" hidden><a class="screen" href="/img/automations.webp" aria-label="Enlarge screenshot. A morning briefing awaits approval next to the rule and its run history."><img loading="lazy" src="/img/automations.webp" alt="A morning briefing awaits approval next to the rule and its run history."></a><figcaption>Put the repeat work on a schedule. <a href="/features/automations">Explore Automations</a></figcaption></figure><figure id="tour-sessions" hidden><a class="screen" href="/img/office.webp" aria-label="Enlarge screenshot. Eight sessions in the pixel Office, each at a desk in one of three project rooms."><img loading="lazy" src="/img/office.webp" alt="Eight sessions in the pixel Office, each at a desk in one of three project rooms."></a><figcaption>Split the job across agents. <a href="/features/sessions">Explore Sessions and workers</a></figcaption></figure></section>
+<div class="wrap">
+<section id="bots" class="story"><div><h2>One mention starts the investigation.</h2>
+<p>Scout checks the logs and finds 412 failed requests. A deploy dropped the zero from a station code. The fix depends on a decision the team made months ago.</p>
+<a href="/docs/bots#connect-slack">Connect a bot to Slack</a></div>
+<div class="thread"><b># incidents</b><div><span class="maya">M</span><p><strong>Maya</strong><br><mark>@Mesa</mark> scout Why did forecasts disappear after the deploy?</p></div>
+<div><img src="/img/scout.svg" width="38" height="38" alt=""><p><strong>Scout</strong><br>The importer saved LC-04 as LC-4. I kept the public ID and tested both formats. All 24 tests pass.</p></div>
+<a href="/bots">See how Scout works</a></div></section>
+<section id="memory" class="story reverse"><div><h2>Every agent remembers your project.</h2>
+<p>Your team saved the reason station IDs must stay stable. Claude Code can use it today. Codex can pick it up tomorrow. The notes are Markdown files you own.</p><a href="/features/vault">Explore project memory</a></div><a class="screen" href="/img/vault.webp" aria-label="Enlarge screenshot. The Vault search for station opens the decision to keep leading zeros and the reason behind it."><img loading="lazy" src="/img/vault.webp" alt="The Vault search for station opens the decision to keep leading zeros and the reason behind it."></a></section>
+<section id="iphone" class="story"><div><h2>Your turn, wherever you are.</h2><p>Check the patch on your iPhone. Answer a permission request, leave a note on a line or see how much of your plan remains. The work stays on your Mac.</p><a href="/features/iphone">Meet Mesa for iPhone</a></div><div class="phones"><img loading="lazy" src="/img/phone-agents-dark.webp" alt="iPhone Agents grouped by who needs you, who is working and who is done"><img loading="lazy" src="/img/phone-usage-dark.webp" alt="iPhone Usage with cost and plan limits for Claude Code and Codex"></div></section>
+<section class="directory" id="features"><h2>Inside Mesa</h2><div class="catalogue"><a href="/bots"><strong>Bots and Slack</strong><span>Give your team a bot they can ask in Slack.</span></a><a href="/features/sessions"><strong>Sessions and workers</strong><span>Split the job across agents.</span></a><a href="/features/chat"><strong>Chat and Terminal</strong><span>Find the turn that changed the plan.</span></a><a href="/features/logs"><strong>Cloud logs</strong><span>Take a production error straight to the code.</span></a><a href="/features/tickets"><strong>Tasks and tickets</strong><span>Start with the issue your team already wrote.</span></a><a href="/features/reviews"><strong>Git and reviews</strong><span>Review the patch while the context is fresh.</span></a><a href="/features/automations"><strong>Automations</strong><span>Put the repeat work on a schedule.</span></a><a href="/features/vault"><strong>Project memory</strong><span>Every agent remembers your project.</span></a><a href="/features/decisions"><strong>Faro and Advisors</strong><span>See why an agent got that advice.</span></a><a href="/features/usage"><strong>Usage and limits</strong><span>See which sessions used your budget.</span></a><a href="/features/sharing"><strong>Session sharing</strong><span>Share the investigation with the next person.</span></a><a href="/features/machines"><strong>Remote machines</strong><span>Let the work run while your Mac sleeps.</span></a><a href="/features/iphone"><strong>Mesa for iPhone</strong><span>Answer the question holding up a session.</span></a><a href="/enterprise"><strong>Enterprise</strong><span>Give the team the same starting point.</span></a></div></section>
+<section id="faq" class="faq"><h2>Questions</h2><div><details><summary>Do I need a Mesa account?</summary><p>No. Mesa is free. Bring a signed-in coding agent. Your provider charges for its use, and cloud machines have their own costs.</p></details><details><summary>What can a bot read in Slack?</summary><p>It receives messages that mention your Slack app. Include the context in the mention. Only people you allow can ask your bot.</p></details><details><summary>Can I use Mesa without Slack?</summary><p>Yes. Start a session or ask a bot in Mesa. You can also use a schedule, a ticket or a pull request to start work.</p></details><details><summary>Where does my code go?</summary><p>Sessions run on your Mac or a Linux host you choose. Your coding agent uses its provider as usual. The vault lives in local Markdown files. Review the <a href="/privacy">privacy policy</a> before connecting services.</p></details><details><summary>Will a bot work with my laptop closed?</summary><p>A bot on your Mac needs it awake. Run it on a <a href="/features/machines">Linux machine</a> to keep it working when the Mac sleeps.</p></details></div></section>
+<section id="download" class="close"><h2>Give Scout a first job.</h2><a class="button" href="https://github.com/guillezorrilla/mesa/releases/latest/download/Mesa_universal.dmg"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v13m-6-6 6 6 6-6M4 15v6h16v-6"/></svg>Download for Mac</a></section></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

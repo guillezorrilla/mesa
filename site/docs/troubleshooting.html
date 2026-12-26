@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting - Docs | Mesa</title>
+<meta name="description" content="Mesa documentation for Troubleshooting.">
+<link rel="canonical" href="https://mesaai.dev/docs/troubleshooting">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/docs/troubleshooting">
+<meta property="og:title" content="Troubleshooting - Docs | Mesa">
+<meta property="og:description" content="Mesa documentation for Troubleshooting.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a aria-current="page" href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><div class="docs">
+<aside><div class="search"><label><input type="search" placeholder="Search docs" aria-label="Search docs" autocomplete="off" aria-controls="results"><kbd>⌘ K</kbd></label>
+<div id="results" hidden></div></div>
+<button type="button" id="browse" aria-expanded="false" aria-controls="chapters">Browse docs</button>
+<nav id="chapters" aria-label="Documentation"><b>Getting started</b><a href="/docs" >Quick start</a><a href="/docs/concepts" >Key concepts</a><b>Using Mesa</b><a href="/docs/bots" >Bots and Slack</a><a href="/docs/sessions" >Sessions and workers</a><a href="/docs/chat" >Chat and Terminal</a><a href="/docs/logs" >Cloud logs</a><a href="/docs/tickets" >Tasks and tickets</a><a href="/docs/reviews" >Git and reviews</a><a href="/docs/automations" >Automations</a><a href="/docs/vault" >Project memory</a><a href="/docs/decisions" >Faro and Advisors</a><a href="/docs/usage" >Usage and limits</a><a href="/docs/sharing" >Session sharing</a><a href="/docs/machines" >Remote machines</a><a href="/docs/iphone" >Mesa for iPhone</a><b>For teams</b><a href="/docs/enterprise" >Enterprise</a><a href="/docs/company-setup" >Company setup</a><a href="/docs/company-people" >On a work Mac</a><a href="/docs/company-sign-in" >Work sign-in</a><a href="/docs/audit-log" >Audit log</a><b>Reference</b><a href="/docs/cli" >CLI reference</a><a href="/docs/troubleshooting" aria-current="page">Troubleshooting</a><a href="/docs/privacy" >Privacy</a></nav></aside>
+<article class="prose"><div class="tools"><a href="/docs/troubleshooting.md">Raw Markdown</a><button type="button" data-copy="/docs/troubleshooting.md">Copy Markdown</button></div>
+<h1>Troubleshooting</h1><h2 id="an-agent-is-missing">An agent is missing</h2>
+<p>Run <strong>mesa doctor</strong> and <strong>mesa agents</strong>. Sign in to the missing agent, then check that Mesa can find its executable. If a managed Mac hides an agent, review <strong>Settings &gt; Organization</strong>.</p>
+<h2 id="a-bot-did-not-answer">A bot did not answer</h2>
+<p>Open its Home chat. Check for a pending approval, pause or weekly budget limit. For Slack, run <strong>mesa slack status</strong>. Verify the app is in the channel and the sender is allowed. Mention the app followed by the bot name. A busy bot waits until it is idle.</p>
+<h2 id="a-scheduled-run-did-not-start">A scheduled run did not start</h2>
+<p>Open <strong>Automations</strong> and check whether background runs are on. Select the rule, look at the latest run and check <strong>Needs you</strong>. Installing a rule alone does not start the scheduler.</p>
+<h2 id="a-session-is-missing">A session is missing</h2>
+<p>Check the active profile, project and machine, then Archived. Run <strong>mesa sessions --json</strong>. Use <strong>mesa discover</strong> to find recent conversations started outside Mesa.</p>
+<h2 id="the-phone-cannot-reach-the-mac">The phone cannot reach the Mac</h2>
+<p>Wake the paired Mac and check its network. Run <strong>mesa phone status</strong> on that Mac. Check <strong>Settings &gt; Phone</strong> before pairing again.</p>
+<h2 id="still-stuck">Still stuck?</h2>
+<p>Email <a href="mailto:support@mesaai.dev">support@mesaai.dev</a> with your Mesa version, the action and what you saw. Remove private project data and credentials before sending any output.</p>
+
+<nav class="pager" aria-label="More guides"><a href="/docs/cli"><small>Previous</small>CLI reference</a><a href="/docs/privacy"><small>Next</small>Privacy</a></nav></article>
+<nav class="outline" aria-label="On this page"><b>On this page</b><a href="#an-agent-is-missing">An agent is missing</a><a href="#a-bot-did-not-answer">A bot did not answer</a><a href="#a-scheduled-run-did-not-start">A scheduled run did not start</a><a href="#a-session-is-missing">A session is missing</a><a href="#the-phone-cannot-reach-the-mac">The phone cannot reach the Mac</a><a href="#still-stuck">Still stuck?</a></nav></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

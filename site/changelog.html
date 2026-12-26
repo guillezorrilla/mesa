@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog | Mesa</title>
+<meta name="description" content="Release notes for every version of Mesa.">
+<link rel="canonical" href="https://mesaai.dev/changelog">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/changelog">
+<meta property="og:title" content="Changelog | Mesa">
+<meta property="og:description" content="Release notes for every version of Mesa.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a aria-current="page" href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><section class="heading wrap"><p class="label">Changelog</p><h1>What changed in Mesa.</h1><p>Highlights from each release, newest first.</p></section><div class="wrap prose feed"><article><time>2026-12-26</time><div><h2><a href="/changelog/1.4.2">Mesa 1.4.2</a></h2><ul>
+<li>Git icon count: the Git icon beside a session shows how many files changed, or a dot when everything is committed but the branch is ahead. (#1744)</li>
+<li>A Session column in Reviews: each pull request names the bot or session that reviews it, left findings on it or, for your own, works on its branch, with what it does now, and a click opens it. A bot's review is said by the bot's name. (#1743)</li>
+<li>Logs is in the sidebar under Automations, one click away, where it was in the More menu before. (#1744)</li>
+</ul>
+<a href="/changelog/1.4.2">Read the 1.4.2 release notes</a></div></article><article><time>2026-12-26</time><div><h2><a href="/changelog/1.3.0">Mesa 1.3.0</a></h2><ul>
+<li>Clearer colours in light and dark: the sidebar, the side panes, cards and menus each have their own shade, text and state colours are easier to read, and what is picked no longer looks like what the pointer is on. Groups of buttons and the Tasks filters look like controls, and a session's agent menu shows each agent's logo. (#1733)</li>
+<li>A file's Changes view looks like All changes: no empty strip on the left, quieter colours that run under the line numbers, and room between the plus or minus and the code. The file editor's line numbers take less room too. (#1734)</li>
+<li>Clearer colours in Reviews: the comment you are on stands out from the one under the pointer, and the keyboard's focus is easier to see. (#1736)</li>
+</ul>
+<a href="/changelog/1.3.0">Read the 1.3.0 release notes</a></div></article><article><time>2026-12-25</time><div><h2><a href="/changelog/1.2.0">Mesa 1.2.0</a></h2><ul>
+<li>A machine at Amazon or Microsoft in the same three steps as at Google: sign in, choose a name and a place, and press Create. Only your Mac's address can reach it, it costs money until you delete it, and Settings, Machines deletes it with its disk. This is new, and has not been tried on real Amazon and Microsoft accounts yet: after a delete, look there that the machine is gone. The guides for AWS, Azure and Hetzner are gone; a server you made yourself still connects by its address. (#1684)</li>
+<li>Files open in a code editor with tabs, on the project page and beside a session. It has line numbers, colours for the usual languages, find and replace, Vim keys, and a Changes view against the last commit. It saves by itself, and stops to ask when the agent changed the file first. A path in a chat, a terminal or a diff opens beside the session, at its line. Settings &gt; Files has a switch to open files in VS Code, Cursor, Zed or another editor instead, and <code>mesa files open</code> follows it. (#1650)</li>
+<li>The Files tab shows each file's git status and follows the disk by itself. Right-click a file or folder to stage, discard, rename, delete to the Trash, copy, reveal in Finder or search in it; filter by name; and drop files from Finder to copy them in. Images open in the tab, with zoom and an SVG's source one click away, and other files show what they are and open in their app. (#1647)</li>
+</ul>
+<a href="/changelog/1.2.0">Read the 1.2.0 release notes</a></div></article><article><time>2026-12-24</time><div><h2><a href="/changelog/1.1.0">Mesa 1.1.0</a></h2><ul>
+<li>Antigravity works wherever Claude Code and Codex do, once <code>agy</code> is installed: open its sessions as Chat, with permission cards and pickers for model, effort and mode, start workers on it, and run a bot on it (in every mode but Read only, which it has none for). Update hooks once so Mesa sees when its turns end. (#1548)</li>
+<li>Audit log: <code>mesa audit export --to &lt;folder&gt;</code> writes what was done in a profile as one line each, without prompts, replies or keys, and a company can have it sent each hour from the work profiles it names. (#1537)</li>
+<li>Read only, a new permission mode for bots: the bot reads your projects and answers, in Slack too, without ever stopping for your permission, and anything that would change something is refused. Pick it in Edit bot, or with <code>mesa bots set &lt;name&gt; permissionMode read --widen</code> and then <code>mesa bots fresh &lt;name&gt;</code>. (#1549)</li>
+</ul>
+<a href="/changelog/1.1.0">Read the 1.1.0 release notes</a></div></article><article><time>2026-12-16</time><div><h2><a href="/changelog/1.0.0">Mesa 1.0.0</a></h2><ul>
+<li>Advisor: give a bot, a project or a new session an Advisor bot, and it answers their questions and checks their plans and pull requests before you. What only you can decide waits in its Needs you, and its Home lists what it decided and why, so you can correct it. An Advisor advises its project from the moment it is made, and its Advises setting (in Edit bot, New bot or <code>mesa bots set &lt;name&gt; advises</code>) can make it advise chosen projects or all of them; a project's own advisor still comes first, and project Settings says where its advisor comes from. (#1483)</li>
+<li>Pull request automations: a rule can start when a pull request in its project opens, a check fails, or it gets a review or a comment, on GitHub or Bitbucket Cloud. The rule dialog now has two panes, with the trigger in a sidebar. (#1435)</li>
+<li>An automation started by a pull request or a ticket now knows which one: a pull request run gets the event's link, check or author (quoting only trusted authors, as data), and opens on the pull request's branch or tells the session already on it; a ticket run starts as <code>mesa open --from</code> does. (#1438)</li>
+</ul>
+<a href="/changelog/1.0.0">Read the 1.0.0 release notes</a></div></article><article><time>2026-11-26</time><div><h2><a href="/changelog/0.8.1">Mesa 0.8.1</a></h2><ul>
+<li>Deploys in Cloud Logs: the Explorer's histogram and an error's chart mark each Cloud Run, App Engine or GKE deploy in its service's colour, an error that started soon after a deploy says which one, and <code>mesa logs deploys</code> lists them. The query bar now suggests real field names and their most common values. (#1269)</li>
+<li>Ask in Cloud Logs now investigates like a backend developer: it reads a summary of the whole range (error groups, counts per service, deploys), keeps each stack's Caused by chain, opens the code a stack names in the project its services map to, streams its answer with the model, time and cost under it, and Fix in session hands the whole investigation, queries and cited entries to the new session. (#1270)</li>
+<li>Whole requests in the Logs panel: a request id's menu, on the request chip or a line that names one, shows every line of that request across the project's containers, terminal sessions and log files in time order, or sends them all to the agent with their sources named. (#1268)</li>
+</ul>
+<a href="/changelog/0.8.1">Read the 0.8.1 release notes</a></div></article><article><time>2026-11-26</time><div><h2><a href="/changelog/0.8.0">Mesa 0.8.0</a></h2><ul>
+<li>Cloud Logs: a Logs tab in the sidebar reads Google Cloud Logging for all your GCP projects with your own <code>gcloud</code> sign-in. It opens on Error Reporting's error groups, leaves load balancer and system noise out, lets you explore entries by service, field and trace, and answers questions in a conversation that cites the entries it used and can start a session to fix an error; set it up in the tab, picking projects from a list filtered as you type and envs suggested from your GKE clusters and Cloud Run services, or with <code>mesa logs setup</code>. When gcloud needs you to sign in again, the tab's Sign in to Google Cloud button runs <code>gcloud auth login</code> for you and reads again once you finish in the browser. Explorer's fields pane lists your app's own fields first, with search, value bars, include and exclude, and up to two fields pinned as columns. (#1259)</li>
+<li>Logs panel: a session with a project gets a Logs button that shows its local servers' output live, however they run (Docker containers, server sessions, a JetBrains IDE's console, any terminal through <code>mesa logs run</code>, or a log file anywhere), folds stack traces to your own code, filters to one request from its id, groups identical errors, mutes noisy lines, copies an error with its full stack ready to paste in Slack, Jira or a pull request, and sends the lines you pick to the agent to explain or fix, or starts a session with them; it can take the whole session area, and a project can hide it. (#1258)</li>
+<li>Customize the sidebar's tabs: right-click the tab bar to hide Reviews or Logs, drag tabs into your own order, and pick Labels, Compact or Icons; Settings and <code>mesa sidebar tabs</code> do the same, and a hidden tab still opens from Search and shows its count in Notifications. (#1262)</li>
+</ul>
+<a href="/changelog/0.8.0">Read the 0.8.0 release notes</a></div></article><article><time>2026-11-25</time><div><h2><a href="/changelog/0.7.1">Mesa 0.7.1</a></h2><ul>
+<li>Open web links in your default browser: Settings &gt; Terminal &amp; Editor &gt; Open web links in sends a link clicked in a session terminal to your default browser instead of Mesa's Browser. (#1256)</li>
+<li>The Sessions tab's Archived section groups archived sessions by project and adds a search over title, project and id. The Usage dialog's note now counts the sessions it could not read, by reason, instead of listing every id. (#1252)</li>
+<li>Try unproven automatic decisions is on by default: with a Decision model chosen, it acts on its own at every site where it passed the quality check, its advice marked experimental. Turn it off in Settings &gt; Advanced. (#1256)</li>
+</ul>
+<a href="/changelog/0.7.1">Read the 0.7.1 release notes</a></div></article><article><time>2026-11-20</time><div><h2><a href="/changelog/0.7.0">Mesa 0.7.0</a></h2><ul>
+<li>Command cards in Chat: a slash command such as <code>/usage</code>, <code>/model</code> or Codex's <code>/status</code> shows its panel in the chat in its own colours, live while it is open, with Esc, arrow, Tab and Enter keys to drive it and Open in terminal for anything more. (#1176)</li>
+<li>Chat mode for sessions: switch a Claude Code or Codex session between Terminal and Chat from its header or with Cmd+Shift+J, read its prompts and replies as a conversation with formatted Markdown, and type into the same running agent from the composer. Settings &gt; Terminal chooses which view new sessions open in, and <code>mesa chat &lt;id&gt;</code> prints the conversation. (#1174)</li>
+<li>Prompts and tool steps in chat: a permission or question prompt is answered from the chat, and what the agent did between replies shows as one row such as &quot;Read 3 files, ran 2 commands&quot; that opens to the steps. (#1175)</li>
+</ul>
+<a href="/changelog/0.7.0">Read the 0.7.0 release notes</a></div></article><article><time>2026-11-14</time><div><h2><a href="/changelog/0.6.0">Mesa 0.6.0</a></h2><ul>
+<li>Mesa for iPhone is in private beta on TestFlight: after this update Mesa shows a one-time dialog with the invite form and its QR code, and <code>mesa phone beta</code> prints them. Request an invite with your email, then on your Mac open Settings &gt; Phone, press Pair phone and scan the QR code with the app. (#1163)</li>
+<li>Move to In Progress, auto-merge and hunk staging: starting a session from a Linear, Jira or ClickUp ticket can move it to In Progress (a switch in the start Options), a GitHub pull request can be set to merge itself once its checks pass, and the Git tab stages or unstages one hunk at a time. (#1160)</li>
+</ul>
+<a href="/changelog/0.6.0">Read the 0.6.0 release notes</a></div></article><article><time>2026-11-14</time><div><h2><a href="/changelog/0.5.3">Mesa 0.5.3</a></h2><ul>
+<li>Archive a child session from its row in the sidebar: hovering a worker row under its orchestrator shows an X that archives it, and its right-click menu archives or marks that child, not the orchestrator. (#1158)</li>
+<li>The phone's output terminal fits the phone again: opening it holds the session's window at the phone's size, and the Mac's terminal shows Your phone is in control with Take back to size it to the Mac again. (#1159)</li>
+</ul>
+<a href="/changelog/0.5.3">Read the 0.5.3 release notes</a></div></article><article><time>2026-11-13</time><div><h2><a href="/changelog/0.5.2">Mesa 0.5.2</a></h2><ul>
+<li>A live line in the phone's session chat: while a session works, the bottom of its chat says what the agent is doing right now, such as &quot;Running pnpm test&quot;, &quot;Reading tide.ts&quot; or &quot;Thinking&quot;, and the step turns into its usual row once it finishes. (#1154)</li>
+</ul>
+<a href="/changelog/0.5.2">Read the 0.5.2 release notes</a></div></article><article><time>2026-11-13</time><div><h2><a href="/changelog/0.5.1">Mesa 0.5.1</a></h2><ul>
+<li>The phone's session chat shows what the agent did between its replies: its commands, reads, searches, edits and reasoning, as one line per turn that opens to each step. A tap shows a step's output or thinking, or opens an edit's diff, and <code>mesa review responses --json</code> lists the same steps. (#1149)</li>
+<li>The phone talks to your Mac directly: on the same Wi-Fi or over Tailscale, replies and answers go straight to the Mac instead of through Mesa's relay, and the phone switches back to the relay on its own anywhere else. Settings shows which path each paired Mac is on. (#1136)</li>
+<li>Mark all read on the phone: the Inbox marks every notice read from a button beside its title, and a finished session in Agents swipes left to Archive. <code>mesa notifications read --all</code> does the same from the terminal, and the Mac's Mark all read now takes one step. (#1131)</li>
+</ul>
+<a href="/changelog/0.5.1">Read the 0.5.1 release notes</a></div></article><article><time>2026-11-13</time><div><h2><a href="/changelog/0.5.0">Mesa 0.5.0</a></h2><ul>
+<li>Haptic feedback on your phone: a success tap when pairing, a reply, an answer, a new session or a merge lands, a warning when a guardrail or a conflict holds one back, an error tap when it fails, and a light tick when you change tabs or choices. Turn it off with the Haptics switch in the Mac tab. (#1117)</li>
+<li>Several Macs on one iPhone, and terminals from the phone: the iPhone app pairs with more than one Mac or profile, lists all their sessions in Agents with a filter per Mac, and unpairs each on its own; a plain terminal session opens with its live output, a command line and a key row (Ctrl, Esc, Tab, arrows, Enter), and <code>mesa type</code> and <code>mesa keys</code> do the same from the CLI. (#1104)</li>
+<li>The Inbox and usage on your phone: the Inbox tab lists the Mac's notices with their read state and opens the session or decision each names, and Usage shows estimated cost today, by day and by session with each session's context, and the cost alerts. Settings also picks which pushes the phone gets: when away, always or never, and finished turns on or off. (#1095)</li>
+</ul>
+<a href="/changelog/0.5.0">Read the 0.5.0 release notes</a></div></article><article><time>2026-11-13</time><div><h2><a href="/changelog/0.4.1">Mesa 0.4.1</a></h2><ul>
+<li>Review a session's work on your phone: Mesa's iPhone app opens a session's changes file by file with lines added and removed, pages through a large diff as you scroll, and sends a note on the lines you tap, or on a passage of a reply, to its agent through the guardrail. It also stages, commits (with a message you type or one an agent writes), pulls, pushes and switches branch, and browses, searches and previews the session's files. (#1092)</li>
+<li>A coordinator's crew on your phone: its session screen lists its workers with their state, branch and newest report, and its task graph with ready tasks first, and merges a worker's branch back, listing any conflicting files. Decision gates wait in Needs you and resolve from the phone, with the Decision model's advice and each option's probability beside the options. (#1091)</li>
+<li>Answer prompts from your phone: in Mesa's iPhone app, Needs you shows what each waiting session asks in one line, and its session screen shows the prompt as a card with the same options you have at the Mac, so you can allow a command or answer a question away from the desk; a prompt already answered at the Mac is refused as moved on. (#1090)</li>
+</ul>
+<a href="/changelog/0.4.1">Read the 0.4.1 release notes</a></div></article><article><time>2026-11-12</time><div><h2><a href="/changelog/0.4.0">Mesa 0.4.0</a></h2><ul>
+<li>Answer a waiting session's prompt from Mesa: a session asking to run a command or make an edit, or asking a question, shows the prompt as a card with its options as buttons, and <code>mesa prompt</code> and <code>mesa answer</code> do the same from the command line.</li>
+<li>Pull requests on session cards: a session whose branch has a pull request shows its number on its card, coloured open, draft, merged or closed, and a click opens it in the browser.</li>
+<li>Session cards say what each session did: a card shows the lines its work added and removed after its branch, and its agent's last reply in one line, with the whole reply on hover. Compact cards hide both.</li>
+</ul>
+<a href="/changelog/0.4.0">Read the 0.4.0 release notes</a></div></article><article><time>2026-11-02</time><div><h2><a href="/changelog/0.3.12">Mesa 0.3.12</a></h2><ul>
+<li>A session started on a ticket works on a branch that reads like its name: the ticket's key, then its title's words, such as har-219-berth-schedule-export, instead of the key alone. <code>mesa open --from &lt;ticket&gt; --worktree</code> names it the same way. (#872)</li>
+<li>A message Mesa types into a session sends on its own again: a zero-width space, a bidi mark or a stray control character in it made Claude Code hold the message with &quot;Removed 1 invisible character&quot; until someone pressed Enter. Mesa now leaves those characters out. (#872)</li>
+</ul>
+<a href="/changelog/0.3.12">Read the 0.3.12 release notes</a></div></article><article><time>2026-10-27</time><div><h2><a href="/changelog/0.3.11">Mesa 0.3.11</a></h2><ul>
+<li>Resizable file list in diffs: drag the edge between the changed files and the diff, in a session's Diff or a pull request's Files tab, to see long names in full. Mesa keeps the width for both, the diff always keeps room beside it, and a double-click puts the default back. (#868)</li>
+</ul>
+<a href="/changelog/0.3.11">Read the 0.3.11 release notes</a></div></article><article><time>2026-10-27</time><div><h2><a href="/changelog/0.3.10">Mesa 0.3.10</a></h2><ul>
+<li>Folder tree in diffs: a session's Diff and a pull request's Files tab list the changed files in their folders, each folder collapsible, with a toggle back to the flat list that Mesa remembers. (#866)</li>
+<li>Notifications name the session: a finished turn or a question says the session's name in the macOS notice and the Inbox, not its id. (#863)</li>
+<li>The Remove dialog no longer offers to delete a worktree a newer session took over, such as a later review round's: it says the worktree stays, with its branch. (#865)</li>
+</ul>
+<a href="/changelog/0.3.10">Read the 0.3.10 release notes</a></div></article><article><time>2026-10-26</time><div><h2><a href="/changelog/0.3.9">Mesa 0.3.9</a></h2><ul>
+<li>Unread sessions: a session that finishes while you are not looking at it turns green with a bold title in the Sessions tab, and a banner with a sound tells you, until you open it. Mark any session unread to come back to it later from its menu, with Cmd+Shift+U, or with <code>mesa unread</code>. (#859)</li>
+<li>The Reviews list keeps itself current: it reads your pull requests again every 15 minutes, and when you come back to Mesa after two minutes away, so there is no need to press refresh. (#859)</li>
+<li>Sessions a shutdown or restart closed now come back on their own when you open Mesa, instead of waiting in Recoverable, and Recoverable says Restoring... until they are back. (#859)</li>
+</ul>
+<a href="/changelog/0.3.9">Read the 0.3.9 release notes</a></div></article><article><time>2026-10-22</time><div><h2><a href="/changelog/0.3.8">Mesa 0.3.8</a></h2><ul>
+<li>Sessions come back after a restart: when Mesa opens, the sessions a reboot closed reopen on their own with their names, and the Recoverable heading has Restore all for the rest, also <code>mesa resume --all</code>. (#853)</li>
+</ul>
+<a href="/changelog/0.3.8">Read the 0.3.8 release notes</a></div></article><article><time>2026-10-16</time><div><h2><a href="/changelog/0.3.7">Mesa 0.3.7</a></h2><ul>
+<li>Session order in each project: drag a session card up or down within its project in the Sessions tab, or press Option+Up or Option+Down on it, and Mesa keeps that order after a restart. (#849)</li>
+</ul>
+<a href="/changelog/0.3.7">Read the 0.3.7 release notes</a></div></article><article><time>2026-10-15</time><div><h2><a href="/changelog/0.3.6">Mesa 0.3.6</a></h2><ul>
+<li>Archived sessions in the app: the Sessions tab has an Archived section at the bottom, with its count, listing each archived session by title, project and when it was archived. Unarchive brings a session back live in its project, resumed, and Delete permanently removes it; archiving a session shows a toast with Undo, which does the same as Unarchive. <code>mesa sessions --archived</code> lists them, and <code>mesa unarchive --resume</code> resumes one. (#846)</li>
+<li>Vault capture saves a session's decisions as it goes, at the end of a turn once 20 minutes and 10 messages have passed since the last capture, so archiving or deleting a session is instant and never waits on a capture. (#845)</li>
+</ul>
+<a href="/changelog/0.3.6">Read the 0.3.6 release notes</a></div></article><article><time>2026-10-15</time><div><h2><a href="/changelog/0.3.5">Mesa 0.3.5</a></h2><ul>
+<li>PR reviews on Bitbucket work with the new ssh host: a project whose remote is <code>git@ssh.bitbucket.org:...</code>, the address Bitbucket asks every ssh remote to use from November 12, 2026, is now found as a Bitbucket project, so review drafts post again. (#841)</li>
+</ul>
+<a href="/changelog/0.3.5">Read the 0.3.5 release notes</a></div></article><article><time>2026-10-15</time><div><h2><a href="/changelog/0.3.4">Mesa 0.3.4</a></h2><ul>
+<li>Mesa counts installs anonymously: once a day it sends a random install ID with its version and update channel, and nothing about your work or how you use it. Turn it off in Settings &gt; General &gt; Updates or with <code>mesa installs off</code>, which also erases it. (#839)</li>
+<li>Impact reads true for vault notes: a session gets each note's advice once, a note brought in again is one Moment, and an agent reading the note any way counts as opening it. A Moment still waiting on its outcome shows nothing, and Not right appears when you hover or focus a row. (#835)</li>
+<li>Re-reviewing a PR whose author pushed since your finished review starts the next round on the new head, instead of reopening the old review session on the old code. The finished session is stopped; a review that is still working, or one already on the newest head, is opened as before. (#832)</li>
+</ul>
+<a href="/changelog/0.3.4">Read the 0.3.4 release notes</a></div></article><article><time>2026-10-14</time><div><h2><a href="/changelog/0.3.3">Mesa 0.3.3</a></h2><ul>
+<li>Drop files on a session's terminal: dragging a screenshot or any file from Finder onto it types its path, and Claude Code attaches an image as it does in a terminal app. (#827)</li>
+<li>A session whose agent moves into a worktree mid-conversation now follows it: the board, the Diff panel and resuming use that worktree, instead of the folder the session started in. (#826)</li>
+<li>The Diff panel names the branch its changes come from as soon as it opens, the board follows a session into or out of a worktree while it works instead of after its turn, and a session that leaves the worktree it entered goes back to its own folder. (#828)</li>
+</ul>
+<a href="/changelog/0.3.3">Read the 0.3.3 release notes</a></div></article><article><time>2026-10-14</time><div><h2><a href="/changelog/0.3.2">Mesa 0.3.2</a></h2><ul>
+<li>Pick what a session's Diff compares with: the base beside the branch name is now a menu of the checkout's remote and local branches, and <code>mesa diff --base &lt;ref&gt;</code> does the same. A session whose agent moved to its own branch now compares with the project's default branch, not the branch its worktree started from. (#824)</li>
+<li>A review session now just runs /code-review on the pull request, the same review you get by asking for one, and adds what it finds as draft comments only you can see (or posts them with Post now). Inside a session, <code>mesa prs draft</code>, <code>publish</code> and <code>verdict</code> take the PR number alone. (#824)</li>
+</ul>
+<a href="/changelog/0.3.2">Read the 0.3.2 release notes</a></div></article><article><time>2026-10-14</time><div><h2><a href="/changelog/0.3.1">Mesa 0.3.1</a></h2><ul>
+<li>Diffs in a pull request's Files tab: opening it lists the changed files and shows each one's diff, inline or side by side, as the session changes panel does, and <code>mesa prs diff</code> prints the same patch. (#822)</li>
+<li>Following a board, list, repo or view now shows everyone's tickets at first: Only mine starts off, so turn it on to see just the tickets assigned to you. (#822)</li>
+<li>Searching for a Jira board or saved filter to follow now searches as you type, a moment after you pause, instead of waiting for Enter. (#822)</li>
+</ul>
+<a href="/changelog/0.3.1">Read the 0.3.1 release notes</a></div></article><article><time>2026-10-14</time><div><h2><a href="/changelog/0.3.0">Mesa 0.3.0</a></h2><ul>
+<li>Add your vault to Obsidian from Mesa: when Obsidian does not know Mesa's vault yet, Open in Obsidian shows a short guide that copies the vault's path and opens Obsidian's vault manager, then opens the note once you are done. (#810)</li>
+<li>Not right on Impact: mark any moment Mesa got wrong, from its row or with <code>mesa impact mark</code>, and it drops out of the summary; Impact also says when the agent opened a note Mesa brought into its prompt, or never did. (#804)</li>
+<li>Impact shows what Mesa decided and kept for you and what happened next: a one-sentence summary, then each session's moments (a question the rules missed, a vault note brought into a prompt, a risky command stopped, notes kept), who decided and how sure, and what the rules alone would have said. Open it from the title bar beside Cost and Help, a project's Impact tab, Mesa's part in session details, Search Mesa, or <code>mesa impact</code>; <code>mesa decisions log</code> lists every decision behind it. (#796)</li>
+</ul>
+<a href="/changelog/0.3.0">Read the 0.3.0 release notes</a></div></article><article><time>2026-10-13</time><div><h2><a href="/changelog/0.2.15">Mesa 0.2.15</a></h2><ul>
+<li>Projects stand out in the Sessions tab: projects with sessions come first, show their name in bold with a count, keep their header in view while you scroll, and carry their own color on the folder and on a rail beside their session cards. (#769)</li>
+<li>Delete permanently now saves the session's decisions to the vault: its Vault capture runs in the background, so the session still disappears at once. Agents also save your corrections to how they work, such as which tool to use or a convention, as soon as you give them. (#772)</li>
+<li>The Tickets list groups tickets by their own status, so Ready tickets sit apart from In Progress ones instead of all showing under In progress; Linear and ClickUp lists group by their status names too, and ClickUp's status icons wear its status colors. (#768)</li>
+</ul>
+<a href="/changelog/0.2.15">Read the 0.2.15 release notes</a></div></article><article><time>2026-10-12</time><div><h2><a href="/changelog/0.2.14">Mesa 0.2.14</a></h2><ul>
+<li>Resizable sidebar: drag the workspace sidebar's right edge, or focus it and use the arrow keys, to make it between 200 and 480 pixels wide. Double-click the edge to reset it, and Mesa remembers the width across launches. (#763)</li>
+<li>A loading screen at launch: Mesa shows its mark and a spinner on the app background until the first view is ready, then opens straight on onboarding, your first live session or the Board, with no empty Board or white flash in between. (#764)</li>
+<li>Follow a repo fits the window and is easier to narrow down: labels and milestones are picked from searchable lists, picked labels show with a remove mark, and Follow stays in view however many there are. Links to GitHub and other sites, such as Give Mesa access on GitHub, now open in your default browser. (#760)</li>
+</ul>
+<a href="/changelog/0.2.14">Read the 0.2.14 release notes</a></div></article><article><time>2026-10-12</time><div><h2><a href="/changelog/0.2.13">Mesa 0.2.13</a></h2><ul>
+<li>ClickUp in Connections and the Context tab: connect ClickUp once, then browse its Workspaces, spaces, folders, lists and Docs in the Picker, or paste a task or Doc page link, to import ClickUp tasks (with their descriptions and comments) and Doc pages into a project's vault. (#749)</li>
+<li>ClickUp in the Tickets tab: a project can track its work in ClickUp, following a List, a whole Folder or Space, or a saved view, then open any task or subtask, assign it to yourself, and start a session from it. (#753)</li>
+<li>GitHub Issues in the Tickets tab: connect GitHub, follow a repo narrowed by labels and milestone, open an issue to read its comments, assign yourself, and start a session from it, as with Jira. A project with no tracker yet asks where it tracks work, and the gear changes it while keeping the old views for when you switch back. (#752)</li>
+</ul>
+<a href="/changelog/0.2.13">Read the 0.2.13 release notes</a></div></article><article><time>2026-10-11</time><div><h2><a href="/changelog/0.2.12">Mesa 0.2.12</a></h2><ul>
+<li>What's new in each version: after Mesa updates, the Notifications menu has a notice for each version installed since the last one you saw, with a count of what is new, changed and fixed that expands to the notes. <code>mesa whats-new</code> prints them too. (#745)</li>
+</ul>
+<a href="/changelog/0.2.12">Read the 0.2.12 release notes</a></div></article><article><time>2026-10-11</time><div><h2><a href="/changelog/0.2.11">Mesa 0.2.11</a></h2><ul>
+<li><strong>tickets</strong>: Start goal shows its proof (each check, the commit and the push) in the conversation, where the goal's checker can see it, and says what it tried when Blocked; Investigate defines Confirmed for bugs, spikes and stories and no longer stops on a progress summary (#743)</li>
+</ul>
+<a href="/changelog/0.2.11">Read the 0.2.11 release notes</a></div></article><article><time>2026-10-11</time><div><h2><a href="/changelog/0.2.10">Mesa 0.2.10</a></h2><ul>
+<li><strong>app</strong>: fold the session composer when it loses focus, and align its options (#738)</li>
+<li><strong>tickets</strong>: the Tickets tab keeps the selected ticket when you come back, an Options change holds for every ticket after it (saved as the project's default), and Write notes first is off by default (#740)</li>
+<li><strong>app</strong>: keep the window's size and position across updates and relaunches (#739)</li>
+</ul>
+<a href="/changelog/0.2.10">Read the 0.2.10 release notes</a></div></article><article><time>2026-10-11</time><div><h2><a href="/changelog/0.2.9">Mesa 0.2.9</a></h2><ul>
+<li><strong>tickets</strong>: start a ticket session three ways: Start session, Investigate (proves the cause or answer before any fix), or Start goal (finishes the ticket on its branch and pushes it); Codex runs <code>/goal</code> too (#732)</li>
+<li><strong>tickets</strong>: name a ticket view when following it and rename it in Manage views, pick the Jira fields every ticket panel shows (Components, a severity, any custom field), and keep each project's picked view when you come back (#733)</li>
+<li><strong>sources</strong>: read Keychain items through osascript so token refreshes stop prompting (#731)</li>
+</ul>
+<a href="/changelog/0.2.9">Read the 0.2.9 release notes</a></div></article><article><time>2026-10-10</time><div><h2><a href="/changelog/0.2.8">Mesa 0.2.8</a></h2><ul>
+<li><strong>tickets</strong>: start a ticket session in one click, with clearer options and prompts written in place (#724)</li>
+<li><strong>tickets</strong>: start ticket sessions as /goal, held to finishing the ticket (#722)</li>
+<li><strong>decisions</strong>: point agents at the Decision model when its tool is not mounted (#729)</li>
+</ul>
+<a href="/changelog/0.2.8">Read the 0.2.8 release notes</a></div></article><article><time>2026-10-09</time><div><h2><a href="/changelog/0.2.7">Mesa 0.2.7</a></h2><ul>
+<li><strong>vault</strong>: make the project Vault tab's overview read cleanly (#719)</li>
+<li><strong>imports</strong>: run Picker imports in the background with progress in the Context tab (#717)</li>
+</ul>
+<a href="/changelog/0.2.7">Read the 0.2.7 release notes</a></div></article><article><time>2026-10-09</time><div><h2><a href="/changelog/0.2.6">Mesa 0.2.6</a></h2><ul>
+<li><strong>app</strong>: terminal color palettes, presets and custom colors (#714)</li>
+</ul>
+<a href="/changelog/0.2.6">Read the 0.2.6 release notes</a></div></article><article><time>2026-10-09</time><div><h2><a href="/changelog/0.2.5">Mesa 0.2.5</a></h2><ul>
+<li><strong>tickets</strong>: offer Reconnect when Jira refuses the board list, and fit the tab to the window (#712)</li>
+</ul>
+<a href="/changelog/0.2.5">Read the 0.2.5 release notes</a></div></article><article><time>2026-10-09</time><div><h2><a href="/changelog/0.2.4">Mesa 0.2.4</a></h2><ul>
+<li><strong>tickets</strong>: name Jira in the Tickets tab's setup, and move Vault after Files (#707)</li>
+</ul>
+<a href="/changelog/0.2.4">Read the 0.2.4 release notes</a></div></article><article><time>2026-10-09</time><div><h2><a href="/changelog/0.2.3">Mesa 0.2.3</a></h2><ul>
+<li><strong>skills</strong>: ship agent-guidelines, on by default, with a Settings switch (#705)</li>
+<li><strong>vault</strong>: re-capture a session's newer messages, capture background sessions, and build capture input in vault/capture (#704)</li>
+<li><strong>vault</strong>: capture session decisions at session end, and nudge agents to ask the Decision model (#697)</li>
+</ul>
+<a href="/changelog/0.2.3">Read the 0.2.3 release notes</a></div></article><article><time>2026-10-09</time><div><h2><a href="/changelog/0.2.2">Mesa 0.2.2</a></h2><ul>
+<li><strong>app</strong>: create, switch and manage profiles from the app (#688)</li>
+<li><strong>notifications</strong>: the Inbox keeps one notice per session, its newest, raises none when a subagent finishes, and marks a session's notice read when you open it (#690)</li>
+<li><strong>sessions</strong>: a click in empty space puts the keyboard back in the open session (#689)</li>
+</ul>
+<a href="/changelog/0.2.2">Read the 0.2.2 release notes</a></div></article><article><time>2026-10-08</time><div><h2><a href="/changelog/0.2.1">Mesa 0.2.1</a></h2><ul>
+<li><strong>sessions</strong>: a session starts in a project whose untracked mesa.yaml went missing, writing a minimal one back instead of failing with &quot;no mesa.yaml&quot; (#684)</li>
+<li><strong>projects</strong>: right-click a project in the sidebar for the same actions as its menu: rename, pin, hide, reorder, unregister (#684)</li>
+<li><strong>projects</strong>: unregistering the project in view opens the nearest one in the sidebar instead of Sessions (#684)</li>
+</ul>
+<a href="/changelog/0.2.1">Read the 0.2.1 release notes</a></div></article><article><time>2026-10-08</time><div><h2><a href="/changelog/0.2.0">Mesa 0.2.0</a></h2><ul>
+<li><strong>decisions</strong>: smarter decisions with your own Jev (TypeSafe) or CLEF (Cloudflare Workers AI) key, kept in the Keychain. With no key, sessions run exactly as before (#669, #670)</li>
+<li><strong>sessions</strong>: Claude Code and Codex get the most relevant project notes for each prompt, and can ask for a next step or check evidence through in-session tools (#672, #673)</li>
+<li><strong>decisions</strong>: each automatic use is turned on only after paired workflows show it makes sessions finish more often or faster: prompt advice for Jev and CLEF, Board placement for CLEF (#671, #674, #681)</li>
+</ul>
+<a href="/changelog/0.2.0">Read the 0.2.0 release notes</a></div></article><article><time>2026-10-06</time><div><h2><a href="/changelog/0.1.7">Mesa 0.1.7</a></h2><ul>
+<li><strong>app</strong>: the terminal edits the line like macOS terminals: Cmd+Left/Right jump to its start or end, Cmd+Backspace deletes it, Option+Left/Right move by word (#661)</li>
+<li><strong>app</strong>: Shift+Enter inserts a newline by default (#657)</li>
+<li><strong>app</strong>: switching sessions puts the keyboard in the new session's terminal (#653)</li>
+</ul>
+<a href="/changelog/0.1.7">Read the 0.1.7 release notes</a></div></article><article><time>2026-10-06</time><div><h2><a href="/changelog/0.1.6">Mesa 0.1.6</a></h2><ul>
+<li><strong>sessions</strong>: a session's state files recover from a crash: a lock left by a dead process is taken over, and a retried write keeps one receipt (#640, #642, #644)</li>
+<li><strong>sessions</strong>: tmux windows, worktrees and file writes recover from a crash midway (#646)</li>
+<li><strong>sessions</strong>: one resume per conversation, even when started twice (#645)</li>
+</ul>
+<a href="/changelog/0.1.6">Read the 0.1.6 release notes</a></div></article><article><time>2026-10-05</time><div><h2><a href="/changelog/0.1.5">Mesa 0.1.5</a></h2><ul>
+<li><strong>app</strong>: a new first run that goes from choosing a vault to a running session: pick an Obsidian vault or create one, install what sessions need, choose your projects, and start your first session (#588)</li>
+<li><strong>doctor</strong>: install a missing tmux, Claude Code or Codex from the app with one click, through Homebrew (#587)</li>
+<li><strong>app</strong>: show expected absences as empty states instead of error banners, and lay out the vault when the profile is created (#584)</li>
+</ul>
+<a href="/changelog/0.1.5">Read the 0.1.5 release notes</a></div></article><article><time>2026-10-05</time><div><h2><a href="/changelog/0.1.4">Mesa 0.1.4</a></h2><ul>
+<li><strong>app</strong>: fill the context ring on its own and open context use on click (#570)</li>
+<li><strong>vault</strong>: describe the vault read tools as on-demand, not first (#574)</li>
+<li><strong>app</strong>: focus the agent's terminal when a session opens or is selected (#573)</li>
+</ul>
+<a href="/changelog/0.1.4">Read the 0.1.4 release notes</a></div></article><article><time>2026-10-05</time><div><h2><a href="/changelog/0.1.3">Mesa 0.1.3</a></h2><ul>
+<li><strong>app</strong>: sort projects by name by default, remember the sort, never reorder on select (#564)</li>
+<li><strong>sessions</strong>: widen Find from sessions, one scroll, readable running session names (#565)</li>
+<li><strong>app</strong>: drop Faro and decisions from the tour (#563)</li>
+</ul>
+<a href="/changelog/0.1.3">Read the 0.1.3 release notes</a></div></article><article><time>2026-10-05</time><div><h2><a href="/changelog/0.1.2">Mesa 0.1.2</a></h2><ul>
+<li><strong>app</strong>: honest roles and keyboard multi-select in the Sessions tab (#512) (#550)</li>
+<li><strong>app</strong>: explain or adopt running sessions discovery cannot tick (#510) (#549)</li>
+<li><strong>app</strong>: show sessions where a project is additional on that project's views (#548)</li>
+</ul>
+<a href="/changelog/0.1.2">Read the 0.1.2 release notes</a></div></article><article><time>2026-10-04</time><div><h2><a href="/changelog/0.1.1">Mesa 0.1.1</a></h2><ul>
+<li><strong>sessions</strong>: list native projects and recent conversations machine-wide (#502)</li>
+<li><strong>sessions</strong>: select several sidebar sessions and archive them together (#503)</li>
+<li><strong>sessions</strong>: start one session across several projects with <code>mesa open --with</code> (#504)</li>
+</ul>
+<a href="/changelog/0.1.1">Read the 0.1.1 release notes</a></div></article><article><time>2026-10-03</time><div><h2><a href="/changelog/0.1.0">Mesa 0.1.0</a></h2><p>First stable release.</p>
+<a href="/changelog/0.1.0">Read the 0.1.0 release notes</a></div></article></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

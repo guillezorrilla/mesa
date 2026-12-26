@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tasks and tickets - Docs | Mesa</title>
+<meta name="description" content="See Jira, Linear, ClickUp and GitHub Issues together. Open a ticket and choose whether to investigate it or start the implementation.">
+<link rel="canonical" href="https://mesaai.dev/docs/tickets">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/docs/tickets">
+<meta property="og:title" content="Tasks and tickets - Docs | Mesa">
+<meta property="og:description" content="See Jira, Linear, ClickUp and GitHub Issues together. Open a ticket and choose whether to investigate it or start the implementation.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a aria-current="page" href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><div class="docs">
+<aside><div class="search"><label><input type="search" placeholder="Search docs" aria-label="Search docs" autocomplete="off" aria-controls="results"><kbd>⌘ K</kbd></label>
+<div id="results" hidden></div></div>
+<button type="button" id="browse" aria-expanded="false" aria-controls="chapters">Browse docs</button>
+<nav id="chapters" aria-label="Documentation"><b>Getting started</b><a href="/docs" >Quick start</a><a href="/docs/concepts" >Key concepts</a><b>Using Mesa</b><a href="/docs/bots" >Bots and Slack</a><a href="/docs/sessions" >Sessions and workers</a><a href="/docs/chat" >Chat and Terminal</a><a href="/docs/logs" >Cloud logs</a><a href="/docs/tickets" aria-current="page">Tasks and tickets</a><a href="/docs/reviews" >Git and reviews</a><a href="/docs/automations" >Automations</a><a href="/docs/vault" >Project memory</a><a href="/docs/decisions" >Faro and Advisors</a><a href="/docs/usage" >Usage and limits</a><a href="/docs/sharing" >Session sharing</a><a href="/docs/machines" >Remote machines</a><a href="/docs/iphone" >Mesa for iPhone</a><b>For teams</b><a href="/docs/enterprise" >Enterprise</a><a href="/docs/company-setup" >Company setup</a><a href="/docs/company-people" >On a work Mac</a><a href="/docs/company-sign-in" >Work sign-in</a><a href="/docs/audit-log" >Audit log</a><b>Reference</b><a href="/docs/cli" >CLI reference</a><a href="/docs/troubleshooting" >Troubleshooting</a><a href="/docs/privacy" >Privacy</a></nav></aside>
+<article class="prose"><div class="tools"><a href="/docs/tickets.md">Raw Markdown</a><button type="button" data-copy="/docs/tickets.md">Copy Markdown</button></div>
+<h1>Tasks and tickets</h1><a class="screen" href="/img/ticket.webp" aria-label="Enlarge screenshot. A Jira ticket about station IDs opens beside Tasks, with Start session available."><img loading="lazy" src="/img/ticket.webp" alt="A Jira ticket about station IDs opens beside Tasks, with Start session available."></a><p>See Jira, Linear, ClickUp and GitHub Issues together. Open a ticket and choose whether to investigate it or start the implementation.</p>
+<h2 id="follow-a-backlog">Follow a backlog</h2>
+<p>Connect a tracker in <strong>Settings &gt; Connections</strong>. Open <strong>Tasks</strong>, pick a source, and choose a sprint, cycle, list or repository. Use <strong>Assigned to me</strong> to narrow the list. Switch between List and Board and group by status to see what is ready for review.</p>
+<h2 id="start-from-a-ticket">Start from a ticket</h2>
+<p>Select a ticket to read the conversation and activity. Choose <strong>Start session</strong> and the project. <strong>Investigate</strong> asks for a cause and evidence without changing code. <strong>Start goal</strong> asks the agent to implement and check the change, commit on a branch and push it. Check the project and permissions before starting.</p>
+<p>For a registered project with a connected tracker, the command is <code>mesa open my-app --from ENG-123 --as goal</code>. Open the linked session from the ticket to follow progress.</p>
+
+<nav class="pager" aria-label="More guides"><a href="/docs/logs"><small>Previous</small>Cloud logs</a><a href="/docs/reviews"><small>Next</small>Git and reviews</a></nav></article>
+<nav class="outline" aria-label="On this page"><b>On this page</b><a href="#follow-a-backlog">Follow a backlog</a><a href="#start-from-a-ticket">Start from a ticket</a></nav></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>
