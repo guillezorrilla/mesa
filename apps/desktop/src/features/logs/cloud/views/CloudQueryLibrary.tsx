@@ -20,6 +20,7 @@ export function CloudQueryLibrary(props: LibraryProps) {
       >
         <CloudLogsSection
           view={props.view}
+          recent={props.recent}
           onView={(view) => {
             setOpen(false);
             props.onView(view);

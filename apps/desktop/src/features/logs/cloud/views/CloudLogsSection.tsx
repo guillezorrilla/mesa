@@ -20,6 +20,7 @@ import { SaveViewDialog } from './SaveViewDialog';
 
 export type LibraryProps = {
   view: CloudLogsView;
+  recent: readonly CloudLogsView['query'][];
   onView: (view: CloudLogsView) => void;
 };
 
@@ -34,6 +35,9 @@ const ROW =
 export function CloudLogsSection(props: LibraryProps) {
   const { views, gcp, refresh, removeView, exportViews, importViews } = useCloudLogsConfig();
   const asks = useCommand('logs.asks');
+  const { env, services, projects, since, all } = props.view.query;
+  const run = (query: CloudLogsView['query']) =>
+    props.onView({ mode: 'explorer', query: { env, services, projects, since, all, ...query } });
   const [adding, setAdding] = useState(false);
   const [editingEnvs, setEditingEnvs] = useState(false);
   return (
@@ -73,6 +77,52 @@ export function CloudLogsSection(props: LibraryProps) {
           onRemove={(name) => void removeView(name)}
         />
       </div>
+      {gcp && (
+        <>
+          <div className="grid gap-1">
+            <SectionLabel className="px-2">Suggested queries</SectionLabel>
+            <button type="button" className={ROW} onClick={() => run({ severity: 'error' })}>
+              Errors and above
+            </button>
+            <button
+              type="button"
+              className={ROW}
+              onClick={() => run({ filter: 'httpRequest.status>=500' })}
+            >
+              HTTP server errors
+            </button>
+          </div>
+          <div className="grid min-w-0 gap-1">
+            <SectionLabel className="px-2">Recent queries</SectionLabel>
+            <Muted size="xs" className="px-2">
+              {props.recent.length
+                ? 'Run with the current services and time range.'
+                : 'Searches in this window appear here.'}
+            </Muted>
+            {props.recent.map(({ text, severity, filter }) => {
+              const label = [
+                text && JSON.stringify(text),
+                severity && `severity >= ${severity}`,
+                filter,
+              ]
+                .filter(Boolean)
+                .join(' AND ');
+              return (
+                <button
+                  type="button"
+                  className={ROW}
+                  key={label}
+                  onClick={() => run({ text, severity, filter })}
+                >
+                  <span className="truncate" title={label}>
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
       <div className="grid gap-1">
         <SectionLabel className="px-2">Asks</SectionLabel>
         {asks.data?.asks.length ? (

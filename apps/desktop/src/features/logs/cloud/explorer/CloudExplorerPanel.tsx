@@ -1,6 +1,6 @@
 import type { CloudAsk, CloudLogEntry } from '@mesa/core';
 import { entryGroup, queryFields, serviceRefOf, withOwn } from '@mesa/core/browser';
-import { PanelLeftOpen, PanelRightOpen } from 'lucide-react';
+import { CodeXml, PanelLeftOpen, PanelRightOpen } from 'lucide-react';
 import { useState } from 'react';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { ReadingBar } from '@/components/status/ReadingBar';
@@ -11,6 +11,7 @@ import { useLatest } from '@/lib/useLatest';
 import { clampWidth, type WidthBounds } from '@/lib/window/useKeptWidth';
 import { useWindowWidth } from '@/lib/window/useWindowWidth';
 import { ClaudePanel } from '../ask/ClaudePanel';
+import { useLogAsk } from '../ask/useLogAsk';
 import { useCloudCopy } from '../entries/useCloudCopy';
 import { useOlderEntries } from '../entries/useOlderEntries';
 import { CloudSessionDialogs } from '../session/CloudSessionDialogs';
@@ -24,6 +25,7 @@ import { ExplorerResultsPanel } from './ExplorerResultsPanel';
 import { matchingClause } from './explorerQuery';
 import { FieldsPanel } from './fields/FieldsPanel';
 import { useFieldsPane } from './fields/useFieldsPane';
+import { LogSearchField } from './LogSearchField';
 import { QueryField } from './QueryField';
 import { useExplorerQuery } from './useExplorerQuery';
 import { useServiceKinds } from './useServiceKinds';
@@ -43,6 +45,7 @@ export function CloudExplorerPanel(props: {
   filters: CloudFilters;
   conversation: CloudAsk | undefined;
   draft?: string;
+  showConversation: boolean;
   onFilters: (filters: CloudFilters) => void;
   onAsked: (asked: CloudAsked) => void;
   onNewConversation: () => void;
@@ -54,9 +57,29 @@ export function CloudExplorerPanel(props: {
   const { query, setQuery, ran, written, edited, apply, run, add, setClause, write } =
     useExplorerQuery(props.filters, props.onFilters);
   const pane = useFieldsPane();
+  const {
+    env,
+    services,
+    since,
+    all,
+    projects,
+    text,
+    severity,
+    trace,
+    filter,
+    fields: facets,
+    metric,
+  } = props.filters;
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [focus, setFocus] = useState<string>();
-  const [claude, setClaude] = useLogsKept('explorer.claude', true);
+  const [keptOpen, keepOpen] = useLogsKept('explorer.claude', false);
+  const [open, setOpen] = useState<boolean | undefined>();
+  const claude = open ?? (props.showConversation || keptOpen);
+  const setClaude = (shown: boolean) => {
+    setOpen(shown);
+    keepOpen(shown);
+  };
+  const [editor, setEditor] = useState(false);
   const [claudeKept, keepClaude] = useLogsKept('claude.width', CLAUDE_WIDTH.initial);
   const half = Math.round(useWindowWidth() / 2);
   const claudeBounds = {
@@ -79,8 +102,25 @@ export function CloudExplorerPanel(props: {
   const fields = queryFields(older.entries, (ref) => kinds.get(ref) ?? undefined, { service });
   const lastCited = props.conversation?.turns.at(-1)?.cited;
   const cited = new Set(lastCited ?? []);
-  const picked = [...selected];
+  const picked = older.entries.filter((entry) => selected.has(entry.id)).map((entry) => entry.id);
   const shown = [...new Set((entries ?? []).map(serviceRefOf))];
+  const ask = useLogAsk(
+    props.filters,
+    props.conversation?.id,
+    (asked) => {
+      setDraft(undefined);
+      props.onAsked(asked);
+    },
+    shown,
+  );
+  const onQuestion = (question: string) => {
+    setClaude(true);
+    return ask.ask(
+      picked.length
+        ? `About the selected entries ${picked.map((id) => `[${id}]`).join(' ')}: ${question}`
+        : question,
+    );
+  };
   // The rows keep one actions object; what it calls is read from here at the time of the click.
   const latest = useLatest({ add, fix: cloudSession.fix, copy, copyText, setClaude });
   const actions: EntryActions = {
@@ -103,16 +143,74 @@ export function CloudExplorerPanel(props: {
   };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-      <QueryField
-        query={query}
-        fields={fields}
-        busy={read.busy}
-        written={written}
-        edited={edited}
-        onChange={setQuery}
-        onRun={run}
-        onWords={write}
+      <LogSearchField
+        filters={props.filters}
+        editor={editor}
+        busy={ask.busy}
+        onSearch={props.onFilters}
+        onAsk={onQuestion}
       />
+      <div className="flex min-w-0 items-center gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          aria-expanded={editor}
+          onClick={() => setEditor(!editor)}
+        >
+          <CodeXml aria-hidden /> {editor ? 'Hide query' : 'Show query'}
+        </Button>
+        {!editor && ran && (
+          <code title={ran} className="truncate text-xs">
+            {ran}
+          </code>
+        )}
+        {!editor && (edited || written) && (
+          <span className="shrink-0 text-xs text-state-waiting">Query not run</span>
+        )}
+        {(text || severity || trace || filter || facets || metric) && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => apply({ env, services, since, all, projects })}
+          >
+            Clear filters
+          </Button>
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {picked.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+              {picked.length} selected · Clear
+            </Button>
+          )}
+          {pane.hidden && (
+            <Button size="sm" variant="ghost" onClick={() => pane.setHidden(false)}>
+              <PanelLeftOpen aria-hidden /> Fields
+            </Button>
+          )}
+          {!claude && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Open Claude"
+              onClick={() => setClaude(true)}
+            >
+              <PanelRightOpen aria-hidden /> Claude
+            </Button>
+          )}
+        </div>
+      </div>
+      {editor && (
+        <QueryField
+          query={query}
+          fields={fields}
+          busy={read.busy}
+          written={written}
+          edited={edited}
+          onChange={setQuery}
+          onRun={run}
+          onWords={write}
+        />
+      )}
       <ViewFilterChips
         filters={props.filters}
         query={ran}
@@ -177,26 +275,6 @@ export function CloudExplorerPanel(props: {
             stale={edited}
             actions={actions}
           />
-          {pane.hidden && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="absolute top-2 left-2 h-7"
-              onClick={() => pane.setHidden(false)}
-            >
-              <PanelLeftOpen aria-hidden /> Fields
-            </Button>
-          )}
-          {!claude && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="absolute top-2 right-2 h-7"
-              onClick={() => setClaude(true)}
-            >
-              <PanelRightOpen aria-hidden /> Claude
-            </Button>
-          )}
         </div>
         {claude && (
           <div className="relative min-h-0 min-w-0 overflow-hidden rounded-lg border">
@@ -212,13 +290,10 @@ export function CloudExplorerPanel(props: {
               filters={props.filters}
               conversation={props.conversation}
               selected={picked}
-              shown={shown}
+              ask={ask}
+              onQuestion={onQuestion}
               entry={entries?.find((e) => selected.has(e.id))}
               draft={draft}
-              onAsked={(asked) => {
-                setDraft(undefined);
-                props.onAsked(asked);
-              }}
               onNew={props.onNewConversation}
               onCite={setFocus}
               onApply={run}

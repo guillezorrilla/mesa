@@ -8,6 +8,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/calls/useCommand';
 import type { CloudFilters } from '@/lib/client/projects/logs';
+import { useResetState } from '@/lib/useResetState';
 import type { CloudMode } from '@/lib/window/workspaceView';
 import { CloudFilterBar } from './CloudFilterBar';
 import { projectsLabel } from './entries/cloudLines';
@@ -37,6 +38,23 @@ export function CloudLogsScreen(props: {
   const asks = useCommand('logs.asks');
   const [saving, setSaving] = useState(false);
   const { mode } = props;
+  // Keep recent searches in this window only, within the configured projects.
+  const [recent, setRecent] = useResetState<CloudFilters[]>([], gcp?.projects.join(','));
+  const search = (query: CloudFilters) => {
+    const { text, severity, filter } = query;
+    const next = { text, severity, filter };
+    if (text || severity || filter) {
+      setRecent((items) =>
+        [
+          next,
+          ...items.filter(
+            (item) => item.text !== text || item.filter !== filter || item.severity !== severity,
+          ),
+        ].slice(0, 5),
+      );
+    }
+    go({ query });
+  };
   // Kept filters a setup change made stale (a removed env or project) fall back: the view is
   // rewritten once with what is left, and a note says what changed until the next choice.
   const restored = gcp
@@ -60,6 +78,7 @@ export function CloudLogsScreen(props: {
   const library = (
     <CloudQueryLibrary
       view={{ mode, query: restored.filters, ask: props.ask }}
+      recent={recent}
       onView={props.onView}
     />
   );
@@ -133,7 +152,8 @@ export function CloudLogsScreen(props: {
           filters={filters}
           conversation={asks.data?.asks.find((a) => a.id === props.ask)}
           draft={props.prompt}
-          onFilters={(query) => go({ query })}
+          showConversation={Boolean(props.ask || props.prompt)}
+          onFilters={search}
           onAsked={(asked) => {
             void asks.refreshEverywhere();
             go({ ask: asked.conversation, prompt: undefined });
