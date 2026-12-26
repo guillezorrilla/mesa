@@ -69,9 +69,15 @@ export function ExplorerResultsPanel(props: {
         )}
       >
         {!props.read ? (
-          <CenteredState message={props.busy ? 'Reading' : 'Run a query to read entries.'} />
+          <CenteredState
+            message={
+              props.busy
+                ? 'Reading log entries. You can still edit the search.'
+                : 'Check the read error above and try again.'
+            }
+          />
         ) : !older.entries.length ? (
-          <CenteredState message="No entries match this query." />
+          <CenteredState message="No entries match. Try a different time range, service or search." />
         ) : (
           <>
             <ol aria-label="Log entries" aria-busy={props.busy}>

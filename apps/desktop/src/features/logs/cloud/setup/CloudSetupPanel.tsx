@@ -36,7 +36,6 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
     if (!picked.length) setPicked([current]);
   }
   const envCount = Object.keys(envs).length;
-  const fix = (found.error?.details as { fix?: string } | undefined)?.fix;
   const save = () =>
     act(async () => {
       const saved = await setup(picked, envs);
@@ -50,7 +49,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
     <section aria-label="Set up Cloud Logs" className="mx-auto w-full max-w-2xl space-y-4 py-6">
       <PageHeader
         title="Read your Google Cloud logs"
-        description="Mesa reads the projects with your own gcloud sign-in, so it keeps no Google token."
+        description="Pick at least one project, then save to see its errors and log entries. Mesa uses your Google Cloud CLI (gcloud) sign-in."
       />
       <StepStack
         at={at}
@@ -59,7 +58,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
           {
             id: 'projects',
             title: 'Projects',
-            line: 'The GCP projects your services log to, read together.',
+            line: 'Select the Google Cloud projects where your services write logs.',
             done: some,
             opens: true,
             body: (
@@ -69,9 +68,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
                 current={current}
                 picked={picked}
                 onPicked={setPicked}
-                error={
-                  found.error && !found.busy ? { message: found.error.message, fix } : undefined
-                }
+                error={found.busy ? undefined : found.error}
                 onRetry={() => void found.refresh()}
               />
             ),
@@ -95,7 +92,7 @@ export function CloudSetupPanel(props: { onSaved: () => void }) {
           {
             id: 'views',
             title: 'Saved views (optional)',
-            line: "Filters you open in Explore. A log-based metric's view also counts over days.",
+            line: 'Reusable searches in Logs Explorer. A log-based metric can show counts over several days.',
             done: some && importing,
             opens: some,
             body: (
