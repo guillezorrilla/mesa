@@ -106,12 +106,14 @@ impl Crew {
         self.records.values()
     }
 
-    /// The sessions that work on `branch` of `project`, newest first: in a worktree made for it, or
-    /// where their agent went to it.
+    /// The sessions that work on `branch` of `project`, newest first: in a worktree made for it, also
+    /// one of an additional project, or where their agent went to it.
     pub fn on_branch(&self, project: &str, branch: &str) -> Vec<&Value> {
         let on = |r: &&Value| {
-            r["project"] == project
-                && (r["worktree"]["branch"] == branch || r["gitBranch"] == branch)
+            let mut more = r["additional"].as_array().into_iter().flatten();
+            let own = r["worktree"]["branch"] == branch || r["gitBranch"] == branch;
+            (r["project"] == project && own
+                || more.any(|a| a["project"] == project && a["worktree"]["branch"] == branch))
                 && r["kind"] == "interactive"
                 && r["agent"] != "terminal"
                 // A review's worktree is on the branch of the pull request it reads.
@@ -123,8 +125,13 @@ impl Crew {
     }
 
     /// The session that wrote `branch` of `project`: the newest, before that one that has not ended.
+    /// One with a worktree of its own only looks at another branch it goes to.
     pub fn author(&self, project: &str, branch: &str) -> Option<&Value> {
-        let on = self.on_branch(project, branch);
+        let mut on = self.on_branch(project, branch);
+        on.retain(|r| {
+            let own = r["worktree"]["branch"].as_str().or(r["gitBranch"].as_str());
+            r["project"] == project && own == Some(branch)
+        });
         on.iter().find(|r| !is_over(r)).or(on.first()).copied()
     }
 

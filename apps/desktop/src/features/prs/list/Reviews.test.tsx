@@ -292,6 +292,21 @@ test('the Session column names who is behind a pull request with its state now, 
   expect(cell(36)?.textContent).toBe('Tide alarmsStopped');
 });
 
+// The width is the browser's to apply: here, that the head and each row fold as one, no cell left out.
+test('in a narrow window the Session column folds with the others, under the title', async () => {
+  const { row } = await reviews();
+  const folds = (el: Element | null | undefined) =>
+    [...(el?.classList ?? [])].filter((name) => name.startsWith('@max-['));
+  const head = document.querySelector('thead tr');
+  expect(folds(head).length).toBeGreaterThan(0);
+  expect(folds(row(47))).toEqual(folds(head));
+  const cells = [...(row(47)?.querySelectorAll('td') ?? [])];
+  expect(cells).toHaveLength(head?.children.length ?? 0);
+  expect(cells.map((cell) => folds(cell).length > 0)).toEqual(cells.map(() => true));
+  // Session starts the second line, below the title.
+  expect(folds(cells[1])).toEqual(expect.arrayContaining(folds(cells[2])));
+});
+
 test('a review a bot started since the list was read shows at once, by the name of the bot', async () => {
   const started = { ...review('cccccccc', 47, 'working'), bot: 'tide-scout' };
   const { row, reason } = await reviews({}, { sessions: [started] });

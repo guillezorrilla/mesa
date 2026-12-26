@@ -351,4 +351,18 @@ fn the_sessions_behind_them_ask_bitbucket_nothing() {
     assert_eq!(behind(1), json!(["rev00001", "scout", "review"]));
     assert_eq!(behind(3), json!(["aaaa0001", null, "branch"]));
     assert_eq!(behind(4), json!(["ho000001", "scout", "findings"]));
+
+    // A second round, and a Home that was removed.
+    let again = json!({"pr": 1, "round": 2, "mode": "drafts", "head": "a".repeat(40)});
+    cove.live.session("rev00002", json!({"review": again}));
+    let home = cove.live.home.join(".mesa/default/sessions/ho000001.json");
+    std::fs::remove_file(home).unwrap();
+    let (listed, _) = cove.look(&[]);
+    let sessions = |number: u32| {
+        let rows = listed["prs"].as_array().unwrap();
+        rows.iter().find(|row| row["number"] == number).unwrap()["sessions"].clone()
+    };
+    let ids = [&sessions(1)[0]["id"], &sessions(1)[1]["id"]].map(Value::clone);
+    assert_eq!(ids, ["rev00002", "rev00001"]);
+    assert_eq!(sessions(4)[0]["gone"], true);
 }

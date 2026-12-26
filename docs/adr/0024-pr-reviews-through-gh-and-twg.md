@@ -305,11 +305,13 @@ Evidence: `rust/mesa-cli/tests/app_pr_fast.rs` (fakes that take a set time and l
 
 The owner's review bot left findings from its own chat, and Reviews said "3 findings to decide on" with no name and nothing to open.
 
-- **Core decides, in one place** (`prs/sessions.rs`), for `mesa prs` and `mesa prs show`: `sessions`, newest first, each with its id, name, agent, bot, and `as`, what it is to the pull request. One I review has its review sessions, the newest round first, then the sessions that left the findings still to decide on. One of mine has the sessions on its branch in that project, and none when that branch is main or master, as every session in the project's own folder is on it.
+- **Core decides, in one place** (`prs/sessions.rs`), for `mesa prs` and `mesa prs show`: `sessions`, newest first, each with its id, name, agent, bot, and `as`, what it is to the pull request. One I review has its review sessions, the newest round first, then the sessions that left the findings still to decide on. One of mine has the sessions on its branch in that project, and none when that branch is main or master, as every session in the project's own folder is on it. Another default branch is not looked up: that is a git call for each project at each read, for a pull request from it, which is rare. A session on the branch through an additional project counts there too.
 - **From Mesa's records alone**, at each answer, also for `--kept`: no request to GitHub or Bitbucket, and nothing of it is kept with the list.
 - **No state of a session that runs.** The app takes it from the board. Only one that ended has its last state (`ended`), as the board leaves it out a day later.
 - **A finding keeps the name and bot of its session**, so one whose session was removed still says who left it (`gone`), with nothing to open. One from before this has the agent alone. Claude Code outside Mesa has no session and is not named.
 - **"Is reading the changes" is said of a review session only.** A bot at work in its Home chat may be at anything.
+- **A round the person starts after a bot's is the person's.** It no longer reports to the bot's round, so it does not carry the bot's name.
+- **A session that left the board opens too**: archived, or over for a day. The Sessions screen reads its record when the board has none.
 - A review that starts after the list was read is added by the app from the board, until the next read.
 
 Evidence: `app_pr_sessions.rs` (GitHub), `the_sessions_behind_them_ask_bitbucket_nothing` in `app_pr_list.rs`, the core test in `prs/sessions.rs`, `Reviews.test.tsx` and `PrScreen.test.tsx`. Fakes only.

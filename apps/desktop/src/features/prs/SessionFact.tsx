@@ -22,7 +22,10 @@ export function SessionFact(props: {
   const [session, ...others] = props.sessions;
   if (!session) return null;
   const who = whoIs(session);
-  const more = others.map(whoIs).join(', ');
+  // One bot may have several, told apart by their own names.
+  const more = others
+    .map((one) => (one.bot && one.name ? `${whoIs(one)}: ${one.name}` : whoIs(one)))
+    .join(', ');
   const row = props.board.find(({ id }) => id === session.id);
   const state = row ? reportedState(row) : session.ended;
   const shown = (

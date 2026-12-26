@@ -1671,6 +1671,18 @@ fn prs_start_by_a_bot_is_its_worker() {
     );
     let words = bots::argv(&live, made["id"].as_str().unwrap());
     assert!(words.contains("Bash(gh pr review:*)"), "{words}");
+
+    // The round the person starts after it is theirs, not the bot's.
+    live.json(
+        &["stop", made["id"].as_str().unwrap(), "--force", "--json"],
+        &[],
+    );
+    let mine = live.json(&START, &[])["data"]["session"].clone();
+    let mine = bots::record(&live, mine.as_str().unwrap());
+    assert_eq!(
+        (&mine["review"]["round"], mine.get("parent")),
+        (&json!(3), None)
+    );
 }
 
 /// A project that usually posts: refused over my unsent drafts, and for an agent that cannot post,

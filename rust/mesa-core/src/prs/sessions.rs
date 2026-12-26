@@ -143,6 +143,12 @@ mod tests {
                     4,
                     json!({"project": "my-app", "gitBranch": "feat/tide"}),
                 ),
+                record(
+                    "with-it",
+                    0,
+                    json!({"project": "my-app", "additional": [
+                        {"project": "lantern-cove", "worktree": {"path": "/x", "branch": "feat/tide"}}]}),
+                ),
                 record("other-branch", 5, on("feat/fog")),
                 record("on-main", 6, json!({"gitBranch": "main"})),
                 record(
@@ -153,7 +159,16 @@ mod tests {
             ]
         };
         let mine = |branch: &str| json!({"project": "lantern-cove", "number": 3, "branch": branch, "turn": "mine"});
-        assert_eq!(ids(records(), mine("feat/tide")), ["moved", "new", "old"]);
+        assert_eq!(
+            ids(records(), mine("feat/tide")),
+            ["moved", "new", "old", "with-it"]
+        );
+        // It has a branch of its own, so it did not write the one it went to.
+        let crew = Crew::of(records());
+        assert_eq!(
+            crew.author("lantern-cove", "feat/tide").unwrap()["id"],
+            "new"
+        );
         assert!(ids(records(), mine("main")).is_empty());
         let theirs =
             json!({"project": "lantern-cove", "number": 3, "branch": "feat/tide", "turn": "you"});
