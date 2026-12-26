@@ -85,6 +85,8 @@ export type CompanyLibrary =
       checkedAt: string;
       /** Why the last look could not reach the repository. */
       problem?: string;
+      /** Pull requests left out of the last read. */
+      missing?: string;
     });
 
 /** A library this profile is in. */
@@ -117,6 +119,7 @@ export type LibraryVersion = {
 /** What an invitation leads to, before and after joining. */
 export type LibraryInvitation = {
   joined: boolean;
+  missing?: string;
   name: string;
   repository: string;
   way: 'pull-requests' | 'signed';

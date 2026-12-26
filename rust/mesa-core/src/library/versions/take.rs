@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::library::host::merges::Merge;
+use crate::library::host::merges::Merges;
 use crate::library::people::role_marks::{RoleChange, Roster};
 use crate::library::place::{Place, Refused, State};
 use crate::library::proposals::draft::Drafts;
@@ -77,7 +77,7 @@ pub fn take(call: &Call) -> Result<State, Failure> {
 #[derive(Default)]
 struct Heard {
     /// None when it did not answer, or was not asked.
-    merges: Option<Vec<Merge>>,
+    merges: Option<Merges>,
     asks_approval: Option<Option<bool>>,
 }
 
@@ -182,13 +182,17 @@ fn merged(
     place: &Place,
     repo: &Repo,
     state: &mut State,
-    merges: Option<Vec<Merge>>,
+    merges: Option<Merges>,
 ) -> Result<News, Failure> {
     state.refused.clear();
+    let answered = merges.is_some();
+    let Merges { read, missing } = merges.unwrap_or_default();
+    state.missing = missing;
     let last = state.version.commit.clone();
     if repo.main().as_deref() == Some(&last) {
-        if let (Some(since), Some(merges)) = (&state.version.untold_since, &merges)
-            && let Some(good) = merged::told_later(repo, (&state.start, since, &last), merges)
+        if answered
+            && let Some(since) = &state.version.untold_since
+            && let Some(good) = merged::told_later(repo, (&state.start, since, &last), &read)
         {
             let since = untold(&good, true).then(|| since.clone());
             state.version = (&good).into();
@@ -197,8 +201,7 @@ fn merged(
         return Ok(News::default());
     }
     // Without an answer the commits' own words are shown until there is one.
-    let known = merges.as_deref().unwrap_or_default();
-    let newest = merged::newest(repo, (&state.start, Some(&last)), &shipped()?, known);
+    let newest = merged::newest(repo, (&state.start, Some(&last)), &shipped()?, &read);
     let good = match newest {
         Ok(good) => good,
         Err((number, why)) => {
@@ -209,7 +212,7 @@ fn merged(
     let was = state.clone();
     state.ledger = Ledger::start(good.number, &good.commit);
     let paused = used(place, repo, (&was, state), &good)?;
-    if untold(&good, merges.is_some()) {
+    if untold(&good, answered) {
         state.version.untold_since = Some(last);
     }
     Ok(News {

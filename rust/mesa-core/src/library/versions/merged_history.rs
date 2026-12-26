@@ -53,7 +53,7 @@ pub fn history(repo: &Repo, state: &State, name: Option<&str>, at: Option<u32>) 
     let mut data = Vec::new();
     let mut lines = Vec::new();
     for (number, commit) in rows.into_iter().rev() {
-        let merge = of(&merges, commit);
+        let merge = of(&merges.read, commit);
         let title = merge.map_or(short(&commit.subject), |m| short(&m.title));
         let author = merge.map_or(short(&commit.name), |m| m.author.clone());
         let approver = merge
@@ -71,5 +71,10 @@ pub fn history(repo: &Repo, state: &State, name: Option<&str>, at: Option<u32>) 
             "at": crate::shared::state::iso(commit.at.saturating_mul(1000)), "gone": gone,
         }));
     }
-    Ok((json!({"versions": data}), lines.join("\n")))
+    let mut result = json!({"versions": data});
+    if let Some(why) = merges.missing {
+        result["missing"] = json!(why);
+        lines.push(why);
+    }
+    Ok((result, lines.join("\n")))
 }

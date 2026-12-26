@@ -10,6 +10,8 @@ pub mod pr;
 mod project;
 mod text;
 
+pub(crate) use text::could_not_read;
+
 use std::process::ExitCode;
 
 use serde_json::{Value, json};

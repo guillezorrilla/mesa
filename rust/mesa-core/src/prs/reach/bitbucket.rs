@@ -59,9 +59,19 @@ pub(crate) struct Batch {
 /// The pull requests `ids` of `repo`, BATCH at most, with their comments and build statuses. twg fails the
 /// whole call when it could not read one of them, or a part of one, and gives the rest all the same.
 pub(crate) fn batch(repo: &str, ids: &[String]) -> Option<Result<Batch, ReadFailure>> {
+    batch_with(repo, ids, &["--comments", "--statuses"])
+}
+
+/// The library needs only the pull requests themselves, without the extra reads for Reviews.
+pub(crate) fn batch_with(
+    repo: &str,
+    ids: &[String],
+    extra: &[&str],
+) -> Option<Result<Batch, ReadFailure>> {
     let mut args = vec!["bitbucket", "pull-requests", "get"];
     args.extend(ids.iter().map(String::as_str));
-    args.extend(["--comments", "--statuses", "--repo", repo]);
+    args.extend_from_slice(extra);
+    args.extend(["--repo", repo]);
     let ran = ran(&args, 60)?;
     let several = crate::shared::formats::js_json::parse(&ran.stdout).flatten();
     let several = several.and_then(|mut raw| match raw.get_mut("items")?.take() {
@@ -79,9 +89,13 @@ pub(crate) fn batch(repo: &str, ids: &[String]) -> Option<Result<Batch, ReadFail
             let read = items.into_iter().filter(|i| i["ok"] == true);
             read.map(|mut i| i["data"].take()).collect()
         }
-        // One alone is itself, or fails as a call does.
+        // One alone may be wrapped in data, or fail as a call does.
         None => match answer_of(ran) {
-            Ok(raw) => vec![raw],
+            Ok(raw) if raw["ok"] == false => Vec::new(),
+            Ok(mut raw) => match raw.get_mut("data") {
+                Some(data) => vec![data.take()],
+                None => vec![raw],
+            },
             Err(("failed", why)) if ids.len() == 1 && !is_refused(why.as_deref()) => Vec::new(),
             Err(failure) => return Some(Err(failure)),
         },

@@ -75,6 +75,7 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
             ledger,
             roster,
             refused,
+            missing,
         } = found;
         let name = company(&good)?;
         let who = |role: Role| -> Vec<String> {
@@ -130,11 +131,15 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
         };
         let moving = from_place.as_ref().map(|old| moving(known, old, &repository));
         let warning = warning.or(moving);
-        let about = format!(
+        let mut about = format!(
             "{}{known}, at {repository}\n{from}\n{people}\nSkills: {}\n{means}",
             warning.unwrap_or_default(),
             skills.join(", "),
         );
+        if let Some(why) = &missing {
+            data["missing"] = json!(why);
+            about.push_str(&format!("\n{why}"));
+        }
         if by == By::Looking {
             let how = match (replaced, moved) {
                 (Some(_), _) => format!("--yes --new-owner {owner}"),
@@ -181,6 +186,7 @@ pub fn enter(call: &Call, invitation: &Invitation, by: By) -> Result<(Value, Str
             asked: Vec::new(),
             checked_at: now,
             problem: None,
+            missing,
         };
         place.alone(|| {
             remove(&place.repo())?;

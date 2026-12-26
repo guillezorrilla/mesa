@@ -154,10 +154,8 @@ export const libraryCommands = {
   'library.propose': commandWith<{ skill: string } & ProposalWords, SentProposal>(
     ({ skill, ...words }) => ['library', 'propose', ...proposalArgs(words, skill)],
   ),
-  'library.history': commandWith<{ skill: string }, { versions: LibraryVersion[] }>(({ skill }) => [
-    'library',
-    'history',
-    '--',
-    skill,
-  ]),
+  'library.history': commandWith<
+    { skill: string },
+    { versions: LibraryVersion[]; missing?: string }
+  >(({ skill }) => ['library', 'history', '--', skill]),
 };
