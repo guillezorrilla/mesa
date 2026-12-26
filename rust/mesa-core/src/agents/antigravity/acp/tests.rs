@@ -73,11 +73,16 @@ fn a_resumed_session_gets_its_settings_before_its_first_message() {
 fn a_turn_reads_as_claude_codes() {
     let (mut acp, _, turn) = opened(Start::default());
     let chunk = |text: &str| json!({"content": {"type": "text", "text": text}});
-    assert!(
-        told(&mut acp, update("agent_thought_chunk", chunk("Hm")))
-            .0
-            .is_empty()
+    let (thinking, _) = told(&mut acp, update("agent_thought_chunk", chunk("Hm")));
+    assert_eq!(thinking[0]["event"]["delta"]["thinking"], "Hm");
+    let (plan, _) = told(
+        &mut acp,
+        update(
+            "plan",
+            json!({"entries":[{"content":"Check wick","status":"pending"}]}),
+        ),
     );
+    assert_eq!(plan[0]["entries"][0]["content"], "Check wick");
     let (spoke, _) = told(&mut acp, update("agent_message_chunk", chunk("Look")));
     assert_eq!(spoke[0]["message"]["content"][0]["thinking"], "Hm");
     assert_eq!(spoke[1]["event"]["delta"]["text"], "Look");

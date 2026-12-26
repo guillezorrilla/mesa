@@ -96,7 +96,14 @@ fn same(a: &Value, b: &Value) -> Option<bool> {
                 .collect()
         };
         let theirs = ids(b);
-        return Some(a["id"] == b["id"] || ids(a).iter().any(|i| theirs.contains(i)));
+        let thought = &a["steps"][0]["thinking"];
+        return Some(
+            a["id"] == b["id"]
+                || ids(a).iter().any(|i| theirs.contains(i))
+                || (thought.is_string()
+                    && *thought == b["steps"][0]["thinking"]
+                    && near(&a["at"], &b["at"])?),
+        );
     }
     if a["text"] != b["text"] {
         return Some(false);
@@ -122,9 +129,43 @@ fn picked(before: &[Value]) -> &[Value] {
     &before[said.map_or(0, |at| at + 1)..]
 }
 
+/// Keep the journal ids and live timing across reconnects. A native command may have
+/// output the host never received, and an older journal can have fewer tool calls.
+fn reconcile(history: &mut [Value], live: &[Value]) {
+    for (old, new) in history.iter_mut().zip(live) {
+        old["id"] = new["id"].clone();
+        if let Some(footer) = new.get("footer") {
+            old["footer"] = footer.clone();
+        }
+        if old["from"] == "steps" {
+            let steps = old["steps"].as_array_mut().unwrap();
+            for step in new["steps"].as_array().into_iter().flatten() {
+                let found = steps.iter_mut().find(|s| {
+                    s["id"] == step["id"]
+                        || (step["thinking"].is_string() && step["thinking"] == s["thinking"])
+                });
+                if let Some(s) = found {
+                    if step["status"] != "running" || s["status"] == "running" {
+                        *s = step.clone();
+                    }
+                } else {
+                    steps.push(step.clone());
+                }
+            }
+            if steps.len() == new["steps"].as_array().map_or(0, Vec::len) {
+                old["text"] = new["text"].clone();
+                old["at"] = new["at"].clone();
+                if new.get("edits").is_some() {
+                    old["edits"] = new["edits"].clone();
+                }
+            }
+        }
+    }
+}
+
 /// mergeChat: Claude's transcript's chat with the stream's items it does not have, kept once where
 /// they overlap longest.
-pub fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
+pub fn merge(mut history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
     if live.is_empty() {
         return Some(history);
     }
@@ -139,6 +180,7 @@ pub fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
     for start in 0..history.len() {
         let overlap = live.len().min(history.len() - start);
         if matches(start, 0, overlap)? {
+            reconcile(&mut history[start..], &live[..overlap]);
             return Some(placed(history, live[overlap..].to_vec()));
         }
     }
@@ -148,6 +190,7 @@ pub fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
             if matches(0, from, overlap)? {
                 let mut kept = picked(&live[..from]).to_vec();
                 kept.extend_from_slice(&live[from + overlap..]);
+                reconcile(&mut history, &live[from..from + overlap]);
                 return Some(placed(history, kept));
             }
         }
@@ -155,18 +198,20 @@ pub fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
     let since = history
         .first()
         .and_then(|h| h["at"].as_str())
-        .filter(|s| !s.is_empty());
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
     let before = |item: &Value| {
         let at = item["at"].as_str().filter(|s| !s.is_empty());
-        matches!((since, at), (Some(s), Some(a)) if crate::shared::text::collate::js_cmp(a, s).is_lt())
+        matches!((since.as_deref(), at), (Some(s), Some(a)) if crate::shared::text::collate::js_cmp(a, s).is_lt())
     };
     let first = live.iter().position(|item| !before(item));
     let first = first.unwrap_or(live.len());
     let mut kept = picked(&live[..first]).to_vec();
     for item in &live[first..] {
         let mut had = false;
-        for h in &history {
+        for h in &mut history {
             if same(h, item)? {
+                reconcile(std::slice::from_mut(h), std::slice::from_ref(item));
                 had = true;
                 break;
             }

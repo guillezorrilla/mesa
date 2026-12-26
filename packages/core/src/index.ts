@@ -280,6 +280,7 @@ export type {
   ChatItem,
   ChatMessage,
   ChatRun,
+  ChatStepLine,
   ChildReport,
   SessionChat,
 } from './sessions/native/chat.js';

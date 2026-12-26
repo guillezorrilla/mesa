@@ -4,7 +4,6 @@
 //! waits on, until stdin closes or its host ends. A request line on stdin runs one of the chat's
 //! actions for the session and prints its envelope back.
 
-use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{ExitCode, Stdio};
@@ -176,17 +175,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let (id, open) = (id.clone(), open.clone());
         move || serve(id, open)
     });
-    let mut shown: HashMap<String, String> = read.data["messages"]
+    let mut shown = read.data["messages"]
         .as_array()
-        .into_iter()
-        .flatten()
-        .map(|item| {
-            (
-                crate::sessions::host::client::js_string(&item["id"]),
-                compact(item),
-            )
-        })
-        .collect();
+        .cloned()
+        .unwrap_or_default();
     let mut suggested = read.data.get("suggestion").cloned().unwrap_or(Value::Null);
     let mut asked = "null".to_owned();
     let (mut hosted, mut size, mut pinged) = (false, None, 0);
@@ -210,15 +202,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             else {
                 break;
             };
-            for item in items {
-                let text = compact(&item);
-                let key = crate::sessions::host::client::js_string(&item["id"]);
-                if shown.get(&key) == Some(&text) {
-                    continue;
+            // A streamed reply can settle as a commentary step, or a mid-turn prompt
+            // can precede it. Item upserts alone cannot remove or reorder old rows.
+            let reset = shown.len() > items.len()
+                || shown.iter().zip(&items).any(|(a, b)| a["id"] != b["id"]);
+            if reset {
+                let mut chat = json!({"type":"chat","count":items.len(),"messages":items,"more":read.data["more"]});
+                if !activity.is_null() {
+                    chat["activity"] = activity.clone();
                 }
-                shown.insert(key, text);
-                emit(&json!({"type": "item", "item": item}));
+                if let Some(text) = &suggestion {
+                    chat["suggestion"] = json!(text);
+                }
+                emit(&chat);
+            } else {
+                for (index, item) in items.iter().enumerate() {
+                    if shown.get(index) != Some(item) {
+                        emit(&json!({"type": "item", "item": item}));
+                    }
+                }
             }
+            shown = items;
             let suggestion = suggestion.map_or(Value::Null, Value::from);
             if suggestion != suggested {
                 emit(&json!({"type": "suggestion", "text": suggestion}));
@@ -244,10 +248,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let now = activity_changed(call);
         if record.get("bot").is_some() && now != changed {
             changed = now;
-            let shown = read.data["messages"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default();
             let more = read.data["more"] == json!(true);
             let look = crate::bots::items::home_activity::of(call, &record, &shown, more);
             if let Ok(Some(look)) = look

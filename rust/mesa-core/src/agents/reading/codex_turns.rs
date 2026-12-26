@@ -6,8 +6,8 @@ use serde_json::{Map, Value, json};
 
 use crate::agents::reading::codex_command::{self, script_output};
 use crate::agents::reading::turns::{
-    Event, HUNK_LINES, Message, Step, StepKind, first_line, first_line_of, keep, message_of,
-    result_text, text, tool,
+    Event, HUNK_LINES, Inspection, Message, Step, StepKind, first_line, first_line_of, keep,
+    message_of, result_text, text, tool,
 };
 use crate::shared::formats::schema::{is_js_space, js_trim};
 
@@ -85,6 +85,7 @@ pub(super) fn codex_events(entry: &Map<String, Value>) -> Option<Vec<Event>> {
                 kind: StepKind::Thought {
                     text: keep(&summary)?,
                 },
+                inspect: Inspection::default(),
                 at: None,
             })]
         }
@@ -194,7 +195,13 @@ fn codex_call(payload: &Value) -> Option<Vec<Step>> {
                 .or(Some(&empty)),
         )
     };
-    Some(vec![tool(id, kind, name, target, "running")])
+    let raw = payload
+        .get("arguments")
+        .or(payload.get("action"))
+        .or(payload.get("input"));
+    let mut step = tool(id, kind, name, target, "running");
+    step.inspect = Inspection::input(raw.unwrap_or(&Value::Null));
+    Some(vec![step])
 }
 
 /// patchEdits: each file an apply_patch patch adds, deletes or updates, as an edit.
@@ -225,6 +232,11 @@ pub(super) fn patch_edits(id: &str, patch: &str) -> Option<Vec<Step>> {
                     id.to_owned()
                 },
                 status: "running",
+                inspect: Inspection {
+                    input: keep(&lines.join("\n")),
+                    edit_name: Some("apply_patch".into()),
+                    ..Inspection::default()
+                },
                 kind: StepKind::Edit {
                     path,
                     added: lines.iter().filter(|l| l.starts_with('+')).count(),

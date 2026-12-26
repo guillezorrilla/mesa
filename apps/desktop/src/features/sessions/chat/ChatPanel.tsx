@@ -25,6 +25,7 @@ import { useCopyCode } from './messages/useCopyCode';
 import { type ChatRead, useChat } from './useChat';
 import { useChatScroll } from './useChatScroll';
 import { useFollowedChat } from './useFollowedChat';
+import { PlanProgress } from './work/PlanProgress';
 
 /**
  * The one column every part of the chat shares, messages to composer: the pane's width with even
@@ -215,6 +216,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         {props.refused && <ErrorLine className="px-2 text-xs">{props.refused}</ErrorLine>}
         <AdvisorWait row={props.row} />
         <CrewStrip />
+        {!props.run && <PlanProgress messages={messages} />}
         <ChatComposer
           fieldRef={composer}
           fillRef={props.fillRef}

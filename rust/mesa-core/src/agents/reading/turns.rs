@@ -31,6 +31,7 @@ pub struct Message {
     pub tool: bool,
     /// Sent while a turn ran, which goes on with it.
     pub mid_turn: bool,
+    pub footer: Value,
 }
 
 /// What a step is: a tool call, an edit of one file, or a passage of reasoning.
@@ -53,12 +54,36 @@ pub enum StepKind {
     },
 }
 
+/// Extra fields for local inspection. Shared conversations keep only the summary.
+#[derive(Clone, Default)]
+pub struct Inspection {
+    pub input: Option<String>,
+    pub edit_name: Option<String>,
+    pub result: Option<String>,
+    pub output_at: Option<String>,
+}
+
+impl Inspection {
+    pub fn input(value: &Value) -> Self {
+        let input = match value {
+            Value::Null => None,
+            Value::String(text) => keep(text),
+            _ => keep(&crate::shared::formats::js_json::compact(value)),
+        };
+        Self {
+            input,
+            ..Self::default()
+        }
+    }
+}
+
 /// TranscriptStep: its id, what it is, and its status (`done` for a thought).
 #[derive(Clone)]
 pub struct Step {
     pub id: String,
     pub status: &'static str,
     pub kind: StepKind,
+    pub inspect: Inspection,
     /// When a transcript's line started it.
     pub at: Option<String>,
 }
@@ -121,6 +146,8 @@ pub fn turns(lines: &[String], agent: &str, with_steps: bool) -> Option<(Vec<Mes
     }
     let mut messages: Vec<Message> = Vec::new();
     let mut steps: Vec<(Step, usize)> = Vec::new();
+    let mut stats = super::turn_stats::TurnStats::default();
+    let mut reply: Option<usize> = None;
     // byId: the newest step of each id, as a Map set again keeps.
     let mut by_id: HashMap<String, usize> = HashMap::new();
     for (index, (entry, line)) in entries.iter().zip(lines).enumerate() {
@@ -139,7 +166,11 @@ pub fn turns(lines: &[String], agent: &str, with_steps: bool) -> Option<(Vec<Mes
                 }
                 Event::Result { id, failed, output } => {
                     for &at in by_id.values() {
-                        finish(&mut steps[at].0, &id, failed, &output)?;
+                        let stamp = entry
+                            .as_ref()
+                            .and_then(|e| e.get("timestamp"))
+                            .and_then(Value::as_str);
+                        finish(&mut steps[at].0, &id, failed, &output, stamp)?;
                     }
                 }
             }
@@ -151,7 +182,49 @@ pub fn turns(lines: &[String], agent: &str, with_steps: bool) -> Option<(Vec<Mes
         } else {
             claude_message(entry, line)
         };
+        if with_steps {
+            let at = text(entry.get("timestamp"));
+            let payload = entry.get("payload").unwrap_or(&Value::Null);
+            if message
+                .as_ref()
+                .is_some_and(|m| m.role == "user" && !m.tool && !m.mid_turn)
+            {
+                stats.start(at);
+                reply = None;
+            }
+            if agent == "codex" {
+                if text(entry.get("type")) == "turn_context" {
+                    stats.model(&payload["model"]);
+                }
+                if payload["type"] == "token_count" {
+                    stats.usage(&payload["info"]["total_token_usage"], true);
+                }
+                if payload["type"] == "error" {
+                    stats.error(text(payload.get("message")));
+                }
+            } else if text(entry.get("type")) == "assistant"
+                && entry.get("isSidechain") != Some(&Value::Bool(true))
+            {
+                if let Some(raw) = entry.get("message") {
+                    stats.model(&raw["model"]);
+                    stats.usage(&raw["usage"], false);
+                    if entry.get("isApiErrorMessage") == Some(&Value::Bool(true))
+                        && let Some(m) = &message
+                    {
+                        stats.error(&m.text);
+                    }
+                }
+            } else if text(entry.get("subtype")) == "turn_duration" {
+                stats.duration(entry.get("durationMs").unwrap_or(&Value::Null));
+            }
+            if message.as_ref().is_some_and(|m| m.role == "assistant") {
+                reply = Some(messages.len());
+            }
+        }
         messages.extend(message);
+        if let Some(i) = reply {
+            messages[i].footer = stats.footer(messages[i].at.as_deref().unwrap_or_default());
+        }
     }
     Some((messages, steps))
 }
@@ -236,6 +309,7 @@ pub(super) fn message_of(raw: Option<&Value>, at: Option<&Value>, line: &str) ->
         line: line.to_owned(),
         tool,
         mid_turn: false,
+        footer: Value::Null,
     })
 }
 
@@ -305,10 +379,11 @@ pub fn keep(text: &str) -> Option<String> {
     if units <= STEP_TEXT {
         return Some(text.to_owned());
     }
-    let head = crate::tickets::service::utf16_head(text, STEP_TEXT)?;
+    let head = crate::tickets::service::utf16_head(text, STEP_TEXT)
+        .or_else(|| crate::tickets::service::utf16_head(text, STEP_TEXT - 1))?;
     Some(format!(
         "{head}\n[{} more characters on the Mac]",
-        units - STEP_TEXT
+        units - head.encode_utf16().count()
     ))
 }
 
@@ -461,6 +536,7 @@ pub fn block_events(
                     kind: StepKind::Thought {
                         text: keep(text(block.get("thinking")))?,
                     },
+                    inspect: Inspection::default(),
                     at: None,
                 }));
             }
@@ -478,17 +554,28 @@ pub fn of_call(step: &Step, id: &str) -> bool {
 
 /// finishSteps for one step: a call's result finishes the step it started (a patch's edits are
 /// `<id>:<n>`); a thought has none.
-pub fn finish(step: &mut Step, id: &str, failed: bool, output: &str) -> Option<()> {
+pub fn finish(
+    step: &mut Step,
+    id: &str,
+    failed: bool,
+    output: &str,
+    at: Option<&str>,
+) -> Option<()> {
     if !of_call(step, id) || matches!(step.kind, StepKind::Thought { .. }) {
         return Some(());
     }
     step.status = if failed { "failed" } else { "done" };
+    step.inspect.output_at = at.map(str::to_owned);
     if let StepKind::Tool {
         kind, output: kept, ..
     } = &mut step.kind
         && *kind != "script"
     {
-        *kept = keep(output)?;
+        if !output.is_empty() || kept.is_empty() {
+            *kept = keep(output)?;
+        }
+    } else {
+        step.inspect.result = keep(output);
     }
     Some(())
 }
@@ -550,6 +637,7 @@ fn claude_tool(block: &Value, cwd: &str) -> Option<Option<Step>> {
         "NotebookEdit" => Some(vec![("", field("new_source"))]),
         _ => None,
     };
+    let mut inspect = Inspection::input(&block["input"]);
     if let Some(parts) = parts
         && !path.is_empty()
     {
@@ -560,7 +648,9 @@ fn claude_tool(block: &Value, cwd: &str) -> Option<Option<Step>> {
             removed += r;
             hunk.extend(h);
         }
+        inspect.edit_name = Some(name.to_owned());
         return Some(Some(Step {
+            inspect,
             id: id.to_owned(),
             status: "running",
             kind: StepKind::Edit {
@@ -578,10 +668,13 @@ fn claude_tool(block: &Value, cwd: &str) -> Option<Option<Step>> {
         "" => String::new(),
         key => first_line(input.get(key)),
     };
-    Some(Some(tool(id, kind, name, target, "running")))
+    Some(Some(Step {
+        inspect,
+        ..tool(id, kind, name, target, "running")
+    }))
 }
 
-pub(super) fn tool(
+pub(crate) fn tool(
     id: &str,
     kind: &'static str,
     name: &str,
@@ -597,6 +690,7 @@ pub(super) fn tool(
             target,
             output: String::new(),
         },
+        inspect: Inspection::default(),
         at: None,
     }
 }
