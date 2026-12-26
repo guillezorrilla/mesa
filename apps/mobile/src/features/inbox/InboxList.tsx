@@ -36,6 +36,7 @@ export function InboxList({
     <FlatList
       contentInsetAdjustmentBehavior="automatic"
       className="flex-1 bg-background"
+      contentContainerClassName="pb-4"
       data={notices}
       keyExtractor={(notice) => notice.id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

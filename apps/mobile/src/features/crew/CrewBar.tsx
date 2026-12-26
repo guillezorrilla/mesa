@@ -7,6 +7,7 @@ import { StateMarks } from '@/components/StateMarks';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
+import { byUrgency } from '../sessions/crewWords';
 import { stateColor } from '../sessions/sessionState';
 import { CrewPanel } from './CrewPanel';
 import { crewLine } from './crewText';
@@ -42,7 +43,10 @@ function CrewBarRead({ read }: { read: Promise<PhoneCrew | undefined> }) {
       >
         {crew.workers.length ? (
           <StateMarks
-            marks={crew.workers.map(({ id, state }) => ({ id, color: stateColor(state) }))}
+            marks={byUrgency(crew.workers).map(({ id, state }) => ({
+              id,
+              color: stateColor(state),
+            }))}
           />
         ) : null}
         <Text

@@ -57,6 +57,7 @@ export function TicketList({
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
       className="flex-1 bg-background"
+      contentContainerClassName="pb-4"
       sections={groups}
       keyExtractor={(t) => t.id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

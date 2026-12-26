@@ -2,11 +2,12 @@ import type { PhoneCrew } from '@mesa/core/phone';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Section } from '@/components/Section';
 import { Separator } from '@/components/ui/separator';
+import { byUrgency } from '../sessions/crewWords';
 import { taskColor, taskOrder, taskWords } from './crewText';
 import { TaskRow } from './TaskRow';
 import { WorkerRow } from './WorkerRow';
 
-/** The crew opened under its line: each worker, then the task graph; it scrolls past half the screen. */
+/** The crew opened under its line: each worker, the most urgent first, then the task graph; it scrolls past half the screen. */
 export function CrewPanel({ crew }: { crew: PhoneCrew }) {
   const { height } = useWindowDimensions();
   return (
@@ -15,7 +16,7 @@ export function CrewPanel({ crew }: { crew: PhoneCrew }) {
       className="border-t border-border"
       keyboardShouldPersistTaps="handled"
     >
-      {crew.workers.map((worker, index) => (
+      {byUrgency(crew.workers).map((worker, index) => (
         <View key={worker.id}>
           {index ? <Separator className="ml-4 w-auto" /> : null}
           <WorkerRow worker={worker} />

@@ -40,6 +40,7 @@ export function PrList({
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
       className="flex-1 bg-background"
+      contentContainerClassName="pb-4"
       sections={bucket === ALL ? sections : sections.filter((s) => s.key === bucket)}
       keyExtractor={(pr) => `${pr.project}#${pr.number}`}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

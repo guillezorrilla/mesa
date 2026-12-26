@@ -72,6 +72,7 @@ export function AgentList({
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
       className="flex-1 bg-background"
+      contentContainerClassName="pb-4"
       sections={groupBlocks(filterBlocks(blocksOf(rows), shown), shownGates)}
       keyExtractor={(item) => (isGate(item) ? `${item.mac}:${item.id}` : blockKey(item))}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

@@ -11,6 +11,12 @@ export const workerWord = ({ state }: Stated) =>
 const ORDER = ['asks', 'failed', 'working', 'queued', 'done'];
 const rank = (word: string) => (ORDER.includes(word) ? ORDER.indexOf(word) : ORDER.length);
 
+/** A crew in the order its counts are said, for the marks beside them. */
+export const byUrgency = <W extends Stated>(workers: readonly W[]) =>
+  [...workers].sort(
+    (a, b) => rank(workerWord(a).toLowerCase()) - rank(workerWord(b).toLowerCase()),
+  );
+
 /** A crew's states counted in words: "1 asks, 2 working, 1 done". */
 export function crewCounts(workers: readonly Stated[]) {
   const counts = new Map<string, number>();
