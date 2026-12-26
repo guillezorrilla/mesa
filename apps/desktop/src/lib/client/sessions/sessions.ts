@@ -135,6 +135,9 @@ export const sessionsCommands = {
     Recorded<{ session: string; interrupted: true }>
   >(({ id }) => ['interrupt', '--', id]),
   /** A session's chat, its newest `count` replies and the prompts among them (sessionChat). */
+  'sessions.chat': commandWith<{ id: string; count: number | 'all' }, SessionChat>(
+    ({ id, count }) => ['chat', '--count', String(count), '--', id],
+  ),
   'chat.submit': commandWithStdin<
     {
       session: string;
@@ -161,13 +164,6 @@ export const sessionsCommands = {
     ({ session, count }) => ['chat', '--action', '--count', String(count), '--', session],
     ({ id }) => JSON.stringify({ action: 'fork', id }),
   ),
-  'sessions.chat': commandWith<{ id: string; count: number }, SessionChat>(({ id, count }) => [
-    'chat',
-    '--count',
-    String(count),
-    '--',
-    id,
-  ]),
   /** The permission or question a waiting session asks (CONTEXT.md, Pending prompt). */
   'sessions.prompt': commandWith<{ id: string }, PendingPrompt>(({ id }) => ['prompt', '--', id]),
   // `--via app` names the app in the receipt; `--prompt` refuses the answer once another waits.

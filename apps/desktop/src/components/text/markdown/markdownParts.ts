@@ -2,6 +2,10 @@ import { createContext, type ReactNode, use } from 'react';
 
 /** How a caller draws what a Markdown text names; each returns a falsy value for one it leaves as it is. */
 export type MarkdownParts = {
+  math?: (text: string, display: boolean) => ReactNode;
+  table?: (children: ReactNode) => ReactNode;
+  wrap?: boolean;
+  onWrap?: () => void;
   link?: (href: string, children: ReactNode) => ReactNode;
   code?: (text: string) => ReactNode;
   image?: (src: string, alt: string) => ReactNode;

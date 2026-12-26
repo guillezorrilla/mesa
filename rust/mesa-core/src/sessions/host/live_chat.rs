@@ -368,7 +368,7 @@ impl Stream {
         items.extend(crate::sessions::native::chat::chat_run(&steps, None, true));
         if !self.live.is_empty() {
             let id = format!("stream:{}", self.seq);
-            items.push(json!({"id": id, "at": null, "text": self.live, "from": "agent"}));
+            items.push(json!({"id": id, "at": null, "text": self.live, "from": "agent", "streaming": true}));
         }
         items
     }

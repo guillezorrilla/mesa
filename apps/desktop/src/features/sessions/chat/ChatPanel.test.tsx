@@ -2,6 +2,7 @@
 import type { ChatItem, ChatMessage, ChatRun, SessionChat, SharedConversation } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import * as markdown from '@/components/text/MarkdownView';
 import { type Bots, BotsContext } from '@/features/bots/useBots';
 import {
   asking,
@@ -9,6 +10,8 @@ import {
   envelope,
   failure,
   fakeBridge,
+  fakeFollows,
+  fakePlatform,
   fill,
   managedRow,
   press,
@@ -458,4 +461,199 @@ test('a command its agent answers with a reply says nothing of missing output', 
   };
   expect(await text(command, said('agent', 'Weekly limit: 38%'))).toBe('/usage');
   expect(await text(command)).toBe('/usageNo output');
+});
+
+test('chat_long_history searches, recycles and reads a streaming Bot Home', async ({
+  onTestFinished,
+}) => {
+  // happy-dom omits the standards-mode flag that KaTeX checks on import.
+  Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat', configurable: true });
+  onTestFinished(() => {
+    Reflect.deleteProperty(document, 'compatMode');
+    vi.restoreAllMocks();
+    localStorage.removeItem('mesa.chat.default.reading');
+    localStorage.removeItem('mesa.chat.default.ccddbb11');
+  });
+  localStorage.setItem('mesa.chat.default.ccddbb11', JSON.stringify('r107'));
+  const messages: ChatItem[] = [];
+  for (let i = 1; i <= 108; i++) {
+    const turnId = `q${i}`;
+    messages.push({ ...said('you', `Survey ${i}`, turnId), turnId });
+    if (i === 4)
+      messages.push({
+        turnId,
+        from: 'steps',
+        id: 'survey',
+        at,
+        text: 'Read schedule',
+        steps: [{ id: 'file', line: 'Read dock schedule', status: 'done' }],
+      });
+    if (i === 3)
+      messages.push({
+        turnId,
+        from: 'steps',
+        id: 'edit',
+        at,
+        text: 'Edited lamp',
+        steps: [
+          {
+            id: 'wick',
+            editGroup: 'wick',
+            line: 'Edit lamp',
+            target: 'lamp',
+            kind: 'edit',
+            visible: true,
+            status: 'done',
+            hunk: ['-dim', '+bright'],
+          },
+        ],
+      });
+    messages.push({
+      ...said('agent', i === 3 ? 'Old beacon' : i === 70 ? 'Other BEACON' : `Clear ${i}`, `r${i}`),
+      turnId,
+    });
+  }
+  const follows = fakeFollows();
+  const activity = [
+    {
+      id: '41:0',
+      at: '2026-09-28T13:00:00.000Z',
+      kind: 'added' as const,
+      to: 'running' as const,
+      item: { id: 't-41', number: 41, title: 'Check lamp' },
+    },
+  ];
+  const { bridge, calls } = fakeBridge({
+    chat: () => envelope({ ...chatOf(messages), activity }),
+    'sessions controls': () =>
+      envelope({ session: 'ccddbb11', agent: 'claude', models: [], efforts: [], modes: [] }),
+  });
+  const onSend = vi.fn();
+  const panel = (
+    <ChatPanel
+      sessionId="ccddbb11"
+      row={managedRow('ccddbb11', { view: 'structured', bot: 'scout', home: true })}
+      acting={false}
+      onSend={onSend}
+    />
+  );
+  const mount = () => renderWithMesa(panel, bridge, fakePlatform({ follow: follows.host }));
+  const byId = await mount();
+  const latest = () =>
+    follows.push({ type: 'chat', ...chatOf(messages.slice(-40), true), activity });
+  await act(async () => latest());
+  const button = (label: string) =>
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? undefined;
+  const composer = () => document.querySelector('textarea');
+  expect(byId('chat-messages')[0]?.textContent).toContain('Where you left off');
+  expect(byId('chat-activity')[0]?.textContent).toContain('Check lamp');
+  await press(composer(), 'f', { metaKey: true });
+  expect(calls).toContainEqual(['--json', 'chat', '--count', 'all', '--', 'ccddbb11']);
+  expect(follows.calls.filter((c) => c[0] === 'open')).toHaveLength(1);
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Find in chat"]');
+  expect(input).toBe(document.activeElement);
+  await fill(input, 'beacon');
+  expect(document.querySelector('search mark')?.textContent).toBe('beacon');
+  expect(document.querySelector('search')?.textContent).toContain('1 of 2');
+  expect(document.querySelectorAll('[data-chat-row]').length).toBeLessThan(40);
+  const edit = () =>
+    document.querySelector<HTMLButtonElement>('[data-step-id="wick"] button') ?? undefined;
+  const work = () =>
+    document.querySelector<HTMLButtonElement>('[data-chat-row="worked:survey"] button') ??
+    undefined;
+  await click(work());
+  await click(edit());
+  expect(document.body.textContent).toContain('+bright');
+  await press(input, 'Enter');
+  expect(edit()).toBeUndefined();
+  expect(document.querySelector('search')?.textContent).toContain('2 of 2');
+  await press(input, 'Enter', { shiftKey: true });
+  expect(edit()?.getAttribute('aria-expanded')).toBe('true');
+  expect(work()?.getAttribute('aria-expanded')).toBe('true');
+  await click(work());
+  await press(input, 'Escape');
+  expect(document.activeElement).toBe(composer());
+  const action = (label: string) =>
+    document.querySelector<HTMLButtonElement>(
+      `[data-chat-message="r3"] button[aria-label="${label}"]`,
+    ) ?? undefined;
+  await click(action('Raw Markdown'));
+  await click(action('Quote message'));
+  await click(button('Turn 108: Survey 108'));
+  expect(edit()).toBeUndefined();
+  await click(button('Jump to quoted message'));
+  expect(document.activeElement?.getAttribute('data-chat-message')).toBe('r3');
+  expect(action('Show formatted message')).toBeTruthy();
+  await click(button('Remove quote'));
+  expect(document.body.textContent).toContain('+bright');
+  expect(work()?.getAttribute('aria-expanded')).toBe('false');
+  await click(button('Turn 108: Survey 108'));
+  await act(async () => {
+    composer()?.dispatchEvent(
+      new CustomEvent('mesa-chat-jump', { bubbles: true, detail: 'survey' }),
+    );
+  });
+  expect(work()?.getAttribute('aria-expanded')).toBe('true');
+  await click(button('Turn 108: Survey 108'));
+  const live = (text: string, streaming = true) =>
+    act(async () =>
+      follows.push({
+        type: 'item',
+        item: {
+          ...said('agent', text, 'tail'),
+          streaming: streaming ? true : undefined,
+          footer: streaming ? undefined : { model: 'tern', usage: { inputTokens: 12 } },
+        },
+      }),
+    );
+  const render = vi.spyOn(markdown, 'MarkdownView');
+  const table = 'Settled paragraph\n\n| A | B |\n| --- | --- |\n| x | y |\n';
+  await live(`${table}| partial`);
+  expect(document.querySelector('tbody')?.textContent).toBe('xy');
+  expect(document.body.textContent).not.toContain('partial');
+  const region = () => document.querySelector('[aria-live="polite"].sr-only');
+  expect(region()?.textContent).toBe('');
+  await live(`${table}| partial | z |\n`);
+  expect(document.querySelector('tbody')?.textContent).toContain('partial');
+  const rich = `${table}| partial | z |\n\n\`\`\`mermaid\ngraph LR\nA-->B\n\`\`\`\n\n$x^2$\n\n\`\`\`js\nconst lamp = 1;\n\`\`\``;
+  await live(rich);
+  expect(render.mock.calls.filter(([p]) => p.text === 'Settled paragraph')).toHaveLength(1);
+  render.mockRestore();
+  await live(rich, false);
+  expect(region()?.textContent).toBe(rich);
+  const announcement = region()?.firstChild;
+  await live(rich, false);
+  expect(region()?.firstChild).toBe(announcement);
+  expect(document.querySelector('[data-turn-stats]')?.textContent).toContain('tern');
+  expect(document.querySelector('[data-chat-message="tail"] pre')?.textContent).toContain(
+    'graph LR',
+  );
+  await act(async () => {
+    await import('./markdown/Equation');
+  });
+  expect(document.querySelector('.katex')).toBeTruthy();
+  await click(button('Widen table'));
+  expect(button('Fit table')).toBeTruthy();
+  await click(button('Wrap lines'));
+  expect(button('Wrap lines')?.getAttribute('aria-pressed')).toBe('true');
+  await click(button('Chat settings'));
+  await click(
+    [...document.querySelectorAll<HTMLButtonElement>('[role=radio]')].find(
+      (r) => r.textContent === 'Cmd+Enter',
+    ),
+  );
+  await click(button('Spellcheck'));
+  await click(button('Turn minimap'));
+  await click(button('Show timestamps'));
+  await click(byId('chat-settings-done')[0]);
+  await mount();
+  await act(async () => latest());
+  expect(document.querySelector('nav[aria-label="Turn minimap"]')).toBeNull();
+  expect(document.querySelector('[data-chat-row] time')).toBeNull();
+  expect(composer()?.getAttribute('spellcheck')).toBe('false');
+  await fill(composer(), 'Keep the lamp');
+  await press(composer(), 'Enter');
+  expect(onSend).not.toHaveBeenCalled();
+  await press(composer(), 'Enter', { metaKey: true });
+  expect(onSend).toHaveBeenCalledTimes(1);
 });

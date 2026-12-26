@@ -301,6 +301,91 @@ fn chat_inspectable_work() {
 }
 
 #[test]
+fn chat_long_history() {
+    use serde_json::json;
+
+    let live = common::Live::new();
+    let id = "ab12ef34";
+    let native = "aabbaabb-0000-4000-a000-aabbccddeeff";
+    live.session(id, json!({"agentSessionId":native}));
+    let mut transcript = String::new();
+    for n in 0..108 {
+        // The normal byte tail falls inside a single record before reaching 20 replies.
+        if n == 104 {
+            transcript += &format!("{}\n", json!({"padding":"x".repeat(2 << 20)}));
+        }
+        for role in ["user", "assistant"] {
+            let line = json!({"type":role,"message":{"role":role,"content":format!("{role} {n}")}});
+            transcript += &format!("{line}\n");
+        }
+    }
+    live.write(
+        &format!(".claude/projects/fixture/{native}.jsonl"),
+        &transcript,
+    );
+    let page = live.json(&["chat", id, "--json"], &[]);
+    let all = live.json(&["chat", id, "--count", "all", "--json"], &[]);
+    assert_eq!(page["data"]["more"], true);
+    assert_eq!(all["data"]["more"], false);
+    let rows = &all["data"]["messages"];
+    assert_eq!(rows[0]["text"], "user 0");
+    assert_eq!(rows[1]["turnId"], rows[0]["id"]);
+    assert_eq!(rows[215], page["data"]["messages"][39]);
+
+    // Codex keeps pre-fork turns in the parent, which continued after the fork.
+    live.session(id, json!({"agent":"codex","forkOf":native}));
+    let turn = |at: &str, text: &str| {
+        json!({
+            "timestamp":at, "type":"response_item",
+            "payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":text}]}
+        })
+    };
+    let before = turn("2026-01-01T09:59:00.000Z", "Before");
+    let after = turn("2026-01-01T10:01:00.000Z", &"x".repeat(2 << 20));
+    live.write(
+        &format!(".codex/sessions/2026/01/01/rollout-2026-01-01T10-00-00-{native}.jsonl"),
+        &format!("{before}\n{after}\n"),
+    );
+    let fork = live.json(&["chat", id, "--json"], &[]);
+    assert_eq!(fork["data"]["messages"][0]["text"], "Before");
+    assert_eq!(fork["data"]["more"], false);
+
+    for agent in ["claude", "codex", "antigravity"] {
+        live.session(id, json!({"view":"structured","agent":agent}));
+        let file = format!(".mesa/default/sessions/journals/{id}.jsonl");
+        let (delta, done) = if agent == "codex" {
+            (
+                json!({"method":"item/agentMessage/delta","params":{"itemId":"a","delta":"Lit"}}),
+                json!({"method":"item/completed","params":{"item":{"type":"agentMessage","id":"a","text":"Lit."}}}),
+            )
+        } else {
+            (
+                json!({"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Lit"}}}),
+                json!({"type":"assistant","message":{"content":[{"type":"text","text":"Lit."}]}}),
+            )
+        };
+        let entry = |event| {
+            format!(
+                "{}\n",
+                json!({"at":"2026-01-01T10:00:00.000Z","event":event})
+            )
+        };
+        let first = entry(delta);
+        live.write(&file, &first);
+        let read = || {
+            live.json(&["chat", id, "--count", "all", "--json"], &[])["data"]["messages"][0].clone()
+        };
+        let partial = read();
+        assert_eq!(partial["streaming"], true, "{agent} {partial}");
+        live.write(&file, &(first + &entry(done)));
+        let settled = read();
+        assert_eq!(settled["id"], partial["id"]);
+        assert_eq!(settled["text"], "Lit.");
+        assert!(settled.get("streaming").is_none());
+    }
+}
+
+#[test]
 fn chat_queue_and_fork() {
     use serde_json::{Value, json};
     let live = common::Live::new();

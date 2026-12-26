@@ -516,6 +516,12 @@ Not: pane, tab. A tmux session is a project's group of windows, never a Mesa ses
 How the app shows an agent's session instead of its terminal: the person's prompts and the agent's replies from its native transcript, oldest at the top (`mesa chat <id>`, `sessionChat`), and a composer that types into the same window through the guarded send. The agent runs on in its tmux window either way; switching (the header's Terminal | Chat, or Cmd+Shift+J) only changes what the app shows, and each session's choice is kept on this machine, else `terminal.sessionView`. Since Structured view, Chat works this way only for a session that does not switch: one that has ended, a background one, or a live one whose board row says `chat: "transcript"`, which is a Code Mode conversation with a Claude Code older than 2.1.339. A plain terminal shows only Terminal.
 Not: a separate agent process, or a chat the app holds itself; Structured view (ADR-0029), which any other live session's Chat is.
 
+## Reading a chat
+
+The same reader shows Chat mode and Structured view. A turn starts at a prompt or command. The gutter shows one mark per loaded prompt or command, and the sticky prompt takes the reader back to the question above a long answer. Where you left off marks the boundary after the row last read on this device. Chat settings keep these choices per profile on this device, along with width, text size, timestamps, turn stats, initial step and thinking expansion, code wrapping, spellcheck and the send shortcut.
+
+Cmd+F reads older history on demand. Enter and Shift+Enter move between matches, and Escape returns focus. `mesa chat <id> --count all --json` includes earlier replies beyond the usual page and transcript tail. The same count works with `--follow`. Only an unfinished reply carries `streaming: true`. The reader holds partial table rows until a newline or completion and announces a newly settled reply once. [Chat walkthrough](docs/chat-reading.md).
+
 ## Code Mode
 
 Claude Code's experimental mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) in which the agent works by writing scripts that call its tools. Mesa reads each script as its description, then the commands and edits it made, never its code. Since Claude Code 2.1.339 `claude -p` resumes such a conversation, and Mesa's host keeps it in Code Mode by passing the setting in `--settings`; an older one resumes it only in its terminal, so its Chat is Chat mode.

@@ -4,6 +4,7 @@ import { ArrowUp, ChevronUp, Plus, Square, X } from 'lucide-react';
 import {
   type Ref,
   type RefObject,
+  use,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -21,6 +22,7 @@ import { type MentionFiles, useMentionMenu } from '../../mention/useMentionMenu'
 import type { SendChat } from '../../selected/prompt/useSessionPrompt';
 import { SlashMenu } from '../../slash/SlashMenu';
 import { useSlashMenu } from '../../slash/useSlashMenu';
+import { ChatReading } from '../reading/reading';
 import { DraftButtons, DraftChips } from './DraftChips';
 import { useAttachments } from './useAttachments';
 import { useDraft } from './useDraft';
@@ -61,6 +63,7 @@ export function ChatComposer(props: {
   /** Stop for an agent mid-turn: Send becomes Stop while the field is empty, and Esc stops it. */
   stop?: { working: boolean; stopping: boolean; onStop: () => void };
 }) {
+  const { settings } = use(ChatReading);
   const [caret, setCaret] = useState(0);
   const own = useRef<HTMLTextAreaElement>(null);
   const field = props.fieldRef ?? own;
@@ -202,6 +205,8 @@ export function ChatComposer(props: {
         )}
         <Textarea
           ref={field}
+          spellCheck={settings.spellcheck}
+          aria-keyshortcuts={settings.shortcut === 'command' ? 'Meta+Enter' : 'Enter'}
           data-session-input
           name="prompt"
           aria-label={`Message ${props.sessionId}`}
@@ -242,6 +247,7 @@ export function ChatComposer(props: {
               props.stop.onStop();
               return;
             }
+            if (settings.shortcut === 'command' && !event.metaKey && !event.ctrlKey) return;
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
             if (event.currentTarget.form) submit(event.currentTarget.form);

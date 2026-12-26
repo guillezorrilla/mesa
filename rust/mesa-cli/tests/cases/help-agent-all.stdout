@@ -1025,7 +1025,7 @@ Example: `mesa browser external https://example.com`
 
 Print a session's chat: the person's prompts and slash commands and its agent's replies, oldest first
 
-- `--count <string>`: How many of the newest replies, 20 by default
+- `--count <string>`: How many of the newest replies, 20 by default, or all for the whole conversation
 - `--follow`: Then follow a Structured session: one JSON line per new or changed item, and the prompt its agent waits on as it comes and goes, until stdin closes or it ends; a JSON line on stdin runs one of the chat's actions for it in this process
 - `--action`: Read a Chat action as JSON on stdin: send, queue, edit, cancel, steer, convert, deliver, next, attach or fork
 
@@ -2378,6 +2378,12 @@ Turn a sentence into a Cloud Logging query with an agent in General (Ask in word
 - `--limit <string>`: The newest N entries, 1 to 1000 (default 200)
 
 Example: `mesa logs query "checkout errors for Lantern Cove since the deploy" --env beta`
+
+### `mesa logs queries`
+
+List suggested Cloud Logs queries and the last five distinct searches from an optional JSON array on stdin, newest first
+
+Example: `mesa logs queries --json`
 
 ### `mesa logs asks`
 

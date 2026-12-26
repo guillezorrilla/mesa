@@ -1,0 +1,37 @@
+# Reading long chats
+
+Use the magnifier or Cmd+F in Chat. Find searches the conversation, including earlier pages, Markdown source and tool text. Enter moves forward and Shift+Enter moves back. The count wraps at either end. A short excerpt shows a match even when the text is inside a closed step. Escape closes Find.
+
+The right margin shows the loaded turns. Hover or focus a mark for a preview. Use Up, Down, Home or End to choose a mark and Enter to jump. When a prompt scrolls above the window, the top line previews it and takes you back. Where you left off appears after your previous reading position when there is more to read.
+
+Open Chat settings beside Find to change the reading width, text size, timestamps, turn stats, expansion of steps and thinking, or any of the three navigation aids. Choose Enter or Cmd+Enter to send. Shift+Enter always inserts a line break. Spellcheck follows its own switch.
+
+A Mermaid fence draws a diagram. Surround inline math with dollar signs or use a pair of dollar signs on each side of a display equation. Wrap lines on a code block applies to other blocks too. Widen table gives long cells room to scroll horizontally. Focus a link to inspect its destination. Open a local picture to enlarge it or open it in Files. Remote pictures stay links.
+
+## Guided check for #1760
+
+Use an empty throwaway profile and an invented project for each agent. Keep credentials, real conversations and personal project files out of the record.
+
+1. In a 108-turn chat, scroll up, select some text and load older messages. Confirm the same line stays in place. Find a word from turn 3 and step both ways. Open an edit, jump to a distant turn in the gutter and come back. The edit should remain open.
+2. Follow a long reply, scroll up and use the sticky prompt. Return to the chat after a new reply and check the divider. Change width, size and the send shortcut, reload and try both send and newline.
+3. Stream a table a row at a time, then Mermaid, math and a long code block. Confirm a partial row stays hidden, the final row appears, and wrapping, link preview and the image viewer work by keyboard.
+4. Repeat in light and dark at 1280 px. With VoiceOver on, verify that one completed answer is announced once and loading older messages stays quiet. Check a permission or question card and switch back to an ended chat.
+
+### Fixture record, 2026-12-26
+
+| Agent | CLI fixture | Desktop fixture at 1280 by 800 |
+| --- | --- | --- |
+| Claude Code | Text delta and final assistant message shared an ID | Light and dark, Find, selected text, diff return, sticky jump, Mermaid, KaTeX, image, link focus, settings reload and accessible status passed |
+| Codex | Text delta and completed agent item shared an ID | Same checks passed |
+| Antigravity | Normalized host delta and final message shared an ID | Same checks passed |
+
+The browser used isolated Chromium contexts with the desktop bridge and follow fakes. Loading the older prefix kept turn 101 at the same vertical position on all three fixtures (91 px for Claude Code and Codex, 71 px for Antigravity). Each earlier hit landed 84 px from the top. Widening a table took it from 800 px to 1232 px without widening the scroller. The accessibility tree exposed the completed reply as a status. The focused desktop case also checks one render of a settled paragraph over three streaming updates, Bot Home activity, a jump into closed work and the absence of duplicate announcements. The CLI case checks the 108-turn history against its last page, including a record larger than the 2 MiB initial read. A Codex fork still finds its earlier reply after the parent writes another 2 MiB.
+
+Run the focused cases from the repository root.
+
+```sh
+pnpm exec vitest run apps/desktop/src/features/sessions/chat/ChatPanel.test.tsx -t chat_long_history
+(cd rust && cargo test -p mesa-cli --test app chat_long_history)
+```
+
+The coordinator's guided checks with the owner on live accounts and spoken VoiceOver output are pending. These fixtures use no live agent account.

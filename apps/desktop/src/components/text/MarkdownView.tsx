@@ -1,5 +1,6 @@
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
 import { callouts } from './markdown/callouts';
 import { ELEMENTS } from './markdown/elements';
 import { FrontMatter } from './markdown/FrontMatter';
@@ -59,7 +60,12 @@ export function MarkdownView({
       {rows.length > 0 && <FrontMatter rows={rows} />}
       <Markdown
         skipHtml
-        remarkPlugins={[remarkGfm, callouts, ...(words ? [htmlWords] : [])]}
+        remarkPlugins={[
+          remarkGfm,
+          callouts,
+          ...(parts.math ? [remarkMath] : []),
+          ...(words ? [htmlWords] : []),
+        ]}
         rehypePlugins={says ? [sourced] : []}
         allowedElements={ALLOWED}
         unwrapDisallowed

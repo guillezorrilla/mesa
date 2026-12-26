@@ -1,5 +1,5 @@
 import type { ChatItem, ChatMessage, TreeRow } from '@mesa/core';
-import { createContext, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { createContext, type RefObject, useEffect, useRef, useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { readKept, useKept, writeKept } from '@/lib/keptValue';
@@ -38,7 +38,7 @@ function points(messages: ChatItem[]) {
 export function useMessageActions(
   session: string,
   read: ChatRead,
-  scroller: RefObject<HTMLDivElement | null>,
+  scroller: RefObject<HTMLElement | null>,
   row?: TreeRow,
   onForked?: OnForked,
 ) {
@@ -50,7 +50,6 @@ export function useMessageActions(
   const [selected, select] = useState<Passage>();
   const compose = useRef<Compose>(null);
   const [edit, setEdit] = useState<ChatMessage>();
-  const [target, jump] = useState<string>();
   const run = useRun();
   const { act, acting } = useAct();
   const canFork =
@@ -88,25 +87,10 @@ export function useMessageActions(
       } else onForked?.(created.id);
       return created.warning ? { text: created.warning, tone: 'alert' } : undefined;
     });
-  const reveal = useEffectEvent(() => {
-    const list = scroller.current;
-    if (!list || !target) return;
-    const node = Array.from(list.querySelectorAll<HTMLElement>('[data-chat-message]')).find(
-      (n) => n.dataset.chatMessage === target,
+  const jump = (id: string) =>
+    scroller.current?.dispatchEvent(
+      new CustomEvent('mesa-chat-jump', { bubbles: true, detail: id }),
     );
-    if (!node && read.chat?.more && !messages.some((m) => m.id === target)) {
-      if (!read.loadingOlder) read.older();
-      return;
-    }
-    list.dispatchEvent(new CustomEvent('mesa-chat-jump', { bubbles: true, detail: target }));
-    node?.scrollIntoView?.({ block: 'center' });
-    node?.focus({ preventScroll: true });
-    jump(undefined);
-  });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retry after an older page mounts.
-  useEffect(() => {
-    if (target) reveal();
-  }, [target, read.chat, read.loadingOlder]);
   useEffect(() => {
     const selection = () => {
       const range = window.getSelection();
