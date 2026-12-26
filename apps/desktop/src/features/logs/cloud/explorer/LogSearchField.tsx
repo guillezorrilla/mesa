@@ -82,8 +82,8 @@ export function LogSearchField(props: {
       </form>
       {ask && (
         <p className="-my-1 text-xs text-muted-foreground" role="status">
-          Claude will read the current results and selected entries. Choose Search only to find
-          these words instead.
+          Claude reads recent logs matching your filters and gets the IDs of selected entries.
+          Choose Search only to find these words instead.
         </p>
       )}
       {props.selected > 0 && (

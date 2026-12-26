@@ -4,7 +4,7 @@ Open **Cloud logs** in the sidebar. Choose your Google Cloud projects on first u
 
 - **What broke after a deploy?** In **Error Reporting**, compare the first occurrence of a group with the deploy markers on its chart. Check the service and revision before drawing conclusions. **New** and **Back again** reflect Google's history across environments.
 - **Which request failed?** In **Logs Explorer**, enter a request ID or customer name. Choose **ERROR+** for errors and more severe entries. Select a result to inspect its **Payload**.
-- **Why did it fail?** Ask a question in the error group or in the Explorer search box. In **Auto**, check whether the button says **Search** or **Ask Claude** before pressing Enter. **Search only** always looks for the words you typed. **Ask Claude** uses the current results and your selection.
+- **Why did it fail?** Ask a question in the error group or in the Explorer search box. In **Auto**, check whether the button says **Search** or **Ask Claude** before pressing Enter. **Search only** always looks for the words you typed. **Ask Claude** reads a fresh sample of recent logs matching your filters. Your question includes the IDs of selected entries. Older entries may fall outside the sample.
 
 ## Where actions moved
 
@@ -13,7 +13,7 @@ Open **Cloud logs** in the sidebar. Choose your Google Cloud projects on first u
 | More > Logs, local server logs | Open **Cloud logs** for cloud projects. The **Logs** panel in a session still shows local servers. |
 | Project setup, recent and starred projects | Open the project picker to switch projects, star one or browse **Recent**, **Starred** and **All**. |
 | Edit envs, share views | Open **Query library** and the **Logs menu** beside **Saved views** to edit environments or import and export views as YAML. |
-| Environment, services, time range, Your services only | Use the shared filters above either tab. Refresh results or cancel a read in the active tab. |
+| Environment, services, time range, Your services only | Use the shared filters above either tab. In **Error Reporting**, use **Refresh** or **Cancel**. In **Logs Explorer**, choose **Try again** after a failed read. |
 | Sort errors, New only, incidents, likely origin, Summarise | In **Error Reporting**, sort by count, rise or newest. Use **New only** to narrow the list or **Summarise** for the range. Incident headings explain links between groups. |
 | Inspect a group | Select a group to see timing, deploys, counts, stack, message variants, context, related errors and occurrences. Identical neighbours fold together. Use **Load older** to go further back. |
 | Open all in Explorer, filter by a context value | Use **View in Logs Explorer** for the group or choose a context value to narrow the search. **Back to error** restores the group, filters and conversation. |
