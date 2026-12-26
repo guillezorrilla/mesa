@@ -1651,6 +1651,36 @@ fn prs_start_follows_the_projects_usual_choice() {
     assert!(out.contains("pass one of --drafts and --post"), "{out}");
 }
 
+#[test]
+fn prs_start_names_the_agents_review_skill() {
+    for (agent, skill) in [
+        ("codex", "$code-review"),
+        ("claude", "/code-review"),
+        ("antigravity", "/code-review"),
+    ] {
+        let live = reviewable();
+        live.tool("codex", "echo 'codex-cli 0.180.0'\n");
+        live.tool("agy", "echo 1.6.4\n");
+        live.write(
+            "code/lantern-cove/mesa.yaml",
+            &format!("name: lantern-cove\nagent: {agent}\n"),
+        );
+        let said = live.json(&START, &[]);
+        let record = bots::record(&live, said["data"]["session"].as_str().unwrap());
+        let goal = record["goal"].as_str().unwrap();
+        assert!(
+            goal.starts_with(&format!("Review PR #12 with {skill} ")),
+            "{goal}"
+        );
+        assert!(
+            goal.contains("stop before drafting or publishing"),
+            "{goal}"
+        );
+        assert!(goal.contains("mesa prs draft 12"), "{goal}");
+        assert!(!goal.contains("mesa prs publish"), "{goal}");
+    }
+}
+
 /// A bot's review is its worker, in its permission mode, even after a round the person started.
 #[test]
 fn prs_start_by_a_bot_is_its_worker() {
