@@ -13,6 +13,7 @@ use crate::agents::command as agents;
 use crate::cli::dispatch::Call;
 use crate::cli::output::fail;
 use crate::sessions::start::launch::{Ctx, Refusal};
+use crate::sessions::start::restart;
 
 pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let json = call.json;
@@ -103,14 +104,11 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         return Some(Err((why.code, why.message)));
     }
     // resumeCommand: a background job's id, else the conversation's; its window attaches to a job.
-    let Some(conversation) = text("backgroundId")
-        .or(text("agentSessionId"))
-        .map(str::to_owned)
-    else {
+    let conversation = text("backgroundId").or(text("agentSessionId"));
+    if conversation.is_none() && !restart::empty(&found) {
         let message = format!("session {id} has no conversation to reopen");
         return Some(Err(("usage", message)));
     };
-    let dirs = crate::sessions::start::additional::dirs(&found);
     let deny = agents::review_deny(&agent, found.get("review"));
     let carried = crate::sessions::start::additional::carried(call, &found)?;
     // Settled before the claim: tmux to list on, skills to link, Codex's hooks.
@@ -148,7 +146,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
     }
     // Claimed, so no other wake is opening it: what the sleep left, or is still ending, gives way.
     if clear(call, ctx, &id, (&session, &window), text("view")) && agent == "claude" {
-        crate::sessions::native::discover::claude_gone(&conversation);
+        crate::sessions::native::discover::claude_gone(conversation?);
     }
     let at = crate::shared::state::now_iso();
     let record = crate::sessions::record::store::edit(sessions, &id, |current| {
@@ -161,32 +159,14 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         if let Some(mode) = &kept {
             current.insert("agentMode".into(), json!(mode));
         }
+        restart::prepare(ctx, &found, current, &folder);
         if let Some(Value::Array(events)) = current.get_mut("events") {
             events.push(json!({"type": "woke", "at": at}));
         }
         true
     });
     let record = record?;
-    let reads = crate::bots::home::reads::of(&found);
-    let launch = agents::Launch {
-        defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &record),
-        model: text("model"),
-        effort: text("effort"),
-        reads: reads.as_deref(),
-    };
-    let mode = text("mode");
-    let command = |r: &serde_json::Map<String, Value>| {
-        let resume = agents::Resume {
-            id: r.get("id")?.as_str()?,
-            logs: &ctx.logs,
-            conversation: &conversation,
-            folder: &folder,
-            mode,
-            dirs: &dirs,
-            disallowed: &deny,
-        };
-        agents::resume_command(&agent, &launch, &resume)
-    };
+    let command = |r: &Map<String, Value>| restart::command(ctx, r, &folder, &deny);
     let start = crate::sessions::start::launch::Start {
         carried,
         additional: Vec::new(),

@@ -1278,6 +1278,11 @@ fn agent_row(
     }
     if conversation {
         map.insert("conversation".into(), json!(true));
+    } else if map["alive"] == false
+        && !map.contains_key("agentSessionId")
+        && crate::sessions::start::restart::empty(map)
+    {
+        map.insert("resumeEmpty".into(), json!(true));
     }
     if window.is_some_and(|w| w["held"] == true) {
         map.insert("held".into(), json!(true));

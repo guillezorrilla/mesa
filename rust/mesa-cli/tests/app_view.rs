@@ -78,24 +78,38 @@ fn in_terminal(id: &str, footer: &str, fields: serde_json::Value) -> Live {
 
 /// Claude Code starts in one mode in a terminal and in another in Chat, unless it is told.
 #[test]
-fn claude_goes_to_chat_in_the_mode_its_terminal_was_in() {
+fn chat_switch_preserves_settings_for_claude() {
     let id = "c0dea010";
-    let live = in_terminal(id, AUTO, json!({}));
+    let live = in_terminal(id, AUTO, json!({"model": "sonnet", "effort": "high"}));
     let said = live.json(&["sessions", "view", id, "structured", "--json"], &[]);
     assert_eq!(said["ok"], true, "{said}");
     let argv = once(&live, "argv", "--resume");
     assert!(argv.contains("--permission-mode auto"), "{argv}");
+    assert!(argv.contains("--model sonnet --effort high"), "{argv}");
+    let controls = live.json(&["sessions", "controls", id, "--json"], &[]);
+    assert_eq!(controls["data"]["mode"], "auto");
+    assert_eq!(controls["data"]["model"], "sonnet");
+    assert_eq!(controls["data"]["effort"], "high");
     assert_eq!(record(&live, id)["agentMode"], "auto");
 }
 
 #[test]
-fn a_bots_mode_holds_over_the_one_its_terminal_was_in() {
+fn chat_switch_preserves_settings_for_a_restricted_bot() {
     let id = "c0dea011";
-    let live = in_terminal(id, AUTO, json!({"permissionMode": "ask"}));
+    let live = in_terminal(
+        id,
+        AUTO,
+        json!({"permissionMode": "ask", "model": "sonnet", "effort": "low"}),
+    );
     let said = live.json(&["sessions", "view", id, "structured", "--json"], &[]);
     assert_eq!(said["ok"], true, "{said}");
     let argv = once(&live, "argv", "--resume");
     assert!(argv.contains("--permission-mode manual"), "{argv}");
+    assert!(argv.contains("--model sonnet --effort low"), "{argv}");
+    let controls = live.json(&["sessions", "controls", id, "--json"], &[]);
+    assert_eq!(controls["data"]["mode"], "manual", "{controls}");
+    assert_eq!(controls["data"]["model"], "sonnet");
+    assert_eq!(controls["data"]["effort"], "low");
 }
 
 /// Picked with no prompt after it: the hooks still say `auto`.

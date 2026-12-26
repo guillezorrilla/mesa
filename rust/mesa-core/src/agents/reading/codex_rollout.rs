@@ -68,6 +68,16 @@ pub fn turn(file: &Path) -> Option<Turn> {
     })
 }
 
+/// The terminal's last turn in this process, including changes made in its own pickers.
+pub(crate) fn settings(file: &Path, since: &str) -> Option<Value> {
+    latest(file, None, &["\"turn_context\""], |entry| {
+        if entry.get("type")? != "turn_context" || entry.get("timestamp")?.as_str()? < since {
+            return None;
+        }
+        entry.get("payload").cloned()
+    })
+}
+
 /// Whether Codex's own review, not a person, answers what the latest turn in `file` asks.
 pub fn reviews_itself(file: &Path) -> bool {
     latest(file, None, &["\"turn_context\""], |entry| {

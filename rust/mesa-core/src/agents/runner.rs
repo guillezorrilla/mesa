@@ -432,13 +432,10 @@ impl Runner {
         if mode == "plan" || c.plans.is_some() {
             c.plans = Some(mode == "plan");
         }
-        let preset = match mode {
-            "read-only" => Some(("on-request", "readOnly")),
-            "auto" => Some(("on-request", "workspaceWrite")),
-            "full-access" => Some(("never", "dangerFullAccess")),
-            _ => None,
-        };
-        if let Some((policy, sandbox)) = preset {
+        if let Some((_, policy, sandbox, _)) = crate::agents::permission_modes::CODEX_PRESETS
+            .iter()
+            .find(|p| p.0 == mode)
+        {
             c.overrides.insert("approvalPolicy".into(), json!(policy));
             c.overrides
                 .insert("sandboxPolicy".into(), json!({"type": sandbox}));

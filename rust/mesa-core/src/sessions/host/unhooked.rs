@@ -16,7 +16,7 @@ pub(super) struct Log {
     secrets: Vec<String>,
     codex: bool,
     /// Codex's requests not answered yet, those its own hook says included.
-    asking: Vec<String>,
+    asking: Vec<(String, requests::Card)>,
     /// Codex asked in a message this turn.
     in_message: bool,
     /// The last question or request logged may still be what the session waits on.
@@ -55,24 +55,18 @@ impl Log {
     fn saw_codex(&mut self, raw: &Value) {
         if let Some(id) = requests::id(raw) {
             if let Some(requests::Asked::Card(card)) = requests::read(raw) {
-                self.asking.push(id);
-                match card.tool {
-                    _ if requests::hooked(raw) => {}
-                    // Its words where a reader of the event looks for a tool's.
-                    Some(tool) => self.waiting(tool, json!({"command": card.about})),
-                    None => self.waiting("AskUserQuestion", json!({"questions": card.questions})),
+                if !requests::hooked(raw) || !self.asking.is_empty() {
+                    self.waits = true;
+                    self.show_card(&card);
                 }
+                self.asking.push((id, card));
             }
             return;
         }
         match raw["method"].as_str().unwrap_or_default() {
             "serverRequest/resolved" => {
                 let id = super::client::js_string(&raw["params"]["requestId"]);
-                self.asking.retain(|asked| *asked != id);
-                // Another one still waits on the person.
-                if self.asking.is_empty() {
-                    self.answered("PostToolUse");
-                }
+                self.resolved(&id);
             }
             "item/completed" => self.in_message |= requests::asked_in_message(raw).is_some(),
             // The answer to a question in a message starts a turn.
@@ -86,6 +80,7 @@ impl Log {
                     && let Some(input) =
                         super::structured::asked_in_message(&super::session::journal_lines(&text))
                 {
+                    self.waits = true;
                     self.waiting("AskUserQuestion", input);
                 }
             }
@@ -93,8 +88,27 @@ impl Log {
         }
     }
 
-    fn waiting(&mut self, tool: &str, input: Value) {
-        self.waits = true;
+    /// The journal drops a request as soon as Mesa answers it. A later acknowledgement
+    /// must not clear the next request, or leave the previous card hidden.
+    pub fn resolved(&mut self, id: &str) {
+        let active = self.asking.last().is_some_and(|(asked, _)| asked == id);
+        self.asking.retain(|(asked, _)| asked != id);
+        if active {
+            match self.asking.last() {
+                Some((_, card)) => self.show_card(card),
+                None => self.answered("PostToolUse"),
+            }
+        }
+    }
+
+    fn show_card(&self, card: &requests::Card) {
+        match card.tool {
+            Some(tool) => self.waiting(tool, json!({"command": card.about})),
+            None => self.waiting("AskUserQuestion", json!({"questions": card.questions})),
+        }
+    }
+
+    fn waiting(&self, tool: &str, input: Value) {
         self.add(
             "PermissionRequest",
             json!({"tool_name": tool, "tool_input": input}),
@@ -104,6 +118,8 @@ impl Log {
     /// The person stopped the agent, which drops what it asked in a message; its turn may be over, and
     /// then nothing else says so.
     pub fn interrupted(&mut self) {
+        self.asking.clear();
+        self.in_message = false;
         self.answered("Interrupt");
     }
 
