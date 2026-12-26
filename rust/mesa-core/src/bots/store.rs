@@ -1,0 +1,156 @@
+//! The profile's `bots.yaml`: each bot's record as its schema reads it, changed under the file's
+//! lock. A bot's purpose and memory are its vault note's (bots/note/mod.rs).
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use crate::agents::permission_modes::BOT_MODE_NAMES;
+use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
+use crate::shared::formats::schema::*;
+
+const HEADER: &str = "Mesa bots: change them with mesa bots set.";
+pub(crate) const NAME_CHARS: usize = 40;
+
+fn file(call: &Call) -> PathBuf {
+    Path::new(&crate::profile::context::path_of(call, "root")).join("bots.yaml")
+}
+
+/// Whether `name` can name a bot: a slug, as its vault note and its branch are named by it.
+pub(crate) fn is_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= NAME_CHARS && crate::shared::text::slug::slugify(name) == name
+}
+
+fn schema() -> S {
+    let line = || filled(200);
+    let bot = obj(vec![
+        ("id", line()),
+        ("name", Pattern(is_name, "a bot's name is a slug")),
+        // One this version does not know shows as the name's (bots/record/avatar.rs).
+        ("avatar", opt(line())),
+        ("project", opt(line())),
+        ("agent", Enum(crate::profile::config::AGENTS)),
+        ("model", opt(line())),
+        ("effort", opt(line())),
+        ("permissionMode", opt(Enum(BOT_MODE_NAMES))),
+        ("workerModel", opt(line())),
+        ("workerEffort", opt(line())),
+        ("maxWorkers", opt(int(0.0, f64::MAX))),
+        ("skills", opt(List(Box::new(line())))),
+        ("branchPrefix", opt(line())),
+        ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
+        ("showInSessions", opt(Bool)),
+        // Its advisor and what that checks, both when it does not say; and of an advisor, the most
+        // lines it signs off without the person (bots/advisor/).
+        ("advisor", opt(line())),
+        (
+            "advisorChecks",
+            opt(crate::shared::formats::schema::list(Enum(
+                crate::bots::advisor::link::CHECKS,
+            ))),
+        ),
+        ("advisorLines", opt(PosInt)),
+        // Of an advisor, the projects it advises by itself: this, all, or their names (advises.rs).
+        ("advises", opt(List(Box::new(line())))),
+        // Where it cannot be asked, and who may ask it beside the person (bots/asks).
+        (
+            "asksOff",
+            opt(List(Box::new(Enum(crate::bots::asks::settings::OFF)))),
+        ),
+        ("askers", opt(List(Box::new(line())))),
+        // The branch its Home's worktree is on, once made (bots/home/worktree.rs).
+        ("branch", opt(line())),
+        ("paused", opt(paused())),
+        ("goals", opt(crate::bots::goals::schema())),
+        // Its first chat still asks for what is missing (bots/home/setup_brief.rs).
+        ("setup", opt(Enum(&["pending"]))),
+    ]);
+    refine(
+        List(Box::new(bot)),
+        vec![(unique, "bot names must be unique", &[])],
+    )
+}
+
+/// Since when a bot is paused, what the pause stopped, and the messages that came since
+/// (bots/home/held.rs).
+fn paused() -> S {
+    let stopped = obj(vec![
+        ("session", text()),
+        ("what", Enum(&["turn", "worker"])),
+        ("task", opt(text())),
+    ]);
+    let message = obj(vec![("text", text()), ("from", opt(text())), ("at", Time)]);
+    obj(vec![
+        ("at", Time),
+        (
+            "stopped",
+            opt(crate::shared::formats::schema::list(stopped)),
+        ),
+        (
+            "waiting",
+            opt(crate::shared::formats::schema::list(message)),
+        ),
+    ])
+}
+
+fn unique(bots: &Value) -> bool {
+    let bots = bots.as_array().map(Vec::as_slice).unwrap_or_default();
+    (0..bots.len())
+        .all(|i| position(&bots[..i], bots[i]["name"].as_str().unwrap_or_default()).is_none())
+}
+
+/// Every bot, in the order they were made; none with no file.
+pub(crate) fn list(call: &Call) -> Result<Vec<Value>, Failure> {
+    crate::shared::formats::yaml_list::read(&file(call), &schema())
+}
+
+/// Where the bot named `name` is in `bots`, case aside.
+pub(crate) fn position(bots: &[Value], name: &str) -> Option<usize> {
+    let lower = js_trim(name).to_lowercase();
+    bots.iter().position(|b| {
+        b["name"]
+            .as_str()
+            .is_some_and(|n| n.to_lowercase() == lower)
+    })
+}
+
+/// The bot of `bots` with the id `id`, which a rename leaves as it is.
+pub(crate) fn by_id<'a>(bots: &'a [Value], id: &Value) -> Option<&'a Value> {
+    bots.iter().find(|bot| bot["id"] == *id)
+}
+
+pub(crate) fn is_paused(bot: &Value) -> bool {
+    bot.get("paused").is_some()
+}
+
+pub(crate) fn unknown(name: &str) -> Failure {
+    Failure::new("not_found", format!("no bot {name}; see mesa bots list"))
+}
+
+/// The bot named `name`.
+pub(crate) fn get(call: &Call, name: &str) -> Result<Value, Failure> {
+    let mut bots = list(call)?;
+    let at = position(&bots, name).ok_or_else(|| unknown(name))?;
+    Ok(bots.swap_remove(at))
+}
+
+/// `change` made to the bots under the file's lock.
+pub(crate) fn update<T>(
+    call: &Call,
+    change: impl FnOnce(&mut Vec<Value>) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    crate::shared::formats::yaml_list::update(&file(call), &schema(), HEADER, change)
+}
+
+/// `change` made to the record of the bot with the id `id`: what it gives, none when the bot is gone.
+pub(crate) fn edit<T>(
+    call: &Call,
+    id: &Value,
+    change: impl FnOnce(&mut Map<String, Value>) -> T,
+) -> Result<Option<T>, Failure> {
+    update(call, |bots| {
+        let bot = bots.iter_mut().find(|bot| bot["id"] == *id);
+        Ok(bot.and_then(Value::as_object_mut).map(change))
+    })
+}

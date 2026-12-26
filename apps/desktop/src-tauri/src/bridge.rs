@@ -7,10 +7,20 @@ use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
+/// `mesa_command` for the mesa this app runs. A debug build takes another from `MESA_CLI`; a release
+/// build does not know the variable, which would get past the Managed config (ADR-0043).
+pub fn mesa() -> Result<Command, String> {
+    #[cfg(debug_assertions)]
+    let cli = std::env::var_os("MESA_CLI");
+    #[cfg(not(debug_assertions))]
+    let cli = None;
+    mesa_command(cli)
+}
+
 /// Builds the command that runs the mesa CLI: `cli` if given (the `MESA_CLI` override), else in a
-/// release build the `mesa` executable beside the app's (Contents/MacOS/mesa, ADR-0017), else node
-/// on this workspace's build.
-pub fn mesa_command(cli: Option<OsString>) -> Result<Command, String> {
+/// release build the `mesa` executable beside the app's (Contents/MacOS/mesa, ADR-0017), else this
+/// workspace's debug build of the Rust mesa (ADR-0035).
+pub(crate) fn mesa_command(cli: Option<OsString>) -> Result<Command, String> {
     let mut cmd = if let Some(cli) = cli {
         Command::new(cli)
     } else if !cfg!(debug_assertions) {
@@ -21,9 +31,7 @@ pub fn mesa_command(cli: Option<OsString>) -> Result<Command, String> {
             .join("../../..")
             .canonicalize()
             .map_err(|e| format!("cannot resolve repo root: {e}"))?;
-        let mut cmd = Command::new("node");
-        cmd.arg(repo.join("packages/cli/dist/mesa.js"));
-        cmd
+        Command::new(repo.join("rust/target/debug/mesa"))
     };
     if let Some(helper) = crate::notifications::bundled_executable() {
         cmd.env("MESA_NOTIFICATION_HELPER", helper);
@@ -36,7 +44,7 @@ pub fn mesa_command(cli: Option<OsString>) -> Result<Command, String> {
 /// `stdin`, when given, is written to mesa's stdin: how a secret (a model's key) reaches the CLI,
 /// never in argv.
 pub fn run(args: &[String], stdin: Option<&str>) -> Result<Value, String> {
-    let mut cmd = mesa_command(std::env::var_os("MESA_CLI"))?;
+    let mut cmd = mesa()?;
     cmd.args(args);
     output_of(cmd, stdin)
 }
@@ -127,19 +135,12 @@ mod tests {
     }
 
     #[test]
-    fn the_cli_override_wins_else_node_runs_the_workspace_build() {
+    fn the_cli_override_wins_else_the_workspace_rust_build_runs() {
         let custom = mesa_command(Some("/opt/mesa".into())).unwrap();
         assert_eq!(custom.get_program(), "/opt/mesa");
 
         let dev = mesa_command(None).unwrap();
-        assert_eq!(dev.get_program(), "node");
-        let script = dev
-            .get_args()
-            .next()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
-        assert!(script.ends_with("packages/cli/dist/mesa.js"), "{script}");
-        assert!(std::path::Path::new(&script).is_file(), "{script}");
+        let program = dev.get_program().to_string_lossy().into_owned();
+        assert!(program.ends_with("rust/target/debug/mesa"), "{program}");
     }
 }

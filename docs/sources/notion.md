@@ -57,7 +57,7 @@ Live run, 2026-10-02, throwaway profile `p8-live`, a personal workspace on Notio
 
 ## Callback route
 
-The only redirect URI registered with Notion is the broker's:
+The only redirect URI registered with Notion is the broker's at its old address, which `NOTION_CALLBACK` in `apps/broker/wrangler.toml` names ([docs/broker.md](../broker.md)):
 
 ```
 https://mesa-broker.guillecoto94.workers.dev/callback/notion

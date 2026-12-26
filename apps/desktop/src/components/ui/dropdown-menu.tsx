@@ -21,7 +21,7 @@ export function DropdownMenuContent({
         data-slot="dropdown-menu-content"
         sideOffset={4}
         className={cn(
-          'z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg',
+          'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg',
           className,
         )}
         {...props}
@@ -32,13 +32,15 @@ export function DropdownMenuContent({
 
 export function DropdownMenuItem({
   className,
+  variant = 'default',
   ...props
-}: React.ComponentProps<typeof Primitive.Item>) {
+}: React.ComponentProps<typeof Primitive.Item> & { variant?: 'default' | 'destructive' }) {
   return (
     <Primitive.Item
       data-slot="dropdown-menu-item"
       className={cn(
         'flex items-center gap-2 rounded px-2 py-1.5 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50',
+        variant === 'destructive' && 'text-destructive focus:text-destructive',
         className,
       )}
       {...props}
@@ -123,7 +125,7 @@ export function DropdownMenuSubContent({
         data-slot="dropdown-menu-sub-content"
         sideOffset={6}
         className={cn(
-          'z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg',
+          'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg',
           className,
         )}
         {...props}

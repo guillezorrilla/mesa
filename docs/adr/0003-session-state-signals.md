@@ -1,6 +1,6 @@
 # ADR-0003: Session state comes from agent hooks first, agent listings second, tmux tail last
 
-Status: accepted, amended 2026-11-14 (Structured view, #1186)
+Status: accepted, amended 2026-12-15 (a coordinator answers its worker's prompt, #1349; Codex's rollout and pane over its last hook, #1469)
 Date: 2026-09-24
 
 ## Context
@@ -118,8 +118,8 @@ Evidence: tmux 3.7c, checked live. `show-hooks -g pane-died` prints `pane-died[0
 
 docs/spikes/codex.md (issue #43, codex-cli 0.154.0) recorded Codex's signals, and the owner decided the shape in #43's comments. This supersedes the "v1 is Claude Code only" amendment for interactive sessions: `mesa open --agent codex` starts Codex in a Mesa window, and stop, resume, send, and the board work for it. Its hooks come with #159 and its headless runs with #160; until then Codex has no hook state and no headless entry in `AGENTS`.
 
-- **Embedded, off the daemon.** A plain `codex` attaches to a running app-server daemon, whose hooks then run with the daemon's environment (not the window's `MESA_SESSION_ID` and `TMUX_PANE`), and whose `/exit` only disconnects. Any `-c` override keeps the TUI embedded: Codex reuses the daemon only when the config is replayable. Every Mesa `codex` start and resume carries `-c mesa.embedded=true` (`CODEX_EMBEDDED` in agents.ts). The key is under Mesa's name, so it sets nothing Codex reads and overrides no setting of the user's; it is one constant, so the command line stays byte-stable. Checked live in #158 against a running daemon: no `← for agents` footer, `/exit` closed the pane, no warning for the unknown key, while a plain `codex` beside it attached. This rests on observed, undocumented behaviour, so `mesa doctor` warns (`codex daemon`) while `$CODEX_HOME/app-server-control/app-server-control.sock` exists, `CODEX_HOME` read from the environment Mesa runs with, else `~/.codex`.
-- **The commands.** Start: `codex -c mesa.embedded=true [-- <goal>]`, the goal after `--` so a goal that is a subcommand's name (`review`) stays a prompt. Resume: `codex -c mesa.embedded=true resume <thread id> -C <recorded folder>`, run in that folder, so no directory picker stops it. Quit: `/exit`. Codex's paste detection can turn an Enter sent right after the text into a newline, so `send` and the quit wait 0.3 s (the entry's `submitDelayMs`) between the text and Enter; Claude's Enter still follows at once.
+- **Embedded, off the daemon.** A plain `codex` attaches to a running app-server daemon, whose hooks then run with the daemon's environment (not the window's `MESA_SESSION_ID` and `TMUX_PANE`), and whose `/exit` only disconnects. Any `-c` override keeps the TUI embedded: Codex reuses the daemon only when the config is replayable. Every Mesa `codex` start and resume carries `-c mesa.embedded=true` (`CODEX_EMBEDDED` in agents.ts). The key is under Mesa's name, so it sets nothing Codex reads and overrides no setting of the user's; it is one constant, so the command line stays byte-stable. Checked live in #158 against a running daemon: no `← for agents` footer, `/exit` closed the pane, no warning for the unknown key, while a plain `codex` beside it attached. (Since 2026-12-15 the flag is `--no-daemon`, Codex's own for this: 0.177.4 refuses an unknown `-c` key, so `mesa.embedded` ended every Codex window at its start.) This rests on observed, undocumented behaviour, so `mesa doctor` warns (`codex daemon`) while `$CODEX_HOME/app-server-control/app-server-control.sock` exists, `CODEX_HOME` read from the environment Mesa runs with, else `~/.codex`.
+- **The commands.** Start: `codex --no-daemon [-- <goal>]`, the goal after `--` so a goal that is a subcommand's name (`review`) stays a prompt. Resume: `codex --no-daemon resume <thread id> -C <recorded folder>`, run in that folder, so no directory picker stops it. Quit: `/exit`. Codex's paste detection can turn an Enter sent right after the text into a newline, so `send` and the quit wait 0.3 s (the entry's `submitDelayMs`) between the text and Enter; Claude's Enter still follows at once.
 - **The agent session id.** Codex has no `--session-id`: it picks its thread id, and writes the thread's rollout at the first prompt. Until #159's SessionStart hook, each look at the board reads it for a Codex session that ran and has none: the newest interactive (`originator: codex-tui`) rollout under `$CODEX_HOME/sessions/<local YYYY/MM/DD>/` whose first line's `session_meta.payload.cwd` is the session's folder, that started after its window opened (and before its stop), and whose id no session holds. The day of the window's opening and the next are searched, for a start held past midnight. Sessions are matched newest window first, so two opened in one folder each get their own thread. A look fills it before the listing is matched, so a session's own thread is never a foreign row.
 - **The listing.** `codex agents` is a TUI with no JSON, needs the standalone installer layout, and sees live state only for daemon-hosted sessions, so it is not the second signal. Codex's listing is its rollouts written in the last 10 minutes, from every date folder (a resumed thread keeps its original folder), by the injected clock, each with its thread id, folder, and start, and no pid or status. A rollout says nothing of what its session does now or whether its codex still runs, so a Codex listing row gives no state: a Mesa session it names is still read from its window and tail, and is not kept alive by it; a foreign one (`ext-<thread id>`, as it has no pid) is a guess at `working` at 0.5, as for a status a listing has never shown, until its rollout is 10 minutes old.
 - **The screen.** Codex's tail patterns, at the tail's 0.6: the startup gates (folder trust, `Hooks need review`, and `Choose working directory to resume this session`) need a person, read as `waiting-question`; the approval dialog is `waiting-permission`; the working marker (`• Working (`, `esc to interrupt`) is checked before the composer's idle placeholder (`› Ask Codex to do anything`), which stays on screen while a turn runs. The last output line is the last `• ` line above the composer.
@@ -154,3 +154,58 @@ The 2026-09-24 line "never relayed through Mesa" now reads: never relayed by an 
 ## Amendment 2026-11-14: hooks in Structured view (#1186, ADR-0029)
 
 The hooks fire in `mesa host`'s stream-json mode (SessionStart, UserPromptSubmit, PreToolUse, Stop and SessionEnd measured; PermissionRequest and Notification not yet), with the window's `MESA_SESSION_ID`, so the first signal source is unchanged. The host's own turn start and end are a second signal; the tmux tail is not read for a Structured session.
+
+## Amendment 2026-12-15: a coordinator may deny, and by opt-in allow, its own worker's prompt (#1349)
+
+"Never relayed by an agent" (2026-11-12) has one exception, decided by the owner on 2026-12-12 in epic #1346, after orca's orchestration (https://orca.dev/docs/cli/orchestration): a crew stalled overnight on one worker's permission prompt that only a person could answer.
+
+- **Deny, always.** A worker's parent now (`parentNow`, so a resumed or handed-off coordinator still counts) may deny that worker's permission prompt with a reason: `mesa reports deny <worker> --prompt <id> --reason "<what to do instead>"`. A pane's prompt is denied as a person's Deny (Escape), then the reason is typed as the worker's next message, past the waiting state the record still shows, since a denial fires no hook; a Structured session's deny carries the reason to the agent. Any other caller, a person included, is refused: a person uses `mesa answer`.
+- **Allow, opt-in.** With `sessions.coordinatorAllows` on (Settings > Sessions, default off), the parent may allow the prompt once with a reason: `mesa reports allow`. It answers `allow`, never "always allow", and never a question, plan approval or folder trust. The command or path the prompt names passes the guardrail first, as a sent prompt does: `block` refuses the allow whatever the setting, and `ask` leaves it for the person. A project's mesa.yaml `coordinatorAllows: false` wins over the profile. Only the direct parent, one level up: a grandparent is refused.
+- **The person keeps the prompt.** The desktop and the phone still show it with Allow and Deny, and the first answer wins: a later one, the coordinator's or the person's, is stale by the prompt id, as before. The `answer` receipt names the coordinator (`by`), the reason, the tool and, for an allow, the guardrail's verdict with its Decision; the worker's record keeps `coordinatorAnswer`, which its crew card shows, and an allow leaves a read notice in the Inbox for the person to review.
+- **The waiting report names the prompt.** A `waiting` Child report carries the tool, its command or path, and, for a Claude Code pane, the prompt id (`claude_permission_id`, the id `mesa prompt` gives, worked out from the hook event alone), so the coordinator can decide without attaching.
+
+Evidence: unit tests in `reports/coordinator.rs` (parent, stranger, setting off, project override, guardrail block and ask) and `reports/prompt.rs` (the waiting line), the app cases in `app_reports.rs`, and the live check on a throwaway profile recorded in #1349's pull request.
+
+## Amendment 2026-12-15: a Codex session's rollout ends its turn, its pane ends a wait (#1469)
+
+A Codex state came from its last hook alone, so it held until the next one. Run live on codex-cli 0.177.4 in a throwaway profile, with hooks, pane and `mesa sessions` sampled about once a second:
+
+| Case | Hooks, in order | Pane | Mesa read before |
+| --- | --- | --- | --- |
+| plain turn | UserPromptSubmit, Stop | `• Working (`, then the composer | `working`, `idle`: right |
+| prompt allowed, a 15 s command | PermissionRequest, then nothing for 16 s, PostToolUse, Stop | the dialog, then `• Working (` | `waiting-permission` for the whole command |
+| prompt denied (Esc) | PermissionRequest, Interrupt | `■ Conversation interrupted` | `idle`: right |
+| turn interrupted (Esc), while it wrote and while a command ran | UserPromptSubmit, Interrupt | the same | `idle`: right |
+| `trust` mode (`--approve-for-me`) | PermissionRequest, PostToolUse, Stop | `• Reviewing approval request (`, then `• Working (`, never a dialog | `waiting-permission` through the review and the command |
+| a turn that ends in an error (a model the account lacks) | UserPromptSubmit, then nothing | `■ The '...' model is not supported`, the composer | `working` for good |
+
+So no hook fires at an approval or at a turn's error, and PermissionRequest fires when Codex's own review answers. The rollout has both: every turn has `task_started` and then `task_complete` (an error's too) or `turn_aborted`, each with the `turn_id` the hooks carry, 0.1 to 0.3 s after the Stop or Interrupt, and `turn_context.approvals_reviewer` is `user` or `auto_review`. It has nothing at an approval, so only the pane says a dialog closed.
+
+What wins now, for a Codex session in its terminal (`sessions/board/codex.rs`):
+
+- **The rollout ends a turn.** A hook of a turn the rollout says is over, or one older than that end, yields to `idle` (0.85, source `listing`), however late the hook came. A turn newer than an idle hook is `working`; the hook's own turn still going 2 s after its Stop is too.
+- **The pane ends a wait.** While the turn goes on, a PermissionRequest is `waiting-permission` until the pane shows the working marker or the composer, whose place the dialog takes: then `working` (0.6, source `tmux`). A dialog on screen that no hook told of is `waiting-permission` at 0.6. A pane Mesa cannot read leaves the wait as it is, so a real one never looks over.
+- **Codex's own review asks nobody.** `mesa hook` reads the reviewer from the rollout and marks such a PermissionRequest `selfReviewed`: it means `working`, and raises no notice and no `waiting` Child report.
+- **With no rollout to read**, the pane speaks once the hook is 2 s old.
+
+This amends "tail is display" for Codex only: the pane settles a wait, at the tail's confidence. Codex's dialog is now read only at the pane's end, since an answer may quote one, and its new folder trust screen (`Trust this folder?`) is `waiting-question`. `mesa wait` also ends on the rollout's end. Claude Code's states are unchanged, and a Structured Codex session's are not touched.
+
+Evidence: the live run above, repeated after the fix with each case right, and `rust/mesa-cli/tests/app_sessions_codex.rs`, whose cases have its hooks, rollout lines and panes with invented content.
+
+## Amendment 2026-12-22: child news is no hook problem, and waits behind a question
+
+Since #888 a parent's `Stop` hook answered `{"decision":"block","reason":<news>}` to go on with its Child reports. Claude Code shows each as a yellow "Stop hook reported a problem", so the owner read an error after almost every coordinator turn, some right under a question the coordinator had just asked. Run live on Claude Code 2.1.355, the same hook and the same words:
+
+| Stop answer | The person sees | The agent |
+| --- | --- | --- |
+| `decision: block` with `reason` | "Stop hook reported a problem" and the news | goes on with it |
+| `hookSpecificOutput.additionalContext` (Claude Code 2.1.163) | "Stop hook says: " and the news | goes on with it; the next `Stop` has `stop_hook_active` true |
+
+The other ways, from its hook documentation: `systemMessage` reaches the person and not the agent, `continue: false` ends the turn, `UserPromptSubmit` context waits for a prompt, and `asyncRewake` wakes an idle agent but needs a process kept waiting per session.
+
+- **Claude Code gets news as `additionalContext`.** Its limit is 10,000 characters, past which the agent gets a file's path, so a `Stop` claims the reports that fit, the ones that woke the parent first, and the rest stay pending.
+- **Codex's turn ends, and its news is typed.** Its `Stop` schema has no context field (codex-rs `stop.command.output.schema.json`), and its TUI's source (`hook_cell.rs`) shows a `block` as a red "Blocked by hook"; neither was run live. So its `Stop` claims nothing, and `mesa reports --deliver` types the news as a turn of its own once it is idle. The cost: like any news to an idle parent, it needs the app open.
+- **An idle parent is woken as before**, by `mesa reports --deliver`.
+- **A question to the person stays the last thing said.** A `Stop` whose reply ends on a question, with its options or one closing line after it at most, is marked `asksPerson`, as the payload kept is cut to 200 characters. Its news waits for the end of the turn the person's answer starts. After 15 minutes with no answer it is typed as a turn of its own, ending with a line that has the parent ask again, so a worker is not held up all night.
+
+The fence and the words around a child's text are unchanged. Evidence: the live run above and `rust/mesa-cli/tests/app_reports.rs` (`parent_news`).

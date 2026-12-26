@@ -1,6 +1,5 @@
 import { matchSorter, rankings } from 'match-sorter';
 import { DEFAULT_SHORTCUTS, FIXED_SHORTCUTS, type Shortcuts } from '../profile/shortcuts.js';
-import { SIDEBAR_TAB_LABELS } from '../profile/sidebar-tabs.js';
 import type { ProjectRow } from '../projects/projects.js';
 import type { SavedPrompt } from '../prompts/prompts.js';
 import type { TreeRow } from '../sessions/board/tree.js';
@@ -30,9 +29,13 @@ export type CommandId =
   | 'grid'
   | 'automations'
   | 'impact'
+  | 'office'
   | 'doctor'
   | 'help'
   | 'new-session'
+  | 'new-bot'
+  | 'open-file'
+  | 'share-session'
   | 'switch-session'
   | 'shortcuts'
   | 'open-vault'
@@ -43,7 +46,12 @@ export type CommandId =
   | 'smarter-decisions';
 
 /** Places to go, things to do, and settings, with the profile's keys on the hits that have one. */
-function commands(shortcuts: Shortcuts, canStart: boolean): SearchHit[] {
+function commands(
+  shortcuts: Shortcuts,
+  canStart: boolean,
+  canShare: boolean,
+  canOpenFile: boolean,
+): SearchHit[] {
   return [
     {
       kind: 'navigation',
@@ -52,18 +60,17 @@ function commands(shortcuts: Shortcuts, canStart: boolean): SearchHit[] {
       detail: 'Open session workspace',
       shortcut: shortcuts.board,
     },
-    // The sidebar's optional tabs, reachable here while hidden (sidebar-tabs.ts).
     {
       kind: 'navigation',
       id: 'reviews',
-      label: SIDEBAR_TAB_LABELS.reviews,
+      label: 'Reviews',
       detail: 'Pull requests that ask something of you',
     },
     {
       kind: 'navigation',
       id: 'logs',
-      label: SIDEBAR_TAB_LABELS.logs,
-      detail: 'Cloud Logs for your GCP projects',
+      label: 'Cloud logs',
+      detail: 'Error Reporting and Logs Explorer for Google Cloud projects',
     },
     {
       kind: 'navigation',
@@ -83,6 +90,12 @@ function commands(shortcuts: Shortcuts, canStart: boolean): SearchHit[] {
       label: 'Impact',
       detail: 'What Mesa decided and kept for you',
     },
+    {
+      kind: 'navigation',
+      id: 'office',
+      label: 'Office',
+      detail: 'Watch your agents at their desks',
+    },
     { kind: 'navigation', id: 'doctor', label: 'Doctor', detail: "Check Mesa's health" },
     { kind: 'navigation', id: 'help', label: 'Help', detail: 'Read commands and guidance' },
     {
@@ -92,6 +105,27 @@ function commands(shortcuts: Shortcuts, canStart: boolean): SearchHit[] {
       detail: canStart ? 'Start an agent in a project' : 'Add a project first',
       shortcut: shortcuts.newSession,
       ...(canStart ? {} : { disabled: true }),
+    },
+    {
+      kind: 'action',
+      id: 'new-bot',
+      label: 'New bot',
+      detail: 'Make a named agent you can keep',
+    },
+    {
+      kind: 'action',
+      id: 'open-file',
+      label: 'Open file',
+      detail: canOpenFile ? 'Go to a file by its name' : 'Open a project or a session first',
+      shortcut: FIXED_SHORTCUTS.goToFile,
+      ...(canOpenFile ? {} : { disabled: true }),
+    },
+    {
+      kind: 'action',
+      id: 'share-session',
+      label: 'Share session',
+      detail: canShare ? 'Make a link to a copy of this session' : 'Open a session first',
+      ...(canShare ? {} : { disabled: true }),
     },
     {
       kind: 'action',
@@ -179,10 +213,14 @@ function ranked(hits: SearchHit[], text: string): SearchHit[] {
   ];
 }
 
-export type SearchOptions = {
+type SearchOptions = {
   prompts?: readonly SavedPrompt[];
   /** The profile's keys, shown on the hits they trigger. */
   shortcuts?: Shortcuts;
+  /** A session is in view, for Share session. */
+  canShare?: boolean;
+  /** What is in view has files, for Open file. */
+  canOpenFile?: boolean;
   /** Only session hits: the session switcher. */
   sessionsOnly?: boolean;
 };
@@ -231,6 +269,8 @@ export function searchWorkspace(
         ...commands(
           options.shortcuts ?? DEFAULT_SHORTCUTS,
           projects.some((project) => project.exists),
+          options.canShare ?? false,
+          options.canOpenFile ?? false,
         ),
         ...projects.map(
           (project): SearchHit => ({

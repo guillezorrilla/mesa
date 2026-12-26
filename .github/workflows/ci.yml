@@ -2,7 +2,8 @@ name: CI
 
 # `verify` is the required check on main (scripts/github/protect.sh) and the first job of
 # release.yml, so it has no path filters: every pull request runs it. It passes only when every
-# stage of scripts/verify.sh, each a job here running in parallel, passes. ADR-0017.
+# stage of scripts/verify.sh, run by the jobs here in parallel, passes; only `native`, the one on a
+# Mac, is skipped when nothing it checks changed (`mac-changed`). ADR-0017.
 on:
   pull_request:
   push:
@@ -14,7 +15,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  # A run on main finishes, or merges in a row would leave none of them checked. A newer push still
+  # replaces the one that waits: macOS runners are scarce.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -50,10 +53,17 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm verify mobile
 
-  native:
-    # The Rust crate depends on objc2 and the push extension on CryptoKit, so both build only on
-    # macOS, as do vitest's `macos` project files (vitest.config.ts).
-    runs-on: macos-latest
+  rust:
+    runs-on: ubuntu-latest
+    # Well over the usual: a test that hangs fails here, not after GitHub's 6 hours.
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [rust-lint, rust-test 1/4, rust-test 2/4, rust-test 3/4, rust-test 4/4]
+    env:
+      # No debugger here, and a build without debug info is quicker.
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,21 +71,121 @@ jobs:
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
         with:
           toolchain: stable
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: apps/desktop/src-tauri
+          workspaces: rust
+          key: ${{ matrix.stage == 'rust-lint' && 'rust-lint' || 'rust-test' }}
+      # The app cases expect no gcloud, which the runner's image has in /usr/bin.
+      - if: matrix.stage != 'rust-lint'
+        run: |
+          sudo apt-get install -y --no-install-recommends tmux zsh tzdata
+          sudo rm -f /usr/bin/gcloud
+      - run: sh scripts/verify.sh ${{ matrix.stage }}
+
+  # What the Mac runs, `scope`: `none`; `mac`, the tests of the Mac parts, for a pull request that
+  # touches one; or `all`, the whole suite, for a push to main that changed Rust or Mac code, and
+  # for anything else (a release, a run by hand).
+  mac-changed:
+    runs-on: ubuntu-latest
+    # A caller must grant these too (release.yml), or GitHub refuses its run.
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      scope: ${{ steps.files.outputs.scope }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          # The one list of paths only a Mac can check, a pattern a line. A module that starts to
+          # depend on macOS goes here, and the app cases that cover it in verify.sh's rust-mac.
+          MAC_PATHS: |-
+            ^apps/desktop/src-tauri/
+            ^apps/mobile/targets/
+            ^packages/core/src/(update/feeds\.ts|phone/protocol/vectors\.json)$
+            ^rust/mesa-core/src/(release/|cli/ask_secret\.rs|usage/claude_poll\.rs)
+            ^rust/mesa-core/src/(profile/managed|signin)/
+            ^rust/mesa-core/src/shared/(keychain/|launch_agent/|(system|process|text_file)\.rs)
+            ^rust/mesa-core/src/sessions/window/(ports|tmux)\.rs
+            ^(\.github/workflows/ci\.yml|\.github/actions/setup/action\.yml|scripts/verify\.sh)$
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          # Both names of a moved file.
+          names='.filename, .previous_filename // empty'
+          # `matched`: the scope when one of the list, shorter than `max`, is in MAC_PATHS.
+          scope=all matched='' max=''
+          case "$GITHUB_EVENT_NAME $GITHUB_REF" in
+            "pull_request "*)
+              files=$(gh api --paginate "$api/pulls/$PR/files" -q ".[] | $names") && matched=mac max=3000
+              ;;
+            "push refs/heads/main")
+              # Since the last green run on main, not the last push: a run that was replaced, failed
+              # or got no Mac leaves its changes to this one.
+              green=$(gh api "$api/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" -q '.workflow_runs[0].head_sha') &&
+                files=$(gh api "$api/compare/$green...$GITHUB_SHA" -q ".files[] | $names") && matched=all max=300
+              MAC_PATHS+=$'\n^rust/'
+              ;;
+          esac
+          # A list that cannot be read, or is as long as GitHub lists at most, leaves it at `all`.
+          if [ -n "$matched" ] && [ "$(wc -l <<<"$files")" -lt "$max" ]; then
+            if grep -Eq "$MAC_PATHS" <<<"$files"; then
+              scope=$matched
+            else
+              # 1 is no match; anything else is a broken pattern and fails the job.
+              [ $? = 1 ]
+              scope=none
+            fi
+          fi
+          echo "scope=$scope" | tee -a "$GITHUB_OUTPUT"
+
+  native:
+    # The Tauri crate depends on objc2 and the push extension on CryptoKit, so both build only on
+    # macOS. The Rust mesa runs here again, on the system it ships for: `scope` says how much of it.
+    needs: mac-changed
+    if: needs.mac-changed.outputs.scope != 'none'
+    runs-on: macos-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: |
+            apps/desktop/src-tauri
+            rust
       - uses: ./.github/actions/setup
       - run: brew install tmux
-      - run: pnpm verify test --project macos
       - run: pnpm verify native
+      - run: pnpm verify ${{ needs.mac-changed.outputs.scope == 'mac' && 'rust-mac' || 'rust-test' }}
 
   verify:
-    needs: [checks, test, mobile, native]
+    needs: [checks, test, mobile, rust, mac-changed, native]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          SCOPE: ${{ needs.mac-changed.outputs.scope }}
+          NATIVE: ${{ needs.native.result }}
         run: |
           echo "stages: $RESULTS"
-          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+          # Only `native` may be skipped, and only when nothing it checks changed.
+          [ "$NATIVE" = success ] || { [ "$NATIVE" = skipped ] && [ "$SCOPE" = none ]; } || exit 1
+          skipped=0
+          for r in $RESULTS; do
+            case $r in
+              success) ;;
+              skipped) skipped=$((skipped + 1)) ;;
+              *) exit 1 ;;
+            esac
+          done
+          [ "$skipped" = 0 ] || { [ "$skipped" = 1 ] && [ "$NATIVE" = skipped ]; }

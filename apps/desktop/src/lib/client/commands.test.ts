@@ -1,25 +1,28 @@
 import { expect, test } from 'vitest';
-import { aboutCommands } from './about';
-import { automationsCommands } from './automations';
-import { decisionsCommands } from './decisions';
-import { doctorCommands } from './doctor';
-import { filesCommands } from './files';
-import { gitCommands } from './git';
-import { impactCommands } from './impact';
-import { importsCommands } from './imports';
-import { instructionsCommands } from './instructions';
-import { notificationsCommands } from './notifications';
-import { projectsCommands } from './projects';
-import { prsCommands } from './prs';
-import { reviewCommands } from './review';
-import { sessionsCommands } from './sessions';
-import { settingsCommands } from './settings';
-import { skillsCommands } from './skills';
-import { slashCommandsCommands } from './slash';
-import { sourcesCommands } from './sources';
-import { usageCommands } from './usage';
-import { vaultCommands } from './vault';
-import { worktreesCommands } from './worktrees';
+import { automationsCommands } from './bots/automations';
+import { aboutCommands } from './mesa/about';
+import { doctorCommands } from './mesa/doctor';
+import { machineMovesCommands } from './mesa/machineMoves';
+import { machinesCommands } from './mesa/machines';
+import { decisionsCommands } from './profile/decisions';
+import { impactCommands } from './profile/impact';
+import { notificationsCommands } from './profile/notifications';
+import { settingsCommands } from './profile/settings';
+import { usageCommands } from './profile/usage';
+import { vaultCommands } from './profile/vault';
+import { filesCommands } from './projects/files';
+import { gitCommands } from './projects/git';
+import { instructionsCommands } from './projects/instructions';
+import { projectsCommands } from './projects/projects';
+import { prsCommands } from './projects/prs';
+import { skillsCommands } from './projects/skills';
+import { worktreesCommands } from './projects/worktrees';
+import { reviewCommands } from './sessions/review';
+import { sessionsCommands } from './sessions/sessions';
+import { slashCommandsCommands } from './sessions/slash';
+import { terminalCommands } from './sessions/terminal';
+import { importsCommands } from './sources/imports';
+import { sourcesCommands } from './sources/sources';
 
 // COMMANDS spreads the domain tables, so a name in two of them would silently keep the last.
 test('no command name is defined by two domain tables', () => {
@@ -32,6 +35,8 @@ test('no command name is defined by two domain tables', () => {
     gitCommands,
     impactCommands,
     importsCommands,
+    machineMovesCommands,
+    machinesCommands,
     notificationsCommands,
     projectsCommands,
     prsCommands,
@@ -42,6 +47,7 @@ test('no command name is defined by two domain tables', () => {
     skillsCommands,
     slashCommandsCommands,
     sourcesCommands,
+    terminalCommands,
     usageCommands,
     vaultCommands,
     worktreesCommands,
@@ -62,6 +68,18 @@ test('decisions.keys.set puts the key on stdin and never in argv', () => {
     'cloudflare',
   ]);
   expect(set.stdin?.(args)).toBe('cf-test-key');
+});
+
+test('sessions.open names the advisor and what it checks', () => {
+  const open = sessionsCommands['sessions.open'].argv;
+  expect(open({ project: 'lantern-cove', advisor: 'sage', advisorChecks: 'plan' })).toEqual([
+    'open',
+    '--no-parent',
+    '--advisor=sage',
+    '--advisor-checks=plan',
+    '--',
+    'lantern-cove',
+  ]);
 });
 
 test("sessions.open names each additional project with --with=, before the session's branch", () => {
@@ -95,7 +113,7 @@ test('the app reads every field of the sessions it lists and shows, wherever it 
     sessionsCommands['sessions.crew'].argv(id),
     sessionsCommands['sessions.show'].argv(id),
   ]).toEqual([
-    ['sessions', '--tree', '--full'],
+    ['sessions', '--tree', '--bots', '--full'],
     ['sessions', '--all', '--tree', '--full'],
     ['sessions', '--archived', '--full'],
     ['sessions', '--children', '--full', '--', 'aaaaaaaa'],

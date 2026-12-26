@@ -1,0 +1,12 @@
+Usage: mesa bots templates [flags]
+
+The templates a new bot can start from, Mesa's own and those in the profile folder's templates/bots/, each with what it does, its goal and rules, and whether this project has what it needs
+
+Flags:
+  --project <string>  The project the bot would work on; without one, a template that needs a project says so
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

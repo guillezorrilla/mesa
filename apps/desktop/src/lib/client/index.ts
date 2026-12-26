@@ -1,48 +1,88 @@
 import type { Result } from '@mesa/core';
-import { aboutCommands } from './about';
-import { automationsCommands } from './automations';
-import { decisionsCommands } from './decisions';
-import { doctorCommands } from './doctor';
-import { feedbackCommands } from './feedback';
-import { filesCommands } from './files';
-import { gatesCommands } from './gates';
-import { gitCommands } from './git';
-import { impactCommands } from './impact';
-import { importsCommands } from './imports';
-import { installsCommands } from './installs';
-import { instructionsCommands } from './instructions';
-import { logsCommands } from './logs';
-import { notificationsCommands } from './notifications';
-import { phoneCommands } from './phone';
-import { projectsCommands } from './projects';
-import { prsCommands } from './prs';
-import { reviewCommands } from './review';
-import { sessionsCommands } from './sessions';
-import { settingsCommands } from './settings';
-import { skillsCommands } from './skills';
-import { slashCommandsCommands } from './slash';
-import { sourcesCommands } from './sources';
+import { answerWithin } from '../calls/answerWithin';
+import { oneAtATime } from '../calls/oneAtATime';
+import { automationsCommands } from './bots/automations';
+import { botsCommands } from './bots/bots';
+import { botWorkCommands } from './bots/botWork';
+import { slackCommands } from './bots/slack';
+import { auditCommands } from './company/audit';
+import { companyCommands } from './company/company';
+import { libraryCommands } from './company/library';
+import { libraryBotCommands } from './company/libraryBots';
+import { libraryNoteCommands } from './company/libraryNotes';
+import { signInCommands } from './company/signIn';
+import { aboutCommands } from './mesa/about';
+import { doctorCommands } from './mesa/doctor';
+import { feedbackCommands } from './mesa/feedback';
+import { installsCommands } from './mesa/installs';
+import { machineMovesCommands } from './mesa/machineMoves';
+import { machinesCommands } from './mesa/machines';
+import { updateCommands } from './mesa/update';
+import { decisionsCommands } from './profile/decisions';
+import { impactCommands } from './profile/impact';
+import { movesCommands } from './profile/moves';
+import { notificationsCommands } from './profile/notifications';
+import { phoneCommands } from './profile/phone';
+import { settingsCommands } from './profile/settings';
+import { usageCommands } from './profile/usage';
+import { vaultCommands } from './profile/vault';
+import { filesCommands } from './projects/files';
+import { gitCommands } from './projects/git';
+import { instructionsCommands } from './projects/instructions';
+import { logsCommands } from './projects/logs';
+import { projectsCommands } from './projects/projects';
+import { prsCommands } from './projects/prs';
+import { skillsCommands } from './projects/skills';
+import { worktreesCommands } from './projects/worktrees';
+import { gatesCommands } from './sessions/gates';
+import { reviewCommands } from './sessions/review';
+import { sessionsCommands } from './sessions/sessions';
+import { shareCommands } from './sessions/share';
+import { slashCommandsCommands } from './sessions/slash';
+import { tasksCommands } from './sessions/tasks';
+import { terminalCommands } from './sessions/terminal';
+import { importsCommands } from './sources/imports';
+import { sourcesCommands } from './sources/sources';
+import { ticketsCommands } from './sources/tickets';
 import type { Spec } from './spec';
-import { tasksCommands } from './tasks';
-import { ticketsCommands } from './tickets';
-import { updateCommands } from './update';
-import { usageCommands } from './usage';
-import { vaultCommands } from './vault';
-import { worktreesCommands } from './worktrees';
 
 /**
  * Sends one mesa argv, with `stdin` on its stdin when given (a secret, never argv), and resolves
- * with the envelope it printed. The seam between the renderer and the CLI.
+ * with the envelope it printed; one that still runs after `limitMs` is stopped. The seam between the
+ * renderer and the CLI.
  */
-export type Bridge = (args: string[], stdin?: string) => Promise<unknown>;
+export type Bridge = (args: string[], stdin?: string, limitMs?: number) => Promise<unknown>;
+
+/**
+ * How long a look may take before it is given up and stopped: past what any read needs on a busy
+ * Mac, so one that hangs holds back the next for this long and no longer.
+ */
+export const LOOK_LIMIT_MS = 120_000;
+/**
+ * How much later its process is stopped: a look at the sessions also ends and starts what is due,
+ * and a new worktree's setup script alone may take two minutes.
+ */
+const STOP_AFTER_MS = 180_000;
 
 /** Every command the app runs: its mesa argv and the type of its data. The client adds --json. */
 const COMMANDS = {
   ...aboutCommands,
+  ...auditCommands,
+  ...movesCommands,
   ...automationsCommands,
+  ...botsCommands,
+  ...botWorkCommands,
+  ...companyCommands,
   ...decisionsCommands,
   ...sessionsCommands,
+  ...shareCommands,
+  ...signInCommands,
+  ...libraryCommands,
+  ...libraryBotCommands,
+  ...libraryNoteCommands,
   ...logsCommands,
+  ...machinesCommands,
+  ...machineMovesCommands,
   ...reviewCommands,
   ...projectsCommands,
   ...filesCommands,
@@ -50,6 +90,7 @@ const COMMANDS = {
   ...impactCommands,
   ...worktreesCommands,
   ...skillsCommands,
+  ...slackCommands,
   ...slashCommandsCommands,
   ...instructionsCommands,
   ...phoneCommands,
@@ -61,6 +102,7 @@ const COMMANDS = {
   ...settingsCommands,
   ...notificationsCommands,
   ...tasksCommands,
+  ...terminalCommands,
   ...gatesCommands,
   ...doctorCommands,
   ...feedbackCommands,
@@ -82,7 +124,42 @@ type ArgsOf<K extends CommandName> = (typeof COMMANDS)[K] extends {
 export type CallArgs<K extends CommandName> = [ArgsOf<K>] extends [undefined] ? [] : [ArgsOf<K>];
 
 export function createClient(bridge: Bridge) {
+  // shortcut: one entry per command and arguments looked at, as useCommand's replies; an LRU if that ever grows large.
+  const looks = new Map<string, () => Promise<Result<unknown>>>();
+  const asked = (name: CommandName, args: unknown) => {
+    const spec = COMMANDS[name] as Spec<unknown, unknown>;
+    const argv = spec.argv(args);
+    const stdin = spec.stdin?.(args);
+    return { spec, argv, stdin, key: JSON.stringify([argv, stdin]) };
+  };
   return {
+    /**
+     * `call` for a read that is polled or asked again at an event: of one command with the same
+     * arguments one look runs and one more waits, shared by all who ask meanwhile (oneAtATime), and
+     * one that does not answer in time is a failure, so the next one runs, and is stopped later.
+     */
+    look<K extends CommandName>(name: K, ...args: CallArgs<K>): Promise<Result<DataOf<K>>> {
+      const { spec, argv, stdin, key } = asked(name, args[0]);
+      let look = looks.get(key);
+      if (!look) {
+        const limitMs = spec.limitMs ?? LOOK_LIMIT_MS;
+        const flags = argv.findIndex((word) => word.startsWith('-'));
+        const what = ['mesa', ...argv.slice(0, flags < 0 ? undefined : flags)].join(' ');
+        look = oneAtATime(() =>
+          answerWithin(
+            bridge(['--json', ...argv], stdin, limitMs + STOP_AFTER_MS) as Promise<Result<unknown>>,
+            limitMs,
+            what,
+          ),
+        );
+        looks.set(key, look);
+      }
+      return look() as Promise<Result<DataOf<K>>>;
+    },
+    /** For a look the person gave up: the next one of the same command does not wait for it. */
+    forgetLook<K extends CommandName>(name: K, ...args: CallArgs<K>): void {
+      looks.delete(asked(name, args[0]).key);
+    },
     /** Resolves with the envelope; rejects only when mesa printed none (see run_mesa). */
     call<K extends CommandName>(name: K, ...args: CallArgs<K>): Promise<Result<DataOf<K>>> {
       const spec = COMMANDS[name] as Spec<unknown, unknown>;

@@ -1,5 +1,7 @@
 # Decision assistance feasibility (#459)
 
+> Retired 2026-12-15: the harness below (`scripts/decisions/`, the `pnpm decisions:*` scripts) was retired with the TypeScript decisions code (ADR-0037, 2026-12-15 amendment). Faro runs in Rust; the numbers here stand as recorded.
+
 Date: 2026-10-03. Owner-authorized spike on the owner's Mac. Only invented content was sent to the model or the providers. No paid model API was called, no hosted endpoint received any data, and no secret was printed. The decisions this report supports are in ADR-0019.
 
 ## Verdict

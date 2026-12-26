@@ -1,0 +1,491 @@
+//! The app cases of `mesa reports` (tests/cases), each run by tests/common.
+
+use crate::common;
+
+use common::case;
+
+#[test]
+fn reports_deliver_json() {
+    case(
+        "reports-deliver-json",
+        &["reports", "--deliver", "--json"],
+        0,
+    );
+}
+
+#[test]
+fn reports_deliver_text() {
+    case("reports-deliver-text", &["reports", "--deliver"], 0);
+}
+
+#[test]
+fn reports_deny_empty_reason_json() {
+    case(
+        "reports-deny-empty-reason-json",
+        &[
+            "reports", "deny", "b2c3d4e5", "--prompt", "p1", "--reason", " ", "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+fn reports_deny_unknown_json() {
+    case(
+        "reports-deny-unknown-json",
+        &[
+            "reports",
+            "deny",
+            "nope",
+            "--prompt",
+            "p1",
+            "--reason",
+            "Run the tide tests instead",
+            "--json",
+        ],
+        3,
+    );
+}
+
+#[test]
+fn reports_allow_unknown_text() {
+    case(
+        "reports-allow-unknown-text",
+        &[
+            "reports",
+            "allow",
+            "nope",
+            "--prompt",
+            "p1",
+            "--reason",
+            "The task runs the tide tests",
+        ],
+        3,
+    );
+}
+
+#[test]
+fn reports_help() {
+    case("reports-help", &["reports", "--help"], 0);
+}
+
+#[test]
+fn reports_json() {
+    case("reports-json", &["reports", "--json"], 0);
+}
+
+#[test]
+fn reports_reply_help() {
+    case("reports-reply-help", &["reports", "reply", "--help"], 0);
+}
+
+#[test]
+fn reports_reply_json() {
+    case(
+        "reports-reply-json",
+        &["reports", "reply", "x", "x", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn reports_reply_none_text() {
+    case(
+        "reports-reply-none-text",
+        &["reports", "reply", "q1", "yes"],
+        3,
+    );
+}
+
+#[test]
+fn reports_session_json() {
+    case(
+        "reports-session-json",
+        &["reports", "abcd1234", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn reports_text() {
+    case("reports-text", &["reports"], 0);
+}
+
+// #1445: an `ended` report says nothing new when its child reported done or failed, or its parent
+// stopped it: it rides with the parent's next news, in `mesa reports` and at the Stop hook alike.
+mod quiet_ended {
+    use super::common::Live;
+    use serde_json::{Value, json};
+
+    const PARENT: &str = "p1a2b3c4";
+    const ENDED: &str = "2026-01-01T11:00:00.000Z";
+
+    fn child(live: &Live, id: &str, extra: Value) {
+        let mut fields = json!({"parent": PARENT, "endedAt": ENDED,
+            "lastState": {"state": "done", "confidence": 1, "at": ENDED, "source": "mesa"}});
+        for (k, v) in extra.as_object().unwrap() {
+            fields[k] = v.clone();
+        }
+        live.session(id, fields);
+    }
+
+    /// A parent, a child that reported done, one its parent stopped, and the ledger that saw the
+    /// report.
+    fn crew() -> Live {
+        let live = Live::new();
+        live.session(
+            PARENT,
+            json!({"agentSessionId": "4b1c0de0-0000-4000-8000-000000000001"}),
+        );
+        child(&live, "a1a1a1a1", json!({}));
+        child(&live, "b2b2b2b2", json!({"stoppedBy": PARENT}));
+        let done = json!({"id": "a1a1a1a1:done", "parent": PARENT, "child": "a1a1a1a1",
+            "childName": "tide parser", "kind": "done", "at": "2026-01-01T10:30:00.000Z",
+            "message": "Parsed the tide tables.", "outcome": "succeeded"});
+        let ledger = json!({"since": "2026-01-01T09:00:00.000Z", "explicit": {"a1a1a1a1": done}});
+        live.write(".mesa/default/reports.json", &ledger.to_string());
+        live
+    }
+
+    fn stop(live: &Live) -> String {
+        let payload = json!({"session_id": "4b1c0de0-0000-4000-8000-000000000001",
+            "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "Stopped both."});
+        let (_, out, err) = live.run(
+            &["hook", "claude", "--continues"],
+            &payload.to_string(),
+            &[("MESA_SESSION_ID", PARENT)],
+        );
+        format!("{out}{err}")
+    }
+
+    #[test]
+    fn ride_in_the_list_and_wake_no_one_alone() {
+        let live = crew();
+        let listed = live.json(&["reports", "--json"], &[]);
+        let reports = listed["data"]["reports"].as_array().unwrap();
+        let ended: Vec<&Value> = reports.iter().filter(|r| r["kind"] == "ended").collect();
+        assert_eq!(ended.len(), 2, "{listed}");
+        assert!(
+            ended
+                .iter()
+                .all(|r| r["rides"] == true && r.get("heldUntil").is_none())
+        );
+        assert!(!stop(&live).contains("News from"));
+        let delivered = live.json(&["reports", "--deliver", "--json"], &[]);
+        assert_eq!(delivered["data"]["deliveries"], json!([]), "{delivered}");
+    }
+
+    #[test]
+    fn go_beside_an_ended_child_with_no_report() {
+        let live = crew();
+        child(&live, "c3c3c3c3", json!({}));
+        let listed = live.json(&["reports", "--json"], &[]);
+        let quiet = |id: &str| {
+            listed["data"]["reports"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["child"] == id)
+                .map(|r| r["rides"] == true)
+        };
+        assert_eq!(
+            (quiet("a1a1a1a1"), quiet("b2b2b2b2"), quiet("c3c3c3c3")),
+            (Some(true), Some(true), Some(false)),
+            "{listed}"
+        );
+        let said = stop(&live);
+        assert!(said.contains("News from"), "{said}");
+        for id in ["a1a1a1a1", "b2b2b2b2", "c3c3c3c3"] {
+            assert!(said.contains(&format!("{id} (")), "{id} missing: {said}");
+        }
+    }
+
+    #[test]
+    fn a_parent_stopping_its_child_marks_it() {
+        let live = Live::new();
+        live.session(PARENT, json!({}));
+        live.session(
+            "d4d4d4d4",
+            json!({"parent": PARENT,
+            "lastState": {"state": "working", "confidence": 1, "at": ENDED, "source": "hook"}}),
+        );
+        live.session(
+            "e5e5e5e5",
+            json!({"parent": PARENT,
+            "lastState": {"state": "working", "confidence": 1, "at": ENDED, "source": "hook"}}),
+        );
+        let (code, out, err) = live.run(
+            &["stop", "d4d4d4d4", "--json"],
+            "",
+            &[("MESA_SESSION_ID", PARENT)],
+        );
+        assert_eq!(code, Some(0), "{out}{err}");
+        live.run(&["stop", "e5e5e5e5", "--json"], "", &[]);
+        let record = |id: &str| -> Value {
+            serde_json::from_str(&live.read(&format!(".mesa/default/sessions/{id}.json"))).unwrap()
+        };
+        assert_eq!(record("d4d4d4d4")["stoppedBy"], PARENT);
+        assert!(record("e5e5e5e5").get("stoppedBy").is_none());
+        assert!(record("e5e5e5e5").get("endedAt").is_some());
+    }
+}
+
+// News reaches a parent with no "Stop hook reported a problem", and never on top of a question it
+// asked the person.
+mod parent_news {
+    use super::common::Live;
+    use serde_json::{Value, json};
+
+    const PARENT: &str = "p1a2b3c4";
+    const NATIVE: &str = "4b1c0de0-0000-4000-8000-000000000001";
+    const QUESTION: &str = "Two ways to sort the tides.\n\n**Shall we go with A?**";
+    const LOG: &str = ".mesa/default/sessions/events/p1a2b3c4.jsonl";
+
+    /// A parent in a live window that shows what is typed, and a child that ended with no report.
+    fn family(agent: &str) -> (Live, String) {
+        let live = Live::new();
+        live.tool("claude", "echo '[]'");
+        let window = live.window("cat");
+        live.session(
+            PARENT,
+            json!({"agent": agent, "agentSessionId": NATIVE,
+                "tmux": {"socket": "mesa", "session": "mesa", "window": window}}),
+        );
+        let ended = "2026-01-01T11:00:00.000Z";
+        live.session(
+            "c3c3c3c3",
+            json!({"parent": PARENT, "endedAt": ended,
+                "lastState": {"state": "done", "confidence": 1, "at": ended, "source": "mesa"}}),
+        );
+        live.write(
+            ".mesa/default/reports.json",
+            &json!({"since": "2026-01-01T09:00:00.000Z"}).to_string(),
+        );
+        (live, window)
+    }
+
+    /// What the parent's hook prints for `event`.
+    fn hook(live: &Live, agent: &str, event: &str, reply: &str) -> String {
+        let payload = json!({"session_id": NATIVE, "hook_event_name": event,
+            "stop_hook_active": false, "last_assistant_message": reply});
+        let (status, out, err) = live.run(
+            &["hook", agent, "--continues"],
+            &payload.to_string(),
+            &[("MESA_SESSION_ID", PARENT)],
+        );
+        assert_eq!(status, Some(0), "{out}{err}");
+        out
+    }
+
+    fn deliver(live: &Live) -> Value {
+        live.json(&["reports", "--deliver", "--json"], &[])["data"]["deliveries"].clone()
+    }
+
+    fn pending(live: &Live) -> usize {
+        let listed = live.json(&["reports", "--json"], &[]);
+        listed["data"]["reports"].as_array().unwrap().len()
+    }
+
+    fn pane(live: &Live, window: &str) -> String {
+        let shown = live.tmux(&[
+            "-L",
+            "mesa-default",
+            "capture-pane",
+            "-p",
+            "-J",
+            "-t",
+            window,
+        ]);
+        String::from_utf8_lossy(&shown.stdout).into_owned()
+    }
+
+    #[test]
+    fn claude_gets_it_at_its_stop_as_context() {
+        let (live, _) = family("claude");
+        let said: Value = serde_json::from_str(&hook(&live, "claude", "Stop", "Sorted.")).unwrap();
+        assert!(said.get("decision").is_none(), "{said}");
+        let output = &said["hookSpecificOutput"];
+        assert_eq!(output["hookEventName"], "Stop");
+        let news = output["additionalContext"].as_str().unwrap();
+        assert!(news.starts_with("[mesa] News from your child sessions"));
+        assert!(news.contains("c3c3c3c3 ("), "{news}");
+        assert!(live.read(LOG).contains("StopContinued"));
+        assert_eq!(pending(&live), 0);
+    }
+
+    #[test]
+    fn codex_stops_and_gets_it_typed() {
+        let (live, window) = family("codex");
+        assert!(!hook(&live, "codex", "Stop", "Sorted.").contains("News from"));
+        assert!(!live.read(LOG).contains("StopContinued"));
+        assert_eq!(pending(&live), 1);
+        let sent = deliver(&live);
+        assert_eq!(sent[0]["status"], "delivered", "{sent}");
+        assert!(pane(&live, &window).contains("c3c3c3c3 ("));
+    }
+
+    #[test]
+    fn it_waits_for_the_answer_to_a_question() {
+        let (live, _) = family("claude");
+        assert!(!hook(&live, "claude", "Stop", QUESTION).contains("News from"));
+        let held = deliver(&live);
+        assert_eq!(held[0]["status"], "waiting", "{held}");
+        assert!(held[0]["reason"].as_str().unwrap().contains("question"));
+        assert_eq!(pending(&live), 1);
+        hook(&live, "claude", "UserPromptSubmit", "");
+        assert!(hook(&live, "claude", "Stop", "Going with A.").contains("c3c3c3c3 ("));
+    }
+
+    #[test]
+    fn unanswered_for_15_minutes_it_goes_and_asks_again() {
+        let (live, window) = family("claude");
+        hook(&live, "claude", "Stop", QUESTION);
+        let mut asked: Value = serde_json::from_str(live.read(LOG).trim()).unwrap();
+        asked["at"] = json!("2026-01-01T12:00:00.000Z");
+        live.write(LOG, &format!("{asked}\n"));
+        let sent = deliver(&live);
+        assert_eq!(sent[0]["status"], "delivered", "{sent}");
+        assert!(pane(&live, &window).contains("asking it again"));
+    }
+}
+
+// #1571: a `done` report waits for the parent's other working children, so one wake brings several.
+mod done_hold {
+    use super::common::Live;
+    use serde_json::{Value, json};
+
+    const PARENT: &str = "p1a2b3c4";
+    const NATIVE: &str = "4b1c0de0-0000-4000-8000-000000000001";
+    const FIRST: &str = "a1a1a1a1";
+    const SECOND: &str = "b2b2b2b2";
+
+    fn child(live: &Live, id: &str, state: &str) {
+        live.session(
+            id,
+            json!({"parent": PARENT, "lastState":
+                {"state": state, "confidence": 1, "at": "2026-01-01T11:00:00.000Z", "source": "hook"}}),
+        );
+    }
+
+    /// An idle parent in a live window, a child that reported done, and one still working.
+    fn crew() -> Live {
+        let live = Live::new();
+        live.tool("claude", "echo '[]'");
+        let window = live.window("cat");
+        live.session(
+            PARENT,
+            json!({"agentSessionId": NATIVE,
+                "tmux": {"socket": "mesa", "session": "mesa", "window": window}}),
+        );
+        child(&live, FIRST, "idle");
+        child(&live, SECOND, "working");
+        report(&live, FIRST, "done", "Parsed the tide tables.");
+        live
+    }
+
+    fn report(live: &Live, id: &str, kind: &str, text: &str) {
+        let (code, out, err) = live.run(&["report", kind, text], "", &[("MESA_SESSION_ID", id)]);
+        assert_eq!(code, Some(0), "{out}{err}");
+    }
+
+    fn hook(live: &Live, event: &str) -> String {
+        let payload = json!({"session_id": NATIVE, "hook_event_name": event,
+            "stop_hook_active": false, "last_assistant_message": "Sorted."});
+        let (status, out, err) = live.run(
+            &["hook", "claude", "--continues"],
+            &payload.to_string(),
+            &[("MESA_SESSION_ID", PARENT)],
+        );
+        assert_eq!(status, Some(0), "{out}{err}");
+        out
+    }
+
+    fn deliver(live: &Live) -> Value {
+        live.json(&["reports", "--deliver", "--json"], &[])["data"].clone()
+    }
+
+    fn listed(live: &Live) -> Value {
+        live.json(&["reports", "--json"], &[])["data"]["reports"].clone()
+    }
+
+    #[test]
+    fn one_done_waits_while_the_other_works() {
+        let live = crew();
+        let waits = listed(&live);
+        assert!(
+            waits[0]["heldUntil"].as_str() > waits[0]["at"].as_str(),
+            "{waits}"
+        );
+        let sent = deliver(&live);
+        assert_eq!(sent["deliveries"], json!([]), "{sent}");
+        assert_eq!(sent["held"][0]["child"], FIRST);
+        assert_eq!(listed(&live).as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_last_one_done_brings_both_once() {
+        let live = crew();
+        child(&live, SECOND, "idle");
+        report(&live, SECOND, "done", "Drew the tide chart.");
+        let sent = deliver(&live);
+        assert_eq!(sent["deliveries"][0]["status"], "delivered", "{sent}");
+        assert_eq!(
+            sent["deliveries"][0]["reports"].as_array().unwrap().len(),
+            2
+        );
+        assert_eq!(listed(&live), json!([]));
+        assert_eq!(deliver(&live)["deliveries"], json!([]));
+    }
+
+    #[test]
+    fn a_question_takes_the_held_one_with_it() {
+        let live = crew();
+        report(&live, SECOND, "question", "Metres or feet?");
+        let sent = deliver(&live);
+        assert_eq!(sent["deliveries"][0]["status"], "delivered", "{sent}");
+        assert_eq!(
+            sent["deliveries"][0]["reports"].as_array().unwrap().len(),
+            2
+        );
+    }
+
+    #[test]
+    fn the_parents_own_turn_end_brings_it() {
+        let live = crew();
+        hook(&live, "UserPromptSubmit");
+        assert!(hook(&live, "Stop").contains("a1a1a1a1 ("));
+        assert_eq!(listed(&live), json!([]));
+    }
+
+    #[test]
+    fn its_task_settles_and_readies_the_next_meanwhile() {
+        let live = crew();
+        let task = |id: &str, more: Value| {
+            let mut task = json!({"id": id, "spec": "Parse the tides", "graph": "tides", "deps": [],
+                "state": "pending", "coordinator": PARENT, "createdAt": "2026-01-01T10:00:00.000Z"});
+            for (k, v) in more.as_object().unwrap() {
+                task[k] = v.clone();
+            }
+            task
+        };
+        let first = json!({"state": "running", "worker": FIRST,
+            "startedAt": "2026-01-01T10:00:00.000Z"});
+        let tasks = [
+            task("t-parse000", first),
+            task("t-chart000", json!({"deps": ["t-parse000"]})),
+        ];
+        live.write(
+            ".mesa/default/tasks.json",
+            &json!({"tasks": tasks}).to_string(),
+        );
+        let read = live.json(&["tasks", "--json"], &[]);
+        let states: Vec<&Value> = read["data"]["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| &t["state"])
+            .collect();
+        assert_eq!(states, ["succeeded", "ready"], "{read}");
+        assert!(listed(&live)[0]["heldUntil"].is_string());
+    }
+}

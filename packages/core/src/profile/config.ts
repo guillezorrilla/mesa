@@ -1,29 +1,27 @@
-import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
-import { parse } from 'yaml';
 import { z } from 'zod';
 import { AgentSchema } from '../agents/agents.js';
 import { LaunchDefaultsSchema } from '../agents/launch-flags.js';
-import { CLAUDE_MODEL, CLAUDE_PERMISSION_MODES, DEFAULT_AGENT } from '../agents/names.js';
+import {
+  type Agent,
+  CLAUDE_MODEL,
+  CLAUDE_PERMISSION_MODES,
+  DEFAULT_AGENT,
+} from '../agents/names.js';
 import { DecisionsModelSchema } from '../decisions/types.js';
 import { validExternalArgv } from '../files/external.js';
 import { DEFAULT_COMMIT_RECIPE, DEFAULT_PULL_REQUEST_RECIPE } from '../git/recipes.js';
-import type { LockDeps } from '../lib/lock-file.js';
-import type { Env } from '../lib/process.js';
-import { REDACTED } from '../lib/redact.js';
-import { MesaError } from '../lib/result.js';
-import { parseWith } from '../lib/schema.js';
-import { readKnownYaml, setYamlPath, valueAt } from '../lib/yaml-file.js';
 import { CloudViewSchema, GcpLogsSchema } from '../logs/gcp-config.js';
 import { PHONE_PUSH_FIELDS } from '../phone/away.js';
 import {
+  EDITOR_OVERRIDE_FIELDS,
   GIT_OVERRIDE_FIELDS,
   WORKTREE_OVERRIDE_FIELDS,
   withCarryRenamed,
 } from '../projects/overrides.js';
 import { KEEP_AWAKE_MODES } from '../sessions/awake.js';
 import { UPDATE_CHANNELS } from '../update/feeds.js';
+import { PriceRatesSchema } from '../usage/pricing.js';
 import {
   COLOR_VISION_MODES,
   DEFAULT_APPEARANCE,
@@ -37,7 +35,6 @@ import {
   WEB_LINK_TARGETS,
 } from './preferences.js';
 import { DEFAULT_SHORTCUTS, unbindTakenDefaults, validBinding } from './shortcuts.js';
-import { SidebarSettingsSchema } from './sidebar-tabs.js';
 import { TERMINAL_COLOR, TERMINAL_COLOR_KEYS, TERMINAL_THEMES } from './terminal-palettes.js';
 
 /** The terminal apps `mesa attach --app` can open. */
@@ -55,34 +52,8 @@ const withoutBackend = (decisions: unknown) => {
   return rest;
 };
 
-/**
- * Top-level sections Mesa no longer reads, each with the reason `mesa config set` gives. A file
- * written before one was removed still loads, and the section is ignored.
- */
-const REMOVED_KEYS: Record<string, string> = {
-  board: 'board settings were removed with the Board view',
-};
-
-/**
- * Dotted paths `mesa config set` takes for a field stored under another name: `vault` is the
- * vault's path, so its capture switch sits beside it as `vaultCapture`.
- */
-const CONFIG_ALIASES: Record<string, string> = {
-  'vault.capture': 'vaultCapture',
-  // The name `worktrees.carry` had before it took files (withCarryRenamed).
-  'worktrees.carryIgnoredDirectories': 'worktrees.carry',
-};
-
-const WithoutRemovedKeys = z
-  .unknown()
-  .transform((config) =>
-    config && typeof config === 'object'
-      ? Object.fromEntries(Object.entries(config).filter(([key]) => !(key in REMOVED_KEYS)))
-      : config,
-  );
-
 /** Automatic decisions where the model is not proven yet: on unless the person turns them off. */
-export const DECISIONS_EXPERIMENTAL_DEFAULT = true;
+const DECISIONS_EXPERIMENTAL_DEFAULT = true;
 
 // Strict objects, so a typo in `mesa config set` is an error, not a silent no-op; one in the file
 // is dropped on load and named by `mesa doctor` (readConfig).
@@ -125,10 +96,19 @@ const ConfigShape = z.strictObject({
       reportHoldSeconds: z.number().int().nonnegative().default(120),
       /** A finished, unseen session sleeps after this many idle minutes; 0 is off (#897). */
       sleepAfterMinutes: z.number().int().nonnegative().default(0),
+      /** A worker that reported done or failed sleeps after this many idle minutes; 0 is off. */
+      workerSleepMinutes: z.number().int().nonnegative().default(5),
       // The agent-guidelines skill for every project, and the pointer line naming it.
       guidelines: z.boolean().default(true),
       /** When the app keeps the Mac from idle-sleeping (CONTEXT.md, Keep awake). */
       keepAwake: z.enum(KEEP_AWAKE_MODES).default('off'),
+      coordinatorAllows: z.boolean().default(false),
+      /** Tell a session whose turn ended on a usage limit to continue once it resets (CONTEXT.md, Limited session). */
+      continueAfterLimit: z.boolean().default(false),
+      /** What a bot's Home and the sessions it starts open in, whatever `terminal.sessionView` says. */
+      botView: z.enum(['structured', 'terminal']).default('structured'),
+      /** Name a session no one has named, by a cheap ask of its agent (or another available agent) over its first messages. */
+      autoName: z.boolean().default(true),
     })
     .prefault({}),
   usage: z
@@ -136,6 +116,19 @@ const ConfigShape = z.strictObject({
       dailyAlertUsd: z.number().finite().nonnegative().default(0),
       weeklyAlertUsd: z.number().finite().nonnegative().default(0),
       monthlyAlertUsd: z.number().finite().nonnegative().default(0),
+      /** The percent of a plan limit that raises its Inbox notice, once per window; 0 is off. */
+      limitWarnAt: z.number().int().min(0).max(100).default(80),
+      /** Plan limits (CONTEXT.md): `off` stops Antigravity's background `agy -p /usage` reads. */
+      limits: z.strictObject({ antigravity: z.enum(['on', 'off']).default('on') }).prefault({}),
+      /** ADR-0038: `off` stops every request Mesa makes to the provider for that agent's limits. */
+      polling: z
+        .strictObject({
+          claude: z.enum(['on', 'off']).default('on'),
+          codex: z.enum(['on', 'off']).default('on'),
+        })
+        .prefault({}),
+      /** List prices by model id, for a model Mesa has none for or one whose price changed. */
+      prices: z.record(z.string(), PriceRatesSchema).default({}),
     })
     .prefault({}),
   notifications: z
@@ -158,6 +151,27 @@ const ConfigShape = z.strictObject({
       finished: PHONE_PUSH_FIELDS.finished.default(true),
     })
     .prefault({}),
+  /** Whether sessions of this profile may be shared, and where (CONTEXT.md, Share and Share store). */
+  sharing: z
+    .strictObject({
+      enabled: z.boolean().default(true),
+      store: z.enum(['mesa', 'own']).default('mesa'),
+      // Where the person's own store is; the Rust schema checks its words.
+      bucket: z
+        .strictObject({
+          kind: z.enum(['s3', 'gcs']),
+          endpoint: z.string(),
+          bucket: z.string(),
+          region: z.string(),
+          prefix: z.string(),
+          /** What its guided setup chose; one typed in by hand has none. */
+          made: z
+            .strictObject({ place: z.string(), days: z.number().optional(), key: z.string() })
+            .optional(),
+        })
+        .optional(),
+    })
+    .prefault({}),
   application: z
     .strictObject({
       warnBeforeQuit: z.boolean().default(true),
@@ -174,6 +188,12 @@ const ConfigShape = z.strictObject({
       decisionTip: z.enum(['pending', 'dismissed']).default('pending'),
       // The one-time dialog that offers the iPhone beta, until it is closed; a paired phone hides it.
       phoneBeta: z.enum(['pending', 'dismissed']).default('pending'),
+      // The one-time welcome of the bots tour, until it is taken or closed.
+      botsTour: z.enum(['pending', 'dismissed']).default('pending'),
+      // The one-time offer of Chat to a person who keeps opening sessions in Terminal.
+      chatTip: z.enum(['pending', 'dismissed']).default('pending'),
+      // The one-time offer to ask bots from Slack.
+      slackTip: z.enum(['pending', 'dismissed']).default('pending'),
     })
     .prefault({}),
   appearance: z
@@ -190,6 +210,14 @@ const ConfigShape = z.strictObject({
         .default(DEFAULT_APPEARANCE.fileTreeFontSize),
       density: z.enum(INTERFACE_DENSITIES).default(DEFAULT_APPEARANCE.density),
       colorVision: z.enum(COLOR_VISION_MODES).default(DEFAULT_APPEARANCE.colorVision),
+      /** The status bar of plan limit chips along the window's bottom edge (#1315). */
+      statusBar: z.boolean().default(true),
+      /** Detailed: every window with its bar; Compact: one per agent (the app's standingLimit). */
+      statusBarLayout: z.enum(['detailed', 'compact']).default('compact'),
+      /** Whether a plan limit's percent counts what is used or what is left. */
+      statusBarPercent: z.enum(['used', 'remaining']).default('used'),
+      /** The agents whose chip is hidden; a hidden Antigravity is not read in the background. */
+      statusBarHidden: z.array(AgentSchema).default([]),
     })
     .prefault({}),
   terminal: z
@@ -218,7 +246,7 @@ const ConfigShape = z.strictObject({
         .enum(['native', 'shift-enter'])
         .default(DEFAULT_TERMINAL_PREFERENCES.newlineKey),
       wezTermNewTab: z.boolean().default(DEFAULT_TERMINAL_PREFERENCES.wezTermNewTab),
-      // Copy and Replies over a session terminal on hover, for the agent's latest reply.
+      // Copy over a session terminal on hover, for the agent's latest reply.
       messageActions: z.boolean().default(DEFAULT_TERMINAL_PREFERENCES.messageActions),
       // How a session with no choice of its own opens: Terminal, or Chat over its transcript.
       sessionView: z.enum(SESSION_VIEWS).default(DEFAULT_TERMINAL_PREFERENCES.sessionView),
@@ -247,9 +275,15 @@ const ConfigShape = z.strictObject({
     .prefault({}),
   editor: z
     .strictObject({
+      openIn: EDITOR_OVERRIDE_FIELDS.openIn.default('mesa'),
+      autosave: z.boolean().default(true),
+      // Unset, the editor's font is the terminal's.
+      fontFamily: z.string().trim().min(1).max(200).optional(),
       fontSize: z.number().int().min(10).max(24).default(13),
       tabSize: z.number().int().min(2).max(8).default(2),
-      wordWrap: z.boolean().default(false),
+      wordWrap: z.boolean().default(true),
+      // How a Markdown file opens.
+      markdown: z.enum(['rendered', 'source']).default('rendered'),
       vim: z.boolean().default(false),
       external: z
         .array(z.string().min(1))
@@ -259,6 +293,10 @@ const ConfigShape = z.strictObject({
           'must be an absolute executable argv with one {file} argument',
         )
         .default([]),
+    })
+    .refine(({ openIn, external }) => openIn !== 'external' || external.length > 0, {
+      path: ['openIn'],
+      message: 'external needs an editor: set editor.external first',
     })
     .prefault({}),
   worktrees: z
@@ -278,6 +316,7 @@ const ConfigShape = z.strictObject({
           teardown: WORKTREE_OVERRIDE_FIELDS.teardown.default([]),
           // Pre-checks "also delete branch" when the app removes a session's worktree.
           deleteBranch: z.boolean().default(false),
+          cleanupAfterDays: WORKTREE_OVERRIDE_FIELDS.cleanupAfterDays.default(0),
         })
         .refine(
           (settings) => settings.location !== 'custom' || settings.customRoot,
@@ -306,8 +345,13 @@ const ConfigShape = z.strictObject({
         }, 'shortcuts must be unique'),
     )
     .prefault({}),
-  /** The sidebar's tab bar: its optional tabs, their order and its style (sidebar-tabs.ts). */
-  sidebar: SidebarSettingsSchema,
+  /** Retired with the sidebar's tab bar (#1579): accepted and ignored (ADR-0013's deprecation). */
+  sidebar: z
+    .strictObject({
+      tabs: z.array(z.strictObject({ id: z.string(), shown: z.boolean() })).optional(),
+      tabStyle: z.enum(['labels', 'compact', 'icons']).default('compact'),
+    })
+    .prefault({}),
   // The sidebar's project order, and `mesa projects` without --sort.
   projects: z.strictObject({ sort: z.enum(PROJECT_SORTS).default('name') }).prefault({}),
   grid: z
@@ -348,12 +392,9 @@ const ConfigShape = z.strictObject({
     .strictObject({
       /** Whether a session with a project shows the Logs panel's button; a project's mesa.yaml overrides it. */
       panel: z.boolean().default(true),
-      /**
-       * Retired for `sidebar.tabs`: read as the Logs tab's shown only until `sidebar.tabs` names
-       * it (sidebarTabs), and accepted and ignored after (ADR-0013's deprecation).
-       */
+      /** Retired: Logs is always in the sidebar. Accepted and ignored. */
       cloudTab: z.boolean().default(true),
-      /** Where Cloud Logs reads; unset, the Logs tab shows its setup. */
+      /** Where Cloud Logs reads; unset, Logs shows its setup. */
       gcp: GcpLogsSchema.optional(),
       views: z.array(CloudViewSchema).default([]),
       /** The GCP projects whose prod entries a person let Ask send to the model (logs/ask.ts). */
@@ -379,85 +420,17 @@ const ConfigShape = z.strictObject({
   keys: z.record(z.string(), z.string()).default({}),
 });
 
-const ConfigSchema = WithoutRemovedKeys.pipe(ConfigShape);
-export type Config = z.infer<typeof ConfigShape>;
-const BackupSettingsSchema = WithoutRemovedKeys.pipe(ConfigShape.omit({ vault: true, keys: true }));
-export type BackupSettings = z.infer<typeof BackupSettingsSchema>;
-export const buildBackupSettings = (input: unknown, file: string): BackupSettings =>
-  parseWith(BackupSettingsSchema, input, file);
-/** What a backup or a new profile carries over: everything but the vault and the keys. */
-export const portableSettings = ({ vault: _, keys: __, ...settings }: Config): BackupSettings =>
-  settings;
+/** The keys only the Managed config has (CONTEXT.md); of a secret, only that it is there. */
+type ManagedOnly = {
+  org?: { id?: string; name?: string; person?: string };
+  agents?: { allowed?: Agent[] };
+  sources?: { allowed?: string[] };
+  sharing?: { audience?: 'company'; companyKeys?: number };
+  [section: string]: unknown;
+};
 
-export const CONFIG_HEADER = 'Mesa profile config. Edit with `mesa config set <path> <value>`.';
-
-/** A full config from partial input, with the schema defaults filled in. */
-export const buildConfig = (input: unknown, file: string): Config =>
-  parseWith(ConfigSchema, input, file);
-
-function requireConfigFile(file: string): void {
-  if (!existsSync(file)) {
-    throw new MesaError('not_found', `${file} not found; run mesa init --vault <path>`);
-  }
-}
-
-/**
- * The config, and the dotted paths of the keys its file holds that this Mesa does not know, as a
- * newer Mesa writes them: dropped, not refused, so a rollback still runs (#1079), and `mesa doctor`
- * names them. A known key with a bad value still fails; `mesa config set` still refuses a new one.
- */
-export function readConfig(file: string): { config: Config; unknownKeys: string[] } {
-  requireConfigFile(file);
-  const { data, unknownKeys } = readKnownYaml(file, ConfigSchema);
-  return { config: data, unknownKeys };
-}
-
-export const loadConfig = (file: string): Config => readConfig(file).config;
-
-/** Every key value becomes `***`: the only form in which a config leaves Mesa. */
-export function redactConfig(config: Config): Config {
-  return {
-    ...config,
-    keys: Object.fromEntries(Object.keys(config.keys).map((k) => [k, REDACTED])),
-  };
-}
-
-/** The value at `dotted` now; none in a file that does not validate, which a set may repair. */
-function currentValue(file: string, dotted: string): unknown {
-  try {
-    return valueAt(loadConfig(file), dotted);
-  } catch (error) {
-    if (error instanceof MesaError && error.code === 'invalid_config') return undefined;
-    throw error;
-  }
-}
-
-/**
- * Sets one dotted path (an alias, its stored field: CONFIG_ALIASES); `value` is read as YAML
- * (`0.5`, `true`, `[a, b]`). Returns the new value,
- * redacted under `keys`, and whether it differs from the one before (defaults included).
- */
-export function setConfigValue(
-  file: string,
-  given: string,
-  value: string,
-  lock: LockDeps,
-  /** Throws to refuse the new config, before anything is written. */
-  check?: (next: Config) => void,
-): { value: unknown; changed: boolean } {
-  const dotted = CONFIG_ALIASES[given] ?? given;
-  const removed = REMOVED_KEYS[dotted.split('.')[0] as string];
-  if (removed) throw new MesaError('invalid_config', `${file}: ${removed}`);
-  const before = currentValue(file, dotted);
-  const next = setYamlPath(file, ConfigSchema, dotted, parse(value), lock, check);
-  return {
-    value: valueAt(redactConfig(next), dotted),
-    changed: !isDeepStrictEqual(before, valueAt(next, dotted)),
-  };
-}
-
-/** A key's value, with an `env:VAR` reference read from `env`. */
-export function resolveKey(config: Config, name: string, env: Env): string | undefined {
-  const value = config.keys[name];
-  return value?.startsWith('env:') ? env[value.slice(4)] : value;
-}
+/** `mesa config --json`: the settings, and with a Managed config the keys the company decides. */
+export type Config = z.infer<typeof ConfigShape> & {
+  managed?: string[];
+  managedOnly?: ManagedOnly;
+};

@@ -1,5 +1,5 @@
 import { EyeOff, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import {
   DropdownMenu,
   DropdownMenuContent,

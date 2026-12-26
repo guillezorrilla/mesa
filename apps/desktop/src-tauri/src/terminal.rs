@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::bridge;
 use crate::gate::Gate;
+use crate::machines::{self, Machines};
 
 /// What the renderer asks of a pty: applied in order by its one writer thread.
 enum Op {
@@ -31,10 +32,14 @@ pub struct Term {
 impl Term {
     /// Queued, never blocking: a big paste into a full pty waits in the writer thread.
     pub fn write(&self, data: &[u8]) -> Result<(), String> {
-        self.ops.send(Op::Write(data.to_vec())).map_err(|_| "the terminal has ended".to_string())
+        self.ops
+            .send(Op::Write(data.to_vec()))
+            .map_err(|_| "the terminal has ended".to_string())
     }
     pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
-        self.ops.send(Op::Resize(cols, rows)).map_err(|_| "the terminal has ended".to_string())
+        self.ops
+            .send(Op::Resize(cols, rows))
+            .map_err(|_| "the terminal has ended".to_string())
     }
     /// Ends the attach process and reaps it: tmux keeps the window and its agent. The child has
     /// its own lock, so a write stuck in the writer thread never delays this.
@@ -56,7 +61,12 @@ pub fn spawn(
 ) -> Result<Term, String> {
     let (program, args) = argv.split_first().ok_or("empty argv")?;
     let pair = native_pty_system()
-        .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+        .openpty(PtySize {
+            rows,
+            cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
         .map_err(|e| e.to_string())?;
     let mut cmd = CommandBuilder::new(program);
     cmd.args(args);
@@ -72,9 +82,17 @@ pub fn spawn(
     std::thread::spawn(move || {
         for op in queue {
             let _ = match op {
-                Op::Write(data) => writer.write_all(&data).and_then(|()| writer.flush()).map_err(|e| e.to_string()),
+                Op::Write(data) => writer
+                    .write_all(&data)
+                    .and_then(|()| writer.flush())
+                    .map_err(|e| e.to_string()),
                 Op::Resize(cols, rows) => master
-                    .resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+                    .resize(PtySize {
+                        rows,
+                        cols,
+                        pixel_width: 0,
+                        pixel_height: 0,
+                    })
                     .map_err(|e| e.to_string()),
             };
         }
@@ -93,7 +111,10 @@ pub fn spawn(
         }
         on_exit();
     });
-    Ok(Term { ops, child: Arc::new(Mutex::new(child)) })
+    Ok(Term {
+        ops,
+        child: Arc::new(Mutex::new(child)),
+    })
 }
 
 /// A terminal's output chunks held until the renderer listens (gate.rs); an attach that ended
@@ -109,7 +130,12 @@ pub struct Terms {
 
 impl Terms {
     fn get(&self, id: &str) -> Result<Entry, String> {
-        self.open.lock().unwrap().get(id).cloned().ok_or_else(|| "no such terminal".to_string())
+        self.open
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .ok_or_else(|| "no such terminal".to_string())
     }
     fn take(&self, id: &str) -> Option<Arc<Term>> {
         self.open.lock().unwrap().remove(id).map(|(term, _)| term)
@@ -122,22 +148,40 @@ impl Terms {
     }
 }
 
-/// The attach argv for a session, from core: `mesa attach --print --json -- <id>`.
-fn attach_argv(session_id: &str) -> Result<Vec<String>, String> {
+/// The attach argv for a session, from core: `mesa attach --print --json -- <id>`. A machine's own is
+/// run there in a terminal over SSH.
+fn attach_argv(
+    machines: &Machines,
+    machine: Option<&str>,
+    session_id: &str,
+) -> Result<Vec<String>, String> {
     let args = ["--json", "attach", "--print", "--", session_id].map(String::from);
-    argv_of(&bridge::run(&args, None)?)
+    match machine {
+        Some(machine) => machines::terminal(
+            machine,
+            argv_of(&machines.run(machine, &args, None, None)?)?,
+        ),
+        None => argv_of(&bridge::run(&args, None)?),
+    }
 }
 
 /// The `argv` of a `mesa attach --print --json` envelope, or its error message.
 fn argv_of(envelope: &Value) -> Result<Vec<String>, String> {
     if envelope["ok"] != Value::Bool(true) {
-        return Err(envelope["error"]["message"].as_str().unwrap_or("mesa attach failed").to_string());
+        return Err(envelope["error"]["message"]
+            .as_str()
+            .unwrap_or("mesa attach failed")
+            .to_string());
     }
     envelope["data"]["argv"]
         .as_array()
         .ok_or("mesa attach --print gave no argv")?
         .iter()
-        .map(|w| w.as_str().map(str::to_string).ok_or_else(|| "argv holds a non-string".to_string()))
+        .map(|w| {
+            w.as_str()
+                .map(str::to_string)
+                .ok_or_else(|| "argv holds a non-string".to_string())
+        })
         .collect()
 }
 
@@ -152,19 +196,65 @@ pub async fn term_open(
     session_id: String,
     cols: u16,
     rows: u16,
+    machine: Option<String>,
 ) -> Result<String, String> {
-    let argv = tauri::async_runtime::spawn_blocking(move || attach_argv(&session_id))
+    let asks = app.clone();
+    let argv = move || attach_argv(&asks.state::<Machines>(), machine.as_deref(), &session_id);
+    let argv = tauri::async_runtime::spawn_blocking(argv)
         .await
         .map_err(|e| e.to_string())??;
+    open(app, &terms, &argv, cols, rows)
+}
+
+/// Opens a terminal on what is left to install on `machine` (`mesa machines install`), which the person said
+/// yes to. The page names the machine and never the command; what is typed goes there and is not read here.
+#[tauri::command]
+pub async fn install_open(
+    app: AppHandle,
+    terms: State<'_, Terms>,
+    machine: String,
+    cols: u16,
+    rows: u16,
+) -> Result<String, String> {
+    open(app, &terms, &machines::install(&machine)?, cols, rows)
+}
+
+/// Opens a terminal on the first questions of `agent` on `machine` (`mesa machines welcome`), such as its terms.
+/// As for the install, the page names no command and nothing here reads what is typed.
+#[tauri::command]
+pub async fn welcome_open(
+    app: AppHandle,
+    terms: State<'_, Terms>,
+    machine: String,
+    agent: String,
+    cols: u16,
+    rows: u16,
+) -> Result<String, String> {
+    let argv = machines::welcome(&machine, &agent)?;
+    open(app, &terms, &argv, cols, rows)
+}
+
+/// Runs `argv` in a new terminal, whose id is given back.
+fn open(
+    app: AppHandle,
+    terms: &Terms,
+    argv: &[String],
+    cols: u16,
+    rows: u16,
+) -> Result<String, String> {
     let id = format!("t{}", terms.next.fetch_add(1, Ordering::Relaxed) + 1);
     let gate = Arc::new(Mutex::new(Gate::<Vec<u8>>::default()));
     let (data, exit) = (format!("term://data/{id}"), format!("term://exit/{id}"));
     let (out, done, held, ended, gone) = (app.clone(), app, gate.clone(), gate.clone(), id.clone());
     let term = spawn(
-        &argv,
+        argv,
         cols,
         rows,
-        move |chunk| held.lock().unwrap().pass(chunk.to_vec(), |c| out.emit(&data, B64.encode(c)).is_ok()),
+        move |chunk| {
+            held.lock()
+                .unwrap()
+                .pass(chunk.to_vec(), |c| out.emit(&data, B64.encode(c)).is_ok())
+        },
         move || {
             // The attach ended on its own (detached, killed). Before term_ready, that waits for it.
             let mut gate = ended.lock().unwrap();
@@ -176,7 +266,11 @@ pub async fn term_open(
             }
         },
     )?;
-    terms.open.lock().unwrap().insert(id.clone(), (Arc::new(term), gate));
+    terms
+        .open
+        .lock()
+        .unwrap()
+        .insert(id.clone(), (Arc::new(term), gate));
     Ok(id)
 }
 
@@ -184,7 +278,11 @@ pub async fn term_open(
 /// comes, and an attach that already ended is reported. Off the main thread, like every command
 /// that takes a Gate.
 #[tauri::command]
-pub async fn term_ready(app: AppHandle, terms: State<'_, Terms>, term_id: String) -> Result<(), String> {
+pub async fn term_ready(
+    app: AppHandle,
+    terms: State<'_, Terms>,
+    term_id: String,
+) -> Result<(), String> {
     let (_, gate) = terms.get(&term_id)?;
     let exited = {
         let mut gate = gate.lock().unwrap();
@@ -210,7 +308,12 @@ pub fn term_write(terms: State<Terms>, term_id: String, data: String) -> Result<
 
 /// The pty's size; the window's own size is `mesa resize`, which the renderer calls after this.
 #[tauri::command]
-pub fn term_resize(terms: State<Terms>, term_id: String, cols: u16, rows: u16) -> Result<(), String> {
+pub fn term_resize(
+    terms: State<Terms>,
+    term_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
     terms.get(&term_id)?.0.resize(cols, rows)
 }
 
@@ -218,8 +321,12 @@ pub fn term_resize(terms: State<Terms>, term_id: String, cols: u16, rows: u16) -
 /// a little); the window and its agent keep running, and tmux drops the client's view session.
 #[tauri::command]
 pub async fn term_close(terms: State<'_, Terms>, term_id: String) -> Result<(), String> {
-    let Some(term) = terms.take(&term_id) else { return Ok(()) };
-    tauri::async_runtime::spawn_blocking(move || term.end()).await.map_err(|e| e.to_string())
+    let Some(term) = terms.take(&term_id) else {
+        return Ok(());
+    };
+    tauri::async_runtime::spawn_blocking(move || term.end())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Writes the macOS pasteboard: WKWebView refuses `navigator.clipboard` (SP-3), so OSC 52 copies
@@ -233,7 +340,12 @@ pub async fn clipboard_write(text: String) -> Result<(), String> {
             .stdin(std::process::Stdio::piped())
             .spawn()
             .map_err(|e| e.to_string())?;
-        pbcopy.stdin.take().ok_or("no stdin")?.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+        pbcopy
+            .stdin
+            .take()
+            .ok_or("no stdin")?
+            .write_all(text.as_bytes())
+            .map_err(|e| e.to_string())?;
         pbcopy.wait().map_err(|e| e.to_string())?;
         Ok(())
     })
@@ -263,7 +375,9 @@ mod tests {
             },
         )
         .expect("spawn printf");
-        exited.recv_timeout(Duration::from_secs(5)).expect("printf ends");
+        exited
+            .recv_timeout(Duration::from_secs(5))
+            .expect("printf ends");
         let out: Vec<u8> = rx.try_iter().flatten().collect();
         assert!(String::from_utf8_lossy(&out).contains("hello from the pty"));
     }
@@ -273,10 +387,20 @@ mod tests {
         let (tx, rx) = mpsc::channel::<Vec<u8>>();
         let (exited_tx, exited) = mpsc::channel::<()>();
         // `stty size` prints rows and cols; `head -1` then echoes one typed line back.
-        let argv = ["sh".to_string(), "-c".to_string(), "stty size; head -1; sleep 30".to_string()];
-        let term = spawn(&argv, 100, 30, move |c| tx.send(c.to_vec()).is_ok(), move || {
-            let _ = exited_tx.send(());
-        })
+        let argv = [
+            "sh".to_string(),
+            "-c".to_string(),
+            "stty size; head -1; sleep 30".to_string(),
+        ];
+        let term = spawn(
+            &argv,
+            100,
+            30,
+            move |c| tx.send(c.to_vec()).is_ok(),
+            move || {
+                let _ = exited_tx.send(());
+            },
+        )
         .expect("spawn sh");
         let mut seen = String::new();
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -294,15 +418,23 @@ mod tests {
         assert!(seen.contains("typed line\r\ntyped line"), "echo: {seen:?}");
         // end() kills and reaps the process mid-sleep, and the output stream ends.
         term.end();
-        exited.recv_timeout(Duration::from_secs(5)).expect("the reader sees the end");
+        exited
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the reader sees the end");
     }
 
     #[test]
     fn the_attach_argv_comes_from_the_envelope() {
         let ok = json!({"ok": true, "data": {"target": "p:w", "argv": ["tmux", "-L", "mesa-default", "attach-session"]}});
-        assert_eq!(argv_of(&ok).unwrap(), ["tmux", "-L", "mesa-default", "attach-session"]);
+        assert_eq!(
+            argv_of(&ok).unwrap(),
+            ["tmux", "-L", "mesa-default", "attach-session"]
+        );
         let gone = json!({"ok": false, "error": {"code": "not_found", "message": "session ended; use mesa resume"}});
-        assert_eq!(argv_of(&gone).unwrap_err(), "session ended; use mesa resume");
+        assert_eq!(
+            argv_of(&gone).unwrap_err(),
+            "session ended; use mesa resume"
+        );
         assert!(argv_of(&json!({"ok": true, "data": {}})).is_err());
     }
 }

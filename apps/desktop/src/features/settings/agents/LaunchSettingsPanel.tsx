@@ -7,21 +7,23 @@ import {
 import { Box, Compass, ShieldOff, UserCheck } from 'lucide-react';
 import { SettingSection } from '../SettingSection';
 import { LaunchRow } from './LaunchRow';
+import { PollUsageRow } from './PollUsageRow';
 
 /** A flag that is either passed or left to the agent's native config. */
 const ON = [['on', 'On']] as const;
 
 const values = (list: readonly string[]) => list.map((value) => [value, value] as const);
 
-/** Each agent's native launch defaults on new and resumed sessions, never translated. */
+/** Each agent's native launch defaults on new and resumed sessions, never translated, and its polling. */
 export function LaunchSettingsPanel() {
   return (
     <>
       <SettingSection
         id="claude"
         title={AGENT_LABELS.claude}
-        description="Launch flags for new and resumed Claude Code sessions"
+        description="Launch flags and usage for Claude Code sessions"
       >
+        <PollUsageRow agent="claude" />
         <LaunchRow
           agent="claude"
           field="skipPermissions"
@@ -35,8 +37,9 @@ export function LaunchSettingsPanel() {
       <SettingSection
         id="codex"
         title={AGENT_LABELS.codex}
-        description="Launch flags for new and resumed Codex sessions"
+        description="Launch flags and usage for Codex sessions"
       >
+        <PollUsageRow agent="codex" />
         <LaunchRow
           agent="codex"
           field="approvalPolicy"
@@ -83,7 +86,7 @@ export function LaunchSettingsPanel() {
           field="mode"
           icon={Compass}
           title="Mode"
-          description="Antigravity's --mode; a session started in plan stays in plan."
+          description="Antigravity's mode: auto is its own default, and default asks each time. A session started in plan stays in plan."
           options={values(ANTIGRAVITY_MODES)}
         />
         <LaunchRow

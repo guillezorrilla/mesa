@@ -1,6 +1,6 @@
 import type { GhState } from '@mesa/core';
 import { GitPullRequest } from 'lucide-react';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { ToggleField } from '../controls/ToggleField';
 import { SettingRow } from '../SettingRow';

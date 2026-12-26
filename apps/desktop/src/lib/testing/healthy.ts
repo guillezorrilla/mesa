@@ -1,8 +1,11 @@
 import type {
+  AgentModelsReport,
   Config,
   DecisionStatus,
   DoctorReport,
   HooksStatus,
+  KeptPrList,
+  PrDefaults,
   PrEventList,
   PrList,
   ProfileInfo,
@@ -15,19 +18,74 @@ import type {
   VaultStatus,
 } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, DEFAULT_TERMINAL_PREFERENCES } from '@mesa/core/browser';
-import { envelope } from './replies';
+import { shownAsText } from './files';
+import { envelope, failure } from './replies';
+
+/** What `mesa agents models` gives: invented versions, so no release makes a test stale. */
+const AGENT_MODELS: AgentModelsReport = {
+  claude: {
+    default: 'opus',
+    models: [
+      {
+        id: 'opus',
+        name: 'Opus 9.1',
+        resolved: 'claude-opus-9-1',
+        hint: 'Hard work',
+        context: 1_000_000,
+      },
+      {
+        id: 'sonnet',
+        name: 'Sonnet 9.1',
+        resolved: 'claude-sonnet-9-1',
+        hint: 'Simpler tasks',
+        context: 1_000_000,
+      },
+      {
+        id: 'haiku',
+        name: 'Haiku 9.1',
+        resolved: 'claude-haiku-9-1',
+        hint: 'Quick answers',
+        context: 200_000,
+      },
+    ],
+  },
+  codex: {
+    default: 'gpt-9-tern',
+    models: [
+      { id: 'gpt-9-gull', name: 'GPT-9-Gull', hint: 'Most capable', context: 272_000 },
+      { id: 'gpt-9-tern', name: 'GPT-9-Tern', hint: 'Fast and cheap', context: 272_000 },
+    ],
+  },
+  antigravity: {
+    default: 'gemini-neon',
+    models: [
+      { id: 'gemini-neon', name: 'Gemini Neon' },
+      { id: 'gemini-argon', name: 'Gemini Argon' },
+    ],
+  },
+};
 
 /** A healthy, initialised profile with no projects: each test overrides what it varies. */
 export const HEALTHY: Record<string, (args: string[]) => unknown> = {
+  'files open': (args) => envelope({ path: args.at(-1), in: 'mesa', opened: false }),
+  'files show': shownAsText,
+  'files editors': () => envelope({ editors: [] }),
+  'agents models': () => envelope(AGENT_MODELS),
   'review notes': () => envelope([]),
   tasks: () => envelope({ tasks: [] }),
   gates: () => envelope({ gates: [] }),
   ports: () => envelope({ ports: [] }),
+  'bots list': () => envelope([]),
+  'bots templates': () => envelope({ templates: [], broken: [] }),
+  'bots suggest': () =>
+    envelope({ sessions: 0, days: 30, enough: false, estimatedCostUsd: null, suggestions: [] }),
+  'advisor log': () => envelope([]),
+  'slack status': () => envelope({ connected: false, status: 'disconnected' }),
   'automations list': () => envelope([]),
   'automations status': () =>
     envelope({
-      installed: false,
-      loaded: false,
+      installed: true,
+      loaded: true,
       label: 'com.mesa.automations.default',
       plist: '/test/LaunchAgents/com.mesa.automations.default.plist',
       observations: {},
@@ -103,10 +161,23 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         childReports: true,
         reportHoldSeconds: 120,
         sleepAfterMinutes: 0,
+        workerSleepMinutes: 0,
         guidelines: true,
         keepAwake: 'off',
+        coordinatorAllows: false,
+        continueAfterLimit: false,
+        botView: 'structured',
+        autoName: true,
       },
-      usage: { dailyAlertUsd: 0, weeklyAlertUsd: 0, monthlyAlertUsd: 0 },
+      usage: {
+        dailyAlertUsd: 0,
+        weeklyAlertUsd: 0,
+        monthlyAlertUsd: 0,
+        limitWarnAt: 80,
+        limits: { antigravity: 'on' },
+        polling: { claude: 'on', codex: 'on' },
+        prices: {},
+      },
       notifications: {
         quiet: false,
         visualAlert: true,
@@ -117,6 +188,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         doctor: 'silent',
       },
       phone: { push: 'away', awayAfter: 5, finished: true },
+      sharing: { enabled: true, store: 'mesa' },
       application: { warnBeforeQuit: true, backupOnClose: false },
       onboarding: {
         status: 'complete',
@@ -124,6 +196,9 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         discovery: 'complete',
         decisionTip: 'dismissed',
         phoneBeta: 'dismissed',
+        botsTour: 'dismissed',
+        chatTip: 'dismissed',
+        slackTip: 'dismissed',
       },
       appearance: {
         theme: 'system',
@@ -133,6 +208,10 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         fileTreeFontSize: 14,
         density: 'comfortable',
         colorVision: 'normal',
+        statusBar: true,
+        statusBarLayout: 'compact',
+        statusBarPercent: 'used',
+        statusBarHidden: [],
       },
       sidebar: { tabStyle: 'compact' },
       logs: {
@@ -147,7 +226,16 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         starredProjects: [],
       },
       terminal: { app: 'Terminal', ...DEFAULT_TERMINAL_PREFERENCES },
-      editor: { fontSize: 13, tabSize: 2, wordWrap: false, vim: false, external: [] },
+      editor: {
+        openIn: 'mesa',
+        autosave: true,
+        fontSize: 13,
+        tabSize: 2,
+        wordWrap: true,
+        markdown: 'rendered',
+        vim: false,
+        external: [],
+      },
       worktrees: {
         location: 'profile',
         fetch: false,
@@ -157,6 +245,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         setupWhile: 'block',
         teardown: [],
         deleteBranch: false,
+        cleanupAfterDays: 0,
       },
       shortcuts: { ...DEFAULT_SHORTCUTS },
       projects: { sort: 'name' },
@@ -190,6 +279,14 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
   // Nothing the phone queued (CONTEXT.md, Queued message), so a session panel lists none.
   'queue list': () => envelope([]),
   sessions: () => envelope([] satisfies SessionRow[]),
+  // The status bar reads the plan limits on every screen: no agent installed.
+  'usage limits': () => envelope({ agents: [] }),
+  'company welcome': () => envelope({ managed: false, seen: true }),
+  'library take': () => envelope({ joined: false }),
+  'library status': () => envelope({ joined: false }),
+  'library bots': () => failure('this profile has not joined a company library'),
+  'library improvements': () => failure('this profile has not joined a company library'),
+  'worktrees visit': () => envelope({}),
   // The Archived section's read: none, so a test's `sessions` answer is the board's alone.
   'sessions --archived': () => envelope([] satisfies SessionRow[]),
   usage: () => {
@@ -221,7 +318,17 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
       problems: [],
     } satisfies PrEventList),
   prs: () => envelope({ prs: [], blocked: [], problems: [], quiet: [] } satisfies PrList),
+  'prs --kept': () =>
+    envelope({
+      prs: [],
+      blocked: [],
+      problems: [],
+      quiet: [],
+      readAt: null,
+    } satisfies KeptPrList),
+  'prs show --kept': () => envelope(null),
   'prs setup': () => envelope([]),
+  'prs defaults': () => envelope({ review: 'drafts', bar: 7 } satisfies PrDefaults),
   'hooks status': () =>
     envelope({
       path: '/h/.claude/settings.json',
@@ -259,6 +366,12 @@ export const appearanceConfig = (appearance: Partial<Config['appearance']>) => (
   const healthy = HEALTHY.config?.([]) as { data: Config };
   const data = healthy.data;
   return envelope({ ...data, appearance: { ...data.appearance, ...appearance } });
+};
+
+/** The healthy config with these editor settings. */
+export const editorConfig = (editor: Partial<Config['editor']>) => () => {
+  const { data } = appearanceConfig({})() as { data: Config };
+  return envelope({ ...data, editor: { ...data.editor, ...editor } });
 };
 
 /** A `profile list` row: an idle profile with its own vault, as the others are unless told. */

@@ -1,0 +1,12 @@
+Usage: mesa tickets team <team> [flags]
+
+List a Linear team's current and next cycles, its open projects, and the custom views a view can follow
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

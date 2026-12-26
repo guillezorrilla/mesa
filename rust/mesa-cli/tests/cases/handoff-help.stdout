@@ -1,0 +1,14 @@
+Usage: mesa handoff <session> --note <string> [flags]
+
+Continue a session's work in a successor with its goal and a handoff note, then stop the session
+
+Flags:
+  --note <string>   The handoff note (a file): what is verified, assumed, left out, and blocked
+  --keep            Leave the session running (not one in its own worktree)
+  --agent <string>  Target agent: claude, codex, or antigravity
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

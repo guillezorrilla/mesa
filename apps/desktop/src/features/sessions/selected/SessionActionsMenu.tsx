@@ -1,39 +1,28 @@
 import type { SavedPrompt, TreeRow } from '@mesa/core';
+import { isRun, takesPrompt } from '@mesa/core/browser';
+import { Download, MoreVertical } from 'lucide-react';
+import { Fragment, useRef } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import {
-  exited,
-  GENERAL_PROJECT,
-  isRun,
-  queued,
-  resumable,
-  stoppable,
-  supportsAgentCapability,
-  takesPrompt,
-} from '@mesa/core/browser';
-import {
-  Download,
-  ExternalLink,
-  Forward,
-  MoreVertical,
-  Plus,
-  RotateCcw,
-  Square,
-  TerminalSquare,
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { CHILD_START_HINT } from '@/features/sessions/start/useStartSession';
-import { KnowledgeContext } from '@/features/vault/KnowledgeContext';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
 import type { SessionCommands } from '../useSessionCommands';
-import { PromptComposer } from './PromptComposer';
-import { QueuedMessagesPanel } from './QueuedMessagesPanel';
-import { RowMenu } from './RowMenu';
-import { RunCheckButton } from './RunCheckButton';
-import type { PromptInsert } from './usePromptInsert';
-import type { SessionPrompt } from './useSessionPrompt';
+import { MessageBox } from './prompt/MessageBox';
+import { QueuedMessagesItem } from './prompt/QueuedMessagesItem';
+import type { PromptInsert } from './prompt/usePromptInsert';
+import type { SessionPrompt } from './prompt/useSessionPrompt';
+import { type SessionAction, sessionActions } from './sessionActions';
+import { useRunCheck } from './useRunCheck';
 
 /**
- * The selected session's Session actions menu: its commands, its prompt, and its knowledge; a
- * session started outside Mesa offers only Adopt.
+ * The selected session's Session actions: one list of what can be done with it now, and the
+ * message box that Send a message opens. A session started outside Mesa offers only Adopt.
  */
 export function SessionActionsMenu({
   row,
@@ -42,6 +31,7 @@ export function SessionActionsMenu({
   prompt,
   insert,
   savedPrompts,
+  sharingOff,
   onDialog,
 }: {
   row: TreeRow;
@@ -50,170 +40,97 @@ export function SessionActionsMenu({
   prompt: SessionPrompt;
   insert: PromptInsert;
   savedPrompts?: readonly SavedPrompt[];
+  /** Why it may not be shared, if it may not. */
+  sharingOff?: string;
   onDialog: (dialog: OpenDialog) => void;
 }) {
+  const { check, checking } = useRunCheck();
+  const trigger = useRef<HTMLButtonElement>(null);
+  /** Send a message was picked: the keyboard goes to its box, not back to the button. */
+  const toBox = useRef(false);
+  const toMessages = () => {
+    toBox.current = takesPrompt(row);
+    insert.showPrompt();
+  };
+  const messages = row.managed && !isRun(row) && row.kind !== 'terminal';
+  const groups: SessionAction[][] = row.managed
+    ? sessionActions({
+        row,
+        commands,
+        sharingOff,
+        checking,
+        onCheck: () => void check({ ...row, project: row.project }),
+        onMessage: toMessages,
+        onDialog,
+      })
+    : [
+        [
+          {
+            icon: Download,
+            label: 'Adopt',
+            onSelect: () => commands.adopt(row.agentSessionId, row.project ?? undefined),
+          },
+        ],
+      ];
   return (
-    <details ref={insert.actionsMenu} className="relative z-20">
-      <summary
-        aria-label="Session actions"
-        className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <MoreVertical aria-hidden className="size-4" />
-      </summary>
-      {row.managed ? (
-        <div className="absolute right-0 mt-2 flex w-80 flex-wrap items-center gap-2 rounded-lg border bg-popover p-3 shadow-lg">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => commands.openTerminal(row.id)}
-            disabled={!row.alive || acting}
-          >
-            <ExternalLink aria-hidden /> Open in terminal app
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => commands.openChildTerminal(row)}
-            disabled={exited(row) || acting}
-          >
-            <TerminalSquare aria-hidden /> New terminal session
-          </Button>
-          {row.project !== GENERAL_PROJECT && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onDialog({ kind: 'worker', row })}
-              disabled={exited(row) || acting}
-              title={CHILD_START_HINT}
-            >
-              <Plus aria-hidden /> New worker
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => commands.stop(row.id)}
-            disabled={!stoppable(row) || acting}
-          >
-            <Square aria-hidden /> {queued(row) ? 'Cancel' : 'Stop'}
-          </Button>
-          {row.children.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={acting}
-              onClick={() => onDialog({ kind: 'stop-descendants', row })}
-            >
-              <Square aria-hidden /> Stop descendants
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => commands.resume(row.id)}
-            disabled={!resumable(row) || acting}
-          >
-            <RotateCcw aria-hidden /> Resume
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onDialog({ kind: 'dependency', row })}
-            disabled={acting}
-          >
-            Set dependency
-          </Button>
-          {queued(row) && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => commands.forceStart(row.id)}
-              disabled={acting}
-            >
-              Start now
-            </Button>
-          )}
-          {row.kind === 'interactive' &&
-            !row.background &&
-            row.agent !== 'terminal' &&
-            supportsAgentCapability(row.agent, 'fork') && (
-              <>
-                {/* A session across several projects forks only onto a branch of its own. */}
-                {!row.additional && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => commands.fork(row.id)}
-                    disabled={!row.agentSessionId || acting}
-                  >
-                    <Plus aria-hidden /> Fork session
-                  </Button>
-                )}
-                {row.project !== GENERAL_PROJECT && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onDialog({ kind: 'fork', row })}
-                    disabled={!row.agentSessionId || acting}
-                  >
-                    <Plus aria-hidden /> Fork into worktree
-                  </Button>
-                )}
-              </>
-            )}
-          {!isRun(row) && row.kind !== 'terminal' && row.project !== GENERAL_PROJECT && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onDialog({ kind: 'handoff', row })}
-              disabled={exited(row) || !row.goal || acting}
-            >
-              <Forward aria-hidden /> Hand off
-            </Button>
-          )}
-          {row.project && row.project !== GENERAL_PROJECT && !isRun(row) && (
-            <RunCheckButton row={{ ...row, project: row.project }} />
-          )}
-          <RowMenu
-            sessionId={row.id}
-            canRemove={exited(row) && !queued(row) && !acting}
-            onLog={() => onDialog({ kind: 'log', row })}
-            onRename={() => onDialog({ kind: 'rename', row })}
-            onDependency={() => onDialog({ kind: 'dependency', row })}
-            onRemove={() => onDialog({ kind: 'remove', row })}
-            onRemoveDescendants={
-              row.children.length > 0
-                ? () => onDialog({ kind: 'remove-descendants', row })
-                : undefined
-            }
-          />
-          {takesPrompt(row) && (
-            <PromptComposer
-              sessionId={row.id}
-              acting={acting}
-              image={prompt.image}
-              promptField={insert.promptField}
-              savedPrompts={savedPrompts}
-              onInsert={insert.insertPrompt}
-              onSend={(text, form, image) => prompt.send(row.id, text, form, false, image)}
-              onPickImage={() => prompt.pickImage(row.id)}
-              onClearImage={prompt.clearImage}
-            />
-          )}
-          {!isRun(row) && row.kind !== 'terminal' && <QueuedMessagesPanel sessionId={row.id} />}
-          <div className="max-h-64 w-full overflow-auto">
-            <KnowledgeContext session={row.id} />
-          </div>
-        </div>
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => commands.adopt(row.agentSessionId, row.project ?? undefined)}
+    <div className="relative">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton ref={trigger} icon={MoreVertical} label="Session actions" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-60"
+          onCloseAutoFocus={(event) => {
+            if (!toBox.current) return;
+            toBox.current = false;
+            event.preventDefault();
+            insert.promptField.current?.focus();
+          }}
         >
-          <Download aria-hidden /> Adopt
-        </Button>
+          {messages && <QueuedMessagesItem sessionId={row.id} onSelect={toMessages} />}
+          {groups.map((group, index) => (
+            <Fragment key={group[0]?.label}>
+              {index > 0 && <DropdownMenuSeparator />}
+              {group.map(({ icon: Icon, label, blocked, title, danger, onSelect }) => (
+                <DropdownMenuItem
+                  key={label}
+                  disabled={acting || Boolean(blocked)}
+                  title={title}
+                  onSelect={onSelect}
+                  variant={danger ? 'destructive' : 'default'}
+                >
+                  <Icon
+                    aria-hidden
+                    className={cn(
+                      'size-4 shrink-0',
+                      blocked && 'self-start mt-0.5',
+                      !danger && 'text-muted-foreground',
+                    )}
+                  />
+                  <span className="min-w-0">
+                    {label}
+                    {blocked && <span className="block text-xs">{blocked}</span>}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </Fragment>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {messages && (
+        <MessageBox
+          row={row}
+          acting={acting}
+          prompt={prompt}
+          insert={insert}
+          savedPrompts={savedPrompts}
+          onClose={() => {
+            insert.setBoxOpen(false);
+            trigger.current?.focus();
+          }}
+        />
       )}
-    </details>
+    </div>
   );
 }

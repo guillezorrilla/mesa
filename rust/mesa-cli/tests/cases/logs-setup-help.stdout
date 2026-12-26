@@ -1,0 +1,13 @@
+Usage: mesa logs setup [flags]
+
+Point Cloud Logs at one or more GCP projects, with optional envs as name=filter (each a Cloud Logging filter, applied in every project); writes the profile's logs.gcp
+
+Flags:
+  --project <string>  A GCP project id (repeat for more)
+  --env <string>      An env as name=filter, applied in every project, such as prod=resource.labels.cluster_name="prod"
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,0 +1,83 @@
+# A company's own Broker, in its own Cloudflare account (docs/broker.md, A Broker of your own). Copy it to
+# wrangler.own.toml, which git leaves alone, and change that copy: an update of Mesa never touches it.
+# Nothing of Mesa's is in here: no address, no database, no callback, and neither of its names, so a deploy
+# to the wrong account cannot replace Mesa's own server.
+name = "mesa-company-broker"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+# Its address is https://mesa-company-broker.<your account>.workers.dev.
+workers_dev = true
+# This file is all there is: a variable set in the dashboard alone goes at the next deploy.
+
+# Your limits for shared sessions. Without a line, that limit is Mesa's, made for Cloudflare's free plan.
+# MB is a million characters as stored, a third more than the share's own bytes.
+[vars]
+# Turns shared sessions off.
+# SHARING = "off"
+# The largest share, up to 1400. Over 500 needs the paid plan: the free one stops a request at 10 ms.
+# SHARE_MAX_KB = 500
+# What one network address may send in a day. An office is often one address.
+# SHARE_ADDRESS_DAY_UPLOADS = 20
+# SHARE_ADDRESS_DAY_MB = 10
+# What everyone together may send in a day.
+# SHARE_EVERYONE_DAY_UPLOADS = 1000
+# SHARE_EVERYONE_DAY_MB = 40
+# What is held at once, up to 9000. Over 400 needs the paid plan: a free database holds 500 MB.
+# SHARE_HELD_MB = 400
+
+# Shared sessions. `pnpm exec wrangler d1 create mesa-company-shares` prints the id.
+[[d1_databases]]
+binding = "SHARES"
+database_name = "mesa-company-shares"
+database_id = "PUT-YOUR-DATABASE-ID-HERE"
+migrations_dir = "migrations-shares"
+
+# Phones.
+[[durable_objects.bindings]]
+name = "PAIRINGS"
+class_name = "Pairing"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Pairing"]
+
+# No request is logged, so no share's id is ever beside an address.
+[observability]
+enabled = false
+
+# Expired shares are deleted at 00:05 UTC (nextSweep in src/shares/limits.ts).
+[triggers]
+crons = ["5 0 * * *"]
+
+# How often one network address may ask in a minute: feedback, new phones, share uploads and share views.
+[[ratelimits]]
+name = "FEEDBACK_LIMIT"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+[[ratelimits]]
+name = "PAIRING_LIMIT"
+namespace_id = "1003"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[ratelimits]]
+name = "SHARE_UPLOAD_LIMIT"
+namespace_id = "1004"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+[[ratelimits]]
+name = "SHARE_VIEW_LIMIT"
+namespace_id = "1005"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60

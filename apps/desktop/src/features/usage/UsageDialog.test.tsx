@@ -63,7 +63,7 @@ test('the dialog shows period cards, the daily chart by model, agents, and days 
     bridge,
   );
   const panel = () => text('usage-panel', byTestId);
-  expect(panel()).toContain('Usage & Estimated Costs');
+  expect(panel()).toContain('Usage and estimated costs');
   expect(panel()).toContain('Today$0.00');
   expect(panel()).toContain('Last 7 days$0.27');
   expect(panel()).toContain('$0.27 over 30 days');
@@ -112,7 +112,7 @@ test('partial totals show what is priced, how many sessions they leave out, and 
   expect(panel).toContain('Last 30 days$0.27+excludes 2 sessions');
   expect(panel).not.toContain('Unknown');
   expect(panel).toContain(
-    'No list price: gpt-invented. Not read: 1 session (claude usage is unavailable).',
+    'No list price: gpt-invented. Add one under usage.prices in the profile config. Not read: 1 session (claude usage is unavailable).',
   );
   const agents = document.querySelector('[aria-label="Cost by agent"]')?.textContent ?? '';
   expect(agents).not.toContain('<synthetic>');
@@ -143,7 +143,17 @@ test('agent rows take their names from core, Antigravity included', async () => 
 
 test('cost alerts show progress, save every changed limit, and preview without spending', async () => {
   const base = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
-  const config = { ...base, usage: { dailyAlertUsd: 1, weeklyAlertUsd: 0, monthlyAlertUsd: 0 } };
+  const config = {
+    ...base,
+    usage: {
+      dailyAlertUsd: 1,
+      weeklyAlertUsd: 0,
+      monthlyAlertUsd: 0,
+      limitWarnAt: 80,
+      limits: { antigravity: 'on' },
+      prices: {},
+    },
+  };
   const reached: UsageReport = {
     ...used,
     periods: { ...used.periods, today: { ...zero, estimatedCostUsd: 1.5 } },
@@ -272,4 +282,66 @@ test('weekly rewind loads when opened, then opens the exact note and session evi
   ).toBe(true);
   expect(opened).toEqual(['aaaaaaaa']);
   expect(byTestId('weekly-rewind')[0]?.textContent).toContain('Missing data');
+});
+
+test('plan limits show a column per agent, a stale reading with Refresh, and no reading yet', async () => {
+  const now = Date.now();
+  const iso = (ms: number) => new Date(now + ms).toISOString();
+  const limits = {
+    agents: [
+      {
+        agent: 'claude',
+        name: 'Claude Code',
+        plan: 'max',
+        at: iso(-2 * 60_000),
+        limits: [
+          {
+            label: 'Current session',
+            kind: '5h',
+            window: '5-hour',
+            percent: 38,
+            resets: iso(2 * 3_600_000 + 14 * 60_000 + 30_000),
+          },
+          {
+            label: 'Current week (Opus)',
+            kind: 'weekly-model',
+            model: 'Opus',
+            window: 'Opus weekly',
+            percent: 82,
+            resets: iso(4 * 86_400_000),
+          },
+        ],
+      },
+      {
+        agent: 'codex',
+        name: 'Codex',
+        at: iso(-42 * 60_000),
+        balance: '140',
+        limits: [{ label: '5-hour limit', kind: '5h', window: '5-hour', percent: 12 }],
+      },
+      { agent: 'antigravity', name: 'Antigravity', status: 'not-signed-in' },
+    ],
+  };
+  const { bridge, calls } = fakeBridge({
+    usage: () => envelope(used),
+    'usage limits': () => envelope(limits),
+  });
+  await renderWithMesa(<UsageDialog open onOpenChange={() => {}} onSession={() => {}} />, bridge);
+  const column = (agent: string) =>
+    document.querySelector(`[data-testid="limits-${agent}"]`)?.textContent ?? '';
+  expect(column('claude')).toContain('Claude Codemax');
+  expect(column('claude')).toContain('5-hour38% used');
+  expect(column('claude')).toContain('Resets in 2h 14m');
+  expect(column('claude')).not.toContain('Refresh');
+  const opus = document.querySelector('[aria-label="Opus weekly: 82% used"]');
+  expect(opus?.className).toContain('bg-state-waiting');
+  expect(column('codex')).toContain('Balance 140 credits');
+  expect(column('codex')).toContain('Read 42m ago.Refresh');
+  expect(column('antigravity')).toContain('AntigravityNo reading yetNot signed in');
+  await click(
+    [...document.querySelectorAll<HTMLButtonElement>('[data-testid="limits-codex"] button')].find(
+      (item) => item.textContent === 'Refresh',
+    ),
+  );
+  expect(calls.some((args) => args.join(' ').includes('usage limits --refresh'))).toBe(true);
 });

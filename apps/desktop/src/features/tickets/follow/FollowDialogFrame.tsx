@@ -1,26 +1,25 @@
 import type { ProviderId, ViewQuery } from '@mesa/core';
 import type { ComponentProps, ReactNode } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Muted } from '@/components/Muted';
-import { TrackerIcon } from '../TrackerIcon';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { Muted } from '@/components/text/Muted';
+import { TrackerIcon } from '../tracker/TrackerIcon';
+import { TRACKERS } from '../tracker/trackers';
 import { FollowToggles } from './FollowToggles';
 import { type CountWords, ViewCount } from './ViewCount';
 
 /**
- * The frame every tracker's Follow dialog shares: its icon and title, the tracker's own picker
- * (children), Only mine and Hide done, and the live count of what the view would list, or
- * `waiting` until there is a view to count.
+ * The frame every tracker's Follow dialog shares, which makes a saved view: its icon and title, the
+ * tracker's own picker (children), Only mine and Hide done, and the live count of what the view
+ * would list, or `waiting` until there is a view to count.
  */
 export function FollowDialogFrame(
   props: {
     tracker: ProviderId;
-    title: string;
-    description: string;
     /** The view picked so far, with its name, when it is complete. */
     view: ViewQuery | undefined;
     name: string;
-    /** How the live count words its items and its query; Jira's when not given. */
-    words?: CountWords;
+    /** How the live count words its query. */
+    words: CountWords;
     waiting: string;
     disabled: boolean;
     onSubmit: () => void;
@@ -31,15 +30,19 @@ export function FollowDialogFrame(
   return (
     <ActionDialog
       testId="follow-view-dialog"
-      wide
+      size="medium"
       title={
         <span className="flex items-center gap-2">
           <TrackerIcon tracker={props.tracker} />
-          {props.title}
+          New {TRACKERS[props.tracker].short} view
         </span>
       }
-      description={props.description}
-      submit={{ label: 'Follow', testId: 'confirm-follow-view', disabled: props.disabled }}
+      description="Saved for Tasks. Manage views says which projects follow it, for their automations and bots."
+      submit={{
+        label: 'Save view',
+        testId: 'confirm-follow-view',
+        disabled: props.disabled,
+      }}
       onSubmit={props.onSubmit}
       onCancel={props.onCancel}
     >
@@ -52,7 +55,12 @@ export function FollowDialogFrame(
         onHideDone={props.onHideDone}
       />
       {props.view ? (
-        <ViewCount view={props.view} name={props.name} words={props.words} />
+        <ViewCount
+          view={props.view}
+          name={props.name}
+          nouns={TRACKERS[props.tracker].nouns}
+          words={props.words}
+        />
       ) : (
         <Muted role="status">{props.waiting}</Muted>
       )}

@@ -55,8 +55,9 @@ export const phonePrDetail = phonePr.extend({
   state: z.string(),
   body: z.string(),
   base: z.string(),
-  additions: z.number(),
-  deletions: z.number(),
+  /** Null when the lines of no file are counted. */
+  additions: z.number().nullable(),
+  deletions: z.number().nullable(),
   /** How many files it changes; absent from a Mac before #1134. */
   files: z.number().int().nonnegative().optional(),
   checks: z.enum(['passing', 'failing', 'pending']).nullable(),
@@ -65,7 +66,7 @@ export const phonePrDetail = phonePr.extend({
   drafts: z.array(phoneDraft),
   /** The live session whose worktree is on the PR's branch, which a failed check is sent to. */
   owner: z.string().nullable(),
-  /** The live review session of this PR: its id, Leave as drafts or Post now, and if at work. */
+  /** The live review session of this PR: its id, whether it leaves drafts or posts, and if at work. */
   review: z.object({ session: z.string(), mode: z.string(), working: z.boolean() }).nullable(),
 });
 export type PhonePrDetail = z.infer<typeof phonePrDetail>;
@@ -83,7 +84,7 @@ export const prsCalls = [
     rev: z.string(),
     from: z.number().int().nonnegative(),
   }),
-  /** Starts a review session; `post` is Post now, under which the session publishes its drafts. */
+  /** Starts a review session; with `post` the session publishes its drafts. */
   z.object({ method: z.literal('prStart'), ...pr, post: z.boolean() }),
   z.object({ method: z.literal('prDiscard'), ...pr, draft: z.string() }),
   /** A reply in one of my threads, left as a Pending draft. */
@@ -104,11 +105,6 @@ export const prsCalls = [
   /** Forwards the PR's events, its failed checks among them, to the session on its branch. */
   z.object({ method: z.literal('prSend'), ...pr }),
 ] as const;
-export type PrsCall = z.infer<(typeof prsCalls)[number]>;
-
-const prsMethods = new Set<string>(prsCalls.map((call) => call.shape.method.value));
-/** Whether `call` is one of the PR calls. */
-export const isPrsCall = (call: { method: string }): call is PrsCall => prsMethods.has(call.method);
 
 export const prsResults = {
   prs: z.object({

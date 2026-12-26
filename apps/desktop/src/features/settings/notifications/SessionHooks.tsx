@@ -1,8 +1,8 @@
 import { Plug } from 'lucide-react';
-import { warningOf } from '@/components/Toast';
+import { warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { SettingRow } from '../SettingRow';
 import { hookAgents, hooksReady } from './hookAgents';

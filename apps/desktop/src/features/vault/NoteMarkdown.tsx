@@ -1,13 +1,12 @@
 import type { VaultLink } from '@mesa/core';
 import { CircleHelp, Link2Off, Paperclip } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { MarkdownView } from '@/components/MarkdownView';
+import { MarkdownView } from '@/components/text/MarkdownView';
+import { PROSE } from '@/components/text/prose';
+import { TextImage } from '@/features/files/viewer/TextImage';
+import { useOptional } from '@/lib/calls/useCommand';
 
 type Select = (path: string) => void;
-
-/** How a vault note's Markdown reads: the reader's and the project overview's. */
-export const PROSE =
-  'min-w-0 space-y-3 break-words text-sm leading-6 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_ul]:list-disc [&_ul]:pl-5';
 
 // Each link core found is written back into the body as a Markdown link to `#vault-link-<i>`,
 // its index in `links`, and that href renders as the link.
@@ -43,6 +42,18 @@ export const explain = (link: VaultLink) =>
   link.status === 'ambiguous'
     ? `${link.candidates.length} items match ${link.target}, and Mesa does not guess which one`
     : `no item in the vault matches ${link.target}`;
+
+const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
+
+/** An image of the vault inside a note; `children`, its link, while it is not read. */
+function VaultImage(props: { path: string; children: ReactNode; onSelect: Select }) {
+  const { path } = props;
+  const { data } = useOptional('vault.read', { path });
+  if (data?.preview !== 'image') return props.children;
+  return (
+    <TextImage bytes={data.bytes} type={data.type} alt={path} onOpen={() => props.onSelect(path)} />
+  );
+}
 
 function LinkAt(props: { link: VaultLink; children: ReactNode; onSelect: Select }) {
   const { link } = props;
@@ -84,12 +95,17 @@ export function NoteMarkdown(props: {
 }) {
   const link = (href: string, children: ReactNode) => {
     const found = href.startsWith(LINK) ? props.links[Number(href.slice(LINK.length))] : undefined;
+    if (!found) return undefined;
+    const shown = (
+      <LinkAt link={found} onSelect={props.onSelect}>
+        {children}
+      </LinkAt>
+    );
+    if (!found.embed || found.status !== 'resolved' || !IMAGE.test(found.path)) return shown;
     return (
-      found && (
-        <LinkAt link={found} onSelect={props.onSelect}>
-          {children}
-        </LinkAt>
-      )
+      <VaultImage path={found.path} onSelect={props.onSelect}>
+        {shown}
+      </VaultImage>
     );
   };
   return (

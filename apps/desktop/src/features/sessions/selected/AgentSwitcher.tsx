@@ -1,6 +1,7 @@
 import type { Agent, ManagedRow } from '@mesa/core';
 import { AGENT_NAMES } from '@mesa/core/browser';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
+import { AgentMark } from '@/components/figures/AgentMark';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -8,10 +9,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 
 /**
- * The session header's agent menu: the current agent first, then "Swap
+ * The session header's agent menu, each by its logo: the current agent first, checked, then "Swap
  * to" each other installed one, which swaps a fresh session in place and hands off one with a
  * conversation (CONTEXT.md, Swap). An agent not installed is shown, disabled. Busy while the
  * session works, as a swap waits for it to be idle.
@@ -37,16 +38,22 @@ export function AgentSwitcher(props: {
           title={label}
           disabled={props.disabled || working || !row.alive}
         >
-          {row.agent} <ChevronDown aria-hidden />
+          <AgentMark agent={row.agent} /> {row.agent} <ChevronDown aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuItem disabled className="text-xs opacity-100">
-          {row.agent} <span className="text-muted-foreground">(current)</span>
+        <DropdownMenuItem disabled className="text-xs data-[disabled]:opacity-100">
+          <AgentMark agent={row.agent} />
+          <span>
+            {row.agent}
+            <span className="sr-only"> (current)</span>
+          </span>
+          <Check aria-hidden className="ml-auto size-4 text-primary" />
         </DropdownMenuItem>
         {AGENT_NAMES.filter((agent) => agent !== row.agent).map((agent) =>
           !agents.data?.[agent]?.installed ? (
             <DropdownMenuItem key={agent} disabled className="text-xs">
+              <AgentMark agent={agent} />
               {agent}{' '}
               <span className="ml-auto text-muted-foreground">
                 {agents.data ? 'Not installed' : agents.error ? 'Unknown' : 'Checking'}
@@ -58,6 +65,7 @@ export function AgentSwitcher(props: {
               className="text-xs"
               onSelect={() => (row.conversation ? props.onHandoff(agent) : props.onSwap(agent))}
             >
+              <AgentMark agent={agent} />
               Swap to {agent}
             </DropdownMenuItem>
           ),

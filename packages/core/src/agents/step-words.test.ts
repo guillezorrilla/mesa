@@ -20,3 +20,8 @@ test('edits count files, thoughts and plans read alone', () => {
     ]),
   ).toBe('Edited 1 file, thought, updated the plan, used 1 tool');
 });
+
+test('a script counts only when nothing it did is there to count', () => {
+  expect(runSentence([tool('script'), tool('command')])).toBe('Ran 1 command');
+  expect(runSentence([tool('script'), tool('script')])).toBe('Ran 2 scripts');
+});

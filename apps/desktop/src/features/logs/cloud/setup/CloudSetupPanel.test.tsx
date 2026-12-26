@@ -97,6 +97,7 @@ test('envs are suggested for the projects picked, the guessed ones checked; rena
   await attached();
   await click(rowBox('harbour-web-456'));
   await attached();
+  await click(button('Envs (optional)'));
   const suggested = () =>
     [...document.querySelectorAll<HTMLElement>('[aria-label="Suggested envs"] li')].map((li) => ({
       text: li.textContent,
@@ -145,7 +146,7 @@ test('a listing that fails shows its message and Retry, which reads again; envs 
             error: {
               code: 'invalid_config',
               message: 'gcloud has no signed-in account: run gcloud auth login',
-              details: { reason: 'signed_out', fix: 'gcloud auth login' },
+              details: { reason: 'signed_out', fix: 'gcloud auth login', action: 'login' },
             },
           }
         : envelope({ current: 'tide-tables-123', projects: PROJECTS.slice(0, 3), groups: {} }),
@@ -156,23 +157,22 @@ test('a listing that fails shows its message and Retry, which reads again; envs 
   });
   await renderWithMesa(<CloudSetupPanel onSaved={() => {}} />, bridge);
   await attached();
+  // The envs' part opens once a project is picked, and one that failed says so there.
   const alerts = () =>
     [...document.querySelectorAll('[aria-label="Set up Cloud Logs"] [role="alert"]')].map(
       (a) => a.textContent,
     );
-  expect(alerts()).toEqual([
-    expect.stringContaining('gcloud has no signed-in account'),
-    expect.stringContaining('gcloud failed: quota exceeded'),
-  ]);
+  expect(alerts()).toEqual([expect.stringContaining('gcloud has no signed-in account')]);
   expect(q('[aria-label="GCP projects"]')).toBeUndefined();
+  expect(button('Sign in to Google Cloud')).toBeDefined();
+  const again = () => click(button('Try again'));
   fail = false;
+  await again();
+  await attached();
+  await click(button('Envs (optional)'));
+  expect(alerts()).toEqual([expect.stringContaining('gcloud failed: quota exceeded')]);
   envsFail = false;
-  const retries = [
-    ...document.querySelectorAll<HTMLElement>(
-      '[aria-label="Set up Cloud Logs"] [role="alert"] button',
-    ),
-  ].filter((b) => b.textContent?.includes('Retry'));
-  for (const retry of retries) await click(retry);
+  await again();
   await attached();
   expect(alerts()).toEqual([]);
   expect(rowNames()[0]).toContain('Tide tables');

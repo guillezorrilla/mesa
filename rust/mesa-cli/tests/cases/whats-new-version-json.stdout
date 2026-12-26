@@ -1,0 +1,1 @@
+{"ok":true,"data":{"version":"0.1.4","date":"[..]","added":["Fill the context ring on its own and open context use on click"],"changed":[],"fixed":["Describe the vault read tools as on-demand, not first","Focus the agent's terminal when a session opens or is selected","Show the name a session got in Claude Code instead of its id"]}}

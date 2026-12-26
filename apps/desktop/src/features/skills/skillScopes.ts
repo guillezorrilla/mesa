@@ -1,7 +1,7 @@
 import type { SkillInventoryRow } from '@mesa/core';
 
-/** The Skills tab's filters: All is the person's own skills, global and project. */
-export const SKILL_TABS = ['all', 'global', 'project', 'plugins', 'mesa'] as const;
+/** The Skills panel's filters: All is the person's own skills, global and project. */
+export const SKILL_TABS = ['all', 'global', 'project', 'plugins', 'mesa', 'company'] as const;
 export type SkillTab = (typeof SKILL_TABS)[number];
 
 const SCOPES: Record<Exclude<SkillTab, 'all'>, SkillInventoryRow['scope']> = {
@@ -9,6 +9,7 @@ const SCOPES: Record<Exclude<SkillTab, 'all'>, SkillInventoryRow['scope']> = {
   project: 'project',
   plugins: 'plugin',
   mesa: 'mesa',
+  company: 'company',
 };
 
 /**

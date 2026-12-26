@@ -1,0 +1,114 @@
+//! `mesa bots templates`: the templates a new bot can start from, and whether each can work on a
+//! project.
+
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use crate::bots::record::create::New;
+use crate::bots::templates::needs::{self, Needs};
+use crate::bots::templates::{catalog, make};
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, say_data};
+use crate::sessions::record::store::GENERAL_PROJECT;
+
+/// `template` as a person reads it: its rules and check-ins as sentences, and what it `needs`.
+pub(crate) fn shown(template: &Value, needs: &[Value], project: Option<&str>) -> Value {
+    // In words, the project a rule names when none is picked.
+    let project = project.unwrap_or("the project");
+    let bot = json!({"name": "bot", "project": project});
+    let notes = template["rules"].as_array().into_iter().flatten();
+    let notes: Vec<&Value> = notes.map(|rule| &rule["note"]).collect();
+    let rules = catalog::rules_of(template, &bot);
+    let rules = rules.iter().zip(catalog::rule_names(template)).enumerate();
+    let rules: Vec<Value> = rules
+        .map(|(at, (rule, name))| {
+            let preset = format!("Looks at its goals and writes to you, {name}");
+            let note = notes.get(at).map_or(json!(preset), |note| (*note).clone());
+            let says = crate::profile::fresh::when_words(rule);
+            let check_in = at >= notes.len();
+            json!({"name": name, "says": says, "note": note, "when": rule["when"], "checkIn": check_in})
+        })
+        .collect();
+    let mut shown = template.clone();
+    shown["rules"] = json!(rules);
+    if let Some(shown) = shown.as_object_mut() {
+        shown.shift_remove("checkIns");
+    }
+    shown["needs"] = json!(needs);
+    shown["available"] = json!(needs::missing(needs).is_empty());
+    shown
+}
+
+pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
+    crate::profile::config::opened(call)?;
+    let project = call.values.value("project");
+    let project = project.filter(|p| !p.is_empty() && *p != GENERAL_PROJECT);
+    if let Some(project) = project {
+        crate::projects::registry::registered_failure(call, project)?;
+    }
+    let (all, broken) = catalog::all(call)?;
+    let mut states = Needs::on(call, project);
+    let mut lines = Vec::new();
+    let mut group = Value::Null;
+    let mut templates = Vec::new();
+    for template in &all {
+        let needs = states.of(template);
+        let text = |key: &str| template[key].as_str().unwrap_or_default();
+        if template["group"] != group {
+            group = template["group"].clone();
+            lines.push(text("group").to_owned());
+        }
+        lines.push(format!(
+            "  {}  {}: {}",
+            text("id"),
+            text("name"),
+            text("pitch")
+        ));
+        for need in needs::missing(&needs) {
+            lines.push(format!("    needs {}", needs::said(need)));
+        }
+        templates.push(shown(template, &needs, project));
+    }
+    for file in &broken {
+        let text = |key: &str| file[key].as_str().unwrap_or_default();
+        lines.push(format!("skipped {}: {}", text("file"), text("why")));
+    }
+    let data = json!({"templates": templates, "broken": broken});
+    Ok(say_data(call.json, &data, &lines.join("\n")))
+}
+
+/// `mesa bots create --template`.
+pub(crate) fn create(call: &Call, config: &Value, id: &str) -> Result<ExitCode, Failure> {
+    let template = catalog::get(call, id)?;
+    let given = New::given(call, call.one("name"));
+    finish(call, config, &template, given, |_| Ok(()))
+}
+
+/// The bot of `template` made with what the person chose, `given`, `--enable` and `--connect-later`, then
+/// `done`; only said with `--dry-run`.
+pub(crate) fn finish(
+    call: &Call,
+    config: &Value,
+    template: &Value,
+    given: New,
+    done: impl FnOnce(&Value) -> Result<(), Failure>,
+) -> Result<ExitCode, Failure> {
+    let enable = call.values.value("enable").unwrap_or_default();
+    let enable: Vec<&str> = enable
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .collect();
+    let later = call.values.given("connect-later");
+    let plan = make::plan(call, config, template, given, &enable, later)?;
+    if call.values.given("dry-run") {
+        let (data, text) = plan.said();
+        return Ok(say_data(call.json, &data, &text));
+    }
+    let (data, text, recorded) = plan.made(call, config)?;
+    done(&data)?;
+    Ok(crate::receipts::write::recorded(
+        call.json, data, &text, recorded,
+    ))
+}

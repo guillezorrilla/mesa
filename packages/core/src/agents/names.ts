@@ -19,7 +19,7 @@ export const AGENT_EXECUTABLES = { claude: 'claude', codex: 'codex', antigravity
 /** Qualified native operations. Mesa-owned stop, queue, handoff, and worktree controls apply to all. */
 export const AGENT_CAPABILITIES = {
   claude: {
-    verifiedVersion: '2.1.284',
+    verifiedVersion: '2.1.358',
     interactive: true,
     headless: true,
     nativeId: true,
@@ -38,7 +38,7 @@ export const AGENT_CAPABILITIES = {
     nativeState: 'hook-and-listing',
   },
   codex: {
-    verifiedVersion: '0.157.1',
+    verifiedVersion: '0.179.0',
     interactive: true,
     headless: true,
     nativeId: true,
@@ -56,22 +56,22 @@ export const AGENT_CAPABILITIES = {
     nativeState: 'hook-or-screen',
   },
   antigravity: {
-    verifiedVersion: '1.2.12',
+    verifiedVersion: '1.6.4',
     interactive: true,
     headless: true,
     nativeId: true,
     resume: true,
     plan: true,
-    goal: false,
+    goal: true,
     background: false,
-    fork: false,
+    fork: true,
     adopt: false,
     history: false,
     search: false,
-    context: false,
+    context: true,
     addDir: true,
-    worker: false,
-    nativeState: 'screen-only',
+    worker: true,
+    nativeState: 'hook-or-screen',
   },
 } as const;
 
@@ -124,10 +124,6 @@ export const CLAUDE_PERMISSION_MODES = [
   'plan',
 ] as const;
 
-export type ClaudePermissionMode = (typeof CLAUDE_PERMISSION_MODES)[number];
-export const isClaudePermissionMode = (mode: string): mode is ClaudePermissionMode =>
-  (CLAUDE_PERMISSION_MODES as readonly string[]).includes(mode);
-
 /** A model as a person reads it: `claude-sonnet-5-5` as Sonnet 5.5, any other name as it is. */
 export function modelLabel(model: string) {
   const [, name = '', major, minor] = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(model) ?? [];
@@ -138,8 +134,8 @@ export function modelLabel(model: string) {
 export const CODEX_APPROVAL_POLICIES = ['on-request', 'never'] as const;
 /** The sandbox policies `codex --sandbox` takes (Codex 0.159.2). */
 export const CODEX_SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'] as const;
-/** The execution modes `agy --mode` takes (Antigravity CLI 1.2.14). */
-export const ANTIGRAVITY_MODES = ['accept-edits', 'plan'] as const;
+/** Antigravity CLI's modes (1.6.2); `auto` is its own default, and `default` asks each time. */
+export const ANTIGRAVITY_MODES = ['auto', 'default', 'accept-edits', 'plan'] as const;
 
 /** A Claude model one of Mesa's own runs may take (logs.askModel): an alias or a model id, one shell-safe word. */
 export const CLAUDE_MODEL = z

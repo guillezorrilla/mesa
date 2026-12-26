@@ -1,0 +1,28 @@
+[package]
+name = "mesa-cli"
+version = "0.1.0"
+edition = "2024"
+publish = false
+# Every app case is in the one program below, by its list of files.
+autotests = false
+description = "The mesa binary: argv routed to mesa-core"
+
+[[bin]]
+name = "mesa"
+path = "src/main.rs"
+
+[[test]]
+name = "app"
+path = "tests/app.rs"
+
+[dependencies]
+clap = "4"
+mesa-core = { path = "../mesa-core" }
+
+[dev-dependencies]
+ring = "0.17.14"
+# The app cases (tests/common) normalize as rust-anything does, with the crate it uses.
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+# The fake Slack's Socket Mode server (tests/common/slack.rs), with the crate mesa-core dials with.
+tungstenite = "=0.30.0"

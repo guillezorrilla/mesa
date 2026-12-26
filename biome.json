@@ -13,6 +13,7 @@
       "!**/coverage",
       "!**/release",
       "!**/target",
+      "!rust",
       "!.agents",
       "!.claude",
       "!docs",
@@ -55,6 +56,26 @@
         "rules": {
           "style": {
             "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/desktop/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react": {
+                    "importNames": ["forwardRef", "useContext"],
+                    "message": "ref is a prop, and a context is read with use() (AGENTS.md, Code shape)."
+                  }
+                }
+              }
+            }
           }
         }
       }

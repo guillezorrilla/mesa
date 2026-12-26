@@ -1,10 +1,13 @@
 import { RefreshCw } from 'lucide-react';
-import { SegmentedControl } from '@/components/SegmentedControl';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
+import { Held } from '@/features/settings/Held';
+import { SetBy } from '@/features/settings/SetBy';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
-import { useAct } from '@/lib/useAct';
-import { useCall, useCommand } from '@/lib/useCommand';
+import { useCompany } from '@/features/settings/useSettings';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { InstallCountField } from './InstallCountField';
 import { describeUpdate, useUpdate } from './useUpdate';
 
@@ -19,6 +22,7 @@ export function UpdateSettingsPanel() {
   const channel = useCommand('update.channel');
   const call = useCall();
   const { acting, act } = useAct();
+  const off = useCompany()?.value('update.check') === false;
   return (
     <SettingSection id="updates" title="Updates" description="How Mesa keeps itself current">
       <SettingRow
@@ -27,21 +31,23 @@ export function UpdateSettingsPanel() {
         keywords="update channel stable beta"
         control={
           channel.data && (
-            <SegmentedControl
-              label="Update channel"
-              value={channel.data.channel}
-              options={CHANNELS}
-              onChange={(to) =>
-                void act(async () => {
-                  const set = await call('update.channel.set', { channel: to });
-                  await channel.refresh();
-                  if (!set.ok) return { text: set.error.message, tone: 'alert' };
-                  // The check reads the new channel's feed at once.
-                  await check();
-                  return undefined;
-                })
-              }
-            />
+            <Held path="update.channel" value={channel.data.channel === 'beta' ? 'Beta' : 'Stable'}>
+              <SegmentedControl
+                label="Update channel"
+                value={channel.data.channel}
+                options={CHANNELS}
+                onChange={(to) =>
+                  void act(async () => {
+                    const set = await call('update.channel.set', { channel: to });
+                    await channel.refresh();
+                    if (!set.ok) return { text: set.error.message, tone: 'alert' };
+                    // The check reads the new channel's feed at once.
+                    await check();
+                    return undefined;
+                  })
+                }
+              />
+            </Held>
           )
         }
       />
@@ -51,10 +57,19 @@ export function UpdateSettingsPanel() {
         description={describeUpdate(status)}
         keywords="update version upgrade"
         control={
-          <Button size="sm" variant="ghost" disabled={busy || acting} onClick={() => void check()}>
-            <RefreshCw aria-hidden className={busy ? 'animate-spin' : undefined} />
-            Check now
-          </Button>
+          off ? (
+            <SetBy value="Off" />
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy || acting}
+              onClick={() => void check()}
+            >
+              <RefreshCw aria-hidden className={busy ? 'animate-spin' : undefined} />
+              Check now
+            </Button>
+          )
         }
       />
       <InstallCountField />

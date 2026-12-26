@@ -1,9 +1,9 @@
 import type { ListedNote } from '@mesa/core';
 import { Check, CheckCheck, Pencil, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
+import { NoteField } from '@/features/git/diff/notes/NoteField';
 import { cn } from '@/lib/utils';
-import { NoteField } from './NoteField';
 import { noteLabel } from './noteLabel';
 import { NOTE_STATES, noteState, stateLabel } from './noteState';
 
@@ -27,7 +27,9 @@ export function NoteCard(props: {
   if (editing)
     return (
       <NoteField
+        name={`Note on ${label.toLowerCase()}`}
         label={label}
+        placeholder="Note for the agent"
         initial={note.text}
         busy={props.busy}
         onCancel={() => setEditing(false)}

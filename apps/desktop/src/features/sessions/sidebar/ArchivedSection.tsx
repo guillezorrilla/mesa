@@ -2,17 +2,19 @@ import type { ManagedRow } from '@mesa/core';
 import { projectLabel, relativeAgo, sessionTitle } from '@mesa/core/browser';
 import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { CountPill } from '@/components/CountPill';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
+import { IconButton } from '@/components/controls/IconButton';
+import { CountPill } from '@/components/figures/CountPill';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
-import { useCommand } from '@/lib/useCommand';
-import { RemoveDialog } from '../dialogs/RemoveDialog';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useNow } from '@/lib/time/useNow';
+import { RemoveDialog } from '../dialogs/ending/RemoveDialog';
+import { SessionAgentIcon } from '../state/SessionAgentIcon';
 import { useSessionAct } from '../useSessionAct';
 import { useSessionCommands } from '../useSessionCommands';
 
 /**
- * The Sessions tab's Archived section (CONTEXT.md, Archived session), folded until opened, with
+ * The sidebar's Archived section (CONTEXT.md, Archived session), folded until opened, with
  * its count: a search over title, project and id, then each project's archived sessions by title
  * and when they were archived, newest first,
  * with Unarchive (unarchived and resumed, then shown in its project group) and Delete permanently
@@ -62,14 +64,14 @@ export function ArchivedSection(props: {
     selectionVersion,
     onSelectSession: props.onSelectSession,
   });
-  const now = Date.now();
+  const now = useNow();
   return (
-    <div data-testid="archived-sessions" className="mt-4">
+    <div data-testid="archived-sessions" className="mt-3">
       <button
         type="button"
         data-testid="archived-toggle"
         aria-expanded={open}
-        className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         onClick={() => setOpen((value) => !value)}
       >
         {open ? (
@@ -78,7 +80,7 @@ export function ArchivedSection(props: {
           <ChevronRight aria-hidden className="size-3 shrink-0" />
         )}
         <Archive aria-hidden className="size-3.5 shrink-0" />
-        <span className="flex-1 font-medium">Archived</span>
+        <span className="flex-1">Archived</span>
         <CountPill
           count={rows.length}
           className="bg-muted text-[10px] leading-4 font-medium text-muted-foreground tabular-nums"
@@ -110,7 +112,10 @@ export function ArchivedSection(props: {
                     className="flex items-center gap-1 rounded-md py-1 pr-0.5 pl-2 text-xs hover:bg-accent"
                   >
                     <div className="min-w-0 flex-1" title={row.id}>
-                      <p className="truncate font-medium">{sessionTitle(row)}</p>
+                      <p className="flex items-center gap-1.5 font-medium">
+                        <SessionAgentIcon agent={row.agent} />
+                        <span className="truncate">{sessionTitle(row)}</span>
+                      </p>
                       {row.archivedAt && (
                         <p className="truncate text-muted-foreground">
                           archived {relativeAgo(row.archivedAt, now)}

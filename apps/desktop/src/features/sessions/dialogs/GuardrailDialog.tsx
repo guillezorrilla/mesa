@@ -1,20 +1,18 @@
 import type { GuardrailCheck } from '@mesa/core';
-import { percent } from '@mesa/core/browser';
-import { Play, Send } from 'lucide-react';
-import { ActionDialog } from '@/components/ActionDialog';
+import { percent, upperFirst } from '@mesa/core/browser';
+import { GitPullRequest, Play, Send } from 'lucide-react';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
 /** What the guardrail answered when it stopped a command (`guardrail_blocked`); else undefined. */
 export const guardrailOf = (error: { code: string; details?: unknown }) =>
   error.code === 'guardrail_blocked' ? (error.details as GuardrailCheck) : undefined;
-
-/** The first letter up. */
-const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** What the guardrail stopped on a row's Send. Its submit says to do it anyway. */
 const ACTIONS = {
   send: { label: 'Send anyway', icon: Send },
   run: { label: 'Run anyway', icon: Play },
   start: { label: 'Start anyway', icon: Play },
+  create: { label: 'Create anyway', icon: GitPullRequest },
 };
 
 /**
@@ -38,13 +36,13 @@ export function GuardrailDialog(props: {
       const statement = question?.kind === 'Noul' ? question.statement : a.id;
       return [statement, percent(a.probabilities)];
     }
-    return [upper(a.id), `${a.answer}, ${percent(a.confidence)} sure`];
+    return [upperFirst(a.id), `${a.answer}, ${percent(a.confidence)} sure`];
   });
   return (
     <ActionDialog
       testId="guardrail-dialog"
       title={`The guardrail asks before ${props.about}`}
-      description={`${upper(reason)}.`}
+      description={`${upperFirst(reason)}.`}
       submit={{
         label: (
           <>

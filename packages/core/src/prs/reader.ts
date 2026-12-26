@@ -1,7 +1,6 @@
-import type { Runner } from '../lib/process.js';
-import type { JsonRead } from '../lib/run-json.js';
 import type { PrFacts } from './buckets.js';
 import type { MergeMethod } from './merge-methods.js';
+import type { Verdict } from './queue.js';
 
 /** What a list row names about a PR, besides its bucket. */
 export type PrHead = {
@@ -14,37 +13,86 @@ export type PrHead = {
   authorName: string;
 };
 
-/** A repo's open PRs as one provider reports them, and who "me" is there. */
-export type RepoRead =
-  | { ok: true; me: string; prs: (PrHead & PrFacts)[] }
-  | { ok: false; reason: 'failed' | 'timeout' | 'invalid-data'; detail?: string };
+/** One comment as others see it: provider text, untrusted. */
+export type ThreadComment = {
+  author: string;
+  /** I wrote it. */
+  mine: boolean;
+  /** In a thread of mine: said after my last word on the pull request. */
+  new?: boolean;
+  at: string;
+  body: string;
+};
 
-/** Reads a repo's open PRs through its provider's CLI (gh, twg): the seam each provider fills. */
-export type PrReader = (run: Runner, repo: string) => Promise<RepoRead>;
+/**
+ * What was said on no line. The words of a review say its verdict; on Bitbucket only an approval's or a
+ * change request's do, found by its time.
+ */
+export type ConversationComment = ThreadComment & {
+  verdict?: Verdict;
+};
 
-/** An inline thread on a PR: who opened it (an id, as in PrFacts), where, and its last reply. */
+/** The lines a comment sits on; no line when the diff no longer shows it, or it is on the file. */
+type PrLines = {
+  /** The line, or the last one of a range. */
+  line: number | null;
+  /** The first line of a range; null on one line. */
+  from: number | null;
+};
+
+/** An inline thread on a PR: who opened it (their name), where, and all that was said. */
 export type PrThread = {
   id: string;
   author: string;
+  /** I opened it: my progress and verdicts are about these alone. */
+  mine: boolean;
+  /** Mine, and someone answered it after my last word on the PR. */
+  answered: boolean;
   path: string;
-  line: number | null;
+  /** The version its lines are of. */
+  side: 'new' | 'old';
+  /** The first comment's text. */
   body: string;
   resolved: boolean;
-  /** The newest comment after the first, if any. */
+  /** The code it was about has changed since. */
+  outdated: boolean;
+  /** Every comment, the first one included, oldest first. */
+  comments: ThreadComment[];
+  /** The PR author's newest answer, if any. */
   lastReply?: { author: string; body: string };
-};
+} & PrLines;
 
 /** A Pending draft (CONTEXT.md): mine, on the provider, seen by no one else. No path is a summary. */
 export type PrDraft = {
   id: string;
   path: string | null;
-  line: number | null;
+  /** The version its lines are of; null for a summary. */
+  side: 'new' | 'old' | null;
   body: string;
   /** The thread it answers, when it is a reply. */
   replyTo?: string;
+  /** An agent's session wrote it and I have not decided on it (CONTEXT.md, Finding). */
+  finding?: PrFinding;
+} & PrLines;
+
+/**
+ * Which session wrote a finding (`claude` for Claude Code outside Mesa) and its agent, how it scored it
+ * (1 to 10), and when; one held back has the `head` its lines are of.
+ */
+export type PrFinding = {
+  session: string;
+  /** Not known of one from before Mesa kept it. */
+  agent?: string | null;
+  score: number | null;
+  at: string;
+  head?: string | null;
 };
 
-export type PrFile = { path: string; additions: number; deletions: number };
+/** What `mesa prs ask` answers: which agent, its words in Markdown, and the head it read the lines at. */
+export type PrAnswer = { agent: string; answer: string; head: string | null };
+
+/** A changed file; no counts for one whose lines the provider does not count, such as a lock file. */
+export type PrFile = { path: string; additions: number | null; deletions: number | null };
 
 /** One check on the head commit (a CI run or a commit status) and where its details are. */
 export type PrCheck = {
@@ -62,46 +110,25 @@ export type PrRead = {
   base: string;
   /** The ref on origin a review fetches its head from: GitHub's pull/<n>/head, Bitbucket's source branch. */
   headRef: string;
-  additions: number;
-  deletions: number;
+  /** The head commit, when the provider said it. */
+  headSha?: string;
+  /** The base's commit as the provider last knew it. */
+  baseSha?: string;
+  /** The fork its head is in, on Bitbucket. */
+  headRepo?: string;
+  /** Of the files whose lines are counted; null when none is. */
+  additions: number | null;
+  deletions: number | null;
   /** The head commit's checks rolled up; null when it has none. */
   checks: 'passing' | 'failing' | 'pending' | null;
   /** Each of the head commit's checks, the ones failing first. */
   checkList: PrCheck[];
   /** GitHub auto-merge's method while it is on, else null (always null on Bitbucket). */
   autoMerge: MergeMethod | null;
+  /** Every inline thread, mine and others'. */
   threads: PrThread[];
+  /** What was said on no line, reviews' own words included, oldest first. */
+  conversation: ConversationComment[];
   drafts: PrDraft[];
   files: PrFile[];
-};
-
-/** A draft to leave: inline with `path` and `line`, a reply with `replyTo`, else the summary. */
-export type DraftInput = { text: string; path?: string; line?: number; replyTo?: string };
-
-/** The least score a ranked finding needs to become a draft: 1-10, how sure and how much it matters. */
-export const DRAFT_BAR = 7;
-
-/**
- * One provider through its CLI. Every write but `publish` is a Pending draft. `publish` posts my
- * drafts on one PR, only as comments: never an approval or a change request (ADR-0024).
- */
-export type PrProviderApi = {
-  list: PrReader;
-  show: (run: Runner, repo: string, number: number) => Promise<JsonRead<PrRead>>;
-  /** The PR's unified diff, base to head, as one patch; read apart from `show`, only when asked. */
-  diff: (run: Runner, repo: string, number: number) => Promise<JsonRead<string>>;
-  draft: (
-    run: Runner,
-    repo: string,
-    number: number,
-    input: DraftInput,
-  ) => Promise<JsonRead<PrDraft>>;
-  discard: (
-    run: Runner,
-    repo: string,
-    number: number,
-    id: string,
-  ) => Promise<JsonRead<{ id: string }>>;
-  /** Posts my pending drafts on the PR; how many, 0 when there were none. */
-  publish: (run: Runner, repo: string, number: number) => Promise<JsonRead<{ published: number }>>;
 };

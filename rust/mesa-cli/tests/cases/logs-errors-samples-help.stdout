@@ -1,0 +1,12 @@
+Usage: mesa logs errors samples <project> <group> [flags]
+
+Print a few recent events of an Error Reporting group, their stacks whole
+
+Flags:
+  --since <string>  How far back (1h, 6h, 1d, 7d); default 1d
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

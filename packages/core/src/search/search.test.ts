@@ -234,7 +234,7 @@ test('Impact is a destination; typed text adds the Impact of each matching proje
   ]);
 });
 
-test('the sidebar tabs that can hide, Reviews and Logs, are destinations', () => {
+test('Reviews and Logs are destinations', () => {
   const navigation = searchWorkspace(projects, [], 'logs').filter(
     (hit) => hit.kind === 'navigation',
   );
@@ -242,4 +242,11 @@ test('the sidebar tabs that can hide, Reviews and Logs, are destinations', () =>
   expect(
     searchWorkspace(projects, [], 'reviews').find((hit) => hit.id === 'reviews'),
   ).toMatchObject({ kind: 'navigation', label: 'Reviews' });
+});
+
+test('Share session is offered while a session is in view', () => {
+  const share = (canShare: boolean) =>
+    searchWorkspace(projects, [], 'share', { canShare }).find((hit) => hit.id === 'share-session');
+  expect(share(true)?.disabled).toBeUndefined();
+  expect(share(false)).toMatchObject({ disabled: true, detail: 'Open a session first' });
 });

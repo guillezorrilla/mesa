@@ -3,7 +3,7 @@ import {
   type TerminalColorKey,
   type TerminalColors,
 } from '@mesa/core/browser';
-import { SectionLabel } from '@/components/SectionLabel';
+import { SectionLabel } from '@/components/layout/SectionLabel';
 import { ColorField } from './ColorField';
 
 /** A color's name in its group: `brightRed` is Red under Bright. */

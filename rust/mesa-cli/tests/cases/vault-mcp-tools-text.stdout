@@ -1,0 +1,7 @@
+project_context  Project overview: hub, index, notes, decisions, goals. Call it when earlier work bears on the task.
+read_note        Read a vault item by vault-relative path: properties, body, links, backlinks.
+search_vault     Find vault items holding every word; this session's project unless all.
+session_goals    Earlier sessions' goals on this project, newest first.
+save_decision    Save a decision and its rationale in wiki/decisions/.
+save_summary     Save this session's summary (Goal, Done, Assumed, Left, Decisions).
+save_note        Save a note in wiki/notes/, or at a path under wiki/ or projects/<project>/.

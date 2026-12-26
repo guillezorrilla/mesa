@@ -1,0 +1,32 @@
+id: ci-failures
+group: Releases
+name: CI failures
+pitch: Says whether a failed check is real or a flake, and what broke it.
+purpose: >-
+  Watch the checks of this project's pull requests. When one fails, find out whether the failure is
+  real or a flake, and say what to do about it.
+does:
+  - Reads the log of each failed check
+  - Says whether it is real or a flake, with the line that shows it
+  - Keeps a list of the tests that fail without a reason
+goals:
+  - text: A red check always means something is broken
+    milestones:
+      - text: Every failed check is explained within the hour
+        measure: failed checks with no explanation
+        target: "0"
+rules:
+  - name: failed-check
+    note: Explains it in its chat
+    when: pr
+    pr: check-failed
+    prompt: >-
+      A check failed on this pull request. Read its log and the change, and decide: real, when this
+      change breaks it, or flake, when the same test fails without this change. Show the line of the
+      log that decides it. For a real failure name the file to fix; for a flake remember the test with
+      mesa bots remember. Do not push and do not run the check again unless I ask.
+checkIns:
+  weekly: 0 9 * * 1
+permissionMode: trust
+needs: [forge]
+avatar: owl-green

@@ -1,18 +1,18 @@
 import type { ImportResult, SourceRow } from '@mesa/core';
 import { Download, Link, Plug } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { SectionLabel } from '@/components/SectionLabel';
-import { type Message, said, useToast } from '@/components/Toast';
+import { SectionLabel } from '@/components/layout/SectionLabel';
+import { type Message, said, useToast } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useOpenInObsidian } from '@/features/vault/useOpenInObsidian';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useOpenInObsidian } from '@/features/vault/obsidian/useOpenInObsidian';
+import { useAct } from '@/lib/calls/useAct';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { ImportedItems } from './ImportedItems';
 import { ImportProgressPanel } from './ImportProgressPanel';
 import { PasteLinkForm } from './PasteLinkForm';
-import { SourceCards } from './SourceCards';
-import { SourcePickerDialog } from './SourcePickerDialog';
+import { SourceCards } from './picker/SourceCards';
+import { SourcePickerDialog } from './picker/SourcePickerDialog';
 import { useImportProgress } from './useImportProgress';
 
 /** What an import says when it ends: what came in, and why no notes were written if none were. */
@@ -78,7 +78,7 @@ export function ImportTab(props: { project: string; onStartSession: (from: strin
           <Plug aria-hidden className="size-4" /> Sources
         </SectionLabel>
         <Muted>Browse a connected source and tick the pages and issues to import.</Muted>
-        <SourceCards sources={sources} acting={acting} act={act} onBrowse={setBrowsing} />
+        <SourceCards sources={sources} acting={acting} onBrowse={setBrowsing} />
       </section>
       <section aria-label="Paste a link" className="space-y-3">
         <SectionLabel className="flex items-center gap-2">

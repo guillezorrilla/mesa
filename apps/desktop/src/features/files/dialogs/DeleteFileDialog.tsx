@@ -1,17 +1,19 @@
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
-/** Confirms deleting the open file from the checkout. */
+/** Confirms moving a file, or a folder with all in it, to the Trash. */
 export function DeleteFileDialog(props: {
   path: string;
+  folder?: boolean;
   busy: boolean;
   onDelete: () => void;
   onCancel: () => void;
 }) {
+  const all = props.folder ? ' and everything in it' : '';
   return (
     <ActionDialog
       testId="file-delete-dialog"
-      title="Delete file?"
-      description={`Delete ${props.path} from this checkout. This cannot be undone in Mesa.`}
+      title={props.folder ? 'Delete folder?' : 'Delete file?'}
+      description={`Move ${props.path}${all} to the Trash. You can put it back from there.`}
       submit={{
         label: 'Delete',
         testId: 'confirm-file-delete',

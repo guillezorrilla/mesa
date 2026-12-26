@@ -1,6 +1,7 @@
 // What the phone asks about usage (#1067): estimated cost today, this week and this month, per
 // day, per session with its context use, and the cost alerts reached. rpc.ts adds the call.
 import { z } from 'zod';
+import { agentLimits } from '../../usage/limits.js';
 
 /** An estimated cost in US dollars, of what is priced; null when nothing in it is. */
 const cost = z.number().nullable();
@@ -42,6 +43,8 @@ export const phoneUsage = z.object({
   sessions: z.array(phoneSessionUsage),
   /** Each reached cost alert as it reads on the Mac (core's costAlertText). */
   alerts: z.array(z.string()),
+  /** Each installed agent's Plan limits, tightest first (`mesa usage limits`); an older Mac sends none. */
+  limits: z.array(agentLimits).default([]),
 });
 export type PhoneUsage = z.infer<typeof phoneUsage>;
 /** One of the last days, as the phone's Usage chart draws it. */

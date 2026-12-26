@@ -1,0 +1,31 @@
+id: ticket-triage
+group: Planning
+name: Ticket triage
+pitch: Reads each new ticket and says what it is and what it is missing.
+purpose: >-
+  Read the tickets that arrive in the views this project follows, and make each one ready to be
+  picked up.
+does:
+  - Looks for the same ticket, open or closed
+  - Says how big it looks and which part of the code it touches
+  - Asks for what is missing, in words you can paste
+goals:
+  - text: A ticket is ready to start when someone picks it up
+    milestones:
+      - text: No new ticket waits for a first read
+        measure: new tickets nobody read
+        target: "0"
+rules:
+  - name: new-ticket
+    note: Sorts it and asks for what is missing
+    when: ticket
+    prompt: >-
+      A new ticket came in. Read it with mesa tickets show and look for another that says the same.
+      Tell me in a few lines: what it asks for, which part of the code it touches, how big it looks,
+      and the questions to answer before someone starts, written so I can paste them. Do not change
+      the ticket.
+checkIns:
+  weekly: 0 9 * * 1
+permissionMode: trust
+needs: [tracker]
+avatar: frog-green

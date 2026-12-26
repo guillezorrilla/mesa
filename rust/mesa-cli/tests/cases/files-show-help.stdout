@@ -1,0 +1,15 @@
+Usage: mesa files show <project> <path> [flags]
+
+Say what a file is (text, image, pdf, audio, video or binary), its type and size, with the bytes of one that is drawn in base64
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --any-size           Give the bytes of a file over 50 MB too
+  --rev <string>       The file as this commit has it, or ':index' for the staged one
+  --known <string>     Give no bytes when the file on disk is still at this revision, which an earlier answer gave
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

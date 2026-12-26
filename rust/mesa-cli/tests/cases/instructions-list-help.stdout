@@ -1,0 +1,12 @@
+Usage: mesa instructions list [flags]
+
+List installed provider instruction files
+
+Flags:
+  --project <string>  Registered project scope
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

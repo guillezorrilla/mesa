@@ -1,0 +1,44 @@
+name: Native retry
+
+# A `native` job on main that got no Mac within GitHub's 15 minutes is run again, 3 times at most
+# (ADR-0017). A job that ran and failed never is. It checks out nothing and runs nothing from the run
+# it looks at.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  retry:
+    # `push`: a fork's pull request can come from a branch named main too.
+    if: >-
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt <= 3
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          # A newer push checks this one's changes too (ci.yml, mac-changed), and a retry would take
+          # its place in the queue.
+          newest=$(gh api "$api/workflows/ci.yml/runs?branch=main&event=push&per_page=1" -q '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN" ]; then
+            echo "run $newest is newer: nothing to retry"
+            exit 0
+          fi
+          # No runner took it: cancelled, with no runner and no step.
+          job=$(gh api "$api/runs/$RUN/jobs" -q '.jobs[] | select(.name == "native" and .conclusion == "cancelled" and .runner_id == 0 and .steps == []) | .id')
+          if [ -z "$job" ]; then
+            echo "native had a Mac: nothing to retry"
+            exit 0
+          fi
+          # The job and what needs it, `verify`.
+          gh api -X POST "$api/jobs/$job/rerun"
+          echo "retried native, job $job"

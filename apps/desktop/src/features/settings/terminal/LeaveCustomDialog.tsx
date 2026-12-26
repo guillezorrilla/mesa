@@ -1,4 +1,4 @@
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 
 /** Asks before a palette replaces the custom colors, which are not kept. */
 export function LeaveCustomDialog(props: {

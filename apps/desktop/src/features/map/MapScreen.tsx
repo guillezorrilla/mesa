@@ -1,35 +1,79 @@
 import { MAP_PATH } from '@mesa/core/browser';
-import { useEffect, useRef, useState } from 'react';
-import { PageHeader } from '@/components/PageHeader';
-import { useToast } from '@/components/Toast';
+import { Map as MapIcon } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { CenteredState } from '@/components/status/CenteredState';
+import { RetryState } from '@/components/status/RetryState';
+import { useToast } from '@/components/status/Toast';
+import { WorkingState } from '@/components/status/WorkingState';
 import { Button } from '@/components/ui/button';
-import { useOpenInObsidian } from '@/features/vault/useOpenInObsidian';
+import { useOpenInObsidian } from '@/features/vault/obsidian/useOpenInObsidian';
 import { useVaultLook, useVaultRefresh, type VaultLook } from '@/features/vault/useVaultLook';
 import { VaultUnlisted } from '@/features/vault/VaultState';
-import { useCall, useOptional } from '@/lib/useCommand';
+import { useCall, useOptional } from '@/lib/calls/useCommand';
 import { CanvasView } from './CanvasView';
+
+/** The room of the map, for what shows in its place. */
+const Room = ({ children }: { children: ReactNode }) => (
+  <div className="grid min-h-[50vh]">{children}</div>
+);
+
+function NoMap({ update }: { update: ReactNode }) {
+  return (
+    <Room>
+      <CenteredState
+        icon={MapIcon}
+        title="No map yet"
+        message="Mesa draws your saved projects and sessions as one picture."
+        action={update}
+      />
+    </Room>
+  );
+}
 
 function SavedMap(props: {
   looks: number;
+  /** Update map, for where there is none to show. */
+  update: ReactNode;
   onSession: (id: string) => void;
   onVaultItem: (path: string) => void;
 }) {
   const read = useOptional('vault.read', { path: MAP_PATH });
   useVaultRefresh(props.looks, read.busy, read.refresh);
-  if (read.error?.code === 'not_found') return <p role="status">No map yet. Use Update map.</p>;
-  if (read.error) return <p role="status">Map unavailable: {read.error.message}</p>;
-  if (!read.data) return <p role="status">Reading map...</p>;
+  if (read.error?.code === 'not_found') return <NoMap update={props.update} />;
+  if (read.error)
+    return (
+      <Room>
+        <RetryState
+          title="The map could not be read"
+          message={read.error.message}
+          onRetry={read.refresh}
+        />
+      </Room>
+    );
+  if (!read.data)
+    return (
+      <Room>
+        <WorkingState>Reading the map</WorkingState>
+      </Room>
+    );
   if (read.data.preview !== 'canvas' || !read.data.canvas) {
     return (
-      <p role="status">
-        Map unavailable:{' '}
-        {read.data.preview === 'unsupported'
-          ? read.data.reason
-          : 'invalid Canvas geometry or references'}
-      </p>
+      <Room>
+        <CenteredState
+          alert
+          title="The map cannot be shown"
+          message={
+            read.data.preview === 'unsupported'
+              ? read.data.reason
+              : 'It has invalid Canvas geometry or references.'
+          }
+          action={props.update}
+        />
+      </Room>
     );
   }
-  if (!read.data.canvas.nodes.length) return <p role="status">No map yet. Use Update map.</p>;
+  if (!read.data.canvas.nodes.length) return <NoMap update={props.update} />;
   return (
     <CanvasView
       canvas={read.data.canvas}
@@ -65,6 +109,12 @@ function MapContent(props: {
     else toast(result.error.message);
     if (active.current) setUpdating(false);
   };
+  // The header has the filled one.
+  const again = (
+    <Button size="sm" variant="outline" disabled={updating} onClick={() => void update()}>
+      {updating ? 'Updating...' : 'Update map'}
+    </Button>
+  );
   return (
     <>
       <PageHeader
@@ -79,9 +129,14 @@ function MapContent(props: {
         </Button>
       </PageHeader>
       {look.list.ok && !look.list.data.items.some((item) => item.path === MAP_PATH) ? (
-        <p role="status">No map yet. Use Update map.</p>
+        <NoMap update={again} />
       ) : (
-        <SavedMap looks={look.count} onSession={props.onSession} onVaultItem={props.onVaultItem} />
+        <SavedMap
+          looks={look.count}
+          update={again}
+          onSession={props.onSession}
+          onVaultItem={props.onVaultItem}
+        />
       )}
     </>
   );
@@ -109,9 +164,11 @@ export function MapScreen(props: {
             </Button>
           </PageHeader>
           {!look ? (
-            <p role="status">Reading vault...</p>
+            <Room>
+              <WorkingState>Reading the vault</WorkingState>
+            </Room>
           ) : !look.list.ok ? (
-            <VaultUnlisted error={look.list.error} status={look.status} />
+            <VaultUnlisted error={look.list.error} status={look.status} onRetry={look.refresh} />
           ) : null}
         </>
       )}

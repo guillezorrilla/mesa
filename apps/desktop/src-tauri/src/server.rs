@@ -63,8 +63,13 @@ impl Server {
     /// Sends `args` (and `stdin`) to the server, started or restarted as needed, and waits for its
     /// envelope. None when the request never reached a server, so the caller can safely spawn
     /// instead; an error when the server ended with the call in flight, which is not re-run since
-    /// it may have acted.
-    pub fn call(&self, args: &[String], stdin: Option<&str>) -> Option<Result<Value, String>> {
+    /// it may have acted. The server stops one that runs longer than `limit_ms`.
+    pub fn call(
+        &self,
+        args: &[String],
+        stdin: Option<&str>,
+        limit_ms: Option<u64>,
+    ) -> Option<Result<Value, String>> {
         if self.broken.load(Ordering::Relaxed) {
             return None;
         }
@@ -85,7 +90,8 @@ impl Server {
             let server = live.as_mut()?;
             // Closed since: nothing was written, so the caller may spawn it.
             server.waiting.lock().ok()?.as_mut()?.insert(id, tx);
-            let line = json!({ "id": id, "args": args, "stdin": stdin }).to_string() + "\n";
+            let line = json!({ "id": id, "args": args, "stdin": stdin, "limitMs": limit_ms });
+            let line = line.to_string() + "\n";
             if server
                 .stdin
                 .write_all(line.as_bytes())
@@ -162,17 +168,17 @@ impl Server {
 }
 
 /// `mesa <args>` through the app's Command server, else spawned (bridge.rs).
-pub fn run(args: &[String], stdin: Option<&str>) -> Result<Value, String> {
+pub fn run(args: &[String], stdin: Option<&str>, limit_ms: Option<u64>) -> Result<Value, String> {
     static SERVER: OnceLock<Server> = OnceLock::new();
     let server = SERVER.get_or_init(|| {
         Server::new(|| {
-            let mut cmd = crate::bridge::mesa_command(std::env::var_os("MESA_CLI"))?;
+            let mut cmd = crate::bridge::mesa()?;
             cmd.arg("serve");
             Ok(cmd)
         })
     });
     server
-        .call(args, stdin)
+        .call(args, stdin, limit_ms)
         .unwrap_or_else(|| crate::bridge::run(args, stdin))
 }
 
@@ -197,11 +203,11 @@ mod tests {
     fn each_call_gets_its_own_reply_from_one_server() {
         let server = Server::new(echo);
         let first = server
-            .call(&["--json".into(), "sessions".into()], None)
+            .call(&["--json".into(), "sessions".into()], None, None)
             .unwrap()
             .unwrap();
         let second = server
-            .call(&["--json".into(), "doctor".into()], Some("key"))
+            .call(&["--json".into(), "doctor".into()], Some("key"), None)
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -209,7 +215,7 @@ mod tests {
             (Some(1), Some(2))
         );
         let pid = server.live.lock().unwrap().as_ref().unwrap().child.id();
-        server.call(&["x".into()], None).unwrap().unwrap();
+        server.call(&["x".into()], None, None).unwrap().unwrap();
         assert_eq!(
             server.live.lock().unwrap().as_ref().unwrap().child.id(),
             pid
@@ -220,9 +226,9 @@ mod tests {
     fn a_server_that_never_answers_hands_calls_back_to_spawn() {
         let server = Server::new(|| Ok(Command::new("/usr/bin/true")));
         // Ended with the call in flight (an error, not a second run), or before it was written.
-        let first = server.call(&["x".into()], None);
+        let first = server.call(&["x".into()], None, None);
         assert!(matches!(first, Some(Err(_)) | None), "{first:?}");
-        assert!(server.call(&["x".into()], None).is_none());
+        assert!(server.call(&["x".into()], None, None).is_none());
     }
 
     #[test]
@@ -235,10 +241,10 @@ mod tests {
             );
             Ok(cmd)
         });
-        assert!(server.call(&["x".into()], None).unwrap().is_ok());
+        assert!(server.call(&["x".into()], None, None).unwrap().is_ok());
         // Each later call gets a fresh server's answer, an in-flight error, or a spawn; never a hang.
         for _ in 0..5 {
-            let later = server.call(&["x".into()], None);
+            let later = server.call(&["x".into()], None, None);
             assert!(
                 !matches!(later, Some(Ok(ref v)) if v["ok"] != true),
                 "{later:?}"
@@ -259,15 +265,15 @@ mod tests {
             );
             Ok(cmd)
         });
-        assert!(server.call(&["x".into()], None).is_none());
+        assert!(server.call(&["x".into()], None, None).is_none());
         assert!(server.live.lock().unwrap().is_none());
-        assert!(server.call(&["x".into()], None).is_none());
+        assert!(server.call(&["x".into()], None, None).is_none());
         assert!(!server.broken.load(std::sync::atomic::Ordering::Relaxed));
     }
 
     #[test]
     fn a_server_that_cannot_start_hands_the_call_back() {
         let server = Server::new(|| Ok(Command::new("/nonexistent/mesa")));
-        assert!(server.call(&["x".into()], None).is_none());
+        assert!(server.call(&["x".into()], None, None).is_none());
     }
 }

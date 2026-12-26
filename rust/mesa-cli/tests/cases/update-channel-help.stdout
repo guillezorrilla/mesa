@@ -1,0 +1,12 @@
+Usage: mesa update channel [channel] [flags]
+
+Print the update channel, or follow stable or beta releases from the next check
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

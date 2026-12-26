@@ -1,0 +1,28 @@
+ok    tmux                           3.8
+FAIL  claude                                  not found on PATH; install with `brew install --cask claude-code`
+FAIL  codex                                   not found on PATH; install with `brew install --cask codex`
+FAIL  agy                                     not found on PATH; see https://antigravity.google/docs/cli/install/ to install
+ok    [..]
+warn  twg                                     not found on PATH; install with `brew install atlassian/twg/twg`
+warn  obsidian                                Obsidian 1.12.7+ not found at /Applications/Obsidian.app/Contents/MacOS/obsidian-cli; install with `brew install --cask obsidian`
+ok    profile dir                             [..]/.mesa/default
+ok    config keys                             [..]/.mesa/default/config.yaml
+ok    decisions                      rules    rules only
+ok    vault                                   [..]/vault
+ok    session records
+ok    claude hooks                            [..]/.claude/settings.json  claude is not installed
+ok    tmux hooks                              no server on mesa-default yet
+ok    codex hooks SessionStart                [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks UserPromptSubmit            [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks PermissionRequest           [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks PostToolUse                 [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks Interrupt                   [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks SubagentStart               [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks SubagentStop                [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks Stop                        [..]/.codex/hooks.json  codex is not installed
+ok    codex hooks SessionEnd                  [..]/.codex/hooks.json  codex is not installed
+ok    antigravity hooks                       [..]/.gemini/config/hooks.json  antigravity is not installed
+ok    antigravity mcp                         [..]/.gemini/config/mcp_config.json
+ok    tmux servers
+ok    managed
+doctor: tmux and at least one agent (claude or codex or antigravity) are required

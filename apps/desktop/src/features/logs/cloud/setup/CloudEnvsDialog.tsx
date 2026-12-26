@@ -1,5 +1,5 @@
 import type { GcpLogs } from '@mesa/core';
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 import { CloudEnvPicker } from './CloudEnvPicker';
 import { useEnvRows } from './useEnvRows';
@@ -21,7 +21,7 @@ export function CloudEnvsDialog(props: {
       testId="cloud-envs-dialog"
       title="Envs"
       description="Each env is a Logging filter applied in every project; rows of one name join."
-      wide
+      size="medium"
       submit={{
         label: `Save ${count} ${count === 1 ? 'env' : 'envs'}`,
         testId: 'save-cloud-envs',

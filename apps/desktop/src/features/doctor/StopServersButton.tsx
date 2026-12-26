@@ -1,8 +1,9 @@
-import { Loader2, Square } from 'lucide-react';
+import { Square } from 'lucide-react';
 import { useState } from 'react';
-import { useToast } from '@/components/Toast';
+import { Spinner } from '@/components/status/Spinner';
+import { useToast } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
-import { useRun } from '@/lib/useCommand';
+import { useRun } from '@/lib/calls/useCommand';
 
 /**
  * Stops the tmux servers of profiles that no longer exist (`mesa doctor --fix`), says how many,
@@ -31,7 +32,7 @@ export function StopServersButton(props: { onStopped: () => Promise<void> }) {
       disabled={stopping}
       onClick={() => void stop()}
     >
-      {stopping ? <Loader2 aria-hidden className="animate-spin" /> : <Square aria-hidden />}
+      {stopping ? <Spinner /> : <Square aria-hidden />}
       {stopping ? 'Stopping...' : 'Stop them'}
     </Button>
   );

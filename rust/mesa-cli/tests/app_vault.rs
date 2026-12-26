@@ -1,0 +1,509 @@
+//! The app cases of `mesa vault` (tests/cases), each run by tests/common.
+
+use crate::common;
+
+use common::case;
+
+#[test]
+fn example_048_vault() {
+    case(
+        "example-048-vault",
+        &[
+            "vault",
+            "save",
+            "decision",
+            "--title",
+            "Fixed clock in tide tests",
+            "--decision",
+            "Tests take the clock as a parameter",
+            "--rationale",
+            "The flake was the wall clock at midnight",
+            "--probability",
+            "inject-clock=0.8",
+            "--probability",
+            "pin-tz=0.2",
+            "--confidence",
+            "0.8",
+            "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+fn example_049_vault() {
+    case(
+        "example-049-vault",
+        &[
+            "vault",
+            "save",
+            "note",
+            "--title",
+            "Tide table sources",
+            "--text",
+            "The harbour office publishes them weekly.",
+            "--json",
+        ],
+        0,
+    );
+}
+
+#[test]
+fn vault_bases_help() {
+    case("vault-bases-help", &["vault", "bases", "--help"], 0);
+}
+
+#[test]
+fn vault_bases_json() {
+    case("vault-bases-json", &["vault", "bases", "--json"], 0);
+}
+
+#[test]
+fn vault_capture_help() {
+    case("vault-capture-help", &["vault", "capture", "--help"], 0);
+}
+
+#[test]
+fn vault_capture_json() {
+    case(
+        "vault-capture-json",
+        &["vault", "capture", "b2c3d4e5", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn vault_context_general_json() {
+    case(
+        "vault-context-general-json",
+        &["vault", "context", "--general", "--json"],
+        0,
+    );
+}
+
+#[test]
+fn vault_context_help() {
+    case("vault-context-help", &["vault", "context", "--help"], 0);
+}
+
+#[test]
+fn vault_context_json() {
+    case("vault-context-json", &["vault", "context", "--json"], 2);
+}
+
+#[test]
+fn vault_goals_help() {
+    case("vault-goals-help", &["vault", "goals", "--help"], 0);
+}
+
+#[test]
+fn vault_goals_json() {
+    case("vault-goals-json", &["vault", "goals", "--json"], 2);
+}
+
+#[test]
+fn vault_health_help() {
+    case("vault-health-help", &["vault", "health", "--help"], 0);
+}
+
+#[test]
+fn vault_health_json() {
+    case("vault-health-json", &["vault", "health", "--json"], 0);
+}
+
+#[test]
+fn vault_health_text() {
+    case("vault-health-text", &["vault", "health"], 0);
+}
+
+#[test]
+fn vault_init_help() {
+    case("vault-init-help", &["vault", "init", "--help"], 0);
+}
+
+#[test]
+fn vault_init_json() {
+    case("vault-init-json", &["vault", "init", "--json"], 0);
+}
+
+#[test]
+fn vault_init_text() {
+    case("vault-init-text", &["vault", "init"], 0);
+}
+
+#[test]
+fn vault_list_help() {
+    case("vault-list-help", &["vault", "list", "--help"], 0);
+}
+
+#[test]
+fn vault_list_json() {
+    case("vault-list-json", &["vault", "list", "--json"], 0);
+}
+
+#[test]
+fn vault_mcp_tools_json() {
+    case(
+        "vault-mcp-tools-json",
+        &["vault", "mcp", "--tools", "--json"],
+        0,
+    );
+}
+
+#[test]
+fn vault_mcp_tools_text() {
+    case("vault-mcp-tools-text", &["vault", "mcp", "--tools"], 0);
+}
+
+#[test]
+fn vault_open_help() {
+    case("vault-open-help", &["vault", "open", "--help"], 0);
+}
+
+#[test]
+fn vault_open_json() {
+    case("vault-open-json", &["vault", "open", "--json"], 3);
+}
+
+#[test]
+fn vault_open_note_json() {
+    case(
+        "vault-open-note-json",
+        &["vault", "open", "index", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn vault_read_help() {
+    case("vault-read-help", &["vault", "read", "--help"], 0);
+}
+
+#[test]
+fn vault_read_index_json() {
+    case(
+        "vault-read-index-json",
+        &["vault", "read", "index.md", "--json"],
+        0,
+    );
+}
+
+#[test]
+fn vault_read_index_text() {
+    case("vault-read-index-text", &["vault", "read", "index.md"], 0);
+}
+
+#[test]
+fn vault_read_internal_json() {
+    case(
+        "vault-read-internal-json",
+        &["vault", "read", ".obsidian", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn vault_read_json() {
+    case(
+        "vault-read-json",
+        &["vault", "read", "README.md", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn vault_read_log_json() {
+    case(
+        "vault-read-log-json",
+        &["vault", "read", "log.md", "--json"],
+        0,
+    );
+}
+
+#[test]
+fn vault_read_missing_json() {
+    case(
+        "vault-read-missing-json",
+        &["vault", "read", "notes/none.md", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn vault_read_missing_text() {
+    case(
+        "vault-read-missing-text",
+        &["vault", "read", "nowhere.md"],
+        3,
+    );
+}
+
+#[test]
+fn vault_read_nested_json() {
+    case(
+        "vault-read-nested-json",
+        &["vault", "read", "wiki/none.md", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn vault_read_outside_json() {
+    case(
+        "vault-read-outside-json",
+        &["vault", "read", "../x.md", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn vault_save_decision_accent_json() {
+    case(
+        "vault-save-decision-accent-json",
+        &[
+            "vault",
+            "save",
+            "decision",
+            "--title",
+            "Señor décision",
+            "--decision",
+            "We use tides",
+            "--rationale",
+            "Because",
+            "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+fn vault_save_decision_bad_odds_json() {
+    case(
+        "vault-save-decision-bad-odds-json",
+        &[
+            "vault",
+            "save",
+            "decision",
+            "--project",
+            "lantern-cove",
+            "--title",
+            "Odds",
+            "--decision",
+            "d",
+            "--rationale",
+            "r",
+            "--probability",
+            "a=x",
+            "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+fn vault_save_decision_general_text() {
+    case(
+        "vault-save-decision-general-text",
+        &["vault", "save", "decision", "--title", "x", "--text", "y"],
+        2,
+    );
+}
+
+#[test]
+fn vault_save_decision_help() {
+    case(
+        "vault-save-decision-help",
+        &["vault", "save", "decision", "--help"],
+        0,
+    );
+}
+
+#[test]
+fn vault_save_decision_json() {
+    case(
+        "vault-save-decision-json",
+        &[
+            "vault",
+            "save",
+            "decision",
+            "--title",
+            "x",
+            "--decision",
+            "x",
+            "--rationale",
+            "x",
+            "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+fn vault_save_note_accent_json() {
+    case(
+        "vault-save-note-accent-json",
+        &[
+            "vault",
+            "save",
+            "note",
+            "--title",
+            "Café İstanbul tides",
+            "--text",
+            "Low at noon.",
+            "--json",
+        ],
+        0,
+    );
+}
+
+#[test]
+fn vault_save_note_bad_path_json() {
+    case(
+        "vault-save-note-bad-path-json",
+        &[
+            "vault", "save", "note", "--path", "raw/x", "--title", "X", "--text", "x", "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+fn vault_save_note_help() {
+    case(
+        "vault-save-note-help",
+        &["vault", "save", "note", "--help"],
+        0,
+    );
+}
+
+#[test]
+fn vault_save_note_json() {
+    case(
+        "vault-save-note-json",
+        &["vault", "save", "note", "--title", "x", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn vault_save_note_path_json() {
+    case(
+        "vault-save-note-path-json",
+        &[
+            "vault",
+            "save",
+            "note",
+            "--path",
+            "wiki/tides/sources",
+            "--title",
+            "Sources",
+            "--text",
+            "The harbour office and the port authority.",
+            "--json",
+        ],
+        0,
+    );
+}
+
+#[test]
+fn vault_save_note_project_json() {
+    case(
+        "vault-save-note-project-json",
+        &[
+            "vault",
+            "save",
+            "note",
+            "--project",
+            "lantern-cove",
+            "--title",
+            "Low tide times",
+            "--text",
+            "Low tide at 06:10 and 18:25.",
+            "--json",
+        ],
+        0,
+    );
+}
+
+#[test]
+fn vault_save_note_text() {
+    case(
+        "vault-save-note-text",
+        &[
+            "vault",
+            "save",
+            "note",
+            "--title",
+            "Harbour office hours",
+            "--text",
+            "Open from 08:00 to 16:00 on weekdays.",
+        ],
+        0,
+    );
+}
+
+#[test]
+fn vault_save_summary_help() {
+    case(
+        "vault-save-summary-help",
+        &["vault", "save", "summary", "--help"],
+        0,
+    );
+}
+
+#[test]
+fn vault_save_summary_json() {
+    case(
+        "vault-save-summary-json",
+        &["vault", "save", "summary", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn vault_save_summary_no_session_json() {
+    case(
+        "vault-save-summary-no-session-json",
+        &["vault", "save", "summary", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn vault_search_blank_json() {
+    case(
+        "vault-search-blank-json",
+        &["vault", "search", " ", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn vault_search_empty_text() {
+    case("vault-search-empty-text", &["vault", "search"], 2);
+}
+
+#[test]
+fn vault_search_help() {
+    case("vault-search-help", &["vault", "search", "--help"], 0);
+}
+
+#[test]
+fn vault_search_json() {
+    case("vault-search-json", &["vault", "search", "--json"], 2);
+}
+
+#[test]
+fn vault_status_help() {
+    case("vault-status-help", &["vault", "status", "--help"], 0);
+}
+
+#[test]
+fn vault_status_json() {
+    case("vault-status-json", &["vault", "status", "--json"], 0);
+}
+
+#[test]
+fn vault_status_text() {
+    case("vault-status-text", &["vault", "status"], 0);
+}

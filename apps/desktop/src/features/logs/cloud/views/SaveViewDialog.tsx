@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Input } from '@/components/ui/input';
-import type { CloudFilters } from '@/lib/client/logs';
+import type { CloudFilters } from '@/lib/client/projects/logs';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
 
 /** Names `filters` (or a query an Ask ran) as a saved view and saves it; one of the same name is replaced. */

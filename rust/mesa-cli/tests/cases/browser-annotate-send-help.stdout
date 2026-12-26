@@ -1,0 +1,21 @@
+Usage: mesa browser annotate-send <session> --url <string> --title <string> --selector <string> --text <string> --comment <string> --selection-profile <string> --source <string> --revision <string> [flags]
+
+Recheck and send a page annotation through the session guardrail
+
+Flags:
+  --url <string>                Selected page URL
+  --title <string>              Selected page title
+  --selector <string>           Selected element selector
+  --text <string>               Bounded visible element text
+  --comment <string>            Person-written annotation
+  --selection-profile <string>  Profile of the selection
+  --source <string>             Source from annotate-preview
+  --revision <string>           Revision from annotate-preview
+  --yes                         Send past a guardrail ask after confirmation
+  --no-from                     Send as a person, not another Mesa session
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,0 +1,15 @@
+Usage: mesa discover [flags]
+
+Subcommands:
+  discover adopt <path> [more...]  Register project folders unless registered, and adopt their recent native conversations as resumable sessions under their own names, over one scan; with several paths --json prints {items}, one per folder; exits 2 when any item failed
+
+List the project folders, running sessions, and recent Claude Code and Codex conversations on this machine that no profile has
+
+Flags:
+  --days <string>  How many days back to look, 1 to 365 (default: 30)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

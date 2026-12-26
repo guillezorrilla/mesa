@@ -1,0 +1,15 @@
+Usage: mesa bots import <file> [flags]
+
+Make a bot from a file of mesa bots export: every rule and check-in switched off, and a permission mode that asks. Shows what is in the file, and what this Mesa skips, and asks first
+
+Flags:
+  --name <string>     The bot's name here; default: the file's
+  --project <string>  The project it works on; default: none (General)
+  --check             Make nothing: show what is in the file and what would be skipped
+  --yes               Do not ask
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

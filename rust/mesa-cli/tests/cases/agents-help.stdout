@@ -1,0 +1,19 @@
+Usage: mesa agents [flags]
+
+Subcommands:
+  agents models           List the models Claude Code, Codex and an installed Antigravity CLI offer now, as each says itself: the newest of each family, with what it is for, its context size and which one is the default
+  agents accounts         Say which agents are on this computer and signed in, as each says itself; no sign-in is read
+  agents sign-in <agent>  Sign an agent in on this Linux machine, installing it when it is not there: it prints the page to open, and reads the code the page gives from stdin (mesa machines sign-in runs it from a Mac)
+  agents trust <answer>   Answer once for all agents on this computer whether they run in your projects' folders without asking first: projects, or ask to be asked for each folder (mesa machines setup --trust runs it from a Mac)
+  agents welcome <agent>  Show an agent's own first questions, such as its terms, in this terminal until you answered them (mesa machines welcome runs it from a Mac)
+
+Show qualified native agent operations and unsupported capabilities
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

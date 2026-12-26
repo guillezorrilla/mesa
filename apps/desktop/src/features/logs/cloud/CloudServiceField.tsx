@@ -1,8 +1,8 @@
 import type { CloudService } from '@mesa/core';
 import { ChevronDown } from 'lucide-react';
-import { PickMenu } from '@/components/PickMenu';
+import { PickMenu } from '@/components/controls/PickMenu';
 import { Button } from '@/components/ui/button';
-import { useOptional } from '@/lib/useCommand';
+import { useOptional } from '@/lib/calls/useCommand';
 import { serviceColor } from '../shared/logLines';
 
 /** The value standing for every service: picking it clears the others. */

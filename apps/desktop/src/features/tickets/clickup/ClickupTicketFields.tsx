@@ -1,10 +1,8 @@
 import { Flag } from 'lucide-react';
 import { Fragment } from 'react';
-import { FieldRow } from '../FieldRow';
-import type { TicketFieldsProps } from '../ticketFields';
-import { clickupHex } from './ClickupStatus';
-
-const none = <span className="text-muted-foreground">None</span>;
+import { FieldRow, NONE } from '../panel/FieldRow';
+import type { TicketFieldsProps } from '../panel/ticketFields';
+import { clickupHex } from './clickupHex';
 
 /** ClickUp's fields after Status and Assignees: priority with its flag, tags, due date, and the List it is in. */
 export function ClickupTicketFields({ ticket, detail }: TicketFieldsProps<'clickup'>) {
@@ -22,7 +20,7 @@ export function ClickupTicketFields({ ticket, detail }: TicketFieldsProps<'click
             {priority}
           </>
         ) : (
-          none
+          NONE
         )}
       </FieldRow>
       {detail && (
@@ -34,7 +32,7 @@ export function ClickupTicketFields({ ticket, detail }: TicketFieldsProps<'click
                     {tag.name}
                   </span>
                 ))
-              : none}
+              : NONE}
           </FieldRow>
           <FieldRow name="Due date">
             {detail.due
@@ -42,7 +40,7 @@ export function ClickupTicketFields({ ticket, detail }: TicketFieldsProps<'click
                   month: 'short',
                   day: 'numeric',
                 })
-              : none}
+              : NONE}
           </FieldRow>
           <FieldRow name="List" className="flex flex-wrap items-center gap-1">
             {detail.path.map((part, at) => (

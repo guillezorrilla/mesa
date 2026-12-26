@@ -1,0 +1,45 @@
+import type { MachineMove } from '@mesa/core';
+import { useCallback, useEffect, useState } from 'react';
+import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
+import { usePlace } from '@/lib/place/usePlace';
+import { useEvery } from '@/lib/time/useEvery';
+import { answered, askMac } from '../askMac';
+
+const LOOK_MS = 1000;
+
+/**
+ * The move of this Mac to the machine `name`, as the Mac's journal has it, so a window that was closed
+ * finds it again. `copy` runs it, and ends when it ended; `error` says why it did not go well.
+ */
+export function useMachineMove(name: string) {
+  const { mac, changed } = usePlace();
+  const [read, setRead] = useState<{ move?: MachineMove | undefined }>();
+  /** Why the first look gave nothing: what was copied before is not known then. */
+  const [unread, setUnread] = useState<string>();
+  const [copying, setCopying] = useState(false);
+  const [error, setError] = useState<string>();
+  const look = useCallback(async () => {
+    setUnread(undefined);
+    const answer = await answered(mac?.look('machines.moves'));
+    if (!answer.ok) {
+      setUnread(answer.error.message);
+      return undefined;
+    }
+    const open = answer.data.filter((each) => each.to === name && each.state !== 'undone');
+    setRead({ move: open.at(-1) });
+    return open.at(-1);
+  }, [mac, name]);
+  useEffect(() => void look(), [look]);
+  const busy = copying || !!read?.move?.progress;
+  useEvery(look, busy ? LOOK_MS : undefined);
+  const copy = async (choice: MachineMoveChoice) => {
+    setError(undefined);
+    setCopying(true);
+    const answer = await askMac(mac, 'machines.moves.copy', { name, ...choice });
+    if (!answer.ok) setError(answer.error.message);
+    changed(name);
+    await look();
+    setCopying(false);
+  };
+  return { move: read?.move, loaded: !!read, unread, busy, error, look, copy };
+}

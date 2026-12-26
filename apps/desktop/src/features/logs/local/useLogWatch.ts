@@ -1,8 +1,8 @@
 import type { LogSource } from '@mesa/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useLook } from '@/lib/calls/useCommand';
 import { useKept } from '@/lib/keptValue';
-import { useCall } from '@/lib/useCommand';
-import { useWindowFocused } from '@/lib/useWindowFocused';
+import { useWindowFocused } from '@/lib/window/useWindowFocused';
 import { type KeyedEntry, keyed, LEVEL_FILTERS, type LevelFilter } from '../shared/logLines';
 
 /** How often the open panel reads its source while Live. */
@@ -20,7 +20,7 @@ const TAIL = 500;
  * the last read lights it unless the panel shows Errors; showing Errors clears it.
  */
 export function useLogWatch(project: string | undefined, open: boolean) {
-  const call = useCall();
+  const look = useLook();
   const focused = useWindowFocused();
   const [kept, keep] = useKept(project && `mesa.logs.source.${project}`);
   const [sources, setSources] = useState<{ project: string; list: LogSource[] }>();
@@ -38,26 +38,25 @@ export function useLogWatch(project: string | undefined, open: boolean) {
   /** The error keys the source read last had; another source's starts anew, lighting nothing. */
   const errors = useRef<{ source: string; keys: Set<string> }>(undefined);
   const watchingErrors = open && level === 'error';
-  const watchingRef = useRef(watchingErrors);
-  watchingRef.current = watchingErrors;
+  if (watchingErrors && dot) setDot(false);
+  const newError = useEffectEvent(() => {
+    if (!watchingErrors) setDot(true);
+  });
   const listed = sources?.project === project ? sources?.list : undefined;
   // The kept choice while it is listed (or before the list is read); none until the person picks one.
   const source = kept && (!listed || listed.some((each) => each.id === kept)) ? kept : undefined;
 
   const refreshSources = useCallback(async () => {
     if (!project) return;
-    const found = await call('logs.sources', { project });
+    const found = await look('logs.sources', { project });
     setSourcesFailure(found.ok ? undefined : found.error.message);
     if (found.ok) setSources({ project, list: found.data.sources });
-  }, [call, project]);
+  }, [look, project]);
   // Open, it reads them each time; closed, once per project, so the dot has a source to watch.
   const unlisted = !listed;
   useEffect(() => {
     if (open || unlisted) void refreshSources();
   }, [open, unlisted, refreshSources]);
-  useEffect(() => {
-    if (watchingErrors) setDot(false);
-  }, [watchingErrors]);
 
   const reading = Boolean(project && source && focused && (!open || live));
   /** The source a read is out for: one for another source never holds a new one back. */
@@ -68,7 +67,7 @@ export function useLogWatch(project: string | undefined, open: boolean) {
     const read = () => {
       if (busy.current === source) return;
       busy.current = source;
-      void call('logs.read', { source, project, tail: TAIL })
+      void look('logs.read', { source, project, tail: TAIL })
         .then((result) => {
           if (gone) return;
           if (!result.ok) return setFailure({ source, message: result.error.message });
@@ -76,8 +75,7 @@ export function useLogWatch(project: string | undefined, open: boolean) {
           const entries = keyed(result.data.entries, last);
           const now = new Set(entries.filter((e) => e.level === 'error').map((e) => e.key));
           const before = errors.current?.source === source ? errors.current.keys : undefined;
-          if (before && [...now].some((key) => !before.has(key)) && !watchingRef.current)
-            setDot(true);
+          if (before && [...now].some((key) => !before.has(key))) newError();
           errors.current = { source, keys: now };
           setFailure(undefined);
           // An idle log reads the same each time: keep the list, so nothing renders again.
@@ -96,7 +94,7 @@ export function useLogWatch(project: string | undefined, open: boolean) {
       gone = true;
       window.clearInterval(timer);
     };
-  }, [reading, open, call, project, source]);
+  }, [reading, open, look, project, source]);
 
   return {
     project,

@@ -1,7 +1,7 @@
 import type { CloudDeploy, CloudLogEntry, CloudVolume } from '@mesa/core';
-import type { CloudFilters } from '@/lib/client/logs';
-import { useOptional } from '@/lib/useCommand';
-import { useDeploys } from '../useDeploys';
+import { useOptional } from '@/lib/calls/useCommand';
+import type { CloudFilters } from '@/lib/client/projects/logs';
+import { useDeploys } from '../deploys/useDeploys';
 import { CloudLogsChart } from './CloudLogsChart';
 
 /** The chart from a log-based metric's counts (Cloud Monitoring), summed across the view's projects. */

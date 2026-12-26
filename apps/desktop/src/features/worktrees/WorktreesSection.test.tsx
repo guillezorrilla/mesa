@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
+import { useCommand } from '@/lib/calls/useCommand';
 import { deferred, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
-import { useCommand } from '@/lib/useCommand';
 import { WorktreesSection } from './WorktreesSection';
 
 const ROWS = [
@@ -34,12 +34,13 @@ function Section() {
       onSession={() => {}}
       onNewSession={() => {}}
       onNewWorktree={() => {}}
+      onChanges={() => {}}
     />
   ) : null;
 }
 
 const cardNames = () =>
-  [...document.querySelectorAll('[data-testid="worktree-card"] .font-mono[title]')].map(
+  [...document.querySelectorAll('[data-testid="worktree-row"] .font-mono[title]')].map(
     (name) => name.textContent,
   );
 const sortMenu = () => document.querySelector<HTMLSelectElement>('[aria-label="Sort worktrees"]');

@@ -1,11 +1,25 @@
 import type { InboxFix, InboxItem } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
-import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
+import {
+  Building2,
+  CircleAlert,
+  CircleCheck,
+  FolderGit2,
+  Info,
+  ShieldCheck,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
+import { IconButton } from '@/components/controls/IconButton';
+import { Muted } from '@/components/text/Muted';
+import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { GateOptions } from '@/features/tasks/GateOptions';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
+import { LimitNotice } from './LimitNotice';
+import { NoticeButton } from './NoticeButton';
 import { ReleaseNotesPanel } from './ReleaseNotesPanel';
+import { SlackStrangerNotice } from './SlackStrangerNotice';
 
 /** What each Doctor fix's button says. */
 const FIX_LABEL: Record<InboxFix, string> = {
@@ -22,6 +36,10 @@ const ICON = {
   finished: [CircleCheck, 'text-state-idle'],
   subagent: [Info, 'text-muted-foreground'],
   release: [Info, 'text-state-working'],
+  coordinator: [ShieldCheck, 'text-muted-foreground'],
+  limit: [TriangleAlert, 'text-state-waiting'],
+  cleanup: [FolderGit2, 'text-muted-foreground'],
+  library: [Building2, 'text-state-working'],
 } as const;
 
 /**
@@ -34,14 +52,15 @@ export function NotificationRow(props: {
   onOpen: (item: InboxItem) => void;
   onRead: (item: InboxItem) => void;
   onFix: (fix: InboxFix) => void;
+  /** Lets the Slack member a notice names ask. */
+  onAllow: (member: string) => void;
   onClear: (item: InboxItem) => void;
   /** After a gate option was picked: the refused resolve's reason, if any. */
   onGateDone: (refused?: string) => Promise<unknown>;
 }) {
+  const now = useNow();
   const { item } = props;
   const [Icon, tone] = ICON[item.kind];
-  const pill =
-    'rounded-full bg-accent px-3 py-1 text-xs font-medium hover:bg-accent/70 disabled:opacity-50';
   return (
     <li
       data-testid="inbox-item"
@@ -67,36 +86,37 @@ export function NotificationRow(props: {
             >
               {item.title}
             </button>
-            <Muted size="xs">{item.detail ?? item.sessionTitle ?? ''}</Muted>
+            <Muted size="xs" className={cn(item.kind === 'cleanup' && 'font-mono')}>
+              {item.detail ?? item.sessionTitle ?? ''}
+            </Muted>
           </>
         )}
         {item.kind === 'doctor' && (
           <div className="flex flex-wrap gap-2 pt-1">
             {item.fix && (
-              <button
-                type="button"
-                className={pill}
-                disabled={props.busy}
-                onClick={() => item.fix && props.onFix(item.fix)}
-              >
+              <NoticeButton disabled={props.busy} onClick={() => item.fix && props.onFix(item.fix)}>
                 {FIX_LABEL[item.fix]}
-              </button>
+              </NoticeButton>
             )}
-            <button type="button" className={pill} onClick={() => props.onOpen(item)}>
-              Open Doctor
-            </button>
+            <NoticeButton onClick={() => props.onOpen(item)}>Open Doctor</NoticeButton>
           </div>
         )}
         {item.gate && <GateOptions gate={item.gate} onDone={props.onGateDone} />}
-        {item.kind === 'automation' && (
-          <button type="button" className={pill} onClick={() => props.onOpen(item)}>
-            Review automation
-          </button>
+        {item.kind === 'limit' && <LimitNotice item={item} onOpen={() => props.onOpen(item)} />}
+        {item.kind === 'library' && (
+          <NoticeButton onClick={() => props.onOpen(item)}>Company library</NoticeButton>
+        )}
+        {item.kind === 'cleanup' && <CleanupSettingsButton />}
+        {item.kind === 'automation' && !item.slack && (
+          <NoticeButton onClick={() => props.onOpen(item)}>Review automation</NoticeButton>
+        )}
+        {item.slack && 'channel' in item.slack && (
+          <SlackStrangerNotice {...item.slack} busy={props.busy} onAllow={props.onAllow} />
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <time dateTime={item.at} className="text-xs text-muted-foreground">
-          {timeAgo(item.at, Date.now())}
+          {timeAgo(item.at, now)}
         </time>
         <IconButton
           label={`Clear ${item.title}`}
@@ -107,5 +127,15 @@ export function NotificationRow(props: {
         />
       </div>
     </li>
+  );
+}
+
+/** A cleanup notice's way to the setting that ran it. */
+function CleanupSettingsButton() {
+  const openSettings = useOpenSettings();
+  return (
+    <NoticeButton disabled={!openSettings} onClick={() => openSettings?.('git')}>
+      Cleanup settings
+    </NoticeButton>
   );
 }

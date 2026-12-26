@@ -1,0 +1,13 @@
+Usage: mesa git branch create <project> <name> [flags]
+
+Create a local branch from HEAD or an explicit commit ref
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --base <string>      Start from this commit ref (default: HEAD)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,0 +1,13 @@
+Usage: mesa skills read <id> [flags]
+
+Preview a skill file with its revision
+
+Flags:
+  --project <string>  Registered project scope
+  --file <string>     Listed skill support file (default: SKILL.md)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

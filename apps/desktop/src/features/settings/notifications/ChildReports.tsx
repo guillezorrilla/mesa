@@ -1,5 +1,5 @@
 import { Network } from 'lucide-react';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { ToggleField } from '../controls/ToggleField';
 import { SettingRow } from '../SettingRow';
 

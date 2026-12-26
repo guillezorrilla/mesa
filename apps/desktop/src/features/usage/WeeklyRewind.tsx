@@ -1,11 +1,13 @@
 import { money } from '@mesa/core/browser';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { Muted } from '@/components/Muted';
+import { RetryAlert } from '@/components/status/RetryAlert';
+import { Working } from '@/components/status/Working';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useOpenInObsidian } from '@/features/vault/useOpenInObsidian';
-import { useCommand } from '@/lib/useCommand';
-import { compact } from './format';
+import { useOpenInObsidian } from '@/features/vault/obsidian/useOpenInObsidian';
+import { useCommand } from '@/lib/calls/useCommand';
+import { compact } from './spend/format';
 
 /** The folded Weekly Rewind; its notes and sessions load only once it is opened. */
 export function WeeklyRewind(props: { onSession: (id: string) => void }) {
@@ -16,7 +18,7 @@ export function WeeklyRewind(props: { onSession: (id: string) => void }) {
       <button
         type="button"
         aria-expanded={open}
-        className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
+        className="mb-2 flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         onClick={() => setOpen((last) => !last)}
       >
         <Chevron aria-hidden className="size-3" /> Weekly rewind
@@ -30,7 +32,18 @@ function RewindBody(props: { onSession: (id: string) => void }) {
   const rewind = useCommand('rewind.week');
   const { openNote } = useOpenInObsidian();
   const data = rewind.data;
-  if (!data) return <Muted size="xs">{rewind.busy ? 'Loading...' : ''}</Muted>;
+  if (!data)
+    return rewind.error ? (
+      <RetryAlert
+        title="The week could not be read"
+        message={rewind.error.message}
+        onRetry={rewind.refresh}
+      />
+    ) : (
+      <div className="flex justify-center py-6">
+        <Working>Reading your week</Working>
+      </div>
+    );
   return (
     <div
       data-testid="weekly-rewind"

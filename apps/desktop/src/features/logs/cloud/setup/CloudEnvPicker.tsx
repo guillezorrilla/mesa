@@ -1,5 +1,7 @@
 import { Plus, X } from 'lucide-react';
-import { RetryAlert } from '@/components/RetryAlert';
+import { IconButton } from '@/components/controls/IconButton';
+import { RetryAlert } from '@/components/status/RetryAlert';
+import { Working } from '@/components/status/Working';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -61,9 +63,11 @@ export function CloudEnvPicker(props: {
         )}
         {!suggested.length && !props.error && (
           <li className="px-3 py-2.5 text-xs text-muted-foreground">
-            {props.busy
-              ? 'Looking for GKE clusters and Cloud Run services'
-              : 'No GKE cluster or env-suffixed Cloud Run service found: add a custom env, or none to read everything.'}
+            {props.busy ? (
+              <Working>Looking for GKE clusters and Cloud Run services.</Working>
+            ) : (
+              'No GKE cluster or env-suffixed Cloud Run service found: add a custom env, or none to read everything.'
+            )}
           </li>
         )}
       </ul>
@@ -83,14 +87,11 @@ export function CloudEnvPicker(props: {
             value={row.filter}
             onChange={(event) => change(i, { filter: event.currentTarget.value })}
           />
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Remove env"
+          <IconButton
+            icon={X}
+            label="Remove env"
             onClick={() => props.onRows(rows.filter((_, j) => j !== i))}
-          >
-            <X aria-hidden />
-          </Button>
+          />
         </div>
       ))}
       <Button

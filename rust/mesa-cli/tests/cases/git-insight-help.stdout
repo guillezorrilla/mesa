@@ -1,0 +1,12 @@
+Usage: mesa git insight <project> [flags]
+
+Read local repository facts and branch-matched PR outcomes when gh is available
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

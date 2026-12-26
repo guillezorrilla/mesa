@@ -73,5 +73,3 @@ export function phoneLine(
     path: () => paths.path(),
   };
 }
-
-export type PhoneLine = ReturnType<typeof phoneLine>;

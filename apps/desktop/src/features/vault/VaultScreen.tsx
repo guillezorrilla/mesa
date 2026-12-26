@@ -1,25 +1,32 @@
 import type { BasesWritten, VaultInventory, VaultStatus } from '@mesa/core';
 import { ExternalLink, FolderPlus, Settings2, Table2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Muted } from '@/components/Muted';
-import { PageHeader } from '@/components/PageHeader';
-import { useToast, warningOf } from '@/components/Toast';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { useToast, warningOf } from '@/components/status/Toast';
+import { WorkingState } from '@/components/status/WorkingState';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/useAct';
-import { CommandScope, useCall, useRun } from '@/lib/useCommand';
-import { useOpenInObsidian } from './useOpenInObsidian';
+import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
+import { useAct } from '@/lib/calls/useAct';
+import { CommandScope, useCall, useRun } from '@/lib/calls/useCommand';
+import { useNavigate } from '@/lib/window/useNavigate';
+import { VaultBrowser } from './browse/VaultBrowser';
+import { useOpenInObsidian } from './obsidian/useOpenInObsidian';
+import { ProjectKnowledge } from './overview/ProjectKnowledge';
+import { VaultHealthPanel } from './upkeep/VaultHealthPanel';
+import { VaultTidyPanel } from './upkeep/VaultTidyPanel';
 import { useVaultLook } from './useVaultLook';
-import { VaultBrowser } from './VaultBrowser';
-import { VaultHealthPanel } from './VaultHealthPanel';
 import { VaultEmpty, VaultNotLaidOut, VaultUnlisted } from './VaultState';
 
 /** The listed vault's browser and Bases action share the existing remount boundary. */
 function VaultContent(props: {
   inventory: VaultInventory;
   looks: number;
+  refresh: () => Promise<void>;
   status?: VaultStatus;
   query: string;
   path?: string;
+  opened?: { project?: string };
   actions: ReactNode;
   setup: ReactNode;
 }) {
@@ -29,6 +36,9 @@ function VaultContent(props: {
   const [writing, setWriting] = useState(false);
   const [bases, setBases] = useState<BasesWritten>();
   const [selected, setSelected] = useState(props.path);
+  const [project, setProject] = useProjectFilter(props.opened);
+  const navigate = useNavigate();
+  const browser = useRef<HTMLDivElement>(null);
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -63,7 +73,19 @@ function VaultContent(props: {
           Bases: wrote {bases.written.length}, kept {bases.kept.length}.
         </Muted>
       )}
+      {project && (
+        <ProjectKnowledge
+          key={project}
+          project={project}
+          onItem={(path) => {
+            setSelected(path);
+            browser.current?.scrollIntoView({ block: 'start' });
+          }}
+          onImport={navigate && (() => navigate({ kind: 'project', name: project, tab: 'import' }))}
+        />
+      )}
       <VaultHealthPanel onSelect={setSelected} />
+      <VaultTidyPanel onSelect={setSelected} onMoved={props.refresh} />
       {inventory.total === 0 ? (
         <VaultEmpty
           vault={inventory.vault}
@@ -72,13 +94,17 @@ function VaultContent(props: {
       ) : (
         <>
           {status && !status.ok && <VaultNotLaidOut status={status} actions={props.setup} />}
-          <VaultBrowser
-            inventory={inventory}
-            looks={props.looks}
-            query={props.query}
-            selected={selected}
-            onSelect={setSelected}
-          />
+          <div ref={browser}>
+            <VaultBrowser
+              inventory={inventory}
+              looks={props.looks}
+              query={props.query}
+              project={project}
+              onProject={setProject}
+              selected={selected}
+              onSelect={setSelected}
+            />
+          </div>
         </>
       )}
     </>
@@ -87,16 +113,20 @@ function VaultContent(props: {
 
 /**
  * Every item in the active profile's vault (`mesa vault list`), kept current (useVaultLook), in
- * the browser; or why there are none, with the fix. The browser is the listed vault's: when the
+ * the browser, over one project's knowledge when it is narrowed to one; or why there are none, with
+ * the fix. The browser is the listed vault's: when the
  * profile's vault changes, its filters, search, selection and Bases feedback start over.
  */
 export function VaultScreen({
   query = '',
   path,
+  opened,
   onSettings,
 }: {
   query?: string;
   path?: string;
+  /** The view that opened it, on one project when it names one. */
+  opened?: { project?: string };
   onSettings?: () => void;
 }) {
   const look = useVaultLook();
@@ -105,7 +135,7 @@ export function VaultScreen({
   const { acting, act } = useAct();
   const setup = (
     <Button
-      variant="outline"
+      size="sm"
       disabled={acting}
       onClick={() =>
         void act(async () => {
@@ -144,9 +174,11 @@ export function VaultScreen({
             key={JSON.stringify([look.list.data.vault, query, path])}
             inventory={look.list.data}
             looks={look.count}
+            refresh={look.refresh}
             status={look.status}
             query={query}
             path={path}
+            opened={opened}
             actions={actions}
             setup={setup}
           />
@@ -160,15 +192,22 @@ export function VaultScreen({
             </Button>
           </PageHeader>
           {!look ? (
-            <Muted>Reading the vault...</Muted>
+            <div className="grid min-h-[50vh]">
+              <WorkingState>Reading the vault</WorkingState>
+            </div>
           ) : !look.list.ok ? (
             <VaultUnlisted
               error={look.list.error}
               status={look.status}
+              onRetry={look.refresh}
               actions={
                 <>
                   {look.list.error.code === 'not_found' && look.status && setup}
-                  {settings}
+                  {onSettings && (
+                    <Button size="sm" variant="outline" onClick={onSettings}>
+                      <Settings2 aria-hidden /> Vault settings
+                    </Button>
+                  )}
                 </>
               }
             />

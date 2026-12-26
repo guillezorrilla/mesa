@@ -10,9 +10,6 @@ import { AGENT_STATES } from '../../agents/states.js';
  */
 export const SESSION_STATES = [...AGENT_STATES, 'queued', 'stopped'] as const;
 export type SessionState = (typeof SESSION_STATES)[number];
-/** Whether Faro places a session in this state, rather than Mesa holding it there. */
-export const isAgentState = (state: SessionState) =>
-  (AGENT_STATES as readonly string[]).includes(state);
 
 /** States a session does not leave on its own; distinct from ended (stopped, with `endedAt`). */
 export const FINAL_STATES: ReadonlySet<SessionState> = new Set(['done', 'failed', 'stopped']);

@@ -5,9 +5,9 @@ import { PhoneBetaOffer } from '@/features/phone/PhoneBetaDialog';
 import type { SettingsCategory } from '@/features/settings/categories';
 import { SettingsDialog } from '@/features/settings/SettingsDialog';
 import { UsageDialog } from '@/features/usage/UsageDialog';
-import type { CommandState } from '@/lib/useCommand';
-import type { WorkspaceView } from '@/lib/workspaceView';
-import type { Overlay } from './navigation';
+import type { CommandState } from '@/lib/calls/useCommand';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
+import type { Overlay } from './navigation/navigation';
 
 /**
  * The dialogs that open over the current view: Keyboard shortcuts, Settings, Usage, Feedback, and
@@ -16,7 +16,8 @@ import type { Overlay } from './navigation';
 export function WorkspaceOverlays(props: {
   overlay: Overlay | undefined;
   onOverlay: (overlay: Overlay | undefined) => void;
-  settingsCategory: SettingsCategory | undefined;
+  /** Where Settings opens; its first page when unset. */
+  settings: { category: SettingsCategory; project?: string } | undefined;
   config: CommandState<Config>;
   doctor: CommandState<DoctorReport>;
   /** Reloads the project list. */
@@ -41,7 +42,8 @@ export function WorkspaceOverlays(props: {
       <SettingsDialog
         open={overlay === 'settings'}
         onOpenChange={(open) => onOverlay(open ? 'settings' : undefined)}
-        category={props.settingsCategory}
+        category={props.settings?.category}
+        project={props.settings?.project}
         doctor={doctor.data}
         doctorBusy={doctor.busy}
         onRecheck={() => void doctor.refresh()}

@@ -80,6 +80,51 @@ export const click = (element: HTMLElement | undefined) =>
     element?.click();
   });
 
+/** The items of the menu that is open. */
+export const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+
+/** Lets a closing menu or dialog give focus back, which it does a tick later. */
+export const focusBack = () => act(() => new Promise<void>((done) => setTimeout(done)));
+
+/** Opens `place` (vault, map, daily, doctor, shortcuts) from the sidebar's More menu. */
+export async function openMore(place: string) {
+  await click(
+    document.querySelector<HTMLElement>('[data-testid="workspace-sidebar"] [aria-label="More"]') ??
+      undefined,
+  );
+  const item = document.querySelector<HTMLElement>(`[role="menuitem"][data-testid="nav-${place}"]`);
+  if (!item) throw new Error(`no ${place} in the More menu`);
+  await click(item);
+  // A person's next click comes after that.
+  await focusBack();
+}
+
+/** Opens the Grid from Search. */
+export async function openGrid() {
+  await click(document.querySelector<HTMLElement>('[data-testid="search-trigger"]') ?? undefined);
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[data-testid="palette-hit"]')].find((hit) =>
+      hit.textContent?.includes('Open Grid View'),
+    ),
+  );
+}
+
+/** Go to Sessions, by its shortcut. */
+export const goToSessions = () =>
+  act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', metaKey: true, bubbles: true }));
+  });
+
+/** Opens the selected session's Session actions, and picks `label` when one is given. */
+export async function sessionAction(label?: string) {
+  const trigger = document.querySelector<HTMLElement>('[aria-label="Session actions"]');
+  if (trigger?.getAttribute('aria-expanded') !== 'true') await click(trigger ?? undefined);
+  if (!label) return;
+  const item = menuItems().find((each) => each.textContent?.trim() === label);
+  if (!item) throw new Error(`no session action ${label}`);
+  await click(item);
+}
+
 /** Picks `value` in a select as a person does: the change event React's onChange reads. */
 export const choose = (select: HTMLElement | undefined, value: string) =>
   act(async () => {
@@ -87,8 +132,38 @@ export const choose = (select: HTMLElement | undefined, value: string) =>
     select?.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
+/** Picks `name` in the list a PickerField's `trigger` opens. */
+export async function pick(trigger: HTMLElement | null | undefined, name: string) {
+  await click(trigger ?? undefined);
+  const row = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find((each) =>
+    each.textContent?.startsWith(name),
+  );
+  if (!row) throw new Error(`no ${name} to pick`);
+  await click(row);
+}
+
 export const cells = (row: HTMLElement | undefined) =>
   [...(row?.querySelectorAll('td') ?? [])].map((td) => td.textContent);
 
 /** Lets a terminal attach: the fake pty's open and ready settle. */
 export const attached = () => act(async () => new Promise((done) => setTimeout(done, 20)));
+
+/** A button by its words. */
+export const button = (words: string) =>
+  [...document.querySelectorAll('button')].find((each) => each.textContent?.trim() === words);
+
+/** A segmented control's option by its words. */
+export const radio = (words: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (own) => own.textContent === words,
+  );
+
+/** A tab by how its words start. */
+export const tab = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((each) =>
+    each.textContent?.startsWith(name),
+  );
+
+/** The first element with that aria-label. */
+export const labelled = (label: string) =>
+  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;

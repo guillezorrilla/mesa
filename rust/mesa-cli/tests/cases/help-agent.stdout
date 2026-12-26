@@ -1,0 +1,122 @@
+# mesa commands
+
+Each command family, with its subcommands. Global flags: --profile, --json, --help, --version.
+
+- about: licenses
+- adopt
+- agents: models, accounts, sign-in, trust, welcome
+- archive
+- attach
+- awake
+- automations: list, install, uninstall, status, tick, approve, cancel, add, edit, remove, enable, disable
+- tickets: scopes, show, assign, progress, activity, statuses, move, comment, views, views add, views rename, views remove, preview, follow, unfollow, tracker, prompt, defaults, last-project, fields, fields set, boards, filters, repos, repo, locations, saved-views, teams, team
+- backup: create, restore
+- bots: create, templates, suggest, suggest accept, suggest dismiss, avatars, list, show, set, remove, chat, ask, pause, resume, fresh, heartbeat, checkins, goals, goals add, goals edit, goals pause, goals resume, goals done, goals reopen, goals remove, milestones add, milestones edit, milestones pause, milestones resume, milestones done, milestones reopen, milestones remove, reading, propose, proposals, apply, decline, undo, ask-again, export, import, reports, dashboard, dashboard keep, dashboard discard, usage, remember, forget, items, items add, items show, items set, items link, items close, items seen
+- advisor: log, ask, plan, answer, go, correct, check, record
+- browser: annotate-preview, annotate-send, select, clear, external
+- chat
+- code: sign-in, sign-out, use, identity, credential, gh
+- commands
+- config: set
+- dependency
+- decide
+- decisions: key set, key list, key remove, use, place, evaluate, context, advise, status, log, off, on, prepare, mcp
+- daily
+- diagnostics
+- diff
+- discover: adopt
+- doctor: install
+- obsidian: manager, vaults
+- feedback
+- phone: beta, pair, push, push-test, serve, status, unpair
+- installs
+- files: copy, create, delete, editors, find, import, launch, link, list, open, preview, read, rename, reveal, search, show, table, tree, write
+- fork
+- force-start
+- goal
+- git: blame, branch checkout, branch create, branch delete, branches, checkout, cherry-pick, commit, compare, diff, discard, fix, graph, insight, log, message, pr-text, pull, push, resolve, revert, stage, stash apply, stash create, stash drop, stash pop, stashes, status, tracking, unstage
+- grid: save, remove
+- guardrail: check
+- handoff
+- history: search
+- help
+- hook: tmux, ask-guard, plan-guard
+- host
+- hooks: install, status, uninstall
+- image: preview, send
+- import: list, refresh, status, goal
+- init
+- instructions: list, read, write
+- log
+- logs: sources, request, modules, file, run, files, add, remove, gcp, setup, projects, envs, star, login, enable, errors, errors samples, counts, volume, deploys, views import-metrics, views export, views import, ask, query, queries, asks, asking, session
+- map
+- notifications: read, clear, deliver, delivery, delivered
+- open
+- worker
+- merge
+- wait
+- ports
+- pr-events
+- report
+- reports: reply, deny, allow
+- check
+- tasks: create, show, retry, cancel
+- gates: create, advise, resolve
+- prs: setup, show, diff, file, checks, log, send, create, draft, drafts, edit-draft, discard, ask, keep, finish, resolve, start, defaults, publish, merge, verdict, voice
+- profile: list, create, rename, move, moves, moves finish, moves undo, remove, use, open
+- prompts: save, remove
+- queue: list, remove
+- projects: clone, discover, set, trust, update, visit
+- read
+- receipts: show
+- register
+- progress
+- prompt
+- answer
+- interrupt
+- rename
+- rewind
+- impact: mark
+- review: responses, preview, send, changes, change-preview, change-send, notes, notes add, notes edit, notes remove, notes send, notes resolve, notes clear
+- resize
+- resume
+- rm
+- run
+- search
+- send
+- machines: list, add, connect, install, create, delete, let-in, test, remove, hosts, terminal, setup, sign-in, welcome, code, vault new, vault send, vault sync, vault open, move, moves, moves undo, moves use, arrive
+- serve
+- type
+- keys
+- panel
+- scrollback
+- sessions: view, controls, config, model, mode, continue-limited
+- audit: export, status, include, key, verify
+- company: parts, set, check, preview, file, later, checked, message, sent, team, key, welcome
+- library: join, status, take, skill, change, diff, drop, propose, bots, bot, install, improvements, accept, leave-out, propose-bot, propose-note, proposals, proposal, approve, send-back, history, take-back, start, look, adopt, move, access, find-people, give-access, end-access, people, invite, role, confirm, remove, owner, key, accept-key, leave
+- share: link, list, read, remove, show, store connect, store guide, store name, store set, store show, store test, store use, update
+- show
+- swap
+- skills: list, read, set, sync, write
+- slack: manifest, people, connect, status, serve, askers add, askers remove, askers list, asks, default, reply, disconnect
+- sign-in: status, cancel
+- sign-out
+- sources: connect, list, disconnect, browse
+- statusline
+- sleep
+- stop
+- unregister
+- unarchive
+- unread
+- update: check, channel, install, revoked
+- usage: limits, reset
+- vault: health, bases, capture, init, list, mcp, open, read, save decision, save note, save summary, search, tidy, archive, restore, status, history, context, goals
+- view
+- wake
+- whats-new
+- windows
+- workflow
+- worktrees: create, list, stale, pin, unpin, visit, sweep, progress, rerun, preview, apply
+
+Run `mesa help --agent <command>` for one command or family (its usage, flags and example), or `mesa help --agent --all` for every command.
+

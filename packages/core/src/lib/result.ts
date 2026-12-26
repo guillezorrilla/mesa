@@ -15,6 +15,23 @@ export const EXIT_CODES = {
   timeout: 9,
   /** A command from a project's own files that this profile has not approved (ADR-0013). */
   needs_approval: 10,
+  /** The company's settings (CONTEXT.md, Managed config) forbid it. */
+  managed_blocked: 1,
+  /** The company's settings cannot be used, so nothing new starts. */
+  managed_invalid: 1,
+  /** Nobody is signed in with the company, or the sign-in is too old, so nothing new starts. */
+  sign_in_required: 1,
+  /** A sign-in that kept nobody: Mesa or the provider refused it, or the provider did not answer. */
+  sign_in_refused: 1,
+  sign_in_failed: 1,
+  /** A machine that is not connected: the call was not sent. */
+  machine_away: 1,
+  /** The connection ended with the call under way: it may have run there. */
+  machine_lost: 1,
+  /** The machine answers and has no Mesa. */
+  machine_no_mesa: 1,
+  /** The person ended what waited for them. */
+  cancelled: 1,
 } as const;
 
 export type ErrorCode = Exclude<keyof typeof EXIT_CODES, 'ok'>;
@@ -34,25 +51,4 @@ export class MesaError extends Error {
     this.code = code;
     this.details = details;
   }
-}
-
-export function ok<T>(data: T): Ok<T> {
-  return { ok: true, data };
-}
-
-export function fail(code: ErrorCode, message: string, details?: unknown): Fail {
-  return {
-    ok: false,
-    error: details === undefined ? { code, message } : { code, message, details },
-  };
-}
-
-/** A thrown MesaError keeps its code; anything else is `internal`. */
-export function toFail(error: unknown): Fail {
-  if (error instanceof MesaError) return fail(error.code, error.message, error.details);
-  return fail('internal', error instanceof Error ? error.message : String(error));
-}
-
-export function exitCode(result: Result<unknown>): number {
-  return result.ok ? EXIT_CODES.ok : EXIT_CODES[result.error.code];
 }

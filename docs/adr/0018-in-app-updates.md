@@ -1,6 +1,6 @@
 # ADR-0018: In-app updates over static GitHub Release feeds, with channels and revocation
 
-Status: accepted, amended 2026-10-05 (one installer, through the app)
+Status: accepted, amended 2026-10-05 (one installer, through the app) and 2026-12-23 (Linux has its own, ADR-0049)
 Date: 2026-10-02
 
 ## Context

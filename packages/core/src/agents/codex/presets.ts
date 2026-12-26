@@ -26,13 +26,3 @@ export const CODEX_PRESETS = [
     sandbox: 'dangerFullAccess',
   },
 ] as const;
-
-export type CodexPreset = (typeof CODEX_PRESETS)[number]['id'];
-/** The presets' ids, for a schema that takes one. */
-export const CODEX_PRESET_IDS = CODEX_PRESETS.map((p) => p.id) as [CodexPreset, ...CodexPreset[]];
-export const isCodexPreset = (mode: string): mode is CodexPreset =>
-  (CODEX_PRESET_IDS as readonly string[]).includes(mode);
-
-/** The preset an approval policy and sandbox make; none for a mix no preset is. */
-export const codexPreset = (approvalPolicy?: string, sandbox?: string) =>
-  CODEX_PRESETS.find((p) => p.approvalPolicy === approvalPolicy && p.sandbox === sandbox)?.id;

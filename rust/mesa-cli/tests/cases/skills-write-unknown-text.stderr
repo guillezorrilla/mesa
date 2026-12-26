@@ -1,0 +1,1 @@
+--revision is required. Usage: mesa skills write <id> --text <string> --revision <string> [flags]

@@ -1,0 +1,31 @@
+id: release-readiness
+group: Releases
+name: Release readiness
+pitch: Lists what still blocks the next release.
+purpose: >-
+  Know at any moment what stands between this project and its next release, and who has to act on it.
+does:
+  - Lists what merged since the last release
+  - Finds what blocks the next one, such as open pull requests and failing checks
+  - Says what moved since the last time it looked
+goals:
+  - text: A release is never held up by something nobody saw
+    milestones:
+      - text: Every blocker of the next release has someone on it
+        measure: blockers with nobody on them
+        target: "0"
+rules:
+  - name: blockers
+    note: Lists what blocks the release
+    when: cron
+    cron: 0 10 * * 1-5
+    prompt: >-
+      List what blocks the next release of this project: pull requests and issues marked for it,
+      failing checks on the main branch, and release steps in the repository that are not done. Give
+      each blocker one line with its link and who acts next. Say what changed since your last list,
+      and when nothing blocks it say only that. Do not tag, publish or merge anything.
+checkIns:
+  weekly: 0 9 * * 4
+permissionMode: trust
+needs: [forge]
+avatar: dog-red

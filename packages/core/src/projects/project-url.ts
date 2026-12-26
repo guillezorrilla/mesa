@@ -3,6 +3,9 @@ import { slugify } from '../lib/slug.js';
 
 export type RepositoryUrl = { url: string; slug: string };
 
+/** A user of an SSH address, never an option of ssh. */
+const USER = /^\w[\w.-]*$/;
+
 /** Accept a Git HTTPS/SSH URL or a mesa://clone?url= deep link, never file paths or credentials. */
 export function repositoryUrl(input: string): RepositoryUrl {
   let source = input.trim();
@@ -26,7 +29,7 @@ export function repositoryUrl(input: string): RepositoryUrl {
     source = link.searchParams.get('url') ?? '';
   }
   let path: string;
-  if (/^git@[A-Za-z0-9.-]+:[^\s]+$/.test(source)) {
+  if (/^\w[\w.-]*@[A-Za-z0-9.-]+:[^\s]+$/.test(source)) {
     path = source.slice(source.indexOf(':') + 1);
   } else {
     let parsed: URL;
@@ -41,7 +44,7 @@ export function repositoryUrl(input: string): RepositoryUrl {
       parsed.password ||
       parsed.search ||
       parsed.hash ||
-      (parsed.username && !(parsed.protocol === 'ssh:' && parsed.username === 'git'))
+      (parsed.username && !(parsed.protocol === 'ssh:' && USER.test(parsed.username)))
     ) {
       throw new MesaError(
         'usage',

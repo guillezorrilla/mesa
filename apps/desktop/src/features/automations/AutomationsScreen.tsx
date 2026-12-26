@@ -1,72 +1,19 @@
-import { Muted } from '@/components/Muted';
-import { PageHeader } from '@/components/PageHeader';
-import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
-import { AutomationRulesPanel } from './AutomationRulesPanel';
-import { AutomationRunsPanel } from './AutomationRunsPanel';
+import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { AutomationRulesPanel } from './rules/AutomationRulesPanel';
 import { useAutomations } from './useAutomations';
 
-/** Profile rules, explicit installation, approvals and run history. */
-export function AutomationsScreen() {
+export function AutomationsScreen(props: { opened?: { project?: string } }) {
+  const [project, setProject] = useProjectFilter(props.opened);
   const automations = useAutomations();
-  const { scheduler, refresh } = automations;
-  const run = useRun();
-  const { act, acting } = useAct();
+  useSessionEvents(automations.refresh);
   return (
-    <section data-testid="automations-screen" className="max-w-3xl space-y-4">
-      <PageHeader
-        title="Automations"
-        description="Optional profile rules. They run once the scheduler is installed."
+    <section data-testid="automations-screen" className="@container/workspace">
+      <AutomationRulesPanel
+        automations={automations}
+        project={project || undefined}
+        workspace={{ onProject: setProject }}
       />
-      <AutomationRulesPanel automations={automations} />
-      <div className="flex gap-2">
-        {scheduler.data?.installed && (
-          <Button
-            variant="outline"
-            disabled={acting}
-            onClick={() =>
-              void act(async () => {
-                if (await run('automations.uninstall')) refresh();
-                return undefined;
-              })
-            }
-          >
-            Uninstall scheduler
-          </Button>
-        )}
-        <Button variant="ghost" onClick={refresh}>
-          Refresh status
-        </Button>
-      </div>
-      {scheduler.error && (
-        <p role="alert" className="text-destructive">
-          {scheduler.error.message}
-        </p>
-      )}
-      {scheduler.data && (
-        <>
-          <Muted role="status">
-            Scheduler {scheduler.data.loaded ? 'loaded' : 'not loaded'}
-            {scheduler.data.worker ? ', running' : ''}.
-          </Muted>
-          <AutomationRunsPanel
-            runs={scheduler.data.runs}
-            acting={acting}
-            onAction={(action, id) =>
-              void act(async () => {
-                if (
-                  await run(action === 'approve' ? 'automations.approve' : 'automations.cancel', {
-                    id,
-                  })
-                )
-                  refresh();
-                return undefined;
-              })
-            }
-          />
-        </>
-      )}
     </section>
   );
 }

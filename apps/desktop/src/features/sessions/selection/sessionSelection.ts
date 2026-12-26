@@ -1,5 +1,5 @@
 /**
- * The Sessions tab's multi-selection: the selected card ids in the order they were chosen (none
+ * The sidebar's multi-selection: the selected card ids in the order they were chosen (none
  * chosen means only the shown session), and the anchor a Shift-click ranges from.
  */
 export type SessionSelection = { ids?: readonly string[]; anchor?: string };

@@ -1,0 +1,19 @@
+Usage: mesa prs ask <project> <number> [flags]
+
+Ask the project's agent about lines of a pull request, or for your review's summary from your own drafts; it can only answer: it writes no file or comment and leaves no session, and only you see it
+
+Flags:
+  --text <string>    Your question, with --path and --line
+  --path <string>    The file the lines are in
+  --line <string>    The line, or the last one of a range
+  --from <string>    The first line of a range that ends at --line
+  --side <string>    The version the lines are of, new (default) or old, for a removed line
+  --summary          Write the review's summary from your drafts instead
+  --id <string>      A name of yours for the question, for --cancel
+  --cancel <string>  End the question asked with this --id, and its agent with it
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

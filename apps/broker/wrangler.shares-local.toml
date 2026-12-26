@@ -1,0 +1,41 @@
+# The share routes alone on this Mac, for wrangler dev (docs/shares.md). Never deployed: it has its own
+# name, a database id that exists nowhere, and values that are no secrets.
+name = "mesa-broker-shares-local"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+
+[vars]
+SHARES_ADDRESS_KEY = "local-only"
+SHARES_ADMIN_TOKEN = "local-only"
+# The site on this Mac (docs/shares.md, On this Mac).
+SHARE_VIEWER_ORIGIN = "http://localhost:8788"
+
+[[ratelimits]]
+name = "SHARE_UPLOAD_LIMIT"
+namespace_id = "1004"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+[[ratelimits]]
+name = "SHARE_VIEW_LIMIT"
+namespace_id = "1005"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[durable_objects.bindings]]
+name = "PAIRINGS"
+class_name = "Pairing"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Pairing"]
+
+[[d1_databases]]
+binding = "SHARES"
+database_name = "mesa-shares"
+database_id = "local-only"
+migrations_dir = "migrations-shares"

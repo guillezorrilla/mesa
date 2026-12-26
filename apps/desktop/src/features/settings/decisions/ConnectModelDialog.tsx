@@ -1,13 +1,15 @@
 import { CODEX_REVIEW_TITLE, type SystemOneProvider } from '@mesa/core/browser';
 import { type ReactNode, useId, useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
-import { Muted } from '@/components/Muted';
-import { warningOf } from '@/components/Toast';
+import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { warningOf } from '@/components/status/Toast';
+import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUpdateHooks } from '@/features/hooks/useUpdateHooks';
-import { useAct } from '@/lib/useAct';
-import { useCall } from '@/lib/useCommand';
+import { useAct } from '@/lib/calls/useAct';
+import { useCall } from '@/lib/calls/useCommand';
+import { useCompany } from '../useSettings';
 import { MODELS } from './models';
 
 type Failure = { code: string; message: string };
@@ -42,6 +44,7 @@ export function ConnectModelDialog(props: {
   const update = useUpdateHooks();
   const id = useId();
   const needsAccount = accountHelp !== undefined;
+  const held = useCompany()?.sets('decisions.cloudflareAccount');
   const connect = () =>
     void act(async () => {
       setFailure(undefined);
@@ -120,6 +123,7 @@ export function ConnectModelDialog(props: {
             spellCheck={false}
             disabled={acting}
             value={account}
+            readOnly={held}
             onChange={(event) => setAccount(event.target.value)}
           />
         </Field>
@@ -136,10 +140,10 @@ export function ConnectModelDialog(props: {
         />
       </Field>
       {failure && (
-        <p role="alert" className="text-xs text-destructive">
+        <ErrorLine className="text-xs">
           {failure.code === 'invalid_config' ? `That ${secret} was rejected. ` : ''}
           {failure.message}.
-        </p>
+        </ErrorLine>
       )}
       <div className="grid gap-0.5 border-t pt-3">
         <Muted size="xs">{price}</Muted>

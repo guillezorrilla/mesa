@@ -1,9 +1,9 @@
 import { BookOpen, LifeBuoy, Tag } from 'lucide-react';
-import { Muted } from '@/components/Muted';
-import { PageHeader } from '@/components/PageHeader';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { AttributionsPanel } from './AttributionsPanel';
 
 /** Mesa's version and build, its links, and the licenses of the software it ships (`mesa about`). */

@@ -44,10 +44,24 @@ jobs:
   verify:
     needs: published
     if: needs.published.outputs.by-hand != 'true'
+    # What ci.yml's mac-changed job asks for; GitHub refuses the whole run without it.
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     uses: ./.github/workflows/ci.yml
 
+  # mesa for Linux, unsigned; it has none of the release's secrets.
+  linux:
+    needs: published
+    if: needs.published.outputs.by-hand != 'true'
+    uses: ./.github/workflows/linux-build.yml
+    with:
+      # The whole name: checkout takes a branch of the short one before the tag.
+      ref: refs/tags/${{ inputs.tag || github.ref_name }}
+
   release:
-    needs: verify
+    needs: [verify, linux]
     runs-on: macos-latest
     # The owner approves each run; its secrets exist only here.
     environment: release
@@ -60,7 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
+          ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
           # The build number is the commit count.
           fetch-depth: 0
@@ -88,6 +102,11 @@ jobs:
       - name: Rosetta
         run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mesa-linux-*
+          path: release/linux
+          merge-multiple: true
       - name: Build, sign and notarise
         run: pnpm release:build
         env:
@@ -98,11 +117,16 @@ jobs:
           APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Mesa's own clients for company sign-in; build.sh gives them to the compile of mesa alone.
+          MESA_GOOGLE_CLIENT_ID: ${{ secrets.MESA_GOOGLE_CLIENT_ID }}
+          MESA_GOOGLE_CLIENT_SECRET: ${{ secrets.MESA_GOOGLE_CLIENT_SECRET }}
+          MESA_MICROSOFT_CLIENT_ID: ${{ secrets.MESA_MICROSOFT_CLIENT_ID }}
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             release/dist/Mesa_*_universal.dmg
             release/dist/Mesa.app.tar.gz
+            release/dist/Mesa_*_linux_*.gz
       - name: Publish
         run: pnpm release:publish
         env:

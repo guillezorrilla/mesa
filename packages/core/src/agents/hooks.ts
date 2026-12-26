@@ -16,7 +16,7 @@ const GUARD = `[ -z "$${SESSION_ID_VAR}" ] || `;
 /**
  * The events whose stdout reaches the agent's context: SessionStart's pointer (ADR-0010),
  * UserPromptSubmit's decision advice as `additionalContext` (ADR-0019, #463), Stop's child
- * reports as a block that continues the turn (#888), and PreToolUse's Explore model (exploreOnHaiku).
+ * reports, which continue Claude Code's turn (#888), and PreToolUse's Explore model (exploreOnHaiku).
  */
 export const SPEAKING_EVENTS: readonly string[] = [
   'SessionStart',
@@ -201,12 +201,6 @@ export const promptContext = (text: string) =>
   JSON.stringify({
     hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text },
   });
-
-/**
- * A Stop hook's JSON output that continues the turn with `reason` as its input, which Claude Code
- * and Codex both read (docs/spikes/codex.md, Stop hook continuation).
- */
-export const stopContinuation = (reason: string) => JSON.stringify({ decision: 'block', reason });
 
 /**
  * The event Mesa logs after it continued a turn: the turn goes on, so the session is working

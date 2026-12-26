@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { useCommand } from '@/lib/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
+import { useEvery } from '@/lib/time/useEvery';
 
 /** How often a running import's progress is read again. */
 const POLL_MS = 1_000;
@@ -12,11 +12,6 @@ export function useImportProgress(project: string, starting: boolean) {
   const status = useCommand('imports.status', { project });
   const progress = status.data?.progress ?? null;
   const live = starting || Boolean(progress);
-  const { refresh } = status;
-  useEffect(() => {
-    if (!live) return;
-    const timer = window.setInterval(() => void refresh(), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [live, refresh]);
+  useEvery(status.refresh, live ? POLL_MS : undefined);
   return progress;
 }

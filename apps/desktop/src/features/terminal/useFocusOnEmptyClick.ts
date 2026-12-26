@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 
 /**
  * What keeps a click: a control, a link, anything editable or tabbable, or a menu, which in the
@@ -13,8 +13,7 @@ const INTERACTIVE =
  * keyboard back.
  */
 export function useFocusOnEmptyClick(active: boolean | undefined, focus: () => void) {
-  const refocus = useRef(focus);
-  refocus.current = focus;
+  const refocus = useEffectEvent(focus);
   useEffect(() => {
     if (!active) return;
     const onClick = (event: MouseEvent) => {
@@ -23,7 +22,7 @@ export function useFocusOnEmptyClick(active: boolean | undefined, focus: () => v
       const held = document.activeElement;
       if (held && held !== document.body) return;
       if (window.getSelection()?.isCollapsed === false) return;
-      refocus.current();
+      refocus();
     };
     document.addEventListener('click', onClick);
     return () => document.removeEventListener('click', onClick);

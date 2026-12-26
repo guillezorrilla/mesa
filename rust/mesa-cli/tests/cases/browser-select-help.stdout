@@ -1,0 +1,18 @@
+Usage: mesa browser select <session> --url <string> --title <string> --selector <string> --text <string> --selection-profile <string> --owner-pid <string> --owner-socket <string> [flags]
+
+Register the current browser element for a session
+
+Flags:
+  --url <string>                Selected page URL
+  --title <string>              Selected page title
+  --selector <string>           Selected element selector
+  --text <string>               Bounded visible element text
+  --selection-profile <string>  Profile of the selection
+  --owner-pid <string>          Native app process that owns the selection
+  --owner-socket <string>       Local socket supplied by the native browser owner
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

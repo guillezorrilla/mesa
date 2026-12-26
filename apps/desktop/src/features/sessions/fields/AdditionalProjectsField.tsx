@@ -1,7 +1,7 @@
 import type { Agent, ProjectRow } from '@mesa/core';
 import { supportsAgentCapability } from '@mesa/core/browser';
 import { FolderPlus, X } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/controls/IconButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {

@@ -2,31 +2,34 @@ import type { TreeRow } from '@mesa/core';
 import { GENERAL_PROJECT, moveSession } from '@mesa/core/browser';
 import { RotateCcw } from 'lucide-react';
 import { useRef } from 'react';
-import { Muted } from '@/components/Muted';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { projectUrgency } from '@/features/projects/sidebar/projectUrgency';
+import { LiveActions } from '@/lib/place/LiveActions';
 import { cn } from '@/lib/utils';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import type { WorkspaceView } from '@/lib/window/workspaceView';
 import type { SelectionInput } from '../selection/sessionSelection';
 import { StartingSessions } from '../start/StartingSessions';
 import type { SessionLocation } from '../start/useStartSession';
 import { useUnreadContext } from '../useUnread';
 import { ArchivedSection } from './ArchivedSection';
+import { SessionCard } from './card/SessionCard';
+import { SessionsMenu } from './card/SessionsMenu';
+import { WorkerRows } from './card/WorkerRows';
 import { ProjectSessionsGroup } from './ProjectSessionsGroup';
-import { SessionCard } from './SessionCard';
-import { SessionsMenu } from './SessionsMenu';
 import { SortableCard, SortableCards } from './SortableCards';
 import type { SidebarGroups } from './sidebarGroups';
-import { WorkerRows } from './WorkerRows';
 
 /**
- * The Sessions tab: active sessions by project, then General, Other, and Recoverable, as one
+ * The sidebar's sessions: active sessions by project, then General, Other, and Recoverable, as one
  * multi-selection that the right-click menu or a chosen card's More menu archives or marks unread
- * or read, and the
- * Archived section at the bottom. A card holds its children's rows (WorkerRows), which open them. A project's cards reorder within it, dragged or with
- * Option+Arrow.
+ * or read, and the Archived section at the bottom. A card holds its children's rows (WorkerRows),
+ * which open them. A project's cards reorder within it, dragged or with Option+Arrow.
  */
 export function SessionsSection(props: {
   groups: SidebarGroups;
+  /** The sessions the groups were made from: each project's most pressing state is read from them. */
+  sessions: readonly TreeRow[];
   /** The ids of the sessions on the board, which the Archived section watches. */
   onBoard: readonly string[];
   /** The cards' rendered order (sidebarOrder), which the arrow keys step through. */
@@ -42,6 +45,9 @@ export function SessionsSection(props: {
   /** The selected sessions, in selection order. */
   chosen: readonly string[];
   onSelection: (input: SelectionInput) => void;
+  /** A project's action changed the list. */
+  onProjectsChanged: () => void;
+  onProjectUnregistered: (name: string) => void;
   onArchiveSessions?: (ids: string[]) => void;
   /** Recoverable's Restore all: resumes every recoverable session. */
   onRestoreAll?: () => void;
@@ -51,6 +57,8 @@ export function SessionsSection(props: {
   onNewSession?: (project: string, kind: SessionLocation, parent?: string) => void;
   onArchiveSession?: (id: string) => void;
   onDependencySession?: (id: string) => void;
+  /** Opens Share on a session, from its Shared mark. */
+  onShareSession?: (id: string) => void;
   /** Saves a project's cards in a new order. */
   onReorder?: (project: string, ids: string[]) => void;
 }) {
@@ -108,6 +116,7 @@ export function SessionsSection(props: {
           onNewSession={props.onNewSession}
           onArchiveSession={props.onArchiveSession}
           onDependencySession={props.onDependencySession}
+          onShareSession={props.onShareSession}
           crew={
             (rows.length > 0 || failedSetupsOf(session.id).length > 0) && (
               <WorkerRows
@@ -164,9 +173,15 @@ export function SessionsSection(props: {
           <ProjectSessionsGroup
             key={project.name}
             project={project}
+            projects={byActivity}
             closed={props.closedProjects.includes(project.name)}
             count={cards.length}
             onToggle={() => props.onToggleProject(project.name)}
+            current={view.kind === 'project' && view.name === project.name}
+            onOpen={() => onView({ kind: 'project', name: project.name })}
+            urgency={projectUrgency(project.name, props.sessions)}
+            onChanged={props.onProjectsChanged}
+            onUnregistered={() => props.onProjectUnregistered(project.name)}
             starting={props.starting}
             onNewSession={props.onNewSession}
           >
@@ -198,15 +213,17 @@ export function SessionsSection(props: {
           <div className="flex items-center justify-between px-2">
             <p className="text-xs font-medium text-state-waiting">Recoverable</p>
             {props.onRestoreAll && (
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={props.restoring}
-                onClick={props.onRestoreAll}
-              >
-                <RotateCcw aria-hidden className={cn(props.restoring && 'animate-spin')} />
-                {props.restoring ? 'Restoring...' : 'Restore all'}
-              </Button>
+              <LiveActions>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={props.restoring}
+                  onClick={props.onRestoreAll}
+                >
+                  <RotateCcw aria-hidden className={cn(props.restoring && 'animate-spin')} />
+                  {props.restoring ? 'Restoring...' : 'Restore all'}
+                </Button>
+              </LiveActions>
             )}
           </div>
           <div className="px-1">{stranded.map((session) => card(session))}</div>
@@ -214,7 +231,7 @@ export function SessionsSection(props: {
       )}
       {active.length + stranded.length === 0 && (
         <Muted size="xs" className="px-2">
-          No active sessions
+          {props.groups.visible.length ? 'No active sessions' : 'No visible projects'}
         </Muted>
       )}
       <ArchivedSection

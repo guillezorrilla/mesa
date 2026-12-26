@@ -1,0 +1,13 @@
+Usage: mesa logs file <name> [flags]
+
+Make the folder for a service's log file and print its path, for an IDE to save its console to
+
+Flags:
+  --project <string>  Its project (default: this one)
+  --path-only         Print the path without making its folder
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

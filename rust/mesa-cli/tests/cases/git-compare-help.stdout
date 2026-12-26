@@ -1,0 +1,14 @@
+Usage: mesa git compare <project> <base> <head> [paths...] [flags]
+
+Compare two commit refs with divergence counts and a patch; the base ':root' is nothing at all
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --full               Include every unchanged line as context
+  --ignore-whitespace  Leave out changes that are only white space
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

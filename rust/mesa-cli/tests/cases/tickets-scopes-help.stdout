@@ -1,0 +1,14 @@
+Usage: mesa tickets scopes [flags]
+
+List what mesa tickets --scope takes in each tracker: Jira projects, GitHub repos, ClickUp Spaces and Linear teams
+
+Flags:
+  --tracker <string>  Only jira, github, clickup or linear
+  --in <string>       What this scope holds, by its id: a Jira project's boards (each its team's sprint now), a board's sprints, a Linear team's cycles and projects, or a ClickUp Space's Folders and Lists
+  --search <string>   Only those whose name or key holds this text
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,0 +1,15 @@
+Usage: mesa send <session> <prompt> [flags]
+
+Type a prompt into a session's agent, then Enter, once the guardrail allows it; a sleeping session is woken first
+
+Flags:
+  --force          Send anyway: past a guardrail block or ask, a pane that runs a shell, or, as a person, an agent waiting on one
+  --yes            Send past a guardrail ask (a strict project) without asking y/N
+  --from <string>  The session it is from, named in a header with how to reply; default: the Mesa window this runs in
+  --no-from        Send it as a person, even inside a Mesa window
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

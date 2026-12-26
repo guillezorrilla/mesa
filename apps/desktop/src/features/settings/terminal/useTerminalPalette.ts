@@ -6,8 +6,8 @@ import {
   type TerminalPaletteChoice,
   terminalPalette,
 } from '@mesa/core/browser';
-import { useEffect, useRef, useState } from 'react';
-import { useInterfaceDark } from '@/lib/useInterfaceDark';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { useInterfaceDark } from '@/lib/window/useInterfaceDark';
 import { useSettings } from '../useSettings';
 
 const sameColors = (a: Partial<TerminalColors> | undefined, b: TerminalColors) =>
@@ -20,13 +20,12 @@ const sameColors = (a: Partial<TerminalColors> | undefined, b: TerminalColors) =
  */
 export function useTerminalPalette() {
   const { config, acting, saveAll } = useSettings();
-  const saveAllRef = useRef(saveAll);
-  saveAllRef.current = saveAll;
+  const saveDraft = useEffectEvent(saveAll);
   const { terminal } = config;
   const dark = useInterfaceDark();
   // Colors being edited, ahead of the save.
   const [draft, setDraft] = useState<TerminalColors>();
-  const sent = useRef<TerminalColors>(undefined);
+  const [sent, setSent] = useState<TerminalColors>();
   const [confirming, setConfirming] = useState<TerminalPaletteChoice>();
   const shown = draft ?? terminalPalette(terminal, dark);
   const active = draft ? 'custom' : currentTerminalTheme(terminal.theme);
@@ -34,26 +33,23 @@ export function useTerminalPalette() {
 
   useEffect(() => {
     // One save at a time: a draft that comes in during one is saved after it.
-    if (!draft || acting || sent.current === draft) return;
+    if (!draft || acting || sent === draft) return;
     const timer = setTimeout(() => {
-      sent.current = draft;
-      saveAllRef.current([
+      setSent(draft);
+      saveDraft([
         ['terminal.colors', draft],
         ...(custom ? [] : [['terminal.theme', 'custom'] as const]),
       ]);
     }, 300);
     return () => clearTimeout(timer);
-  }, [draft, acting, custom]);
+  }, [draft, sent, acting, custom]);
   // Saved: the profile's colors show again, so a change made elsewhere shows too.
-  useEffect(() => {
-    if (draft && sent.current === draft && custom && sameColors(terminal.colors, draft))
-      setDraft(undefined);
-  }, [draft, custom, terminal.colors]);
+  if (draft && sent === draft && custom && sameColors(terminal.colors, draft)) setDraft(undefined);
 
   const apply = (theme: TerminalPaletteChoice) => {
     setConfirming(undefined);
     setDraft(undefined);
-    saveAllRef.current([['terminal.theme', theme]]);
+    saveAll([['terminal.theme', theme]]);
   };
   return {
     shown,

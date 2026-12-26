@@ -1,30 +1,44 @@
 import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
-import { useCallback, useRef } from 'react';
-import { Muted } from '@/components/Muted';
+import { useState } from 'react';
+import { KeptScreen } from '@/components/layout/KeptScreen';
+import { Muted } from '@/components/text/Muted';
 import { AboutScreen } from '@/features/about/AboutScreen';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
 import { BackupScreen } from '@/features/backup/BackupScreen';
+import { CompanyGuideScreen } from '@/features/company/guide/CompanyGuideScreen';
 import { DailyScreen } from '@/features/daily/DailyScreen';
 import { DoctorScreen } from '@/features/doctor/DoctorScreen';
+import type { FileRequest } from '@/features/files/quick/useQuickOpen';
 import { HelpScreen } from '@/features/help/HelpScreen';
 import { HooksUpdateCard } from '@/features/hooks/HooksUpdateCard';
 import { ImpactScreen } from '@/features/impact/ImpactScreen';
 import { CloudLogsKeptScreen } from '@/features/logs/cloud/CloudLogsKeptScreen';
+import { MachineNotSetUp } from '@/features/machines/MachineNotSetUp';
 import { MapScreen } from '@/features/map/MapScreen';
+import { OfficeScreen } from '@/features/office/OfficeScreen';
 import { OnboardingScreen } from '@/features/onboarding/OnboardingScreen';
-import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
-import { ProjectScreen, type ProjectTab } from '@/features/projects/ProjectScreen';
+import { namesSessions } from '@/features/organization/company';
+import type { ProjectAddRequest } from '@/features/projects/add/AddProjectMenu';
+import { ProjectScreen } from '@/features/projects/ProjectScreen';
 import { SavedPromptsScreen } from '@/features/prompts/SavedPromptsScreen';
-import { PrScreen } from '@/features/prs/PrScreen';
-import { PrSetupScreen } from '@/features/prs/PrSetupScreen';
 import { prKey } from '@/features/prs/prKey';
+import { PrScreen } from '@/features/prs/pullRequest/PrScreen';
+import { ReviewsScreen } from '@/features/prs/ReviewsScreen';
+import { PrSetupScreen } from '@/features/prs/setup/PrSetupScreen';
 import { SessionsScreen } from '@/features/sessions/SessionsScreen';
 import type { SessionPreset } from '@/features/sessions/start/useStartSession';
 import { SmarterDecisionsTip } from '@/features/settings/decisions/SmarterDecisionsTip';
+import { TasksScreen } from '@/features/tasks/TasksScreen';
 import { VaultScreen } from '@/features/vault/VaultScreen';
-import { type CommandState, useRun } from '@/lib/useCommand';
+import type { CommandState } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
-import type { WorkspaceView } from '@/lib/workspaceView';
+import {
+  isReviews,
+  type ProjectTab,
+  type ReviewsView,
+  type WorkspaceView,
+} from '@/lib/window/workspaceView';
 
 /** A sidebar request the Sessions screen acts on once per new `count`. */
 export type SessionRequest = { count: number; ids: string[] };
@@ -44,42 +58,40 @@ export function WorkspaceMain(props: {
   sessions: readonly TreeRow[];
   onRowsChange: (rows: TreeRow[]) => void;
   onSessionsLoaded: () => void;
-  filesDirty: boolean;
   onFilesDirtyChange: (dirty: boolean) => void;
-  /** Each pull request's detail tab last picked, by project#number. */
-  prTabs?: Record<string, string>;
-  onPrTab?: (key: string, tab: string) => void;
+  /** Where Reviews is or was left; none before its first visit. */
+  reviews?: ReviewsView;
+  /** The project Reviews is narrowed to, empty for all. */
+  reviewsProject: string;
+  onReviewsProject: (project: string) => void;
   onNewSession: (preset: SessionPreset) => void;
   onAddProject: (request: ProjectAddRequest) => void;
   onProjectUnregistered: (name: string) => void;
   onVaultSettings: () => void;
+  onCloseGuide: () => void;
   archiveSessionRequest?: SessionRequest;
   dependencySessionRequest?: SessionRequest;
+  shareSessionRequest?: SessionRequest;
   promptInsertRequest?: { session: string; text: string };
+  fileRequest?: FileRequest;
 }) {
-  const { view, project, navigate, config, projects, prompts, needsProfileSetup } = props;
+  const { view, reviews, project, navigate, config, projects, prompts, needsProfileSetup } = props;
   // Each project's tab, so going back to one keeps it.
-  const projectTabs = useRef<Record<string, ProjectTab>>({});
-  const run = useRun();
-  const openFileLink = useCallback(
-    (session: string, target: string) => {
-      void run('files.link', { session, target }).then((file) => {
-        if (file) navigate({ kind: 'project', name: file.project, file });
-      });
-    },
-    [navigate, run],
-  );
+  const [projectTabs, setProjectTabs] = useState<Record<string, ProjectTab>>({});
+  const { machine } = usePlace();
+  // A machine has a setup of its own, so it gets the first run only when it is asked for again.
+  const unready = config.data?.onboarding?.status !== 'active' && machine;
   const sessionView = view.kind === 'session';
   const startView = view.kind === 'sessions';
-  // The Logs tab fills the area; its panes scroll on their own.
+  // Logs, Reviews and Tasks fill the area; their panes scroll on their own.
   const logsView = view.kind === 'logs';
   return (
     <main
       className={
-        sessionView
+        sessionView || isReviews(view) || view.kind === 'tasks'
           ? 'min-w-0 flex-1 overflow-hidden'
           : logsView
-            ? 'flex min-w-0 flex-1 flex-col overflow-hidden px-6 py-5'
+            ? 'flex min-w-0 flex-1 overflow-hidden'
             : cn('min-w-0 flex-1 overflow-auto px-6 py-5', startView && 'flex flex-col gap-4')
       }
     >
@@ -101,20 +113,23 @@ export function WorkspaceMain(props: {
           onGridGroupsChanged={() => void config.refresh()}
           selectedSession={view.kind === 'session' ? view.id : undefined}
           projects={projects.data ?? (needsProfileSetup ? [] : undefined)}
-          projectsError={needsProfileSetup ? undefined : projects.error?.message}
+          projectsError={needsProfileSetup ? undefined : projects.error}
           onRetryProjects={() => void projects.refresh()}
           onProjectsChanged={() => void projects.refresh()}
           onRowsChange={props.onRowsChange}
           onLoaded={props.onSessionsLoaded}
+          names={namesSessions(config.data)}
           onSessions={() => navigate({ kind: 'sessions' })}
           onProject={(name) => navigate({ kind: 'project', name })}
           archiveSessionRequest={props.archiveSessionRequest}
           dependencySessionRequest={props.dependencySessionRequest}
+          shareSessionRequest={props.shareSessionRequest}
           terminalPreferences={config.data?.terminal}
+          sharing={config.data}
           savedPrompts={prompts.data}
           promptInsertRequest={props.promptInsertRequest}
           onSelectSession={(id) => navigate({ kind: 'session', id })}
-          onFileLink={openFileLink}
+          fileRequest={props.fileRequest}
         />
       </div>
       {view.kind === 'project' &&
@@ -122,25 +137,19 @@ export function WorkspaceMain(props: {
           <ProjectScreen
             key={project.name}
             project={project}
-            vault={config.data?.vault}
-            initialTab={projectTabs.current[project.name]}
-            onTabChange={(tab) => {
-              projectTabs.current[project.name] = tab;
-            }}
-            filesDirty={props.filesDirty}
-            file={view.file}
+            view={view}
+            lastTab={projectTabs[project.name]}
+            onTabChange={(tab) => setProjectTabs((tabs) => ({ ...tabs, [project.name]: tab }))}
             onFilesDirtyChange={props.onFilesDirtyChange}
             sessions={props.sessions}
             onSession={(id) => navigate({ kind: 'session', id })}
-            onVaultItem={(path) => navigate({ kind: 'vault', path })}
             onNewSession={(project, location, checkout) =>
               props.onNewSession({ project, location, checkout })
             }
             onAgentSettings={() => navigate({ kind: 'doctor' })}
-            onPrSetup={(name) => navigate({ kind: 'prs-setup', project: name })}
-            onPr={(number) => navigate({ kind: 'pr', project: project.name, number })}
             onChanged={() => void projects.refresh()}
             onUnregistered={() => props.onProjectUnregistered(project.name)}
+            fileRequest={props.fileRequest}
           />
         ) : projects.busy || !projects.data ? (
           <Muted>Loading project...</Muted>
@@ -148,34 +157,68 @@ export function WorkspaceMain(props: {
           <Muted>Project unavailable. Choose another project from the sidebar.</Muted>
         ))}
       {view.kind === 'doctor' && <DoctorScreen doctor={props.doctor} />}
-      {/* The Logs tab stays mounted, hidden, once visited, so it is as left when shown again. */}
-      <CloudLogsKeptScreen
-        view={view.kind === 'logs' ? view : undefined}
-        onView={(next) => navigate({ kind: 'logs', ...next })}
-        onSession={(id) => navigate({ kind: 'session', id })}
-      />
-      {view.kind === 'prs-setup' && (
-        <PrSetupScreen
-          key={view.project}
-          project={view.project}
+      {/* Logs stays mounted, hidden, once visited, so it is as left when shown again. */}
+      <div className={logsView ? 'flex min-w-0 flex-1 flex-col px-6 py-5' : 'hidden'}>
+        <CloudLogsKeptScreen
+          view={logsView ? view : undefined}
+          onView={(next) => navigate({ kind: 'logs', ...next })}
           onSession={(id) => navigate({ kind: 'session', id })}
         />
+      </div>
+      {reviews && (
+        <KeptScreen shown={isReviews(view)}>
+          <ReviewsScreen
+            view={reviews}
+            onView={navigate}
+            project={props.reviewsProject}
+            onProject={props.onReviewsProject}
+            sessions={props.sessions}
+            projects={projects.data}
+          >
+            {reviews.kind === 'prs-setup' && (
+              <PrSetupScreen
+                key={reviews.project}
+                project={reviews.project}
+                onSession={(id) => navigate({ kind: 'session', id })}
+              />
+            )}
+            {reviews.kind === 'pr' && (
+              <PrScreen
+                key={prKey(reviews)}
+                project={reviews.project}
+                number={reviews.number}
+                sessions={props.sessions}
+                agent={projects.data?.find((p) => p.name === reviews.project)?.agent}
+                at={reviews.at}
+                onBack={() =>
+                  navigate({
+                    kind: 'reviews',
+                    ...(props.reviewsProject ? { project: props.reviewsProject } : {}),
+                  })
+                }
+              />
+            )}
+          </ReviewsScreen>
+        </KeptScreen>
       )}
-      {view.kind === 'pr' && (
-        <PrScreen
-          key={prKey(view)}
-          project={view.project}
-          number={view.number}
+      {view.kind === 'tasks' && (
+        <TasksScreen
+          projects={projects.data ?? []}
           sessions={props.sessions}
-          agent={projects.data?.find((p) => p.name === view.project)?.agent}
-          tab={props.prTabs?.[prKey(view)]}
-          onTab={(tab) => props.onPrTab?.(prKey(view), tab)}
+          onSession={(id) => navigate({ kind: 'session', id })}
         />
       )}
       {view.kind === 'map' && (
         <MapScreen
           onSession={(id) => navigate({ kind: 'session', id })}
           onVaultItem={(path) => navigate({ kind: 'vault', path })}
+        />
+      )}
+      {view.kind === 'office' && (
+        <OfficeScreen
+          sessions={props.sessions}
+          projects={projects.data}
+          onSession={(id) => navigate({ kind: 'session', id })}
         />
       )}
       {view.kind === 'daily' && (
@@ -194,17 +237,24 @@ export function WorkspaceMain(props: {
           key={JSON.stringify([config.data?.vault, view.query])}
           query={view.query}
           path={view.path}
+          opened={view}
           onSettings={props.onVaultSettings}
         />
       )}
       {view.kind === 'help' && <HelpScreen />}
       {view.kind === 'about' && <AboutScreen />}
-      {view.kind === 'prompts' && (
-        <SavedPromptsScreen prompts={prompts.data} onChanged={() => void prompts.refresh()} />
-      )}
-      {view.kind === 'automations' && <AutomationsScreen />}
+      {view.kind === 'prompts' && <SavedPromptsScreen />}
+      {view.kind === 'automations' && <AutomationsScreen opened={view} />}
       {view.kind === 'backup' && <BackupScreen />}
-      {view.kind === 'onboarding' && (
+      {view.kind === 'company' && <CompanyGuideScreen onClose={props.onCloseGuide} />}
+      {view.kind === 'onboarding' && unready && (
+        <MachineNotSetUp
+          machine={unready}
+          config={config.data}
+          onReady={() => navigate({ kind: 'sessions' })}
+        />
+      )}
+      {view.kind === 'onboarding' && !unready && (
         <OnboardingScreen
           doctor={props.doctor}
           config={config.data}

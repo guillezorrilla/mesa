@@ -1,23 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { beforeEach, expect, test } from 'vitest';
-import { lockDeps, tempDir, thrown } from '../testing/index.js';
-import { loadConfig, setConfigValue } from './config.js';
-import { profilePaths } from './paths.js';
-import { initProfile } from './profile.js';
+import { expect, test } from 'vitest';
 import {
+  lightTerminalOptions,
   TERMINAL_COLOR,
   TERMINAL_COLOR_KEYS,
   TERMINAL_PRESET_IDS,
   TERMINAL_PRESETS,
   terminalPalette,
 } from './terminal-palettes.js';
-
-let file: string;
-beforeEach(() => {
-  const paths = profilePaths(tempDir(), 'default');
-  initProfile(paths, { vault: '/tmp/v' });
-  file = paths.config;
-});
 
 const { 'mesa-dark': mesaDark, 'mesa-light': mesaLight, dracula } = TERMINAL_PRESETS;
 
@@ -40,21 +29,14 @@ test('follow takes the interface theme, a preset and its alias are fixed, custom
   expect(terminalPalette({ theme: 'custom', colors }, true)).toEqual(colors);
 });
 
-test('config takes a preset, and custom only with all 20 valid colors', () => {
-  expect(setConfigValue(file, 'terminal.theme', 'dracula', lockDeps()).value).toBe('dracula');
-  const before = readFileSync(file, 'utf8');
-  for (const [path, value, named] of [
-    ['terminal.theme', 'custom', 'terminal.colors'],
-    ['terminal.theme', 'nord', 'terminal.theme'],
-    ['terminal.colors.red', 'red', 'terminal.colors.red'],
-    ['terminal.colors.purple', '"#ff00ff"', 'terminal.colors.purple'],
-  ] as const) {
-    const error = thrown(() => setConfigValue(file, path, value, lockDeps()));
-    expect(error.code).toBe('invalid_config');
-    expect(error.message).toContain(`${named}:`);
-    expect(readFileSync(file, 'utf8')).toBe(before);
-  }
-  setConfigValue(file, 'terminal.colors', JSON.stringify(mesaDark.colors), lockDeps());
-  expect(setConfigValue(file, 'terminal.theme', 'custom', lockDeps()).value).toBe('custom');
-  expect(loadConfig(file).terminal.colors).toEqual(mesaDark.colors);
+test("a light palette turns a dark agent's near-black rows light and keeps text readable", () => {
+  const light = lightTerminalOptions(mesaLight.colors);
+  expect(light.minimumContrastRatio).toBe(4.5);
+  expect(light.extendedAnsi).toHaveLength(240);
+  // 237, the grey Claude Code's dark theme puts behind a prompt, reads as a light grey.
+  expect(light.extendedAnsi?.[237 - 16]).toBe('#dddddd');
+  // The light half of the ramp, which a light theme draws with, stays as xterm has it.
+  expect(light.extendedAnsi?.[255 - 16]).toBe('#eeeeee');
+  expect(light.extendedAnsi?.[196 - 16]).toBe('#ff0000');
+  expect(lightTerminalOptions(mesaDark.colors)).toEqual({ minimumContrastRatio: 1 });
 });

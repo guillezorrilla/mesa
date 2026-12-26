@@ -3,8 +3,13 @@
 export type Spec<Args, Data> = {
   argv: (args: Args) => string[];
   stdin?: (args: Args) => string;
+  /** How long a look at it may take, in ms; LOOK_LIMIT_MS when not said. */
+  limitMs?: number;
   data?: Data;
 };
+/** A project, or one of its other checkouts by its folder. */
+export type At = { project: string; checkout?: string };
+export const at = (checkout?: string) => (checkout ? ['--checkout', checkout] : []);
 /** A command without arguments. */
 export const command = <Data>(...argv: string[]): Spec<undefined, Data> => ({ argv: () => argv });
 /** A command whose argv is built from its arguments. */

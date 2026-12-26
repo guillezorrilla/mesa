@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { sessionRow } from '../testing/index.js';
-import { awakeStatus, wantsAwake } from './awake.js';
+import { wantsAwake } from './awake.js';
 
 const row = (state: string, managed = true) => sessionRow({ managed, lastState: { state } });
 const idle = [row('idle'), row('done')];
@@ -17,13 +17,4 @@ test('on is always true, off never, and working only while a Mesa session works'
   expect(wantsAwake('working', idle)).toBe(false);
   expect(wantsAwake('working', foreign)).toBe(false);
   expect(wantsAwake('working', busy)).toBe(true);
-});
-
-test('the status counts the working sessions whatever the mode', () => {
-  expect(awakeStatus('off', [...busy, row('working')])).toEqual({
-    mode: 'off',
-    wanted: false,
-    working: 2,
-  });
-  expect(awakeStatus('working', busy)).toEqual({ mode: 'working', wanted: true, working: 1 });
 });

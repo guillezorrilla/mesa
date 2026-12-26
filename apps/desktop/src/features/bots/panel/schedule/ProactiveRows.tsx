@@ -1,0 +1,147 @@
+import type { BotDetail } from '@mesa/core';
+import { upperFirst } from '@mesa/core/browser';
+import { CalendarCheck, CalendarDays, CalendarRange, HeartPulse } from 'lucide-react';
+import { FoldGroup } from '@/components/lists/FoldGroup';
+import { Muted } from '@/components/text/Muted';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
+import type { CallArgs, CommandName } from '@/lib/client';
+import { EVERY } from '../runWords';
+import { WakeRow } from './WakeRow';
+
+const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+/**
+ * How the bot works on its goals by itself: its Heartbeat with its interval, and its daily, weekly
+ * and monthly check-ins. Without a goal at work there is nothing to wake for, and all are off.
+ */
+export function ProactiveRows({
+  bot,
+  scheduler,
+  onChanged,
+}: {
+  bot: BotDetail;
+  scheduler: Scheduler;
+  onChanged: () => Promise<void>;
+}) {
+  const run = useRun();
+  const { act, acting } = useAct();
+  const { name, proactive } = bot;
+  const { heartbeat, weekly } = proactive;
+  const aimless = !bot.goals.some((goal) => goal.state === 'active');
+  /** One left on from before its last goal ended wakes nothing, so it shows as off. */
+  const wakes = ({ on }: { on: boolean }) => on && !aimless;
+  const disabled = acting || aimless;
+  const change = <K extends CommandName>(command: K, ...args: CallArgs<K>) =>
+    void act(async () => {
+      if (await run(command, ...args)) await onChanged();
+      return undefined;
+    });
+  return (
+    <FoldGroup name="Works on its own">
+      <Muted size="xs" className="pb-1">
+        Heartbeat does the next step toward its goals. Check-ins read its milestones, write a weekly
+        report and review the goals each month. Each wake uses tokens.
+      </Muted>
+      <ul>
+        <WakeRow
+          icon={HeartPulse}
+          name="Heartbeat"
+          when={EVERY.find(([every]) => every === (heartbeat.every ?? '1h'))?.[1]}
+          scheduler={scheduler}
+          runs={heartbeat}
+          on={wakes(heartbeat)}
+          disabled={disabled}
+          onSwitch={(on) => change('bots.heartbeat', { name, on })}
+          control={
+            wakes(heartbeat) && (
+              <NativeSelect
+                size="sm"
+                aria-label="Heartbeat interval"
+                className="h-7 py-0 text-xs"
+                value={heartbeat.every ?? '1h'}
+                disabled={disabled}
+                onChange={({ target }) =>
+                  change('bots.heartbeat', { name, on: true, every: target.value })
+                }
+              >
+                {EVERY.map(([every, label]) => (
+                  <NativeSelectOption key={every} value={every}>
+                    {label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )
+          }
+        />
+        <WakeRow
+          icon={CalendarCheck}
+          name="Daily check-in"
+          when="Every day"
+          scheduler={scheduler}
+          runs={proactive.daily}
+          on={wakes(proactive.daily)}
+          disabled={disabled}
+          onSwitch={(on) =>
+            change('bots.checkin', { name, preset: 'daily', value: on ? 'on' : 'off' })
+          }
+        />
+        <WakeRow
+          icon={CalendarDays}
+          name="Weekly check-in"
+          when={`${upperFirst(weekly.weekday ?? 'monday')}s`}
+          scheduler={scheduler}
+          runs={weekly}
+          on={wakes(weekly)}
+          disabled={disabled}
+          onSwitch={(on) =>
+            change('bots.checkin', {
+              name,
+              preset: 'weekly',
+              value: on ? (weekly.weekday ?? 'monday') : 'off',
+            })
+          }
+          control={
+            wakes(weekly) && (
+              <NativeSelect
+                size="sm"
+                aria-label="Weekly check-in day"
+                className="h-7 py-0 text-xs"
+                value={weekly.weekday ?? 'monday'}
+                disabled={disabled}
+                onChange={({ target }) =>
+                  change('bots.checkin', { name, preset: 'weekly', value: target.value })
+                }
+              >
+                {WEEKDAYS.map((day) => (
+                  <NativeSelectOption key={day} value={day}>
+                    {upperFirst(day)}s
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )
+          }
+        />
+        <WakeRow
+          icon={CalendarRange}
+          name="Monthly check-in"
+          when="Every month"
+          scheduler={scheduler}
+          runs={proactive.monthly}
+          on={wakes(proactive.monthly)}
+          disabled={disabled}
+          onSwitch={(on) =>
+            change('bots.checkin', { name, preset: 'monthly', value: on ? 'on' : 'off' })
+          }
+        />
+      </ul>
+      {aimless && (
+        <Muted size="xs" className="pt-1">
+          Give it a goal first: it wakes by itself to work toward one.
+        </Muted>
+      )}
+    </FoldGroup>
+  );
+}

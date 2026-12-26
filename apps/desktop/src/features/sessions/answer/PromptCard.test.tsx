@@ -142,3 +142,16 @@ test('a session not waiting shows no card and reads nothing', async () => {
   expect(byTestId('session-prompt')).toHaveLength(0);
   expect(calls.filter((c) => c[1] === 'prompt')).toEqual([]);
 });
+
+test('a plan to start on reads as Markdown in its card', async () => {
+  const plan = '## Paint the boat\n\n1. Sand it\n2. Paint it';
+  const { bridge } = fakeBridge({
+    prompt: () => envelope({ ...permission, tool: 'ExitPlanMode', summary: 'ExitPlanMode', plan }),
+  });
+  const byTestId = await renderWithMesa(<PromptCard row={asking} />, bridge);
+  const card = byTestId('session-prompt')[0];
+  expect(card?.textContent).toContain('Start on this plan?');
+  expect(card?.querySelector('h2')?.textContent).toBe('Paint the boat');
+  expect(card?.querySelectorAll('ol li')).toHaveLength(2);
+  expect(card?.textContent).not.toContain('ExitPlanMode');
+});

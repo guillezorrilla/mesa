@@ -1,14 +1,16 @@
 import type { ChatFollowLine, PendingPrompt, SessionChat } from '@mesa/core';
 import { useEffect, useRef, useState } from 'react';
-import { followRoute } from '@/lib/followRoutes';
-import { useFollowRoutes, usePlatform } from '@/lib/MesaRoot';
-import { useSessionEvents } from '@/lib/useSessionEvents';
-import type { SentPrompt } from '../selected/useSessionPrompt';
+import { followRoute } from '@/lib/bridge/followRoutes';
+import { useFollowRoutes, usePlatform } from '@/lib/bridge/MesaRoot';
+import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { usePlace } from '@/lib/place/usePlace';
+import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
 import { CHAT_PAGE, type ChatRead, transcriptHolds } from './useChat';
 
 /**
  * `chat` after one line of `mesa chat --follow`: the whole chat, one item new (added) or changed
- * (replaced where it is, so a reply grows in place), or the agent's prompt suggestion.
+ * (replaced where it is, so a reply grows in place), a bot's activity again, or the agent's prompt
+ * suggestion.
  */
 export function followed(
   chat: SessionChat | undefined,
@@ -22,6 +24,8 @@ export function followed(
     const { suggestion: _old, ...rest } = chat;
     return line.text ? { ...rest, suggestion: line.text } : rest;
   }
+  if (line.type === 'queue' && chat) return { ...chat, queue: line.queue };
+  if (line.type === 'activity' && chat) return { ...chat, activity: line.activity };
   if (line.type !== 'item' || !chat) return chat;
   const at = chat.messages.findIndex((item) => item.id === line.item.id);
   const messages =
@@ -45,6 +49,13 @@ export function useFollowedChat(sessionId: string, sent?: SentPrompt): ChatRead 
   /** Bumped to open a new follow after one ended. */
   const [opening, setOpening] = useState(0);
   const ended = useRef(false);
+  /** Ends what waits on an answer of the follow that runs. */
+  const lost = useRef<() => void>(undefined);
+  const { live } = usePlace();
+  // The follow goes on by itself once the machine is back, but not what was asked over it.
+  useEffect(() => {
+    if (!live) lost.current?.();
+  }, [live]);
   const [state, setState] = useState<{ count: number; chat?: SessionChat }>({ count });
   /** The prompt the agent waits on, as this session's stream last said; none before it says. */
   const [asked, setAsked] = useState<{ session: string; prompt: PendingPrompt | null }>();
@@ -65,6 +76,7 @@ export function useFollowedChat(sessionId: string, sent?: SentPrompt): ChatRead 
       if (routes.get(sessionId) === channel.route) routes.delete(sessionId);
       channel.end();
     };
+    lost.current = channel.end;
     ended.current = false;
     void (async () => {
       try {

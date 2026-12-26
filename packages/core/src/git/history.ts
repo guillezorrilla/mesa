@@ -1,10 +1,5 @@
-import type { Runner } from '../lib/process.js';
-import { MesaError } from '../lib/result.js';
-import type { Profile } from '../profile/profile.js';
-import { type Checkout, resolveCheckout } from '../projects/checkout.js';
-import { gitCommand } from './command.js';
-import { type DiffRow, diffRows, PATCH_FLAGS } from './diff.js';
-import { branchName, commitOid } from './ref.js';
+import type { Checkout } from '../projects/checkout.js';
+import type { DiffRow } from './diff.js';
 
 export type GitGraphCommit = {
   oid: string;
@@ -21,7 +16,30 @@ export type GitGraph = {
   branch?: string;
   rows: GitGraphRow[];
   commits: number;
+  /** Older commits follow; `--skip` asks for them. */
+  more: boolean;
+  /** A review session's checkout, which takes no commit action. */
+  reviewed: boolean;
 };
+/** A commit as `mesa git log` lists it; `path` is the file's name in it, of one file's history. */
+export type GitLogCommit = GitGraphCommit & { path?: string };
+export type GitLog = { checkout: Checkout; commits: GitLogCommit[]; more: boolean };
+/** What `mesa git checkout`, `cherry-pick` and `revert` did with a commit. */
+export type GitCommitAction = {
+  checkout: Checkout;
+  action: 'checkout' | 'cherry-pick' | 'revert';
+  commit: string;
+  head: string;
+  /** It stopped on conflicts, which the checkout's banner shows. */
+  conflicts: boolean;
+};
+/** A run of lines one commit changed last; no commit: not committed yet. */
+export type GitBlameRange = {
+  line: number;
+  end: number;
+  commit: Pick<GitGraphCommit, 'oid' | 'parents' | 'author' | 'authoredAt' | 'subject'> | null;
+};
+export type GitBlame = { checkout: Checkout; path: string; ranges: GitBlameRange[] };
 export type GitComparison = {
   checkout: Checkout;
   base: string;
@@ -31,99 +49,3 @@ export type GitComparison = {
   patch: string;
   rows: DiffRow[];
 };
-
-/** Git owns the merge lanes; Mesa keeps the graph's ASCII columns and bounded commit metadata. */
-export async function readGitGraph(
-  profile: Profile,
-  run: Runner,
-  project: string,
-  selected?: string,
-  branch?: string,
-): Promise<GitGraph> {
-  const checkout = await resolveCheckout(profile, run, project, selected);
-  if (branch) {
-    await branchName(run, checkout.path, branch);
-    const found = await gitCommand(run, checkout.path, [
-      'show-ref',
-      '--verify',
-      '--quiet',
-      `refs/heads/${branch}`,
-    ]);
-    if (!found.ok) throw new MesaError('not_found', `local branch ${branch} is unavailable`);
-  }
-  const result = await gitCommand(
-    run,
-    checkout.path,
-    [
-      'log',
-      '--graph',
-      '--color=never',
-      '--topo-order',
-      '--max-count=100',
-      '--format=%H%x00%P%x00%s%x00%an%x00%aI%x00%D',
-      ...(branch ? [`refs/heads/${branch}`] : ['--branches']),
-    ],
-    15_000,
-  );
-  if (!result.ok) throw new MesaError('usage', `cannot read commit graph: ${result.detail}`);
-  const rows: GitGraphRow[] = result.stdout
-    .trimEnd()
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const marker = /[0-9a-f]{40,64}\0/.exec(line);
-      if (!marker) return { graph: line };
-      const graph = line.slice(0, marker.index);
-      const [oid = '', parentText = '', subject = '', author = '', authoredAt = '', refText = ''] =
-        line.slice(marker.index).split('\0');
-      return {
-        graph,
-        commit: {
-          oid,
-          parents: parentText ? parentText.split(' ') : [],
-          subject,
-          author,
-          authoredAt,
-          refs: refText ? refText.split(', ') : [],
-        },
-      };
-    });
-  return {
-    checkout,
-    ...(branch ? { branch } : {}),
-    rows,
-    commits: rows.filter((row) => row.commit).length,
-  };
-}
-
-/** Compare exact resolved commit OIDs, with divergence counts and one reusable patch shape. */
-export async function compareGitRefs(
-  profile: Profile,
-  run: Runner,
-  project: string,
-  baseRef: string,
-  headRef: string,
-  selected?: string,
-): Promise<GitComparison> {
-  const checkout = await resolveCheckout(profile, run, project, selected);
-  const [base, head] = await Promise.all([
-    commitOid(run, checkout.path, baseRef),
-    commitOid(run, checkout.path, headRef),
-  ]);
-  const [divergence, diff] = await Promise.all([
-    gitCommand(run, checkout.path, ['rev-list', '--left-right', '--count', `${base}...${head}`]),
-    gitCommand(run, checkout.path, ['diff', ...PATCH_FLAGS, base, head, '--'], 30_000),
-  ]);
-  if (!divergence.ok) throw new MesaError('usage', `cannot compare commits: ${divergence.detail}`);
-  if (!diff.ok) throw new MesaError('usage', `cannot compare commits: ${diff.detail}`);
-  const [behindText = '0', aheadText = '0'] = divergence.stdout.trim().split(/\s+/);
-  return {
-    checkout,
-    base,
-    head,
-    behind: Number(behindText),
-    ahead: Number(aheadText),
-    patch: diff.stdout,
-    rows: diffRows(diff.stdout),
-  };
-}

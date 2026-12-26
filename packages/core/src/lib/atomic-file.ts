@@ -1,13 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  closeSync,
-  fsyncSync,
-  linkSync,
-  openSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 /**
@@ -21,23 +13,6 @@ export function writeFileAtomic(path: string, text: string | Uint8Array, mode?: 
   } catch (error) {
     rmSync(temp, { force: true });
     throw error;
-  }
-}
-
-/**
- * Creates `path` with `text`, whole or not at all, unless it exists: then false, and nothing
- * changes. A hard link, unlike a rename, never replaces a file.
- */
-export function createFileAtomic(path: string, text: string, mode?: number): boolean {
-  const temp = writeTemp(path, text, mode);
-  try {
-    linkSync(temp, path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
-    throw error;
-  } finally {
-    rmSync(temp, { force: true });
   }
 }
 
