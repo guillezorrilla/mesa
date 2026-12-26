@@ -1,38 +1,32 @@
 import type { PhoneGate, PhoneRow } from '@mesa/core/phone';
 import { router } from 'expo-router';
 import Bot from 'lucide-react-native/icons/bot';
-import { type ReactNode, use } from 'react';
+import { type ReactNode, use, useState } from 'react';
 import { RefreshControl, SectionList, View } from 'react-native';
 import { CardSlice } from '@/components/CardSlice';
 import { EmptyState } from '@/components/EmptyState';
 import { GroupHeader } from '@/components/GroupHeader';
-import { SessionRow } from '@/components/SessionRow';
-import { SwipeRow } from '@/components/SwipeRow';
 import { GateRow } from '../gates/GateRow';
 import type { Mac } from '../mac/macsContext';
+import { AgentBlock } from './AgentBlock';
 import { AgentFilters } from './AgentFilters';
+import { type Block, blockKey, blocksOf, filterBlocks, groupBlocks, isGate } from './agentBlocks';
 import {
-  filterRows,
-  groupRows,
-  isGate,
   type Listing,
   type MacUpdate,
   mergeListings,
   type OnMac,
   offeredFilter,
   placeOf,
-  projectsOf,
   type RowFilter,
 } from './agentRows';
 import { agentsEmpty } from './agentsEmpty';
 import { OfflineNote } from './OfflineNote';
-import { rowActions } from './rowActions';
-import { rowTitle } from './rowTitle';
-import { rowLook } from './sessionState';
 
 /**
- * Every paired Mac's sessions under `header`, grouped Needs you (with open decision gates), Working, Done, live,
- * filtered by Mac, project or unread, swiped to mark read or unread and, once ended, to archive (rowActions).
+ * Every paired Mac's sessions under `header`, live, a coordinator and its workers as one block,
+ * grouped Needs you (with open decision gates), Working, Done, and filtered by project, Mac or
+ * unread; a crew is folded until opened, or until a filter finds one of its workers.
  */
 export function AgentList({
   header,
@@ -62,39 +56,24 @@ export function AgentList({
   const listed = use(listing);
   const rows = mergeListings(listed, updates);
   const several = macs.length > 1;
-  const projects = projectsOf(rows);
-  const shown = offeredFilter(filter, projects, macs);
+  const shown = offeredFilter(
+    filter,
+    rows.flatMap((row) => row.project ?? []),
+    macs,
+  );
   const nameOf = (mac: string) => macs.find((m) => m.id === mac)?.name;
   const shownGates = gates.filter((gate) => !shown.mac || gate.mac === shown.mac);
   const now = Date.now();
-  const drawItem = (item: OnMac<PhoneRow> | OnMac<PhoneGate>) => {
-    if (isGate(item)) return <GateRow gate={item} />;
-    const actions = rowActions(item, {
-      mark: (unread) => onMark(item, unread),
-      archive: () => onArchive(item),
-    });
-    return (
-      <SwipeRow actions={actions}>
-        <SessionRow
-          row={item}
-          title={rowTitle(item.title)}
-          details={placeOf(item.project, several ? nameOf(item.mac) : undefined)}
-          look={rowLook(item)}
-          now={now}
-          onPress={() =>
-            router.push({ pathname: '/agents/[id]', params: { id: item.id, mac: item.mac } })
-          }
-          actions={actions}
-        />
-      </SwipeRow>
-    );
-  };
+  // The crews the person opened or folded; the rest are folded.
+  const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const isOpen = (block: Block<OnMac<PhoneRow>>) =>
+    picked.get(blockKey(block)) ?? block.found ?? false;
   return (
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
       className="flex-1 bg-background"
-      sections={groupRows(filterRows(rows, shown), shownGates)}
-      keyExtractor={(item) => `${item.mac}:${item.id}`}
+      sections={groupBlocks(filterBlocks(blocksOf(rows), shown), shownGates)}
+      keyExtractor={(item) => (isGate(item) ? `${item.mac}:${item.id}` : blockKey(item))}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       // A tap while searching presses what it lands on, instead of only closing the keyboard.
       keyboardShouldPersistTaps="handled"
@@ -113,18 +92,33 @@ export function AgentList({
               </View>
             ) : null,
           )}
-          <AgentFilters macs={macs} projects={projects} filter={shown} onChange={onFilter} />
+          <AgentFilters macs={macs} rows={rows} filter={shown} onChange={onFilter} />
         </View>
       }
       ListEmptyComponent={
         <EmptyState icon={Bot} {...agentsEmpty(rows.length, filter.query, several)} />
       }
       renderSectionHeader={({ section }) => (
-        <GroupHeader title={section.title} count={section.data.length} />
+        <GroupHeader title={section.title} count={section.count} />
       )}
       renderItem={({ item, index, section }) => (
         <CardSlice first={index === 0} last={index === section.data.length - 1} className="mx-3">
-          {drawItem(item)}
+          {isGate(item) ? (
+            <GateRow gate={item} />
+          ) : (
+            <AgentBlock
+              block={item}
+              place={placeOf(item.row.project, several ? nameOf(item.row.mac) : undefined)}
+              now={now}
+              open={isOpen(item)}
+              onToggle={() => setPicked(new Map(picked).set(blockKey(item), !isOpen(item)))}
+              onOpen={({ id, mac }) =>
+                router.push({ pathname: '/agents/[id]', params: { id, mac } })
+              }
+              onMark={onMark}
+              onArchive={onArchive}
+            />
+          )}
         </CardSlice>
       )}
     />

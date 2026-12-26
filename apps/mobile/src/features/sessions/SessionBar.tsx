@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RoundButton } from '@/components/RoundButton';
 import { StateDot } from '@/components/StateDot';
 import { Text } from '@/components/ui/text';
+import { rowTitle } from './rowTitle';
 import { stateColor, stateWords } from './sessionState';
 
 // Asked on the tap: read while rendering, it can be stale. A session opened alone goes to the list.
@@ -27,7 +28,7 @@ export function SessionBar({ row, children }: { row?: PhoneRow; children?: React
         {row ? (
           <View className="max-w-[62%] shrink items-center">
             <Text accessibilityRole="header" numberOfLines={1} className="font-semibold">
-              {row.title}
+              {rowTitle(row.title)}
             </Text>
             <View className="flex-row items-center gap-1.5">
               <StateDot color={stateColor(row.state, row.unread)} className="size-2" />

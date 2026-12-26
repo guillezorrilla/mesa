@@ -1,5 +1,6 @@
 import { useSettled } from '@/lib/useSettled';
-import { mergeListings, needsYouCount } from './agentRows';
+import { needsYouCount } from './agentBlocks';
+import { mergeListings } from './agentRows';
 import { useAgentsContext } from './agentsContext';
 
 /** How many wait on the person over every paired Mac, live as the Agents tab, for its badge. */

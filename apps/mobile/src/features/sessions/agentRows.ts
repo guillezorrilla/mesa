@@ -1,12 +1,12 @@
-import { type PhoneGate, type PhoneRow, projectLabel, type UpdateMessage } from '@mesa/core/phone';
-import { GROUP_TITLES, type Group, groupOf } from './sessionState';
+import { type PhoneRow, projectLabel, type UpdateMessage } from '@mesa/core/phone';
+import { rowTitle } from './rowTitle';
 
 /** `mac` keeps one paired Mac's rows (its pairing id); none keeps every Mac's. */
 export type RowFilter = { query: string; project?: string; mac?: string; unreadOnly: boolean };
 
 /**
- * `filter` with only the chips still offered: a kept project or Mac that is gone would hide every
- * row with no chip to lift it. A Mac chip is offered only with several Macs paired.
+ * `filter` with only what the pickers still offer: a kept project or Mac that is gone would hide
+ * every row with nothing to lift it. A Mac is offered only with several paired.
  */
 export const offeredFilter = (
   filter: RowFilter,
@@ -67,59 +67,28 @@ export function mergeListings(listings: readonly Listing[], updates: readonly Ma
 }
 
 /**
- * The rows a filter keeps: the query in the title, the project or what a waiting one asks, the
- * project, the Mac, unread only.
+ * Whether a filter keeps a row: the query in its title, its project or what a waiting one asks,
+ * the project, the Mac, unread only.
  */
-export function filterRows<R extends PhoneRow & { mac?: string }>(
-  rows: readonly R[],
-  filter: RowFilter,
-) {
+export function matchesFilter(row: PhoneRow & { mac?: string }, filter: RowFilter) {
   const query = filter.query.trim().toLowerCase();
-  return rows.filter(
-    (row) =>
-      (!query ||
-        `${row.title} ${row.project ?? ''} ${row.ask ?? ''}`.toLowerCase().includes(query)) &&
-      (!filter.project || row.project === filter.project) &&
-      (!filter.mac || row.mac === filter.mac) &&
-      (!filter.unreadOnly || row.unread),
+  const text = [row.title, rowTitle(row.title), row.project && projectLabel(row.project), row.ask];
+  return (
+    (!query || text.join(' ').toLowerCase().includes(query)) &&
+    (!filter.project || row.project === filter.project) &&
+    (!filter.mac || row.mac === filter.mac) &&
+    (!filter.unreadOnly || row.unread)
   );
 }
 
-/** Newest first by when the row entered its state (the time it shows), then by id. */
-const lastActiveFirst = (a: PhoneRow, b: PhoneRow) =>
-  Date.parse(b.since) - Date.parse(a.since) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
-/**
- * Needs you (open decision gates first, whatever the filter: each waits on the person), Working,
- * Done, each latest active first (lastActiveFirst), empty groups left out.
- */
-export function groupRows<R extends PhoneRow, G extends PhoneGate>(
-  rows: readonly R[],
-  gates: readonly G[] = [],
-) {
-  const groups: Group[] = ['needs-you', 'working', 'done'];
-  return groups
-    .map((group) => ({
-      key: group,
-      title: GROUP_TITLES[group],
-      data: [
-        ...(group === 'needs-you' ? gates : ([] as G[])),
-        ...rows.filter((row) => groupOf(row.state) === group).sort(lastActiveFirst),
-      ],
-    }))
-    .filter((section) => section.data.length);
+/** The projects the rows name, by their label, each with how many rows it has, for the picker. */
+export function projectChoices(rows: readonly PhoneRow[]) {
+  const counts = new Map<string, number>();
+  for (const { project } of rows) if (project) counts.set(project, (counts.get(project) ?? 0) + 1);
+  return [...counts]
+    .map(([value, count]) => ({ value, label: projectLabel(value), count }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
-
-/** How many wait on the person, whatever the filter: Needs you as groupRows makes it. */
-export const needsYouCount = (rows: readonly PhoneRow[], gates: readonly PhoneGate[]) =>
-  groupRows(rows, gates).find((section) => section.key === 'needs-you')?.data.length ?? 0;
-
-/** Whether a Needs you item is a decision gate rather than a session. */
-export const isGate = (item: PhoneRow | PhoneGate): item is PhoneGate => 'question' in item;
-
-/** The projects the rows name, sorted, for the project filter. */
-export const projectsOf = (rows: readonly PhoneRow[]) =>
-  [...new Set(rows.flatMap((row) => (row.project ? [row.project] : [])))].sort();
 
 /** Where a row's session runs, as its row says it: its project in words, and its Mac among several. */
 export const placeOf = (project: string | null, mac?: string) => {
