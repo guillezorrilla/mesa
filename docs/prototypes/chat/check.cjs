@@ -1,0 +1,80 @@
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  try {
+    const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(require('node:url').pathToFileURL(__dirname + '/index.html').href);
+    p.setDefaultTimeout(2000);
+    const click = (s) => p.locator(s).first().click();
+    const see = (s) => p.locator(s).first().isVisible();
+    await click('#theme');
+    await click('[data-tool="7"] summary');
+    await click('[data-tool="7"] [data-action=input]');
+    await click('[data-tool="7"] [data-action=format]');
+    assert.match(await p.textContent('[data-tool="7"] pre'), /input.*pnpm/);
+    await click('#compact');
+    assert(!(await see('[data-tool="3"] summary')));
+    assert(await see('[data-tool="5"] summary'));
+    await click('#side');
+    await click('[data-action=diff]');
+    assert(await see('dialog .diff'));
+    await p.keyboard.press('Escape');
+    await p.evaluate(() => {
+      const data = new DataTransfer();
+      data.setData('text/plain', 'line\n'.repeat(9));
+      document
+        .querySelector('#draft')
+        .dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }));
+    });
+    await click('[data-paste]');
+    assert.match(await p.inputValue('#draft'), /line/);
+    await click('#send');
+    await click('[data-action=promote]');
+    await click('[data-action=quote]');
+    await click('#send');
+    await click('[data-action=revise]');
+    await p.fill('#panel textarea', 'run the tests');
+    await click('#panel button');
+    await p.fill('#draft', 'second');
+    await click('#send');
+    await click('[data-action=cancel]');
+    assert.equal(await p.locator('[data-item]').count(), 1);
+    await p.selectOption('#agent', 'Antigravity');
+    assert(!(await see('#steer')));
+    await p.selectOption('#agent', 'Claude Code');
+    assert(await see('#steer'));
+    await click('[data-action=finish]');
+    assert.equal(await p.locator('[data-item]').count(), 0);
+    await p.fill('#draft', 'keep this');
+    await p.selectOption('#scene', 'Long chat');
+    await click('#find');
+    await p.fill('#query', 'draft');
+    await click('#next');
+    assert(await see('mark.hit'));
+    await click('#close');
+    await click('#map button:last-child');
+    await click('[data-action=pin]');
+    await click('#pins');
+    await click('#saved button');
+    await p.selectOption('#scene', 'Tool run');
+    assert.equal(await p.inputValue('#draft'), 'keep this');
+    await click('[data-action=fork]');
+    await click('#panel button');
+    await click('[data-action=back]');
+    await p.selectOption('#agent', 'Antigravity');
+    await p.selectOption('#scene', 'Short answer');
+    await click('summary');
+    assert.equal(await p.locator('.rail details').count(), 4);
+    await p.selectOption('#scene', 'Long chat');
+    assert.equal(await p.locator('article.you').count(), 108);
+    await p.setViewportSize({ width: 390, height: 844 });
+    await click('#settings');
+    assert.deepEqual(errors, []);
+    console.log('passed');
+  } finally {
+    await browser.close();
+  }
+})();

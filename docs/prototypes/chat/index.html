@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Explore sample Mesa conversations and compare Chat controls.">
+<title>Chat prototype | Mesa</title>
+<link rel="stylesheet" href="chat.css">
+<body>
+<header>
+  <strong>Mesa</strong><span>/</span><strong>Chat</strong>
+  <select id="scene" aria-label="Conversation">
+    <option>Tool run</option><option>Short answer</option><option>Long chat</option>
+  </select>
+  <span class="grow"></span>
+  <button id="find" data-icon="Search" title="Find in chat (⌘F)">Find</button>
+  <button id="pins" data-icon="Pin" popovertarget="saved">Pins</button>
+  <button id="theme" data-icon="Moon" aria-label="Switch theme"></button>
+  <button id="settings" data-icon="SlidersHorizontal" aria-expanded="true">Compare</button>
+</header>
+<main>
+<section aria-label="Conversation">
+  <noscript>Enable JavaScript to explore the sample chat. No messages leave this page.</noscript>
+  <div id="search" hidden>
+    <input type="search" placeholder="Find in chat" aria-label="Find in chat" id="query">
+    <output id="count"></output>
+    <button id="prev" data-icon="ChevronUp" aria-label="Previous match"></button>
+    <button id="next" data-icon="ChevronDown" aria-label="Next match"></button>
+    <button id="close" data-icon="X" aria-label="Close search"></button>
+  </div>
+  <button id="sticky" hidden></button>
+  <div id="scroll"><div id="log"></div></div>
+  <nav id="map" aria-label="Jump to turn"></nav>
+  <footer>
+    <div id="progress"></div>
+    <div id="queue"></div>
+    <div id="composer">
+      <div id="files"></div>
+      <textarea rows="2" id="draft" aria-label="Message" placeholder="Ask a follow-up or drop files here"></textarea>
+      <div class="line">
+        <input id="upload" type="file" multiple hidden>
+        <button data-icon="Paperclip" id="attach" aria-label="Attach files"></button>
+        <button data-icon="Bookmark" id="stash" title="Stash draft (⌘S)" aria-label="Stash draft"></button>
+        <select id="agent" aria-label="Agent"><option>Codex</option><option>Claude Code</option><option>Antigravity</option></select>
+        <span class="grow"></span>
+        <button id="steer">Steer</button>
+        <button id="send" class="primary" data-icon="ArrowUp">Queue</button>
+      </div>
+    </div>
+    <div class="line note"><span id="hint"></span><span class="grow"></span><button id="collapse">Collapse</button></div>
+  </footer>
+</section>
+<aside id="options">
+  <div class="line"><h1>Chat prototype</h1><span class="grow"></span><button id="reset" data-icon="RotateCcw" title="Reset choices" aria-label="Reset choices"></button></div>
+  <p>Try the KiroCrew layout with sample messages. Nothing is sent.</p>
+  <form id="choices">
+    <fieldset><legend>While working</legend><div class="pair">
+      <label><input type="radio" name="work" checked>Latest five</label><label><input type="radio" name="work" id="compact">Summary</label></div></fieldset>
+    <fieldset><legend>File changes</legend><div class="pair">
+      <label><input type="radio" name="edit" checked>Inline diff</label><label><input type="radio" name="edit" id="side">Side pane</label></div></fieldset>
+    <fieldset><legend>Mid-turn messages</legend><div class="pair">
+      <label><input type="radio" name="delivery" checked>Both actions</label><label><input type="radio" name="delivery" id="queueOnly">Queue only</label></div>
+      <label><input type="checkbox" id="stack" checked>Show queued messages</label></fieldset>
+    <fieldset><legend>Long chat</legend>
+      <label><input type="checkbox" id="banner" checked>Sticky prompt</label>
+      <label><input type="checkbox" id="rail" checked>Turn minimap</label>
+      <label><input type="checkbox" id="divider" checked>Where you left off</label>
+    </fieldset>
+    <fieldset><legend id="from">From a message</legend><select id="branch" aria-labelledby="from"><option>Fork a new session</option><option>Rewind here</option><option>Offer both</option></select></fieldset>
+  </form>
+  <button id="copyChoices" data-icon="Copy">Copy choices</button>
+</aside>
+</main>
+<div id="saved" popover></div>
+<div id="selection" popover="manual"><button>Quote</button><button>Ask</button></div>
+<dialog><form method="dialog"><button data-icon="X" aria-label="Close"></button></form><div id="panel"></div></dialog>
+<output id="toast" hidden></output>
+<script src="icons.js"></script>
+<script src="chat.js"></script>
+<script src="composer.js"></script><script src="interactions.js"></script><script src="setup.js"></script></body></html>
