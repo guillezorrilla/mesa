@@ -172,6 +172,27 @@ pub fn strings(args: &[Value], i: usize) -> Result<Vec<String>, String> {
         .ok_or_else(|| format!("TypeError: argument {} is not an array of strings", i + 1))
 }
 
+/// Reads a structured argument sent by the JS bridge.
+pub fn from_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
+    if text == "{\"$undefined\":true}" {
+        if let Ok(value) = serde_json::from_str::<T>(text) {
+            return Ok(value);
+        }
+        return serde_json::from_str::<T>("null").map_err(|e| format!("TypeError: {e}"));
+    }
+    let mut de = serde_json::Deserializer::from_str(text);
+    de.disable_recursion_limit();
+    let value =
+        <T as serde::Deserialize>::deserialize(&mut de).map_err(|e| format!("TypeError: {e}"))?;
+    de.end().map_err(|e| format!("TypeError: {e}"))?;
+    Ok(value)
+}
+
+/// Writes a structured result for the JS bridge.
+pub fn to_json<T: serde::Serialize>(value: &T) -> Result<String, String> {
+    serde_json::to_string(value).map_err(|e| e.to_string())
+}
+
 /// A result the bridge returned as JSON text, its markers kept.
 pub fn decode(text: &str) -> Result<Value, String> {
     serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))

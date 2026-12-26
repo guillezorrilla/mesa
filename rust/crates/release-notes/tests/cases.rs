@@ -20,5 +20,5 @@ fn call(name: &str, args: &[Value]) -> Result<Value, String> {
 fn parse_changelog(args: &[Value]) -> Result<String, String> {
     let changelog = recorded_cases::string(args, 0)?;
     let out = release_notes::port::parse_changelog(changelog)?;
-    release_notes::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }
