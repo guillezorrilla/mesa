@@ -107,7 +107,9 @@ fn agents_in_the_persons_own_folder_are_found() {
     let own = live.home.join(".local/bin");
     std::fs::create_dir_all(&own).unwrap();
     live.tool("claude", "echo '2.1.300 (Claude Code)'\n");
-    std::fs::rename(live.bin.join("claude"), own.join("claude")).unwrap();
+    for file in ["claude", "claude.sh"] {
+        std::fs::rename(live.bin.join(file), own.join(file)).unwrap();
+    }
     // A command SSH runs has no login shell to add the folder.
     assert_eq!(check(&live, "claude")["ok"], true);
     let mut mac = live;
