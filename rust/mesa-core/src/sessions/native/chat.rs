@@ -330,6 +330,35 @@ fn unread(json: bool, id: &str, what: &str) -> ExitCode {
     crate::cli::output::fail(json, "internal", &message)
 }
 
+/// Read through one extra reply to tell whether there is another page. A long tool result
+/// or post-fork traffic can fill the initial tail. Without a page size keep the caller's
+/// byte limit (a bounded share, or the whole transcript for Find).
+fn read_page(
+    record: &Map<String, Value>,
+    id: &str,
+    count: Option<usize>,
+    json: bool,
+    mut bytes: u64,
+    before: Option<&str>,
+) -> Option<Result<Responses, ExitCode>> {
+    let limit = match (count, before) {
+        (Some(n), None) => n + 1,
+        _ => usize::MAX,
+    };
+    loop {
+        let page = crate::sessions::native::responses::read_last(record, id, limit, json, bytes)?;
+        let Ok(read) = &page else { return Some(page) };
+        let mut replies = read
+            .rows
+            .iter()
+            .filter(|row| before.is_none_or(|cut| row.at.as_deref().is_some_and(|at| at < cut)));
+        if !read.truncated || count.is_none_or(|n| replies.nth(n).is_some()) {
+            return Some(page);
+        }
+        bytes = bytes.saturating_mul(2);
+    }
+}
+
 /// The newest `count` replies of session `id` and what is among them, from the last `bytes` of its
 /// transcript; `Err` when refused, printed.
 pub(crate) fn chat_of(
@@ -341,18 +370,9 @@ pub(crate) fn chat_of(
 ) -> Result<Chat, ExitCode> {
     let json = call.json;
     let unread = |what: &str| unread(json, id, what);
-    let limit = count.saturating_add(1);
-    let mut bytes = bytes;
-    let mut read = loop {
-        let page = crate::sessions::native::responses::read_last(record, id, limit, json, bytes)
-            .ok_or_else(|| unread("transcript"))??;
-        // A long tool result can fill the tail before we reach the requested page.
-        // A share (unlimited count, bounded bytes) must keep its own size limit.
-        if count == usize::MAX || !page.truncated || page.rows.len() >= limit {
-            break page;
-        }
-        bytes = bytes.saturating_mul(2);
-    };
+    let size = (count != usize::MAX).then_some(count);
+    let mut read =
+        read_page(record, id, size, json, bytes, None).ok_or_else(|| unread("transcript"))??;
     let structured = record.get("view") == Some(&json!("structured"));
     let journal = if structured {
         let file = crate::sessions::host::session::journal_file(call, id);
@@ -375,7 +395,7 @@ pub(crate) fn chat_of(
         let first = messages.iter().find_map(|m| m["at"].as_str());
         let started = record.get("startedAt").and_then(Value::as_str);
         let cut = first.into_iter().chain(started).min().unwrap_or_default();
-        let left = count.saturating_sub(read.rows.len());
+        let left = size.map(|n| n.saturating_sub(read.rows.len()));
         let (mut earlier, older) =
             before_fork(call, &from, cut, left, bytes).ok_or_else(|| unread("transcript"))??;
         if !earlier.is_empty() {
@@ -439,13 +459,11 @@ fn before_fork(
     call: &Call,
     from: &Map<String, Value>,
     cut: &str,
-    count: usize,
+    count: Option<usize>,
     bytes: u64,
 ) -> Option<Result<(Vec<Value>, bool), ExitCode>> {
     let id = from.get("id").and_then(Value::as_str).unwrap_or_default();
-    let read =
-        crate::sessions::native::responses::read_last(from, id, usize::MAX, call.json, bytes)?;
-    let read = match read {
+    let read = match read_page(from, id, count, call.json, bytes, Some(cut))? {
         Ok(read) => read,
         Err(code) => return Some(Err(code)),
     };
@@ -453,7 +471,9 @@ fn before_fork(
     items.reverse();
     items.retain(|m| m["at"].as_str().is_some_and(|at| at < cut));
     let replies = items.iter().filter(|m| m["from"] == "agent").count();
-    if replies > count {
+    if let Some(count) = count
+        && replies > count
+    {
         let mut drop = replies - count;
         let kept = items.iter().position(|m| {
             let past = drop == 0;
@@ -469,7 +489,13 @@ fn before_fork(
     let first = items.first().and_then(|m| m["at"].as_str());
     let started = from.get("startedAt").and_then(Value::as_str);
     let cut = first.into_iter().chain(started).min().unwrap_or_default();
-    let (mut all, older) = match before_fork(call, &further, cut, count - replies, bytes)? {
+    let (mut all, older) = match before_fork(
+        call,
+        &further,
+        cut,
+        count.map(|limit| limit - replies),
+        bytes,
+    )? {
         Ok(earlier) => earlier,
         Err(code) => return Some(Err(code)),
     };

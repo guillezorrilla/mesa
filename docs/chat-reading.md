@@ -25,7 +25,7 @@ Use an empty throwaway profile and an invented project for each agent. Keep cred
 | Codex | Text delta and completed agent item shared an ID | Same checks passed |
 | Antigravity | Normalized host delta and final message shared an ID | Same checks passed |
 
-The browser used isolated Chromium contexts with the desktop bridge and follow fakes. Loading the older prefix kept turn 101 at the same vertical position on all three fixtures (91 px for Claude Code and Codex, 71 px for Antigravity). Each earlier hit landed 84 px from the top. The accessibility tree exposed the completed reply as a status. The focused desktop case also checks one render of a settled paragraph over three streaming updates, Bot Home activity and the absence of duplicate announcements. The CLI case checks all 108 turns against the last page.
+The browser used isolated Chromium contexts with the desktop bridge and follow fakes. Loading the older prefix kept turn 101 at the same vertical position on all three fixtures (91 px for Claude Code and Codex, 71 px for Antigravity). Each earlier hit landed 84 px from the top. Widening a table took it from 800 px to 1232 px without widening the scroller. The accessibility tree exposed the completed reply as a status. The focused desktop case also checks one render of a settled paragraph over three streaming updates, Bot Home activity, a jump into closed work and the absence of duplicate announcements. The CLI case checks the 108-turn history against its last page, including a record larger than the 2 MiB initial read. A Codex fork still finds its earlier reply after the parent writes another 2 MiB.
 
 Run the focused cases from the repository root.
 

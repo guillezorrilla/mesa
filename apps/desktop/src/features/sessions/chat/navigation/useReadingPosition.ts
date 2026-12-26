@@ -1,5 +1,5 @@
 import type { ChatItem } from '@mesa/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { HomeRow } from '@/features/bots/activity/homeRows';
 import { useProfileKept } from '@/lib/profileKept';
 import { useResetState } from '@/lib/useResetState';
@@ -23,9 +23,12 @@ export function useReadingPosition(
   return last < 0 ? undefined : rows[last + 1];
 }
 
-export function useSettledReply(messages: ChatItem[] | undefined) {
+export function useSettledReply(messages: ChatItem[] | undefined, rows: HomeRow[]) {
   const seen = useRef<Set<string> | undefined>(undefined);
   const [announcement, announce] = useState<{ id: string; text: string }>();
+  const visible = useEffectEvent((message: ChatItem) =>
+    rows.some((row) => row.kind === 'message' && row.message === message),
+  );
   useEffect(() => {
     if (!messages) return;
     const initial = !seen.current;
@@ -35,7 +38,8 @@ export function useSettledReply(messages: ChatItem[] | undefined) {
     for (const message of messages) {
       if (message.from !== 'agent' || message.streaming || known.has(message.id)) continue;
       known.add(message.id);
-      if (!initial && last === message) announce({ id: message.id, text: message.text });
+      if (!initial && last === message && visible(message))
+        announce({ id: message.id, text: message.text });
     }
   }, [messages]);
   return announcement;

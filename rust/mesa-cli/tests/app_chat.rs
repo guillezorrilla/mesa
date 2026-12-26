@@ -310,6 +310,10 @@ fn chat_long_history() {
     live.session(id, json!({"agentSessionId":native}));
     let mut transcript = String::new();
     for n in 0..108 {
+        // The normal byte tail falls inside a single record before reaching 20 replies.
+        if n == 104 {
+            transcript += &format!("{}\n", json!({"padding":"x".repeat(2 << 20)}));
+        }
         for role in ["user", "assistant"] {
             let line = json!({"type":role,"message":{"role":role,"content":format!("{role} {n}")}});
             transcript += &format!("{line}\n");
@@ -327,6 +331,24 @@ fn chat_long_history() {
     assert_eq!(rows[0]["text"], "user 0");
     assert_eq!(rows[1]["turnId"], rows[0]["id"]);
     assert_eq!(rows[215], page["data"]["messages"][39]);
+
+    // Codex keeps pre-fork turns in the parent, which continued after the fork.
+    live.session(id, json!({"agent":"codex","forkOf":native}));
+    let turn = |at: &str, text: &str| {
+        json!({
+            "timestamp":at, "type":"response_item",
+            "payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":text}]}
+        })
+    };
+    let before = turn("2026-01-01T09:59:00.000Z", "Before");
+    let after = turn("2026-01-01T10:01:00.000Z", &"x".repeat(2 << 20));
+    live.write(
+        &format!(".codex/sessions/2026/01/01/rollout-2026-01-01T10-00-00-{native}.jsonl"),
+        &format!("{before}\n{after}\n"),
+    );
+    let fork = live.json(&["chat", id, "--json"], &[]);
+    assert_eq!(fork["data"]["messages"][0]["text"], "Before");
+    assert_eq!(fork["data"]["more"], false);
 
     for agent in ["claude", "codex", "antigravity"] {
         live.session(id, json!({"view":"structured","agent":agent}));

@@ -568,6 +568,7 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
   await press(input, 'Enter', { shiftKey: true });
   expect(edit()?.getAttribute('aria-expanded')).toBe('true');
   expect(work()?.getAttribute('aria-expanded')).toBe('true');
+  await click(work());
   await press(input, 'Escape');
   expect(document.activeElement).toBe(composer());
   await click(button('Turn 108: Survey 108'));
@@ -576,6 +577,14 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
     composer()?.dispatchEvent(new CustomEvent('mesa-chat-jump', { bubbles: true, detail: 'q3' }));
   });
   expect(document.body.textContent).toContain('+bright');
+  expect(work()?.getAttribute('aria-expanded')).toBe('false');
+  await click(button('Turn 108: Survey 108'));
+  await act(async () => {
+    composer()?.dispatchEvent(
+      new CustomEvent('mesa-chat-jump', { bubbles: true, detail: 'survey' }),
+    );
+  });
+  expect(work()?.getAttribute('aria-expanded')).toBe('true');
   await click(button('Turn 108: Survey 108'));
   const live = (text: string, streaming = true) =>
     act(async () =>

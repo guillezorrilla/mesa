@@ -27,6 +27,7 @@ export function ChatMessages(props: {
   transcript: ReturnType<typeof useRows>;
   scroll: ReturnType<typeof useChatScroll>;
   divider?: HomeRow;
+  reveal?: HomeRow;
   run?: RunTab;
   terminal?: Config['terminal'];
   onCopyCode: (code: string) => void;
@@ -84,7 +85,7 @@ export function ChatMessages(props: {
     if (row.kind === 'run') return <RunRow key={row.run.id} run={row.run} prompt={row.prompt} />;
     if (row.kind === 'worked')
       return (
-        <WorkedRow id={row.id} key={row.id} seconds={row.seconds}>
+        <WorkedRow reveal={props.reveal === row} id={row.id} key={row.id} seconds={row.seconds}>
           {() => row.items.map((item) => <Fragment key={item.id}>{message(item, true)}</Fragment>)}
         </WorkedRow>
       );

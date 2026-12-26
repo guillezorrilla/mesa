@@ -134,11 +134,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         ? 'max-w-[78rem]'
         : undefined,
   );
-  const announcement = useSettledReply(
-    props.run
-      ? transcript.rows.flatMap((row) => (row.kind === 'message' ? [row.message] : []))
-      : read.chat?.messages,
-  );
+  const announcement = useSettledReply(read.chat?.messages, transcript.rows);
   const copy = useCopyCode();
   const messages = chat?.messages ?? [];
   /** It goes on from a share, whose conversation comes before its own first message. */
@@ -159,7 +155,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
   );
   const { scroller, fresh, onScroll, toBottom, keepBottom, readOlder } = scroll;
   const find = useChatFind(transcript.rows, scroll.list, scroll.jump, searching, showFind);
-  useChatJump(scroll.list, transcript.rows, scroll.jump, history.request);
+  const reveal = useChatJump(scroll.list, transcript.rows, scroll.jump, history.request);
   const divider = useReadingPosition(
     props.run ? `${props.sessionId}.${props.run.id}` : props.sessionId,
     transcript.rows,
@@ -219,6 +215,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
               sessionId={props.sessionId}
               chat={chat}
               transcript={transcript}
+              reveal={reveal}
               scroll={scroll}
               divider={settings.divider ? divider : undefined}
               run={props.run}
