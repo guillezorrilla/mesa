@@ -13,9 +13,9 @@ export function AutoNameRow() {
     <SettingRow
       icon={Tag}
       title="Name sessions automatically"
-      description="Mesa sends a session's first messages, or its ticket's title, to Anthropic through Claude Code, which answers with a short name. Sessions of other agents are named this way too. Off, a session shows the first line of its goal, or its id, until you name it."
+      description="Mesa sends a session's first messages, or its ticket's title, to its agent (falling back to another available agent if needed), which answers with a short name. Off, a session shows the first line of its goal, or its id, until you name it."
       htmlFor={id}
-      keywords="automatic auto name rename title haiku privacy anthropic"
+      keywords="automatic auto name rename title haiku codex antigravity privacy"
       control={
         noNaming(company) ? (
           <SetBy id={id} value="Off" />

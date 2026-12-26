@@ -5817,7 +5817,7 @@
       "flags": {
         "auto": {
           "type": "boolean",
-          "description": "Name it from what you asked it, with Claude Haiku, when no one has named it"
+          "description": "Name it from what you asked it, with its agent (or another available agent), when no one has named it"
         }
       },
       "example": "mesa rename a1b2c3d4 \"tide tables\""

@@ -49,6 +49,34 @@ const CODEX: [&str; 20] = [
     "include_environment_context=false",
 ];
 
+/// Antigravity's settings for a short text-only ask (auto-name): ask before every tool, and
+/// deny files, commands and MCP servers. Antigravity cannot turn off search_web, so strict asks
+/// over untrusted PR code (`ask` / `allowed`) still refuse it.
+const ANTIGRAVITY_SETTINGS: &str = r#"{"agentMode":"","toolPermission":"request-review","permissions":{"allow":[],"deny":["command(*)","read_file(*)","write_file(*)","edit_file(*)","mcp(*)"]}}"#;
+
+fn codex_args(model: Option<&str>, effort: Option<&str>) -> Vec<String> {
+    let own = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+    let mut args = own(&[
+        "exec",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "--strict-config",
+        "--color",
+        "never",
+    ]);
+    if let Some(model) = model.filter(|m| !m.is_empty()) {
+        args.extend(["-m".into(), model.to_owned()]);
+    }
+    args.extend(CODEX.iter().flat_map(|set| own(&["-c", set])));
+    if let Some(effort) = effort.filter(|e| !e.is_empty()) {
+        args.extend(["-c".into(), format!(r#"model_reasoning_effort="{effort}""#)]);
+    }
+    args.push("-".into());
+    args
+}
+
 /// The program and arguments that hold `agent` to answering, the question on its stdin; none for one
 /// that cannot be held to it.
 fn command(agent: &str, model: &str) -> Option<(&'static str, Vec<String>)> {
@@ -58,21 +86,7 @@ fn command(agent: &str, model: &str) -> Option<(&'static str, Vec<String>)> {
             "claude",
             own(&[&["-p", "--model", model], &CLAUDE[..]].concat()),
         )),
-        "codex" => {
-            let mut args = own(&[
-                "exec",
-                "--ignore-user-config",
-                "--ignore-rules",
-                "--ephemeral",
-                "--skip-git-repo-check",
-                "--strict-config",
-                "--color",
-                "never",
-            ]);
-            args.extend(CODEX.iter().flat_map(|set| own(&["-c", set])));
-            args.push("-".into());
-            Some(("codex", args))
-        }
+        "codex" => Some(("codex", codex_args(None, None))),
         _ => None,
     }
 }
@@ -191,6 +205,87 @@ pub(crate) fn ask(
         return cancelled();
     }
     answered(label(agent), seconds, ran)
+}
+
+/// What `agent` answers to a cheap, short ask (such as naming a session) within `seconds`:
+/// Claude runs Haiku, Codex runs its cheapest cached model (or default) at low reasoning effort,
+/// and Antigravity runs `--print` at low effort with files, commands and MCP denied.
+pub(crate) fn ask_cheap(
+    call: &Call,
+    agent: &str,
+    prompt: &str,
+    seconds: u64,
+) -> Result<String, Failure> {
+    crate::profile::managed::rules::on("headless.enabled")?;
+    crate::profile::managed::agents::starts(agent)?;
+    let (program, args, input): (&str, Vec<String>, Option<&str>) = match agent {
+        "claude" => {
+            let (program, args) = command("claude", "haiku")
+                .ok_or_else(|| Failure::internal("this agent cannot be asked"))?;
+            (program, args, Some(prompt))
+        }
+        "codex" => {
+            let home = crate::profile::context::home();
+            let model = crate::agents::models::cheap_codex(Path::new(&home));
+            (
+                "codex",
+                codex_args(model.as_deref(), Some("low")),
+                Some(prompt),
+            )
+        }
+        "antigravity" => (
+            "agy",
+            vec![
+                "-p".into(),
+                prompt.to_owned(),
+                "--effort".into(),
+                "low".into(),
+                "--disable-slash-commands".into(),
+                "--output-format".into(),
+                "json".into(),
+                "--settings".into(),
+                ANTIGRAVITY_SETTINGS.into(),
+                "--print-timeout".into(),
+                format!("{seconds}s"),
+            ],
+            None,
+        ),
+        _ => return Err(Failure::internal("this agent cannot be asked")),
+    };
+    let folder = folder(call)?;
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let folder = folder.to_string_lossy();
+    let env = [("MESA_SESSION_ID", "")];
+    let ran = crate::shared::process::exec_with(
+        program,
+        &args,
+        seconds,
+        input,
+        Some(&folder),
+        &env,
+        &|| false,
+    );
+    let said = answered(label(agent), seconds, ran)?;
+    if agent == "antigravity" {
+        let parsed =
+            crate::agents::reading::run_result::antigravity(&said).map_err(Failure::internal)?;
+        if parsed.get("ok").and_then(|v| v.as_bool()) != Some(true) {
+            let why = parsed
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Antigravity CLI gave no answer");
+            return Err(Failure::internal(why));
+        }
+        let text = parsed
+            .get("output")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        if text.trim().is_empty() {
+            return Err(Failure::internal("Antigravity CLI gave no answer"));
+        }
+        return Ok(text.to_owned());
+    }
+    Ok(said)
 }
 
 fn answered(name: &str, seconds: u64, ran: Option<Outcome>) -> Result<String, Failure> {
