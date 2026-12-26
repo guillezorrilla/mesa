@@ -5,7 +5,7 @@ use crate::common;
 
 use std::os::unix::fs::PermissionsExt;
 
-use common::clouds::{at, says};
+use common::clouds::{at, cut_at, says};
 use common::door::{OTHER_KEY, PRINT};
 use common::google::{Google, ONE};
 use serde_json::{Value, json};
@@ -259,7 +259,6 @@ fn an_instance_refusal_can_be_fixed() {
 
 fn cut_creation(call: &str) -> Google {
     let google = Google::new();
-    google.set("cut", call);
     let args = [
         "machines",
         "create",
@@ -269,11 +268,8 @@ fn cut_creation(call: &str) -> Google {
         "--yes",
         "--json",
     ];
-    let cut = (0..5).any(|_| google.door.mac.run(&args, "", &[]).0.is_none());
-    assert!(
-        cut && !google.folder.join("cut").exists(),
-        "{call} did not run"
-    );
+    let run = || google.door.mac.run(&args, "", &[]).0;
+    assert!(cut_at(&google.folder, call, run), "{call} did not run");
     google
 }
 

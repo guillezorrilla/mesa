@@ -197,10 +197,13 @@ fn a_large_file_goes_on_where_it_was_cut_off() {
         .collect();
     std::fs::write(two.mac.home.join(path), &large).unwrap();
     let part = || {
-        let all = std::fs::read_dir(two.there.home.join(".mesa/default/moves"));
-        let all = all.into_iter().flatten().flatten();
-        let mut all = all.filter(|e| e.path().extension().is_some_and(|e| e == "part"));
-        all.next().map_or(0, |e| e.metadata().unwrap().len())
+        let mut parts = std::fs::read_dir(two.there.home.join(".mesa/default/moves"))
+            .unwrap()
+            .map(Result::unwrap)
+            .filter(|e| e.path().extension().is_some_and(|e| e == "part"));
+        let size = parts.next().map(|e| e.metadata().unwrap().len());
+        assert!(parts.next().is_none(), "unexpected second partial file");
+        size
     };
     let mut copied = 0;
     for _ in 0..2 {
@@ -210,7 +213,7 @@ fn a_large_file_goes_on_where_it_was_cut_off() {
             message(&said).contains("connection to tide was lost"),
             "{said}"
         );
-        let now = part();
+        let now = part().expect("missing partial file");
         assert!(
             now > copied && now < large.len() as u64,
             "{now} after {copied}"
@@ -221,5 +224,5 @@ fn a_large_file_goes_on_where_it_was_cut_off() {
     two.answers();
     go(&two, &[]);
     assert!(std::fs::read(two.there.home.join(path)).unwrap() == large);
-    assert_eq!(part(), 0);
+    assert_eq!(part(), None);
 }

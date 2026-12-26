@@ -2,7 +2,7 @@
 //! as files in a folder, with every call in `calls`. A call they do not know fails, so one that changes shows here.
 //! The machine is the door's.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
@@ -114,15 +114,24 @@ pub const REEF: &str =
     r#"{"id":"s-1","state":"Enabled","name":"Reef","user":{"name":"otter@tide.example"}}"#;
 
 // With --yes the longest path is network, create, connect, install, done.
+const STEPS: usize = 5;
+
+/// Only a signal after the fake consumed the requested cut counts as an interruption.
+pub fn cut_at(folder: &Path, call: &str, mut run: impl FnMut() -> Option<i32>) -> bool {
+    let marker = folder.join("cut");
+    std::fs::write(&marker, call).unwrap();
+    (0..STEPS).any(|_| run().is_none()) && !marker.try_exists().unwrap()
+}
+
 pub fn until_stopped(mut go: impl FnMut() -> Value) -> Value {
-    for _ in 0..5 {
+    for _ in 0..STEPS {
         let said = go();
         assert!(said["at"] != "sign-in", "nobody is signed in: {said}");
         if said["at"] == "done" || said.get("why").is_some() || said.get("needs").is_some() {
             return said;
         }
     }
-    panic!("machine creation did not stop in five steps");
+    panic!("machine creation did not stop in {STEPS} steps");
 }
 
 /// Where a run stands: its part, what it asks, and what stopped it.
@@ -267,10 +276,10 @@ impl At {
 
     /// Runs `args` until `call` ends it; whether it did.
     pub fn cut(&self, call: &str, args: &[&str]) -> bool {
-        self.set("cut", call);
         let args = [args, &["--json"]].concat();
-        let cut = (0..5).any(|_| self.door.mac.run(&args, "", &self.env()).0.is_none());
-        cut && !self.folder.join("cut").exists()
+        cut_at(&self.folder, call, || {
+            self.door.mac.run(&args, "", &self.env()).0
+        })
     }
 
     pub fn machines(&self) -> Value {
