@@ -74,7 +74,7 @@ case "$1 $2" in
     # Whose token it is run with, and for which repository.
     for one in "$in"/*; do [ "$GH_TOKEN" != "$(cat "$one")" ] || active="${one##*/} by token"; done
     # In one write, as projects are asked at the same time.
-    printf '%s\n' "$(echo "api $active: $*" | tr '\n' ' ')" >> "$HOME/gh.api"
+    echo "api $active: $*" | paste -sd ' ' - >> "$HOME/gh.api"
     echo '{"data":{"viewer":{"login":"pebble"},"repository":{"pullRequests":{"nodes":[]}}}}' ;;
   *) exit 9 ;;
 esac
