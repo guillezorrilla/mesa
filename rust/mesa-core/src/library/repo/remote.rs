@@ -74,9 +74,14 @@ impl Repo {
         if self.way == Way::PullRequests {
             return Ok(());
         }
+        self.tidy();
+        self.fetch_marks(url)
+    }
+
+    /// A fresh join has only the branch so far and no local tags to tidy.
+    pub fn fetch_marks(&self, url: &str) -> Result<(), String> {
         // Roles last, so they are never older than the versions they answer for.
         for kind in [APPROVED, ROLES] {
-            self.tidy(kind);
             let ran = self.bring_ref(url, &format!("refs/tags/{kind}*:{MARKS}{kind}*"));
             if !ran.is_some_and(|ran| ran.ok) && !self.has_all(url, kind) {
                 return Err(format!("not all of its marks {kind}* could be read"));
@@ -102,12 +107,14 @@ impl Repo {
     }
 
     /// Without what is no mark, as `approved-7/x`, which would keep `approved-7` from arriving.
-    fn tidy(&self, kind: &str) {
+    fn tidy(&self) {
         let refs = self.text(&["for-each-ref", "--format=%(refname)", MARKS]);
         let refs = refs.unwrap_or_default();
         let odd = refs.lines().filter(|name| {
             let name = name.strip_prefix(MARKS).unwrap_or_default();
-            name.starts_with(kind) && number(name, kind).is_none()
+            [APPROVED, ROLES]
+                .iter()
+                .any(|kind| name.starts_with(kind) && number(name, kind).is_none())
         });
         for name in odd {
             let _ = self.text(&["update-ref", "-d", name]);
