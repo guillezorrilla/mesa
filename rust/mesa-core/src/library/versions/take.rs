@@ -54,7 +54,7 @@ pub fn take(call: &Call) -> Result<State, Failure> {
         state.asks_approval = heard.asks_approval.unwrap_or(state.asks_approval);
         let news = match state.way {
             _ if state.problem.is_some() => News::default(),
-            Way::Signed => newer(&place, &repo, &mut state)?,
+            Way::Signed => newer(&place, &repo.checking(), &mut state)?,
             Way::PullRequests => merged(&place, &repo, &mut state, heard.merges)?,
         };
         if state.problem.is_none() {
@@ -65,7 +65,9 @@ pub fn take(call: &Call) -> Result<State, Failure> {
     })??;
     crate::library::audit::looked(call, &state, !news.good.is_empty(), &was);
     news::versions(call, &state, &news.good);
-    news::refused(call, &state, repo.main());
+    if state.way == Way::PullRequests {
+        news::refused(call, &state, repo.main());
+    }
     news::roles(call, &state, &news.roles);
     news::paused(call, &state, &news.paused);
     // Outside the lock, and no reason to say the library was not looked at: each bot says its own problem.

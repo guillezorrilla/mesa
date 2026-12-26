@@ -1,6 +1,6 @@
 import type { CloudLogEntry } from '@mesa/core';
 import { cloudLevel, entryConsoleUrl, jsonObject, severityLabel } from '@mesa/core/browser';
-import { ChevronDown, Eye, EyeOff, MessageSquareText, Wrench } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, Wrench } from 'lucide-react';
 import { memo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -23,7 +23,7 @@ const LONG = { lines: 3, chars: 320 };
  * One Cloud Logs entry on the shared LogRow (CONTEXT.md, Cloud Logs): its time, its severity's badge
  * (every one, DEFAULT and NOTICE too), its service, the fields pinned as columns, and its message
  * with its stack folded, a long one to 3 lines with more; opened, its whole payload as a tree. A cited entry is marked. Selected, it shows its own action line under the message (so
- * nothing covers the text): Show and Hide matching, Ask Claude, Fix in session, Copy (with its
+ * nothing covers the text): Show and Hide matching, Fix in session, Copy (with its
  * Cloud Console link) and Payload.
  */
 export const CloudEntryRow = memo(function CloudEntryRow(props: {
@@ -46,7 +46,10 @@ export const CloudEntryRow = memo(function CloudEntryRow(props: {
     <div
       data-id={entry.id}
       data-cited={props.cited || undefined}
-      className={cn(props.cited && 'bg-state-working/[0.07]')}
+      className={cn(
+        '[&_[role=option]]:py-1.5 [&_[role=option]]:focus-visible:ring-2 [&_[role=option]]:focus-visible:ring-inset [&_[role=option]]:focus-visible:ring-ring',
+        props.cited && 'bg-state-working/[0.07]',
+      )}
     >
       <LogRow
         level={cloudLevel(entry.severity)}
@@ -102,9 +105,6 @@ export const CloudEntryRow = memo(function CloudEntryRow(props: {
               </Button>
               <Button size="xs" variant="ghost" onClick={() => actions.onHide(entry)}>
                 <EyeOff aria-hidden /> Hide matching
-              </Button>
-              <Button size="xs" variant="ghost" onClick={() => actions.onAsk(entry)}>
-                <MessageSquareText aria-hidden /> Ask Claude
               </Button>
               <Button size="xs" variant="ghost" onClick={() => actions.onFix(entry)}>
                 <Wrench aria-hidden /> Fix in session

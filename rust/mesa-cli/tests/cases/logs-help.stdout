@@ -26,6 +26,7 @@ Subcommands:
   logs views import <file>               Add the views a YAML file holds to the saved views; one of a kept name replaces it
   logs ask <question>                    Answer a question about the Cloud Logs entries with an agent that reads the range's summary, the entries and the code of the project the services map to (read-only), may run read-only queries and cites entries by id; --conversation follows up; an env named prod asks once per GCP project first
   logs query <sentence>                  Turn a sentence into a Cloud Logging query with an agent in General (Ask in words): it reads the query shown and the context field names, never their values
+  logs queries                           List suggested Cloud Logs queries and the last five distinct searches from an optional JSON array on stdin, newest first
   logs asks                              List the kept Ask conversations, newest first, with their questions
   logs asking <token>                    What the Ask started with --stream <token> has answered so far, while it runs; nothing once it has ended or before it starts
   logs session <project>                 Start a session in a registered project (or general) that fixes a Cloud Logs error group, read as JSON on stdin, or carries an Ask conversation on (--conversation); its goal fences the log text as data and masks it, a prod group asks first, and the goal passes the guardrail

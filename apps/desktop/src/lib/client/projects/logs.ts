@@ -233,6 +233,16 @@ export const logsCommands = {
     '--',
     question,
   ]),
+  'logs.queries': commandWithStdin<
+    readonly CloudFilters[],
+    {
+      suggested: { name: string; query: CloudFilters }[];
+      recent: CloudFilters[];
+    }
+  >(
+    () => ['logs', 'queries'],
+    (searches) => JSON.stringify(searches),
+  ),
   'logs.asks': command<{ asks: CloudAsk[] }>('logs', 'asks'),
   /** What the Ask started with stream token `stream` has answered so far (`mesa logs asking`). */
   'logs.asking': commandWith<{ stream: string }, { session: string | null; text: string }>(

@@ -35,19 +35,17 @@ pub(super) fn tried(
         ..copy(trial)?
     };
     let host = Host::of(&invitation.url);
-    let fetched = |repo: &Repo| {
-        repo.fetch(&invitation.url).map_err(|why| {
-            let message = match why == host.unseen() {
-                true => why,
-                false => format!(
-                    "the library could not be read; are you signed in to {}? {why}",
-                    host.name()
-                ),
-            };
-            Failure::new("no_access", message)
-        })
+    let unread = |why: String| {
+        let message = match why == host.unseen() {
+            true => why,
+            false => format!(
+                "the library could not be read; are you signed in to {}? {why}",
+                host.name()
+            ),
+        };
+        Failure::new("no_access", message)
     };
-    fetched(&repo)?;
+    repo.fetch(&invitation.url).map_err(unread)?;
     let unusable = |why: String| Failure::usage(format!("this library cannot be used: {why}"));
     repo.way = Way::of(&repo, &invitation.start).map_err(unusable)?;
     if repo.way == Way::PullRequests {
@@ -57,7 +55,8 @@ pub(super) fn tried(
         let why = "signed approvals are for a library at GitHub";
         return Err(unusable(why.into()));
     }
-    fetched(&repo)?;
+    repo.fetch_marks(&invitation.url).map_err(unread)?;
+    let repo = repo.checking();
     let first = check::first(&repo, &invitation.start, &shipped).map_err(unusable)?;
     // Its people may be the ones the new start was made to be rid of.
     if repo.started_again(&invitation.start) {

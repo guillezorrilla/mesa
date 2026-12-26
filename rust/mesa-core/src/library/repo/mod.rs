@@ -3,6 +3,7 @@
 //! or checkout in between.
 
 pub(crate) mod log;
+mod reads;
 pub(crate) mod remote;
 pub(crate) mod write;
 
@@ -33,6 +34,8 @@ pub(super) const MARKS: &str = "refs/tags/";
 /// The two kinds of marks: an approved version, and a change of roles.
 pub const APPROVED: &str = "approved-";
 pub const ROLES: &str = "roles-";
+// Fetch roles last so they are never older than the versions they answer for.
+const MARK_KINDS: [&str; 2] = [APPROVED, ROLES];
 const FILES: usize = 5_000;
 const FILE_BYTES: usize = 10 << 20;
 const ALL_BYTES: usize = 50 << 20;
@@ -41,6 +44,7 @@ pub struct Repo {
     pub(super) dir: PathBuf,
     /// By pull requests the repository is the company's own, and may hold more than the library.
     pub way: Way,
+    pub(super) reads: Option<Box<reads::Reads>>,
 }
 
 /// Whether `path` is a part of the library in a repository that may hold more, `out` being what its
@@ -107,6 +111,7 @@ impl Repo {
         let repo = Repo {
             dir: dir.into(),
             way: Way::Signed,
+            reads: None,
         };
         if !dir.join("HEAD").exists() {
             std::fs::create_dir_all(dir).ok()?;
@@ -116,9 +121,13 @@ impl Repo {
     }
 
     pub(super) fn bytes(&self, args: &[&str], input: Option<&str>) -> Option<Vec<u8>> {
+        self.limited(args, input, u64::MAX)
+    }
+
+    fn limited(&self, args: &[&str], input: Option<&str>, limit: u64) -> Option<Vec<u8>> {
         let dir = format!("--git-dir={}", self.dir.display());
         let all = [&[dir.as_str()], &SETTINGS[..], args].concat();
-        let (ok, out) = crate::shared::process::run_bytes("git", &all, 60, input)??;
+        let (ok, out) = crate::shared::process::run_bytes_at_most("git", &all, 60, input, limit)??;
         ok.then_some(out)
     }
 
@@ -129,10 +138,8 @@ impl Repo {
     /// The number and object of each mark of a kind, in order. One whose number is not written the
     /// one way is none.
     pub fn marks(&self, kind: &str) -> Vec<(u32, String)> {
-        let format = "--format=%(objectname) %(refname)";
-        let refs = self.text(&["for-each-ref", format, MARKS]);
+        let refs = self.mark_refs();
         let mut found: Vec<(u32, String)> = refs
-            .unwrap_or_default()
             .lines()
             .filter_map(|line| {
                 let (tag, name) = line.split_once(' ')?;
@@ -158,12 +165,8 @@ impl Repo {
 
     /// A commit's whole message, as it was written.
     pub fn message(&self, commit: &str) -> Option<String> {
-        let text = self.text(&["cat-file", "commit", commit])?;
+        let text = String::from_utf8(self.commit_bytes(commit)?).ok()?;
         Some(text.split_once("\n\n")?.1.to_owned())
-    }
-
-    pub fn tag(&self, object: &str) -> Option<String> {
-        self.text(&["cat-file", "tag", object])
     }
 
     /// What of `tree` is the library's.
@@ -211,6 +214,11 @@ impl Repo {
 
     /// The same of a library; the words for a tree that holds anything but plain files, or too much.
     pub fn tree(&self, commit: &str) -> Result<Vec<Entry>, String> {
+        if let Some(reads) = &self.reads
+            && let Some(tree) = reads.tree(commit)
+        {
+            return Ok(tree);
+        }
         let mut found = self.listed(commit)?;
         let more = self.way == Way::PullRequests;
         let out = if more {
@@ -244,6 +252,9 @@ impl Repo {
         if files.count() > FILES || total > ALL_BYTES || found.iter().any(Entry::is_large) {
             return Err("it is larger than a library may be".into());
         }
+        if let Some(reads) = &self.reads {
+            reads.keep(commit, &found);
+        }
         Ok(found)
     }
 
@@ -251,7 +262,7 @@ impl Repo {
     /// signs: git reads an object that someone on this Mac wrote under another one's name.
     pub fn sure_tree(&self, commit: &str) -> Result<Vec<Entry>, String> {
         let forged = || "the library's copy on this Mac was changed by something else".to_owned();
-        let text = self.bytes(&["cat-file", "commit", commit], None);
+        let text = self.commit_bytes(commit);
         let text = text.filter(|text| named("commit", text) == commit);
         let text = text.ok_or_else(forged)?;
         let tree = text.strip_prefix(b"tree ").and_then(|t| t.get(..40));
