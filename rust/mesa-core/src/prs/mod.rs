@@ -16,5 +16,6 @@ pub mod reach;
 mod receipt;
 pub mod resolve;
 pub mod review;
+mod sessions;
 pub mod setup;
 pub mod show;

@@ -300,3 +300,18 @@ A project that does not read leaves its part of the last list as it was. After a
 A kept page has other people's words, which the kept Bitbucket facts (#1723) do not: it is the page the person opened, in their own profile.
 
 Evidence: `rust/mesa-cli/tests/app_pr_fast.rs` (fakes that take a set time and log when each call begins and ends), `Reviews.test.tsx` and `PrScreen.test.tsx`. With 14 Bitbucket and 4 GitHub projects, 12 pull requests and fakes that take 0.8 s: `mesa prs` from 33.4 s to 2.5 s, `mesa prs --done` again from 34.4 s to 2.6 s (the first time from 43.8 s to 10.1 s), `mesa prs show` from 5.0 s to 1.7 s, and either with `--kept` 0.02 s. What holds the first `--done` is its four queries for each Bitbucket project, as `twg` takes one state at a time. On real projects (15 pull requests), only read, before the closed ones were kept: `mesa prs` from 33.5 s to about 3.3 s, `mesa prs --done` from 30.5 s to 9.9 s, a Bitbucket pull request from 6.4 s to about 3.2 s, and one on GitHub as before, under 1.1 s.
+
+## Amended 2026-12-25: the list names the session behind a pull request (#1742)
+
+The owner's review bot left findings from its own chat, and Reviews said "3 findings to decide on" with no name and nothing to open.
+
+- **Core decides, in one place** (`prs/sessions.rs`), for `mesa prs` and `mesa prs show`: `sessions`, newest first, each with its id, name, agent, bot, and `as`, what it is to the pull request. One I review has its review sessions, the newest round first, then the sessions that left the findings still to decide on. One of mine has the sessions on its branch in that project, and none when that branch is main or master, as every session in the project's own folder is on it. Another default branch is not looked up: that is a git call for each project at each read, for a pull request from it, which is rare. A session on the branch through an additional project counts there too.
+- **From Mesa's records alone**, at each answer, also for `--kept`: no request to GitHub or Bitbucket, and nothing of it is kept with the list.
+- **No state of a session that runs.** The app takes it from the board. Only one that ended has its last state (`ended`), as the board leaves it out a day later.
+- **A finding keeps the name and bot of its session**, so one whose session was removed still says who left it (`gone`), with nothing to open. One from before this has the agent alone. Claude Code outside Mesa has no session and is not named.
+- **"Is reading the changes" is said of a review session only.** A bot at work in its Home chat may be at anything.
+- **A round the person starts after a bot's is the person's.** It no longer reports to the bot's round, so it does not carry the bot's name.
+- **A session that left the board opens too**: archived, or over for a day. The Sessions screen reads its record when the board has none.
+- A review that starts after the list was read is added by the app from the board, until the next read.
+
+Evidence: `app_pr_sessions.rs` (GitHub), `the_sessions_behind_them_ask_bitbucket_nothing` in `app_pr_list.rs`, the core test in `prs/sessions.rs`, `Reviews.test.tsx` and `PrScreen.test.tsx`. Fakes only.

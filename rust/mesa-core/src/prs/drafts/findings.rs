@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
+use crate::bots::crew::Crew;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::prs::drafts::matching::{claims, cut};
@@ -51,24 +52,25 @@ pub(crate) struct Sorted {
 /// An agent's words, about to be left as a draft.
 pub(crate) struct Words<'a> {
     pub session: &'a str,
-    /// The program that session runs, as the project's agent can change.
-    pub agent: Value,
+    /// Who that session is (`writer`), as its record can go and the project's agent change.
+    pub by: Value,
     pub text: &'a str,
     pub score: Value,
     /// Whether it is on no line and in no thread, when that is known.
     pub general: Option<bool>,
 }
 
-/// The agent of `session`, null when its record does not say; Claude Code outside Mesa is `claude`.
+/// The agent, name and bot of `session`, null when its record does not say; Claude Code outside Mesa
+/// is the agent `claude`.
 pub(crate) fn writer(call: &Call, session: &str) -> Value {
     if session == "claude" {
-        return json!("claude");
+        return json!({"agent": "claude"});
     }
-    let sessions = crate::profile::context::path_of(call, "sessions");
-    let record = crate::sessions::record::store::get(Path::new(&sessions), session);
-    record
-        .and_then(|r| r.get("agent").cloned())
-        .unwrap_or_default()
+    let Ok(crew) = Crew::load(call) else {
+        return Value::Null;
+    };
+    let record = crew.record(session);
+    record.map_or(Value::Null, |r| crate::prs::sessions::named(&crew, r))
 }
 
 fn file_of(call: &Call, project: &str, number: f64) -> PathBuf {
@@ -125,7 +127,8 @@ impl Findings {
         id_of: impl Fn(&T) -> Value,
     ) -> Result<T, Failure> {
         self.rows.push(
-            json!({"id": null, "session": words.session, "agent": words.agent, "score": words.score, "at": state::now_iso(),
+            json!({"id": null, "session": words.session, "agent": words.by["agent"], "name": words.by["name"],
+                "bot": words.by["bot"], "score": words.score, "at": state::now_iso(),
                 "body": words.text, "general": words.general}),
         );
         self.save()?;
@@ -274,6 +277,28 @@ pub(crate) fn count(call: &Call, project: &str, number: &Value) -> usize {
     read(&file_of(call, project, number)).map_or(0, |rows| rows.len())
 }
 
+/// Who left the findings recorded for the pull request, each once, the last first: `{id, agent}`, with
+/// the `name` and `bot` it had then, when known.
+pub(crate) fn writers(call: &Call, project: &str, number: f64) -> Vec<Value> {
+    let mut all: Vec<Value> = Vec::new();
+    let mut rows = read(&file_of(call, project, number)).unwrap_or_default();
+    // Held ones go to the end of the file.
+    rows.sort_by(|a, b| b["at"].as_str().cmp(&a["at"].as_str()));
+    for row in rows {
+        if all.iter().any(|w| w["id"] == row["session"]) {
+            continue;
+        }
+        let mut writer = json!({"id": row["session"], "agent": row["agent"]});
+        for key in ["name", "bot"] {
+            if row[key].is_string() {
+                writer[key] = row[key].clone();
+            }
+        }
+        all.push(writer);
+    }
+    all
+}
+
 /// Marks each of `drafts` that is a finding with its `finding`, and gives the ones held back.
 /// shortcut: a file that does not read marks nothing; a finish refuses it.
 pub(crate) fn mark(call: &Call, project: &str, number: f64, drafts: &mut Value) -> Vec<Value> {
@@ -303,7 +328,7 @@ pub(crate) fn mark(call: &Call, project: &str, number: f64, drafts: &mut Value) 
 /// The draft `d`, held back with `body` of it, as the finding `row` is.
 fn held_row(d: &Value, row: &Value, body: &Value) -> Value {
     let mut held = d.clone();
-    for key in ["session", "agent", "score", "at"] {
+    for key in ["session", "agent", "name", "bot", "score", "at"] {
         held[key] = row[key].clone();
     }
     held["body"] = body.clone();

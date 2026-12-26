@@ -26,6 +26,7 @@ const answered = prRow({
   title: 'Cache menu images at the edge',
   reason: 'replies',
   bucket: 'updated',
+  sessions: [{ id: 'rev00001', name: 'Review #477', agent: 'claude', as: 'review' }],
 });
 const other = prRow({ number: 52, title: 'Refuse a long boat' });
 
@@ -69,6 +70,10 @@ test('Reviews comes back to the list with its tab, search and scroll, from a ses
   expect(asLeft()).toEqual([true, 30, 'menu', true]);
   await click(byTestId('pr-row')[0]);
   await click(byTestId('back-to-reviews')[0]);
+  expect(asLeft()).toEqual([true, 30, 'menu', true]);
+  await click(byTestId('pr-session')[0]?.querySelector('button') ?? undefined);
+  expect(asLeft().at(-1)).toBe(false);
+  await reviews();
   expect(asLeft()).toEqual([true, 30, 'menu', true]);
 });
 

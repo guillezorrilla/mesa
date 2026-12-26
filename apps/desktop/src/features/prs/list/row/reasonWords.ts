@@ -1,5 +1,5 @@
 import type { PrRow } from '@mesa/core';
-import { agentLabel, counted } from '@mesa/core/browser';
+import { counted } from '@mesa/core/browser';
 import {
   Bot,
   CircleCheck,
@@ -57,7 +57,7 @@ const WORDS: Record<PrRow['reason'], (pr: PrRow, review?: RowReview) => Reason> 
         icon: SquarePen,
         tone: NEWS,
       };
-    const by = review ? `${agentLabel(review.agent)} reviewed it, ` : '';
+    const by = review ? `${review.by} reviewed it, ` : '';
     return {
       text: `${by}${counted(pr.undecided, 'finding')} to decide on`,
       icon: Bot,
@@ -114,5 +114,5 @@ const WORDS: Record<PrRow['reason'], (pr: PrRow, review?: RowReview) => Reason> 
 /** Why `pr` is there: a review in progress on it, else core's reason. */
 export const reasonWords = (pr: PrRow, review?: RowReview): Reason =>
   review?.running && pr.turn !== 'done'
-    ? { text: `${agentLabel(review.agent)} is reading the changes`, icon: Bot, tone: AGENT }
+    ? { text: `${review.by} is reading the changes`, icon: Bot, tone: AGENT }
     : (pr.turn === 'mine' && YOURS[pr.reason]) || WORDS[pr.reason](pr, review);
