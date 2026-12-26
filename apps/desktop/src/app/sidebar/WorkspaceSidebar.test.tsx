@@ -57,6 +57,7 @@ test('Search and the places stay out of the scroll that holds the bots and the p
     'Tasks',
     'Reviews, 1 waiting',
     'Automations',
+    'Logs',
   ]);
   expect(top?.contains(byTestId('search-trigger')[0] ?? null)).toBe(true);
   expect(scroll?.contains(top ?? null)).toBe(false);
@@ -72,7 +73,7 @@ test('each place opens its screen, from the rows, the rail and More', async () =
     await click(byTestId('nav-reviews')[0]);
     expect(byTestId('reviews-screen')[0]?.textContent).toContain('Trim the harbour map tiles');
     expect(byTestId('nav-reviews')[0]?.getAttribute('aria-current')).toBe('page');
-    await openMore('logs');
+    await click(byTestId('nav-logs')[0]);
     expect(document.querySelector('section[aria-label="Logs"]')).not.toBeNull();
     await openMore('doctor');
     expect(byTestId('doctor-panel')).toHaveLength(1);
@@ -81,7 +82,6 @@ test('each place opens its screen, from the rows, the rail and More', async () =
       'Vault',
       'Map',
       'Daily',
-      'Logs',
       'Doctor',
       'Shortcuts',
     ]);

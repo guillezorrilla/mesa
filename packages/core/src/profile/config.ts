@@ -392,7 +392,7 @@ const ConfigShape = z.strictObject({
     .strictObject({
       /** Whether a session with a project shows the Logs panel's button; a project's mesa.yaml overrides it. */
       panel: z.boolean().default(true),
-      /** Retired: Logs is always in the sidebar's More menu. Accepted and ignored. */
+      /** Retired: Logs is always in the sidebar. Accepted and ignored. */
       cloudTab: z.boolean().default(true),
       /** Where Cloud Logs reads; unset, Logs shows its setup. */
       gcp: GcpLogsSchema.optional(),
