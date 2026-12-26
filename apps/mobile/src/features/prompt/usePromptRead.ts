@@ -11,7 +11,7 @@ export function usePromptRead(id: string) {
   const link = useMac();
   const [read] = useState(
     (): Promise<PhonePrompt | undefined> =>
-      link.call({ method: 'prompt', id }).catch(() => undefined),
+      link.call({ method: 'prompt', id, questions: true }).catch(() => undefined),
   );
   return read;
 }

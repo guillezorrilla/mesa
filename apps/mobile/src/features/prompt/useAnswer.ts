@@ -1,11 +1,18 @@
+import type { QuestionAnswer } from '@mesa/core/phone';
 import { startTransition, useActionState, useOptimistic, useState } from 'react';
 import { haptic } from '@/lib/haptics';
 import { outcomeFeel } from '@/lib/outcomeFeel';
 import { useMac } from '../mac/useMac';
 import { answerErrorText, type LastAnswer } from './promptText';
 
-/** An answer the card gives: an option or typed text, for the prompt with this id. */
-export type Choice = ({ option: string } | { text: string }) & { prompt: string; label: string };
+/**
+ * An answer the card gives to the prompt with this id: an option or typed text, or one of either
+ * for each of its questions.
+ */
+export type Choice = (QuestionAnswer | { answers: QuestionAnswer[] }) & {
+  prompt: string;
+  label: string;
+};
 
 /**
  * Answers session `id`'s prompts as a form action, its label shown at once while it goes, and

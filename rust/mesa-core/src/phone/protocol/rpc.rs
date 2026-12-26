@@ -18,6 +18,8 @@ enum F {
     Keys,
     /// pushes.ts `phonePushes.partial()`.
     Pushes,
+    /// rpc.ts `answers`: 1 to 20 answers to a prompt's questions.
+    Answers,
 }
 
 const ANY: F = F::Str(0, usize::MAX);
@@ -49,7 +51,10 @@ const CALLS: &[(&str, Fields)] = &[
     ),
     ("unwatch", ID),
     ("mark", &[("id", ANY, false), ("unread", F::Bool, false)]),
-    ("prompt", ID),
+    (
+        "prompt",
+        &[("id", ANY, false), ("questions", F::Bool, true)],
+    ),
     (
         "answer",
         &[
@@ -57,6 +62,7 @@ const CALLS: &[(&str, Fields)] = &[
             ("prompt", ANY, false),
             ("option", ANY, true),
             ("text", F::Str(0, 4000), true),
+            ("answers", F::Answers, true),
         ],
     ),
     ("crew", ID),
@@ -284,6 +290,14 @@ fn checks(value: &Value, schema: F) -> Option<Value> {
                 });
             fine.then(|| value.clone())
         }
+        F::Answers => {
+            let answers = value.as_array()?;
+            let one: Fields = &[("option", ANY, true), ("text", F::Str(0, 4000), true)];
+            let checked: Option<Vec<Value>> = answers.iter().map(|a| object(a, one)).collect();
+            (1..=20)
+                .contains(&answers.len())
+                .then(|| checked.map(Value::from))?
+        }
         F::Pushes => object(
             value,
             &[
@@ -344,6 +358,15 @@ mod tests {
         assert_eq!(
             call(&json!({"method": "pushes", "set": {"finished": true, "x": 1}})),
             Some(json!({"method": "pushes", "set": {"finished": true}}))
+        );
+        let answer = |answers: Value| {
+            call(&json!({"method": "answer", "id": "a", "prompt": "p", "answers": answers}))
+        };
+        assert!(answer(json!([])).is_none());
+        assert!(answer(json!([{"option": 1}])).is_none());
+        assert_eq!(
+            answer(json!([{"option": "1,3", "x": 1}, {"text": "hi"}])).unwrap()["answers"],
+            json!([{"option": "1,3"}, {"text": "hi"}])
         );
         assert!(call(&json!({"method": "pr", "project": "p", "number": 0})).is_none());
         assert!(call(&json!({"method": "commit", "id": "a", "message": ""})).is_none());

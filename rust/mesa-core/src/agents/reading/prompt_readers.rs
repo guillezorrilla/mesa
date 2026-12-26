@@ -9,7 +9,7 @@ use crate::shared::formats::schema::{is_js_space, js_trim};
 use crate::sessions::answer::pending::{Choice, Prompt};
 
 /// `dialogShowing`: the pane's last line offers Esc to cancel.
-fn dialog_showing(tail: &str) -> bool {
+pub(crate) fn dialog_showing(tail: &str) -> bool {
     let trimmed = tail.trim_end_matches(is_js_space);
     trimmed
         .rsplit('\n')
@@ -76,7 +76,7 @@ pub(crate) fn claude(tail: &str, event: Option<&Map<String, Value>>) -> Option<P
     let tool = field(payload, "tool_name")?.as_str()?;
     let input = field(payload, "tool_input");
     if tool == "AskUserQuestion" {
-        return question(input, tail);
+        return question(input, tail).or_else(|| several(input, tail));
     }
     if event["event"] != "PermissionRequest" {
         return None;
@@ -90,12 +90,16 @@ pub(crate) fn claude(tail: &str, event: Option<&Map<String, Value>>) -> Option<P
         summary: tool_summary(tool, input),
         options: allow_deny("1"),
         free_text: None,
+        questions: Vec::new(),
     })
 }
 
-/// What `askedQuestion` reads from AskUserQuestion's input: one question of 1 to 8 answers.
+/// What AskUserQuestion's input asks: one question of 1 to 8 answers.
+#[derive(Clone)]
 pub struct Asked {
     pub text: String,
+    /// Its short name, on its tab of the dialog.
+    pub header: String,
     pub multi: bool,
     /// Each answer by number: `{id, label, description?}`.
     pub choices: Vec<Value>,
@@ -107,10 +111,20 @@ pub const MOST_CHOICES: usize = 8;
 /// `askedQuestion`: the one question AskUserQuestion's input asks, with 1 to MOST_CHOICES labelled
 /// answers.
 pub fn asked_question(input: Option<&Value>) -> Option<Asked> {
+    match field(input, "questions")?.as_array()?.as_slice() {
+        [asked] => read_question(asked),
+        _ => None,
+    }
+}
+
+/// Every question AskUserQuestion's input asks, in order; none when one of them does not read.
+pub fn asked_questions(input: Option<&Value>) -> Option<Vec<Asked>> {
     let questions = field(input, "questions")?.as_array()?;
-    let [asked] = questions.as_slice() else {
-        return None;
-    };
+    let read: Vec<Asked> = questions.iter().map(read_question).collect::<Option<_>>()?;
+    (!read.is_empty()).then_some(read)
+}
+
+fn read_question(asked: &Value) -> Option<Asked> {
     let text = field(Some(asked), "question")?.as_str()?;
     let options = field(Some(asked), "options")?.as_array()?;
     if options.is_empty() || options.len() > MOST_CHOICES {
@@ -128,8 +142,10 @@ pub fn asked_question(input: Option<&Value>) -> Option<Asked> {
         choices.push(choice);
     }
     let multi = field(Some(asked), "multiSelect") == Some(&Value::Bool(true));
+    let header = field(Some(asked), "header").and_then(Value::as_str);
     Some(Asked {
         text: text.to_owned(),
+        header: header.unwrap_or_default().to_owned(),
         multi,
         choices,
     })
@@ -141,6 +157,7 @@ fn question(input: Option<&Value>, tail: &str) -> Option<Prompt> {
         text,
         multi,
         choices,
+        ..
     } = asked_question(input)?;
     if multi {
         return None;
@@ -166,6 +183,26 @@ fn question(input: Option<&Value>, tail: &str) -> Option<Prompt> {
             })
             .collect(),
         free_text: free,
+        questions: Vec::new(),
+    })
+}
+
+/// Several questions, or one that takes several choices, while their dialog shows one of them.
+fn several(input: Option<&Value>, tail: &str) -> Option<Prompt> {
+    let questions = asked_questions(input)?;
+    if let [one] = questions.as_slice()
+        && !one.multi
+    {
+        return None;
+    }
+    crate::sessions::answer::dialog::showing(tail, &questions)?;
+    Some(Prompt {
+        kind: "question",
+        tool: Some("AskUserQuestion".into()),
+        summary: crate::sessions::answer::questions::summary(&questions),
+        options: Vec::new(),
+        free_text: None,
+        questions,
     })
 }
 
@@ -201,6 +238,7 @@ pub(crate) fn codex(tail: &str, event: Option<&Map<String, Value>>) -> Option<Pr
         summary,
         options: allow_deny("y"),
         free_text: None,
+        questions: Vec::new(),
     })
 }
 

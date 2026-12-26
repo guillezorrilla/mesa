@@ -1,10 +1,11 @@
 import type { PendingPrompt } from '@mesa/core';
+import type { QuestionAnswer } from '@mesa/core/browser';
 import { useCallback, useEffect, useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 
-/** An answer the card gives: an option's id, or typed text. */
-type CardAnswer = { option: string } | { text: string };
+/** An answer the card gives: an option's id, typed text, or one for each of several questions. */
+type CardAnswer = { option: string } | { text: string } | { answers: QuestionAnswer[] };
 
 /**
  * The prompt a waiting session asks, `streamed` by its chat's follow or else read once it shows,

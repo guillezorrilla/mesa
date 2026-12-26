@@ -17,8 +17,7 @@ import type { SessionDetail } from './useSessionDetail';
 /**
  * What a session said and is doing, as a conversation read bottom up: its state, links, goal and
  * crew at the top, the replies and the person's messages (`echoes`, this screen's sends) in time
- * order, then what it is doing now, what waits on its turn and its pending prompt by the reply
- * bar. Its bar holds its menu and a button that shows its output in place of the conversation, as
+ * order, then what it is doing now and what waits on its turn by the reply bar. Its bar holds its menu and a button that shows its output in place of the conversation, as
  * orca's terminal tab.
  */
 export function SessionBody({ session, echoes }: { session: SessionDetail; echoes: Outgoing[] }) {

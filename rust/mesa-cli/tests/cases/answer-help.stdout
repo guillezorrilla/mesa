@@ -3,9 +3,12 @@ Usage: mesa answer <session> [option] [flags]
 Answer a waiting session's permission or question prompt as a person, with an option from mesa prompt or --text
 
 Flags:
-  --text <string>    A typed answer, where the question takes one; for a Structured session's permission, a denial with this reason
-  --prompt <string>  The prompt id from mesa prompt; refused as stale when another one waits
-  --via <string>     Where the person answered, for the receipt: cli, app, phone; default cli
+  --text <string>      A typed answer, where the question takes one; for a Structured session's permission, a denial with this reason
+  --option <string>    The option, as the argument gives it; several as 1,3 where the question takes them
+  --question <string>  Which question of a prompt that asks several this answers, from 1; the answers are sent once each has one
+  --answers <string>   Every question's answer at once, in order, as JSON: [{"option":"2"},{"option":"1,3","text":"a lamp"}]
+  --prompt <string>    The prompt id from mesa prompt; refused as stale when another one waits
+  --via <string>       Where the person answered, for the receipt: cli, app, phone; default cli
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

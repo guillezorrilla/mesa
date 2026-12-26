@@ -31,7 +31,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "step" => crate::phone::answer::detail::step(call, kept, text("id"), text("step")),
         "worktrees" => worktrees(call, text("project")),
         "inbox" => inbox(call),
-        "prompt" => prompt(call, text("id")),
+        "prompt" => prompt(call, text("id"), asked["questions"] == true),
         "prompts" => prompts(call),
         "send" => reply(call, kept, asked),
         "answer" => answer_prompt(call, asked),
@@ -352,6 +352,9 @@ fn answer_prompt(call: &Call, asked: &Value) -> Result<Value, String> {
     if let Some(text) = asked["text"].as_str() {
         words.push(format!("--text={text}"));
     }
+    if asked["answers"].is_array() {
+        words.push(format!("--answers={}", asked["answers"]));
+    }
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     let mut values = vec![id];
     values.extend(asked["option"].as_str());
@@ -412,13 +415,18 @@ pub fn known(call: &Call, id: &str) -> Result<(), String> {
     }
 }
 
-/// answer.ts `prompt`: session `id`'s pending prompt (pendingPrompt), without its session.
-fn prompt(call: &Call, id: &str) -> Result<Value, String> {
+/// answer.ts `prompt`: session `id`'s pending prompt (pendingPrompt), without its session; one of
+/// several `questions` only for a phone that shows them.
+fn prompt(call: &Call, id: &str, questions: bool) -> Result<Value, String> {
     known(call, id)?;
     let read = crate::cli::output::quietly(|| crate::sessions::answer::pending::prompt(call, id));
     let mut prompt = read
         .ok_or_else(|| format!("mesa phone serve does not read session {id}'s prompt in Rust yet"))?
         .map_err(|failed| failed.message)?;
+    if !questions && prompt["questions"].is_array() {
+        let reason = "update Mesa on the phone to answer several questions there";
+        return Ok(json!({"status": "unsupported", "reason": reason}));
+    }
     if let Some(map) = prompt.as_object_mut() {
         map.remove("session");
     }

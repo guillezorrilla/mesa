@@ -7,9 +7,12 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::agents::codex::requests::{self, Asked as Request, Card};
-use crate::agents::one_by_one::OneByOne;
-use crate::agents::reading::prompt_readers::{Asked, asked_question, tool_summary};
+use crate::agents::one_by_one::{self, OneByOne};
+use crate::agents::reading::prompt_readers::{
+    Asked, asked_question, asked_questions, tool_summary,
+};
 use crate::cli::dispatch::Call;
+use crate::sessions::answer::questions::{self, Replies};
 use crate::sessions::window::tmux::Failed;
 
 /// What a person denied from Mesa tells the agent when they typed no reason.
@@ -22,6 +25,8 @@ pub struct Waiting {
     input: Value,
     /// Its questions, one after another; a request with none, or one, as itself.
     asked: OneByOne,
+    /// Claude Code's several questions, or its one of several choices, shown as one prompt.
+    pub together: Vec<Asked>,
     /// What "Allow always" gives back, empty when it is not offered, and what it remembers.
     suggestions: Vec<Value>,
     remembers: Option<String>,
@@ -46,6 +51,7 @@ impl Waiting {
         Waiting {
             request_id,
             asked: OneByOne::new(ids),
+            together: Vec::new(),
             tool: card.tool.unwrap_or("AskUserQuestion").into(),
             input: match question {
                 true => json!({"questions": card.questions}),
@@ -67,6 +73,9 @@ impl Waiting {
 
     /// The id of what it asks now.
     pub fn id(&self) -> &str {
+        if !self.together.is_empty() {
+            return &self.request_id;
+        }
         &self.asked.ids()[self.at()]
     }
 
@@ -110,6 +119,32 @@ impl Waiting {
         input["answers"] = Value::Object(answers.map(|(q, a)| (q, json!(a))).collect());
         json!({"type": "allow", "requestId": self.request_id, "input": input})
     }
+
+    /// What gives `replies` to the questions shown together, and the places still open after it.
+    fn reply_together(&self, replies: &Replies) -> (Value, Vec<usize>) {
+        let mut asked = self.asked.clone();
+        let mut all = None;
+        for (at, reply) in replies {
+            all = asked.answer(*at, questions::said(&self.together[*at], reply));
+        }
+        let texts = self.together.iter().map(|q| q.text.clone());
+        let Some(all) = all else {
+            // One of them: the command line gives one or all.
+            let (at, reply) = &replies[0];
+            let q = &self.together[*at];
+            let input = json!({
+                "questions": [self.input["questions"][*at]],
+                "answers": {q.text.as_str(): questions::said(q, reply)},
+            });
+            let part = &self.asked.ids()[*at];
+            let ask = json!({"type": "allow", "requestId": part, "input": input});
+            return (ask, asked.open().collect());
+        };
+        let mut input = self.input.clone();
+        input["answers"] = Value::Object(texts.zip(all.into_iter().map(Value::from)).collect());
+        let ask = json!({"type": "allow", "requestId": self.request_id, "input": input});
+        (ask, Vec::new())
+    }
 }
 
 /// The one question `input` asks, one with no answers to choose from included.
@@ -117,6 +152,7 @@ fn asked(input: &Value) -> Option<Asked> {
     asked_question(Some(input)).or_else(|| match input["questions"].as_array()?.as_slice() {
         [one] if one["options"].as_array().is_some_and(Vec::is_empty) => Some(Asked {
             text: one["question"].as_str()?.to_owned(),
+            header: String::new(),
             multi: false,
             choices: Vec::new(),
         }),
@@ -207,9 +243,21 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
             let e = claude_stream_events::port::parse_stream_line(text).ok()?;
             match e["type"].as_str() {
                 Some("permission_request") => {
+                    let request_id = e["requestId"].as_str()?.to_owned();
+                    let together = asked_questions(Some(&e["input"]))
+                        .filter(|_| agent == "claude" && e["toolName"] == "AskUserQuestion")
+                        .filter(|asked| asked.len() > 1 || asked[0].multi)
+                        .unwrap_or_default();
+                    let ids = match together.len() {
+                        0 | 1 => vec![request_id.clone()],
+                        several => (0..several)
+                            .map(|at| one_by_one::part(&request_id, at))
+                            .collect(),
+                    };
                     let w = Waiting {
-                        request_id: e["requestId"].as_str()?.to_owned(),
-                        asked: OneByOne::new(vec![e["requestId"].as_str()?.to_owned()]),
+                        request_id,
+                        asked: OneByOne::new(ids),
+                        together,
                         tool: e["toolName"].as_str()?.to_owned(),
                         input: e["input"].clone(),
                         suggestions: e["suggestions"].as_array()?.clone(),
@@ -248,6 +296,15 @@ fn prompt_of(id: &str, w: &Waiting, agent: &str) -> Value {
     p.insert("session".into(), json!(id));
     p.insert("id".into(), json!(w.id()));
     p.insert("freeText".into(), json!(!w.fixed));
+    if !w.together.is_empty() {
+        p.insert("freeText".into(), json!(false));
+        p.insert("kind".into(), json!("question"));
+        p.insert("tool".into(), json!(w.tool));
+        p.insert("summary".into(), json!(questions::summary(&w.together)));
+        p.insert("options".into(), json!([]));
+        p.insert("questions".into(), questions::shown(&w.together));
+        return Value::Object(p);
+    }
     if w.tool == "AskUserQuestion" {
         let input = w.now();
         let Some(mut asked) = asked(&input) else {
@@ -451,9 +508,14 @@ pub fn answer(
             )
         }
     };
+    Some(tell_host(call, id, &ask)?.map(|()| answered))
+}
+
+/// `ask` sent to session `id`'s host, which must take it.
+fn tell_host(call: &Call, id: &str, ask: &Value) -> Option<Result<(), Failed>> {
     let reply = crate::sessions::host::client::ask(
         &socket(call, id)?,
-        &crate::shared::formats::js_json::compact(&ask),
+        &crate::shared::formats::js_json::compact(ask),
     );
     let Some(reply) = reply else {
         let message = format!("session {id}'s host does not answer");
@@ -466,12 +528,72 @@ pub fn answer(
         );
         return Some(Err(Failed::new("agent_unavailable", message)));
     }
-    Some(Ok(answered))
+    Some(Ok(()))
+}
+
+/// `replies` to Claude Code's questions shown as one prompt: they go to the agent together once
+/// each has one, and until then the host keeps them in the journal. The places still open.
+pub fn answer_together(
+    call: &Call,
+    id: &str,
+    waiting: &Waiting,
+    replies: &Replies,
+) -> Option<Result<Vec<usize>, Failed>> {
+    let (ask, left) = waiting.reply_together(replies);
+    Some(tell_host(call, id, &ask)?.map(|()| left))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claudes_questions_are_one_prompt_and_go_back_together() {
+        let input = json!({"questions": [
+            {"header": "Boat", "question": "Which boat?", "options": [{"label": "Skiff"}, {"label": "Ferry"}]},
+            {"header": "Gear", "question": "What goes on board?", "multiSelect": true,
+                "options": [{"label": "Nets"}, {"label": "Lamps"}, {"label": "Charts"}]},
+        ]});
+        let event = json!({"at": "t", "event": {"type": "control_request", "request_id": "r1",
+            "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": input}}})
+        .to_string();
+        let prompt = journal_prompt(&[&event], "a1b2c3d4", "claude")
+            .unwrap()
+            .unwrap();
+        assert_eq!(prompt["id"], "r1");
+        assert_eq!(prompt["summary"], "Which boat? (and 1 more question)");
+        assert_eq!(prompt["questions"][1]["multi"], true);
+        let reply = |options: &[usize]| questions::Reply {
+            options: options.to_vec(),
+            text: None,
+        };
+        let waiting = waiting_request(&[&event], "claude").unwrap().unwrap();
+        let (part, left) = waiting.reply_together(&vec![(1, reply(&[0, 2]))]);
+        assert_eq!(
+            (
+                left,
+                one_by_one::is_part(part["requestId"].as_str().unwrap())
+            ),
+            (vec![0], true)
+        );
+        let sent = json!({"at": "t", "sent": part}).to_string();
+        let waiting = waiting_request(&[&event, &sent], "claude")
+            .unwrap()
+            .unwrap();
+        let (all, left) = waiting.reply_together(&vec![(0, reply(&[1]))]);
+        assert!(left.is_empty());
+        assert_eq!(all["requestId"], "r1");
+        assert_eq!(
+            all["input"]["answers"],
+            json!({"Which boat?": "Ferry", "What goes on board?": "Nets, Charts"})
+        );
+        let sent = json!({"at": "t", "sent": all}).to_string();
+        assert!(
+            waiting_request(&[&event, &sent], "claude")
+                .unwrap()
+                .is_none()
+        );
+    }
 
     #[test]
     fn a_request_of_a_codex_that_died_is_not_the_next_ones() {

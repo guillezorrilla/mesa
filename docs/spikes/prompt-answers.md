@@ -71,7 +71,44 @@ Enter to select · ↑/↓ to navigate · Esc to cancel
 | option *n* | the digit *n* | `User answered Claude's questions: · Do you prefer red or blue? → Blue`, at once with no Enter |
 | typed answer | the digit after the last option (`3`, "Type something."), then the text typed literally, then `Enter` | the row became the text (`question-typing.txt`), then `→ hamsters, honestly` |
 
-The options and the question come from the hook payload; the reader checks the pane shows `1. <first label>`, so a payload for another question is never answered. Several questions (a tab per question and a Submit step) and `multiSelect` were not qualified and read as `unsupported`. So do plan approval (`1. Yes, and auto-accept edits` is not a plain Yes) and folder trust (`folder-trust.txt`), which fires no hook.
+The options and the question come from the hook payload; the reader checks the pane shows `1. <first label>`, so a payload for another question is never answered. Several questions and `multiSelect` are below (#1331). Plan approval (`1. Yes, and auto-accept edits` is not a plain Yes) and folder trust (`folder-trust.txt`), which fires no hook, stay `unsupported`.
+
+### Several questions, and several choices (#1331)
+
+Run 2026-12-25 on Claude Code 2.1.358 (Haiku 5.5) in tmux 3.7c, in an invented folder: by hand first, one key at a time with the pane read after each, then through `mesa answer` on a throwaway profile. The dialog is under the pane's last `────` rule.
+
+```
+  Ask  Boat ✔   Gear   Harbor   Submit
+
+  Which boat goes out first tomorrow?
+  ❯ 1. Skiff
+       Small, fast, one-person boat
+    2. Trawler ✔
+       Larger working boat for heavy loads
+    3. Ferry
+       Carries passengers on a fixed route
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+```
+
+A tab for each question, checked once answered, then Submit. In a pane of 60 columns the footer drops `↑/↓ to navigate` and each line of a wrapped question starts with `│`, so the reader compares the text without spaces, bars and the cursor. It finds which question shows by its text followed by `1.` and its first label; none, or two that read the same, is `unsupported`.
+
+| On | Keys | Seen |
+| --- | --- | --- |
+| a single choice | the digit | picks it and goes to the next tab, the last one to Submit; a digit again changes it |
+| several choices (`1. [ ] Nets`, `[✔]`) | the digits | each ticks or unticks its own, and stays |
+| any question | `Left`, `Right` | the tab before or after; `Left` on the first stays; the answers are kept |
+| the typed answer's row, the one after the options | `Down` to it, the text, `Enter` | a single choice moves on; with several choices it is ticked and the cursor goes to `Next` (`Submit` when it is the only question), where `Enter` goes on |
+| the same row, with text in it | `C-u` | cleared, and unticked; typing without it adds to what is there |
+| Submit | `1` | sent: `Answered Claude's questions: · What goes on board? → Nets, Charts, a horn` |
+| one question of several choices alone (header `Ask · Gear`, no tabs) | `Right`, then `Enter` | the cursor on `Submit`, then sent |
+
+- In the typed row and on `Next` the footer says `enter to confirm`, not `to switch` or `to toggle`, and digits and `Left`/`Right` choose nothing: `Up` leaves it.
+- Submit lists each question's answer by its short name (`Boat:    Trawler`), `Not answered` for one left open. Sending with one open was not tried: Mesa sends only once each has an answer.
+- A key pressed after the dialog closed goes to what is behind it. In the first try by hand `Left` then opened Claude Code's list of background agents. So Mesa reads the pane before every key, presses it only on the step it expects, and stops with nothing more pressed when the dialog does not follow.
+- Options with a `preview` were refused by the tool, so that layout is not qualified.
+- In the Chat view nothing is typed: the answers go back in the permission's `updatedInput.answers`, a question's several joined with commas, as the dialog itself sends them.
 
 ## Codex
 
@@ -118,6 +155,7 @@ With the reader in place, on the same throwaway sessions:
 
 - `mesa prompt <claude> --json` on the Write dialog: `{"status":"pending","kind":"permission","tool":"Write","summary":"~/…/notes.txt","options":[{"id":"allow",…},{"id":"deny",…}],"freeText":false}`. `mesa answer <s> allow` from inside a Mesa window: refused, exit 2. As a person, with `--prompt <id>`: the file was created and an `answer` receipt written (`via: cli`, the option, the prompt's id, kind, summary, answer). The same answer again: `stale answer: … waits on no prompt Mesa can answer now`.
 - An AskUserQuestion: `mesa answer <s> --text "matcha, please" --via app` answered it (`→ matcha, please`); another, `mesa answer <s> 2`, picked South.
+- Three questions (#1331): `mesa answer <s> --question 2 --option 1,3 --text "a horn; loud"` left the dialog on Submit with the other two `Not answered`; `--question 2 --option 2` replaced it; questions 1 (typed) and 3 followed and the last one sent all three. A second time `--answers` gave all three at once, in half a second. The same in the Chat view, where the first two answers wait in the session's journal. One question of several choices: `--option 1,3 --text "a horn"` → `Nets, Charts, a horn`.
 - A Bash prompt read with `mesa prompt`, answered with `1` in the pane, then `mesa answer <s> deny --prompt <id>`: refused as stale, and the command had run.
 - Codex: `mesa answer <s> allow` ran the command; `deny` cancelled the next one.
 
@@ -125,7 +163,7 @@ A first Codex try said `unsupported` for a pane showing no dialog: the record st
 
 ## Outcome
 
-- Claude Code permissions (any tool): Allow `1`, Deny `Escape`. One single-choice question: option digits, a typed answer through "Type something.". Other Claude dialogs: `unsupported`.
+- Claude Code permissions (any tool): Allow `1`, Deny `Escape`. One single-choice question: option digits, a typed answer through "Type something.". Several questions and several choices: the keys above, each on a screen just read (#1331). Other Claude dialogs: `unsupported`.
 - Codex command and edit approvals: Allow `y`, Deny `Escape`.
 - Antigravity: not qualified; its prompts are answered in the pane.
 - A prompt's id hashes the hook event before it with what it asks, so the next prompt, even asking the same, is a different one. Without hooks (Codex here) two identical prompts in a row with no hook between share an id; the pane check still refuses an answer once the dialog is gone.

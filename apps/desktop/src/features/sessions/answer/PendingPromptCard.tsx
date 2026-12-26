@@ -10,7 +10,9 @@ import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
 import { numberKey } from '@/lib/keyboard/numberKey';
 import { cn } from '@/lib/utils';
+import { OptionTile } from './OptionTile';
 import { PromptTextField } from './PromptTextField';
+import { QuestionSteps } from './QuestionSteps';
 import { usePendingPrompt } from './usePendingPrompt';
 
 /** A plan's box: it scrolls past about half the window. */
@@ -23,7 +25,7 @@ const PLAN =
  * what each means. The card takes the keys when it shows, so a key meant for the composer answers
  * nothing; a number key selects that option and Enter gives it (orca's select, then confirm); the
  * option pressed spins until the answer is in. A plan to start on reads as Markdown. A typed answer
- * where it takes one, or why Mesa cannot answer it, with a button to the terminal that can
+ * where it takes one; several questions one at a time, sent together (QuestionSteps); or why Mesa cannot answer it, with a button to the terminal that can
  * (`onTerminal`). `prompt` is the one its chat's follow
  * streamed, else the card reads it.
  */
@@ -72,9 +74,11 @@ export function PendingPromptCard(props: {
   const pick = (option: PromptOption) => answer({ option: option.id });
   const byNumber = (event: KeyboardEvent<HTMLElement>) => {
     const at = numberKey(event);
-    if (at === undefined || at >= prompt.options.length) return;
+    if (at === undefined) return;
+    const option = event.currentTarget.querySelectorAll<HTMLElement>('[data-option]')[at];
+    if (!option) return;
     event.preventDefault();
-    event.currentTarget.querySelectorAll<HTMLElement>('[data-option]')[at]?.focus();
+    option.focus();
   };
   return (
     <section
@@ -89,75 +93,72 @@ export function PendingPromptCard(props: {
       )}
       onKeyDown={byNumber}
     >
-      <header className="flex items-center gap-2">
-        <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <p className="line-clamp-2 font-semibold">
-          {question ? prompt.summary : promptTitle(prompt)}
-        </p>
-      </header>
-      {prompt.plan ? (
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a long plan scrolls with the keys too.
-        <section aria-label="Plan" tabIndex={0} className={cn(PROSE, PLAN)}>
-          <MarkdownView text={prompt.plan} />
-        </section>
-      ) : (
-        !question && (
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted px-3 py-2 font-mono text-xs">
-            {prompt.summary}
-          </pre>
-        )
-      )}
-      <div className={question ? 'grid gap-1.5' : 'flex flex-wrap gap-2'}>
-        {prompt.options.map((option, i) =>
-          question ? (
-            <button
-              key={option.id}
-              type="button"
-              data-option
-              disabled={acting}
-              aria-label={option.label}
-              aria-describedby={`${prompt.id}-${option.id}`}
-              aria-busy={pressed === option.id}
-              className="flex items-start gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/80 disabled:opacity-50"
-              onClick={() => void pick(option)}
-            >
-              <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded border text-muted-foreground text-xs tabular-nums">
-                {pressed === option.id ? <Spinner className="size-3" /> : i + 1}
-              </span>
-              <span className="grid gap-0.5">
-                <span className="font-medium">{option.label}</span>
-                {option.description && option.description !== option.label && (
-                  <span id={`${prompt.id}-${option.id}`} className="text-muted-foreground">
-                    {option.description}
-                  </span>
-                )}
-              </span>
-            </button>
-          ) : (
-            <Button
-              key={option.id}
-              size="sm"
-              variant={i === 0 ? 'default' : 'outline'}
-              title={option.description}
-              data-option
-              disabled={acting}
-              aria-label={option.label}
-              aria-busy={pressed === option.id}
-              onClick={() => void pick(option)}
-            >
-              {pressed === option.id && <Spinner />}
-              {option.label}
-              <Kbd className="ml-1 opacity-70">{i + 1}</Kbd>
-            </Button>
-          ),
-        )}
-      </div>
-      {prompt.freeText && (
-        <PromptTextField
-          hint={typedAnswerHint(prompt)}
-          disabled={acting}
-          onAnswer={(text) => answer({ text })}
+      {prompt.questions ? (
+        <QuestionSteps
+          key={prompt.id}
+          questions={prompt.questions}
+          acting={acting}
+          onAnswer={(answers) => void answer({ answers })}
         />
+      ) : (
+        <>
+          <header className="flex items-center gap-2">
+            <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <p className="line-clamp-2 font-semibold">
+              {question ? prompt.summary : promptTitle(prompt)}
+            </p>
+          </header>
+          {prompt.plan ? (
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a long plan scrolls with the keys too.
+            <section aria-label="Plan" tabIndex={0} className={cn(PROSE, PLAN)}>
+              <MarkdownView text={prompt.plan} />
+            </section>
+          ) : (
+            !question && (
+              <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted px-3 py-2 font-mono text-xs">
+                {prompt.summary}
+              </pre>
+            )
+          )}
+          <div className={question ? 'grid gap-1.5' : 'flex flex-wrap gap-2'}>
+            {prompt.options.map((option, i) =>
+              question ? (
+                <OptionTile
+                  key={option.id}
+                  option={option}
+                  describedBy={`${prompt.id}-${option.id}`}
+                  mark={pressed === option.id ? <Spinner className="size-3" /> : i + 1}
+                  disabled={acting}
+                  aria-busy={pressed === option.id}
+                  onClick={() => void pick(option)}
+                />
+              ) : (
+                <Button
+                  key={option.id}
+                  size="sm"
+                  variant={i === 0 ? 'default' : 'outline'}
+                  title={option.description}
+                  data-option
+                  disabled={acting}
+                  aria-label={option.label}
+                  aria-busy={pressed === option.id}
+                  onClick={() => void pick(option)}
+                >
+                  {pressed === option.id && <Spinner />}
+                  {option.label}
+                  <Kbd className="ml-1 opacity-70">{i + 1}</Kbd>
+                </Button>
+              ),
+            )}
+          </div>
+          {prompt.freeText && (
+            <PromptTextField
+              hint={typedAnswerHint(prompt)}
+              disabled={acting}
+              onAnswer={(text) => answer({ text })}
+            />
+          )}
+        </>
       )}
     </section>
   );

@@ -353,6 +353,9 @@ impl Runner {
             }
             return;
         }
+        if crate::agents::one_by_one::is_part(request_id) {
+            return;
+        }
         let mut response = json!({"behavior": "allow", "updatedInput": input});
         if let Some(list) = permissions {
             response["updatedPermissions"] = list.clone();

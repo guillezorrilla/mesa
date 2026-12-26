@@ -1,14 +1,12 @@
 import type { PhoneDetail } from '@mesa/core/phone';
 import { View } from 'react-native';
-import { PromptCard } from '../prompt/PromptCard';
 import { LiveLine } from '../steps/LiveLine';
 import type { Live } from '../steps/liveOf';
 import { QueuedList } from './QueuedList';
-import { groupOf } from './sessionState';
 
 /**
  * The bottom of a session's conversation, just above the reply bar: while it works, its live line
- * (`live`); replies waiting for its turn; the prompt it waits on.
+ * (`live`), and replies waiting for its turn.
  */
 export function ChatBottom({
   detail,
@@ -26,7 +24,6 @@ export function ChatBottom({
       {detail.queued.length ? (
         <QueuedList id={row.id} queued={detail.queued} onChange={onChange} />
       ) : null}
-      <PromptCard id={row.id} waiting={groupOf(row.state) === 'needs-you'} since={row.since} />
     </View>
   );
 }

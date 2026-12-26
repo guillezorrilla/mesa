@@ -7,8 +7,10 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::reading::prompt_readers::Asked;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail_with, say_data, usage_error};
+use crate::sessions::answer::questions::{self, Replies, Reply};
 
 /// A stale answer (`stale`): the prompt answered is no longer the one waiting.
 pub(crate) fn stale(json: bool, message: &str) -> ExitCode {
@@ -21,6 +23,8 @@ struct Parts {
     secrets: Vec<String>,
     /// The typed text as the receipt keeps it, and the command line with it shortened.
     kept: Option<(String, Vec<String>)>,
+    /// Of a prompt of several questions: which it answers, and the answers as the receipt has them.
+    several: Option<(String, String)>,
     argv: Vec<String>,
     vault: Result<std::path::PathBuf, String>,
     profile: String,
@@ -45,13 +49,45 @@ impl Parts {
             profile: crate::profile::context::current(call),
             secrets,
             kept,
+            several: None,
             argv,
         })
     }
 
+    /// The parts of an answer to a prompt's `asked`, and what its receipt keeps of `replies`.
+    fn of_questions(
+        call: &Call,
+        text: Option<&str>,
+        asked: &[Asked],
+        replies: &Replies,
+    ) -> Result<(Parts, Map<String, Value>), ExitCode> {
+        let mut parts = Parts::new(call, call.values.value("answers").or(text))?;
+        // Its command line stays shortened; the words are each question's own.
+        parts.kept = None;
+        let short = |text: &str| {
+            crate::receipts::write::receipt_text(text, &parts.secrets)
+                .map(|(short, _)| short)
+                .unwrap_or_default()
+        };
+        let what = match replies.as_slice() {
+            [(at, _)] => format!("question {}", at + 1),
+            all => format!("{} questions", all.len()),
+        };
+        let cut = |(at, r): &(usize, Reply)| {
+            let text = r.text.as_deref().map(short);
+            (*at, Reply { text, ..r.clone() })
+        };
+        let said = questions::all_said(asked, &replies.iter().map(cut).collect());
+        let kept = Map::from_iter([("answers".to_owned(), questions::kept(replies, short))]);
+        let said = crate::shared::text::redact::text(&said, &parts.secrets);
+        parts.several = Some((what, said));
+        Ok((parts, kept))
+    }
+
     /// The answer kept in its receipt (service/answer.ts): prompt `key` of record `r`,
     /// `(kind, summary)`, the option chosen and the answer as a person reads it, and what it
-    /// says; `by` names a coordinator that answered for a person, with its reason.
+    /// says; `by` names a coordinator that answered for a person, with its reason, or holds the
+    /// answers to several questions.
     #[allow(clippy::too_many_arguments)]
     fn finish(
         self,
@@ -85,6 +121,7 @@ impl Parts {
             inputs.insert("text".into(), json!(short));
         }
         let recorded_answer = match (&self.kept, option_id) {
+            _ if self.several.is_some() => self.several.as_ref().map_or("", |s| &s.1).to_owned(),
             (Some((short, _)), None) => short.clone(),
             _ => crate::shared::text::redact::text(given, &self.secrets),
         };
@@ -99,8 +136,8 @@ impl Parts {
             kind: "answer",
             summary: format!(
                 "Answered session {id}'s {kind} prompt: {}{}",
-                option_id.unwrap_or("typed"),
-                by.and_then(|b| b["by"].as_str())
+                option_id.unwrap_or(self.several.as_ref().map_or("typed", |s| &s.0)),
+                by.and_then(|b| b.get("by")?.as_str())
                     .map_or(String::new(), |c| format!(", for coordinator {c}"))
             ),
             project: r["project"].as_str().map(str::to_owned),
@@ -131,6 +168,110 @@ impl Parts {
     }
 }
 
+/// What an answer to a prompt's `asked` says, with the places of the questions `left` open: the
+/// prompt is sent to the agent once none is.
+fn told(
+    call: &Call,
+    r: &Value,
+    (key, asked): (&str, &[Asked]),
+    replies: &Replies,
+    (parts, kept): (Parts, Map<String, Value>),
+    left: &[usize],
+) -> (Value, String) {
+    let about = ("question", questions::summary(asked));
+    let given = questions::all_said(asked, replies);
+    let about = (about.0, about.1.as_str());
+    let (mut data, mut text) = parts.finish(call, r, key, about, (None, None), &given, Some(&kept));
+    data["sent"] = json!(left.is_empty());
+    if !left.is_empty() {
+        let open: Vec<usize> = left.iter().map(|at| at + 1).collect();
+        let named: Vec<String> = open.iter().map(usize::to_string).collect();
+        text.push_str(&format!(
+            "\nstill open: question {}; the answers are sent once each has one",
+            named.join(", ")
+        ));
+        data["left"] = json!(open);
+    }
+    (data, text)
+}
+
+/// A session's pane as the dialog is driven through it.
+struct SessionPane {
+    socket: String,
+    target: (String, String),
+}
+
+impl crate::sessions::answer::dialog::Pane for SessionPane {
+    fn press(&mut self, key: &str) -> Result<(), crate::sessions::window::tmux::Failed> {
+        let target = (self.target.0.as_str(), self.target.1.as_str());
+        crate::sessions::window::tmux::on_window(&self.socket, target, "send-keys", &[key])
+            .map(|_| ())
+    }
+
+    fn enter(&mut self, text: &str) -> Result<(), crate::sessions::window::tmux::Failed> {
+        let target = (self.target.0.as_str(), self.target.1.as_str());
+        let delay = crate::sessions::input::send::submit_delay("claude");
+        crate::sessions::window::tmux::send_text(&self.socket, target, text, false, delay)
+    }
+
+    fn read(&mut self) -> Result<String, crate::sessions::window::tmux::Failed> {
+        let target = (self.target.0.as_str(), self.target.1.as_str());
+        crate::sessions::answer::pending::tail(&self.socket, target)
+    }
+
+    fn pause(&mut self) {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// An answer to the prompt of several questions, or of several choices, session `id`'s pane
+/// shows: read again while no other answer is being given, as two at once would mix their keys.
+fn in_dialog(
+    call: &Call,
+    id: &str,
+    (option, text): (Option<&str>, Option<&str>),
+) -> Option<Result<(Value, String), ExitCode>> {
+    let json = call.json;
+    let sessions = crate::profile::context::path_of(call, "sessions");
+    let file = Path::new(&sessions).join(format!("{id}.answer"));
+    let answered = crate::shared::locked::with_file_lock(&file, || {
+        let read = match crate::sessions::answer::pending::read(call, id)? {
+            Ok(read) => read,
+            Err(failed) => return Some(Err(failed.answer(json))),
+        };
+        let found = read.prompt.filter(|(p, _)| !p.questions.is_empty());
+        let asked = call.values.value("prompt");
+        let Some((prompt, key)) = found.filter(|(_, key)| asked.is_none_or(|a| a == key)) else {
+            let message =
+                format!("session {id} now waits on another prompt (see mesa prompt {id})");
+            return Some(Err(stale(json, &message)));
+        };
+        let replies = match questions::replies(call, &prompt.questions, option, text) {
+            Ok(replies) => replies,
+            Err(message) => return Some(Err(usage_error(json, &message))),
+        };
+        let parts = match Parts::of_questions(call, text, &prompt.questions, &replies) {
+            Ok(parts) => parts,
+            Err(code) => return Some(Err(code)),
+        };
+        let mut pane = SessionPane {
+            socket: crate::sessions::window::tmux::socket(call)?,
+            target: read.target,
+        };
+        let left =
+            match crate::sessions::answer::dialog::give(&mut pane, &prompt.questions, &replies) {
+                Ok(left) => left,
+                Err(failed) => return Some(Err(failed.print(json))),
+            };
+        let of = (key.as_str(), prompt.questions.as_slice());
+        Some(Ok(told(call, &read.record, of, &replies, parts, &left)))
+    });
+    match answered {
+        Ok(answered) => answered,
+        Err(failure) => Some(Err(failure.answer(json))),
+    }
+}
+
 /// A Structured session's answer, through its host (structured.ts).
 fn structured(
     call: &Call,
@@ -153,6 +294,23 @@ fn structured(
         by.and_then(|_| coordinator_refusal(json, found.1["kind"].as_str().unwrap_or_default()))
     {
         return Some(Err(code));
+    }
+    if !found.0.together.is_empty() {
+        let asked = &found.0.together;
+        let replies = match questions::replies(call, asked, option, text) {
+            Ok(replies) => replies,
+            Err(message) => return Some(Err(usage_error(json, &message))),
+        };
+        let parts = match Parts::of_questions(call, text, asked, &replies) {
+            Ok(parts) => parts,
+            Err(code) => return Some(Err(code)),
+        };
+        let given =
+            crate::sessions::host::structured::answer_together(call, id, &found.0, &replies);
+        return Some(match given? {
+            Ok(left) => Ok(told(call, r, (&key, asked), &replies, parts, &left)),
+            Err(failed) => Err(failed.print(json)),
+        });
     }
     let parts = match Parts::new(call, text) {
         Ok(parts) => parts,
@@ -216,14 +374,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("only a person answers a prompt; answer it there (mesa attach {id})");
         return Some(usage_error(json, &message));
     }
+    let option = call.one("option").or(call.values.value("option"));
     Some(
-        match given(
-            call,
-            id,
-            call.one("option"),
-            call.values.value("text"),
-            None,
-        )? {
+        match given(call, id, option, call.values.value("text"), None)? {
             Ok((data, text)) => say_data(json, &data, &text),
             Err(code) => code,
         },
@@ -266,6 +419,17 @@ pub(crate) fn given(
     if r["view"] == "structured" {
         return structured(call, &r, (option, text, typed.as_deref()), by);
     }
+    let read = match crate::sessions::answer::pending::read(call, id)? {
+        Ok(read) => read,
+        Err(failed) => return Some(Err(failed.answer(json))),
+    };
+    let several = |(p, _): &(super::pending::Prompt, String)| !p.questions.is_empty();
+    if read.prompt.as_ref().is_some_and(several) {
+        if let Some(code) = by.and_then(|_| coordinator_refusal(json, "question")) {
+            return Some(Err(code));
+        }
+        return in_dialog(call, id, (option, text));
+    }
     if option.is_none() == text.is_none() {
         let message = if text.is_none() {
             "pass an option or --text"
@@ -274,10 +438,6 @@ pub(crate) fn given(
         };
         return Some(Err(usage_error(json, message)));
     }
-    let read = match crate::sessions::answer::pending::read(call, id)? {
-        Ok(read) => read,
-        Err(failed) => return Some(Err(failed.answer(json))),
-    };
     let Some((prompt, key)) = read.prompt else {
         return Some(Err(stale(
             json,

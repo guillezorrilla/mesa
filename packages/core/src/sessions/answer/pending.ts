@@ -6,6 +6,14 @@ import type { AgentPrompt, PromptChoice } from '../../agents/prompt.js';
 /** One answer a pending prompt offers. */
 export type PromptOption = Omit<PromptChoice, 'keys'>;
 
+/** One question of a prompt that asks several, or that takes several choices. */
+export type PromptQuestion = {
+  question: string;
+  /** It takes any number of its options, and a typed answer beside them. */
+  multi: boolean;
+  options: PromptOption[];
+};
+
 /** What `mesa prompt` prints: the prompt with its answers, or why Mesa cannot answer it. */
 export type PendingPrompt =
   | {
@@ -21,5 +29,10 @@ export type PendingPrompt =
       options: PromptOption[];
       /** It takes a typed answer too (`mesa answer --text`). */
       freeText: boolean;
+      /**
+       * Its questions in order, when it asks several or one that takes several choices; its own
+       * `options` are then empty, and each question takes a typed answer too.
+       */
+      questions?: PromptQuestion[];
     }
   | { status: 'unsupported'; session: string; reason: string };
