@@ -129,7 +129,7 @@ fn a_missing_bitbucket_pull_request_keeps_the_other_library_merges() {
     let batch = json!({"partial": true, "items": [
         missing, {"input": "4", "ok": true, "data": merged}
     ]});
-    at.says("pull-requests-get", batch);
+    at.says("pull-requests-get", batch.clone());
     at.says("pull-requests-activity", items(log_of_four()));
 
     let taken = company.takes(2);
@@ -147,6 +147,8 @@ fn a_missing_bitbucket_pull_request_keeps_the_other_library_merges() {
     let why = "Could not read #5. Mesa tries again at the next read.";
     assert_eq!(taken["missing"], why);
     assert!(taken.get("problem").is_none());
+    assert_eq!(company.takes(2)["missing"], why);
+    assert_eq!(company.mesa(&["library", "status"])["missing"], why);
     assert_eq!(all["missing"], why);
     let (_, text, _) = company.live.run(&history, "", &[]);
     assert_eq!(
@@ -157,6 +159,42 @@ fn a_missing_bitbucket_pull_request_keeps_the_other_library_merges() {
     );
     assert!(!text.contains('{'), "{text}");
     assert!(at.log().contains("pull-requests activity 4 --limit"));
+
+    let mut limited = batch;
+    limited["items"][0]["error"]["statusCode"] = json!(429);
+    at.says("pull-requests-get", limited);
+    let asked = at.log();
+    let wait = company.mesa(&history);
+    assert_eq!(wait["versions"][0]["url"], version["url"]);
+    assert!(
+        wait["missing"]
+            .as_str()
+            .unwrap()
+            .contains("asks Mesa to wait")
+    );
+    assert!(!at.log()[asked.len()..].contains("activity"));
+
+    let mut other = pull("MERGED", "0123456789ab", json!([]));
+    other["id"] = json!(5);
+    at.says(
+        "pull-requests-get",
+        json!({"items": [
+            {"ok": true, "data": other}, {"ok": true, "data": merged}
+        ]}),
+    );
+    at.says(
+        "pull-requests-activity",
+        json!({"partial": true, "items": [
+            missing, {"ok": true, "data": log_of_four()}
+        ]}),
+    );
+    let partial = company.mesa(&history);
+    assert_eq!(partial["versions"][0]["approver"], "cy");
+    assert_eq!(
+        partial["missing"],
+        "Could not read Bitbucket pull request activity."
+    );
+    at.says("pull-requests-activity", items(log_of_four()));
 
     at.says(
         "pull-requests-get",
@@ -174,6 +212,7 @@ fn a_missing_bitbucket_pull_request_keeps_the_other_library_merges() {
     let again = company.mesa(&history);
     assert_eq!(again["versions"][0], *version);
     assert!(again.get("missing").is_none());
+    assert!(company.takes(2).get("missing").is_none());
 
     std::fs::remove_file(company.fakes().join("pull-requests-activity")).unwrap();
     let no_log = company.mesa(&history);

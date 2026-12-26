@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::library::host::bitbucket_approvals::{EVENTS, approvers, uuid};
 use crate::library::host::merges::{Merge, Merges, Stands};
 use crate::library::host::{Account, Host, Place, Refusal, clean};
-use crate::prs::reach::bitbucket::{BATCH, batch_with, open_ids};
+use crate::prs::reach::bitbucket::{BATCH, LIMITED, WAIT, batch_answer, batch_with, open_ids};
 
 fn twg(args: &[&str]) -> Result<Value, Refusal> {
     let refused = |said: String| Err(Host::Bitbucket.refusal(said));
@@ -273,36 +273,49 @@ impl Place {
             .filter(|id| !batch.missing.contains(id))
             .map(String::as_str)
             .collect();
-        let mut missing = (!batch.missing.is_empty()).then(|| {
+        let mut warnings = Vec::new();
+        if !batch.missing.is_empty() {
             let numbers: Vec<_> = batch.missing.into_iter().map(Some).collect();
-            crate::prs::list::could_not_read(&numbers)
-        });
-        if ids.is_empty() {
-            return Ok(Merges {
-                read: Vec::new(),
-                missing,
-            });
+            warnings.push(crate::prs::list::could_not_read(&numbers));
         }
-        let events = EVENTS.to_string();
-        let events = [&["activity"], &ids[..], &["--limit", &events]].concat();
         // Activity proves approvals. Without it the merge and its link still stand.
-        let events = match self.pulls_at_bitbucket(&events) {
-            Ok(events) => each(events),
-            Err(_) => {
-                let why = "Could not read Bitbucket pull request activity.";
-                missing = Some(match missing {
-                    Some(line) => format!("{line} {why}"),
-                    None => why.into(),
-                });
-                Vec::new()
-            }
+        let events = if batch.limited {
+            warnings.push(WAIT.into());
+            Vec::new()
+        } else if ids.is_empty() {
+            Vec::new()
+        } else {
+            self.activity(&ids, &mut warnings)
         };
+        let missing = (!warnings.is_empty()).then(|| warnings.join(" "));
         let read = batch
             .prs
             .iter()
             .filter_map(|pull| merge(pull, &events, |id| self.pull_page(id)))
             .collect();
         Ok(Merges { read, missing })
+    }
+
+    fn activity(&self, ids: &[&str], warnings: &mut Vec<String>) -> Vec<Value> {
+        let limit = EVENTS.to_string();
+        let repo = self.repository();
+        let mut args = vec!["bitbucket", "pull-requests", "activity"];
+        args.extend_from_slice(ids);
+        args.extend(["--limit", &limit, "--repo", &repo]);
+        let failed = "Could not read Bitbucket pull request activity.";
+        match batch_answer(&args) {
+            Some(Ok(answer)) => {
+                if answer["partial"] == true {
+                    warnings.push(failed.into());
+                }
+                each(answer)
+            }
+            failure => {
+                let wait = matches!(failure, Some(Err((LIMITED, _))));
+                warnings.push(if wait { WAIT } else { failed }.into());
+                Vec::new()
+            }
+        }
     }
 }
 

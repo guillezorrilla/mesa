@@ -89,7 +89,7 @@ impl Heard {
         };
         let new = repo.main().is_some_and(|main| main != state.version.commit);
         Heard {
-            merges: if new || state.version.untold_since.is_some() {
+            merges: if new || state.version.untold_since.is_some() || state.missing.is_some() {
                 at.merges().ok()
             } else {
                 None
@@ -186,15 +186,21 @@ fn merged(
 ) -> Result<News, Failure> {
     state.refused.clear();
     let answered = merges.is_some();
-    let Merges { read, missing } = merges.unwrap_or_default();
-    state.missing = missing;
+    let read = match merges {
+        Some(merges) => {
+            state.missing = merges.missing;
+            merges.read
+        }
+        None => Vec::new(),
+    };
+    let complete = answered && state.missing.is_none();
     let last = state.version.commit.clone();
     if repo.main().as_deref() == Some(&last) {
         if answered
             && let Some(since) = &state.version.untold_since
             && let Some(good) = merged::told_later(repo, (&state.start, since, &last), &read)
         {
-            let since = untold(&good, true).then(|| since.clone());
+            let since = untold(&good, complete).then(|| since.clone());
             state.version = (&good).into();
             state.version.untold_since = since;
         }
@@ -212,7 +218,7 @@ fn merged(
     let was = state.clone();
     state.ledger = Ledger::start(good.number, &good.commit);
     let paused = used(place, repo, (&was, state), &good)?;
-    if untold(&good, answered) {
+    if untold(&good, complete) {
         state.version.untold_since = Some(last);
     }
     Ok(News {
