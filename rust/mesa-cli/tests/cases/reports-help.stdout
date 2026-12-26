@@ -1,14 +1,14 @@
 Usage: mesa reports [session] [flags]
 
 Subcommands:
-  reports reply <question> <answer>  Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered
+  reports reply <question> <answer>  Answer a worker's question through mesa send and mark it answered
   reports deny <worker>              From a worker's parent: turn down the worker's permission prompt with a reason, which it gets as its next message; the person can still answer first, and the first answer wins
   reports allow <worker>             From a worker's parent, with sessions.coordinatorAllows on: allow the worker's permission prompt once, with a reason; refused when a project's mesa.yaml sets coordinatorAllows: false or the guardrail blocks or asks
 
-List child sessions' reports waiting for their parent; --deliver types them into idle parents
+List pending child reports. With --deliver, send to idle Chat parents and leave Terminal news for agent hooks
 
 Flags:
-  --deliver  Type each idle parent's due reports as one prompt; busy parents wait, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report
+  --deliver  Send due reports to idle Chat parents. Terminal parents receive news through hooks, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

@@ -236,7 +236,10 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     // Written now.
     let events = crate::profile::context::path_of(call, "events");
     let append = |line| crate::hooks::events::append(Path::new(&events), &id, line);
-    append(&line)?;
+    // Antigravity calls again within a turn. It is a delivery opportunity, not another prompt.
+    if event != "PreInvocation" {
+        append(&line)?;
+    }
     if follows {
         let asid = json!(agent_session);
         if let Err(code) = changed(call, dir, &id, vec![("agentSessionId", Some(asid))]) {
@@ -262,14 +265,25 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     // A parent's turn ended with child reports due, else a done claim the model is sure the turn
     // does not show: its agent goes on with them (`continuation`), StopContinued logged so the
     // session reads working.
-    let reason = reports
-        .and_then(|turn| {
-            crate::reports::delivery::at_turn_end(call, dir, &turn.parent, &turn.records, turn.hold)
-        })
-        .or_else(|| {
-            let (turned, reply) = plan.done.as_ref()?;
-            crate::decisions::advice::check_done(call, turned.as_object()?, reply)
-        });
+    let news = reports.and_then(|turn| {
+        crate::reports::delivery::at_turn_end(call, dir, &turn.parent, &turn.records, turn.hold)
+    });
+    let mut messages = if plan.messages {
+        use crate::sessions::input::queue;
+        let used = news.as_ref().map_or(0, |s| s.encode_utf16().count() + 2);
+        queue::claim(call, &id, queue::CONTEXT_CHARS.saturating_sub(used))
+    } else {
+        None
+    };
+    let reason = if event == "Stop" {
+        joined(news, messages.take())
+    } else {
+        None
+    };
+    let reason = reason.or_else(|| {
+        let (turned, reply) = plan.done.as_ref()?;
+        crate::decisions::advice::check_done(call, turned.as_object()?, reply)
+    });
     if let Some(reason) = reason {
         // The payload as an object: one that is not continues with its event name alone.
         let mut payload = match &payload {
@@ -295,13 +309,17 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     let advice = plan.advise.and_then(|(asking, prompt)| {
         crate::decisions::advice::advise(call, asking.as_object()?, prompt.as_deref())
     });
-    if let Some(advice) = advice {
+    let advised = advice.is_some();
+    if let Some(words) = joined(advice, messages) {
         if agent == "antigravity" {
-            let words = [instruction, advice].join("\n");
-            return Ok(said(call, Some(&event), words.trim_start()));
+            // A message starting with '{' is still text, never a hook response.
+            let words = [instruction, words].join("\n");
+            let context = json!({"injectSteps": [{"ephemeralMessage": words.trim_start()}]});
+            return Ok(said(call, Some(&event), &context.to_string()));
         }
-        let context = json!({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": advice}});
-        let data = json!({"recorded": true, "event": event, "advised": true});
+        let context =
+            json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": words}});
+        let data = json!({"recorded": true, "event": event, "advised": advised});
         return Ok(say_data(
             call.json,
             &data,
@@ -309,6 +327,13 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         ));
     }
     Ok(said(call, Some(&event), &instruction))
+}
+
+fn joined(first: Option<String>, second: Option<String>) -> Option<String> {
+    match (first, second) {
+        (Some(a), Some(b)) => Some(format!("{a}\n\n{b}")),
+        (a, b) => a.or(b),
+    }
 }
 
 /// The `Stop` answer that has `agent` go on with `words`: Claude Code shows a `block` as "Stop hook

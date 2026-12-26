@@ -7,8 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 
-/// Antigravity's hook `payload` as Claude Code's; none for an event that says nothing: a model call
-/// within a turn, and any of a subagent's.
+/// Antigravity's hook `payload` as Claude Code's; none for an event that says nothing: any of a subagent's.
 pub(crate) fn as_claude(payload: &str) -> Option<Value> {
     let said = crate::shared::formats::js_json::parse_lossy(payload)?;
     let conversation = said["conversationId"].as_str().filter(|c| !c.is_empty())?;
@@ -28,6 +27,7 @@ pub(crate) fn as_claude(payload: &str) -> Option<Value> {
             event["prompt"] = said["lastUserInput"].clone();
             "UserPromptSubmit"
         }
+        "PreInvocation" => "PreInvocation",
         "PostToolUse" => {
             let call = &said["toolCall"];
             let name = call["name"].as_str().unwrap_or_default();
@@ -124,7 +124,10 @@ mod tests {
             (&prompt["prompt"], &prompt["session_id"]),
             (&json!("Count"), &json!("c1"))
         );
-        assert!(said(json!({"hookEventName": "PreInvocation", "invocationNum": 2})).is_none());
+        assert_eq!(
+            said(json!({"hookEventName": "PreInvocation", "invocationNum": 2})).unwrap()["hook_event_name"],
+            "PreInvocation"
+        );
         let tool = json!({"hookEventName": "PostToolUse",
             "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}});
         let ran = said(tool.clone()).unwrap();

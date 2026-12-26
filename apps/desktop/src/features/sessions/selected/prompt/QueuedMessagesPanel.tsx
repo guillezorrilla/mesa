@@ -1,26 +1,22 @@
 import { relativeAgo } from '@mesa/core/browser';
-import { Clock, Smartphone, X } from 'lucide-react';
+import { Clock, Inbox, Smartphone, X } from 'lucide-react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/lib/time/useNow';
 import { useQueuedMessages } from './useQueuedMessages';
 
-/**
- * The replies the phone queued for this session while it worked, outlined dashed as on the
- * phone, each typed in when its turn ends unless removed here first. Nothing when none wait.
- */
+/** Messages a person can take back before the agent receives them. */
 export function QueuedMessagesPanel(props: { sessionId: string }) {
   const now = useNow();
   const { queued, remove } = useQueuedMessages(props.sessionId);
   if (!queued.length) return null;
+  const terminal = queued.some((message) => message.from === 'terminal');
+  const label = terminal ? 'Queued messages' : 'Queued from your phone';
+  const Icon = terminal ? Inbox : Smartphone;
   return (
-    <section
-      data-testid="queued-messages"
-      aria-label="Queued from your phone"
-      className="grid gap-1.5"
-    >
+    <section data-testid="queued-messages" aria-label={label} className="grid gap-1.5">
       <SectionLabel className="flex items-center gap-1.5 normal-case tracking-normal">
-        <Smartphone aria-hidden className="size-3.5" /> Queued from your phone
+        <Icon aria-hidden className="size-3.5" /> {label}
       </SectionLabel>
       <ul className="grid gap-1.5">
         {queued.map((message) => (
@@ -38,7 +34,9 @@ export function QueuedMessagesPanel(props: { sessionId: string }) {
               >
                 {message.error
                   ? `Not sent: ${message.error}`
-                  : `Queued ${relativeAgo(message.at, now)}, sent when this turn ends`}
+                  : message.from === 'terminal'
+                    ? 'Waiting for an agent hook. Start a turn if the session is idle.'
+                    : `Queued ${relativeAgo(message.at, now)}, sent when this turn ends`}
               </p>
             </div>
             <Button

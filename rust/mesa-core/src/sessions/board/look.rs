@@ -261,6 +261,8 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
                 .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
     };
     let codex_index = history::codex_home(&home).join("session_index.jsonl");
+    // A delivery must never capture a pane, including other sessions in this look.
+    let screens = (scope != "delivery").then_some(socket.as_str());
     let mut managed = Vec::new();
     for found in &in_scope {
         let id = found["id"].as_str()?.to_owned();
@@ -271,7 +273,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             .map(|(_, k)| k.clone())
             .unwrap_or_default();
         let (mut row, saved) = if found["agent"] == "terminal" {
-            terminal_row(found, window, &kids, &now, now_ms, &socket, &mut events)?
+            terminal_row(found, window, &kids, &now, now_ms, screens, &mut events)?
         } else {
             let seen = Seen {
                 codex_index: &codex_index,
@@ -285,7 +287,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
                 &kids,
                 &now,
                 now_ms,
-                &socket,
+                screens,
                 &mut events,
                 &priority,
                 seen,
@@ -369,6 +371,10 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             }
         }
         managed.push(row);
+    }
+    if scope == "delivery" {
+        // Placements without screen signals must never replace the board's own state.
+        return Some(Ok(managed));
     }
     // ends.board: a row over by this look records its exit (receipts, the pane-died signal), and a
     // queued session whose wait is over starts, once this look's writes are done.
@@ -994,7 +1000,7 @@ fn terminal_row(
     kids: &[String],
     now: &str,
     now_ms: i64,
-    socket: &str,
+    socket: Option<&str>,
     events: &mut Events,
 ) -> Option<(Value, Option<Value>)> {
     let id = found["id"].as_str()?;
@@ -1028,7 +1034,7 @@ fn terminal_row(
         (next, Some(saved))
     };
     let tail = if window.is_some() && !ended {
-        capture(socket, found)
+        socket.and_then(|socket| capture(socket, found))
     } else {
         None
     };
@@ -1070,7 +1076,7 @@ fn agent_row(
     kids: &[String],
     now: &str,
     now_ms: i64,
-    socket: &str,
+    socket: Option<&str>,
     events: &mut Events,
     priority: &Priority,
     seen: Seen,
@@ -1097,7 +1103,7 @@ fn agent_row(
     let event = hooks::state_event(agent, &recent)?;
     let quitting = found.get("sleeping").is_some() || found.get("switching").is_some();
     let tail = if window.is_some() && !ended {
-        capture(socket, found)
+        socket.and_then(|socket| capture(socket, found))
     } else {
         None
     };

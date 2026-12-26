@@ -60,7 +60,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
     } else {
         Some(match crate::sessions::board::list::empty(call) {
             Some(()) => Vec::new(),
-            None => crate::sessions::board::look::rows(call, "board")
+            None => crate::sessions::board::look::rows(call, "delivery")
                 .ok_or_else(|| broken("the board"))?
                 .map_err(|failed| failed.print(call.json))?,
         })
@@ -185,7 +185,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
             return Err(fail(json, &code, &message));
         };
         let status = delivered["status"].as_str().unwrap_or_default();
-        if status != "delivered" {
+        if !matches!(status, "delivered" | "queued") {
             let why = delivered["reason"].as_str().unwrap_or(status);
             let message = if status == "uncertain" {
                 format!(

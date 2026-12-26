@@ -126,7 +126,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .unwrap_or_default();
     let rows = match crate::sessions::board::list::empty(call) {
         Some(()) => Vec::new(),
-        None => match crate::sessions::board::look::rows(call, "board") {
+        None => match crate::sessions::board::look::rows(call, "delivery") {
             Some(Ok(rows)) => rows,
             Some(Err(failed)) => return Some(failed.print(json)),
             None => return Some(Failure::internal("the board does not read").answer(json)),

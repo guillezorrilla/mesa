@@ -1,7 +1,9 @@
-//! packages/core/src/phone/serve/queue.ts `phoneQueue`: the phone's replies to busy sessions,
-//! held in the profile's `phone-queue.json` until each turn ends (CONTEXT.md, Queued message).
+//! Queued messages. Only the phone listener drains phone-queue.json. A Terminal session's
+//! messages wait separately for its own agent hook, even when the listener is running.
 
-use std::path::Path;
+use crate::cli::dispatch::Call;
+use crate::profile::context;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
@@ -14,9 +16,12 @@ pub fn all(file: &Path) -> Result<Vec<Value>, String> {
 }
 
 fn parse(file: &Path, read: Option<Option<Value>>) -> Result<Vec<Value>, String> {
-    let invalid = || format!("{}: phone queue is invalid", file.display());
+    let invalid = || format!("{}: message queue is invalid", file.display());
     let Some(read) = read else {
-        return Err(format!("{}: phone queue is not valid JSON", file.display()));
+        return Err(format!(
+            "{}: message queue is not valid JSON",
+            file.display()
+        ));
     };
     let Some(read) = read else {
         return Ok(Vec::new());
@@ -69,12 +74,17 @@ fn change<R>(file: &Path, next: impl FnOnce(Vec<Value>) -> (Vec<Value>, R)) -> R
             Err(e) => crate::shared::state::Change::Fail(e),
         }
     });
-    changed.unwrap_or_else(|| Err(format!("{}: phone queue is locked", file.display())))
+    changed.unwrap_or_else(|| Err(format!("{}: message queue is locked", file.display())))
 }
 
 /// `add`: a reply held for `session` until its turn ends.
 pub fn add(file: &Path, session: &str, text: &str, yes: bool) -> Result<(), String> {
     let id = crate::shared::state::uuid().ok_or("no id")?;
+    let id = if file.ends_with(TERMINAL) {
+        format!("m-{id}")
+    } else {
+        id
+    };
     let at = crate::shared::state::now_iso();
     change(file, |mut held| {
         held.push(json!({"id": id, "text": text, "at": at, "session": session, "yes": yes}));
@@ -106,4 +116,78 @@ pub fn fail(file: &Path, id: &str, error: &str) -> Result<(), String> {
             .collect();
         (held, ())
     })
+}
+
+/// Claude Code replaces longer hook context with a preview. Never split a prompt.
+pub const CONTEXT_CHARS: usize = 10_000;
+
+const TERMINAL: &str = "session-queue.json";
+
+pub fn terminal(call: &Call) -> PathBuf {
+    Path::new(&context::path_of(call, "root")).join(TERMINAL)
+}
+
+/// In a Mesa window only the recipient may read or cancel its queued messages.
+fn visible(call: &Call, message: &Value) -> bool {
+    let dir = context::path_of(call, "sessions");
+    super::send::caller(call, Path::new(&dir)).is_some_and(|(caller, inside)| {
+        !inside || caller.is_some_and(|r| message["session"] == r["id"])
+    })
+}
+
+pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
+    let phone = crate::phone::answer::queue_file(call)?;
+    let mut entries = Vec::new();
+    for (file, source) in [(phone, "phone"), (terminal(call), "terminal")] {
+        for mut m in all(&file)? {
+            if source == "terminal" && !visible(call, &m) {
+                continue;
+            }
+            m.as_object_mut().unwrap().remove("yes");
+            m["from"] = json!(source);
+            entries.push(m);
+        }
+    }
+    Ok(entries)
+}
+
+pub fn cancel(call: &Call, id: &str) -> Result<bool, String> {
+    if !id.starts_with("m-") {
+        return remove(&crate::phone::answer::queue_file(call)?, id);
+    }
+    change(&terminal(call), |mut held| {
+        let before = held.len();
+        held.retain(|m| m["id"] != id || !visible(call, m));
+        let removed = held.len() != before;
+        (held, removed)
+    })
+}
+
+/// Claim a FIFO batch under the same lock as send and cancel. The rest wait for another hook.
+pub fn claim(call: &Call, session: &str, budget: usize) -> Option<String> {
+    let file = terminal(call);
+    if !file.exists() || crate::signin::may_work().is_err() {
+        return None;
+    }
+    change(&file, |mut held| {
+        let mut left = budget;
+        let mut batch = Vec::new();
+        held.retain(|m| {
+            if m["session"] != session {
+                return true;
+            }
+            let text = m["text"].as_str().unwrap();
+            let size = text.encode_utf16().count() + if batch.is_empty() { 0 } else { 2 };
+            if size > left {
+                left = 0;
+                return true;
+            }
+            left -= size;
+            batch.push(text.to_owned());
+            false
+        });
+        (held, (!batch.is_empty()).then(|| batch.join("\n\n")))
+    })
+    .ok()
+    .flatten()
 }

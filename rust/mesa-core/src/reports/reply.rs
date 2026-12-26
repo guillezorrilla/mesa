@@ -112,7 +112,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     {
         Ok(sent) => {
             let data = json!({"question": question, "sent": sent.result, "receipt": sent.receipt});
-            return Some(say_data(json, &data, &format!("answered {id} in {child}")));
+            let mut text = format!("answered {id} in {child}");
+            let mut data = data;
+            crate::cli::output::add_warning(&mut data, &mut text, sent.warning);
+            return Some(say_data(json, &data, &text));
         }
         Err(refused) => refused,
     };

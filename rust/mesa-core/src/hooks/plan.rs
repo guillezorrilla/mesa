@@ -77,6 +77,7 @@ pub(crate) struct Plan {
     /// reportsAtTurnEnd, run once the event is written: the parent, its family as it reports now,
     /// the hold, and whether the turn goes on with its reports.
     pub(crate) reports: Option<TurnReports>,
+    pub(crate) messages: bool,
     /// startCapture's session, when a Vault capture is due at this turn's end, and whether its
     /// reports are read again after it (its run is a child the reports then see).
     pub(crate) capture: Option<(String, bool)>,
@@ -115,6 +116,7 @@ pub(crate) fn plan(
         readings: Vec::new(),
         instruction: String::new(),
         reports: None,
+        messages: false,
         capture: None,
         done: None,
         advise: None,
@@ -137,6 +139,21 @@ pub(crate) fn plan(
             .and_then(|c| c["decisions"]["model"].as_str().map(str::to_owned))
             .unwrap_or_else(|| "none".into())
     };
+    let speaking = (call.values.given("continues") || agent == "antigravity") && !call.json;
+    let accepts = match event {
+        "UserPromptSubmit" => true,
+        "PreInvocation" => agent == "antigravity",
+        "PostToolUse" => agent != "antigravity",
+        "Stop" => line["payload"]["stop_hook_active"] != true && !line.contains_key("asksPerson"),
+        _ => false,
+    };
+    plan.messages = speaking
+        && accepts
+        && owner.is_some_and(|r| {
+            r.get("switching").is_none()
+                && r.get("sleeping").is_none()
+                && matches!(crate::bots::home::held::paused_home(call, r), Ok(None))
+        });
     match event {
         "Stop" => {
             if parent && let Some(r) = after {
@@ -146,11 +163,9 @@ pub(crate) fn plan(
                 let config = config()?;
                 let events = crate::profile::context::path_of(call, "events");
                 // Antigravity's hook needs no flag: none that Mesa installed before lacks it.
-                let continues = (call.values.given("continues") || agent == "antigravity")
-                    && line["payload"]["stop_hook_active"] != true;
-                // Codex shows a continued Stop as "Blocked by hook", and a question to the person
-                // must stay the last thing said: either way the reports wait to be typed.
-                let news = continues && agent != "codex" && !line.contains_key("asksPerson");
+                let continues = speaking && line["payload"]["stop_hook_active"] != true;
+                // Codex Chat gets news through its host. Terminal has only the Stop continuation.
+                let news = plan.messages && (agent != "codex" || turned["view"] != "structured");
                 if capture_due(&config, turned, Path::new(&events))? {
                     // startCapture, after the event and its readings are written.
                     crate::vault::capture::land::ready(config.as_ref()?["vault"].as_str()?)?;

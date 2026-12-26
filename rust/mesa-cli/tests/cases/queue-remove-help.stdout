@@ -1,6 +1,6 @@
 Usage: mesa queue remove <id> [flags]
 
-Remove a queued reply before its session types it; the phone sees it gone
+Remove a queued message before the agent takes it
 
 Flags:
   (none)

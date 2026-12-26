@@ -397,7 +397,7 @@ fn sessions_read_another_profile_record_without_agent_session_id() {
 /// A limited session whose reset has passed is told "Continue." once, with its receipt, and the
 /// next pass has nothing to send.
 #[test]
-fn continue_limited_types_continue_once_with_a_receipt() {
+fn continue_limited_queues_continue_once_with_a_receipt() {
     let live = Live::new();
     live.json(
         &[
@@ -421,15 +421,14 @@ fn continue_limited_types_continue_once_with_a_receipt() {
     let pass =
         || live.json(&["sessions", "continue-limited", "--json"], &[])["data"]["sessions"].clone();
     let first = pass();
-    assert_eq!(first[0]["status"], "delivered", "{first}");
+    assert_eq!(first[0]["status"], "queued", "{first}");
     assert!(first[0]["receipt"].is_object(), "{first}");
     let record = live.read(".mesa/default/sessions/ab12cd34.json");
     assert!(!record.contains("\"limited\""), "{record}");
     assert_eq!(pass(), serde_json::json!([]));
-    let pane = live.tmux(&["-L", "mesa-default", "capture-pane", "-p", "-t", &window]);
-    let pane = String::from_utf8_lossy(&pane.stdout).into_owned();
-    // Typed once: the terminal's echo, and cat's copy of the line.
-    assert_eq!(pane.matches("Continue.").count(), 2, "{pane}");
+    let queue = live.json(&["queue", "list", "ab12cd34", "--json"], &[]);
+    assert_eq!(queue["data"].as_array().unwrap().len(), 1);
+    assert_eq!(queue["data"][0]["text"], "Continue.");
 }
 
 #[test]

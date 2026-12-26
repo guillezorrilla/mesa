@@ -36,7 +36,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "send" => reply(call, kept, asked),
         "answer" => answer_prompt(call, asked),
         "act" => act(call, asked),
-        "unqueue" => crate::phone::serve::queue::remove(&queue_file(call)?, text("message"))
+        "unqueue" => crate::sessions::input::queue::remove(&queue_file(call)?, text("message"))
             .map(|_| json!({})),
         "keys" => {
             let keys: Vec<&str> = asked["keys"]
@@ -102,7 +102,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
 pub fn board_rows(call: &Call, kept: &Kept) -> Result<Vec<Value>, String> {
     let rows = crate::phone::serve::rows::phone_rows(&kept.board(call)?);
     let rows = kept.asked(call, rows);
-    let held = crate::phone::serve::queue::all(&queue_file(call)?)?;
+    let held = crate::sessions::input::queue::all(&queue_file(call)?)?;
     Ok(crate::phone::serve::rows::queued_rows(rows, &held))
 }
 
@@ -178,7 +178,7 @@ fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
         let check = crate::decisions::guardrail::check(call, &typed, scope)
             .ok_or("mesa phone serve does not check this reply in Rust yet")?;
         if check.verdict == "allow" || (check.verdict == "ask" && yes) {
-            crate::phone::serve::queue::add(&queue_file(call)?, id, text, yes)?;
+            crate::sessions::input::queue::add(&queue_file(call)?, id, text, yes)?;
             return Ok(json!({"status": "queued"}));
         }
     }
@@ -189,6 +189,7 @@ fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
         send(call, id, text, yes)
     };
     match sent {
+        Ok(result) if result["waiting"] == "hook" => Ok(json!({"status": "queued"})),
         Ok(_) => Ok(json!({"status": "sent"})),
         Err(e) if e["code"] == "guardrail_blocked" => {
             let check = &e["details"];

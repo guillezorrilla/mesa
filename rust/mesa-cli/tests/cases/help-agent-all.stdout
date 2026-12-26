@@ -571,7 +571,7 @@ Example: `mesa bots chat scout`
 
 ### `mesa bots ask <name> <text> [--yes] [--force]`
 
-Type a prompt into the bot's Home session as mesa send does, opening it first when there is none
+Send a prompt to the bot's Home as mesa send does, opening it first when there is none
 
 - `--yes`: Send it when the guardrail would ask first
 - `--force`: Send it past a guardrail block, or to a session waiting on a person
@@ -1952,7 +1952,7 @@ Example: `mesa help --agent worker`
 
 Record an agent hook payload from stdin (run by the hooks mesa hooks install adds)
 
-- `--continues`: Its stdout reaches the agent, so a Stop may continue the turn (the Stop hook)
+- `--continues`: Its stdout reaches the agent and can carry queued messages or continue a turn
 
 Example: `mesa hook claude < payload.json`
 
@@ -2574,15 +2574,15 @@ Example: `mesa report done "Counted 12 tide tables; none missing" --files docs/t
 
 ### `mesa reports [session] [--deliver]`
 
-List child sessions' reports waiting for their parent; --deliver types them into idle parents
+List pending child reports. With --deliver, send to idle Chat parents and leave Terminal news for agent hooks
 
-- `--deliver`: Type each idle parent's due reports as one prompt; busy parents wait, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report
+- `--deliver`: Send due reports to idle Chat parents. Terminal parents receive news through hooks, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report
 
 Example: `mesa reports --deliver`
 
 ### `mesa reports reply <question> <answer>`
 
-Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered
+Answer a worker's question through mesa send and mark it answered
 
 Example: `mesa reports reply q-7k2m "Metres"`
 
@@ -3019,13 +3019,13 @@ Example: `mesa prompts remove Review`
 
 ### `mesa queue list [session]`
 
-List the replies the phone queued for busy sessions, each typed in when its session's turn ends
+List messages waiting for a Terminal agent hook or queued from the phone
 
 Example: `mesa queue list a1b2c3d4`
 
 ### `mesa queue remove <id>`
 
-Remove a queued reply before its session types it; the phone sees it gone
+Remove a queued message before the agent takes it
 
 Example: `mesa queue remove 01M78Q7TM78DX2RDCQAYHP14CV`
 
@@ -3393,7 +3393,7 @@ Example: `mesa search lantern`
 
 ### `mesa send <session> <prompt> [--force] [--yes] [--from <string>] [--no-from]`
 
-Type a prompt into a session's agent, then Enter, once the guardrail allows it; a sleeping session is woken first
+Send a guarded prompt to Chat or queue it for a Terminal agent hook. See mesa queue list for pending messages
 
 - `--force`: Send anyway: past a guardrail block or ask, a pane that runs a shell, or, as a person, an agent waiting on one
 - `--yes`: Send past a guardrail ask (a strict project) without asking y/N

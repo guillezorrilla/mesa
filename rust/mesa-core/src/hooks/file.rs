@@ -19,7 +19,13 @@ pub const HOOKS_UPDATE_HINT: &str = "needs an update: run `mesa hooks install`";
 /// `SESSION_ID_VAR`'s guard: outside a Mesa session the hook is a no-op in the shell itself.
 const GUARD: &str = "[ -z \"$MESA_SESSION_ID\" ] || ";
 /// `SPEAKING_EVENTS`: the events whose stdout reaches the agent's context.
-const SPEAKING: [&str; 4] = ["SessionStart", "UserPromptSubmit", "Stop", "PreToolUse"];
+const SPEAKING: [&str; 5] = [
+    "SessionStart",
+    "UserPromptSubmit",
+    "Stop",
+    "PreToolUse",
+    "PostToolUse",
+];
 
 /// One event Mesa hooks: its name, its matcher, and whether it runs async (`HookFile.events`).
 pub type Event = (&'static str, Option<&'static str>, bool);
@@ -45,7 +51,7 @@ pub type Judged<T> = Option<Result<T, String>>;
 
 /// `tail`: what follows the mesa words of one event's command.
 fn tail(agent: &str, event: Option<&str>) -> String {
-    let stop = if event == Some("Stop") {
+    let continues = if matches!(event, Some("Stop" | "PostToolUse" | "UserPromptSubmit")) {
         " --continues"
     } else {
         ""
@@ -55,7 +61,7 @@ fn tail(agent: &str, event: Option<&str>) -> String {
     } else {
         ">/dev/null 2>&1"
     };
-    format!(" hook {agent}{stop} {quiet} || true")
+    format!(" hook {agent}{continues} {quiet} || true")
 }
 
 /// `hookCommand`: the guard, this mesa's words, and the event's tail.

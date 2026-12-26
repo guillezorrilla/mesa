@@ -5,7 +5,6 @@
 //! profile's listener with its version (phone-listener.json).
 
 pub mod direct;
-pub mod queue;
 pub mod row_files;
 pub mod rows;
 pub mod watches;
@@ -446,7 +445,7 @@ fn deliver(call: &Call, live: &Live) {
     let Ok(file) = crate::phone::answer::queue_file(call) else {
         return;
     };
-    let Ok(held) = crate::phone::serve::queue::all(&file) else {
+    let Ok(held) = crate::sessions::input::queue::all(&file) else {
         return;
     };
     if held.is_empty() {
@@ -464,7 +463,7 @@ fn deliver(call: &Call, live: &Live) {
             continue;
         }
         let Some(row) = rows.iter().find(|r| r["id"] == session) else {
-            let _ = crate::phone::serve::queue::fail(
+            let _ = crate::sessions::input::queue::fail(
                 &file,
                 id,
                 "the session is no longer on the board",
@@ -483,11 +482,11 @@ fn deliver(call: &Call, live: &Live) {
         let text = message["text"].as_str().unwrap_or_default();
         match crate::phone::answer::send(call, session, text, message["yes"] == true) {
             Ok(_) => {
-                let _ = crate::phone::serve::queue::remove(&file, id);
+                let _ = crate::sessions::input::queue::remove(&file, id);
             }
             Err(e) if e["unanswered"] == true => return,
             Err(e) => {
-                let _ = crate::phone::serve::queue::fail(
+                let _ = crate::sessions::input::queue::fail(
                     &file,
                     id,
                     &crate::sessions::host::client::js_string(&e["message"]),

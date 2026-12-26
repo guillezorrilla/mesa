@@ -11,9 +11,7 @@ use crate::reports::prompt::{prompt, text};
 
 /// reports.ts `QUIET_HOLD_SECONDS`.
 const QUIET_HOLD_SECONDS: f64 = 900.0;
-/// The most characters of a hook's `additionalContext` Claude Code gives its agent whole; past it
-/// the agent gets a file's path and a preview.
-const CONTEXT_CHARS: usize = 10_000;
+use crate::sessions::input::queue::CONTEXT_CHARS;
 /// The longest a `done` report waits for its siblings, from when it was made.
 const DONE_HOLD_SECONDS: f64 = 120.0;
 /// How much of a parent's hook log, from its end, tells how its last turn went.
@@ -309,25 +307,31 @@ pub fn at_turn_end(
     crate::signin::may_work().ok()?;
     let file = crate::profile::context::path_of(call, "reports");
     let events = crate::profile::context::path_of(call, "events");
-    let claimed = claim_at_turn_end(Path::new(&file), Path::new(&events), records, hold, parent)?;
+    let record = crate::sessions::record::store::get(dir, parent).map(Value::Object)?;
+    let project = record["project"].as_str()?;
+    let scope = (project != crate::sessions::record::store::GENERAL_PROJECT).then_some(project);
+    let claimed = claim_at_turn_end(
+        Path::new(&file),
+        Path::new(&events),
+        records,
+        hold,
+        parent,
+        |text| {
+            crate::decisions::guardrail::check(call, text, scope)
+                .is_some_and(|c| c.verdict == "allow")
+        },
+    )?;
     if claimed.is_empty() {
         return None;
     }
     let prompt = prompt(&claimed)?;
-    let record = crate::sessions::record::store::get(dir, parent).map(Value::Object);
+
     let mut outputs = json!({
         "via": "Stop hook",
         "chars": prompt.encode_utf16().count(),
         "confidence": 1,
     });
-    if let Some(tokens) = record
-        .as_ref()
-        .and_then(|r| {
-            r.get("context")
-                .filter(|c| crate::shared::formats::js_json::truthy(c))
-        })
-        .and_then(context_tokens)
-    {
+    if let Some(tokens) = record.get("context").and_then(context_tokens) {
         outputs["contextTokens"] = tokens;
     }
     let ids: Vec<&Value> = claimed.iter().map(|r| &r["id"]).collect();
@@ -338,9 +342,7 @@ pub fn at_turn_end(
             "Gave {} child reports to session {parent} as its turn ended",
             claimed.len()
         ),
-        project: record
-            .as_ref()
-            .and_then(|r| r["project"].as_str().map(str::to_owned)),
+        project: Some(project.to_owned()),
         session: Some(parent.to_owned()),
         inputs: json!({"session": parent, "reports": ids}),
         outputs,
@@ -358,12 +360,13 @@ pub fn at_turn_end(
 
 /// `reportsAtTurnEnd`'s claim: `parent`'s due reports collected and claimed, written; none when
 /// nothing is due or the ledger does not read.
-pub fn claim_at_turn_end(
+fn claim_at_turn_end(
     file: &Path,
     events: &Path,
     records: &[Value],
     hold: f64,
     parent: &str,
+    allowed: impl FnOnce(&str) -> bool,
 ) -> Option<Vec<Value>> {
     let Ok((pending, _)) = collect_all(file, events, records, hold)? else {
         return Some(Vec::new());
@@ -379,7 +382,11 @@ pub fn claim_at_turn_end(
     if ids.is_empty() {
         return Some(Vec::new());
     }
-    match ledger::change(file, |state| ledger::claim(state, &ids))? {
+    match ledger::change(file, |state| {
+        let (next, claimed) = ledger::claim(state, &ids)?;
+        let text = prompt(&claimed)?;
+        (text.encode_utf16().count() <= CONTEXT_CHARS && allowed(&text)).then_some((next, claimed))
+    })? {
         Ok(claimed) => Some(claimed),
         Err(_) => Some(Vec::new()),
     }

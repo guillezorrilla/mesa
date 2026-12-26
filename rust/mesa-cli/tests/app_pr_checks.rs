@@ -312,10 +312,9 @@ fn a_comment_and_a_log_go_to_the_agent_as_untrusted_text() {
     };
     let sent = send(["--comment", "T_1"]);
     assert_eq!(sent["data"]["status"], "delivered", "{sent}");
-    until("the comment is typed", || {
-        live.read("typed").contains("Good catch")
-    });
-    let typed = live.read("typed");
+    let queued = || live.json(&["queue", "list", "fe000007", "--json"], &[])["data"].clone();
+    let typed = queued()[0]["text"].as_str().unwrap().to_owned();
+    assert!(typed.contains("Good catch"));
     // Fenced with more backticks than the comment has, so it cannot close the fence.
     assert!(typed.contains("````untrusted-github-text"), "{typed}");
     assert!(typed.contains("On: src/tide.rs:7"), "{typed}");
@@ -326,9 +325,13 @@ fn a_comment_and_a_log_go_to_the_agent_as_untrusted_text() {
 
     let sent = send(["--log", "90210"]);
     assert_eq!(sent["data"]["status"], "delivered", "{sent}");
-    until("the log is typed", || {
-        live.read("typed").contains("exit code 101")
-    });
+    assert!(
+        queued()[1]["text"]
+            .as_str()
+            .unwrap()
+            .contains("exit code 101")
+    );
+    assert_eq!(live.read("typed"), "");
 
     let args = [
         "prs",

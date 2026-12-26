@@ -1,7 +1,7 @@
 //! `mesa reports [session]` (reports/report-delivery.ts `list`, the CLI's commands/reports.ts):
 //! the pending child reports and open questions, every parent's or one's, collected first from
-//! the children's hook logs when reports are on. `--deliver` (`deliver`) types each idle
-//! parent's due reports into it through sessions/input/idle_delivery.rs.
+//! the children's hook logs when reports are on. Idle Chat delivery uses the host socket.
+//! Terminal parents pick up the same ledger from their own hook.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -55,13 +55,19 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
         .collect();
     let mut deliveries: Vec<Value> = Vec::new();
     if !pending.is_empty() {
-        let board = match crate::sessions::board::list::empty(call) {
-            Some(()) => Vec::new(),
-            None => match crate::sessions::board::look::rows(call, "board") {
+        let hosted = pending.iter().any(|item| {
+            records
+                .iter()
+                .any(|r| r["id"] == item["parent"] && r["view"] == "structured")
+        });
+        let board = if hosted {
+            match crate::sessions::board::look::rows(call, "delivery") {
                 Some(Ok(rows)) => rows,
                 Some(Err(failed)) => return Some(failed.print(json)),
                 None => return Some(fail(json, "internal", "the board does not read")),
-            },
+            }
+        } else {
+            Vec::new()
         };
         let mut parents: Vec<&str> = Vec::new();
         for r in &pending {
@@ -76,6 +82,20 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                 .filter(|r| r["parent"] == parent)
                 .filter_map(|r| r["id"].as_str().map(str::to_owned))
                 .collect();
+            let asked = crate::reports::delivery::asked(&events, parent);
+            if let Some(r) = records.iter().find(|r| {
+                r["id"] == parent && r["view"] != "structured" && r.get("endedAt").is_none()
+            }) {
+                // Keep ownership in the ledger so a successor can claim the same news.
+                let reason = if asked.as_ref().is_some_and(|a| a.waits) {
+                    "the parent asked the person a question"
+                } else {
+                    "Terminal news waits for the parent's Stop hook. Read pending news with mesa reports --json"
+                };
+                deliveries.push(json!({"session": parent, "reports": ids, "status": "waiting",
+                    "state": r["lastState"]["state"], "confidence": r["lastState"]["confidence"], "reason": reason}));
+                continue;
+            }
             let row = board
                 .iter()
                 .find(|r| r["id"] == parent && crate::pr_events::scan::sendable(r));
@@ -111,7 +131,6 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     continue;
                 }
             };
-            let asked = crate::reports::delivery::asked(&events, parent);
             if asked.as_ref().is_some_and(|a| a.waits) {
                 deliveries.push(json!({
                     "session": parent,
@@ -145,10 +164,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                 outputs.insert("contextTokens".into(), tokens);
             }
             let what = crate::sessions::input::idle_delivery::What {
-                summary: format!(
-                    "Typed {} child reports into session {parent}",
-                    claimed.len()
-                ),
+                summary: format!("Sent {} child reports to session {parent}", claimed.len()),
                 inputs: json!({"session": parent, "reports": claimed_ids}),
                 prompt: match asked {
                     Some(_) => crate::reports::prompt::prompt_after_question(&claimed),

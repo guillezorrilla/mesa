@@ -209,3 +209,14 @@ The other ways, from its hook documentation: `systemMessage` reaches the person 
 - **A question to the person stays the last thing said.** A `Stop` whose reply ends on a question, with its options or one closing line after it at most, is marked `asksPerson`, as the payload kept is cut to 200 characters. Its news waits for the end of the turn the person's answer starts. After 15 minutes with no answer it is typed as a turn of its own, ending with a line that has the parent ask again, so a worker is not held up all night.
 
 The fence and the words around a child's text are unchanged. Evidence: the live run above and `rust/mesa-cli/tests/app_reports.rs` (`parent_news`).
+
+## Amendment 2026-12-26: agent messages stay outside the Terminal composer
+
+An idle placement says nothing about a person's unfinished input. A pane check races the next key, and a delayed Enter still submits whatever the composer holds. The owner reported both stranded messages and unintended submission of a private draft.
+
+- Chat keeps the host socket (ADR-0029 and ADR-0045). Terminal sends use a private, locked queue. No fallback sends keys, reads the pane or opens a second process on the conversation.
+- Claude Code and Codex return context at UserPromptSubmit and PostToolUse. Update hooks for these events. PostToolUse runs synchronously so stdout reaches the agent. Antigravity takes context on PreInvocation. A speaking Stop can also continue with messages and due Child reports. A Terminal Codex continuation can show "Blocked by hook".
+- With no safe callback, including while idle, messages wait for the next turn or explicit handling with mesa queue list and remove. Child reports stay in their ledger for the parent or its successor. A hook claim is a handoff to the hook, with no acknowledgement from the model.
+- The CLI cases named terminal_delivery in app_send.rs and app_reports.rs use fake windows that refuse pane access, with invented events for each agent.
+
+Hook formats follow the [Codex](https://developers.openai.com/codex/hooks/), [Claude Code](https://code.claude.com/docs/en/hooks) and [Antigravity](https://antigravity.google/docs/hooks/) references.

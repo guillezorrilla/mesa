@@ -94,12 +94,16 @@ pub fn deliver_idle(
     let mut out = placed(row);
     match crate::sessions::input::send::sent_with(call, id, &what.prompt, None, flags)? {
         Ok(sent) => {
+            let queued = sent.result.get("waiting").is_some_and(|w| w == "hook");
             let mut outputs = json!({
                 "chars": sent.result["chars"],
                 "state": row["lastState"]["state"],
                 "confidence": row["lastState"]["confidence"],
                 "probabilities": placement.probabilities,
             });
+            if queued {
+                outputs["queued"] = json!(true);
+            }
             for (k, v) in what.outputs {
                 outputs[k] = v;
             }
@@ -116,16 +120,18 @@ pub fn deliver_idle(
             };
             let (receipt, written) = crate::receipts::write::record(call, action)?;
             let warning = crate::sessions::start::launch::join_warnings(sent.warning, written);
-            out.insert("status".into(), json!("delivered"));
+            out.insert(
+                "status".into(),
+                json!(if queued { "queued" } else { "delivered" }),
+            );
             out.insert("receipt".into(), receipt);
             if let Some(w) = warning {
                 out.insert("warning".into(), json!(w));
             }
         }
         Err(Refused::Failed(f)) => {
-            let typed_nothing = f.code == "usage"
-                || (matches!(f.code, "not_found" | crate::signin::LOCKED)
-                    && f.details.as_ref().is_some_and(|d| d["safeNoSend"] == true));
+            let typed_nothing =
+                f.code == "usage" || f.details.as_ref().is_some_and(|d| d["safeNoSend"] == true);
             let status = match f.code {
                 "guardrail_blocked" => "blocked",
                 _ if typed_nothing => "failed",

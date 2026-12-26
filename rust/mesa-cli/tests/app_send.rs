@@ -49,3 +49,113 @@ fn send_help() {
 fn send_json() {
     case("send-json", &["send", "b2c3d4e5", "x", "--json"], 3);
 }
+
+#[test]
+fn terminal_delivery_never_touches_the_composer() {
+    use common::bots::inside;
+    use serde_json::{Value, json};
+
+    let id = "a1b2c3d4";
+    let native = "4b1c0de0-0000-4000-8000-000000000001";
+    for agent in ["codex", "claude", "antigravity"] {
+        let live = common::Live::new();
+        live.session(id, json!({"agent": agent, "agentSessionId": native}));
+        live.session("from0001", json!({}));
+        // The only permitted tmux operation is window metadata. Even a read of the pane fails.
+        live.tool(
+            "tmux",
+            r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@a1b2c3d4\t123\tagent\t/\t1\t0\t\t\tlatest\n' ;;
+  *) echo "$*" >> "$HOME/unexpected"; exit 97 ;;
+esac"#,
+        );
+        let list = || live.json(&["queue", "list", id, "--json"], &[])["data"].clone();
+        let blocked = live.said(
+            &["send", id, "git push --force", "--json"],
+            "",
+            &inside("from0001"),
+        );
+        assert_eq!(blocked["error"]["code"], "guardrail_blocked", "{blocked}");
+        assert_eq!(list(), json!([]));
+        let sent = live.json(&["send", id, "Tide\nreport", "--json"], &inside("from0001"));
+        assert_eq!(sent["data"]["sent"], false, "{sent}");
+        assert_eq!(sent["data"]["queued"], true);
+        let held = list();
+        let text = held[0]["text"].as_str().unwrap();
+        assert!(text.starts_with("[mesa] from session from0001") && text.ends_with("Tide\nreport"));
+        let stop = |conversation: &str, active: bool| {
+            let payload = if agent == "antigravity" {
+                json!({"conversationId":conversation,"hookEventName":"Stop","continuationActive":active})
+            } else {
+                json!({"session_id":conversation,"hook_event_name":"Stop","stop_hook_active":active})
+            };
+            let (code, out, err) = live.run(
+                &["hook", agent, "--continues"],
+                &payload.to_string(),
+                &inside(id),
+            );
+            assert_eq!(code, Some(0), "{out}{err}");
+            serde_json::from_str::<Value>(&out).unwrap_or_default()
+        };
+        stop("other", false);
+        stop(native, true);
+        assert_eq!(list(), held);
+        let answer = stop(native, false);
+        let words = match agent {
+            "claude" => &answer["hookSpecificOutput"]["additionalContext"],
+            _ => &answer["reason"],
+        };
+        assert_eq!(words, text, "{answer}");
+        assert_eq!(list(), json!([]));
+        assert!(!stop(native, false).to_string().contains("Tide"));
+        let mid = live.json(&["send", id, "Mid-turn", "--json"], &inside("from0001"));
+        assert_eq!(mid["data"]["waiting"], "hook");
+        let payload = if agent == "antigravity" {
+            json!({"conversationId":native,"hookEventName":"PreInvocation","invocationNum":2})
+        } else {
+            json!({"session_id":native,"hook_event_name":"PostToolUse","tool_name":"Bash"})
+        };
+        let hook = |payload: &Value, flags: &[&str]| {
+            let args = [&["hook", agent][..], flags].concat();
+            let (code, out, err) = live.run(&args, &payload.to_string(), &inside(id));
+            assert_eq!(code, Some(0), "{out}{err}");
+            serde_json::from_str::<Value>(&out).unwrap_or_default()
+        };
+        if agent != "antigravity" {
+            hook(&payload, &[]);
+        }
+        let mut child = payload.clone();
+        child["agent_id"] = json!("subagent");
+        child["rootConversationId"] = json!("other");
+        hook(&child, &["--continues"]);
+        hook(&payload, &["--continues", "--json"]);
+        assert_eq!(list().as_array().unwrap().len(), 1);
+        let response = hook(&payload, &["--continues"]);
+        let context = if agent == "antigravity" {
+            &response["injectSteps"][0]["ephemeralMessage"]
+        } else {
+            assert_eq!(
+                response["hookSpecificOutput"]["hookEventName"],
+                "PostToolUse"
+            );
+            &response["hookSpecificOutput"]["additionalContext"]
+        };
+        assert!(
+            context.as_str().unwrap().ends_with("Mid-turn"),
+            "{response}"
+        );
+        assert_eq!(list(), json!([]));
+        let next = live.json(
+            &["send", id, "--no-from", "--force", "Another", "--json"],
+            &[],
+        );
+        assert_eq!(next["data"]["sent"], false);
+        let held = list();
+        live.json(
+            &["queue", "remove", held[0]["id"].as_str().unwrap(), "--json"],
+            &[],
+        );
+        assert_eq!(list(), json!([]));
+        assert!(!live.home.join("unexpected").exists());
+    }
+}

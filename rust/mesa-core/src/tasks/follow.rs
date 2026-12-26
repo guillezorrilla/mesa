@@ -166,7 +166,12 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
         ..Default::default()
     };
     match crate::sessions::input::send::sent_with(call, &to, &prompt, None, flags) {
-        Some(Ok(done)) => warnings.extend(done.warning),
+        Some(Ok(done)) => {
+            if done.result.get("waiting").is_some_and(|w| w == "hook") {
+                how = "queued";
+            }
+            warnings.extend(done.warning);
+        }
         Some(Err(crate::sessions::input::send::Refused::Failed(failure))) => return Err(failure),
         None => return Err(Failure::internal(format!("could not send to session {to}"))),
     }

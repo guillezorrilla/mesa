@@ -1,7 +1,9 @@
 import type { Override } from '../../decisions/guardrail.js';
 
 export type Sent = {
-  sent: true;
+  sent: boolean;
+  /** Accepted for a future agent hook, or held by a paused bot. */
+  waiting?: 'hook' | 'paused';
   session: string;
   project: string;
   /** The session that sent it, or null. */
@@ -13,6 +15,6 @@ export type Sent = {
   warning?: string;
   /** It slept, and the send woke it first (CONTEXT.md, Sleeping session). */
   woke?: true;
-  /** Sent to a Structured session mid-turn: its agent takes it when the turn ends (ADR-0029). */
+  /** Waiting for a Terminal hook, a bot resume or the next Chat turn. */
   queued?: true;
 };

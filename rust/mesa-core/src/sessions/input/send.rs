@@ -1,9 +1,5 @@
-//! `mesa send` (sessions/service/input.ts `send` over sessions/input/send.ts `sendPrompt`): a
-//! prompt typed into a live session's agent, or handed to a Structured session's host, then its
-//! `send` event (and the sender's `sent`). Every refusal is settled before anything is typed; the
-//! guardrail's stop or override keeps a receipt and a Decision log line. A sleeping session is
-//! woken first (sessions/start/resume/wake.rs) and given up to 30 s to take input; a background session with no live
-//! view gets one first (agents/claude/background.rs).
+//! A guarded prompt goes to the Structured host or waits for the recipient's own Stop hook.
+//! A live Terminal window may contain a draft in any state, including idle.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -97,7 +93,7 @@ pub fn deliver(
         Err(Refused::Failed(failure)) => return Some(failure.answer(json)),
     };
     let r = &done.result;
-    if r.contains_key("waiting") {
+    if r.get("waiting").is_some_and(|w| w == "paused") {
         let text = crate::bots::home::held::said(r["bot"].as_str().unwrap_or_default());
         return Some(say_data(json, &Value::Object(r.clone()), &text));
     }
@@ -106,7 +102,7 @@ pub fn deliver(
     } else {
         let mut data = Map::new();
         for key in [
-            "sent", "session", "from", "chars", "override", "woke", "queued",
+            "sent", "session", "from", "chars", "override", "woke", "queued", "waiting",
         ] {
             if let Some(v) = r.get(key) {
                 data.insert(key.into(), v.clone());
@@ -116,13 +112,14 @@ pub fn deliver(
     };
     let chars = &r["chars"];
     let mut text = match r.get("woke") {
+        _ if r["sent"] == false => format!("queued {chars} characters for {id}"),
         Some(_) if !plain => format!("woke {id}, then sent {chars} characters to {id}"),
         _ => format!("sent {chars} characters to {id}"),
     };
     if let Some(from) = r.get("from").and_then(Value::as_str).filter(|_| !plain) {
         text.push_str(&format!(" from {from}"));
     }
-    if r.contains_key("queued") && !plain {
+    if r.contains_key("queued") && r["sent"] == true && !plain {
         text.push_str(", queued until its turn ends");
     }
     data.insert("receipt".into(), done.receipt);
@@ -328,9 +325,7 @@ pub fn sent_with(
         let events = crate::profile::context::path(call, "events")?;
         let late =
             (!crate::sessions::start::resume::wake::agent_started(Path::new(&events), id, &since))
-                .then(|| {
-                    format!("session {id} woke, but its agent took no input in 30 s; sent anyway")
-                });
+                .then(|| format!("session {id} woke, but its agent did not report ready in 30 s"));
         Some(crate::sessions::start::launch::join_warnings(warning, late))
     } else {
         None
@@ -410,12 +405,6 @@ pub fn sent_with(
         ))));
     }
     let hosts = crate::profile::context::path(call, "hosts")?;
-    let socket = crate::sessions::window::tmux::socket(call)?;
-    let target = (
-        r["tmux"]["session"].as_str()?,
-        r["tmux"]["window"].as_str()?,
-    );
-    let delay = submit_delay(r["agent"].as_str()?);
     // A stop, an override or another surface keeps a receipt: what it needs is settled before the
     // gate logs.
     let receipt = if crate::decisions::guardrail::check(call, &typed, scope)?.verdict == "allow"
@@ -514,7 +503,7 @@ pub fn sent_with(
         Some(s) => format!("{}\n{typed}", header(s)),
         None => typed.clone(),
     };
-    let mut queued = false;
+    let queued;
     if structured {
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         let mut request = json!({"type": "send", "text": text});
@@ -547,35 +536,40 @@ pub fn sent_with(
             ))));
         }
         queued = reply["queued"] == true;
-    } else if let Err(failed) =
-        crate::sessions::window::tmux::send_text(&socket, target, &text, true, delay)
-    {
-        if failed.code == "agent_unavailable" {
-            return Some(Err(Refused::Failed(ended())));
+    } else {
+        if text.encode_utf16().count() > super::queue::CONTEXT_CHARS {
+            return Some(Err(Refused::Failed(Failure::usage(
+                "message too long for a Terminal hook, send a shorter message or switch to Chat",
+            ))));
         }
-        return Some(Err(Refused::Failed(Failure::new(
-            failed.code,
-            failed.message.clone(),
-        ))));
+        if let Err(reason) = super::queue::add(&super::queue::terminal(call), id, &text, yes) {
+            return Some(Err(Refused::Failed(
+                Failure::internal(format!("could not queue for {id}: {reason}"))
+                    .with(json!({"safeNoSend": true})),
+            )));
+        }
+        queued = true;
     }
     let chars = typed.chars().count();
     let at = crate::shared::state::now_iso();
     let mut problems = Vec::new();
-    let mut event = Map::new();
-    event.insert("type".into(), json!("send"));
-    event.insert("at".into(), json!(at));
-    event.insert("chars".into(), json!(chars));
-    if let Some(s) = &sender {
-        event.insert("from".into(), s["id"].clone());
-    }
-    let received = add_event(dir, id, Value::Object(event), &mut problems);
-    if let Some(s) = &sender {
-        let sid = s["id"].as_str()?;
-        if received {
-            let sent = json!({"type": "sent", "at": at, "chars": chars, "to": id});
-            add_event(dir, sid, sent, &mut problems);
-        } else {
-            problems.push(format!("no sent event on {sid}"));
+    if structured {
+        let mut event = Map::new();
+        event.insert("type".into(), json!("send"));
+        event.insert("at".into(), json!(at));
+        event.insert("chars".into(), json!(chars));
+        if let Some(s) = &sender {
+            event.insert("from".into(), s["id"].clone());
+        }
+        let received = add_event(dir, id, Value::Object(event), &mut problems);
+        if let Some(s) = &sender {
+            let sid = s["id"].as_str()?;
+            if received {
+                let sent = json!({"type": "sent", "at": at, "chars": chars, "to": id});
+                add_event(dir, sid, sent, &mut problems);
+            } else {
+                problems.push(format!("no sent event on {sid}"));
+            }
         }
     }
     let from_id = sender
@@ -585,12 +579,15 @@ pub fn sent_with(
     // sendPrompt's result, then the wake's merged in (input.ts `send`).
     let typed_warning = (!problems.is_empty()).then(|| {
         format!(
-            "the prompt was typed, but {}; do not send it again",
+            "the host accepted the prompt, but {}; do not send it again",
             problems.join("; ")
         )
     });
     let mut result = Map::new();
-    result.insert("sent".into(), json!(true));
+    result.insert("sent".into(), json!(structured));
+    if !structured {
+        result.insert("waiting".into(), json!("hook"));
+    }
     result.insert("session".into(), json!(id));
     result.insert("project".into(), json!(project));
     result.insert("from".into(), from_id.clone());
@@ -621,7 +618,8 @@ pub fn sent_with(
         .clone()
         .filter(|_| override_.is_some() || via.is_some())
     {
-        let mut summary = format!("Sent {chars} characters to session {id}");
+        let verb = if structured { "Sent" } else { "Queued" };
+        let mut summary = format!("{verb} {chars} characters to session {id}");
         if let Some(from) = from_id.as_str() {
             summary.push_str(&format!(" from {from}"));
         }
@@ -642,8 +640,12 @@ pub fn sent_with(
             (kept, receipt_warning) = crate::receipts::write::kept(vault, &profile, &argv, a);
         }
     }
-    let warnings: Vec<String> = typed_warning
+    let pending = (!structured).then(|| format!(
+        "Terminal messages wait for an agent hook and cannot start a turn. The recipient can check mesa queue list {id} --json"
+    ));
+    let warnings: Vec<String> = pending
         .into_iter()
+        .chain(typed_warning)
         .chain(woke.flatten())
         .chain(receipt_warning)
         .collect();

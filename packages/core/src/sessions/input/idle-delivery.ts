@@ -5,11 +5,11 @@ import type { SessionState } from '../record/states.js';
 export type IdleDelivery = {
   session: string;
   /**
-   * `delivered`: typed, once. `waiting`: the session is not idle, so it waits for the next pass.
+   * `delivered`: accepted by Chat. `queued`: waiting for a hook. `waiting`: the session is not idle, so it waits for the next pass.
    * `failed`: refused before anything was typed, so it waits too. `blocked`: the guardrail
    * refused it, and `uncertain`: the send broke mid-way; neither is sent again.
    */
-  status: 'delivered' | 'waiting' | 'failed' | 'blocked' | 'uncertain';
+  status: 'delivered' | 'queued' | 'waiting' | 'failed' | 'blocked' | 'uncertain';
   /** The session's state as the board placed it, with Faro's confidence. */
   state: SessionState;
   confidence: number;
