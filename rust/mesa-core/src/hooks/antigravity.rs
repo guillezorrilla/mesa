@@ -63,8 +63,13 @@ pub(crate) fn reply(words: &str) -> String {
     match words {
         "" => "{}".to_owned(),
         answer if answer.starts_with('{') => answer.to_owned(),
-        words => json!({"injectSteps": [{"ephemeralMessage": words}]}).to_string(),
+        words => context(words),
     }
+}
+
+/// Treat incoming words as data, even when they start with a JSON object.
+pub(crate) fn context(words: &str) -> String {
+    json!({"injectSteps": [{"ephemeralMessage": words}]}).to_string()
 }
 
 /// Whether `conversation` is not the one that session `id`'s window opened with, as its log says.

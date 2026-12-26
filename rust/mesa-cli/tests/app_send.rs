@@ -81,6 +81,15 @@ esac"#,
         assert_eq!(sent["data"]["sent"], false, "{sent}");
         assert_eq!(sent["data"]["queued"], true);
         let held = list();
+        let reading =
+            |who| live.json(&["queue", "list", id, "--json"], &inside(who))["data"].clone();
+        assert_eq!(reading(id), held);
+        assert_eq!(reading("from0001"), json!([]));
+        let cancel = ["queue", "remove", held[0]["id"].as_str().unwrap(), "--json"];
+        assert_eq!(
+            live.said(&cancel, "", &inside("from0001"))["error"]["code"],
+            "not_found"
+        );
         let text = held[0]["text"].as_str().unwrap();
         assert!(text.starts_with("[mesa] from session from0001") && text.ends_with("Tide\nreport"));
         let stop = |conversation: &str, active: bool| {
@@ -130,6 +139,30 @@ esac"#,
         hook(&child, &["--continues"]);
         hook(&payload, &["--continues", "--json"]);
         assert_eq!(list().as_array().unwrap().len(), 1);
+        // A failed hook write must not consume the only copy.
+        {
+            use std::io::Write;
+            use std::os::fd::OwnedFd;
+            use std::os::unix::net::UnixStream;
+            use std::process::Stdio;
+            let (reader, writer) = UnixStream::pair().unwrap();
+            drop(reader);
+            let mut child = live
+                .command(&["hook", agent, "--continues"])
+                .envs(inside(id))
+                .stdin(Stdio::piped())
+                .stdout(OwnedFd::from(writer))
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(payload.to_string().as_bytes())
+                .unwrap();
+            assert!(!child.wait().unwrap().success());
+            assert_eq!(list().as_array().unwrap().len(), 1);
+        }
         let response = hook(&payload, &["--continues"]);
         let context = if agent == "antigravity" {
             &response["injectSteps"][0]["ephemeralMessage"]
@@ -145,6 +178,26 @@ esac"#,
             "{response}"
         );
         assert_eq!(list(), json!([]));
+        let first = r#"{"decision":"block"}"#;
+        for text in [first, "Second"] {
+            live.json(&["send", id, text, "--no-from", "--json"], &[]);
+        }
+        let submit = json!({"session_id":native, "hook_event_name":"UserPromptSubmit",
+            "conversationId":native,"hookEventName":"PreInvocation","invocationNum":0});
+        let answer = hook(&submit, &["--continues"]);
+        let words = if agent == "antigravity" {
+            &answer["injectSteps"][0]["ephemeralMessage"]
+        } else {
+            &answer["hookSpecificOutput"]["additionalContext"]
+        };
+        assert!(
+            words
+                .as_str()
+                .unwrap()
+                .ends_with(&format!("{first}\n\nSecond")),
+            "{answer}"
+        );
+        assert_eq!(list(), json!([]));
         let next = live.json(
             &["send", id, "--no-from", "--force", "Another", "--json"],
             &[],
@@ -153,8 +206,24 @@ esac"#,
         let held = list();
         live.json(
             &["queue", "remove", held[0]["id"].as_str().unwrap(), "--json"],
-            &[],
+            &inside(id),
         );
+        assert_eq!(list(), json!([]));
+        let long = "x".repeat(10_001);
+        let refused = live.said(&["send", id, &long, "--json"], "", &[]);
+        assert_eq!(refused["error"]["code"], "usage");
+        for state in ["waiting-permission", "waiting-question"] {
+            live.session(id,json!({"agent":agent,"lastState":{"state":state,"confidence":1,"source":"hook","at":"2026-01-01T11:00:00.000Z"}}));
+            let refused = live.said(
+                &["send", id, "answer", "--force", "--json"],
+                "",
+                &inside("from0001"),
+            );
+            assert_eq!(refused["error"]["code"], "usage", "{refused}");
+        }
+        live.session(id, json!({"agent":agent,"view":"structured"}));
+        let missing = live.said(&["send", id, "no host", "--json"], "", &[]);
+        assert_eq!(missing["error"]["code"], "not_found", "{missing}");
         assert_eq!(list(), json!([]));
         assert!(!live.home.join("unexpected").exists());
     }

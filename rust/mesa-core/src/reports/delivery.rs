@@ -8,10 +8,10 @@ use serde_json::{Value, json};
 
 use crate::reports::ledger;
 use crate::reports::prompt::{prompt, text};
+use crate::sessions::input::queue::CONTEXT_CHARS;
 
 /// reports.ts `QUIET_HOLD_SECONDS`.
 const QUIET_HOLD_SECONDS: f64 = 900.0;
-use crate::sessions::input::queue::CONTEXT_CHARS;
 /// The longest a `done` report waits for its siblings, from when it was made.
 const DONE_HOLD_SECONDS: f64 = 120.0;
 /// How much of a parent's hook log, from its end, tells how its last turn went.
@@ -293,15 +293,15 @@ pub fn due_dry(
     Some(due_now(&mine))
 }
 
-/// `reportsAtTurnEnd` once its Stop is written: `parent`'s due reports claimed, as one prompt,
-/// with a decision receipt kept when it can be (one that cannot never keeps them from the parent).
-pub fn at_turn_end(
+/// A speaking parent hook takes due reports only after its output has reached the pipe.
+pub(crate) fn at_hook(
     call: &crate::cli::dispatch::Call,
     dir: &Path,
-    parent: &str,
-    records: &[Value],
-    hold: f64,
-) -> Option<String> {
+    turn: &crate::hooks::plan::TurnReports,
+    event: &str,
+    write: impl FnOnce(&str) -> bool,
+) -> Option<()> {
+    let parent = turn.parent.as_str();
     // Nothing is sent to a session while the managed config is broken or a sign-in is missing; the
     // reports wait.
     crate::signin::may_work().ok()?;
@@ -309,17 +309,13 @@ pub fn at_turn_end(
     let events = crate::profile::context::path_of(call, "events");
     let record = crate::sessions::record::store::get(dir, parent).map(Value::Object)?;
     let project = record["project"].as_str()?;
-    let scope = (project != crate::sessions::record::store::GENERAL_PROJECT).then_some(project);
-    let claimed = claim_at_turn_end(
+    let claimed = claim_at_hook(
         Path::new(&file),
         Path::new(&events),
-        records,
-        hold,
+        &turn.records,
+        turn.hold,
         parent,
-        |text| {
-            crate::decisions::guardrail::check(call, text, scope)
-                .is_some_and(|c| c.verdict == "allow")
-        },
+        |text| allowed(call, project, text) && write(text),
     )?;
     if claimed.is_empty() {
         return None;
@@ -327,7 +323,7 @@ pub fn at_turn_end(
     let prompt = prompt(&claimed)?;
 
     let mut outputs = json!({
-        "via": "Stop hook",
+        "via": format!("{event} hook"),
         "chars": prompt.encode_utf16().count(),
         "confidence": 1,
     });
@@ -339,7 +335,7 @@ pub fn at_turn_end(
         kind_type: "action",
         kind: "decision",
         summary: format!(
-            "Gave {} child reports to session {parent} as its turn ended",
+            "Gave {} child reports to session {parent} at {event}",
             claimed.len()
         ),
         project: Some(project.to_owned()),
@@ -355,18 +351,40 @@ pub fn at_turn_end(
         let profile = crate::profile::context::name(call).unwrap_or_default();
         let _ = crate::receipts::write::kept(vault, &profile, &argv, action);
     }
-    Some(prompt)
+    Some(())
+}
+
+fn allowed(call: &crate::cli::dispatch::Call, project: &str, text: &str) -> bool {
+    let scope = (project != crate::sessions::record::store::GENERAL_PROJECT).then_some(project);
+    text.encode_utf16().count() <= CONTEXT_CHARS
+        && crate::decisions::guardrail::check(call, text, scope)
+            .is_some_and(|c| c.verdict == "allow")
+}
+
+pub(super) fn hook_ready(
+    call: &crate::cli::dispatch::Call,
+    record: &Value,
+    pending: &[Value],
+) -> bool {
+    let mine = pending
+        .iter()
+        .filter(|r| r["parent"] == record["id"])
+        .cloned()
+        .collect();
+    fitting(mine)
+        .and_then(|batch| prompt(&batch))
+        .is_some_and(|text| allowed(call, record["project"].as_str().unwrap_or_default(), &text))
 }
 
 /// `reportsAtTurnEnd`'s claim: `parent`'s due reports collected and claimed, written; none when
 /// nothing is due or the ledger does not read.
-fn claim_at_turn_end(
+fn claim_at_hook(
     file: &Path,
     events: &Path,
     records: &[Value],
     hold: f64,
     parent: &str,
-    allowed: impl FnOnce(&str) -> bool,
+    write: impl FnOnce(&str) -> bool,
 ) -> Option<Vec<Value>> {
     let Ok((pending, _)) = collect_all(file, events, records, hold)? else {
         return Some(Vec::new());
@@ -385,7 +403,7 @@ fn claim_at_turn_end(
     match ledger::change(file, |state| {
         let (next, claimed) = ledger::claim(state, &ids)?;
         let text = prompt(&claimed)?;
-        (text.encode_utf16().count() <= CONTEXT_CHARS && allowed(&text)).then_some((next, claimed))
+        (!claimed.is_empty() && write(&text)).then_some((next, claimed))
     })? {
         Ok(claimed) => Some(claimed),
         Err(_) => Some(Vec::new()),

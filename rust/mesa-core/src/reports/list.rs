@@ -61,7 +61,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                 .any(|r| r["id"] == item["parent"] && r["view"] == "structured")
         });
         let board = if hosted {
-            match crate::sessions::board::look::rows(call, "delivery") {
+            match crate::sessions::board::look::delivery(call) {
                 Some(Ok(rows)) => rows,
                 Some(Err(failed)) => return Some(failed.print(json)),
                 None => return Some(fail(json, "internal", "the board does not read")),
@@ -89,8 +89,10 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                 // Keep ownership in the ledger so a successor can claim the same news.
                 let reason = if asked.as_ref().is_some_and(|a| a.waits) {
                     "the parent asked the person a question"
+                } else if !crate::reports::delivery::hook_ready(call, r, &pending) {
+                    "The guardrail or hook size limit prevents automatic delivery. Read pending news with mesa reports --json"
                 } else {
-                    "Terminal news waits for the parent's Stop hook. Read pending news with mesa reports --json"
+                    "Terminal news waits for the parent's next agent hook. Read pending news with mesa reports --json"
                 };
                 deliveries.push(json!({"session": parent, "reports": ids, "status": "waiting",
                     "state": r["lastState"]["state"], "confidence": r["lastState"]["confidence"], "reason": reason}));

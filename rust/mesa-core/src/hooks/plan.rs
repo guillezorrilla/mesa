@@ -154,6 +154,19 @@ pub(crate) fn plan(
                 && r.get("sleeping").is_none()
                 && matches!(crate::bots::home::held::paused_home(call, r), Ok(None))
         });
+    // Between Stops, look up the family only for a parent with news already in the ledger.
+    if plan.messages
+        && event != "Stop"
+        && let Some(r) = owner.filter(|r| r["view"] != "structured")
+        && let Some(Ok(Some(ledger))) = crate::reports::ledger::read(Path::new(
+            &crate::profile::context::path_of(call, "reports"),
+        ))
+        && ledger["pending"]
+            .as_array()
+            .is_some_and(|pending| pending.iter().any(|m| m["parent"] == r["id"]))
+    {
+        plan.reports = turn_reports(call, &config()?, dir, r["id"].as_str()?).flatten();
+    }
     match event {
         "Stop" => {
             if parent && let Some(r) = after {
@@ -164,7 +177,7 @@ pub(crate) fn plan(
                 let events = crate::profile::context::path_of(call, "events");
                 // Antigravity's hook needs no flag: none that Mesa installed before lacks it.
                 let continues = speaking && line["payload"]["stop_hook_active"] != true;
-                // Codex Chat gets news through its host. Terminal has only the Stop continuation.
+                // Codex Chat gets news through its host.
                 let news = plan.messages && (agent != "codex" || turned["view"] != "structured");
                 if capture_due(&config, turned, Path::new(&events))? {
                     // startCapture, after the event and its readings are written.

@@ -263,7 +263,7 @@ mod parent_news {
     /// What the parent's hook prints for `event`.
     fn hook(live: &Live, agent: &str, event: &str, reply: &str) -> String {
         let payload = json!({"session_id": NATIVE, "hook_event_name": event,
-            "conversationId": NATIVE, "hookEventName":event,
+            "conversationId": NATIVE, "hookEventName":event, "invocationNum": 2,
             "stop_hook_active": false, "last_assistant_message": reply});
         let (status, out, err) = live.run(
             &["hook", agent, "--continues"],
@@ -311,6 +311,19 @@ mod parent_news {
             assert_eq!(pending(&live), 0);
             assert_eq!(deliver(&live), json!([]));
             assert!(!live.home.join("unexpected").exists());
+
+            let live = family(agent);
+            assert_eq!(deliver(&live)[0]["status"], "waiting");
+            let event = if agent == "antigravity" {
+                "PreInvocation"
+            } else {
+                "PostToolUse"
+            };
+            let mid = hook(&live, agent, event, "");
+            assert!(mid.contains("c3c3c3c3 ("), "{mid}");
+            assert_eq!(pending(&live), 0);
+            assert!(!hook(&live, agent, "Stop", "Sorted.").contains("c3c3c3c3 ("));
+            assert!(!live.home.join("unexpected").exists());
         }
     }
 
@@ -322,8 +335,8 @@ mod parent_news {
         assert_eq!(held[0]["status"], "waiting", "{held}");
         assert!(held[0]["reason"].as_str().unwrap().contains("question"));
         assert_eq!(pending(&live), 1);
-        hook(&live, "claude", "UserPromptSubmit", "");
-        assert!(hook(&live, "claude", "Stop", "Going with A.").contains("c3c3c3c3 ("));
+        assert!(hook(&live, "claude", "UserPromptSubmit", "").contains("c3c3c3c3 ("));
+        assert!(!hook(&live, "claude", "Stop", "Going with A.").contains("c3c3c3c3 ("));
     }
 
     #[test]

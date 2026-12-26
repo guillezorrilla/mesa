@@ -36,8 +36,9 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "send" => reply(call, kept, asked),
         "answer" => answer_prompt(call, asked),
         "act" => act(call, asked),
-        "unqueue" => crate::sessions::input::queue::remove(&queue_file(call)?, text("message"))
-            .map(|_| json!({})),
+        "unqueue" => {
+            crate::sessions::input::queue::cancel(call, text("message")).map(|_| json!({}))
+        }
         "keys" => {
             let keys: Vec<&str> = asked["keys"]
                 .as_array()
@@ -102,7 +103,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
 pub fn board_rows(call: &Call, kept: &Kept) -> Result<Vec<Value>, String> {
     let rows = crate::phone::serve::rows::phone_rows(&kept.board(call)?);
     let rows = kept.asked(call, rows);
-    let held = crate::sessions::input::queue::all(&queue_file(call)?)?;
+    let held = crate::sessions::input::queue::listed(call)?;
     Ok(crate::phone::serve::rows::queued_rows(rows, &held))
 }
 

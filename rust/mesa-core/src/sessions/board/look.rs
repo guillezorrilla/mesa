@@ -39,11 +39,21 @@ enum Write {
 /// The rows of `mesa sessions` in `scope` (board, all or archived), as boardLook gives them, or
 /// the tmux failure that fails the look.
 pub fn rows(call: &Call, scope: &str) -> Option<Result<Vec<Value>, Failed>> {
-    look(call, scope, true)
+    look(call, scope, true, false)
+}
+
+/// Delivery must never read pane contents or save a placement based on incomplete signals.
+pub fn delivery(call: &Call) -> Option<Result<Vec<Value>, Failed>> {
+    look(call, "board", false, true)
 }
 
 /// One look; with `reconcile`, the exits and queued starts it finds due follow it.
-fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, Failed>> {
+fn look(
+    call: &Call,
+    scope: &str,
+    reconcile: bool,
+    delivery: bool,
+) -> Option<Result<Vec<Value>, Failed>> {
     let registry_file = crate::profile::context::path(call, "registry")?;
     let registry = match crate::projects::registry::registry_read(Path::new(&registry_file)) {
         Ok(registry) => registry,
@@ -262,7 +272,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
     };
     let codex_index = history::codex_home(&home).join("session_index.jsonl");
     // A delivery must never capture a pane, including other sessions in this look.
-    let screens = (scope != "delivery").then_some(socket.as_str());
+    let screens = (!delivery).then_some(socket.as_str());
     let mut managed = Vec::new();
     for found in &in_scope {
         let id = found["id"].as_str()?.to_owned();
@@ -372,7 +382,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         }
         managed.push(row);
     }
-    if scope == "delivery" {
+    if delivery {
         // Placements without screen signals must never replace the board's own state.
         return Some(Ok(managed));
     }
@@ -522,7 +532,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         }
     }
     if changed {
-        look(call, scope, false)
+        look(call, scope, false, false)
     } else {
         Some(Ok(rows))
     }

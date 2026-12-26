@@ -60,7 +60,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
     } else {
         Some(match crate::sessions::board::list::empty(call) {
             Some(()) => Vec::new(),
-            None => crate::sessions::board::look::rows(call, "delivery")
+            None => crate::sessions::board::look::delivery(call)
                 .ok_or_else(|| broken("the board"))?
                 .map_err(|failed| failed.print(call.json))?,
         })

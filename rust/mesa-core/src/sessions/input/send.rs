@@ -1,4 +1,4 @@
-//! A guarded prompt goes to the Structured host or waits for the recipient's own Stop hook.
+//! A guarded prompt goes to the Structured host or waits for the recipient's own agent hook.
 //! A live Terminal window may contain a draft in any state, including idle.
 
 use std::path::Path;
@@ -279,6 +279,9 @@ pub fn sent_with(
             )));
         }
     };
+    if r.get("endedAt").is_some() {
+        return Some(Err(Refused::Failed(ended())));
+    }
     if !resumes {
         match crate::bots::home::held::paused_home(call, &r) {
             Ok(None) => {}
@@ -503,8 +506,7 @@ pub fn sent_with(
         Some(s) => format!("{}\n{typed}", header(s)),
         None => typed.clone(),
     };
-    let queued;
-    if structured {
+    let queued = if structured {
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         let mut request = json!({"type": "send", "text": text});
         if let Some(send_id) = send_id {
@@ -535,7 +537,7 @@ pub fn sent_with(
                 &message,
             ))));
         }
-        queued = reply["queued"] == true;
+        reply["queued"] == true
     } else {
         if text.encode_utf16().count() > super::queue::CONTEXT_CHARS {
             return Some(Err(Refused::Failed(Failure::usage(
@@ -548,8 +550,8 @@ pub fn sent_with(
                     .with(json!({"safeNoSend": true})),
             )));
         }
-        queued = true;
-    }
+        true
+    };
     let chars = typed.chars().count();
     let at = crate::shared::state::now_iso();
     let mut problems = Vec::new();

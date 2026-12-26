@@ -121,26 +121,33 @@ pub fn fail(file: &Path, id: &str, error: &str) -> Result<(), String> {
 /// Claude Code replaces longer hook context with a preview. Never split a prompt.
 pub const CONTEXT_CHARS: usize = 10_000;
 
-const TERMINAL: &str = "session-queue.json";
+pub(crate) const TERMINAL: &str = "session-queue.json";
 
 pub fn terminal(call: &Call) -> PathBuf {
     Path::new(&context::path_of(call, "root")).join(TERMINAL)
 }
 
 /// In a Mesa window only the recipient may read or cancel its queued messages.
-fn visible(call: &Call, message: &Value) -> bool {
+fn visible(call: &Call) -> impl Fn(&Value) -> bool {
     let dir = context::path_of(call, "sessions");
-    super::send::caller(call, Path::new(&dir)).is_some_and(|(caller, inside)| {
-        !inside || caller.is_some_and(|r| message["session"] == r["id"])
-    })
+    let window = super::send::caller(call, Path::new(&dir));
+    move |message| {
+        window.as_ref().is_some_and(|(caller, inside)| {
+            !*inside
+                || caller
+                    .as_ref()
+                    .is_some_and(|r| message["session"] == r["id"])
+        })
+    }
 }
 
 pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
     let phone = crate::phone::answer::queue_file(call)?;
     let mut entries = Vec::new();
+    let visible = visible(call);
     for (file, source) in [(phone, "phone"), (terminal(call), "terminal")] {
         for mut m in all(&file)? {
-            if source == "terminal" && !visible(call, &m) {
+            if source == "terminal" && !visible(&m) {
                 continue;
             }
             m.as_object_mut().unwrap().remove("yes");
@@ -148,6 +155,7 @@ pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
             entries.push(m);
         }
     }
+    entries.sort_by(|a, b| a["at"].as_str().cmp(&b["at"].as_str()));
     Ok(entries)
 }
 
@@ -155,39 +163,47 @@ pub fn cancel(call: &Call, id: &str) -> Result<bool, String> {
     if !id.starts_with("m-") {
         return remove(&crate::phone::answer::queue_file(call)?, id);
     }
+    let visible = visible(call);
     change(&terminal(call), |mut held| {
         let before = held.len();
-        held.retain(|m| m["id"] != id || !visible(call, m));
+        held.retain(|m| m["id"] != id || !visible(m));
         let removed = held.len() != before;
         (held, removed)
     })
 }
 
-/// Claim a FIFO batch under the same lock as send and cancel. The rest wait for another hook.
-pub fn claim(call: &Call, session: &str, budget: usize) -> Option<String> {
+/// Write a FIFO batch while holding the send/cancel lock. On a broken pipe keep the batch.
+/// A crash after flushing but before the atomic save can replay it at the next hook.
+pub fn deliver(call: &Call, session: &str, budget: usize, write: impl FnOnce(&str) -> bool) {
     let file = terminal(call);
     if !file.exists() || crate::signin::may_work().is_err() {
-        return None;
+        return;
     }
-    change(&file, |mut held| {
+    let _ = change(&file, |mut held| {
+        let mut batch = String::new();
+        let mut count = 0;
         let mut left = budget;
-        let mut batch = Vec::new();
-        held.retain(|m| {
-            if m["session"] != session {
-                return true;
-            }
-            let text = m["text"].as_str().unwrap();
-            let size = text.encode_utf16().count() + if batch.is_empty() { 0 } else { 2 };
+        for message in held.iter().filter(|m| m["session"] == session) {
+            let text = message["text"].as_str().unwrap();
+            let separator = if count == 0 { "" } else { "\n\n" };
+            let size = text.encode_utf16().count() + separator.len();
             if size > left {
-                left = 0;
-                return true;
+                break;
             }
             left -= size;
-            batch.push(text.to_owned());
-            false
-        });
-        (held, (!batch.is_empty()).then(|| batch.join("\n\n")))
-    })
-    .ok()
-    .flatten()
+            batch.push_str(separator);
+            batch.push_str(text);
+            count += 1;
+        }
+        if count > 0 && write(&batch) {
+            held.retain(|m| {
+                if m["session"] != session || count == 0 {
+                    return true;
+                }
+                count -= 1;
+                false
+            });
+        }
+        (held, ())
+    });
 }

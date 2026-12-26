@@ -344,7 +344,7 @@ fn no_file_changes_before_the_go() {
             "{said}"
         );
     }
-    assert!(queued(&live, &id).contains("changes to your plan a3"));
+    once(&live, &format!("typed-{id}"), "changes to your plan a3");
     // Three in a row: the person decides.
     assert_eq!(mesa(&live, &plan, &inside(&id))["state"], "needs-you");
     assert!(edits(&live, &id).1.contains("waits for the person"));
@@ -355,7 +355,11 @@ fn no_file_changes_before_the_go() {
     );
     live.json(&["advisor", "answer", "a4", "go", "--json"], &[]);
     assert_eq!(edits(&live, &id).0, Some(0));
-    assert!(queued(&live, &id).contains("The person gave your plan a4 the go"));
+    once(
+        &live,
+        &format!("typed-{id}"),
+        "The person gave your plan a4 the go",
+    );
 
     // Another plan asks again, and so does what comes once the goal is done.
     mesa(&live, &plan, &inside(&id));

@@ -24,7 +24,7 @@ pub fn to_holder(
     if crate::sessions::board::list::empty(call).is_some() {
         return Some(None);
     }
-    let rows = match crate::sessions::board::look::rows(call, "delivery")? {
+    let rows = match crate::sessions::board::look::delivery(call)? {
         Ok(rows) => rows,
         Err(failed) => return Some(Some(Err(Failure::from(failed)))),
     };
