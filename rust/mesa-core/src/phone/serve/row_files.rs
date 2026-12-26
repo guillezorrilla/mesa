@@ -67,7 +67,10 @@ pub fn watch(
         ),
         (
             queue.parent().map(Path::to_path_buf).unwrap_or_default(),
-            Box::new(move |name| (name == queue_name).then(Change::default)),
+            Box::new(move |name| {
+                (name == queue_name || name == crate::sessions::input::queue::TERMINAL)
+                    .then(Change::default)
+            }),
         ),
     ];
     let mut watchers = vec![];

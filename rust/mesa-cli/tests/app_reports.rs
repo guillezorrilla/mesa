@@ -241,16 +241,12 @@ mod parent_news {
     const QUESTION: &str = "Two ways to sort the tides.\n\n**Shall we go with A?**";
     const LOG: &str = ".mesa/default/sessions/events/p1a2b3c4.jsonl";
 
-    /// A parent in a live window that shows what is typed, and a child that ended with no report.
-    fn family(agent: &str) -> (Live, String) {
+    /// No access to the parent's pane, even while idle.
+    fn family(agent: &str) -> Live {
         let live = Live::new();
         live.tool("claude", "echo '[]'");
-        let window = live.window("cat");
-        live.session(
-            PARENT,
-            json!({"agent": agent, "agentSessionId": NATIVE,
-                "tmux": {"socket": "mesa", "session": "mesa", "window": window}}),
-        );
+        live.tool("tmux", r#"echo "$*" >> "$HOME/unexpected"; exit 97"#);
+        live.session(PARENT, json!({"agent": agent, "agentSessionId": NATIVE}));
         let ended = "2026-01-01T11:00:00.000Z";
         live.session(
             "c3c3c3c3",
@@ -261,12 +257,13 @@ mod parent_news {
             ".mesa/default/reports.json",
             &json!({"since": "2026-01-01T09:00:00.000Z"}).to_string(),
         );
-        (live, window)
+        live
     }
 
     /// What the parent's hook prints for `event`.
     fn hook(live: &Live, agent: &str, event: &str, reply: &str) -> String {
         let payload = json!({"session_id": NATIVE, "hook_event_name": event,
+            "conversationId": NATIVE, "hookEventName":event, "invocationNum": 2,
             "stop_hook_active": false, "last_assistant_message": reply});
         let (status, out, err) = live.run(
             &["hook", agent, "--continues"],
@@ -286,22 +283,9 @@ mod parent_news {
         listed["data"]["reports"].as_array().unwrap().len()
     }
 
-    fn pane(live: &Live, window: &str) -> String {
-        let shown = live.tmux(&[
-            "-L",
-            "mesa-default",
-            "capture-pane",
-            "-p",
-            "-J",
-            "-t",
-            window,
-        ]);
-        String::from_utf8_lossy(&shown.stdout).into_owned()
-    }
-
     #[test]
     fn claude_gets_it_at_its_stop_as_context() {
-        let (live, _) = family("claude");
+        let live = family("claude");
         let said: Value = serde_json::from_str(&hook(&live, "claude", "Stop", "Sorted.")).unwrap();
         assert!(said.get("decision").is_none(), "{said}");
         let output = &said["hookSpecificOutput"];
@@ -314,38 +298,103 @@ mod parent_news {
     }
 
     #[test]
-    fn codex_stops_and_gets_it_typed() {
-        let (live, window) = family("codex");
-        assert!(!hook(&live, "codex", "Stop", "Sorted.").contains("News from"));
-        assert!(!live.read(LOG).contains("StopContinued"));
-        assert_eq!(pending(&live), 1);
-        let sent = deliver(&live);
-        assert_eq!(sent[0]["status"], "delivered", "{sent}");
-        assert!(pane(&live, &window).contains("c3c3c3c3 ("));
+    fn terminal_delivery_keeps_news_until_the_parent_can_take_it() {
+        for agent in ["codex", "claude", "antigravity"] {
+            let live = family(agent);
+            let held = deliver(&live);
+            assert_eq!(held[0]["status"], "waiting", "{held}");
+            assert!(held[0]["reason"].as_str().unwrap().contains("hook"));
+            assert_eq!(pending(&live), 1);
+            let said = hook(&live, agent, "Stop", "Sorted.");
+            assert!(said.contains("c3c3c3c3 ("), "{said}");
+            assert!(live.read(LOG).contains("StopContinued"));
+            assert_eq!(pending(&live), 0);
+            assert_eq!(deliver(&live), json!([]));
+            assert!(!live.home.join("unexpected").exists());
+
+            let live = family(agent);
+            assert_eq!(deliver(&live)[0]["status"], "waiting");
+            let event = if agent == "antigravity" {
+                "PreInvocation"
+            } else {
+                "PostToolUse"
+            };
+            let mid = hook(&live, agent, event, "");
+            assert!(mid.contains("c3c3c3c3 ("), "{mid}");
+            assert_eq!(pending(&live), 0);
+            assert!(!hook(&live, agent, "Stop", "Sorted.").contains("c3c3c3c3 ("));
+            assert!(!live.home.join("unexpected").exists());
+        }
+        let live = family("codex");
+        live.idle_codex(PARENT);
+        live.write(
+            LOG,
+            &json!({"event":"SessionIdentityAmbiguous","at":"2026-01-01T11:00:00.000Z"})
+                .to_string(),
+        );
+        assert_eq!(deliver(&live)[0]["status"], "waiting");
+        assert!(!live.home.join("native").exists());
+        live.write(LOG, "");
+        live.write("no-ack", "yes");
+        let file = ".mesa/default/reports.json";
+        let mut ledger: Value = serde_json::from_str(&live.read(file)).unwrap();
+        ledger["pending"] = json!(["one","two"].map(|id| json!({"id":id,"parent":PARENT, "child":"c3c3c3c3","childName":"Tide","kind":"done","outcome":"succeeded","message":"x".repeat(6000),"at":"2026-01-01T11:00:00.000Z"})));
+        live.write(file, &ledger.to_string());
+        let split = deliver(&live);
+        assert_eq!(split[0]["status"], "uncertain", "{split}");
+        assert_eq!(split[0]["reports"], json!(["one"]));
+        assert_eq!(deliver(&live)[0]["reports"], json!(["two"]));
+        for ack in [true, false] {
+            let live = family("codex");
+            live.idle_codex(PARENT);
+            if !ack {
+                live.write("no-ack", "yes");
+            }
+            let sent = deliver(&live);
+            assert_eq!(
+                sent[0]["status"],
+                if ack { "delivered" } else { "uncertain" },
+                "{sent}"
+            );
+            assert!(live.read("native").contains("c3c3c3c3 ("));
+            assert_eq!(deliver(&live), json!([]));
+            assert!(!hook(&live, "codex", "Stop", "Sorted.").contains("c3c3c3c3 ("));
+            assert_eq!(live.read("native").matches("c3c3c3c3 (").count(), 1);
+            if !ack {
+                let held = live.json(&["queue", "list", PARENT, "--json"], &[])["data"].clone();
+                assert_eq!(held[0]["uncertain"], true, "{held}");
+                live.json(
+                    &["queue", "remove", held[0]["id"].as_str().unwrap(), "--json"],
+                    &[],
+                );
+            }
+            assert_eq!(pending(&live), 0);
+            assert!(!live.home.join("unexpected").exists());
+        }
     }
 
     #[test]
     fn it_waits_for_the_answer_to_a_question() {
-        let (live, _) = family("claude");
+        let live = family("claude");
         assert!(!hook(&live, "claude", "Stop", QUESTION).contains("News from"));
         let held = deliver(&live);
         assert_eq!(held[0]["status"], "waiting", "{held}");
         assert!(held[0]["reason"].as_str().unwrap().contains("question"));
         assert_eq!(pending(&live), 1);
-        hook(&live, "claude", "UserPromptSubmit", "");
-        assert!(hook(&live, "claude", "Stop", "Going with A.").contains("c3c3c3c3 ("));
+        assert!(hook(&live, "claude", "UserPromptSubmit", "").contains("c3c3c3c3 ("));
+        assert!(!hook(&live, "claude", "Stop", "Going with A.").contains("c3c3c3c3 ("));
     }
 
     #[test]
-    fn unanswered_for_15_minutes_it_goes_and_asks_again() {
-        let (live, window) = family("claude");
+    fn an_expired_question_does_not_make_a_terminal_safe_to_type_into() {
+        let live = family("claude");
         hook(&live, "claude", "Stop", QUESTION);
         let mut asked: Value = serde_json::from_str(live.read(LOG).trim()).unwrap();
         asked["at"] = json!("2026-01-01T12:00:00.000Z");
         live.write(LOG, &format!("{asked}\n"));
         let sent = deliver(&live);
-        assert_eq!(sent[0]["status"], "delivered", "{sent}");
-        assert!(pane(&live, &window).contains("asking it again"));
+        assert_eq!(sent[0]["status"], "waiting", "{sent}");
+        assert_eq!(pending(&live), 1);
     }
 }
 
@@ -428,7 +477,9 @@ mod done_hold {
         child(&live, SECOND, "idle");
         report(&live, SECOND, "done", "Drew the tide chart.");
         let sent = deliver(&live);
-        assert_eq!(sent["deliveries"][0]["status"], "delivered", "{sent}");
+        assert_eq!(sent["deliveries"][0]["status"], "waiting", "{sent}");
+        let news = hook(&live, "Stop");
+        assert!(news.contains(FIRST) && news.contains(SECOND), "{news}");
         assert_eq!(
             sent["deliveries"][0]["reports"].as_array().unwrap().len(),
             2
@@ -442,7 +493,9 @@ mod done_hold {
         let live = crew();
         report(&live, SECOND, "question", "Metres or feet?");
         let sent = deliver(&live);
-        assert_eq!(sent["deliveries"][0]["status"], "delivered", "{sent}");
+        assert_eq!(sent["deliveries"][0]["status"], "waiting", "{sent}");
+        let news = hook(&live, "Stop");
+        assert!(news.contains(FIRST) && news.contains(SECOND), "{news}");
         assert_eq!(
             sent["deliveries"][0]["reports"].as_array().unwrap().len(),
             2

@@ -1,6 +1,7 @@
 //! What only Codex's app-server has (docs/spikes/structured-chat.md): the requests it waits on Mesa for
 //! and the slash commands Mesa runs in its place. agents/runner.rs holds the process and the turn.
 
+pub(crate) mod queue;
 pub(crate) mod requests;
 
 use std::path::Path;

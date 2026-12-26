@@ -41,6 +41,7 @@ fn report_schema() -> S {
         ),
         ("at", text()),
         ("message", opt(text())),
+        ("uncertain", opt(Bool)),
         ("outcome", opt(Enum(&["succeeded", "failed"]))),
         ("question", opt(text())),
         ("gate", opt(text())),
@@ -277,7 +278,8 @@ fn at(r: &Value) -> &str {
 pub fn add_report(pending: &[Value], report: Value) -> Vec<Value> {
     let lasting = |r: &Value| r["kind"] == "question" || r["kind"] == "gate";
     let replaces = |newer: &Value, older: &Value| {
-        !lasting(newer)
+        older["uncertain"] != true
+            && !lasting(newer)
             && !lasting(older)
             && newer["child"] == older["child"]
             && js_cmp(at(older), at(newer)).is_le()
@@ -463,9 +465,10 @@ pub fn collect(
 pub fn claim(mut state: Value, ids: &[String]) -> Option<(Value, Vec<Value>)> {
     let all = state["pending"].as_array()?.clone();
     let taken = |r: &Value| {
-        r["id"]
-            .as_str()
-            .is_some_and(|id| ids.iter().any(|i| i == id))
+        r["uncertain"] != true
+            && r["id"]
+                .as_str()
+                .is_some_and(|id| ids.iter().any(|i| i == id))
     };
     let claimed: Vec<Value> = all.iter().filter(|r| taken(r)).cloned().collect();
     state["pending"] = Value::Array(all.into_iter().filter(|r| !taken(r)).collect());

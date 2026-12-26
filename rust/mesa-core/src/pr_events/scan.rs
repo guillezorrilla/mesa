@@ -131,7 +131,7 @@ pub fn scan(call: &Call) -> Result<(Vec<Value>, Scan), Failure> {
     let told = crate::pr_events::ledger::read(Path::new(&ledger)).ok_or_else(|| broken(&ledger))?;
     let rows = match crate::sessions::board::list::empty(call) {
         Some(()) => Vec::new(),
-        None => crate::sessions::board::look::rows(call, "board")
+        None => crate::sessions::board::look::delivery(call)
             .ok_or_else(|| broken("the board"))?
             .map_err(Failure::from)?,
     };

@@ -42,8 +42,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         // queue.ts `queueList`: phoneQueue's `list(session)`.
         "queue list" => {
-            let file = Path::new(&path("root")).join("phone-queue.json");
-            let held = match crate::phone::serve::queue::all(&file) {
+            let held = match crate::sessions::input::queue::listed(call) {
                 Ok(held) => held,
                 Err(message) => {
                     return Some(crate::cli::output::fail(
@@ -57,13 +56,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let data: Vec<Value> = held
                 .into_iter()
                 .filter(|m| session.is_none_or(|s| m["session"] == s))
-                .map(|mut m| {
-                    if let Some(m) = m.as_object_mut() {
-                        m.remove("yes");
-                        m.insert("from".into(), json!("phone"));
-                    }
-                    m
-                })
                 .collect();
             let lines: Vec<String> = data
                 .iter()
@@ -72,7 +64,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     let error = m["error"]
                         .as_str()
                         .filter(|e| !e.is_empty())
-                        .map(|e| format!(" (not sent: {e})"))
+                        .map(|e| {
+                            if m["uncertain"] == true {
+                                format!(" ({e})")
+                            } else {
+                                format!(" (not sent: {e})")
+                            }
+                        })
                         .unwrap_or_default();
                     format!(
                         "{} {} {}{error}\n  {}",

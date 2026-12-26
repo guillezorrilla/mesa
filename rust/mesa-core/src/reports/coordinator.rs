@@ -117,7 +117,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         };
     }
     let structured = record["view"] == "structured";
-    // A Structured session's deny carries the reason to its agent; a pane's is typed after it.
+    // A Structured session's deny carries the reason to its agent; a pane's is queued after it.
     let text = (!allow && structured).then_some(reason);
     let (mut data, said) =
         match crate::sessions::answer::command::given(call, worker, Some(verb), text, Some(&by))? {
@@ -164,7 +164,7 @@ fn allowed(call: &Call, record: &Value, summary: &str) -> Option<Result<Value, E
     Some(Ok(check.value()))
 }
 
-/// A pane worker's deny: the reason typed after its dialog closed, as its next message; a send
+/// A pane worker's deny: the reason queued for its hook, as its next message; a send
 /// that fails is a warning on `data` and `said`, since the deny itself went through.
 fn send_denial(
     call: &Call,
@@ -175,8 +175,6 @@ fn send_denial(
     data: &mut Value,
     said: &mut String,
 ) -> Option<()> {
-    // The pane's dialog closes on Escape; its input box takes the reason a moment later.
-    std::thread::sleep(std::time::Duration::from_millis(500));
     let message = format!(
         "Denied by coordinator: {reason}\n[mesa] Your parent session {caller} turned down that {tool} permission prompt; go another way."
     );
@@ -186,7 +184,10 @@ fn send_denial(
         ..Default::default()
     };
     match crate::sessions::input::send::sent_with(call, worker, &message, None, flags)? {
-        Ok(sent) => data["sent"] = Value::Object(sent.result),
+        Ok(sent) => {
+            data["sent"] = Value::Object(sent.result);
+            crate::cli::output::add_warning(data, said, sent.warning);
+        }
         Err(crate::sessions::input::send::Refused::Failed(failure)) => {
             said.push_str(&format!(
                 "\nwarning: denied, but the reason was not sent: {}",

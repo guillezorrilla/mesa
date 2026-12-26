@@ -1,6 +1,6 @@
 Usage: mesa reports reply <question> <answer> [flags]
 
-Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered
+Answer a worker's question through mesa send and mark it answered
 
 Flags:
   (none)

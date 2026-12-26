@@ -93,6 +93,13 @@ export function useSessionPrompt({
         closeDialog();
         if (submission?.action === 'queue') return warningOf(sent.data);
         const asked = await askMentioned(id, submission?.mentionText ?? prompt);
+        if (
+          'waiting' in sent.data &&
+          (sent.data.waiting === 'hook' || sent.data.waiting === 'uncertain')
+        ) {
+          setSent((last) => (last === shown ? undefined : last));
+          return warningOf(sent.data);
+        }
         if ('waiting' in sent.data && sent.data.waiting === 'paused') {
           setSent((last) => (last === shown ? undefined : last));
           const held = 'This bot is paused: it gets this once you resume it.';
@@ -101,7 +108,6 @@ export function useSessionPrompt({
             tone: asked?.tone ?? 'confirmation',
           };
         }
-        // Typed either way: a warning says so, so the prompt is not sent twice.
         return asked ?? warningOf(sent.data);
       }
       const { error } = sent;

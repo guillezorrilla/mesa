@@ -39,7 +39,11 @@ export function QueuedList({
                 message.error && 'text-destructive',
               )}
             >
-              {message.error ? `Not sent: ${message.error}` : 'Sent when this turn ends'}
+              {message.uncertain
+                ? message.error
+                : message.error
+                  ? `Not sent: ${message.error}`
+                  : 'Waiting for delivery'}
             </Text>
             <Button
               size="icon"

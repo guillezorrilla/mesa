@@ -17,7 +17,7 @@ use crate::hooks::plan::*;
 /// A session record, as a value: a field it lacks reads as null.
 pub(crate) type Record = Value;
 
-pub fn run(call: &Call) -> ExitCode {
+pub fn run(call: &Call, out: impl std::io::Write) -> ExitCode {
     // When the hook fired: an event's `at` (processStartedAt).
     let fired = crate::serve::served::started_iso().unwrap_or_else(crate::shared::state::now_iso);
     let failed = |what: &str| {
@@ -34,7 +34,7 @@ pub fn run(call: &Call) -> ExitCode {
     match call.name.as_str() {
         "hook ask-guard" => ask_guard(call, &text).unwrap_or_else(|| failed("the event")),
         "hook plan-guard" => crate::bots::advisor::plan::guard(call, &text),
-        _ => agent_hook(call, &text, &fired).unwrap_or_else(|f| f.answer(call.json)),
+        _ => agent_hook(call, &text, &fired, out).unwrap_or_else(|f| f.answer(call.json)),
     }
 }
 
@@ -57,7 +57,12 @@ pub(crate) fn config_if_any(call: &Call) -> Option<Option<Value>> {
 }
 
 /// `mesa hook <agent>`: `hookEvent`, the event logged and what follows from it.
-fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure> {
+fn agent_hook(
+    call: &Call,
+    input: &str,
+    fired: &str,
+    mut out: impl std::io::Write,
+) -> Result<ExitCode, Failure> {
     let unrecorded = || {
         Failure::internal(format!(
             "mesa {}: the event could not be recorded",
@@ -235,8 +240,12 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     let plan = plan(call, agent, &line, &after, dir, input, &home).ok_or_else(unrecorded)?;
     // Written now.
     let events = crate::profile::context::path_of(call, "events");
-    let append = |line| crate::hooks::events::append(Path::new(&events), &id, line);
-    append(&line)?;
+    let append =
+        |line: &Map<String, Value>| crate::hooks::events::append(Path::new(&events), &id, line);
+    // Antigravity calls again within a turn. It is a delivery opportunity, not another prompt.
+    if event != "PreInvocation" {
+        append(&line)?;
+    }
     if follows {
         let asid = json!(agent_session);
         if let Err(code) = changed(call, dir, &id, vec![("agentSessionId", Some(asid))]) {
@@ -258,19 +267,19 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
             reports = crate::hooks::plan::turn_reports(call, &config, dir, turned).flatten();
         }
     }
-    let mut instruction = plan.instruction;
-    // A parent's turn ended with child reports due, else a done claim the model is sure the turn
-    // does not show: its agent goes on with them (`continuation`), StopContinued logged so the
-    // session reads working.
-    let reason = reports
-        .and_then(|turn| {
-            crate::reports::delivery::at_turn_end(call, dir, &turn.parent, &turn.records, turn.hold)
-        })
-        .or_else(|| {
-            let (turned, reply) = plan.done.as_ref()?;
-            crate::decisions::advice::check_done(call, turned.as_object()?, reply)
-        });
-    if let Some(reason) = reason {
+    if let Some((ctx, due)) = plan.queue {
+        crate::sessions::start::queue::start::start(call, &ctx, due);
+    }
+    let advice = plan.advise.and_then(|(asking, prompt)| {
+        crate::decisions::advice::advise(call, asking.as_object()?, prompt.as_deref())
+    });
+    let instruction = plan.instruction;
+    let prefix = [instruction.as_str(), advice.as_deref().unwrap_or_default()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let continued = || {
         // The payload as an object: one that is not continues with its event name alone.
         let mut payload = match &payload {
             Value::Object(_) => payload.clone(),
@@ -285,30 +294,95 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
             crate::shared::text::redact::payload(&payload, &home, &secrets, Some(200)),
         );
         let _ = append(&next);
-        instruction = crate::shared::formats::js_json::compact(&continuation(agent, &reason));
-    }
-    // startAfter, once the event is written; what it prints the agent never reads.
-    if let Some((ctx, due)) = plan.queue {
-        crate::sessions::start::queue::start::start(call, &ctx, due);
-    }
-    // A UserPromptSubmit answers with the prompt's advice as additionalContext (promptContext).
-    let advice = plan.advise.and_then(|(asking, prompt)| {
-        crate::decisions::advice::advise(call, asking.as_object()?, prompt.as_deref())
-    });
-    if let Some(advice) = advice {
-        if agent == "antigravity" {
-            let words = [instruction, advice].join("\n");
-            return Ok(said(call, Some(&event), words.trim_start()));
+    };
+    if plan.messages {
+        use crate::sessions::input::queue;
+        let output = std::cell::Cell::new(None);
+        let mut write = |words: &str| {
+            let Some(answer) = hook_answer(agent, &event, &prefix, words) else {
+                return false;
+            };
+            let ok = writeln!(out, "{answer}").and_then(|_| out.flush()).is_ok();
+            output.set(Some(ok));
+            ok
+        };
+        if let Some(turn) = reports {
+            use crate::sessions::input::handoff::Outcome;
+            crate::reports::delivery::handoff(
+                call,
+                dir,
+                &turn,
+                &format!("{event} hook"),
+                |text, _| {
+                    if write(text) {
+                        Outcome::Accepted
+                    } else {
+                        Outcome::Retry
+                    }
+                },
+            );
         }
-        let context = json!({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": advice}});
+        if output.get().is_none() {
+            let used = if prefix.is_empty() {
+                0
+            } else {
+                prefix.encode_utf16().count() + 2
+            };
+            queue::deliver(call, &id, queue::CONTEXT_CHARS.saturating_sub(used), write);
+        }
+        if let Some(ok) = output.get() {
+            if ok && event == "Stop" {
+                continued();
+            }
+            return Ok(if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            });
+        }
+    }
+    if let Some((turned, reply)) = plan.done.as_ref()
+        && let Some(reason) = crate::decisions::advice::check_done(
+            call,
+            turned.as_object().ok_or_else(unrecorded)?,
+            reply,
+        )
+    {
+        continued();
+        let answer = crate::shared::formats::js_json::compact(&continuation(agent, &reason));
+        return Ok(said(call, Some(&event), &answer));
+    }
+    if advice.is_some() {
         let data = json!({"recorded": true, "event": event, "advised": true});
-        return Ok(say_data(
-            call.json,
-            &data,
-            &crate::shared::formats::js_json::compact(&context),
-        ));
+        return Ok(say_data(call.json, &data, &context(agent, &event, &prefix)));
     }
     Ok(said(call, Some(&event), &instruction))
+}
+
+/// Account for the complete context, including prompt advice and start instructions.
+fn hook_answer(agent: &str, event: &str, prefix: &str, words: &str) -> Option<String> {
+    let words = if prefix.is_empty() {
+        words.to_owned()
+    } else {
+        format!("{prefix}\n\n{words}")
+    };
+    if words.encode_utf16().count() > crate::sessions::input::queue::CONTEXT_CHARS {
+        return None;
+    }
+    Some(if event == "Stop" {
+        crate::shared::formats::js_json::compact(&continuation(agent, &words))
+    } else {
+        context(agent, event, &words)
+    })
+}
+
+fn context(agent: &str, event: &str, words: &str) -> String {
+    if agent == "antigravity" {
+        return crate::hooks::antigravity::context(words);
+    }
+    let output =
+        json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": words}});
+    crate::shared::formats::js_json::compact(&output)
 }
 
 /// The `Stop` answer that has `agent` go on with `words`: Claude Code shows a `block` as "Stop hook
@@ -352,6 +426,13 @@ pub(crate) fn explore_on_haiku(payload: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advice_and_message_share_the_context_limit() {
+        let answer = |text: &str| hook_answer("claude", "UserPromptSubmit", "advice", text);
+        assert!(answer(&"x".repeat(9992)).is_some());
+        assert!(answer(&"x".repeat(9993)).is_none());
+    }
 
     #[test]
     fn only_codex_is_continued_with_a_block() {

@@ -24,7 +24,7 @@ pub fn to_holder(
     if crate::sessions::board::list::empty(call).is_some() {
         return Some(None);
     }
-    let rows = match crate::sessions::board::look::rows(call, "board")? {
+    let rows = match crate::sessions::board::look::delivery(call)? {
         Ok(rows) => rows,
         Err(failed) => return Some(Some(Err(Failure::from(failed)))),
     };
@@ -72,7 +72,10 @@ pub fn to_holder(
     let Some(d) = delivered else {
         return Some(Some(Err(quiet_failure())));
     };
-    if d.get("status") != Some(&json!("delivered")) {
+    if !matches!(
+        d.get("status").and_then(Value::as_str),
+        Some("delivered" | "queued")
+    ) {
         let why = d.get("reason").and_then(Value::as_str);
         return not_typed(why.unwrap_or("the send failed").to_owned());
     }

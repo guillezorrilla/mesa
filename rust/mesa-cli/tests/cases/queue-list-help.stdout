@@ -1,6 +1,6 @@
 Usage: mesa queue list [session] [flags]
 
-List the replies the phone queued for busy sessions, each typed in when its session's turn ends
+List messages waiting for a Terminal hook, queued from the phone or needing a delivery check
 
 Flags:
   (none)

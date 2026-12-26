@@ -41,6 +41,14 @@ fn open(live: &Live, flags: &[&str]) -> String {
     id
 }
 
+fn queued(live: &Live, id: &str) -> String {
+    let held = live.json(&["queue", "list", id, "--json"], &[]);
+    held["data"].as_array().unwrap().last().unwrap()["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
 /// What the guard of session `id` says to the tool call `input`: its exit code and words.
 fn guard(live: &Live, id: &str, input: Value) -> (Option<i32>, String) {
     let payload = json!({"tool_name": "Edit", "tool_input": input, "cwd": live.home}).to_string();
@@ -197,7 +205,7 @@ fn a_question_is_answered_and_the_answer_corrected() {
         ],
         &inside(&sage),
     );
-    let typed = once(&live, &format!("typed-{id}"), "SI units");
+    let typed = queued(&live, &id);
     assert!(
         typed.contains("sage answers your question a1:\nmetres\nWhy: AGENTS.md"),
         "{typed}"
@@ -225,7 +233,7 @@ fn a_question_is_answered_and_the_answer_corrected() {
             .contains("the person's")
     );
     live.json(&[&args[..], &["--json"]].concat(), &[]);
-    once(&live, &format!("typed-{id}"), "Feet, the charts");
+    assert!(queued(&live, &id).contains("Feet, the charts"));
     assert_eq!(
         advisor_log(&live)[0]["correction"]["text"],
         "Feet, the charts are for sailors"
@@ -272,7 +280,7 @@ fn what_the_advisor_leaves_to_the_person_is_theirs_to_answer() {
         &["advisor", "answer", "a1", "Yes, the cheap plan", "--json"],
         &[],
     );
-    let typed = once(&live, &format!("typed-{id}"), "cheap plan");
+    let typed = queued(&live, &id);
     assert!(
         typed.contains("The person answers your question a1"),
         "{typed}"

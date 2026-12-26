@@ -19,7 +19,13 @@ pub const HOOKS_UPDATE_HINT: &str = "needs an update: run `mesa hooks install`";
 /// `SESSION_ID_VAR`'s guard: outside a Mesa session the hook is a no-op in the shell itself.
 const GUARD: &str = "[ -z \"$MESA_SESSION_ID\" ] || ";
 /// `SPEAKING_EVENTS`: the events whose stdout reaches the agent's context.
-const SPEAKING: [&str; 4] = ["SessionStart", "UserPromptSubmit", "Stop", "PreToolUse"];
+const SPEAKING: [&str; 5] = [
+    "SessionStart",
+    "UserPromptSubmit",
+    "Stop",
+    "PreToolUse",
+    "PostToolUse",
+];
 
 /// One event Mesa hooks: its name, its matcher, and whether it runs async (`HookFile.events`).
 pub type Event = (&'static str, Option<&'static str>, bool);
@@ -45,7 +51,7 @@ pub type Judged<T> = Option<Result<T, String>>;
 
 /// `tail`: what follows the mesa words of one event's command.
 fn tail(agent: &str, event: Option<&str>) -> String {
-    let stop = if event == Some("Stop") {
+    let continues = if matches!(event, Some("Stop" | "PostToolUse" | "UserPromptSubmit")) {
         " --continues"
     } else {
         ""
@@ -55,7 +61,7 @@ fn tail(agent: &str, event: Option<&str>) -> String {
     } else {
         ">/dev/null 2>&1"
     };
-    format!(" hook {agent}{stop} {quiet} || true")
+    format!(" hook {agent}{continues} {quiet} || true")
 }
 
 /// `hookCommand`: the guard, this mesa's words, and the event's tail.
@@ -74,6 +80,22 @@ fn is_mesa_hook(hook: &Map<String, Value>, agent: &str) -> bool {
                     .iter()
                     .any(|e| c.ends_with(&tail(agent, *e)))
         })
+}
+
+/// Before --continues, Mesa's UserPromptSubmit already returned Faro advice. Only accept an
+/// unflagged prompt when the installed command is the old synchronous, stdout-preserving one.
+pub(super) fn legacy_prompt(home: &Path, agent: &str) -> bool {
+    let file = match agent {
+        "claude" => super::install::claude(home),
+        "codex" => super::codex::file(&super::codex::home(home)),
+        _ => return false,
+    };
+    let Some(Ok(loaded)) = load(&file.path) else {
+        return false;
+    };
+    let hooks = mesa_hooks(&loaded.settings, "UserPromptSubmit", agent);
+    matches!(hooks.as_slice(), [hook] if !hook.contains_key("async")
+        && hook["command"].as_str().is_some_and(|s| s.ends_with(&tail(agent, Some("SessionStart")))))
 }
 
 /// `read`: no file, or one of only whitespace, is empty settings in two spaces; a file that is not a

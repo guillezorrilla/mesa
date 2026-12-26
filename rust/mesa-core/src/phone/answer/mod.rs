@@ -33,11 +33,12 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "inbox" => inbox(call),
         "prompt" => prompt(call, text("id")),
         "prompts" => prompts(call),
-        "send" => reply(call, kept, asked),
+        "send" => reply(call, asked),
         "answer" => answer_prompt(call, asked),
         "act" => act(call, asked),
-        "unqueue" => crate::phone::serve::queue::remove(&queue_file(call)?, text("message"))
-            .map(|_| json!({})),
+        "unqueue" => {
+            crate::sessions::input::queue::cancel(call, text("message")).map(|_| json!({}))
+        }
         "keys" => {
             let keys: Vec<&str> = asked["keys"]
                 .as_array()
@@ -102,7 +103,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
 pub fn board_rows(call: &Call, kept: &Kept) -> Result<Vec<Value>, String> {
     let rows = crate::phone::serve::rows::phone_rows(&kept.board(call)?);
     let rows = kept.asked(call, rows);
-    let held = crate::phone::serve::queue::all(&queue_file(call)?)?;
+    let held = crate::sessions::input::queue::listed(call)?;
     Ok(crate::phone::serve::rows::queued_rows(rows, &held))
 }
 
@@ -128,12 +129,6 @@ pub fn busy(state: &Value) -> bool {
     matches!(state.as_str(), Some("working" | "queued"))
 }
 
-/// answer.ts `managed`: the session the call names, as the board has it now or archived, as the
-/// phone shows it; not_found for one that is no Mesa session's.
-fn managed(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
-    managed_row(call, kept, id).map(|row| crate::phone::serve::rows::to_phone_row(&row))
-}
-
 /// `managed`'s board row, as the board has it.
 pub fn managed_row(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
     let find = |rows: Vec<Value>| rows.into_iter().find(|r| r["id"] == id);
@@ -155,9 +150,15 @@ pub fn managed_row(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> 
 /// answer-steer.ts `reply`: typed now through `mesa send` (`mesa type` for a plain terminal), or,
 /// to a session at work the guardrail lets through, queued for when its turn ends; a stop the
 /// guardrail makes is the phone's ask or block.
-fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
+fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
     let id = asked["id"].as_str().unwrap_or_default();
-    let row = managed(call, kept, id)?;
+    let board = crate::sessions::board::look::delivery(call)
+        .and_then(Result::ok)
+        .ok_or("mesa phone serve cannot read the board")?;
+    let row = crate::phone::serve::rows::managed(&board)
+        .find(|r| r["id"] == id)
+        .map(crate::phone::serve::rows::to_phone_row)
+        .ok_or_else(|| format!("no session {id}"))?;
     let terminal = row["terminal"] == true;
     let mut text = asked["text"].as_str().unwrap_or_default().to_owned();
     if let Some(image) = asked["image"].as_str().filter(|i| !i.is_empty()) {
@@ -178,7 +179,15 @@ fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
         let check = crate::decisions::guardrail::check(call, &typed, scope)
             .ok_or("mesa phone serve does not check this reply in Rust yet")?;
         if check.verdict == "allow" || (check.verdict == "ask" && yes) {
-            crate::phone::serve::queue::add(&queue_file(call)?, id, text, yes)?;
+            crate::sessions::input::queue::add(
+                call,
+                &queue_file(call)?,
+                id,
+                text,
+                yes,
+                None,
+                None,
+            )?;
             return Ok(json!({"status": "queued"}));
         }
     }
@@ -189,6 +198,12 @@ fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
         send(call, id, text, yes)
     };
     match sent {
+        Ok(result) if result["waiting"] == "uncertain" => {
+            Ok(json!({"status": "uncertain", "reason": crate::sessions::input::handoff::UNCERTAIN}))
+        }
+        Ok(result) if result["waiting"] == "hook" => {
+            Ok(json!({"status": "queued", "reason": "Waiting for the next eligible agent hook."}))
+        }
         Ok(_) => Ok(json!({"status": "sent"})),
         Err(e) if e["code"] == "guardrail_blocked" => {
             let check = &e["details"];

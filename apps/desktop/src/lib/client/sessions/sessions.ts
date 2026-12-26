@@ -95,7 +95,7 @@ export const sessionsCommands = {
   ]),
   'sessions.send': commandWith<
     { id: string; prompt: string; yes?: boolean },
-    Recorded<Omit<Sent, 'project'>> & { waiting?: string /** Held for a paused bot, not typed. */ }
+    Recorded<Omit<Sent, 'project'>>
   >(
     // `--no-from`: a person typing here is not a session sending, even when the app itself was
     // started inside a Mesa window. `--yes` answers a guardrail's ask; the app never passes

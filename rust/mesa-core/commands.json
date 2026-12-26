@@ -987,7 +987,7 @@
     },
     {
       "name": "bots ask",
-      "summary": "Type a prompt into the bot's Home session as mesa send does, opening it first when there is none",
+      "summary": "Send a prompt to the bot's Home as mesa send does, opening it first when there is none",
       "args": [
         "name",
         "text"
@@ -3500,7 +3500,7 @@
       "flags": {
         "continues": {
           "type": "boolean",
-          "description": "Its stdout reaches the agent, so a Stop may continue the turn (the Stop hook)"
+          "description": "Its stdout reaches the agent and can carry queued messages or continue a turn"
         }
       },
       "example": "mesa hook claude < payload.json"
@@ -4739,21 +4739,21 @@
     },
     {
       "name": "reports",
-      "summary": "List child sessions' reports waiting for their parent; --deliver types them into idle parents",
+      "summary": "List pending child reports. With --deliver, send to idle Chat or supported Codex parents and keep other news for agent hooks",
       "args": [
         "session?"
       ],
       "flags": {
         "deliver": {
           "type": "boolean",
-          "description": "Type each idle parent's due reports as one prompt; busy parents wait, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report"
+          "description": "Send due reports to idle Chat parents. Terminal parents receive news through hooks, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report"
         }
       },
       "example": "mesa reports --deliver"
     },
     {
       "name": "reports reply",
-      "summary": "Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered",
+      "summary": "Answer a worker's question through mesa send and mark it answered",
       "args": [
         "question",
         "answer"
@@ -5599,7 +5599,7 @@
     },
     {
       "name": "queue list",
-      "summary": "List the replies the phone queued for busy sessions, each typed in when its session's turn ends",
+      "summary": "List messages waiting for a Terminal hook, queued from the phone or needing a delivery check",
       "args": [
         "session?"
       ],
@@ -5607,7 +5607,7 @@
     },
     {
       "name": "queue remove",
-      "summary": "Remove a queued reply before its session types it; the phone sees it gone",
+      "summary": "Remove a queued message before the agent takes it",
       "args": [
         "id"
       ],
@@ -6310,7 +6310,7 @@
     },
     {
       "name": "send",
-      "summary": "Type a prompt into a session's agent, then Enter, once the guardrail allows it; a sleeping session is woken first",
+      "summary": "Send a guarded prompt through Chat, the native Codex queue or a Terminal hook. See mesa queue list for pending messages",
       "args": [
         "session",
         "prompt"

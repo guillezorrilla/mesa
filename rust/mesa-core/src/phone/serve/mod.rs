@@ -5,7 +5,6 @@
 //! profile's listener with its version (phone-listener.json).
 
 pub mod direct;
-pub mod queue;
 pub mod row_files;
 pub mod rows;
 pub mod watches;
@@ -368,7 +367,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
             let _ = live.kept.board(call);
         }
         watches.changed(None);
-        deliver(call, &live);
+        deliver(call);
         let rest_at = now();
         let misses = live.misses.load(SeqCst);
         let longest = if misses > 0 {
@@ -438,33 +437,28 @@ fn watch(call: &Call, live: &Live, mailbox: &Mailbox) {
     }
 }
 
-/// deliver.ts `deliverQueued`: each queued reply whose session's turn has ended typed, oldest
-/// first, one per session per pass; a session at work or waiting on a person keeps its replies, a
-/// failed send keeps its reply with why and holds the session's later ones. Never fails the loop;
-/// a send Rust does not answer leaves the queue as it is.
-fn deliver(call: &Call, live: &Live) {
+/// Deliver one queued reply per session per pass. A session at work or waiting on a
+/// person keeps its replies. Never inspect the screen to decide whether to send.
+fn deliver(call: &Call) {
     let Ok(file) = crate::phone::answer::queue_file(call) else {
         return;
     };
-    let Ok(held) = crate::phone::serve::queue::all(&file) else {
+    let Ok(held) = crate::sessions::input::queue::all(&file) else {
         return;
     };
-    if held.is_empty() {
+    let mut pending = crate::sessions::input::queue::next_replies(&held).peekable();
+    if pending.peek().is_none() {
         return;
     }
-    let Ok(board) = live.kept.board(call) else {
+    let Some(Ok(board)) = crate::sessions::board::look::delivery(call) else {
         return;
     };
     let rows = crate::phone::serve::rows::phone_rows(&board);
-    let mut tried = std::collections::HashSet::new();
-    for message in &held {
+    for message in pending {
         let session = message["session"].as_str().unwrap_or_default();
         let id = message["id"].as_str().unwrap_or_default();
-        if !tried.insert(session) || message.get("error").is_some() {
-            continue;
-        }
         let Some(row) = rows.iter().find(|r| r["id"] == session) else {
-            let _ = crate::phone::serve::queue::fail(
+            let _ = crate::sessions::input::queue::fail(
                 &file,
                 id,
                 "the session is no longer on the board",
@@ -480,20 +474,14 @@ fn deliver(call: &Call, live: &Live) {
         {
             continue;
         }
-        let text = message["text"].as_str().unwrap_or_default();
-        match crate::phone::answer::send(call, session, text, message["yes"] == true) {
-            Ok(_) => {
-                let _ = crate::phone::serve::queue::remove(&file, id);
-            }
-            Err(e) if e["unanswered"] == true => return,
-            Err(e) => {
-                let _ = crate::phone::serve::queue::fail(
-                    &file,
-                    id,
-                    &crate::sessions::host::client::js_string(&e["message"]),
-                );
-            }
-        }
+        let _ = crate::sessions::input::queue::forward(&file, id, |item| {
+            crate::phone::answer::send(
+                call,
+                session,
+                item["text"].as_str().unwrap(),
+                item["yes"] == true,
+            )
+        });
     }
 }
 
