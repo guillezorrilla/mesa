@@ -1,9 +1,10 @@
+import { AGENT_LOGO_PATHS } from '@mesa/core/browser';
 import { cn } from '@/lib/utils';
-import { AGENT_LOGOS } from './agentLogos';
+import { AGENT_LOGO_COLORS } from './agentLogos';
 
 /** An agent's logo, as orca's provider icons sit beside a usage bar; its first letter without one. */
 export function AgentMark(props: { agent: string; className?: string }) {
-  const logo = AGENT_LOGOS[props.agent];
+  const logo = AGENT_LOGO_PATHS[props.agent];
   if (logo)
     return (
       <svg
@@ -11,9 +12,9 @@ export function AgentMark(props: { agent: string; className?: string }) {
         viewBox="0 0 24 24"
         fill="currentColor"
         data-logo={props.agent}
-        className={cn('size-3.5 shrink-0', logo.className, props.className)}
+        className={cn('size-3.5 shrink-0', AGENT_LOGO_COLORS[props.agent], props.className)}
       >
-        <path d={logo.path} />
+        <path d={logo} />
       </svg>
     );
   return (

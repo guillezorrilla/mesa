@@ -49,6 +49,21 @@ fn listed(s: &Value) -> bool {
     !(setup || run) && (active || recoverable)
 }
 
+/// A session's title in words: its task's (labels.ts `crewTitle`), else, for one named with a
+/// slug, the title of the item it came from, else its own.
+pub fn crew_title(row: &Value, id: &str) -> String {
+    let text = |v: &Value| v.as_str().filter(|t| !t.is_empty()).map(str::to_owned);
+    // Mesa names a session with a slug (auto_name.rs); the item it came from has a title in words.
+    let slug = |n: &str| {
+        n.contains('-')
+            && n.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    text(&row["taskTitle"])
+        .or_else(|| text(&row["from"]["title"]).filter(|_| row["name"].as_str().is_some_and(slug)))
+        .unwrap_or_else(|| crate::sessions::record::store::title(row, id))
+}
+
 /// `toPhoneRow`.
 pub fn to_phone_row(row: &Value) -> Value {
     let id = row["id"].as_str().unwrap_or_default();
@@ -58,7 +73,7 @@ pub fn to_phone_row(row: &Value) -> Value {
     };
     let mut out = json!({
         "id": id,
-        "title": crate::sessions::record::store::title(row, id),
+        "title": crew_title(row, id),
         "project": row.get("project").cloned().unwrap_or(Value::Null),
         "state": row["lastState"]["state"],
         "since": row["lastState"]["at"],
@@ -67,6 +82,12 @@ pub fn to_phone_row(row: &Value) -> Value {
     });
     if row["agent"] == "terminal" {
         out["terminal"] = json!(true);
+    } else if truthy(&row["agent"]) {
+        out["agent"] = row["agent"].clone();
+    }
+    // The session it reports to now (parentNow follows a handoff), so a crew reads as one block.
+    if truthy(&row["parentNow"]) {
+        out["parent"] = row["parentNow"].clone();
     }
     out
 }
@@ -258,6 +279,26 @@ mod tests {
         assert_eq!(phone["title"], "Fix it");
         assert_eq!(phone["context"], 42);
         assert_eq!(phone["project"], Value::Null);
+        assert_eq!(phone["agent"], "claude");
+        assert!(phone.get("parent").is_none());
+        let mut worker = row.clone();
+        worker["parentNow"] = json!("c0c0c0c0");
+        worker["name"] = json!("tide-legend");
+        worker["taskTitle"] = json!("Show the tide legend");
+        let worker = to_phone_row(&worker);
+        assert_eq!(worker["parent"], "c0c0c0c0");
+        assert_eq!(worker["title"], "Show the tide legend");
+        let mut imported = row.clone();
+        imported["name"] = json!("tide-legend");
+        imported["from"] = json!({"title": "Legend for the tide map"});
+        assert_eq!(crew_title(&imported, "x"), "Legend for the tide map");
+        imported["name"] = json!("My legend");
+        assert_eq!(crew_title(&imported, "x"), "My legend");
+        let mut plain = row.clone();
+        plain["agent"] = json!("terminal");
+        let plain = to_phone_row(&plain);
+        assert_eq!(plain["terminal"], true);
+        assert!(plain.get("agent").is_none());
         let mut run = row.clone();
         run["kind"] = json!("run");
         assert!(!listed(&run));

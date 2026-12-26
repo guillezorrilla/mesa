@@ -32,6 +32,10 @@ export const phoneRow = z.object({
   queued: z.number().optional(),
   /** A plain terminal session (CONTEXT.md): no replies; typed into a line or a key at a time. */
   terminal: z.literal(true).optional(),
+  /** Its agent (AGENT_NAMES), as a string like `state`; a terminal and an older Mac send none. */
+  agent: z.string().optional(),
+  /** The session it reports to now, so a crew lists as one block; none for one that has none. */
+  parent: z.string().optional(),
 });
 export type PhoneRow = z.infer<typeof phoneRow>;
 

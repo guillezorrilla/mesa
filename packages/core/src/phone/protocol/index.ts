@@ -1,6 +1,8 @@
 // The pairing protocol (`@mesa/core/phone`): what the phone app bundles from core, and nothing else
 // but the pure words, clip, local day, session state sets, prompt title, diff lines, push modes, agent
-// names, and the screen chrome filter its screens share with the desktop.
+// names and logos, the General project's label, and the screen chrome filter its screens share with the desktop.
+
+export { AGENT_LOGO_PATHS } from '../../agents/logos.js';
 export { AGENT_LABELS, AGENT_NAMES, agentLabel } from '../../agents/names.js';
 export { runSentence } from '../../agents/step-words.js';
 export { DIFF_START, type DiffLine, diffLines, noteLines } from '../../git/diff-lines.js';
@@ -13,6 +15,7 @@ export { CHECK_STATES } from '../../prs/check-list.js';
 export { REVIEW_WAYS } from '../../prs/defaults.js';
 export { MERGE_LABELS, MERGE_METHODS, type MergeMethod } from '../../prs/merge-methods.js';
 export { promptTitle, typedAnswerHint } from '../../sessions/answer/title.js';
+export { GENERAL_PROJECT, projectLabel } from '../../sessions/record/general.js';
 export { BUSY_STATES, FINAL_STATES, WAITING_STATES } from '../../sessions/record/states.js';
 export { withoutChrome } from '../../sessions/window/screen-chrome.js';
 export { groupByStatus } from '../../tickets/status-groups.js';
