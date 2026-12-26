@@ -98,6 +98,8 @@ export function ActionDialog(props: {
         <form
           className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]"
           onSubmit={(e) => {
+            // A nested dialog's form submits through its React portal.
+            if (e.target !== e.currentTarget) return;
             e.preventDefault();
             props.onSubmit(e.currentTarget);
           }}
