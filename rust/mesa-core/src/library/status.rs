@@ -103,6 +103,7 @@ fn shown(call: &Call, state: &State) -> Result<(Value, String), Failure> {
             crate::library::setup::start::no_approval(Host::of(&state.url), state.started)
         ));
     }
+    lines.extend(state.missing.iter().cloned());
     let refused = state.refused.iter();
     lines.extend(refused.map(|r| format!("! refused {}", r.words())));
     lines.extend(
