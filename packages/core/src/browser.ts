@@ -47,6 +47,7 @@ export {
   cloudGroupSummary,
   consoleUrl,
   entryConsoleUrl,
+  entryQuery,
   groupQuery,
 } from './logs/cloud-copy.js';
 export {

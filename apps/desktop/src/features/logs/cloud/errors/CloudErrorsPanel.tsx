@@ -40,8 +40,8 @@ export function CloudErrorsPanel(props: {
   filters: CloudFilters;
   /** Names the read in the status line: its projects and env. */
   reading: string;
-  onAsk: (group: CloudErrorGroup) => void;
-  onExplore: (query: CloudFilters) => void;
+  onAsked: () => void;
+  onExplore: (query: CloudFilters, group: CloudErrorGroup) => void;
   onSession: (id: string) => void;
 }) {
   const errors = useOptional('logs.errors', props.filters);
@@ -183,9 +183,13 @@ export function CloudErrorsPanel(props: {
               filters={props.filters}
               deploys={deploys}
               onSelect={setSelected}
-              onAsk={props.onAsk}
+              onAsked={props.onAsked}
+              onCarry={cloudSession.carry}
               onFix={cloudSession.fix}
-              onExplore={props.onExplore}
+              onExplore={(query) => {
+                setSelected(chosenKey);
+                props.onExplore(query, chosen);
+              }}
             />
           ) : waiting && !shown ? (
             <ErrorsSkeleton part="detail" />
