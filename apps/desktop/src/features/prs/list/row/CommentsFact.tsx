@@ -13,7 +13,7 @@ export function CommentsFact({ threads }: Pick<PrRow, 'threads'>) {
         {threads.open ? `${threads.open} open` : 'All resolved'}
       </span>
       {threads.replied > 0 && (
-        <span className="rounded-full bg-state-waiting/20 px-2 text-state-waiting text-xs">
+        <span className="rounded-full bg-state-waiting/15 px-2 text-state-waiting text-xs">
           {threads.replied} new
         </span>
       )}

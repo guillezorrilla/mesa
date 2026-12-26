@@ -30,7 +30,7 @@ export function CommentCard(props: {
           {comment.url && (
             <ExternalLink
               href={comment.url}
-              className="rounded-sm p-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="rounded-sm p-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80"
             >
               <ExternalIcon aria-label="Open the comment" className="size-3.5" />
             </ExternalLink>
@@ -58,7 +58,7 @@ export function CommentCard(props: {
         <button
           type="button"
           title={place}
-          className="justify-self-start break-all rounded-sm text-left font-mono text-primary text-xs outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="justify-self-start break-all rounded-sm text-left font-mono text-primary text-xs outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/80"
           onClick={() => props.onOpenFile(path, line ?? undefined)}
         >
           {place}

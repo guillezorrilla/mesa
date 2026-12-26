@@ -26,7 +26,7 @@ export function AnswerCard(props: {
       title={`${agentWord(agent)} answered`}
       end={<span className="pr-2">Only you see it</span>}
     >
-      <div className="mb-3 border-l-2 pl-3 opacity-80">
+      <div className="mb-3 border-l-2 pl-3">
         <SaidText text={question} />
       </div>
       <SaidText text={answer} />

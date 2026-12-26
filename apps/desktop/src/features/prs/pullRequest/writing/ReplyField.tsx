@@ -26,7 +26,7 @@ export function ReplyField(props: {
           closed.current = false;
         }}
         type="button"
-        className="h-9 w-full cursor-text truncate rounded-md border border-input bg-background px-3 text-left text-muted-foreground text-sm outline-none hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="h-9 w-full cursor-text truncate rounded-md border border-input bg-background px-3 text-left text-muted-foreground text-sm outline-none hover:border-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/80"
         onClick={() => writing.open(id)}
       >
         {words}

@@ -1,6 +1,7 @@
 import { PR_CLIS } from '@mesa/core/browser';
 import { Check, Copy, Loader2, SquareTerminal } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -57,14 +58,7 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
   const command = (text: string) => (
     <span className="inline-flex items-center gap-1">
       <code className="font-mono text-xs text-foreground">{text}</code>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Copy ${text}`}
-        onClick={() => void copy(text)}
-      >
-        <Copy aria-hidden className="size-3" />
-      </Button>
+      <IconButton label={`Copy ${text}`} icon={Copy} onClick={() => void copy(text)} />
     </span>
   );
 
