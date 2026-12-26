@@ -96,7 +96,7 @@ export function ErrorOccurrencesPanel(props: {
           </Button>
         )}
         <Button size="sm" variant="ghost" className="h-7" onClick={props.onExplore}>
-          <ScanSearch aria-hidden /> Open all in Explorer
+          <ScanSearch aria-hidden /> Open all in Logs Explorer
         </Button>
       </div>
     </div>

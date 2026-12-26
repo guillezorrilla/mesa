@@ -57,7 +57,7 @@ test('Search and the places stay out of the scroll that holds the bots and the p
     'Tasks',
     'Reviews, 1 waiting',
     'Automations',
-    'Logs',
+    'Cloud logs',
   ]);
   expect(top?.contains(byTestId('search-trigger')[0] ?? null)).toBe(true);
   expect(scroll?.contains(top ?? null)).toBe(false);

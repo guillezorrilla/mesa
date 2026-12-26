@@ -182,7 +182,7 @@ export function ErrorDetailPanel(props: {
                   <dd key={value}>
                     <button
                       type="button"
-                      title={`Open these with ${facet.key} = ${value} in Explorer`}
+                      title={`Open these with ${facet.key} = ${value} in Logs Explorer`}
                       className="rounded bg-muted px-1.5 font-mono text-[11px] hover:bg-accent"
                       onClick={() => explore(fieldClause(facet.key, value))}
                     >
