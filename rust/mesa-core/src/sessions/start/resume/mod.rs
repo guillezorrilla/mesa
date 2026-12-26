@@ -10,7 +10,6 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::command as agents;
 use crate::cli::dispatch::Call;
 use crate::sessions::start::launch::{Ctx, GENERAL, Refusal};
 
@@ -38,10 +37,9 @@ pub fn resume(
         return Some(Err((failure.code, failure.message)));
     }
     let project = text("project")?.to_owned();
-    let Some(conversation) = text("backgroundId")
-        .or(text("agentSessionId"))
-        .map(str::to_owned)
-    else {
+    if text("backgroundId").or(text("agentSessionId")).is_none()
+        && !super::restart::unprompted(ctx, old)
+    {
         let open = if project == GENERAL {
             "--general"
         } else {
@@ -129,7 +127,6 @@ pub fn resume(
     };
     let codex_untrusted = crate::sessions::start::open::codex_untrusted(ctx, &agent)?;
     let carried = crate::sessions::start::additional::carried(call, old)?;
-    let dirs = crate::sessions::start::additional::dirs(old);
     let deny = crate::bots::advisor::link::deny_again(call, &agent, old);
     let mut fields = Map::new();
     fields.insert("project".into(), json!(project));
@@ -187,6 +184,7 @@ pub fn resume(
     {
         fields.insert("agentMode".into(), json!(mode));
     }
+    super::restart::prepare(ctx, old, &mut fields, &folder);
     fields.insert("resumedFrom".into(), json!(id));
     let claimed = std::cell::RefCell::new(None::<String>);
     let prepare = |created: Map<String, Value>| {
@@ -203,26 +201,7 @@ pub fn resume(
         free.then(|| *claimed.borrow_mut() = Some(new))?;
         Some(created)
     };
-    let reads = crate::bots::home::reads::of(old);
-    let launch = agents::Launch {
-        defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &fields),
-        model: text("model"),
-        effort: text("effort"),
-        reads: reads.as_deref(),
-    };
-    let mode = text("mode");
-    let command = |r: &Map<String, Value>| {
-        let resume = agents::Resume {
-            id: r.get("id")?.as_str()?,
-            logs: &ctx.logs,
-            conversation: &conversation,
-            folder: &folder,
-            mode,
-            dirs: &dirs,
-            disallowed: &deny,
-        };
-        agents::resume_command(&agent, &launch, &resume)
-    };
+    let command = |r: &Map<String, Value>| super::restart::command(ctx, r, &folder, &deny);
     let start = crate::sessions::start::launch::Start {
         carried,
         additional: Vec::new(),

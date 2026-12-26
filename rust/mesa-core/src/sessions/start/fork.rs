@@ -235,7 +235,8 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
             }
         }
         // A bot's or a share's is its permissionMode.
-        if !source.contains_key("permissionMode")
+        if agent != "codex"
+            && !source.contains_key("permissionMode")
             && let Some(mode) = crate::sessions::host::mode_kept::mode_kept(call, &source)
         {
             fields.insert("agentMode".into(), json!(mode));

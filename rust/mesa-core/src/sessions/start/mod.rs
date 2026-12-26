@@ -10,6 +10,7 @@ pub mod open;
 pub mod open_command;
 pub mod queue;
 pub mod receipt;
+pub(crate) mod restart;
 pub mod resume;
 pub mod setup;
 pub mod swap;

@@ -224,12 +224,12 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         sessions,
         limits: crate::usage::limits::plan_limits::file(call),
     });
-    let switched = record
-        .get("events")
-        .and_then(Value::as_array)
-        .is_some_and(|events| events.iter().any(|e| e["type"] == "switched"));
-    let goal = noted_goal(text("goal"), text("setupSession"))
-        .filter(|_| !resume && fork.is_none() && !switched);
+    let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| {
+        !resume
+            && fork.is_none()
+            && !record.contains_key("resumedFrom")
+            && super::mode_kept::started_at(&record).is_empty()
+    });
     // The socket first: a second host is refused before it starts an agent on the conversation.
     let listener = match crate::sessions::host::client::serve(&socket) {
         Ok(listener) => listener,
@@ -257,6 +257,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         for mode in modes.given().into_iter().filter(|_| carried) {
             session.journal("sent", json!({"type": "mode", "mode": mode}));
         }
+        runner.set_model(launch.model, launch.effort);
         modes.give(&runner);
     }
     {
@@ -277,6 +278,17 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             Some(Some(value)) => crate::shared::formats::js_json::as_js(&value),
             _ => json!(line),
         };
+        // A reader can switch views as soon as the open reply makes the controls visible.
+        if let Some(sid) = signal.as_ref().and_then(|s| s.session_id.as_deref())
+            && !sid.is_empty()
+            && s.recorded.as_deref() != Some(sid)
+            && let Some(Ok(_)) =
+                crate::sessions::record::store::update(&on_session.sessions, &on_session.id, |_| {
+                    vec![("agentSessionId", Some(json!(sid)))]
+                })
+        {
+            s.recorded = Some(sid.to_owned());
+        }
         on_session.journal("event", raw.clone());
         if let Some(log) = &mut s.unhooked {
             log.saw(&raw);
@@ -322,6 +334,11 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         } else {
             on_session.journal("sent", request.clone());
             let request_id = text("requestId").unwrap_or_default();
+            if matches!(kind, "allow" | "deny")
+                && let Some(log) = &mut s.unhooked
+            {
+                log.resolved(request_id);
+            }
             match kind {
                 "allow" => {
                     on_runner.allow(request_id, &request["input"], request.get("permissions"))
@@ -406,13 +423,5 @@ fn apply(s: &mut Status, session: &Session, signal: Signal) {
     }
     if let Some(cost) = signal.cost {
         s.cost = cost;
-    }
-    if let Some(sid) = signal.session_id.filter(|sid| !sid.is_empty())
-        && s.recorded.as_deref() != Some(sid.as_str())
-    {
-        s.recorded = Some(sid.clone());
-        let _ = crate::sessions::record::store::update(&session.sessions, &session.id, |_| {
-            vec![("agentSessionId", Some(json!(sid)))]
-        });
     }
 }
