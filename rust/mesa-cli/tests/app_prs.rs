@@ -1659,15 +1659,27 @@ fn prs_start_names_the_agents_review_skill() {
         ("antigravity", "/code-review"),
     ] {
         let live = reviewable();
-        live.tool("codex", "echo 'codex-cli 0.180.0'\n");
-        live.tool("agy", "echo 1.6.4\n");
+        for (tool, version) in [("codex", "codex-cli 0.180.0"), ("agy", "1.6.4")] {
+            live.tool(
+                tool,
+                &format!(
+                    r#"if [ "$1" = --version ]; then echo '{version}'; exit 0; fi
+printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
+exec cat >/dev/null
+"#
+                ),
+            );
+        }
         live.write(
             "code/lantern-cove/mesa.yaml",
             &format!("name: lantern-cove\nagent: {agent}\n"),
         );
         let said = live.json(&START, &[]);
-        let record = bots::record(&live, said["data"]["session"].as_str().unwrap());
+        let id = said["data"]["session"].as_str().unwrap();
+        let argv = bots::argv(&live, id);
+        let record = bots::record(&live, id);
         let goal = record["goal"].as_str().unwrap();
+        assert!(argv.contains(goal), "{agent}: {argv}");
         assert!(
             goal.starts_with(&format!("Review PR #12 with {skill} ")),
             "{goal}"
