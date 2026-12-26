@@ -145,7 +145,11 @@ export function useChatScroll(
         return;
       }
       const index = ids.indexOf(saved.id);
-      if (index < 0) return;
+      if (index < 0) {
+        // A Run tab or a newly folded group can remove the anchored row.
+        toBottom();
+        return;
+      }
 
       let y = el.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
       for (const id of ids.slice(0, index)) y += sizes.current.get(id) ?? ESTIMATE;

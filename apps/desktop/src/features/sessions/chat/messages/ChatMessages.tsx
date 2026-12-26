@@ -49,6 +49,7 @@ export function ChatMessages(props: {
       <>
         {item.from === 'command' ? (
           <CommandRow
+            key={String(item === newestCard)}
             message={item}
             sessionId={props.sessionId}
             placed={cards?.get(item)}
@@ -58,7 +59,7 @@ export function ChatMessages(props: {
             onFocusComposer={props.onFocusComposer}
           />
         ) : item.from !== 'steps' && item.reports ? (
-          <ReportCard reports={item.reports} text={item.text} />
+          <ReportCard id={item.id} reports={item.reports} text={item.text} />
         ) : (
           <ChatRow message={item} onCopyCode={props.onCopyCode} />
         )}
@@ -83,7 +84,7 @@ export function ChatMessages(props: {
     if (row.kind === 'run') return <RunRow key={row.run.id} run={row.run} prompt={row.prompt} />;
     if (row.kind === 'worked')
       return (
-        <WorkedRow key={row.id} seconds={row.seconds}>
+        <WorkedRow id={row.id} key={row.id} seconds={row.seconds}>
           {() => row.items.map((item) => <Fragment key={item.id}>{message(item, true)}</Fragment>)}
         </WorkedRow>
       );

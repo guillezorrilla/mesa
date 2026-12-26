@@ -470,12 +470,22 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
     Reflect.deleteProperty(document, 'compatMode');
     vi.restoreAllMocks();
     localStorage.removeItem('mesa.chat.default.reading');
+    localStorage.removeItem('mesa.chat.default.ccddbb11');
   });
   localStorage.setItem('mesa.chat.default.ccddbb11', JSON.stringify('r107'));
   const messages: ChatItem[] = [];
   for (let i = 1; i <= 108; i++) {
     const turnId = `q${i}`;
     messages.push({ ...said('you', `Survey ${i}`, turnId), turnId });
+    if (i === 4)
+      messages.push({
+        turnId,
+        from: 'steps',
+        id: 'survey',
+        at,
+        text: 'Read schedule',
+        steps: [{ id: 'file', line: 'Read dock schedule', status: 'done' }],
+      });
     if (i === 3)
       messages.push({
         turnId,
@@ -546,6 +556,10 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
   expect(document.querySelectorAll('[data-chat-row]').length).toBeLessThan(40);
   const edit = () =>
     document.querySelector<HTMLButtonElement>('[data-step-id="wick"] button') ?? undefined;
+  const work = () =>
+    document.querySelector<HTMLButtonElement>('[data-chat-row="worked:survey"] button') ??
+    undefined;
+  await click(work());
   await click(edit());
   expect(document.body.textContent).toContain('+bright');
   await press(input, 'Enter');
@@ -553,6 +567,7 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
   expect(document.querySelector('search')?.textContent).toContain('2 of 2');
   await press(input, 'Enter', { shiftKey: true });
   expect(edit()?.getAttribute('aria-expanded')).toBe('true');
+  expect(work()?.getAttribute('aria-expanded')).toBe('true');
   await press(input, 'Escape');
   expect(document.activeElement).toBe(composer());
   await click(button('Turn 108: Survey 108'));

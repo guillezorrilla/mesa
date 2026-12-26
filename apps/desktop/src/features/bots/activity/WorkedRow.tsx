@@ -1,10 +1,12 @@
 import { duration } from '@mesa/core/browser';
 import { ChevronRight } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, use } from 'react';
+import { ChatReading, useRowChoice } from '@/features/sessions/chat/reading/reading';
 
 /** A finished turn's work in one line, which opens to its steps and what was said between them. */
-export function WorkedRow(props: { seconds: number; children: () => ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function WorkedRow(props: { id: string; seconds: number; children: () => ReactNode }) {
+  const { settings } = use(ChatReading);
+  const [open, setOpen] = useRowChoice(props.id, settings.steps || settings.thinking);
   return (
     <li className="border-b pb-2.5 text-[15px] text-muted-foreground">
       <button

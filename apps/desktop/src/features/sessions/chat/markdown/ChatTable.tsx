@@ -17,7 +17,11 @@ export function ChatTable({ children }: { children: ReactNode }) {
         />
       </div>
       <div
-        className={cn('overflow-x-auto', wide && '[&_table]:min-w-max [&_td]:whitespace-nowrap')}
+        className={cn(
+          'overflow-x-auto',
+          wide &&
+            'mx-[min(0px,calc(50%_-_50cqw_+_1.5rem))] [&_table]:min-w-max [&_td]:whitespace-nowrap',
+        )}
       >
         {children}
       </div>

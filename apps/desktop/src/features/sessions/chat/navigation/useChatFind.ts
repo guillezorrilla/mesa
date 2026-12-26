@@ -42,6 +42,7 @@ export function useChatFind(
   const begin = () => {
     if (!open) previous.current = list.current?.ownerDocument.activeElement as HTMLElement | null;
     show(true);
+    input.current?.focus();
     input.current?.select();
   };
   const close = () => {

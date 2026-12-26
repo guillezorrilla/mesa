@@ -134,7 +134,11 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         ? 'max-w-[78rem]'
         : undefined,
   );
-  const announcement = useSettledReply(read.chat?.messages);
+  const announcement = useSettledReply(
+    props.run
+      ? transcript.rows.flatMap((row) => (row.kind === 'message' ? [row.message] : []))
+      : read.chat?.messages,
+  );
   const copy = useCopyCode();
   const messages = chat?.messages ?? [];
   /** It goes on from a share, whose conversation comes before its own first message. */
@@ -157,7 +161,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
   const find = useChatFind(transcript.rows, scroll.list, scroll.jump, searching, showFind);
   useChatJump(scroll.list, transcript.rows, scroll.jump, history.request);
   const divider = useReadingPosition(
-    props.sessionId + (props.run?.id ?? ''),
+    props.run ? `${props.sessionId}.${props.run.id}` : props.sessionId,
     transcript.rows,
     scroll.atBottom,
     scroll.first,
@@ -190,7 +194,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
           // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard readers scroll the transcript with Page Up and Down.
           tabIndex={0}
           data-testid="chat-messages"
-          className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] data-[stats=false]:[&_[data-turn-stats]]:hidden [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]"
+          className="min-h-0 flex-1 overflow-y-auto [container-type:inline-size] [overflow-anchor:none] data-[stats=false]:[&_[data-turn-stats]]:hidden [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]"
           onScroll={onScroll}
         >
           <div className={cn(column, 'pt-6 pb-8')}>

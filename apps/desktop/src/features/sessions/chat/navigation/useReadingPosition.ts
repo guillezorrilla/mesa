@@ -2,6 +2,7 @@ import type { ChatItem } from '@mesa/core';
 import { useEffect, useRef, useState } from 'react';
 import type { HomeRow } from '@/features/bots/activity/homeRows';
 import { useProfileKept } from '@/lib/profileKept';
+import { useResetState } from '@/lib/useResetState';
 import { rowId } from './history';
 
 export function useReadingPosition(
@@ -11,7 +12,7 @@ export function useReadingPosition(
   first: number,
 ) {
   const [saved, keep, ready] = useProfileKept<string | null>('chat', session, null);
-  const [before, setBefore] = useState<string | null>();
+  const [before, setBefore] = useResetState<string | null | undefined>(undefined, session);
   if (ready && before === undefined && rows.length) setBefore(saved);
   const current = rows[bottom ? rows.length - 1 : first];
   const id = current && rowId(current);

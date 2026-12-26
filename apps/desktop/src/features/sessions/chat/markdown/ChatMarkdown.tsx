@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, use } from 'react';
+import { Fragment, lazy, type ReactNode, Suspense, use } from 'react';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { InlineDiagram } from '@/features/files/viewer/diagram/InlineDiagram';
 import { ChatReading } from '../reading/reading';
@@ -38,7 +38,10 @@ function Part({ text, link, image, code, onCopyCode }: Props) {
 }
 
 export function ChatMarkdown({ text, streaming, ...parts }: Props & { streaming?: boolean }) {
-  return blocks(text, !!streaming).map((part) => (
-    <Part key={part.start} {...parts} text={part.text} />
+  return blocks(text, !!streaming).map((part, index) => (
+    <Fragment key={part.start}>
+      {index > 0 && '\n'}
+      <Part {...parts} text={part.text} />
+    </Fragment>
   ));
 }

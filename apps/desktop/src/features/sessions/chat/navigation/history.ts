@@ -15,7 +15,7 @@ export function useHistory(id: string, page: SessionChat | undefined, find: bool
     count: 'all',
   });
   let chat = page;
-  if (page?.more && data) {
+  if (requested && page?.more && data) {
     const before = prefix(data.messages, page.messages);
     const messages = [...before, ...page.messages];
     const activity = page.activity && [
