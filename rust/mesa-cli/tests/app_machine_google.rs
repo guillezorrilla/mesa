@@ -5,7 +5,7 @@ use crate::common;
 
 use std::os::unix::fs::PermissionsExt;
 
-use common::clouds::{at, says};
+use common::clouds::{at, cut_at, says};
 use common::door::{OTHER_KEY, PRINT};
 use common::google::{Google, ONE};
 use serde_json::{Value, json};
@@ -177,110 +177,88 @@ fn without_a_way_to_pay_nothing_is_asked_or_made() {
     assert_eq!(at(&said), ("sign-in", "", "no-tool"), "{said}");
 }
 
-#[test]
-fn what_google_refuses_stops_there_and_goes_on_after_a_fix() {
-    for (call, says_so, part, why) in [
-        (
-            "projects create",
-            "Callers must accept Terms of Service",
-            "network",
-            "terms",
-        ),
-        (
-            "projects create",
-            "You have exceeded your allowed project quota",
-            "network",
-            "projects-full",
-        ),
-        (
-            "billing projects link",
-            "FAILED_PRECONDITION: Precondition check failed.",
-            "network",
-            "billing",
-        ),
-        (
-            "billing projects link",
-            "Cloud billing quota exceeded",
-            "network",
-            "billing-full",
-        ),
-        (
-            "compute networks create",
-            "Quota 'NETWORKS' exceeded.",
-            "network",
-            "networks-full",
-        ),
-        (
-            "compute instances create",
-            "Quota 'CPUS' exceeded.",
-            "create",
-            "quota",
-        ),
-        (
-            "compute instances create",
-            "ZONE_RESOURCE_POOL_EXHAUSTED",
-            "create",
-            "place-full",
-        ),
-        (
-            "compute instances create",
-            "Required 'compute.instances.create' permission",
-            "create",
-            "permission",
-        ),
-    ] {
-        let google = Google::new();
-        google.set("fails", &format!("{call}|{says_so}\n"));
-        let said = google.all(&[]);
-        assert_eq!(at(&said), (part, "", why), "{said}");
-        assert_eq!(said["machine"], "none", "{said}");
-        says(&said, "nothing costs money");
-        google.unset("fails");
-        assert_eq!(at(&google.all(&[])).0, "done");
-        assert_eq!(
-            (google.there("project"), google.there("vm.")),
-            (1, 1),
-            "{call}"
-        );
-    }
+fn resumes_after_refusal(call: &str, says_so: &str, part: &str, why: &str) {
+    let google = Google::new();
+    google.set("fails", &format!("{call}|{says_so}\n"));
+    let said = google.all(&[]);
+    assert_eq!(at(&said), (part, "", why), "{said}");
+    assert_eq!(said["machine"], "none", "{said}");
+    says(&said, "nothing costs money");
+    google.unset("fails");
+    assert_eq!(at(&google.all(&[])).0, "done");
+    assert_eq!(
+        (google.there("project"), google.there("vm.")),
+        (1, 1),
+        "{call}"
+    );
 }
 
 #[test]
-fn a_run_cut_at_any_command_goes_on_and_makes_nothing_twice() {
-    for call in [
+fn a_project_refusal_can_be_fixed() {
+    resumes_after_refusal(
         "projects create",
+        "Callers must accept Terms of Service",
+        "network",
+        "terms",
+    );
+    resumes_after_refusal(
+        "projects create",
+        "You have exceeded your allowed project quota",
+        "network",
+        "projects-full",
+    );
+}
+
+#[test]
+fn a_billing_refusal_can_be_fixed() {
+    resumes_after_refusal(
         "billing projects link",
-        "services enable",
+        "FAILED_PRECONDITION: Precondition check failed.",
+        "network",
+        "billing",
+    );
+    resumes_after_refusal(
+        "billing projects link",
+        "Cloud billing quota exceeded",
+        "network",
+        "billing-full",
+    );
+}
+
+#[test]
+fn a_network_refusal_can_be_fixed() {
+    resumes_after_refusal(
         "compute networks create",
-        "compute networks subnets create",
-        "compute firewall-rules create",
-        "compute networks get-effective-firewalls",
+        "Quota 'NETWORKS' exceeded.",
+        "network",
+        "networks-full",
+    );
+}
+
+#[test]
+fn an_instance_refusal_can_be_fixed() {
+    resumes_after_refusal(
         "compute instances create",
-        "compute instances get-guest-attributes",
-    ] {
-        let google = Google::new();
-        google.set("cut", call);
-        let args = [
-            "machines",
-            "create",
-            "google",
-            "--name",
-            "harbor-box",
-            "--yes",
-            "--json",
-        ];
-        let cut = (0..5).any(|_| google.door.mac.run(&args, "", &[]).0.is_none());
-        assert!(cut, "{call}");
-        let kept = &google.machines()[0];
-        assert!(kept["cloud"]["mark"].is_string(), "{call}: {kept}");
-        let said = google.all(&[]);
-        assert_eq!(at(&said).0, "done", "{call}: {said}");
-        let there = ["project", "network.", "vm.", "disk."].map(|what| google.there(what));
-        assert_eq!(there, [1, 1, 1, 1], "{call}");
-    }
-    // Deleted instead of gone on with.
+        "Quota 'CPUS' exceeded.",
+        "create",
+        "quota",
+    );
+    resumes_after_refusal(
+        "compute instances create",
+        "ZONE_RESOURCE_POOL_EXHAUSTED",
+        "create",
+        "place-full",
+    );
+    resumes_after_refusal(
+        "compute instances create",
+        "Required 'compute.instances.create' permission",
+        "create",
+        "permission",
+    );
+}
+
+fn cut_creation(call: &str) -> Google {
     let google = Google::new();
-    google.set("cut", "compute instances create");
     let args = [
         "machines",
         "create",
@@ -290,7 +268,56 @@ fn a_run_cut_at_any_command_goes_on_and_makes_nothing_twice() {
         "--yes",
         "--json",
     ];
-    while google.door.mac.run(&args, "", &[]).0.is_some() {}
+    let run = || google.door.mac.run(&args, "", &[]).0;
+    assert!(cut_at(&google.folder, call, run), "{call} did not run");
+    google
+}
+
+fn resumes_once(calls: &[&str]) {
+    for &call in calls {
+        let google = cut_creation(call);
+        let kept = &google.machines()[0];
+        assert!(kept["cloud"]["mark"].is_string(), "{call}: {kept}");
+        let said = google.all(&[]);
+        assert_eq!(at(&said).0, "done", "{call}: {said}");
+        let there = ["project", "network.", "vm.", "disk."].map(|what| google.there(what));
+        assert_eq!(there, [1, 1, 1, 1], "{call}");
+    }
+}
+
+#[test]
+fn project_setup_resumes_without_duplicates() {
+    resumes_once(&[
+        "projects create",
+        "billing projects link",
+        "services enable",
+    ]);
+}
+
+#[test]
+fn network_setup_resumes_without_duplicates() {
+    resumes_once(&["compute networks create", "compute networks subnets create"]);
+}
+
+#[test]
+fn firewall_setup_resumes_without_duplicates() {
+    resumes_once(&[
+        "compute firewall-rules create",
+        "compute networks get-effective-firewalls",
+    ]);
+}
+
+#[test]
+fn instance_setup_resumes_without_duplicates() {
+    resumes_once(&[
+        "compute instances create",
+        "compute instances get-guest-attributes",
+    ]);
+}
+
+#[test]
+fn a_machine_cut_after_creation_can_be_deleted() {
+    let google = cut_creation("compute instances create");
     assert_eq!(google.there("vm."), 1);
     assert_eq!(google.delete()["state"], "gone");
     assert_eq!((google.there("vm."), google.there("disk.")), (0, 0));

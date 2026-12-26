@@ -7,10 +7,11 @@ mod gate;
 mod install_location;
 mod machines;
 mod main_only;
+pub use main_only::main_only;
 mod menu;
 mod notifications;
 mod offline;
-mod preview;
+pub mod preview;
 mod profile;
 mod quit;
 mod server;
@@ -94,7 +95,14 @@ pub fn run() {
         .manage(preview::Previews::default())
         .manage(quit::Closing::default())
         .on_window_event(quit::watch)
-        .register_asynchronous_uri_scheme_protocol(preview::SCHEME, preview::serve)
+        .register_asynchronous_uri_scheme_protocol(
+            preview::SCHEME,
+            |context, request, responder| {
+                preview::serve(context, request, responder, |app, machine, args| {
+                    mesa_on(app, machine, args, None, None)
+                })
+            },
+        )
         .setup(move |app| {
             menu::install(app)?;
             install_location::warn(app.handle());
@@ -130,7 +138,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(main_only::main_only(tauri::generate_handler![
+        .invoke_handler(main_only(tauri::generate_handler![
             run_mesa,
             machines::machine_show,
             machines::machine_connect,

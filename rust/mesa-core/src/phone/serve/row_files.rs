@@ -26,7 +26,7 @@ fn record_file(name: &str) -> bool {
 }
 
 /// The watchers; dropping them stops the watch.
-pub struct Watching(#[allow(dead_code)] Vec<notify::RecommendedWatcher>);
+pub type Watching = Vec<notify::RecommendedWatcher>;
 
 /// `watchRowFiles(paths, changed)`.
 pub fn watch(
@@ -110,5 +110,5 @@ pub fn watch(
             watchers.push(watcher);
         }
     }
-    Watching(watchers)
+    watchers
 }
