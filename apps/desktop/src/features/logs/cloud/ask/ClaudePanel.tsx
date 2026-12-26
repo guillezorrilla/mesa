@@ -3,12 +3,11 @@ import { PanelRightClose, SquareArrowOutUpRight, SquarePen } from 'lucide-react'
 import { IconButton } from '@/components/controls/IconButton';
 import { Muted } from '@/components/text/Muted';
 import type { CloudFilters } from '@/lib/client/projects/logs';
-import { CloudProjectDialog } from '../session/CloudProjectDialog';
 import { AskComposerField } from './AskComposerField';
+import { AskDialogs } from './AskDialogs';
 import { AskPendingPanel } from './AskPendingPanel';
 import { AskTurnPanel } from './AskTurnPanel';
 import { askInvestigations } from './askInvestigations';
-import { ProdAskDialog } from './ProdAskDialog';
 import type { useLogAsk } from './useLogAsk';
 
 /**
@@ -96,22 +95,7 @@ export function ClaudePanel(props: {
         onInvestigate={(investigation) => void ask.ask(investigation.question, investigation.over)}
         onAsk={props.onQuestion}
       />
-      {ask.picking && (
-        <CloudProjectDialog
-          title="Read code from which project?"
-          description={`Claude reads this project's code, read-only, to follow the stacks of ${ask.picking.join(', ')}. Asked once: Fix in session uses it too.`}
-          submit="Ask"
-          onPick={(project) => void ask.pick(project)}
-          onCancel={ask.cancelPick}
-        />
-      )}
-      {ask.confirming && (
-        <ProdAskDialog
-          projects={ask.confirming}
-          onConfirm={() => void ask.confirm()}
-          onCancel={ask.cancel}
-        />
-      )}
+      <AskDialogs ask={ask} />
     </aside>
   );
 }

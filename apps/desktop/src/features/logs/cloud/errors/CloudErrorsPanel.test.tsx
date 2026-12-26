@@ -37,7 +37,7 @@ test('the first read shows skeleton rows and a status line naming what it reads;
     <CloudErrorsPanel
       filters={{ env: 'beta' }}
       reading="tide-tables-123 beta"
-      onAsk={() => {}}
+      onAsked={() => {}}
       onExplore={() => {}}
       onSession={() => {}}
     />,
