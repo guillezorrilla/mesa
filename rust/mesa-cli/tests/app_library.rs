@@ -909,7 +909,7 @@ fn an_old_name_that_is_not_utf_8_stops_no_join_and_signs_nothing() {
 }
 
 #[test]
-fn reads_a_signed_library_once() {
+fn bounds_git_calls_for_signed_join_and_take() {
     let company = Company::new();
     company.live.tool(
         "git",

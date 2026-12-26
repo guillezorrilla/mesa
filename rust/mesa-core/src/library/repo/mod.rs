@@ -34,6 +34,8 @@ pub(super) const MARKS: &str = "refs/tags/";
 /// The two kinds of marks: an approved version, and a change of roles.
 pub const APPROVED: &str = "approved-";
 pub const ROLES: &str = "roles-";
+// Fetch roles last so they are never older than the versions they answer for.
+const MARK_KINDS: [&str; 2] = [APPROVED, ROLES];
 const FILES: usize = 5_000;
 const FILE_BYTES: usize = 10 << 20;
 const ALL_BYTES: usize = 50 << 20;

@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 
-use super::{APPROVED, Entry, MAIN, MARKS, ROLES, Repo, log::Commit};
+use super::{Entry, MAIN, MARK_KINDS, MARKS, Repo, log::Commit};
 
 #[derive(Default)]
 pub(crate) struct Reads {
@@ -95,7 +95,7 @@ impl Repo {
 
     fn batch(&self) -> Option<HashMap<String, Vec<u8>>> {
         let mut wanted = Vec::new();
-        for kind in [APPROVED, ROLES] {
+        for kind in MARK_KINDS {
             wanted.extend(self.marks(kind).into_iter().map(|(_, id)| (id, "tag")));
         }
         wanted.extend(self.history()?.iter().map(|c| (c.id.clone(), "commit")));
