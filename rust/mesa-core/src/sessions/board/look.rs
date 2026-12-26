@@ -17,6 +17,7 @@ use crate::sessions::board::faro::{self, Signals, Window, ms};
 use crate::sessions::board::line_counts::{keep_line_counts, line_counts};
 use crate::sessions::board::pull_requests::pull_requests;
 use crate::sessions::board::successors::parents_now;
+use crate::sessions::native::history;
 use crate::sessions::window::tmux::Failed;
 
 const RECENT_MS: i64 = 24 * 60 * 60 * 1000;
@@ -259,6 +260,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             || ["done", "failed", "stopped"]
                 .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
     };
+    let codex_index = history::codex_home(&home).join("session_index.jsonl");
     let mut managed = Vec::new();
     for found in &in_scope {
         let id = found["id"].as_str()?.to_owned();
@@ -272,6 +274,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             terminal_row(found, window, &kids, &now, now_ms, &socket, &mut events)?
         } else {
             let seen = Seen {
+                codex_index: &codex_index,
                 listed_as: listed_as.get(&id),
                 read: read.get(&id).map(String::as_str),
                 supervise,
@@ -751,6 +754,7 @@ struct Learned<'a> {
 /// What one look saw of a session beside its window: the process the listing names for it, and
 /// the agent session id read for an agent that picks its own.
 struct Seen<'a> {
+    codex_index: &'a Path,
     listed_as: Option<&'a Value>,
     read: Option<&'a str>,
     /// The supervising model and the placements file, when a model places unsure rows.
@@ -1183,8 +1187,19 @@ fn agent_row(
         .and_then(|l| l["agentSessionId"].as_str())
         .filter(|m| Some(*m) != found["agentSessionId"].as_str());
     let agent_session_id = moved.or(seen.read);
-    let agent_name = listed
-        .and_then(|l| l["name"].as_str())
+    // Codex records /rename in its thread index even when no process is listed.
+    let thread_name = if agent == "codex" && !ended {
+        agent_session_id
+            .or_else(|| found["agentSessionId"].as_str())
+            .and_then(|id| history::codex_name(seen.codex_index, id))
+            .and_then(history::plain)
+            .flatten()
+    } else {
+        None
+    };
+    let agent_name = thread_name
+        .as_deref()
+        .or_else(|| listed.and_then(|l| l["name"].as_str()))
         .filter(|n| !n.is_empty() && Some(*n) != found["agentName"].as_str());
     let saved = if changed || agent_session_id.is_some() || agent_name.is_some() {
         let learned = Learned {

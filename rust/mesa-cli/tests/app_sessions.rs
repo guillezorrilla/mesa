@@ -495,3 +495,28 @@ fn a_record_that_does_not_read_is_still_told() {
     let why = common::message(&said);
     assert!(why.ends_with("a session record does not read"), "{said}");
 }
+
+#[test]
+fn sessions_follow_codex_rename_without_a_listing() {
+    let live = Live::new();
+    let id = "aa000001";
+    let thread = "5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e11";
+    live.session(
+        id,
+        serde_json::json!({"agent":"codex","agentSessionId":thread,"agentName":"auto-title"}),
+    );
+    let board = || live.json(&["sessions", "--full", "--json"], &[])["data"][0].clone();
+    assert_eq!(board()["agentName"], "auto-title");
+    let index = ".codex/session_index.jsonl";
+    let first = format!("{{\"id\":\"{thread}\",\"thread_name\":\"tides\"}}\n");
+    live.write(index, &first);
+    assert_eq!(board()["agentName"], "tides");
+    live.json(&["rename", id, "mine", "--json"], &[]);
+    live.write(
+        index,
+        &format!("{first}{{\"id\":\"{thread}\",\"thread_name\":\"harbor\"}}\n"),
+    );
+    let row = board();
+    assert_eq!(row["agentName"], "harbor");
+    assert_eq!(row["name"], "mine");
+}
