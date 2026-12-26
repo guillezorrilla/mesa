@@ -10,7 +10,7 @@ import {
   PinOff,
   Quote,
 } from 'lucide-react';
-import { type ReactNode, use, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, use, useLayoutEffect, useRef } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { useToast } from '@/components/status/Toast';
 import {
@@ -22,6 +22,7 @@ import {
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { cn } from '@/lib/utils';
 import { MessageTime } from '../messages/MessageTime';
+import { useRowChoice } from '../reading/reading';
 import { ReplyFooter } from './ReplyFooter';
 import { MessageContext } from './useMessageActions';
 
@@ -35,7 +36,7 @@ export function MessageActions({
   const a = use(MessageContext);
   const { clipboard } = usePlatform();
   const toast = useToast();
-  const [raw, setRaw] = useState(false);
+  const [raw, setRaw] = useRowChoice(`raw:${message.id}`, false);
   const top = useRef<number>(undefined);
   const row = useRef<HTMLLIElement>(null);
   const content = useRef<HTMLDivElement>(null);

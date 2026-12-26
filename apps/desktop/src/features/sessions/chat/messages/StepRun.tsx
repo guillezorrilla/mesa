@@ -1,8 +1,9 @@
 import type { ChatRun, ChatStepLine } from '@mesa/core';
 import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { use } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { ChatReading, useRowChoice } from '../reading/reading';
 import { ThinkingBlock } from '../work/ThinkingBlock';
 import { ToolRow } from '../work/ToolRow';
 import { MessageTime } from './MessageTime';
@@ -10,8 +11,9 @@ import { PathText } from './PathText';
 
 /** Retain the plain summary and linked paths of older, summary-only conversations. */
 function Summary({ run }: { run: ChatRun }) {
+  const [open, setOpen] = useRowChoice(run.id, use(ChatReading).settings.steps);
   return (
-    <details className="group">
+    <details className="group" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md hover:text-foreground [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden className="size-3.5 group-open:rotate-90" />
         {run.text}
@@ -36,7 +38,11 @@ function Summary({ run }: { run: ChatRun }) {
 }
 
 export function StepRun({ run }: { run: ChatRun }) {
-  const [open, setOpen] = useState(false);
+  const { settings } = use(ChatReading);
+  const [open, setOpen] = useRowChoice(
+    run.id,
+    settings.steps || (settings.thinking && run.steps.some((step) => step.kind === 'thought')),
+  );
   const rows = new Map<string, ChatStepLine[]>();
   for (const step of run.steps) {
     if (!open && !step.visible) continue;

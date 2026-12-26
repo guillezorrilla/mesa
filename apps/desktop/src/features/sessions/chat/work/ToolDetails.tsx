@@ -1,7 +1,7 @@
 import type { ChatStepLine } from '@mesa/core';
-import { useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { cn } from '@/lib/utils';
+import { useRowChoice } from '../reading/reading';
 
 function formatted(text: string) {
   try {
@@ -12,8 +12,8 @@ function formatted(text: string) {
 }
 
 export function ToolDetails({ step }: { step: ChatStepLine }) {
-  const [tab, setTab] = useState<'input' | 'output'>();
-  const [mode, setMode] = useState<'formatted' | 'raw'>('formatted');
+  const [tab, setTab] = useRowChoice<'input' | 'output' | undefined>(`tab:${step.id}`, undefined);
+  const [mode, setMode] = useRowChoice<'formatted' | 'raw'>(`mode:${step.id}`, 'formatted');
   const section = tab ?? (step.output ? 'output' : 'input');
   const payload = step[section];
   return (
