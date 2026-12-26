@@ -1,9 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import type { turns } from './history';
-
-type Turn = ReturnType<typeof turns>[number];
+import type { Turn } from './history';
 
 // Bound the number of marks without skipping turns when using the arrow keys.
 const marks = 45;
@@ -45,15 +43,9 @@ export function TurnMinimap({
         const start = Math.ceil((i * turns.length) / count);
         const end = Math.ceil(((i + 1) * turns.length) / count) - 1;
         const index =
-          slot === i && bucket(selected) !== i
-            ? focused
-            : bucket(selected) === i
-              ? selected
-              : bucket(current) === i
-                ? current
-                : i === count - 1
-                  ? end
-                  : start;
+          [selected, focused, current].find((n) => bucket(n) === i) ??
+          (i === count - 1 ? end : start);
+        const keyboardIndex = slot === i ? focused : index;
         const turn = turns[index];
         if (!turn) return null;
         const distance = cursor === undefined ? Infinity : Math.abs(i - bucket(cursor));
@@ -86,8 +78,8 @@ export function TurnMinimap({
                 onKeyDown={(event) => {
                   const next = (
                     {
-                      ArrowUp: (slot === i ? focused : index) - 1,
-                      ArrowDown: (slot === i ? focused : index) + 1,
+                      ArrowUp: keyboardIndex - 1,
+                      ArrowDown: keyboardIndex + 1,
                       Home: 0,
                       End: turns.length - 1,
                     } as Record<string, number>
@@ -95,10 +87,9 @@ export function TurnMinimap({
                   if (next === undefined) return;
                   event.preventDefault();
                   if (!turns[next]) return;
-                  event.currentTarget
-                    .closest('nav')
+                  nav.current
                     ?.querySelectorAll('button')
-                    [bucket(next)]?.focus();
+                    [bucket(next)]?.focus({ preventScroll: true });
                   point(undefined);
                   select(turns[next].id);
                 }}

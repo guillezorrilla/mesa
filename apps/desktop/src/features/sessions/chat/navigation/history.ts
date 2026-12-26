@@ -39,7 +39,7 @@ function prefix<T extends { id: string }>(all: T[], latest: T[]) {
   return end < 0 ? all : all.slice(0, end);
 }
 
-export function useRows(read: ChatRead & { cards?: boolean }, working: boolean, run?: string) {
+export function useRows(read: ChatRead, working: boolean, run?: string) {
   const { chat } = read;
   const messages = chat?.messages ?? [];
   const cards = read.cards ? commandCards(messages) : undefined;
@@ -70,8 +70,10 @@ export function rowId(row: HomeRow) {
   }
 }
 
+export type Turn = { id: string; index: number; text: string; prompt: string; reply?: string };
+
 export function turns(rows: HomeRow[]) {
-  const result: { id: string; index: number; text: string; prompt: string; reply?: string }[] = [];
+  const result: Turn[] = [];
   let promptId: string | undefined;
   for (const [index, row] of rows.entries()) {
     if (row.kind === 'run') {
