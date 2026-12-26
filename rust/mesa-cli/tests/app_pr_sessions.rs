@@ -1,9 +1,7 @@
 //! The app cases of which sessions are behind a pull request on GitHub, in the list and in one in
 //! full; app_pr_list.rs has the same on Bitbucket.
-#![cfg(debug_assertions)]
 
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::Live;
 use common::prs::{HEAD, on_github};

@@ -126,6 +126,7 @@ mod app_pr_events;
 mod app_pr_fast;
 mod app_pr_list;
 mod app_pr_merge;
+mod app_pr_sessions;
 mod app_profile;
 mod app_profile_move;
 mod app_profile_move_edges;
