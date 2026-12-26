@@ -29,7 +29,7 @@ export function CloudEnvPicker(props: {
   const custom = rows.flatMap((row, i) => (row.from ? [] : [{ row, i }]));
   return (
     <div className="grid gap-3">
-      <ul aria-label="Suggested envs" className="overflow-hidden rounded-lg border bg-card">
+      <ul aria-label="Suggested environments" className="overflow-hidden rounded-lg border bg-card">
         {suggested.map(({ row, i }) => (
           <li
             key={row.filter}
@@ -41,7 +41,7 @@ export function CloudEnvPicker(props: {
               onCheckedChange={(on) => change(i, { on: on === true })}
             />
             <Input
-              aria-label={`Env name for ${row.from}`}
+              aria-label={`Environment name for ${row.from}`}
               className={NAME}
               value={row.name}
               onChange={(event) => change(i, { name: event.currentTarget.value, on: true })}
@@ -55,7 +55,7 @@ export function CloudEnvPicker(props: {
         {props.error && (
           <li className="p-2">
             <RetryAlert
-              title="Envs could not be suggested"
+              title="No environment suggestions available"
               message={props.error}
               onRetry={props.onRetry}
             />
@@ -66,7 +66,7 @@ export function CloudEnvPicker(props: {
             {props.busy ? (
               <Working>Looking for GKE clusters and Cloud Run services.</Working>
             ) : (
-              'No GKE cluster or env-suffixed Cloud Run service found: add a custom env, or none to read everything.'
+              'No environments found. Add your own filter or leave this empty to read all environments.'
             )}
           </li>
         )}
@@ -74,14 +74,14 @@ export function CloudEnvPicker(props: {
       {custom.map(({ row, i }) => (
         <div key={i} className="flex items-center gap-2">
           <Input
-            aria-label="Env name"
+            aria-label="Environment name"
             placeholder="prod"
             className={NAME}
             value={row.name}
             onChange={(event) => change(i, { name: event.currentTarget.value })}
           />
           <Input
-            aria-label="Env filter"
+            aria-label="Environment filter"
             placeholder='resource.labels.namespace_name="prod"'
             className="h-7 font-mono text-xs"
             value={row.filter}
@@ -89,7 +89,7 @@ export function CloudEnvPicker(props: {
           />
           <IconButton
             icon={X}
-            label="Remove env"
+            label="Remove environment"
             onClick={() => props.onRows(rows.filter((_, j) => j !== i))}
           />
         </div>
@@ -100,7 +100,7 @@ export function CloudEnvPicker(props: {
         className="justify-self-start text-muted-foreground"
         onClick={() => props.onRows([...rows, { name: '', filter: '', on: true }])}
       >
-        <Plus aria-hidden /> Custom env
+        <Plus aria-hidden /> Custom environment
       </Button>
     </div>
   );

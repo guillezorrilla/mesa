@@ -10,6 +10,7 @@ export function ReadingDialog({ close }: { close: () => void }) {
   const { settings, save } = use(ChatReading);
   const toggle = (
     key:
+      | 'smooth'
       | 'timestamps'
       | 'stats'
       | 'steps'
@@ -81,6 +82,7 @@ export function ReadingDialog({ close }: { close: () => void }) {
             />
           }
         />
+        {toggle('smooth', 'Smooth streaming text')}
         {toggle('timestamps', 'Show timestamps')}
         {toggle('stats', 'Show turn stats')}
         {toggle('steps', 'Start steps expanded')}

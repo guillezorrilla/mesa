@@ -59,6 +59,7 @@ export function LogSearchField(props: {
         </NativeSelect>
         <NativeSelect
           aria-label="Minimum severity"
+          title="Include this severity and higher"
           value={filters.severity ?? ''}
           onChange={(event) => {
             const severity = CLOUD_SEVERITIES.find((level) => level === event.currentTarget.value);
@@ -79,6 +80,12 @@ export function LogSearchField(props: {
           </span>
         </Button>
       </form>
+      {ask && (
+        <p className="-my-1 text-xs text-muted-foreground" role="status">
+          Claude reads recent logs matching your filters and gets the IDs of selected entries.
+          Choose Search only to find these words instead.
+        </p>
+      )}
       {props.selected > 0 && (
         <div className="-my-1 flex items-center gap-2 text-xs">
           <span role="status">{props.selected} selected</span>

@@ -2,11 +2,11 @@
 
 Use the magnifier or Cmd+F in Chat. Find searches the conversation, including earlier pages, Markdown source and tool text. Enter moves forward and Shift+Enter moves back. The count wraps at either end. A short excerpt shows a match even when the text is inside a closed step. Escape closes Find.
 
-The right margin shows the loaded turns. Hover or focus a mark for a preview. Use Up, Down, Home or End to choose a mark and Enter to jump. When a prompt scrolls above the window, the top line previews it and takes you back. Where you left off appears after your previous reading position when there is more to read.
+The right margin shows the loaded turns. Hover or focus a mark to preview the prompt and reply. Long chats group turns into at most 45 marks. Move within a mark or use the arrow keys to visit individual turns. Use Up, Down, Home or End to choose a mark and Enter to jump. When a prompt scrolls above the window, the top line previews it. Click the prompt to jump back or use the chevron to read it without moving. Where you left off appears after your previous reading position when there is more to read.
 
-Open Chat settings beside Find to change the reading width, text size, timestamps, turn stats, expansion of steps and thinking, or any of the three navigation aids. Choose Enter or Cmd+Enter to send. Shift+Enter always inserts a line break. Spellcheck follows its own switch.
+Open Chat settings beside Find to change the reading width, text size, timestamps, turn stats, expansion of steps and thinking, or any of the three navigation aids. Smooth streaming text shades the newest words as they arrive and respects Reduce Motion. Expand a reply's token count to inspect its usage breakdown. Choose Enter or Cmd+Enter to send. Shift+Enter always inserts a line break. Spellcheck follows its own switch.
 
-A Mermaid fence draws a diagram. Surround inline math with dollar signs or use a pair of dollar signs on each side of a display equation. Wrap lines on a code block applies to other blocks too. Widen table gives long cells room to scroll horizontally. Focus a link to inspect its destination. Open a local picture to enlarge it or open it in Files. Remote pictures stay links.
+A Mermaid fence draws a diagram. Surround inline math with dollar signs or use a pair of dollar signs on each side of a display equation. Wrap lines on a code block applies to other blocks too. Widen table gives long cells room to scroll horizontally. The width choice applies to all tables in this profile on this device. Focus a link to inspect its destination. Open a local picture to enlarge it or open it in Files. Remote pictures stay links.
 
 ## Guided check for #1760
 

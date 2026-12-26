@@ -166,7 +166,11 @@ test('chat_queue_and_fork keeps the right draft, delivery and actions through re
   expect(requests.at(-1)?.files[0]?.name).toBe('lamp.png');
   const reply = document.querySelector<HTMLElement>('[data-chat-message="reply"]');
   if (!reply) throw Error('missing reply');
-  expect(reply.textContent).toContain('tern · 1.2s · 32 output');
+  const stats = reply.querySelector('[data-turn-stats]');
+  expect(stats?.textContent).toContain('tern');
+  expect(stats?.textContent).toContain('1.2s');
+  expect(stats?.querySelector('summary')?.textContent).toBe('32 output tokens');
+  expect(stats?.querySelector('li')?.textContent).toBe('32 output');
   await click(find('Raw Markdown', reply));
   expect(reply.querySelector('pre')?.textContent).toBe('**Lamp** lit');
   await click(find('Show formatted message', reply));

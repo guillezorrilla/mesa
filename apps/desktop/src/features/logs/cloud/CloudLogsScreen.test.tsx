@@ -205,7 +205,7 @@ test('a kept choice that no longer exists falls back with a note: a removed env 
   await attached();
   await attached();
   const note = q('[aria-label="Cloud Logs"] [role="status"]')?.textContent ?? '';
-  expect(note).toContain('The env staging is no longer set up: showing beta.');
+  expect(note).toContain('The environment staging is no longer available. Showing beta.');
   expect(note).toContain('gone-project-9 is no longer in your projects: left out.');
   const read = lastRead(calls) ?? [];
   expect(read).toContain('--env=beta');
