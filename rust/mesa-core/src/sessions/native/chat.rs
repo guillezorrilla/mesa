@@ -127,6 +127,8 @@ fn run_sentence(steps: &[&Step]) -> String {
         .iter()
         .map(|&(key, n)| match key {
             "edit" => counted("Edited", edited.len(), "file", "files"),
+            "notice" => counted("Shared", n, "update", "updates"),
+            "answer" => counted("Answered", n, "question", "questions"),
             "thought" if n == 1 => "Thought".to_owned(),
             "thought" => format!("Thought {n} times"),
             "plan" if n == 1 => "Updated the plan".to_owned(),

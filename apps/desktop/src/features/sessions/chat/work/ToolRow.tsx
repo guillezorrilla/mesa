@@ -45,7 +45,7 @@ export function ToolRow({ steps }: { steps: ChatStepLine[] }) {
       <span className="truncate">{label}</span>
       {edit && <Stat added={sum('added')} removed={sum('removed')} />}
       {running && <Running step={step} />}
-      {step.elapsedMs !== undefined && step.elapsedMs >= 10000 && (
+      {step.showElapsed && step.elapsedMs !== undefined && (
         <span>{Math.floor(step.elapsedMs / 1000)}s</span>
       )}
       {inspectable && <ChevronRight aria-hidden className={open ? 'rotate-90' : ''} />}

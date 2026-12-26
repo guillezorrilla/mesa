@@ -2,12 +2,19 @@ import type { ChatItem } from '@mesa/core';
 import { Check, Circle, CircleDot, ListChecks } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+function latestPlan(messages: ChatItem[]) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const item = messages[i];
+    if (item?.from !== 'steps') continue;
+    for (let j = item.steps.length - 1; j >= 0; j--) {
+      const plan = item.steps[j]?.plan;
+      if (plan) return plan;
+    }
+  }
+}
+
 export function PlanProgress({ messages }: { messages: ChatItem[] }) {
-  const run = messages.findLast(
-    (item) => item.from === 'steps' && item.steps.some((step) => step.plan),
-  );
-  if (run?.from !== 'steps') return null;
-  const tasks = run.steps.findLast((step) => step.plan)?.plan;
+  const tasks = latestPlan(messages);
   if (!tasks?.length) return null;
   const done = tasks.filter((task) => task.status === 'completed').length;
   const current = tasks.find((task) => task.status === 'in_progress');

@@ -14,6 +14,7 @@ export type ChatMessage = {
     model?: string;
     elapsedMs?: number;
     error?: string;
+    resetsAt?: string;
     usage?: {
       inputTokens?: number;
       outputTokens?: number;
@@ -62,6 +63,7 @@ export type ChatStepLine = {
   visible?: true;
   startedAt?: string;
   elapsedMs?: number;
+  showElapsed?: true;
   /** Epoch milliseconds at which a running step shows its timer or quiet notice. */
   elapsedAt?: number;
   quietAt?: number;

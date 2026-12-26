@@ -38,11 +38,14 @@ pub(super) fn inspect(step: &Step, line: &mut Value) {
     if let Some(start) = step.at.as_deref().and_then(iso_ms) {
         line["startedAt"] = json!(step.at);
         let last = detail.output_at.as_deref().and_then(iso_ms);
-        if step.status == "running" {
+        if step.status == "running" && !matches!(step.kind, StepKind::Thought { .. }) {
             line["elapsedAt"] = json!(start + 10_000);
             line["quietAt"] = json!(last.unwrap_or(start) + 120_000);
         } else if let Some(end) = last.filter(|end| *end >= start) {
             line["elapsedMs"] = json!(end - start);
+            if end - start >= 10_000 {
+                line["showElapsed"] = json!(true);
+            }
         }
     }
     match &step.kind {
@@ -82,10 +85,12 @@ pub(super) fn inspect(step: &Step, line: &mut Value) {
             {
                 line["plan"] = tasks;
             }
-            if matches!(
-                name.as_str(),
-                "AskUserQuestion" | "ask_question" | "request_user_input" | "ExitPlanMode"
-            ) {
+            if matches!(*kind, "notice" | "answer")
+                || matches!(
+                    name.as_str(),
+                    "AskUserQuestion" | "ask_question" | "request_user_input" | "ExitPlanMode"
+                )
+            {
                 line["visible"] = json!(true);
             }
         }
@@ -116,7 +121,10 @@ pub(super) fn group(lines: &mut [Value], live: bool) {
         for line in lines
             .iter_mut()
             .rev()
-            .filter(|s| s["kind"] != "thought")
+            .filter(|s| {
+                !matches!(s["kind"].as_str(), Some("thought" | "notice" | "answer"))
+                    && (s.get("editGroup").is_none() || s["editGroup"] == s["id"])
+            })
             .take(5)
         {
             line["visible"] = json!(true);

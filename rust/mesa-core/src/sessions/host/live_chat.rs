@@ -31,6 +31,7 @@ struct Stream {
     /// The steps already in the chat: an agent may name one again.
     begun: HashSet<String>,
     live: String,
+    thought: Option<String>,
     command: Option<usize>,
     seq: usize,
     cwd: String,
@@ -147,7 +148,8 @@ impl Stream {
                 self.with_command("error", json!(true));
             }
         }
-        self.command = None;
+        self.thought = None;
+        self.going.clear();
     }
 
     /// foldStreamEvent: one of Claude's stream events.
@@ -158,7 +160,10 @@ impl Stream {
         match e["type"].as_str() {
             Some("delta") if e["kind"] == "text" => self.live.push_str(e["text"].as_str()?),
             Some("delta") if e["kind"] == "thinking" => {
-                let id = format!("stream:{}:thought", self.seq);
+                let id = self
+                    .thought
+                    .get_or_insert_with(|| format!("stream:{}:thought:{}", self.seq, e["index"]))
+                    .clone();
                 self.thinking(&id, e["text"].as_str()?, at, false)?;
             }
             Some("assistant") => {
@@ -185,7 +190,10 @@ impl Stream {
                     for event in events {
                         if let Event::Start(mut step) = event {
                             if let StepKind::Thought { text } = &step.kind {
-                                let id = format!("stream:{}:thought", self.seq);
+                                let id = self
+                                    .thought
+                                    .take()
+                                    .unwrap_or_else(|| format!("{prefix}:thought"));
                                 self.thinking(&id, text, at, true)?;
                             } else {
                                 step.at = Some(at.into());
@@ -307,7 +315,18 @@ impl Stream {
         match item["kind"].as_str() {
             Some("agentMessage") if item["phase"] == "commentary" => {
                 self.live.clear();
-                self.thinking(id, text, at, true)?;
+                if !js_trim(text).is_empty() {
+                    let mut step = crate::agents::reading::turns::tool(
+                        id,
+                        "notice",
+                        "Commentary",
+                        first_line_of(text),
+                        "done",
+                    );
+                    step.inspect.result = keep(text);
+                    step.at = Some(at.into());
+                    self.begin(step);
+                }
             }
             // A plan is what its Plan mode says in the end.
             Some("agentMessage") => {
@@ -483,6 +502,7 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
         going: Vec::new(),
         begun: HashSet::new(),
         live: String::new(),
+        thought: None,
         command: None,
         seq: 0,
         cwd: cwd.to_owned(),
@@ -495,6 +515,8 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
             let said = said(sent);
             if kind == Some("user") && !said.is_empty() {
                 s.sent(&said, &at);
+            } else if kind == Some("allow") && agent == "codex" {
+                s.answered(sent, &at);
             } else if kind == Some("model") && agent == "claude" {
                 // `/model` (claude answers its control request, not the chat), then `/effort`.
                 if let Some(model) = sent["model"].as_str() {

@@ -174,11 +174,33 @@ fn chat_inspectable_work() {
         json!({"method":"thread/tokenUsage/updated","params":{"tokenUsage":{"total":{"inputTokens":14,"outputTokens":4}}}}),
     );
     codex += &entry(
+        5,
+        json!({"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":100,"resetsAt":1800000000}}}}),
+    );
+    codex += &entry(
+        5,
+        json!({"method":"item/completed","params":{"item":{"type":"agentMessage","id":"status","phase":"commentary","text":"Checking the lamp"}}}),
+    );
+    codex += &format!(
+        "{}\n",
+        json!({"at":"2026-01-01T10:00:05.000Z","sent":{"type":"allow","input":{"questions":[{"question":"Which lamp?"}],"answers":{"Which lamp?":"Port"}}}})
+    );
+    codex += &entry(
         6,
         json!({"method":"turn/completed","params":{"turn":{"status":"failed","error":{"message":"Offline"}}}}),
     );
     live.write(&journal, &codex);
     let failed = snapshot();
+    assert_eq!(failed[1]["steps"][2]["kind"], "notice");
+    assert!(failed[1]["steps"][2].get("thinking").is_none());
+    assert_eq!(failed[1]["steps"][3]["visible"], true);
+    assert!(
+        failed[1]["steps"][3]["output"]
+            .as_str()
+            .unwrap()
+            .contains("Port")
+    );
+    assert_eq!(failed[2]["footer"]["resetsAt"], "2027-01-15T08:00:00.000Z");
     assert_eq!(failed[2]["footer"]["error"], "Offline");
     assert_eq!(failed[2]["footer"]["usage"]["inputTokens"], 14);
     live.session(id, json!({"view":"structured","agent":"antigravity"}));

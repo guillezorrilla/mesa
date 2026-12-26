@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 pub struct TurnStats {
     pub started: Option<i64>,
     model: Option<String>,
+    pub limits: crate::usage::limits::codex_turn::CodexTurn,
     previous: Option<Value>,
     fields: Value,
 }
@@ -36,7 +37,8 @@ impl TurnStats {
             ("reasoningOutputTokens", "reasoning_output_tokens"),
         ] {
             if let Some(n) = usage.get(key).or(usage.get(native)).and_then(Value::as_f64)
-                && n >= 0.0
+                && (0.0..=9_007_199_254_740_991.0).contains(&n)
+                && n.fract() == 0.0
             {
                 counts[key] = json!(n as u64);
             }
@@ -67,8 +69,29 @@ impl TurnStats {
         }
     }
 
+    pub fn finish(&mut self, at: &str) -> Value {
+        let mut fields = self.footer(at);
+        let reset = self
+            .limits
+            .ended(self.model.as_deref().unwrap_or_default())
+            .flatten();
+        if fields["error"].is_string()
+            && let Some(reset) = reset
+        {
+            fields["resetsAt"] = json!(crate::shared::state::iso(reset));
+        }
+        self.start("");
+        fields
+    }
+
     pub fn footer(&self, at: &str) -> Value {
         let mut fields = self.fields.clone();
+        if let Some(reason) = fields["error"].as_str()
+            && let Some(now) = iso_ms(at)
+            && let Some(Some(reset)) = crate::usage::limits::message::claude(reason, now)
+        {
+            fields["resetsAt"] = json!(crate::shared::state::iso(reset));
+        }
         if let Some(model) = &self.model {
             fields["model"] = json!(model);
         }

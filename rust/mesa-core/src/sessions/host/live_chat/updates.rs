@@ -38,6 +38,24 @@ impl Stream {
         })
     }
 
+    pub(super) fn answered(&mut self, sent: &Value, at: &str) {
+        let input = &sent["input"];
+        let Some(answers) = input["answers"].as_object().filter(|a| !a.is_empty()) else {
+            return;
+        };
+        let mut step = crate::agents::reading::turns::tool(
+            &format!("answer:{}", self.begun.len()),
+            "answer",
+            "Answered",
+            String::new(),
+            "done",
+        );
+        step.inspect = Inspection::input(&input["questions"]);
+        step.inspect.result = keep(&crate::shared::formats::js_json::compact(&json!(answers)));
+        step.at = Some(at.into());
+        self.begin(step);
+    }
+
     fn plan(&mut self, tasks: &Value, at: &str) {
         if !tasks.is_array() {
             return;
@@ -73,6 +91,9 @@ impl Stream {
         if e["sidechain"] == true {
             return;
         }
+        if let Some(snapshot) = crate::usage::limits::codex_snapshot::rate_limits(raw) {
+            self.stats.limits.saw(snapshot);
+        }
         let params = &raw["params"];
         if raw["type"] == "plan" {
             self.plan(&raw["entries"], at);
@@ -83,6 +104,7 @@ impl Stream {
             Some("turn_started") => self.stats.start(at),
             Some("thread" | "init") => self.stats.model(&e["model"]),
             Some("assistant") => self.stats.model(&raw["message"]["model"]),
+            Some("control_response") => self.stats.model(&raw["response"]["response"]["model"]),
             Some("token_usage") => self.stats.usage(&params["tokenUsage"]["total"], true),
             Some("result") => {
                 self.stats.duration(&e["durationMs"]);
@@ -113,7 +135,7 @@ impl Stream {
     }
 
     pub(super) fn settle(&mut self, at: &str) {
-        let footer = self.stats.footer(at);
+        let footer = self.stats.finish(at);
         if !footer.is_null() {
             if let Some(reply) = self.items[self.turn_start..]
                 .iter_mut()
@@ -129,6 +151,6 @@ impl Stream {
             }
         }
         self.turn_start = self.items.len();
-        self.stats.start("");
+        self.command = None;
     }
 }
