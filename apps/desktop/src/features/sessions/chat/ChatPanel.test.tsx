@@ -3,6 +3,7 @@ import type { ChatItem, ChatMessage, ChatRun, SessionChat, SharedConversation } 
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import * as markdown from '@/components/text/MarkdownView';
+import { homeRows } from '@/features/bots/activity/homeRows';
 import { type Bots, BotsContext } from '@/features/bots/useBots';
 import {
   asking,
@@ -20,6 +21,7 @@ import {
   testBotDetail,
 } from '@/lib/testing';
 import { ChatPanel } from './ChatPanel';
+import { turns } from './navigation/history';
 import { transcriptHolds } from './useChat';
 
 beforeEach(() => localStorage.clear());
@@ -475,6 +477,13 @@ test('chat_long_history searches, recycles and reads a streaming Bot Home', asyn
     localStorage.removeItem('mesa.chat.default.ccddbb11');
   });
   localStorage.setItem('mesa.chat.default.ccddbb11', JSON.stringify('r107'));
+  const brief = '[mesa] You are Scout, a bot: monitor the lamp';
+  const botRows = homeRows(
+    [said('you', brief, 'prompt'), { ...said('agent', 'All clear', 'response'), turnId: 'prompt' }],
+    [{ kind: 'run', id: 'run:lamp', at, source: 'Scheduled', rule: 'watch' }],
+    false,
+  );
+  expect(turns(botRows)[0]).toMatchObject({ id: 'run:lamp', prompt: brief, reply: 'All clear' });
   const messages: ChatItem[] = [];
   for (let i = 1; i <= 108; i++) {
     const turnId = `q${i}`;

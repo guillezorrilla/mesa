@@ -115,11 +115,9 @@ export function ChatNavigation(props: {
                   <PopoverContent
                     align="start"
                     aria-label="Full prompt"
-                    className="w-96 max-w-[90vw]"
+                    className="max-h-[40vh] w-96 max-w-[90vw] overflow-auto whitespace-pre-wrap text-sm [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <div className="max-h-[40vh] overflow-auto whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
-                      {active.text}
-                    </div>
+                    {active.prompt}
                   </PopoverContent>
                 </Popover>
               </>
