@@ -1,5 +1,5 @@
 import type { CloudErrorGroup } from '@mesa/core';
-import { entryQuery, serviceRefOf } from '@mesa/core/browser';
+import { agentLabel, entryQuery, serviceRefOf } from '@mesa/core/browser';
 import { Send, SquareArrowOutUpRight } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -43,7 +43,9 @@ export function ErrorQuestionField(props: {
         <Input
           aria-label="Question about this error"
           placeholder={
-            answer ? 'Ask a follow-up' : 'Ask Claude about this error, e.g. Who was affected?'
+            answer
+              ? `Ask ${ask.name} a follow-up`
+              : `Ask ${ask.name} about this error, e.g. Who was affected?`
           }
           value={question}
           disabled={ask.busy}
@@ -61,6 +63,9 @@ export function ErrorQuestionField(props: {
       ) : (
         answer && (
           <div role="status" className="grid gap-2 rounded-md bg-panel p-3">
+            {answer.run.agent && (
+              <span className="text-xs font-semibold">{agentLabel(answer.run.agent)}</span>
+            )}
             <AskAnswerPanel
               answer={answer.answer}
               cited={answer.cited}

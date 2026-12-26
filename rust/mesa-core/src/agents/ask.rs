@@ -52,9 +52,9 @@ const CODEX: [&str; 20] = [
 /// Antigravity's settings for a short text-only ask (auto-name): ask before every tool, and
 /// deny files, commands and MCP servers. Antigravity cannot turn off search_web, so strict asks
 /// over untrusted PR code (`ask` / `allowed`) still refuse it.
-const ANTIGRAVITY_SETTINGS: &str = r#"{"agentMode":"","toolPermission":"request-review","permissions":{"allow":[],"deny":["command(*)","read_file(*)","write_file(*)","edit_file(*)","mcp(*)"]}}"#;
+pub(crate) const ANTIGRAVITY_SETTINGS: &str = r#"{"agentMode":"","toolPermission":"request-review","permissions":{"allow":[],"deny":["command(*)","read_file(*)","write_file(*)","edit_file(*)","mcp(*)","read_url(*)","execute_url(*)"]}}"#;
 
-fn codex_args(model: Option<&str>, effort: Option<&str>) -> Vec<String> {
+pub(crate) fn codex_args(model: Option<&str>, effort: Option<&str>, tail: &[&str]) -> Vec<String> {
     let own = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
     let mut args = own(&[
         "exec",
@@ -73,7 +73,7 @@ fn codex_args(model: Option<&str>, effort: Option<&str>) -> Vec<String> {
     if let Some(effort) = effort.filter(|e| !e.is_empty()) {
         args.extend(["-c".into(), format!(r#"model_reasoning_effort="{effort}""#)]);
     }
-    args.push("-".into());
+    args.extend(own(tail));
     args
 }
 
@@ -86,7 +86,7 @@ fn command(agent: &str, model: &str) -> Option<(&'static str, Vec<String>)> {
             "claude",
             own(&[&["-p", "--model", model], &CLAUDE[..]].concat()),
         )),
-        "codex" => Some(("codex", codex_args(None, None))),
+        "codex" => Some(("codex", codex_args(None, None, &["-"]))),
         _ => None,
     }
 }
@@ -229,7 +229,7 @@ pub(crate) fn ask_cheap(
             let model = crate::agents::models::cheap_codex(Path::new(&home));
             (
                 "codex",
-                codex_args(model.as_deref(), Some("low")),
+                codex_args(model.as_deref(), Some("low"), &["-"]),
                 Some(prompt),
             )
         }

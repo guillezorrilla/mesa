@@ -11,13 +11,13 @@ import { askInvestigations } from './askInvestigations';
 import type { useLogAsk } from './useLogAsk';
 
 /**
- * Claude beside the Explorer (CONTEXT.md, Ask (logs)): a kept conversation whose context is the
+ * An agent beside the Explorer (CONTEXT.md, Ask (logs)): a kept conversation whose context is the
  * query, a sample of matching logs and the selected entry IDs, the answer streaming in; answers cite
  * entries that highlight in the results, a suggested query has Apply query, and each shows its
  * model, time and cost with Fix in session; Open in a session carries the conversation on in a
  * project the person picks; quick investigations; masking and the first prod Ask's confirmation stay.
  */
-export function ClaudePanel(props: {
+export function AskPanel(props: {
   filters: CloudFilters;
   conversation: CloudAsk | undefined;
   selected: readonly string[];
@@ -39,9 +39,9 @@ export function ClaudePanel(props: {
   const { ask } = props;
   const turns = props.conversation?.turns ?? [];
   return (
-    <aside aria-label="Claude" className="flex h-full min-h-0 min-w-0 flex-col border-l bg-panel">
+    <aside aria-label={ask.name} className="flex h-full min-h-0 min-w-0 flex-col border-l bg-panel">
       <header className="flex items-center gap-1 border-b px-3 py-2">
-        <span className="text-sm font-semibold">Claude</span>
+        <span className="text-sm font-semibold">{ask.name}</span>
         <span className="truncate text-[11px] text-muted-foreground">
           {props.conversation
             ? `${turns.length} ${turns.length === 1 ? 'turn' : 'turns'}`
@@ -61,7 +61,7 @@ export function ClaudePanel(props: {
           className={props.conversation ? undefined : 'ml-auto'}
           onClick={props.onNew}
         />
-        <IconButton label="Close Claude" icon={PanelRightClose} onClick={props.onClose} />
+        <IconButton label={`Close ${ask.name}`} icon={PanelRightClose} onClick={props.onClose} />
       </header>
       <ol
         aria-label="Conversation"
@@ -82,8 +82,8 @@ export function ClaudePanel(props: {
         {ask.asking && <AskPendingPanel question={ask.asking.question} text={ask.asking.text} />}
         {!turns.length && !ask.asking && (
           <Muted size="xs">
-            Claude reads recent logs matching your filters. Selecting entries includes their IDs.
-            Older entries may fall outside the sample.
+            {ask.name} reads recent logs matching your filters. Selecting entries includes their
+            IDs. Older entries may fall outside the sample.
           </Muted>
         )}
       </ol>

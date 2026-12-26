@@ -3,6 +3,7 @@ Usage: mesa logs query <sentence> [flags]
 Turn a sentence into a Cloud Logging query with an agent in General (Ask in words): it reads the query shown and the context field names, never their values
 
 Flags:
+  --agent <string>     Use claude, codex or antigravity (agy) for this run
   --env <string>       One of logs.gcp's envs (default: the first)
   --service <string>   Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
   --trace <string>     Only entries of this trace id, in any of the projects
