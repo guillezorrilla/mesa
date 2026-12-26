@@ -1,6 +1,6 @@
 //! The pull request of a session's branch, on its board row (sessions/pull-requests.ts).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -55,11 +55,17 @@ fn with_pull_requests(
     rows: &[Value],
     now_ms: i64,
 ) -> HashMap<String, Value> {
+    let paths: HashMap<_, _> = registry
+        .iter()
+        .filter_map(|e| Some((e["name"].as_str()?, e["path"].as_str()?)))
+        .collect();
     let mut branches: Vec<(String, Branches)> = Vec::new();
     for row in rows.iter().filter(|r| r["managed"] == true) {
         let (Some(branch), Some(project)) = (
             branch_of(row),
-            row["project"].as_str().filter(|p| *p != GENERAL),
+            row["project"]
+                .as_str()
+                .filter(|p| *p != GENERAL && paths.contains_key(*p)),
         ) else {
             continue;
         };
@@ -81,12 +87,8 @@ fn with_pull_requests(
         return HashMap::new();
     }
     let file = root.join("pr-branches.json");
-    let cached = state::read_json(&file);
-    let snapshot = cached.as_ref().and_then(Option::as_ref);
-    let mut known = match crate::shared::formats::schema::parse(&pr_cache(), snapshot) {
-        Some(Some(Value::Object(entries))) => entries,
-        _ => Map::new(),
-    };
+    let snapshot = state::read_json_cache(&file);
+    let mut known = entries(snapshot.as_ref());
     let stale: Vec<_> = branches
         .iter()
         .map(|(p, _)| p.as_str())
@@ -97,23 +99,24 @@ fn with_pull_requests(
         })
         .collect();
     if !stale.is_empty() || !missed(&branches, &known).is_empty() {
-        // A broken JSON file cannot be changed by change_json_now.
-        if cached.is_none()
-            && let Some(Ok(_lock)) = state::Lock::wait_file(&file, 0)
-            && state::read_json(&file).is_none()
-        {
-            let _ = std::fs::remove_file(&file);
-        }
         // Claim before gh. A busy cache or a newer snapshot leaves the refresh to that look.
         let _ = state::change_json_now::<(), ()>(&file, |current| {
-            if current != snapshot {
+            if current != snapshot.as_ref() {
+                known = entries(current);
                 return Change::Fail(());
             }
-            refresh(&mut known, registry, &branches, &stale, now_ms);
+            refresh(&mut known, &paths, &branches, &stale, now_ms);
             Change::Next(Value::Object(known.clone()), ())
         });
     }
     match_sessions(&branches, &known)
+}
+
+fn entries(snapshot: Option<&Value>) -> Map<String, Value> {
+    match crate::shared::formats::schema::parse(&pr_cache(), snapshot) {
+        Some(Some(Value::Object(entries))) => entries,
+        _ => Map::new(),
+    }
 }
 
 fn age(entry: &Value, now_ms: i64) -> Option<i64> {
@@ -122,30 +125,20 @@ fn age(entry: &Value, now_ms: i64) -> Option<i64> {
 
 fn refresh(
     known: &mut Map<String, Value>,
-    registry: &[Value],
+    paths: &HashMap<&str, &str>,
     branches: &[(String, Branches)],
     stale: &[&str],
     now_ms: i64,
 ) {
-    let names: HashSet<&str> = registry.iter().filter_map(|e| e["name"].as_str()).collect();
     known.retain(|project, entry| {
-        names.contains(project.as_str()) && age(entry, now_ms).is_some_and(|a| a < KEEP_MS)
+        paths.contains_key(project.as_str()) && age(entry, now_ms).is_some_and(|a| a < KEEP_MS)
     });
-    let path_of = |project: &str| {
-        registry
-            .iter()
-            .find(|e| e["name"] == project)
-            .and_then(|e| e["path"].as_str())
-    };
     let ready =
         crate::prs::reach::provider::state_of("github").is_some_and(|s| s["state"] == "ready");
     let at = state::iso(now_ms);
     for &project in stale {
-        let Some(path) = path_of(project) else {
-            continue;
-        };
         let listed = ready
-            .then(|| crate::git::pull_requests::list(path))
+            .then(|| crate::git::pull_requests::list(paths[project]))
             .and_then(Result::ok);
         let entry = match listed {
             Some((prs, limited)) => {
@@ -173,8 +166,7 @@ fn refresh(
             asked.push(json!(branch));
         }
         if ready
-            && let Some(path) = path_of(&project)
-            && let Ok(prs) = crate::git::pull_requests::of_branch(path, &branch)
+            && let Ok(prs) = crate::git::pull_requests::of_branch(paths[project.as_str()], &branch)
             && let Some(list) = entry.get_mut("pullRequests").and_then(Value::as_array_mut)
         {
             list.extend(prs.iter().map(listed_of));

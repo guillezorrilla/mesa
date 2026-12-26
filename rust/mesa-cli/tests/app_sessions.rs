@@ -536,6 +536,7 @@ fn session_pr_discovery_skips_show_even_with_other_branches() {
 fn session_pr_discovery_shares_a_list_and_a_missed_branch_between_overlapping_looks() {
     use serde_json::json;
     let live = Live::new();
+    live.write(".mesa/default/pr-branches.json", "broken cache");
     live.session("aa000001", json!({"gitBranch": "tide"}));
     let mut pr = json!({"number": 7, "title": "Tide", "url": "https://github.com/acme/cove/pull/7",
         "headRefName": "tide", "isCrossRepository": false, "state": "OPEN", "isDraft": false,
@@ -593,4 +594,17 @@ if [ "$kind" = head ] && [ "$6" != tide ]; then echo '[]'; else cat "$HOME/$kind
             .iter()
             .any(|row| row["pr"]["number"] == 7)
     );
+
+    // An unregistered project's session still shows but must not trigger an auth probe.
+    live.session("cc000001", json!({"project": "gone", "gitBranch": "old"}));
+    live.tool("gh", r#"echo "$1" >> "$HOME/probed"; exit 1"#);
+    let listed = live.json(&args, &[]);
+    assert!(
+        listed["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == "cc000001")
+    );
+    assert!(!live.home.join("probed").exists());
 }

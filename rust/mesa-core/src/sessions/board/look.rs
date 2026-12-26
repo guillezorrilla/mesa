@@ -34,15 +34,20 @@ enum Write {
     Listing(String),
 }
 
+enum View {
+    Cards,
+    States,
+}
+
 /// The rows of `mesa sessions` in `scope` (board, all or archived), as boardLook gives them, or
 /// the tmux failure that fails the look.
 pub fn rows(call: &Call, scope: &str) -> Option<Result<Vec<Value>, Failed>> {
-    look(call, scope, true, true)
+    look(call, scope, true, View::Cards)
 }
 
 /// All sessions for callers that need their current state but never display a PR.
 pub(crate) fn states(call: &Call) -> Option<Result<Vec<Value>, Failed>> {
-    look(call, "all", true, false)
+    look(call, "all", true, View::States)
 }
 
 /// One look; with `reconcile`, the exits and queued starts it finds due follow it.
@@ -50,7 +55,7 @@ fn look(
     call: &Call,
     scope: &str,
     reconcile: bool,
-    with_prs: bool,
+    view: View,
 ) -> Option<Result<Vec<Value>, Failed>> {
     let registry_file = crate::profile::context::path(call, "registry")?;
     let registry = match crate::projects::registry::registry_read(Path::new(&registry_file)) {
@@ -439,7 +444,7 @@ fn look(
         });
     }
     let (rows, counted) = line_counts(call, &root, &registry, config.is_some(), managed)?;
-    let rows = if with_prs {
+    let rows = if matches!(view, View::Cards) {
         pull_requests(&root, &registry, rows, now_ms)
     } else {
         rows
@@ -518,7 +523,7 @@ fn look(
         }
     }
     if changed {
-        look(call, scope, false, with_prs)
+        look(call, scope, false, view)
     } else {
         Some(Ok(rows))
     }
