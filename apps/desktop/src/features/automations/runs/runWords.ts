@@ -14,8 +14,8 @@ export const RUN_MARKS: Record<
   AutomationRun['status'],
   { label: string; icon: LucideIcon; ink: string }
 > = {
-  pending: { label: 'Waits for your OK', icon: CircleAlert, ink: 'text-state-waiting' },
-  queued: { label: 'Starts soon', icon: CircleDashed, ink: 'text-muted-foreground' },
+  pending: { label: 'Approval needed', icon: CircleAlert, ink: 'text-state-waiting' },
+  queued: { label: 'Queued', icon: CircleDashed, ink: 'text-muted-foreground' },
   running: {
     label: 'Running',
     icon: LoaderCircle,

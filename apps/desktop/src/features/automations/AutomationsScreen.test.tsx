@@ -252,11 +252,12 @@ test('install, saved approvals, failure history and uninstall use explicit clien
   const byTestId = await renderWithMesa(<AutomationsScreen />, bridge);
   expect(calls.some((c) => c.includes('install'))).toBe(false);
   await click(button('Install scheduler'));
-  expect(byTestId('automations-screen')[0]?.textContent).toContain('Scheduler loaded');
+  expect(byTestId('automations-screen')[0]?.textContent).toContain('Background runs on');
   expect(byTestId('automations-screen')[0]?.textContent).toContain('Source needs reconnect');
   await click(button('Approve Refresh docs'));
   expect(calls).toContainEqual(['--json', 'automations', 'approve', '--', id]);
-  expect(byTestId('automations-screen')[0]?.textContent).toContain('Starts soon');
+  expect(byTestId('automations-screen')[0]?.textContent).toContain('Queued');
+  await click(button('Background runs on'));
   await click(button('Uninstall scheduler'));
   expect(installed).toBe(false);
 });
@@ -384,7 +385,7 @@ test('a project tab lists only its rules as sentences, warns while the scheduler
   const byTestId = await renderWithMesa(<AutomationsScreen opened={{ project: 'tide' }} />, bridge);
   const text = () => document.body.textContent ?? '';
   expect(text()).toContain('Weekdays at 09:00, run skill standup, asks first');
-  expect(text()).toContain('Last run failed');
+  expect(text()).toContain('Failed');
   expect(text()).toContain('Skill missing');
   expect(text()).not.toContain('Other');
   expect(byTestId('scheduler-step')[0]?.textContent).toContain('First, install the scheduler');
@@ -394,4 +395,58 @@ test('a project tab lists only its rules as sentences, warns while the scheduler
   expect(byTestId('scheduler-step')).toHaveLength(0);
   await click(button('Add automation'));
   expect(document.getElementById('automation-project')?.textContent).toBe('tide');
+});
+
+test('split view keeps approvals and past rules reachable within the project filter', async () => {
+  const rule = (name: string, project = 'tide'): AutomationRule => ({
+    name,
+    project,
+    enabled: true,
+    when: 'cron',
+    cron: '0 9 * * *',
+    run: 'refresh',
+    guardrail: 'ask',
+  });
+  const saved = rule('Old rule');
+  const { bridge, calls } = fakeBridge({
+    'automations list': () =>
+      envelope([
+        rule('Briefing'),
+        { ...rule('Weekly'), enabled: false },
+        rule('Elsewhere', 'atlas'),
+      ]),
+    'automations status': () =>
+      envelope({
+        installed: true,
+        loaded: true,
+        runs: [
+          {
+            id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            rule: saved,
+            trigger: { kind: 'cron', at: '2026-10-02T12:00:00Z', value: '9' },
+            status: 'pending',
+          },
+        ],
+      }),
+    'automations cancel': () => envelope({ status: 'cancelled' }),
+  });
+  await renderWithMesa(<AutomationsScreen opened={{ project: 'tide' }} />, bridge);
+  expect(button('View Elsewhere')).toBeUndefined();
+  expect(button('View Briefing')).toBeDefined();
+  await click(button('View Old rule'));
+  expect(button('Remove')).toBeUndefined();
+  await click(button('Cancel Old rule'));
+  expect(calls).toContainEqual([
+    '--json',
+    'automations',
+    'cancel',
+    '--',
+    '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+  ]);
+  await click(button('All rules'));
+  await click(button('Off 1'));
+  expect(button('View Weekly')).toBeDefined();
+  expect(button('View Briefing')).toBeUndefined();
+  await click(button('Needs you 1'));
+  expect(button('View Old rule')).toBeDefined();
 });

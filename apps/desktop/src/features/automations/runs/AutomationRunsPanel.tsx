@@ -1,5 +1,4 @@
 import type { AutomationRun } from '@mesa/core';
-import { projectLabel } from '@mesa/core/browser';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
@@ -31,15 +30,15 @@ export function AutomationRunsPanel(props: {
   ];
   return (
     <section className="space-y-2" aria-label="Automation runs">
-      <SectionLabel>Runs</SectionLabel>
+      <SectionLabel>Run history</SectionLabel>
       {visible.length ? (
-        <ul className="divide-y rounded-lg border bg-card">
+        <ul className="divide-y border-t">
           {visible.map((run) => (
             <RunRow key={run.id} run={run} acting={props.acting} onAction={props.onAction} />
           ))}
         </ul>
       ) : (
-        <Muted>No runs yet. Each one shows here once a rule fires.</Muted>
+        <Muted>No runs yet.</Muted>
       )}
     </section>
   );
@@ -60,13 +59,20 @@ function RunRow(props: {
   const session = sessionOf(run);
   const count = (key: string) => (run.result?.[key] as string[] | undefined)?.length ?? 0;
   return (
-    <li data-testid="automation-run" className="flex items-start gap-3 px-4 py-3 text-sm">
-      <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${ink}`} />
+    <li data-testid="automation-run" className="space-y-2 py-3 text-sm">
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="flex items-center gap-2">
+        <p className="flex flex-wrap items-center gap-2">
           <BotMark session={session} />
-          <span className="truncate font-medium">{run.rule.name}</span>
-          <span className="truncate text-muted-foreground">{projectLabel(run.rule.project)}</span>
+          <span className={`flex items-center gap-1 font-medium ${ink}`}>
+            <Icon aria-hidden className="size-4 shrink-0" />
+            {label}
+          </span>
+          <time
+            dateTime={run.trigger.at}
+            className="ml-auto text-xs tabular-nums text-muted-foreground"
+          >
+            {stamp(run.trigger.at, now)}
+          </time>
         </p>
         <p className="text-muted-foreground">
           {what}{' '}
@@ -88,17 +94,11 @@ function RunRow(props: {
           </p>
         )}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-2">
-        <p className="text-muted-foreground text-xs leading-5">
-          {label} ·{' '}
-          <time dateTime={run.trigger.at} className="tabular-nums">
-            {stamp(run.trigger.at, now)}
-          </time>
-        </p>
+      <div>
         {open(run) ? (
           <div className="flex gap-2">
             <Button
-              size="xs"
+              size="sm"
               variant="ghost"
               disabled={acting}
               aria-label={`Cancel ${run.rule.name}`}
@@ -108,7 +108,7 @@ function RunRow(props: {
             </Button>
             {run.status === 'pending' && (
               <Button
-                size="xs"
+                size="sm"
                 disabled={acting}
                 aria-label={`Approve ${run.rule.name}`}
                 onClick={() => onAction('approve', run.id)}
@@ -121,7 +121,7 @@ function RunRow(props: {
           session &&
           navigate && (
             <Button
-              size="xs"
+              size="sm"
               variant="outline"
               aria-label={`Open the session of ${run.rule.name}`}
               onClick={() => navigate({ kind: 'session', id: session })}
