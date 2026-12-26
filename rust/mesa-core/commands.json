@@ -1880,7 +1880,7 @@
         },
         "action": {
           "type": "boolean",
-          "description": "Read a Chat action as JSON on stdin: send, queue, edit, cancel, steer, next, attach or fork"
+          "description": "Read a Chat action as JSON on stdin: send, queue, edit, cancel, steer, convert, deliver, next, attach or fork"
         }
       },
       "example": "mesa chat a1b2c3d4 --count 5"

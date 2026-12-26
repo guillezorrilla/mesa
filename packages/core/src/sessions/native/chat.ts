@@ -124,7 +124,13 @@ export type ChatAttachment = {
   profile: string;
   revision?: string | null;
 };
-export type ChatQueued = { id: string; text: string; files: ChatAttachment[]; error?: string };
+export type ChatQueued = {
+  id: string;
+  text: string;
+  files: ChatAttachment[];
+  editing?: boolean;
+  error?: string;
+};
 
 /** A session's chat as `mesa chat` prints it: oldest first, how many, and whether older replies exist. */
 export type SessionChat = {

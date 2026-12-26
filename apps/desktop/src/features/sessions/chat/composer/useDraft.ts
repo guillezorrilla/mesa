@@ -1,9 +1,10 @@
-import type { ChatAttachment, ChatItem } from '@mesa/core';
+import type { ChatAttachment, SessionChat } from '@mesa/core';
 import {
   type ClipboardEvent,
   type KeyboardEvent,
   type RefObject,
   use,
+  useEffect,
   useImperativeHandle,
   useRef,
   useState,
@@ -42,13 +43,27 @@ function fence(body: string) {
 export function useDraft(
   session: string,
   field: RefObject<HTMLTextAreaElement | null>,
-  messages: ChatItem[],
+  chat?: SessionChat,
 ) {
   const actions = use(MessageContext);
   const key = actions?.key ?? `mesa.chat.${session}`;
   const stashKey = `${key}.stash`;
   const draft = parse(useKeptLive(key));
   const stash = parse(useKeptLive(stashKey));
+  const messages = chat?.messages ?? [];
+  // A reply may be lost when the chat closes after submission. Match only this draft.
+  const acknowledged = (id?: string) =>
+    id &&
+    (chat?.queue?.some((q) => q.id === id) ||
+      messages.some((m) => m.from !== 'steps' && m.sendId === id))
+      ? id
+      : undefined;
+  const accepted = acknowledged(draft.id);
+  const stashed = acknowledged(stash.id);
+  useEffect(() => {
+    if (accepted && parse(readKept(key)).id === accepted) writeKept(key, undefined);
+    if (stashed && parse(readKept(stashKey)).id === stashed) writeKept(stashKey, undefined);
+  }, [key, stashKey, accepted, stashed]);
   const [collapsed, collapse] = useState(false);
   const [history, recall] = useState(-1);
   const toast = useToast();
@@ -177,12 +192,14 @@ export function useDraft(
       mentionText: prompt,
       accepted: () => {
         if (parse(readKept(key)).id === id) put(empty);
+        if (parse(readKept(stashKey)).id === id) put(empty, stashKey);
         recall(-1);
       },
     };
   };
   return {
     draft,
+    loading: actions?.loading,
     occupied: occupied(draft),
     hasStash: occupied(stash),
     collapsed,
@@ -195,6 +212,7 @@ export function useDraft(
     swap,
     submit,
     text,
+    prompt,
     clear: () => put(empty),
     jump: actions?.jump,
   };

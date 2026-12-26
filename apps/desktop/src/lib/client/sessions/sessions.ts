@@ -139,7 +139,7 @@ export const sessionsCommands = {
     {
       session: string;
       message: ChatQueued;
-      action: 'send' | 'queue' | 'steer' | 'cancel' | 'edit' | 'deliver';
+      action: 'send' | 'queue' | 'steer' | 'cancel' | 'edit' | 'deliver' | 'convert';
       yes?: boolean;
     },
     Recorded<{ id: string; queue: ChatQueued[]; waiting?: 'paused' }>

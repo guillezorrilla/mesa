@@ -58,7 +58,7 @@ test('chat_queue_and_fork keeps the right draft, delivery and actions through re
           name: request.name,
           session,
           profile: 'fixture',
-          path: '/fixture/' + request.name,
+          path: `/fixture/${request.name}`,
           revision: 'rev',
         });
       requests.push(request);
@@ -182,5 +182,19 @@ test('chat_queue_and_fork keeps the right draft, delivery and actions through re
   expect(find('Unpin message')).toBeTruthy();
   expect(find('Send mid-turn')).toBeTruthy();
   expect(find('Jump to quoted message')).toBeTruthy();
+  await press(field(), 'Enter');
+  const accepted = requests.at(-1);
+  expect(accepted?.text).toContain('foredeck');
+  expect(field()?.value).toBe('');
+  // Reopen after losing the command reply. The queued copy is the acknowledgement.
+  await mount(session, 'steer');
+  await fill(field(), 'wait for reply');
+  await press(field(), 'Enter');
+  const lost = requests.at(-1);
+  if (!lost) throw Error('no refused prompt');
+  expect(field()?.value).toBe('wait for reply');
+  queue.push(lost);
+  await mount();
+  expect(field()?.value).toBe('');
   localStorage.clear();
 });

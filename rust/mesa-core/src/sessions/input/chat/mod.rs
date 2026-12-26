@@ -26,6 +26,8 @@ struct Entry {
     files: Vec<attachments::File>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    editing: bool,
 }
 
 pub fn path(call: &Call, id: &str) -> PathBuf {
@@ -140,19 +142,28 @@ fn change(call: &Call, id: &str, action: &str, entry: Entry, yes: bool) -> Resul
                 "Delivery requires a live Structured session",
             ));
         }
-        if action == "steer" && agent == "antigravity" {
+        if matches!(action, "steer" | "convert") && agent == "antigravity" {
             return Err(Failure::usage("Antigravity only accepts the next turn"));
         }
-        if action == "next" && (entries.is_empty() || entries[0].error.is_some()) {
+        if action == "next"
+            && (entries.is_empty()
+                || entries[0].error.is_some()
+                || entries[0].editing
+                || r.contains_key("limited"))
+        {
             return Ok(json!({"queue":entries}));
         }
         let index = if action == "next" { Some(0) } else { index };
         let target = match action {
-            "next" | "deliver" => &entries[index.ok_or_else(missing)?],
-            "steer" if index.is_some() => &entries[index.ok_or_else(missing)?],
+            "next" | "deliver" | "convert" => &entries[index.ok_or_else(missing)?],
             "edit" | "queue" | "send" | "steer" => &entry,
             _ => return Err(Failure::usage("Unknown Chat action")),
         };
+        if yes && (entry.text != target.text || entry.files != target.files) {
+            return Err(Failure::usage(
+                "The queued message changed. Review it again.",
+            ));
+        }
         let send_id = target.id.clone();
         let journal = crate::sessions::host::session::read_journal(&journal_file(call, id))
             .ok_or_else(|| Failure::internal("Cannot check delivery"))?;
@@ -183,7 +194,7 @@ fn change(call: &Call, id: &str, action: &str, entry: Entry, yes: bool) -> Resul
             save(&file, &entries)?;
             return Ok(json!({"id":send_id,"queue":entries}));
         }
-        if action == "send" && index.is_some() {
+        if matches!(action, "send" | "steer") && index.is_some() {
             return Err(Failure::usage("Already queued"));
         }
         let flags = send::Flags {
@@ -191,7 +202,11 @@ fn change(call: &Call, id: &str, action: &str, entry: Entry, yes: bool) -> Resul
             yes,
             images: &images,
             send_id: Some(&send_id),
-            delivery: Some(if action == "deliver" { "next" } else { action }),
+            delivery: Some(match action {
+                "deliver" => "next",
+                "convert" => "steer",
+                _ => action,
+            }),
             ..Default::default()
         };
         let result = if index.is_some() {

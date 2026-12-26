@@ -14,7 +14,9 @@ import { Kbd } from '@/components/text/Kbd';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useBotsContext } from '@/features/bots/useBots';
 import { MentionMenu } from '../../mention/MentionMenu';
+import { mentioned } from '../../mention/mentions';
 import { type MentionFiles, useMentionMenu } from '../../mention/useMentionMenu';
 import type { SendChat } from '../../selected/prompt/useSessionPrompt';
 import { SlashMenu } from '../../slash/SlashMenu';
@@ -62,7 +64,12 @@ export function ChatComposer(props: {
   const [caret, setCaret] = useState(0);
   const own = useRef<HTMLTextAreaElement>(null);
   const field = props.fieldRef ?? own;
-  const state = useDraft(props.sessionId, field, props.chat?.messages ?? []);
+  const state = useDraft(props.sessionId, field, props.chat);
+  const bots = useBotsContext();
+  const asksOthers = mentioned(state.prompt, bots?.bots ?? []).some(
+    (bot) => bot.name !== props.bot,
+  );
+  const legacy = useRef<ReturnType<typeof state.submit> | undefined>(undefined);
   const {
     draft: { text },
     setText,
@@ -103,8 +110,10 @@ export function ChatComposer(props: {
   const ghost = !text && !props.answerAbove ? props.suggestion : undefined;
   // With a draft, Send stays: it queues behind the turn, as in Claude Desktop and orca.
   const stopping = props.stop?.working && !state.occupied && !image ? props.stop : undefined;
-  const busy = props.acting || props.answerAbove || attachments.pending;
-  const working = props.stop?.working && delivery && !text.trimStart().startsWith('/');
+  const busy = state.loading || props.acting || props.answerAbove || attachments.pending;
+  // Bot fan-out happens on a direct send, never from a later queue replay.
+  const working =
+    props.stop?.working && delivery && !text.trimStart().startsWith('/') && !asksOthers;
   const submit = (form: HTMLFormElement, queue = false) => {
     if (busy || (!state.occupied && !image)) return;
     const prompt = state.text;
@@ -118,8 +127,8 @@ export function ChatComposer(props: {
             : 'send';
       props.onSend(prompt, form, undefined, { ...state.submit(), action });
     } else {
+      legacy.current = state.submit();
       props.onSend(prompt, form, image);
-      state.clear();
     }
   };
   if (state.collapsed)
@@ -139,6 +148,7 @@ export function ChatComposer(props: {
   return (
     <form
       ref={attachments.form}
+      onReset={() => legacy.current?.accepted()}
       onDragOver={(e) => {
         if (delivery) e.preventDefault();
       }}
@@ -202,6 +212,7 @@ export function ChatComposer(props: {
                 `${props.bot ? `Message ${botLabel(props.bot)}, or type` : 'Type'} / for commands, @ for bots and files`)
           }
           aria-description={ghost ? 'Suggested prompt: Tab or Right arrow takes it' : undefined}
+          readOnly={state.loading}
           disabled={props.answerAbove}
           rows={1}
           autoFocus
@@ -284,6 +295,11 @@ export function ChatComposer(props: {
           </Button>
         )}
       </div>
+      {asksOthers && (
+        <Muted size="xs" className="px-2 pt-1">
+          Send asks the mentioned bots now.
+        </Muted>
+      )}
       {working && delivery !== 'next' && !props.answerAbove && (
         <Muted size="xs" className="px-2 pt-1">
           {delivery === 'steer'

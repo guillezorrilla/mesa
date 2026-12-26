@@ -136,6 +136,7 @@ export function useMessageActions(
   };
   return {
     key,
+    loading: row?.managed && row.view === 'structured' && !read.chat && !read.error,
     compose,
     pins,
     pin,

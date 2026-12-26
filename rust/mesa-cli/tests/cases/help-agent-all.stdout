@@ -1027,7 +1027,7 @@ Print a session's chat: the person's prompts and slash commands and its agent's 
 
 - `--count <string>`: How many of the newest replies, 20 by default
 - `--follow`: Then follow a Structured session: one JSON line per new or changed item, and the prompt its agent waits on as it comes and goes, until stdin closes or it ends; a JSON line on stdin runs one of the chat's actions for it in this process
-- `--action`: Read a Chat action as JSON on stdin: send, queue, edit, cancel, steer, next, attach or fork
+- `--action`: Read a Chat action as JSON on stdin: send, queue, edit, cancel, steer, convert, deliver, next, attach or fork
 
 Example: `mesa chat a1b2c3d4 --count 5`
 

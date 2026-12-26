@@ -1,23 +1,18 @@
 //! Stage a paste under the profile. Recheck the session and image bytes at delivery.
 use crate::cli::{dispatch::Call, output::Failure};
-use crate::sessions::input::image::read_image;
+use crate::sessions::input::image::{read_image, revision};
 use crate::shared::{formats::base64url, state};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::path::Path;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq)]
 pub(super) struct File {
     name: String,
     path: String,
     session: String,
     profile: String,
     revision: Option<String>,
-}
-
-fn revision(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
 }
 
 pub(super) fn stage(call: &Call, id: &str, input: &Value) -> Result<Value, Failure> {

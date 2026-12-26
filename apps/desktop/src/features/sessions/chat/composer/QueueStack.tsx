@@ -1,31 +1,56 @@
-import type { ChatQueued, SessionChat } from '@mesa/core';
+import type { ChatQueued, GuardrailCheck, SessionChat } from '@mesa/core';
 import { Pencil, X } from 'lucide-react';
-import { useState } from 'react';
+import { use, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
+import { useKept } from '@/lib/keptValue';
+import { GuardrailDialog, guardrailOf } from '../../dialogs/GuardrailDialog';
+import { MessageContext } from '../actions/useMessageActions';
 
+type Delivery = 'convert' | 'deliver';
 type Props = { session: string; chat: SessionChat; working: boolean; blocked: boolean };
 function Pending({ session, chat, working, blocked, message }: Props & { message: ChatQueued }) {
-  const [edit, setEdit] = useState<string>();
+  const [draft, setEdit] = useKept(`${use(MessageContext)?.key}.edit.${message.id}`);
+  const edit = message.editing ? (draft ?? message.text) : undefined;
+  const [ask, confirm] = useState<{
+    check: GuardrailCheck;
+    action: Delivery;
+    original: ChatQueued;
+  }>();
   const [error, setError] = useState<string>();
   const { acting, act } = useAct();
   const call = useCall();
-  const change = (action: 'edit' | 'cancel' | 'steer' | 'deliver') =>
+  const change = (action: 'edit' | 'cancel' | 'begin' | 'back' | Delivery, original?: ChatQueued) =>
     void act(async () => {
       const result = await call('chat.submit', {
-        action,
+        action: action === 'begin' || action === 'back' ? 'edit' : action,
         session,
-        message: { ...message, text: edit ?? message.text },
+        yes: Boolean(original),
+        message: original ?? {
+          ...message,
+          editing: action === 'begin',
+          text: action === 'edit' ? (edit ?? message.text) : message.text,
+        },
       });
+      confirm(undefined);
       if (!result.ok) {
+        const check = guardrailOf(result.error);
+        if (
+          check?.verdict === 'ask' &&
+          !original &&
+          (action === 'convert' || action === 'deliver')
+        ) {
+          confirm({ check, action, original: message });
+          return;
+        }
         setError(result.error.message);
         return;
       }
-      setEdit(undefined);
+      if (action !== 'begin') setEdit(undefined);
       setError(undefined);
       return;
     });
@@ -42,6 +67,7 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
           autoFocus
           className="min-w-0 flex-1"
           value={edit}
+          disabled={acting}
           onChange={(e) => setEdit(e.target.value)}
         />
       )}
@@ -52,7 +78,7 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
               size="sm"
               variant="ghost"
               disabled={blocked || acting}
-              onClick={() => change(working ? 'steer' : 'deliver')}
+              onClick={() => change(working ? 'convert' : 'deliver')}
             >
               {!working ? 'Send now' : chat.delivery === 'steer' ? 'Steer' : 'Send mid-turn'}
             </Button>
@@ -61,7 +87,7 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
             label="Edit queued message"
             icon={Pencil}
             disabled={acting}
-            onClick={() => setEdit(message.text)}
+            onClick={() => change('begin')}
           />
           <IconButton
             label="Cancel queued message"
@@ -72,7 +98,7 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
         </>
       ) : (
         <>
-          <Button size="sm" variant="ghost" disabled={acting} onClick={() => setEdit(undefined)}>
+          <Button size="sm" variant="ghost" disabled={acting} onClick={() => change('back')}>
             Back
           </Button>
           <Button
@@ -83,6 +109,16 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
             Save
           </Button>
         </>
+      )}
+      {ask && (
+        <GuardrailDialog
+          action="send"
+          about={`this queued prompt goes to ${session}`}
+          check={ask.check}
+          disabled={blocked || acting}
+          onConfirm={() => change(ask.action, ask.original)}
+          onCancel={() => confirm(undefined)}
+        />
       )}
       {(error || message.error) && (
         <ErrorLine className="w-full">{error ?? message.error}</ErrorLine>
