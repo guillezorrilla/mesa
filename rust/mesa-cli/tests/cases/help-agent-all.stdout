@@ -3168,7 +3168,7 @@ Example: `mesa interrupt a1b2c3d4`
 
 Give a session a name; sessions and the Board show it in place of the id
 
-- `--auto`: Name it from what you asked it, with Claude Haiku, when no one has named it
+- `--auto`: Name it from what you asked it, with its agent (or another available agent), when no one has named it
 
 Example: `mesa rename a1b2c3d4 "tide tables"`
 

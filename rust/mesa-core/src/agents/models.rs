@@ -208,6 +208,29 @@ fn codex_models(codex: &Path) -> Vec<Offered> {
         .unwrap_or_default()
 }
 
+/// The cheapest listed model in Codex's local `models_cache.json` (`mini`, `nano`, `luna`,
+/// `spark`, `flash`, or described as fast/affordable), or none to leave Codex on its own default.
+pub(crate) fn cheap_codex(home: &Path) -> Option<String> {
+    let codex = crate::hooks::codex::home(home);
+    let cached = std::fs::read_to_string(codex.join("models_cache.json")).ok()?;
+    cheap_codex_in(&serde_json::from_str(&cached).ok()?)
+}
+
+fn cheap_codex_in(catalogue: &Value) -> Option<String> {
+    codex_rows(catalogue)
+        .into_iter()
+        .find(|row| {
+            let slug_fast = row
+                .id
+                .to_ascii_lowercase()
+                .split('-')
+                .any(|part| matches!(part, "mini" | "nano" | "luna" | "spark" | "flash"));
+            let hint = row.hint.to_ascii_lowercase();
+            slug_fast || hint.contains("affordable") || hint.contains("fast")
+        })
+        .map(|row| row.id)
+}
+
 /// Antigravity's list, a line for each model at each thinking level: `<id>-<level>`, a tab, and
 /// `<name> (<Level>)`. The level is the session's effort, so a model is one line here.
 fn antigravity_rows(printed: &str) -> Vec<Offered> {
@@ -410,5 +433,18 @@ mod tests {
             ("Quick", Some(272_000.0))
         );
         assert!(codex_rows(&json!({"unexpected": 1})).is_empty());
+    }
+
+    #[test]
+    fn cheap_codex_picks_the_fast_or_affordable_model_from_the_cache() {
+        let workhorse_only = json!({"models": [
+            {"slug": "gpt-6.1-sol", "priority": 1, "visibility": "list", "description": "Latest workhorse.", "upgrade": null}
+        ]});
+        assert_eq!(cheap_codex_in(&workhorse_only), None);
+        let cache = json!({"models": [
+            {"slug": "gpt-6.1-sol", "priority": 1, "visibility": "list", "description": "Latest workhorse.", "upgrade": null},
+            {"slug": "gpt-6-luna", "priority": 4, "visibility": "list", "description": "Fast and affordable model for easier tasks.", "upgrade": null}
+        ]});
+        assert_eq!(cheap_codex_in(&cache).as_deref(), Some("gpt-6-luna"));
     }
 }
