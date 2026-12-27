@@ -20,7 +20,7 @@ export function phoneLine(
   end: MailboxEnd,
   on: {
     message?: (message: PhoneMessage) => void;
-    path?: (path: MacPath) => void;
+    path?: (path: MacPath, timedOut: boolean) => void;
     /** The broker's socket closed without this side asking. */
     closed?: () => void;
     taken?: (seq: number) => void;
@@ -42,8 +42,9 @@ export function phoneLine(
     newId: deps.newId,
     wait: deps.wait,
   });
+  let timedOut = false;
   const paths = directPath({ wait: deps.wait, now: () => deps.now().getTime() }, box, {
-    path: (path) => on.path?.(path),
+    path: (path) => on.path?.(path, timedOut),
   });
   let open = false;
   return {
@@ -53,7 +54,15 @@ export function phoneLine(
       timeoutMs?: number,
     ): Promise<CallResult<M>> =>
       calls.call(call, timeoutMs).catch((error) => {
-        if (error instanceof MacCallError && error.reason === 'timeout') paths.suspect();
+        if (error instanceof MacCallError && error.reason === 'timeout') {
+          // undial reports its path change synchronously. The call already records this timeout.
+          timedOut = true;
+          try {
+            paths.suspect();
+          } finally {
+            timedOut = false;
+          }
+        }
         throw error;
       }),
     /** Opens the broker's socket (again after a drop), and the direct path once the Mac says where. */

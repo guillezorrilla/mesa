@@ -34,6 +34,7 @@ export function macLink(
   const paths = new Set<(path: MacPath) => void>();
   let heardAt: number | undefined;
   let wanted = false;
+  let opened: string | undefined;
   const log = callLog(Date.now);
   const line = phoneLine(
     { connect: webSocketConnect, now: () => new Date(), wait, newId: randomUUID },
@@ -44,13 +45,13 @@ export function macLink(
         if (message.kind !== 'update') return;
         for (const listener of updates) listener(message);
       },
-      path: (path) => {
-        if (wanted && path === 'relay') log.redialed('direct');
+      path: (path, timedOut) => {
+        if (wanted && !timedOut && path === 'relay') log.redialed('direct');
         for (const listener of paths) listener(path);
       },
       closed: () => {
         if (!wanted) return;
-        log.redialed('relay');
+        if (line.path() === 'relay') log.redialed('relay');
         setTimeout(() => wanted && line.connect(), REDIAL_MS);
       },
       taken: keepTaken,
@@ -65,11 +66,16 @@ export function macLink(
     timeoutMs?: number,
   ): Promise<CallResult<M>> => {
     const result = await log.timed(request.method, line.path, () => line.call(request, timeoutMs));
-    answers.keep(pairing.pairingId, request, result);
+    const asked: PhoneCall = request;
+    if (asked.method !== 'session' || asked.id === opened)
+      answers.keep(pairing.pairingId, request, result);
     return result;
   };
   return {
     call,
+    opened: (id: string) => {
+      opened = id;
+    },
     /** A read (never a write): asked once more when the Mac did not answer in time. */
     read: <M extends PhoneCall['method']>(
       request: Extract<PhoneCall, { method: M }>,

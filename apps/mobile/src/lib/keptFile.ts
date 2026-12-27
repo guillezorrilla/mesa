@@ -29,9 +29,12 @@ export function keptFile<T>(
   return {
     get: () => value,
     set(next: T) {
-      hold(next);
       const text = JSON.stringify(next);
-      if (new TextEncoder().encode(text).length > maxBytes) return erase();
+      if (new TextEncoder().encode(text).length > maxBytes) {
+        hold(empty);
+        return erase();
+      }
+      hold(next);
       if (!file.exists) file.create();
       file.writeSync(text);
     },
