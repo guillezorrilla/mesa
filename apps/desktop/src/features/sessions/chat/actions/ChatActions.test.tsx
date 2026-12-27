@@ -43,7 +43,9 @@ test('chat_queue_and_fork keeps the right draft, delivery and actions through re
   const requests: ChatQueued[] = [];
   let queue: ChatQueued[] = [];
   const follow = fakeFollows();
+  localStorage.setItem('mesa.chat.fixture.reading', JSON.stringify({ shortcut: 'command' }));
   const { bridge } = fakeBridge({
+    profile: () => envelope({ profile: 'fixture', dir: '/fixture' }),
     'sessions controls': () =>
       envelope({ session, agent: 'codex', models: [], efforts: [], modes: [] }),
     'bots show': () => envelope({ waiting: [] }),
@@ -133,12 +135,16 @@ test('chat_queue_and_fork keeps the right draft, delivery and actions through re
   }
   expect(queue.map((m) => m.text)).toEqual(['one', 'two']);
   await click(find('Edit queued message'));
-  await fill(
-    document.querySelector<HTMLTextAreaElement>('[aria-label="Queued prompt"]'),
-    'changed',
-  );
-  await click(label('Save'));
-  await click(label('Restore stash'));
+  const queued = document.querySelector<HTMLTextAreaElement>('[aria-label="Queued prompt"]');
+  await fill(queued, 'changed');
+  await press(queued, 'Enter');
+  expect(queue.map((m) => m.text)).toEqual(['one', 'two']);
+  await press(queued, 'Enter', { metaKey: true });
+  localStorage.removeItem('mesa.chat.fixture.reading');
+  expect(queue.map((m) => m.text)).toEqual(['changed', 'two']);
+  await click(find('Discard saved draft'));
+  await click(label('Undo'));
+  await click(find('Restore stash'));
   expect(field()?.value).toBe('foredeck');
   const data = new DataTransfer();
   data.items.add(new File(['png'], 'lamp.png', { type: 'image/png' }));

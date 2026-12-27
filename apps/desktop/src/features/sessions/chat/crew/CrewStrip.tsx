@@ -45,7 +45,11 @@ export function CrewStrip() {
     );
   };
   return (
-    <nav aria-label="Crew" data-testid="crew-strip" className="flex flex-wrap items-center gap-1.5">
+    <nav
+      aria-label="Crew"
+      data-testid="crew-strip"
+      className="flex max-h-[22vh] flex-wrap items-center gap-1.5 overflow-y-auto rounded-xl border bg-panel p-2"
+    >
       {live.map(chip)}
       {done.length > 0 && (
         <button
@@ -57,7 +61,10 @@ export function CrewStrip() {
         >
           <Check aria-hidden className="size-3.5 text-state-done" />
           {done.length} done
-          <ChevronDown aria-hidden className={cn('size-3.5', unfolded && 'rotate-180')} />
+          <ChevronDown
+            aria-hidden
+            className={cn('size-3.5 motion-safe:transition-transform', unfolded && 'rotate-180')}
+          />
         </button>
       )}
       {unfolded && done.map(chip)}

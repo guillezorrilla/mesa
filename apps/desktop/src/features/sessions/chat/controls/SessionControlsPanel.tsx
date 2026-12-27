@@ -1,6 +1,9 @@
 import type { ManagedRow } from '@mesa/core';
+import { type ComponentProps, useState } from 'react';
 import { FreshFor } from '@/lib/calls/useCommand';
 import { ContextRing } from '../../selected/details/ContextRing';
+import { ChatComposer } from '../composer/ChatComposer';
+import { ComposerFooter } from '../composer/ComposerFooter';
 import { ModelPicker } from './ModelPicker';
 import { ModePicker } from './ModePicker';
 import { UsagePopover } from './UsagePopover';
@@ -17,49 +20,60 @@ const MODELS_FRESH_MS = 30 * 60_000;
  */
 export function SessionControlsPanel(props: {
   row: ManagedRow;
-  items?: number;
-  modelOpen?: boolean;
-  onModelOpenChange?: (open: boolean) => void;
-  onReturnFocus?: () => void;
+  composer?: ComponentProps<typeof ChatComposer>;
+  workspace?: ComponentProps<typeof ComposerFooter>['workspace'];
 }) {
+  const { workspace, composer } = props;
+  const [modelOpen, setModelOpen] = useState(false);
   const { controls, pending, failure, apply, checkUsage } = useSessionControls(
     props.row,
-    props.items,
+    composer?.chat?.messages.length,
   );
-  if (!controls) return null;
-  return (
-    <div
-      data-testid="session-controls"
-      className="flex flex-wrap items-center justify-end gap-1 px-1"
-    >
-      {failure && (
-        <p role="alert" className="mr-auto truncate text-destructive text-xs" title={failure}>
-          {failure}
-        </p>
-      )}
-      {/* The list of models is the same in every chat: one read serves them for a while. */}
-      <FreshFor value={MODELS_FRESH_MS}>
-        <ModelPicker
-          controls={controls}
-          busy={pending !== undefined && pending.mode === undefined}
-          open={props.modelOpen}
-          onOpenChange={props.onModelOpenChange}
-          onPick={(change) => void apply(change)}
-          onReturnFocus={props.onReturnFocus}
-        />
-      </FreshFor>
+  const onCommand = (prompt: string) => {
+    if (prompt.trim() !== '/model') return false;
+    setModelOpen(true);
+    return true;
+  };
+  const onReturnFocus = () => composer?.fieldRef?.current?.focus();
+  const tools = controls && (
+    <>
+      <ContextRing context={props.row.context} showPercent />
       {controls.modes.length > 0 && (
         <ModePicker
           controls={controls}
           busy={pending?.mode !== undefined}
           onPick={(mode) => void apply({ mode })}
-          onReturnFocus={props.onReturnFocus}
+          onReturnFocus={onReturnFocus}
         />
       )}
-      <span className="px-1">
-        <ContextRing context={props.row.context} />
-      </span>
-      <UsagePopover controls={controls} onCheck={checkUsage} />
-    </div>
+    </>
+  );
+  return (
+    <>
+      {composer ? <ChatComposer {...composer} tools={tools} onCommand={onCommand} /> : tools}
+      <ComposerFooter workspace={workspace}>
+        {controls && (
+          <div data-testid="session-controls" className="contents">
+            <UsagePopover controls={controls} onCheck={checkUsage} />
+            {failure && (
+              <p role="alert" className="mr-auto truncate text-destructive text-xs" title={failure}>
+                {failure}
+              </p>
+            )}
+            {/* The list of models is the same in every chat: one read serves them for a while. */}
+            <FreshFor value={MODELS_FRESH_MS}>
+              <ModelPicker
+                controls={controls}
+                busy={pending !== undefined && pending.mode === undefined}
+                open={modelOpen}
+                onOpenChange={setModelOpen}
+                onPick={(change) => void apply(change)}
+                onReturnFocus={onReturnFocus}
+              />
+            </FreshFor>
+          </div>
+        )}
+      </ComposerFooter>
+    </>
   );
 }

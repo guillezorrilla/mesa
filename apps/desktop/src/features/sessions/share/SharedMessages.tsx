@@ -56,7 +56,7 @@ export function SharedMessages(props: {
           />,
           message.edits?.length ? (
             <li key={`${id}-files`}>
-              <EditedFiles files={message.edits} />
+              <EditedFiles turn={id} files={message.edits} />
             </li>
           ) : null,
         ];

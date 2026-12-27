@@ -74,7 +74,7 @@ export function ChatMessages(props: {
           )}
         {files && (
           <li>
-            <EditedFiles files={files} onSeeAll={props.onOpenDiff} />
+            <EditedFiles turn={item.turnId ?? item.id} files={files} onSeeAll={props.onOpenDiff} />
           </li>
         )}
       </>
@@ -110,7 +110,7 @@ export function ChatMessages(props: {
               key={id}
               data-chat-row={id}
               style={{ marginTop: gap }}
-              className="flex min-w-0 flex-col gap-6 pb-6"
+              className="flex min-w-0 flex-col gap-2 pb-5"
             >
               {row === props.divider && (
                 <li className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">

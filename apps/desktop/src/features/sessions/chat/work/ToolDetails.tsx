@@ -2,6 +2,7 @@ import type { ChatStepLine } from '@mesa/core';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { cn } from '@/lib/utils';
 import { useRowChoice } from '../reading/reading';
+import { EditPreview } from './EditPreview';
 
 function formatted(text: string) {
   try {
@@ -18,23 +19,7 @@ export function ToolDetails({ step }: { step: ChatStepLine }) {
   const payload = step[section];
   return (
     <div className="min-w-0 space-y-1.5">
-      {step.hunk?.length ? (
-        <pre className="max-h-72 overflow-auto rounded-md border bg-card py-1 font-mono text-foreground text-xs leading-5">
-          {step.hunk.map((line, i) => (
-            <span
-              // biome-ignore lint/suspicious/noArrayIndexKey: immutable hunk with repeated lines.
-              key={i}
-              className={cn(
-                'block min-w-full w-fit px-2',
-                line.startsWith('+') && 'bg-state-idle/10',
-                line.startsWith('-') && 'bg-state-failed/10',
-              )}
-            >
-              {line}
-            </span>
-          ))}
-        </pre>
-      ) : null}
+      {step.hunk?.length ? <EditPreview lines={step.hunk} /> : null}
       {(step.input !== undefined || step.output !== undefined) && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-1">

@@ -1,6 +1,6 @@
 import type { TreeRow } from '@mesa/core';
 import { ArrowLeft, X } from 'lucide-react';
-import { Activity, type KeyboardEvent, useState } from 'react';
+import { Activity, type KeyboardEvent, type MouseEvent, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { SessionQuickOpen } from './files/SessionQuickOpen';
 import { PaneMenu } from './header/PaneMenu';
 import { PaneSwitch } from './header/PaneSwitch';
 import { PaneTip } from './header/PaneTip';
+import { focusPane } from './paneFocus';
 import type { PanelContext } from './panelTypes';
 import { SessionArea } from './SessionArea';
 import { branchOf, SIDE_PANELS } from './sidePanels';
@@ -19,7 +20,7 @@ import type { SidePaneView } from './useSidePane';
 import type { useSidePanel } from './useSidePanel';
 
 /**
- * What stands beside a session: its file area, then the column, whose icons show a panel under
+ * What stands beside a session: its file area, then the column, whose icons show a panel beside
  * them or open one as a tab of the area. Only the selected session's open ones show; the others it
  * opened, and other sessions', stay mounted but hidden (Activity), so each is as it was when you
  * go back: the open file, the scroll, the page, a half-written note.
@@ -39,7 +40,12 @@ export function SidePane(props: {
 }) {
   const { view, side, rows, selectedSession } = props;
   const { layout, covers, open, area, pane } = view;
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menu, setMenu] = useState<boolean | { x: number; y: number }>(false);
+  const openMenu = (event: MouseEvent) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    setMenu({ x: event.clientX, y: event.clientY });
+  };
   const beside = !covers && !props.fill;
   const rowOf = (id?: string) => rows?.find((each) => each.id === id);
   const selected = rowOf(selectedSession);
@@ -54,11 +60,12 @@ export function SidePane(props: {
     }));
   });
   useClosedPanels(mounted);
-  const contextOf = (row: TreeRow): Omit<PanelContext, 'covered'> => {
+  const contextOf = (row: TreeRow): PanelContext => {
     const own = row.id === selectedSession;
     return {
       row,
       rows,
+      covered: Boolean(menu),
       target: side.targets[row.id] ?? {},
       crew: props.crew,
       show: view.pick,
@@ -87,6 +94,16 @@ export function SidePane(props: {
     <Button variant="outline" size="sm" className="mr-1" onClick={view.toSession}>
       <ArrowLeft aria-hidden /> Session
     </Button>
+  );
+  const icons = (
+    <PaneSwitch
+      vertical={layout.vertical}
+      onContextMenu={openMenu}
+      panels={view.listed}
+      current={open}
+      alerts={view.alerts}
+      onPick={view.pick}
+    />
   );
   const edge = layout.left ? 'right' : 'left';
   const border = layout.left ? 'border-r' : 'border-l';
@@ -160,7 +177,8 @@ export function SidePane(props: {
         <div
           data-part="column"
           className={cn(
-            'group/pane @container relative flex min-h-0 flex-col',
+            'relative flex min-h-0',
+            layout.left && 'flex-row-reverse',
             beside || area ? border : 'min-w-0 flex-1',
           )}
           style={
@@ -181,40 +199,55 @@ export function SidePane(props: {
               onWidth={layout.resize}
             />
           )}
-          <header className="flex h-12 shrink-0 items-center border-b bg-sidebar px-1 @2xs:gap-1 @2xs:px-2 group-focus-within/pane:border-ring group-focus-within/pane:shadow-[inset_0_-1px_0_var(--ring)]">
-            {!area && back}
-            <PaneSwitch
-              panels={view.listed}
-              current={open}
-              alerts={view.alerts}
-              onPick={view.pick}
-            />
-            <span className="ml-auto" />
-            <PaneMenu
-              panels={view.listed}
-              current={open}
-              layout={layout}
-              onPick={view.pick}
-              onSession={view.toSession}
-              onOpenChange={setMenuOpen}
-            />
-            <PaneTip
-              text={area ? 'Close the side panels, the file area stays' : 'Close the side panels'}
-              end
+          <div
+            className={cn(
+              'group/pane @container flex min-w-0 flex-1 flex-col',
+              layout.vertical && (layout.left ? 'border-l' : 'border-r'),
+            )}
+          >
+            <div
+              role="toolbar"
+              aria-label="Side pane controls"
+              onContextMenu={openMenu}
+              className="flex h-11 shrink-0 items-center gap-1 border-b px-1.5 group-focus-within/pane:border-ring group-focus-within/pane:shadow-[inset_0_-1px_0_var(--ring)]"
             >
-              <IconButton
-                label="Close side panels"
-                icon={X}
-                title={undefined}
-                onClick={view.close}
+              {!area && back}
+              {layout.vertical ? (
+                <h2 className="mr-auto truncate px-2 font-medium text-sm">
+                  {view.listed.find((panel) => panel.id === open)?.label}
+                </h2>
+              ) : (
+                icons
+              )}
+              <PaneMenu
+                panels={view.listed}
+                current={open}
+                layout={layout}
+                onPick={view.pick}
+                onSession={view.toSession}
+                onReturnFocus={() => focusPane(pane.current, layout.slim ? undefined : 'column')}
+                at={typeof menu === 'object' ? menu : undefined}
+                onOpenChange={setMenu}
               />
-            </PaneTip>
-          </header>
-          {mounted.map(({ session, panel, row, shown }) => (
-            <Activity key={`${session}-${panel.id}`} mode={shown ? 'visible' : 'hidden'}>
-              {panel.render({ ...contextOf(row), covered: menuOpen })}
-            </Activity>
-          ))}
+              <PaneTip
+                text={area ? 'Close the side panels, the file area stays' : 'Close the side panels'}
+                end
+              >
+                <IconButton
+                  label="Close side panels"
+                  icon={X}
+                  title={undefined}
+                  onClick={view.close}
+                />
+              </PaneTip>
+            </div>
+            {mounted.map(({ session, panel, row, shown }) => (
+              <Activity key={`${session}-${panel.id}`} mode={shown ? 'visible' : 'hidden'}>
+                {panel.render(contextOf(row))}
+              </Activity>
+            ))}
+          </div>
+          {layout.vertical && icons}
         </div>
       </aside>
     </TooltipProvider>
