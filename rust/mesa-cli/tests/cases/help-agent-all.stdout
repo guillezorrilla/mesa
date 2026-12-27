@@ -4732,7 +4732,7 @@ Read one vault item: a note with its properties, links, and backlinks, or its pr
 
 Example: `mesa vault read wiki/harbour-lights.md`
 
-### `mesa vault save decision [--project <string>] --title <string> --decision <string> --rationale <string> [--probability <string>] [--confidence <string>] [--supersedes <string>] [--session <string>]`
+### `mesa vault save decision [--project <string>] --title <string> --decision <string> --rationale <string> [--probability <string>] [--confidence <string>] [--review <string>] [--supersedes <string>] [--session <string>]`
 
 Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing
 
@@ -4742,6 +4742,7 @@ Save a decision and its rationale in wiki/decisions/, with one decision receipt;
 - `--rationale <string>` (required): Why it was decided
 - `--probability <string>`: Faro's probability of one option, <option>=<p>, from mesa decide; once per option
 - `--confidence <string>`: Faro's confidence, from 0 to 1, from mesa decide
+- `--review <string>`: Check the source review ID from vault tidy before superseding its decision
 - `--supersedes <string>`: The path of the earlier decision it replaces: both notes link each other, and search and context leave the earlier one out
 - `--session <string>`: The Mesa session it is from (default: the Mesa window this runs in, on the project)
 
@@ -4781,10 +4782,28 @@ Find the vault's current knowledge with every word in it, or half the content wo
 
 Example: `mesa vault search harbour lights --project tide`
 
-### `mesa vault tidy [--project <string>]`
+### `mesa vault cite <note> <snapshot> <paragraph> [--decision-version <string>] [--fingerprint <string>]`
 
-List the notes to consider archiving, each with why: a newer decision replaced it, or it repeats another note. Changes nothing
+Attach an imported snapshot and its passage number (vault read --json, starting at 1) to a decision in its project
 
+- `--decision-version <string>`: Require the same decision preview returned by vault read
+- `--fingerprint <string>`: Require the same snapshot preview returned by vault read
+
+Example: `mesa vault cite wiki/decisions/gate.md raw/web/rules/2026-01-01T1200.md 1`
+
+### `mesa vault review <id> <action> [--by <string>]`
+
+Confirm or dismiss a source review from vault tidy, or supersede one conflicting decision with the other
+
+- `--by <string>`: For supersede, the decision to keep from the pair
+
+Example: `mesa vault review 3f9a1c5e7b20 confirm`
+
+### `mesa vault tidy [--reviews-only] [--project <string>]`
+
+List source reviews and notes to consider archiving. Changes nothing
+
+- `--reviews-only`: Check cited decisions without looking for notes to archive
 - `--project <string>`: Only the notes of this project
 
 Example: `mesa vault tidy --project tide`

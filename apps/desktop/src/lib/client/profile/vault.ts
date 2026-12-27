@@ -50,7 +50,57 @@ export const vaultCommands = {
   ]),
   'vault.list': command<VaultInventory>('vault', 'list'),
   'vault.health': command<VaultHealth>('vault', 'health'),
-  'vault.tidy': command<VaultTidy>('vault', 'tidy'),
+  'vault.tidy': commandWith<{ project: string; reviewsOnly?: boolean }, VaultTidy>(
+    ({ project, reviewsOnly }) => [
+      'vault',
+      'tidy',
+      ...(reviewsOnly ? ['--reviews-only'] : []),
+      ...(project ? ['--project', project] : []),
+    ],
+  ),
+  'vault.cite': commandWith<
+    { path: string; snapshot: string; paragraph: number; fingerprint: string; version: string },
+    Recorded<{ target: string }>
+  >(({ path, snapshot, paragraph, fingerprint, version }) => [
+    'vault',
+    'cite',
+    '--decision-version',
+    version,
+    '--fingerprint',
+    fingerprint,
+    '--',
+    path,
+    snapshot,
+    String(paragraph),
+  ]),
+  'vault.review': commandWith<
+    { id: string; action: 'confirm' | 'dismiss' | 'supersede'; by?: string },
+    Recorded<{ decision: string }>
+  >(({ id, action, by }) => ['vault', 'review', ...(by ? ['--by', by] : []), '--', id, action]),
+  'vault.replace': commandWith<
+    {
+      id: string;
+      project: string;
+      path: string;
+      title: string;
+      decision: string;
+      rationale: string;
+    },
+    Recorded<{ path: string }>
+  >(({ id, project, path, title, decision, rationale }) => [
+    'vault',
+    'save',
+    'decision',
+    '--project',
+    project,
+    '--review',
+    id,
+    '--supersedes',
+    path,
+    `--title=${title}`,
+    `--decision=${decision}`,
+    `--rationale=${rationale}`,
+  ]),
   /** Each note as `<path>@<hash>`, from `vault.tidy`. */
   'vault.archive': commandWith<{ notes: string[] }, Recorded<VaultMoved>>(({ notes }) => [
     'vault',

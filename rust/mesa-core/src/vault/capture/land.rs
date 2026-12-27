@@ -240,6 +240,11 @@ fn prepare(vault: &Path, path: &str, p: &Planned) -> Option<Result<Kept, Failure
         Ok(body) => body,
         Err(failure) => return Some(Err(failure)),
     };
+    if let Err(failure) =
+        crate::vault::tidy::citation::preserve(previous.as_ref(), &p.fields, &body)
+    {
+        return Some(Err(failure));
+    }
     Some(Ok((path.to_string(), body)))
 }
 

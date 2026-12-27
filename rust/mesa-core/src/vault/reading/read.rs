@@ -105,6 +105,7 @@ pub fn read_item(vault: &str, path: &str) -> Option<Result<Map<String, Value>, F
         json!(backlinks(vault, &items, &links, &at)?),
     );
     read.extend(preview(kind, &file, &links, &at)?);
+    crate::vault::tidy::citation::enrich(vault, &at, &mut read);
     Some(Ok(read))
 }
 

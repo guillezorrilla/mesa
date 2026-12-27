@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::vault::save::{record_change, scope};
-use crate::vault::tidy::{candidates, hash};
+use crate::vault::tidy::{hash, scan};
 
 /// One note's move, or one that an earlier run made and did not finish.
 struct Move {
@@ -85,7 +85,7 @@ fn hash_of(vault: &Path, path: &str) -> Result<String, Failure> {
 /// unchanged since.
 fn to_archive(vault: &Path, given: &[&str]) -> Result<Vec<Move>, Failure> {
     let root = vault.to_string_lossy();
-    let listed = candidates(&root)?;
+    let (listed, _) = scan(&root, None, false)?;
     let index = index_text(vault)?;
     let mut moves = Vec::new();
     for note in given {

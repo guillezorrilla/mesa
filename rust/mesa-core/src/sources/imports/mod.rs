@@ -34,7 +34,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .iter()
                 .map(|r| {
                     let f = |k: &str| r[k].as_str().unwrap_or("-");
-                    vec![f("source"), f("id"), f("title"), f("fetched"), f("note")]
+                    vec![
+                        f("source"),
+                        r["selector"].as_str().unwrap_or_else(|| f("id")),
+                        f("title"),
+                        f("fetched"),
+                        f("note"),
+                    ]
                 })
                 .collect();
             let text = crate::cli::columns::columns(&cells).join("\n");
@@ -83,7 +89,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 call.values.value("prompt").map(Some)
             };
             let goal = or_code!(goal_for(call, project, &found, None, prompt, kind));
-            let data = json!({"source": found["source"], "id": found["id"], "title": found["title"], "goal": goal});
+            let mut data = json!({"source": found["source"], "id": found["id"], "title": found["title"], "goal": goal});
+            if let Some(selector) = found.get("selector") {
+                data["selector"] = selector.clone();
+            }
             Some(say_data(json, &data, &goal))
         }
     }
@@ -141,8 +150,14 @@ fn find(call: &Call, project: &str, from: &str) -> Option<Result<Found, ExitCode
         Err(code) => return Some(Err(code)),
     };
     let id = crate::shared::formats::schema::js_trim(from);
-    if let Some(row) = rows.iter().find(|r| r["id"] == id) {
+    if let Some(row) = rows.iter().find(|r| snapshots::selected(r, id)) {
         return Some(Ok(Found::Item(row.clone())));
+    }
+    if rows.iter().any(|r| r["id"] == id) {
+        return Some(Err(usage_error(
+            call.json,
+            "This item id is ambiguous. Use its selector from mesa import list.",
+        )));
     }
     let src = Sources::of(call)?;
     let resolved = match crate::sources::items::links::reached(&src)? {
@@ -153,10 +168,11 @@ fn find(call: &Call, project: &str, from: &str) -> Option<Result<Found, ExitCode
         Ok(item) => item,
         Err(f) => return Some(Err(f.answer(call.json))),
     };
+    let key = snapshots::identity(&snapshots::reference(&item))?;
     Some(Ok(
         match rows
             .into_iter()
-            .find(|r| r["source"] == item.source && r["id"] == item.id.as_str())
+            .find(|r| snapshots::identity(r).as_ref() == Some(&key))
         {
             Some(row) => Found::Item(row),
             None => Found::Import(item),
@@ -342,9 +358,10 @@ pub fn from_item(
                 warning = Some(format!("notes not written for {} ({reason})", item.id));
             }
             let listed = crate::sources::imports::snapshots::list(&vault, project)?;
+            let key = snapshots::identity(&snapshots::reference(&item))?;
             let found = listed
                 .into_iter()
-                .find(|r| r["source"] == item.source && r["id"] == item.id.as_str());
+                .find(|r| snapshots::identity(r).as_ref() == Some(&key));
             match found {
                 Some(row) => row,
                 None => {
