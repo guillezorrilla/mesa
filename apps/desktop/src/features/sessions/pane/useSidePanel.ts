@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTabs } from '@/features/files/tabs/fileTabs';
 import { isFile } from '@/features/files/tabs/tab';
 import { useFileTabs, useTabsState } from '@/features/files/tabs/useFileTabs';
@@ -70,7 +69,8 @@ export function useSidePanel(selectedSession: string | undefined, project?: stri
   const area = tabs.tabs.length > 0 && !tabs.hidden;
   const tab = area ? tabs.tabs.find((each) => each.id === tabs.active) : undefined;
   /** Shows `panel` where it goes: in the column in place of any other, or as a tab. */
-  const show = (panel: SidePanelId) => {
+  const show = (panel: SidePanelId, target?: PanelTarget) => {
+    if (target && selectedSession) aim(selectedSession, target);
     if (panelOf(panel).place === 'column') change((pane) => showing(pane, panel));
     else if (known) files.openTool(panel);
   };
@@ -91,20 +91,6 @@ export function useSidePanel(selectedSession: string | undefined, project?: stri
     file: isFile(tab) ? tab : undefined,
     tool: SIDE_PANELS.find((panel) => panel.id === tab?.id)?.id,
     show,
-    /** Shows Search with the keyboard in it, on what is `asked`. */
-    search: (asked: FileAsked) => {
-      if (!selectedSession) return;
-      aim(selectedSession, { searchTarget: asked });
-      show('search');
-    },
-    targetGoals: () => {
-      if (selectedSession) aim(selectedSession, { botTarget: { tab: 'goals' } });
-    },
-    /** Opens item `item` in the bot's panel beside the selected session. */
-    showItem: (item: string) => {
-      if (selectedSession) aim(selectedSession, { botTarget: { item } });
-      show('bot');
-    },
     /** Puts the selected session's pane away as it is, to come back to. */
     hide: () => {
       change((pane) => pane && { ...pane, open: false });

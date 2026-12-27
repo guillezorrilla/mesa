@@ -11,6 +11,10 @@ import { useQueuedMessage } from './useQueuedMessage';
 type Props = { session: string; chat: SessionChat; working: boolean; blocked: boolean };
 function Pending({ session, chat, working, blocked, message }: Props & { message: ChatQueued }) {
   const { edit, setEdit, acting, change, error, ask, confirm } = useQueuedMessage(session, message);
+  const canSave = !acting && Boolean(edit?.trim() || message.files.length);
+  const save = () => {
+    if (canSave) change('edit');
+  };
   const sendNow = working ? midTurn[chat.delivery ?? 'midTurn'] : undefined;
   return (
     <li className="flex flex-wrap items-center justify-end gap-1 border-border/60 border-b py-1 text-[13px] last:border-0">
@@ -30,7 +34,7 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
             event.stopPropagation();
             event.preventDefault();
             if (event.key === 'Escape') change('back');
-            else if (edit.trim() || message.files.length) change('edit');
+            else save();
           }}
           value={edit}
           disabled={acting}
@@ -67,11 +71,7 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
           <Button size="sm" variant="ghost" disabled={acting} onClick={() => change('back')}>
             Cancel
           </Button>
-          <Button
-            size="sm"
-            disabled={acting || (!edit.trim() && !message.files.length)}
-            onClick={() => change('edit')}
-          >
+          <Button size="sm" disabled={!canSave} onClick={save}>
             Save
           </Button>
         </>

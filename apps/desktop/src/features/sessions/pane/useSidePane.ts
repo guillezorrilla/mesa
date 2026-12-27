@@ -10,7 +10,7 @@ import type { LogsActions } from '@/features/logs/local/useSessionLogs';
 import { useBranchPr } from '@/features/prs/checks/useBranchPr';
 import { useShortcutKeys } from '@/lib/keyboard/useShortcutKeys';
 import { usePaneFocus } from './keyboard/usePaneFocus';
-import type { SidePanelId } from './panelTypes';
+import type { PanelTarget, SidePanelId } from './panelTypes';
 import { branchOf, checkoutOf, panelOf, projectOf, SIDE_PANELS } from './sidePanels';
 import { useCoordinates } from './useCoordinates';
 import { usePaneLayout } from './usePaneLayout';
@@ -73,18 +73,15 @@ export function useSidePane(props: {
   useSelfOpening({ row, bot, side, chat: Boolean(props.chat), narrow: layout.narrow });
 
   /** Shows a panel; a slim window has no room for the column beside the file area. */
-  const pick = (panel: SidePanelId) => {
-    side.show(panel);
+  const pick = (panel: SidePanelId, target?: PanelTarget) => {
+    side.show(panel, target);
     if (layout.slim && area && panelOf(panel).place === 'column') side.files.hide();
   };
-  const show = (panel: SidePanelId) => {
-    pick(panel);
+  const show = (panel: SidePanelId, target?: PanelTarget) => {
+    pick(panel, target);
     ask({ to: panelOf(panel).place });
   };
-  const search = (asked: FileAsked) => {
-    side.search(asked);
-    if (layout.slim && area) side.files.hide();
-  };
+  const search = (asked: FileAsked) => pick('search', { searchTarget: asked });
   const hasFiles = available.some(({ id }) => id === 'files');
   const quickOpen = useQuickOpen({
     has: hasFiles,
@@ -145,11 +142,9 @@ export function useSidePane(props: {
     covers,
     /** Shows a panel from the switch or the menu: the keyboard stays where it is. */
     pick,
+    showItem: (item: string) => pick('bot', { botTarget: { item } }),
     showGoals: available.some(({ id }) => id === 'bot')
-      ? () => {
-          side.targetGoals();
-          show('bot');
-        }
+      ? () => show('bot', { botTarget: { tab: 'goals' } })
       : undefined,
     toSession,
     close,

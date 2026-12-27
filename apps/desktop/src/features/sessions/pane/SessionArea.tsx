@@ -19,7 +19,7 @@ export function SessionArea(props: {
   view: SidePaneView;
   /** Its session is the one selected, and the area is not put away. */
   shown: boolean;
-  context: Omit<PanelContext, 'covered'>;
+  context: PanelContext;
   /** The way back to the session, where the pane covers it. */
   start?: ReactNode;
 }) {
@@ -35,7 +35,7 @@ export function SessionArea(props: {
       {
         label: panel.label,
         icon: <panel.icon aria-hidden className="size-4" />,
-        body: panel.render({ ...context, covered: menuOpen }),
+        body: panel.render({ ...context, covered: context.covered || menuOpen }),
       },
     ]),
   );

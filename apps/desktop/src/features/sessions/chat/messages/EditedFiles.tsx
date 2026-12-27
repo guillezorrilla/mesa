@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { fileIcon } from '@/features/files/tree/fileIcon';
 import { nameOf, parentOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
-import { EditPreview } from '../work/ToolDetails';
+import { EditPreview } from '../work/EditPreview';
 import { FileLink } from './FileLink';
 import type { TurnFile } from './turnEdits';
 

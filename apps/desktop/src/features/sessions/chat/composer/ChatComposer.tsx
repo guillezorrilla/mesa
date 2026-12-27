@@ -170,16 +170,8 @@ export function ChatComposer(props: {
           submit(event.currentTarget);
         }}
       >
-        {slash.groups.length > 0 && (
-          <div className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-lg">
-            <SlashMenu groups={slash.groups} active={slash.active} onPick={slash.pick} />
-          </div>
-        )}
-        {mention.groups.length > 0 && (
-          <div className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-lg">
-            <MentionMenu groups={mention.groups} active={mention.active} onPick={mention.pick} />
-          </div>
-        )}
+        <SlashMenu groups={slash.groups} active={slash.active} onPick={slash.pick} />
+        <MentionMenu groups={mention.groups} active={mention.active} onPick={mention.pick} />
         <DraftChips state={state} />
         {attachments.pending && (
           <Muted role="status" size="xs">

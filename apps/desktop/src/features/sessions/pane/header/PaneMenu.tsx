@@ -9,12 +9,12 @@ import {
   PanelRight,
 } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
+import { ChoiceMenuItem } from '@/components/controls/ChoiceMenuItem';
 import { IconButton } from '@/components/controls/IconButton';
 import { PointMenu } from '@/components/controls/PointMenu';
 import { Kbd } from '@/components/text/Kbd';
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -42,6 +42,12 @@ export function PaneMenu(props: {
   const { layout } = props;
   // Back goes once the menu has let the keyboard go, which would otherwise return to its button.
   const back = useRef(false);
+  const returnToSession = (event?: Event) => {
+    if (!back.current) return;
+    back.current = false;
+    event?.preventDefault();
+    props.onSession();
+  };
   const items = (place: ListedPanel['place']) =>
     props.panels
       .filter((panel) => panel.place === place)
@@ -88,15 +94,12 @@ export function PaneMenu(props: {
       )}
       <DropdownMenuSeparator />
       <DropdownMenuLabel>Sidebar orientation</DropdownMenuLabel>
-      <DropdownMenuCheckboxItem checked={layout.vertical} onSelect={() => layout.setVertical(true)}>
+      <ChoiceMenuItem checked={layout.vertical} onSelect={() => layout.setVertical(true)}>
         Vertical
-      </DropdownMenuCheckboxItem>
-      <DropdownMenuCheckboxItem
-        checked={!layout.vertical}
-        onSelect={() => layout.setVertical(false)}
-      >
+      </ChoiceMenuItem>
+      <ChoiceMenuItem checked={!layout.vertical} onSelect={() => layout.setVertical(false)}>
         Horizontal
-      </DropdownMenuCheckboxItem>
+      </ChoiceMenuItem>
     </>
   );
   return (
@@ -105,12 +108,7 @@ export function PaneMenu(props: {
         <PointMenu
           at={props.at}
           onClose={() => props.onOpenChange(false)}
-          onClosed={() => {
-            if (back.current) {
-              back.current = false;
-              props.onSession();
-            }
-          }}
+          onClosed={returnToSession}
         >
           {choices}
         </PointMenu>
@@ -121,16 +119,7 @@ export function PaneMenu(props: {
             <IconButton label="Side pane menu" icon={MoreHorizontal} title={undefined} />
           </DropdownMenuTrigger>
         </PaneTip>
-        <DropdownMenuContent
-          align="end"
-          className="w-60"
-          onCloseAutoFocus={(event) => {
-            if (!back.current) return;
-            back.current = false;
-            event.preventDefault();
-            props.onSession();
-          }}
-        >
+        <DropdownMenuContent align="end" className="w-60" onCloseAutoFocus={returnToSession}>
           {choices}
         </DropdownMenuContent>
       </DropdownMenu>

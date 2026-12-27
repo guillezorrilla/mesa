@@ -1,7 +1,7 @@
-import type { Config, SessionImage, TreeRow } from '@mesa/core';
-import { exited, sessionFolder, takesImage } from '@mesa/core/browser';
+import type { Config, TreeRow } from '@mesa/core';
+import { exited } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
-import { type ComponentProps, type ReactNode, type Ref, use, useRef, useState } from 'react';
+import { use, useRef } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -10,14 +10,11 @@ import { cn } from '@/lib/utils';
 import { PendingPromptCard } from '../answer/PendingPromptCard';
 import { awaitsAnswer, PromptCard } from '../answer/PromptCard';
 import type { CrewActions } from '../crew/CrewPanel';
-import type { SendChat, SentPrompt } from '../selected/prompt/useSessionPrompt';
+import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
 import { MessageTools } from './actions/MessageTools';
 import { MessageContext, type OnForked, useMessageActions } from './actions/useMessageActions';
 import { AdvisorWait } from './composer/AdvisorWait';
-import { ChatComposer, type FillComposer } from './composer/ChatComposer';
-import { QueueStack } from './composer/QueueStack';
-import { useInterrupt } from './composer/useInterrupt';
-import { SessionControlsPanel } from './controls/SessionControlsPanel';
+import { SessionComposer, type SessionInput } from './composer/SessionComposer';
 import { CrewChat } from './crew/CrewChat';
 import { CrewStrip } from './crew/CrewStrip';
 import { ChatMessages } from './messages/ChatMessages';
@@ -37,24 +34,13 @@ import { PlanProgress } from './work/PlanProgress';
  */
 const COLUMN = 'mx-auto w-full min-w-0 px-6';
 
-type ChatPanelProps = {
-  sessionId: string;
-  /** The session's row, for the prompt it waits on. */
-  row?: TreeRow;
-  acting: boolean;
+type ChatPanelProps = SessionInput & {
   sent?: SentPrompt;
   /** Why the last prompt was not sent: a guardrail's block, or the send's failure. */
   refused?: string;
-  onSend: SendChat;
   onForked?: OnForked;
-  /** The image picked to send with the next prompt, and picking or dropping it. */
-  image?: SessionImage;
-  onPickImage?: () => void;
-  onClearImage?: () => void;
   /** Opens the session's diff, for an Edited card's See all; none when it has no diff. */
   onOpenDiff?: () => void;
-  onGoals?: () => void;
-  workspace?: ComponentProps<typeof SessionControlsPanel>['workspace'];
   /** The profile's terminal settings, whose colours a command's output draws in. */
   terminal?: Config['terminal'];
   /** The Crew panel's actions, for a coordinator's worker cards and crew strip, and its children's states (crewStamp). */
@@ -64,8 +50,6 @@ type ChatPanelProps = {
   run?: RunTab;
   /** Shows the session's terminal, for a prompt only it can answer. */
   onTerminal?: () => void;
-  /** Puts a prompt in its composer, for a panel beside it that suggests one. */
-  fillRef?: Ref<FillComposer>;
 };
 
 /** Whether a session's chat comes from its host's live stream: a Structured one (ADR-0029). */
@@ -136,10 +120,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
   /** It goes on from a share, whose conversation comes before its own first message. */
   const shared = Boolean(props.row?.managed && props.row.shareFiles) && !props.run;
   const composer = useRef<HTMLTextAreaElement>(null);
-  const interrupt = useInterrupt(props.row);
   const focusComposer = () => composer.current?.focus();
-  /** The footer's model menu, which `/model` opens in a Structured chat. */
-  const [modelOpen, setModelOpen] = useState(false);
   const actions = useMessageActions(
     props.sessionId,
     { ...read, chat },
@@ -148,48 +129,6 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
     props.onForked,
   );
   const blocked = read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt);
-  const compose = (tools?: ReactNode) => (
-    <ChatComposer
-      tools={tools}
-      onGoals={props.onGoals}
-      chat={chat}
-      fieldRef={composer}
-      fillRef={props.fillRef}
-      sessionId={props.sessionId}
-      bot={props.row?.managed && props.row.home ? props.row.bot : undefined}
-      acting={props.acting}
-      answerAbove={blocked}
-      suggestion={chat?.suggestion}
-      files={
-        props.row?.project
-          ? {
-              project: props.row.project,
-              checkout: props.row.managed ? sessionFolder(props.row) : undefined,
-            }
-          : undefined
-      }
-      image={props.image}
-      onPickImage={props.row && takesImage(props.row) ? props.onPickImage : undefined}
-      midTurnNote={
-        props.row?.managed && props.row.agent === 'antigravity'
-          ? 'Antigravity takes a message sent now once this turn ends.'
-          : undefined
-      }
-      onClearImage={props.onClearImage}
-      onSend={props.onSend}
-      stop={{ ...interrupt, onStop: () => void interrupt.stop() }}
-      onCommand={
-        read.cards
-          ? (prompt) => {
-              // As in Claude Desktop: /model picks from the footer's menu, nothing is sent.
-              if (prompt.trim() !== '/model') return false;
-              setModelOpen(true);
-              return true;
-            }
-          : undefined
-      }
-    />
-  );
   const panel = (
     <section
       data-chat-panel
@@ -296,28 +235,13 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
         <CrewStrip />
         {!props.run && <PlanProgress messages={messages} />}
         <MessageTools />
-        {!props.run && chat ? (
-          <QueueStack
-            session={props.sessionId}
-            chat={chat}
-            working={interrupt.working}
-            blocked={blocked}
-          />
-        ) : null}
-        {props.row?.managed && props.row.view === 'structured' ? (
-          <SessionControlsPanel
-            row={props.row}
-            items={messages.length}
-            workspace={props.workspace}
-            modelOpen={modelOpen}
-            onModelOpenChange={setModelOpen}
-            onReturnFocus={focusComposer}
-          >
-            {compose}
-          </SessionControlsPanel>
-        ) : (
-          compose()
-        )}
+        <SessionComposer
+          {...props}
+          fieldRef={composer}
+          chat={chat}
+          blocked={blocked}
+          showQueue={!props.run}
+        />
       </div>
     </section>
   );

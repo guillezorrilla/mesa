@@ -172,7 +172,7 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
             }
           >
             {chat && props.selectedSession && (
-              <OpenItemContext value={side.showItem}>
+              <OpenItemContext value={pane.showItem}>
                 <ChatPanel
                   key={props.selectedSession}
                   sessionId={props.selectedSession}

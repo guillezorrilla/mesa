@@ -1,9 +1,10 @@
 import type { ManagedRow } from '@mesa/core';
-import { Folder, GitBranch } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Folder, GitBranch, type LucideIcon } from 'lucide-react';
+import { type ComponentProps, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { FreshFor } from '@/lib/calls/useCommand';
 import { ContextRing } from '../../selected/details/ContextRing';
+import { ChatComposer } from '../composer/ChatComposer';
 import { ModelPicker } from './ModelPicker';
 import { ModePicker } from './ModePicker';
 import { UsagePopover } from './UsagePopover';
@@ -20,18 +21,21 @@ const MODELS_FRESH_MS = 30 * 60_000;
  */
 export function SessionControlsPanel(props: {
   row: ManagedRow;
-  items?: number;
-  children?: (tools?: ReactNode) => ReactNode;
+  composer?: ComponentProps<typeof ChatComposer>;
   workspace?: { project: string; branch?: string; open: (panel: 'files' | 'git') => void };
-  modelOpen?: boolean;
-  onModelOpenChange?: (open: boolean) => void;
-  onReturnFocus?: () => void;
 }) {
+  const { workspace, composer } = props;
+  const [modelOpen, setModelOpen] = useState(false);
   const { controls, pending, failure, apply, checkUsage } = useSessionControls(
     props.row,
-    props.items,
+    composer?.chat?.messages.length,
   );
-  const { workspace, children } = props;
+  const onCommand = (prompt: string) => {
+    if (prompt.trim() !== '/model') return false;
+    setModelOpen(true);
+    return true;
+  };
+  const onReturnFocus = () => composer?.fieldRef?.current?.focus();
   const tools = controls && (
     <>
       <ContextRing context={props.row.context} showPercent />
@@ -40,14 +44,14 @@ export function SessionControlsPanel(props: {
           controls={controls}
           busy={pending?.mode !== undefined}
           onPick={(mode) => void apply({ mode })}
-          onReturnFocus={props.onReturnFocus}
+          onReturnFocus={onReturnFocus}
         />
       )}
     </>
   );
   return (
     <>
-      {children ? children(tools) : tools}
+      {composer ? <ChatComposer {...composer} tools={tools} onCommand={onCommand} /> : tools}
       {controls && (
         <div
           data-testid="session-controls"
@@ -55,31 +59,21 @@ export function SessionControlsPanel(props: {
         >
           {workspace && (
             <div className="mr-auto flex min-w-0 max-w-full items-center gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                className="min-w-0 shrink font-normal"
-                title="Open Files"
+              <WorkspaceLink
+                icon={Folder}
+                label="Open Files"
+                text={workspace.project}
                 onClick={() => workspace.open('files')}
-              >
-                <Folder aria-hidden />
-                <span className="truncate">{workspace.project}</span>
-              </Button>
+              />
               {workspace.branch && (
                 <>
                   <span className="h-4 border-l" />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    className="min-w-0 shrink font-normal"
-                    title="Open Git"
+                  <WorkspaceLink
+                    icon={GitBranch}
+                    label="Open Git"
+                    text={workspace.branch}
                     onClick={() => workspace.open('git')}
-                  >
-                    <GitBranch aria-hidden />
-                    <span className="truncate">{workspace.branch}</span>
-                  </Button>
+                  />
                 </>
               )}
             </div>
@@ -95,14 +89,40 @@ export function SessionControlsPanel(props: {
             <ModelPicker
               controls={controls}
               busy={pending !== undefined && pending.mode === undefined}
-              open={props.modelOpen}
-              onOpenChange={props.onModelOpenChange}
+              open={modelOpen}
+              onOpenChange={setModelOpen}
               onPick={(change) => void apply(change)}
-              onReturnFocus={props.onReturnFocus}
+              onReturnFocus={onReturnFocus}
             />
           </FreshFor>
         </div>
       )}
     </>
+  );
+}
+
+function WorkspaceLink({
+  icon: Icon,
+  label,
+  text,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  text: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      className="min-w-0 shrink font-normal"
+      title={label}
+      onClick={onClick}
+    >
+      <Icon aria-hidden />
+      <span className="truncate">{text}</span>
+    </Button>
   );
 }

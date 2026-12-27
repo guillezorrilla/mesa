@@ -478,7 +478,7 @@ test('right-click and the pane menu share the saved orientation without closing 
   await show('files');
   const orientation = () => labelled('Shown in the column')?.getAttribute('aria-orientation');
   const option = (name: string) =>
-    [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find(
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
       (item) => item.textContent === name,
     );
   expect(orientation()).toBe('vertical');

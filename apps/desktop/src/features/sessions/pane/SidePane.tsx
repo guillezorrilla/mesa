@@ -59,11 +59,12 @@ export function SidePane(props: {
     }));
   });
   useClosedPanels(mounted);
-  const contextOf = (row: TreeRow): Omit<PanelContext, 'covered'> => {
+  const contextOf = (row: TreeRow): PanelContext => {
     const own = row.id === selectedSession;
     return {
       row,
       rows,
+      covered: Boolean(menu),
       target: side.targets[row.id] ?? {},
       crew: props.crew,
       show: view.pick,
@@ -240,7 +241,7 @@ export function SidePane(props: {
             </div>
             {mounted.map(({ session, panel, row, shown }) => (
               <Activity key={`${session}-${panel.id}`} mode={shown ? 'visible' : 'hidden'}>
-                {panel.render({ ...contextOf(row), covered: Boolean(menu) })}
+                {panel.render(contextOf(row))}
               </Activity>
             ))}
           </div>
