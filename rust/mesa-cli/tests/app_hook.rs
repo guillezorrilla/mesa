@@ -137,12 +137,6 @@ fn the_active_agent_chooses_its_subagent_model() {
 
     let live = common::Live::new();
     let id = "c0ffee00-0000-4000-8000-000000000001";
-    live.session(
-        "ab12cd34",
-        json!({"agentSessionId": id,
-            "worktree": {"path": "/work/lantern-cove", "branch": "test"},
-            "additional": [{"project": "tide-pool", "worktree": {"path": "/work/pool", "branch": "test"}}]}),
-    );
     let hook = |event: serde_json::Value| {
         let (code, out, err) = live.run(
             &["hook", "claude"],
@@ -152,10 +146,24 @@ fn the_active_agent_chooses_its_subagent_model() {
         assert_eq!(code, Some(0), "{err}");
         out
     };
-    let start =
-        hook(json!({"hook_event_name": "SessionStart", "source": "startup", "session_id": id}));
-    assert!(start.contains("Also in projects tide-pool."), "{start}");
-    assert!(start.contains("choose a supported model"), "{start}");
+    for (count, room) in [(1, true), (24, false)] {
+        let additional: Vec<_> = (0..count)
+            .map(|n| {
+                json!({"project": format!("tide-pool-{n}"),
+                "worktree": {"path": format!("/work/pool-{n}"), "branch": "test"}})
+            })
+            .collect();
+        live.session(
+            "ab12cd34",
+            json!({"agentSessionId": id,
+                "worktree": {"path": "/work/lantern-cove", "branch": "test"},
+                "additional": additional}),
+        );
+        let start =
+            hook(json!({"hook_event_name": "SessionStart", "source": "startup", "session_id": id}));
+        assert!(start.contains("Also in projects tide-pool-0"), "{start}");
+        assert_eq!(start.contains("choose a supported model"), room, "{start}");
+    }
     for input in [
         json!({"subagent_type": "Explore"}),
         json!({"subagent_type": "Explore", "model": "chosen"}),
