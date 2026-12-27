@@ -61,19 +61,19 @@ test('folded workers keep a live count and expand to the latest rows', async () 
     bridge,
     fakePlatform({ sessions: events.host }),
   );
-  const group = document.querySelector('[data-group="Workers"]');
-  const toggle = group?.querySelector('button') ?? undefined;
-  expect(toggle?.getAttribute('aria-expanded')).toBe('true');
-  await click(toggle);
+  const toggle = () => byTestId('sidebar-crew')[0];
+  expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
+  await click(toggle());
   expect(byTestId('sidebar-worker')).toHaveLength(0);
-  expect(group?.textContent).toContain('1 working');
+  expect(toggle()?.textContent).toContain('1 working');
 
-  rows = [...rows, worker('tides001', 'tides')];
+  // A second top-level card moves the first into a sortable list.
+  rows = [...rows, worker('tides001', 'tides'), managedRow('sibling1')];
   await act(async () => events.push());
-  expect(toggle?.getAttribute('aria-expanded')).toBe('false');
-  expect(toggle?.textContent).toContain('3');
-  expect(group?.textContent).toContain('2 working');
-  await click(toggle);
+  expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle()?.textContent).toContain('3');
+  expect(toggle()?.textContent).toContain('2 working');
+  await click(toggle());
   expect(byTestId('sidebar-worker')).toHaveLength(3);
 });
 

@@ -1,8 +1,8 @@
 import type { TreeRow } from '@mesa/core';
 import { crewTitle, doingNow, reportedState, shortAgo } from '@mesa/core/browser';
-import { TriangleAlert, X } from 'lucide-react';
-import { FoldGroup } from '@/components/lists/FoldGroup';
+import { ChevronDown, ChevronRight, TriangleAlert, X } from 'lucide-react';
 import { Spinner } from '@/components/status/Spinner';
+import { Button } from '@/components/ui/button';
 import { usePlace } from '@/lib/place/usePlace';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
@@ -27,6 +27,8 @@ export function WorkerRows(props: {
   /** The card's session. */
   owner: string;
   rows: readonly NestedRow[];
+  folded: boolean;
+  onToggle: () => void;
   /** A session's failed Setup sessions. */
   failedSetupsOf: (id: string) => readonly TreeRow[];
   /** The shown session's id. */
@@ -57,8 +59,9 @@ export function WorkerRows(props: {
   const working = props.rows.filter(
     ({ session }) => session.alive && reportedState(session) === 'working',
   ).length;
-  const workers = (
-    <ul aria-label="Workers" className="-mx-1.5">
+  const Chevron = props.folded ? ChevronRight : ChevronDown;
+  const workers = !props.folded && (
+    <ul aria-label="Crew">
       {props.rows.map(({ session, depth }) => {
         const title = crewTitle(session);
         const doing = doingNow(session);
@@ -146,22 +149,26 @@ export function WorkerRows(props: {
     <div className="mx-1 border-t border-border/60">
       {failures.length > 0 && <div className="flex flex-col items-start pt-1 pl-3">{failures}</div>}
       {props.rows.length > 0 && (
-        <FoldGroup
-          name="Workers"
-          count={props.rows.length}
-          className="px-1.5"
-          action={
-            working > 0 && (
-              <span className="flex items-center gap-1 text-[11px] text-state-working tabular-nums">
-                <Spinner className="size-3" />
-                {working} working
-              </span>
-            )
-          }
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          data-testid="sidebar-crew"
+          aria-expanded={!props.folded}
+          className="w-full justify-start gap-1.5 text-muted-foreground tabular-nums"
+          onClick={props.onToggle}
         >
-          {workers}
-        </FoldGroup>
+          <Chevron aria-hidden />
+          Crew <span className="font-normal">{props.rows.length}</span>
+          {working > 0 && (
+            <span className="ml-auto flex items-center gap-1 font-normal text-[11px] text-state-working">
+              <Spinner className="size-3" />
+              {working} working
+            </span>
+          )}
+        </Button>
       )}
+      {props.rows.length > 0 && workers}
     </div>
   );
 }

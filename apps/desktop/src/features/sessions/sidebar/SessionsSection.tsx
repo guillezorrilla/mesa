@@ -6,6 +6,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { projectUrgency } from '@/features/projects/sidebar/projectUrgency';
 import { LiveActions } from '@/lib/place/LiveActions';
+import { useToggleSet } from '@/lib/useToggleSet';
 import { cn } from '@/lib/utils';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import type { SelectionInput } from '../selection/sessionSelection';
@@ -67,6 +68,7 @@ export function SessionsSection(props: {
     groups;
   const { chosen, onSelection, order } = props;
   const unread = useUnreadContext();
+  const [foldedCrew, toggleCrew] = useToggleSet();
   const list = useRef<HTMLDivElement>(null);
   /** Focuses the card `by` places from `id`, Shift-clicking it with `shift`; none past either end. */
   const step = (id: string, by: number, shift: boolean) => {
@@ -122,6 +124,8 @@ export function SessionsSection(props: {
               <WorkerRows
                 owner={session.id}
                 rows={rows}
+                folded={foldedCrew.has(session.id)}
+                onToggle={() => toggleCrew(session.id)}
                 failedSetupsOf={failedSetupsOf}
                 selected={view.kind === 'session' ? view.id : undefined}
                 onOpen={open}
