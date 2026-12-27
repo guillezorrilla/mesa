@@ -13,6 +13,8 @@ const two = (n: string) => n.padStart(2, '0');
 export function cronWords(expression: string) {
   const [minute = '', hour = '', day, month, weekday = ''] = expression.trim().split(/\s+/);
   const number = /^\d+$/;
+  if (day === '1' && month === '*' && weekday === '*' && number.test(hour) && number.test(minute))
+    return `On the first of every month at ${two(hour)}:${two(minute)}`;
   if (day === '*' && month === '*') {
     if (hour === '*' && weekday === '*') {
       if (minute === '*') return 'Every minute';
@@ -40,7 +42,9 @@ function prWords(event: AutomationRule['pr'], project: string) {
 }
 
 /** A new ticket in a project's followed views, or in one of them, in words. */
-function ticketWords(view: string | undefined, project: string) {
+function ticketWords({ view, project, savedView, changes }: AutomationRule) {
+  if (changes) return `${cronWords(changes)} if tickets changed`;
+  if (savedView) return `When a new ticket appears in ${savedView}`;
   return `When a new ticket appears in ${project}'s ${view ? `${view} view` : 'followed views'}`;
 }
 
@@ -54,7 +58,7 @@ export function describeAutomation(rule: AutomationRule): string {
         : rule.when === 'pr'
           ? prWords(rule.pr, rule.project)
           : rule.when === 'ticket'
-            ? ticketWords(rule.view, rule.project)
+            ? ticketWords(rule)
             : rule.when === 'asked'
               ? `When ${rule.bot} is asked on a ticket or a pull request in ${rule.project}`
               : `When a session becomes ${rule.state}`;

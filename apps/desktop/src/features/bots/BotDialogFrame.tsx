@@ -35,6 +35,14 @@ export function BotDialogFrame(props: {
       >
         <form
           className="grid min-h-0 grid-cols-[minmax(11rem,16rem)_minmax(0,1fr)]"
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Enter' &&
+              event.target instanceof HTMLInputElement &&
+              event.target.type === 'search'
+            )
+              event.preventDefault();
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             props.onSubmit();

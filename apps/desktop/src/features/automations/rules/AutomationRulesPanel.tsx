@@ -24,6 +24,7 @@ import type { Automations } from '../useAutomations';
 import { AutomationRuleDialog } from './AutomationRuleDialog';
 import { RuleWorkspace } from './RuleWorkspace';
 import { RunAutomationButton } from './RunAutomationButton';
+import { ADVISED_PROJECTS, sameRule } from './ruleRows';
 
 /** Share rule actions and dialogs between Project Settings and the filterable workspace. */
 export function AutomationRulesPanel(props: {
@@ -62,13 +63,17 @@ export function AutomationRulesPanel(props: {
         onDecline={() => setOffered(undefined)}
       />
     ) : null;
-  const shown = rules.data?.filter((rule) => !props.project || rule.project === props.project);
   const runs = scheduler.data?.runs.filter(
     (r) => !props.project || r.rule.project === props.project,
   );
+  const shown = rules.data?.filter(
+    (rule) =>
+      !props.project ||
+      rule.project === props.project ||
+      (rule.project === ADVISED_PROJECTS && runs?.some((r) => sameRule(rule, r.rule))),
+  );
   const empty = shown?.length === 0 && (!props.workspace || !runs?.length);
-  const lastRun = (name: string, project: string) =>
-    runs?.filter((r) => r.rule.name === name && r.rule.project === project).at(-1);
+  const lastRun = (rule: AutomationRule) => runs?.filter((r) => sameRule(rule, r.rule)).at(-1);
   const add = (
     <Button onClick={() => setAdding(true)}>{props.workspace && <Plus />}Add automation</Button>
   );
@@ -114,7 +119,7 @@ export function AutomationRulesPanel(props: {
           project={props.project ?? ''}
           onProject={props.workspace.onProject}
           names={[
-            ...(rules.data ?? []).map((r) => r.project),
+            ...(rules.data ?? []).map((r) => r.project).filter((p) => p !== ADVISED_PROJECTS),
             ...(scheduler.data?.runs ?? []).map((r) => r.rule.project),
           ]}
           onChanged={refresh}
@@ -139,7 +144,7 @@ export function AutomationRulesPanel(props: {
         />
       ) : (
         shown?.map((rule) => {
-          const last = lastRun(rule.name, rule.project);
+          const last = lastRun(rule);
           return (
             <Card
               key={rule.name}

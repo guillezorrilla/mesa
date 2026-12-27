@@ -11,7 +11,7 @@ const TRIGGER_FIELDS = {
   file: ['file'],
   state: ['state'],
   pr: ['pr'],
-  ticket: ['view'],
+  ticket: ['view', 'savedView', 'changes'],
   // A bot asked on a ticket or a pull request: a run's rule, never one of the person's.
   asked: [],
 } as const;
@@ -69,6 +69,8 @@ export const AutomationRuleSchema = z
     pr: z.enum(PR_EVENTS).optional(),
     // One followed ticket view by name; none watches every view the project follows.
     view: text.max(60).optional(),
+    savedView: text.max(60).optional(),
+    changes: z.literal('0 9 * * *').optional(),
     run: z.enum(['skill', 'send', 'open', 'refresh', 'ask']),
     // The bot a `run: ask` rule asks, in its Home chat.
     bot: text.max(40).optional(),
@@ -100,6 +102,18 @@ export const AutomationRuleSchema = z
       if (rule[key] === undefined)
         ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required` });
     }
+    if (rule.savedView && rule.view)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['savedView'],
+        message: 'choose either a saved view or a followed view',
+      });
+    if (rule.run !== 'ask' && (rule.savedView || rule.changes))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['run'],
+        message: 'saved views and change checks are for bots',
+      });
     if (rule.run === 'ask' && (rule.prompt === undefined) === (rule.preset === undefined))
       ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'prompt is required' });
     if (rule.when === 'cron' && rule.cron) {

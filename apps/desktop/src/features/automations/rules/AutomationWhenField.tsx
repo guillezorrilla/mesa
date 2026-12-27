@@ -92,9 +92,14 @@ export function AutomationWhenField(props: {
     // Keyed by project, so a view picked for another project is not saved with this one.
     ticket: (
       <TicketViewField
-        key={props.project}
+        key={rule?.savedView ? 'saved' : props.project}
+        global={!!rule?.savedView}
+        changes={rule?.changes}
         project={props.project}
-        saved={!props.project || props.project === rule?.project ? rule?.view : undefined}
+        saved={
+          rule?.savedView ??
+          (!props.project || props.project === rule?.project ? rule?.view : undefined)
+        }
       />
     ),
   };
@@ -110,6 +115,8 @@ export function AutomationWhenField(props: {
     >
       {TRIGGERS.map(([value, label, Icon, hint]) => {
         const chosen = props.when === value;
+        const ticket = value === 'ticket';
+        const detailHint = ticket && rule?.savedView ? 'From a saved view' : hint;
         return (
           <div
             key={value}
@@ -124,9 +131,11 @@ export function AutomationWhenField(props: {
             >
               <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{label}</span>
-                {hint && chosen && (
-                  <span className="block text-xs text-muted-foreground">{hint}</span>
+                <span className="block text-sm font-medium">
+                  {ticket && rule?.changes ? 'Ticket changes at 09:00 daily' : label}
+                </span>
+                {detailHint && chosen && (
+                  <span className="block text-xs text-muted-foreground">{detailHint}</span>
                 )}
               </span>
               <RadioGroupItem id={`automation-when-${value}`} value={value} />
@@ -144,10 +153,12 @@ function TicketViewField(props: {
   project?: string;
   /** The view the rule has, an option before the views are read. */
   saved?: string;
+  global: boolean;
+  changes?: string;
 }) {
   const views = useCommand('tickets.views');
   const followed = (views.data ?? []).filter(
-    (v) => props.project && v.following.includes(props.project),
+    (v) => props.global || (props.project && v.following.includes(props.project)),
   );
   const names = [
     ...new Set([...(props.saved ? [props.saved] : []), ...followed.map((v) => v.name)]),
@@ -157,15 +168,20 @@ function TicketViewField(props: {
       <Label htmlFor="automation-view" className="text-xs text-muted-foreground">
         View
       </Label>
-      <NativeSelect id="automation-view" name="view" defaultValue={props.saved}>
-        <option value="">Any followed view</option>
+      {props.changes && <input type="hidden" name="changes" value={props.changes} />}
+      <NativeSelect
+        id="automation-view"
+        name={props.global ? 'savedView' : 'view'}
+        defaultValue={props.saved}
+      >
+        {!props.global && <option value="">Any followed view</option>}
         {names.map((name) => (
           <option key={name} value={name}>
             {name}
           </option>
         ))}
       </NativeSelect>
-      {views.data && followed.length === 0 && (
+      {!props.global && views.data && followed.length === 0 && (
         <p className="text-xs text-muted-foreground">
           {props.project ?? 'This project'} follows no ticket view yet: follow one in its Tickets
           tab. Until then the rule queues nothing.

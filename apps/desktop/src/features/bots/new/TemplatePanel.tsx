@@ -12,10 +12,8 @@ import type { Bots } from '../useBots';
 import { longDay } from '../when';
 import { GoalField } from './GoalField';
 import { ConnectNeed, NeedRow } from './NeedRow';
-import type { NewBot, Start } from './useNewBot';
-
-/** The template whose bot advises projects by itself. */
-export const ADVISOR = 'advisor';
+import { TicketViewField } from './TicketViewField';
+import { ADVISOR, type NewBot, type Start } from './useNewBot';
 
 /**
  * A template or a suggestion as the bot it makes: who it is, its goal, what it does, and what it
@@ -33,7 +31,8 @@ export function TemplatePanel(props: {
 }) {
   const { bot, start } = props;
   const { template, suggestion } = start;
-  const missing = template.needs.filter((need) => !need.ready);
+  const pickView = bot.tickets && !bot.view && bot.project === GENERAL_PROJECT;
+  const missing = template.needs.filter((need) => !need.ready && !pickView);
   const timed = template.rules.some(({ checkIn, when }) => !checkIn && when === 'cron');
   return (
     <div className="space-y-6" data-testid="new-bot-template">
@@ -59,6 +58,19 @@ export function TemplatePanel(props: {
       {suggestion && (
         <Reason suggestion={suggestion} onDismiss={() => props.onDismiss(suggestion)} />
       )}
+      {bot.tickets && <TicketViewField bot={bot} />}
+      {pickView && bot.views.data?.length === 0 && (
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            props.onLeave();
+            props.bots.openView({ kind: 'tasks' });
+          }}
+        >
+          Open Tasks
+        </Button>
+      )}
       {missing.length > 0 && (
         <div
           data-testid="new-bot-missing"
@@ -66,8 +78,10 @@ export function TemplatePanel(props: {
         >
           <p role="status" className="min-w-48 flex-1">
             {bot.later
-              ? `${template.name} ${timed ? 'has nothing to read until this is connected; switch its work on then' : 'starts its work once this is connected'}: `
-              : `${template.name} cannot work here yet. Not connected: `}
+              ? timed
+                ? 'You can create this bot now. Turn on scheduled work after connecting '
+                : 'This bot starts watching once you connect '
+              : 'Choose a project below to connect '}
             {missing.map((need) => need.label).join(', ')}.
           </p>
           {missing.map((need) => (
@@ -83,21 +97,13 @@ export function TemplatePanel(props: {
       )}
       <GoalField rows={1} goal={bot.goal} onGoal={(goal) => bot.edit({ goal })} />
       {template.id === ADVISOR && (
-        <section aria-label="Advises" className="flex items-start justify-between gap-4">
-          <div className="space-y-0.5">
-            <label htmlFor="new-bot-advises" className="font-semibold text-sm">
-              Advises
-            </label>
-            <Muted size="xs">A project with its own advisor keeps it.</Muted>
-          </div>
-          <AdvisesField
-            id="new-bot-advises"
-            value={bot.advises}
-            project={bot.project === GENERAL_PROJECT ? undefined : bot.project}
-            projects={props.projects}
-            onChange={(advises) => bot.edit({ advises })}
-          />
-        </section>
+        <AdvisesField
+          id="new-bot-advises"
+          value={bot.advises}
+          project={bot.project === GENERAL_PROJECT ? undefined : bot.project}
+          projects={props.projects}
+          onChange={(advises) => bot.edit({ advises })}
+        />
       )}
       <section aria-label="What it does" className="space-y-2.5">
         <h3 className="font-semibold text-sm">What it does</h3>
@@ -113,15 +119,20 @@ export function TemplatePanel(props: {
         <div className="flex items-baseline justify-between gap-4">
           <h3 className="font-semibold text-sm">Comes with</h3>
           {template.rules.length > 0 && (
-            <Muted size="xs">What is on runs by itself, on your plan</Muted>
+            <Muted size="xs">Enabled rules run automatically and use your plan</Muted>
           )}
         </div>
         <ul className="divide-y rounded-md border">
           {template.rules.map((rule) => (
             <RuleRow
               key={rule.name}
-              icon={rule.when === 'cron' ? <Clock /> : <Zap />}
-              says={rule.says}
+              disabled={bot.blocked(rule)}
+              icon={rule.when === 'cron' || rule.optional ? <Clock /> : <Zap />}
+              says={
+                pickView && rule.when === 'ticket' && !rule.optional
+                  ? 'When a new ticket appears in the selected view'
+                  : rule.says
+              }
               note={rule.note}
               on={bot.on.includes(rule.name)}
               onSwitch={(on) =>
@@ -131,9 +142,10 @@ export function TemplatePanel(props: {
               }
             />
           ))}
-          {template.needs.map((need) => (
-            <NeedRow key={need.need} need={need} project={bot.project} />
-          ))}
+          {!pickView &&
+            template.needs.map((need) => (
+              <NeedRow key={need.need} need={need} project={bot.project} />
+            ))}
           {template.skills.map((skill) => (
             <li key={skill} className="flex items-center gap-3 px-3 py-2.5 text-sm">
               <BookOpen aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -151,6 +163,7 @@ function RuleRow(props: {
   icon: ReactNode;
   says: string;
   note: string;
+  disabled: boolean;
   on: boolean;
   onSwitch: (on: boolean) => void;
 }) {
@@ -164,7 +177,12 @@ function RuleRow(props: {
         <span className="block font-medium text-sm">{props.says}</span>
         <Muted size="xs">{props.note}</Muted>
       </label>
-      <Switch id={id} checked={props.on} onCheckedChange={props.onSwitch} />
+      <Switch
+        id={id}
+        disabled={props.disabled}
+        checked={props.on}
+        onCheckedChange={props.onSwitch}
+      />
     </li>
   );
 }

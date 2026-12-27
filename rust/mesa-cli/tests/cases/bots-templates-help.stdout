@@ -4,6 +4,7 @@ The templates a new bot can start from, Mesa's own and those in the profile fold
 
 Flags:
   --project <string>  The project the bot would work on; without one, a template that needs a project says so
+  --view <string>     Check ticket templates against this saved view
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

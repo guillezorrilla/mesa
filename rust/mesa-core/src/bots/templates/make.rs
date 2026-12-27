@@ -107,8 +107,8 @@ pub(crate) fn plan(
         crate::projects::registry::registered_failure(call, project)?;
     }
     let states = Needs::on(call, project).of(template);
-    // A need is of a project, so with none there is nothing to connect later.
-    let waits = later && project.is_some_and(|p| !p.is_empty());
+    // A saved view identifies its tracker even when the chat is in General.
+    let waits = later && (project.is_some_and(|p| !p.is_empty()) || call.values.given("view"));
     if let [missing, ..] = needs::missing(&states)[..]
         && !waits
     {
@@ -232,10 +232,19 @@ impl Plan {
         let mut text = format!("made bot {name}");
         match (&self.kept, data["advises"].as_array()) {
             (Some(kept), _) => text.push_str(&format!("; {kept}")),
-            (None, Some(_)) => text.push_str(&format!(
-                "; it advises {}: it answers the questions of its sessions and checks their plans and pull requests",
-                data["project"].as_str().unwrap_or_default()
-            )),
+            (None, Some(projects)) if !projects.is_empty() => {
+                let names = projects
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(|choice| match choice {
+                        "this" => data["project"].as_str().unwrap_or_default(),
+                        "all" => "all projects",
+                        name => name,
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                text.push_str(&format!("; it advises {names}: it answers the questions of its sessions and checks their plans and pull requests"));
+            }
             _ => {}
         }
         match self.enable_line() {

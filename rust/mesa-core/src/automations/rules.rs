@@ -29,7 +29,7 @@ pub(crate) const TRIGGERS: &[(&str, &[&str], &[&str])] = &[
     ("file", &["file"], &["file"]),
     ("state", &["state"], &["state"]),
     ("pr", &["pr"], &["pr"]),
-    ("ticket", &["view"], &[]),
+    ("ticket", &["view", "savedView", "changes"], &[]),
     // A bot asked on a ticket or a pull request (bots/asks), never in this file.
     ("asked", &[], &[]),
 ];
@@ -126,9 +126,17 @@ pub(crate) fn valid(call: &Call, input: &Value) -> Result<Value, Failure> {
     // A bot of no project runs in General, whose sessions and clock a rule can watch too.
     let general = project == GENERAL_PROJECT
         && rule["run"] == "ask"
-        && (rule["when"] == "cron" || rule["when"] == "state");
-    if !general {
+        && (rule["when"] == "cron" || rule["when"] == "state" || rule.get("savedView").is_some());
+    if !general && !crate::bots::advisor::advises::review_rule(&rule) {
         crate::projects::registry::registered_failure(call, project)?;
+    }
+    if let Some(view) = rule["savedView"].as_str() {
+        let tickets = crate::tickets::views::loaded(call)?;
+        if crate::tickets::views::view_at(&tickets, view).is_none() {
+            return Err(Failure::usage(format!(
+                "No saved view named {view}. Choose one in Tasks."
+            )));
+        }
     }
     if let Some(view) = rule["view"].as_str() {
         followed_view(call, project, view)?;
@@ -174,6 +182,13 @@ fn for_bot(call: &Call, rule: &mut Value) -> Result<(), Failure> {
         return Ok(());
     };
     let bot = crate::bots::store::get(call, &name)?;
+    if crate::bots::advisor::advises::review_rule(rule)
+        && !crate::bots::advisor::link::is_advisor(&bot)
+    {
+        return Err(Failure::usage(
+            "Only an Advisor can review its advised projects",
+        ));
+    }
     rule["bot"] = bot["name"].clone();
     if rule.get("project").is_none() {
         rule["project"] = bot["project"].as_str().unwrap_or(GENERAL_PROJECT).into();
@@ -251,13 +266,13 @@ pub(crate) fn follow_bot(call: &Call, was: &str, bot: &Value) -> Result<(), Fail
 }
 
 /// The projects the `enabled` rules on one of the triggers `when` name, each once, in their order.
-pub fn projects_of<'a>(enabled: &[&'a Value], when: &[&str]) -> Vec<&'a str> {
-    let mut projects: Vec<&str> = Vec::new();
+pub fn projects_of(enabled: &[&Value], when: &[&str]) -> Vec<String> {
+    let mut projects = Vec::new();
     for rule in enabled
         .iter()
         .filter(|r| when.iter().any(|w| r["when"] == *w))
     {
-        if let Some(p) = rule["project"].as_str()
+        if let Some(p) = super::triggers::project_read::scope(rule)
             && !projects.contains(&p)
         {
             projects.push(p);
@@ -420,6 +435,8 @@ pub(crate) fn rule_schema() -> S {
         ("state", opt(Enum(AGENT_STATES))),
         ("pr", opt(Enum(PR_EVENTS))),
         ("view", opt(trimmed(60))),
+        ("savedView", opt(trimmed(60))),
+        ("changes", opt(Enum(&["0 9 * * *"]))),
         ("run", Enum(&["skill", "send", "open", "refresh", "ask"])),
         ("bot", opt(trimmed(40))),
         ("skill", opt(trimmed(usize::MAX))),
@@ -485,6 +502,15 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
         if rule.get(*key).is_none() {
             issues.push((*key, format!("{key} is required")));
         }
+    }
+    if rule.get("savedView").is_some() && rule.get("view").is_some() {
+        issues.push((
+            "savedView",
+            "choose either a saved view or a followed view".into(),
+        ));
+    }
+    if run != "ask" && (rule.get("savedView").is_some() || rule.get("changes").is_some()) {
+        issues.push(("run", "saved views and change checks are for bots".into()));
     }
     if run == "ask" && rule.get("prompt").is_some() == rule.get("preset").is_some() {
         issues.push(("prompt", "prompt is required".to_owned()));

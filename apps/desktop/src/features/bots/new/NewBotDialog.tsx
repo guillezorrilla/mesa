@@ -1,5 +1,6 @@
 import type { ProjectRow } from '@mesa/core';
 import { useState } from 'react';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { SchedulerStep } from '@/features/automations/scheduler/SchedulerStep';
@@ -16,9 +17,9 @@ import { CompanyBotsPanel } from './CompanyBotsPanel';
 import { ScratchPanel } from './ScratchPanel';
 import { SessionsPanel } from './SessionsPanel';
 import { StartList } from './StartList';
-import { ADVISOR, TemplatePanel } from './TemplatePanel';
+import { TemplatePanel } from './TemplatePanel';
 import { useCreateBot } from './useCreateBot';
-import { useNewBot } from './useNewBot';
+import { ADVISOR, useNewBot } from './useNewBot';
 
 /**
  * New bot: where to start from at the left, and the bot that gives at the right, already whole,
@@ -65,10 +66,15 @@ export function NewBotDialog(props: {
         looks ? undefined : (
           <>
             <Muted size="xs" className="w-full">
-              Its chat runs in this project. Its workers can start in any project.
+              {template?.id === ADVISOR
+                ? 'Chat in General or in a project. Choose the projects this bot advises above.'
+                : bot.tickets
+                  ? 'Choose where to chat with this bot. A saved view works in General too.'
+                  : 'Its chat runs in this project. Its workers can start in any project.'}
             </Muted>
             <div className="-mx-2 w-[calc(100%+1rem)]">
               <ProjectField
+                label={template?.id === ADVISOR || bot.tickets ? 'Chat' : 'Project'}
                 projects={props.projects}
                 general
                 value={project}
@@ -123,7 +129,15 @@ export function NewBotDialog(props: {
         </TourNote>
       )}
       {!looks && !company && <SchedulerStep scheduler={scheduler} className="mb-5" />}
-      {template ? (
+      {bot.failure && choice?.kind === 'template' ? (
+        <RetryAlert
+          title="Could not check the template"
+          message={bot.failure.message}
+          onRetry={bot.retry}
+        />
+      ) : bot.reading ? (
+        <Muted>Checking the template...</Muted>
+      ) : template ? (
         <TemplatePanel
           bot={bot}
           bots={bots}

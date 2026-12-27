@@ -75,15 +75,23 @@ export const botsCommands = {
     name,
   ]),
   /** The templates, and whether `project` has what each needs. */
-  'bots.templates': commandWith<{ project?: string }, BotTemplates>(({ project }) => [
-    'bots',
-    'templates',
-    ...(project ? [`--project=${project}`] : []),
-  ]),
-  'bots.createFrom': commandWith<BotStart & { template: string }, Recorded<BotDetail>>((args) => [
+  'bots.templates': commandWith<{ project?: string; view?: string }, BotTemplates>(
+    ({ project, view }) => [
+      'bots',
+      'templates',
+      ...(view ? [`--view=${view}`] : []),
+      ...(project ? [`--project=${project}`] : []),
+    ],
+  ),
+  'bots.createFrom': commandWith<
+    BotStart & { template: string; advises?: string; view?: string },
+    Recorded<BotDetail>
+  >((args) => [
     'bots',
     'create',
     `--template=${args.template}`,
+    ...(args.advises !== undefined ? [`--advises=${args.advises}`] : []),
+    ...(args.view ? [`--view=${args.view}`] : []),
     ...start(args),
     '--',
     args.name,

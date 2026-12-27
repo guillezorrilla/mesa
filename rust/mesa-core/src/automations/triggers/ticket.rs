@@ -47,6 +47,7 @@ mod tests {
 
     fn views(sprint: &[&str], backlog: &[&str]) -> Vec<View> {
         let view = |name: &str, ids: &[&str]| View {
+            epics: Some(Vec::new()),
             name: name.into(),
             view: json!({}),
             tickets: ids.iter().map(|id| json!({"id": id})).collect(),

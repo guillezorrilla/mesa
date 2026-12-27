@@ -66,14 +66,16 @@ export function StartList({ bot }: { bot: NewBot }) {
                   {template.group}
                 </Muted>
               )}
-              <div className={cn(!template.available && 'opacity-55')}>
-                {entry(
-                  { kind: 'template', id: template.id },
-                  <BotAvatar avatar={template.avatar ?? DEFAULT_AVATAR} size={24} />,
-                  template.name,
-                  !template.available && <span className="sr-only">, needs a connection</span>,
-                )}
-              </div>
+              {entry(
+                { kind: 'template', id: template.id },
+                <BotAvatar avatar={template.avatar ?? DEFAULT_AVATAR} size={24} />,
+                template.name,
+                !template.available && (
+                  <span className="text-xs text-muted-foreground">
+                    <span className="sr-only">, </span>Setup
+                  </span>
+                ),
+              )}
             </Fragment>
           ))}
         </section>

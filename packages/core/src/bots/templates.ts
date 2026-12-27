@@ -11,6 +11,7 @@ export type BotTemplateRule = {
   when: 'cron' | 'file' | 'state' | 'pr' | 'ticket';
   /** A look at its goals, not the work it is for. */
   checkIn: boolean;
+  optional?: boolean;
 };
 
 /** What a template's bot needs to work, and whether the project has it. */
@@ -18,6 +19,7 @@ export type BotNeed = {
   need: 'forge' | 'tracker' | 'slack';
   label: string;
   ready: boolean;
+  views?: string[];
   why?: string;
   fix?: string;
   /** The source to connect, when that is the fix. */

@@ -56,7 +56,7 @@ pub fn forges(call: &Call, enabled: &[&Value]) -> Option<Vec<Forge>> {
                 };
                 let (state, read) = read(path, has("when", "asked"), has("pr", "review-asked"));
                 Forge {
-                    project: project.to_owned(),
+                    project,
                     state,
                     read,
                 }

@@ -232,19 +232,12 @@ export function BotSettings(props: {
           />
         )}
         {props.advisor && (
-          <SettingLine
-            label="Advises"
-            htmlFor="bot-advises"
-            hint="It answers the questions of these projects' sessions and checks their plans and pull requests. A project's own advisor comes first."
-            control={
-              <AdvisesField
-                id="bot-advises"
-                value={words.advises}
-                project={words.project || undefined}
-                projects={(props.projects ?? []).map(({ name }) => name)}
-                onChange={(advises) => edit({ advises })}
-              />
-            }
+          <AdvisesField
+            id="bot-advises"
+            value={words.advises}
+            project={words.project || undefined}
+            projects={(props.projects ?? []).map(({ name }) => name)}
+            onChange={(advises) => edit({ advises })}
           />
         )}
         <SettingLine

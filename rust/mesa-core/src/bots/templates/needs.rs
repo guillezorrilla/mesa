@@ -21,7 +21,13 @@ fn state(call: &Call, need: &str, project: Option<&str>) -> Value {
             return missing("Slack", "Slack is not connected", fix);
         }
     };
-    let Some(project) = project else {
+    let chat = project;
+    let saved = call
+        .values
+        .value("view")
+        .filter(|_| need == "tracker")
+        .map(|v| format!("view: {v}"));
+    let Some(project) = saved.as_deref().or(project) else {
         return missing(generic, "it works on a project", "pick one with --project");
     };
     if need == "forge" {
@@ -59,7 +65,14 @@ fn state(call: &Call, need: &str, project: Option<&str>) -> Value {
         return missing(generic, "the Tracker does not read", "see mesa sources");
     };
     match crate::automations::triggers::trackers::connected(&src, &tickets, project) {
-        Ok((tracker, _)) => ready(crate::tickets::views::provider_name(&tracker)),
+        Ok((tracker, _)) => {
+            let mut need = ready(crate::tickets::views::provider_name(&tracker));
+            if let Some(project) = chat {
+                let (_, views) = crate::tickets::views::read_views(&tickets, project);
+                need["views"] = json!(views.iter().map(|v| &v["name"]).collect::<Vec<_>>());
+            }
+            need
+        }
         Err(state) => {
             let label = state["provider"].as_str();
             let label = label.map_or(generic, crate::tickets::views::provider_name);

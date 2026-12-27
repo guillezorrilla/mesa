@@ -554,7 +554,7 @@ pub(super) fn not_found_view(json: bool, name: &str) -> ExitCode {
 }
 
 /// The index of view `name` in `tickets`.
-pub(super) fn view_at(tickets: &Value, name: &str) -> Option<usize> {
+pub(crate) fn view_at(tickets: &Value, name: &str) -> Option<usize> {
     tickets["views"]
         .as_array()?
         .iter()
