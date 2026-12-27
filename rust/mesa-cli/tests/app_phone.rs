@@ -152,7 +152,7 @@ esac"#,
     );
     live.session(id, json!({"agentSessionId":native}));
     let mut transcript = String::new();
-    // No timestamps: the transcript order alone places the tool between two turns.
+    // Both prompts lack timestamps. Transcript order alone places the work between them.
     let mut say = |role: &str, content: serde_json::Value| {
         let line = json!({"type":role,"message":{"role":role,"content":content}});
         transcript += &format!("{line}\n");
@@ -163,18 +163,38 @@ esac"#,
     say("user", json!("Check the route marker"));
     say(
         "assistant",
-        json!([{"type":"tool_use","id":"check","name":"Bash","input":{"command":"echo marker"}}]),
+        json!([{"type":"tool_use","id":"check","name":"Bash","input":{"command":"mesa worker marker"}}]),
+    );
+    say(
+        "user",
+        json!([{"type":"tool_result","tool_use_id":"check","content":"dispatched"}]),
     );
     say("user", json!("<command-name>/usage</command-name>"));
     say(
         "user",
         json!("<local-command-stdout>42 tokens marker</local-command-stdout>"),
     );
-    say("assistant", json!("Route 20"));
+    say(
+        "assistant",
+        json!([{"type":"tool_use","id":"poll","name":"Bash","input":{"command":"poll"}}]),
+    );
+    say(
+        "user",
+        json!([{"type":"tool_result","tool_use_id":"poll","content":"worker aa11bb22"}]),
+    );
+    transcript += r#"{"timestamp":"2026-01-01T10:10:00.000Z","type":"assistant","message":{"role":"assistant","content":"Route 20"}}
+"#;
     live.write(
         &format!(".claude/projects/fixture/{native}.jsonl"),
         &transcript,
     );
+
+    let chat = live.json(&["chat", id, "--count", "all", "--json"], &[]);
+    let rows = chat["data"]["messages"].as_array().unwrap();
+    let launch = &rows[rows.len() - 4];
+    assert!(launch["at"].is_null(), "{launch}");
+    assert_eq!(rows[rows.len() - 2]["at"], "2026-01-01T10:10:00.000Z");
+    assert_eq!(launch["steps"][0]["workers"], json!(["aa11bb22"]));
 
     let mut phone = Phone::connect(&live);
     let detail = phone.call(json!({"method":"session","id":id,"replies":20}));
@@ -184,7 +204,8 @@ esac"#,
     assert_eq!(replies.len(), 22);
     assert_eq!(replies[21]["segments"][0]["text"], "Route 1");
     assert_eq!(replies[2]["segments"][0]["text"], "Check the route marker");
-    assert_eq!(detail["steps"][0]["newerMessages"], 2, "{detail}");
+    assert_eq!(detail["steps"][0]["newerMessages"], 1, "{detail}");
+    assert_eq!(detail["steps"][1]["newerMessages"], 2, "{detail}");
     assert_eq!(replies[1]["from"], "you");
     assert_eq!(replies[1]["segments"][0]["text"], "/usage");
     assert_eq!(replies[1]["commandOutput"], "42 tokens marker");

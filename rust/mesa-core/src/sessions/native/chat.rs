@@ -167,15 +167,26 @@ fn run_sentence(steps: &[&Step]) -> String {
 
 /// chatRun: a run of steps (time order) as one item, none when there are none.
 pub fn chat_run(steps: &[&Step], at: Option<&str>, live: bool) -> Option<Value> {
-    let first = steps.first()?;
+    run_with_workers(steps, at, live, worker_ids(steps.iter().copied()))
+}
+
+fn worker_ids<'a>(steps: impl Iterator<Item = &'a Step>) -> Vec<Vec<String>> {
     let tools: Vec<Option<(&str, &str)>> = steps
-        .iter()
         .map(|s| match &s.kind {
             StepKind::Tool { target, output, .. } => Some((target.as_str(), output.as_str())),
             _ => None,
         })
         .collect();
-    let workers = crate::sessions::native::worker_starts::by_step(&tools);
+    super::worker_starts::by_step(&tools)
+}
+
+fn run_with_workers(
+    steps: &[&Step],
+    at: Option<&str>,
+    live: bool,
+    workers: impl IntoIterator<Item = Vec<String>>,
+) -> Option<Value> {
+    let first = steps.first()?;
     let mut lines = steps
         .iter()
         .zip(workers)
@@ -240,10 +251,16 @@ fn person_message(s: &Said) -> Value {
 fn chat_messages(read: &Responses, count: usize, dated: bool) -> (Vec<Value>, bool) {
     let mut items = Vec::new();
     let mut said = read.said.iter().peekable();
-    let mut steps = read.steps.iter().peekable();
+    let mut remaining = read.steps.as_slice();
     let mut position = 0;
     let mut at = None;
     for newer in 0..=count.min(read.rows.len()) {
+        // A poll after a prompt can complete a worker launch before it. Pair them before splitting runs.
+        let (gap, rest) =
+            remaining.split_at(remaining.partition_point(|(_, replies, _)| *replies == newer));
+        remaining = rest;
+        let mut workers = worker_ids(gap.iter().rev().map(|(step, _, _)| step));
+        let mut steps = gap.iter().peekable();
         loop {
             let mut run = Vec::new();
             while let Some((step, _, _)) = steps.next_if(|(_, _, n)| *n == position) {
@@ -256,10 +273,12 @@ fn chat_messages(read: &Responses, count: usize, dated: bool) -> (Vec<Value>, bo
                 at
             };
             let live = position == 0 && run.iter().any(|s| s.status == "running");
-            items.extend(chat_run(&run, when, live));
+            let first = workers.len() - run.len();
+            items.extend(run_with_workers(&run, when, live, workers.drain(first..)));
             let Some(prompt) = said.next_if(|s| s.newer == newer) else {
                 break;
             };
+            at = prompt.at.as_deref();
             items.push(person_message(prompt));
             position += 1;
         }
