@@ -130,8 +130,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             say_data(json, &data, &text)
         }
         "decisions context" if call.values.given("local") => {
-            let query = call.arg("query").trim();
-            if query.is_empty() || query.encode_utf16().count() > 300 {
+            let goal = session
+                .get("goal")
+                .and_then(Value::as_str)
+                .map(crate::sessions::start::open::without_brief)
+                .unwrap_or_default();
+            let query = call.one("query").unwrap_or(goal).trim();
+            if query.is_empty()
+                || (call.one("query").is_some() && query.encode_utf16().count() > 300)
+            {
                 return Some(fail(json, "usage", "Enter a query of 1 to 300 characters"));
             }
             let config = match crate::profile::config::loaded(call) {

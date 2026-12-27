@@ -581,6 +581,11 @@ fn local_recall_checks_a_question_without_feedback() {
             .clone()
     };
     let before = common::bots::record(&live, id);
+    let goal = live.json(
+        &["decisions", "context", "--session", id, "--local", "--json"],
+        &[],
+    );
+    assert_eq!(goal["data"]["query"], "Leave this goal alone");
     let found = test("harbour release");
     assert_eq!(found["sources"].as_array().unwrap().len(), 1, "{found}");
     assert_eq!(found["sources"][0]["line"], 5);

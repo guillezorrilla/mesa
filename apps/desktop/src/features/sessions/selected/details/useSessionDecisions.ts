@@ -14,6 +14,7 @@ export function useSessionDecisions(session: string) {
   const [error, setError] = useState<string>();
   const [preview, setPreview] = useState<{
     context?: Omit<ScopedContext, 'evaluation'>;
+    local?: boolean;
     error?: string;
   }>();
   const [source, setSource] = useState<{ item: Source; lines: string[] }>();
@@ -50,7 +51,9 @@ export function useSessionDecisions(session: string) {
       : call('decisions.context', { session });
     void request
       .then((result) => {
-        setPreview(result.ok ? { context: result.data } : { error: result.error.message });
+        setPreview(
+          result.ok ? { context: result.data, local: !!query } : { error: result.error.message },
+        );
         if (!query) return read();
       })
       .finally(() => setActing(false));
@@ -68,7 +71,11 @@ export function useSessionDecisions(session: string) {
       const lines = note.preview === 'markdown' ? note.body.split('\n') : [];
       const at = bodyLine - 1;
       if (note.modified !== item.modified || note.supersededBy || !lines[at]) {
-        setPreview({ error: 'The source changed. Preview context again.' });
+        setPreview({
+          error: preview?.local
+            ? 'The source changed. Run Test recall again.'
+            : 'The source changed. Preview context again.',
+        });
         return;
       }
       setSource({ item, lines: [lines[at - 1] ?? '', lines[at] ?? '', lines[at + 1] ?? ''] });

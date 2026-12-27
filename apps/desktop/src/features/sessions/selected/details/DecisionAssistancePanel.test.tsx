@@ -175,6 +175,8 @@ test('with no Decision model the switch still controls Impact lessons; a refused
 
 test('tests recall locally without a model and leaves the goal unchanged', async () => {
   const { bridge, calls } = fakeBridge({
+    'vault read': () =>
+      envelope({ preview: 'markdown', modified: 'changed', body: 'A replacement' }),
     'decisions context': () =>
       envelope({
         ...CONTEXT,
@@ -202,5 +204,7 @@ test('tests recall locally without a model and leaves the goal unchanged', async
   ]);
   expect(text(byTestId, 'session-context-preview')).toContain('harbour release');
   expect(text(byTestId, 'session-context-preview')).toContain(excerpt);
+  await click(byTestId('session-context-preview')[0]?.querySelector('button') ?? undefined);
+  expect(text(byTestId, 'session-decisions')).toContain('Run Test recall again');
   expect(calls.filter((argv) => argv[2] === 'context')).toHaveLength(1);
 });

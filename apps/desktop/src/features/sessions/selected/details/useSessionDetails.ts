@@ -35,14 +35,17 @@ export function useSessionDetails(id: string) {
     });
   };
   const [retrying, retry] = useTransition();
-  const [retryError, setRetryError] = useState<string>();
+  const [failure, setRetryError] = useState<{ at: string; message: string }>();
+  const retryError = failure && record?.capture?.at === failure.at ? failure.message : undefined;
   const retryCapture = () => {
     if (retrying || record?.capture?.state !== 'failed') return;
+    const at = record.capture.at;
     setRetryError(undefined);
     retry(async () => {
       const result = await call('vault.capture', { session: id });
-      if (!result.ok) setRetryError(result.error.message);
-      else if (!result.data.ok) setRetryError(result.data.reason ?? 'Capture failed');
+      if (!result.ok) setRetryError({ at, message: result.error.message });
+      else if (!result.data.ok)
+        setRetryError({ at, message: result.data.reason ?? 'Capture failed' });
       open();
     });
   };
