@@ -2,7 +2,7 @@
 use crate::shared::formats::schema::iso_ms;
 use serde_json::{Value, json};
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct TurnStats {
     pub started: Option<i64>,
     model: Option<String>,

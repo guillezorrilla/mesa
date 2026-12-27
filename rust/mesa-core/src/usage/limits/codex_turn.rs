@@ -5,7 +5,7 @@ use serde_json::Value;
 
 /// The `rateLimits` snapshots of a Codex turn, the newest per limit (the plan's, and each
 /// model's), as a session's host sees them.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct CodexTurn(Vec<Value>);
 
 impl CodexTurn {

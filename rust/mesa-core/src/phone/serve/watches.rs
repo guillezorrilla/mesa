@@ -39,6 +39,7 @@ struct Watch {
     at: Option<u64>,
     streaming: bool,
     transcript: Option<notify::RecommendedWatcher>,
+    cache: crate::sessions::native::transcript::Cache,
 }
 
 type Read = Box<dyn Fn(&str, Option<u64>, bool) -> Option<Value> + Send + Sync>;
@@ -132,8 +133,8 @@ impl Watches {
     pub fn any(&self) -> bool {
         let now = (self.deps().now)();
         self.with(|map, _| {
-            let ids: Vec<String> = map.keys().cloned().collect();
-            ids.iter().any(|id| Self::live(map, id, now).is_some())
+            map.retain(|_, w| w.until >= now);
+            !map.is_empty()
         })
     }
 
@@ -212,23 +213,23 @@ impl Watches {
     }
 
     fn push(&self, id: &str, serial: u64) {
+        let now = (self.deps().now)();
         let asked = self.with(|map, _| {
-            map.get(id)
-                .filter(|w| w.serial == serial)
-                .map(|w| (w.replies, w.stream))
+            Self::live(map, id, now)?;
+            let w = map.get_mut(id).filter(|w| w.serial == serial)?;
+            Some((w.replies, w.stream, std::mem::take(&mut w.cache)))
         });
-        let Some((replies, stream)) = asked else {
+        let Some((replies, stream, mut cache)) = asked else {
             return;
         };
-        let next = (self.deps().read)(id, replies, stream);
+        let next = cache.during(|| (self.deps().read)(id, replies, stream));
         let now = (self.deps().now)();
         let changed = self.with(|map, _| {
+            Self::live(map, id, now)?;
             let w = map.get_mut(id).filter(|w| w.serial == serial)?;
             w.pushed_at = now;
             let next = next?;
-            if w.until < now {
-                return None;
-            }
+            w.cache = cache;
             w.terminal = Some(next.get("output").is_some());
             let text = |k: &str| next.get(k).map(crate::shared::formats::js_json::compact);
             let (detail, output) = (text("detail"), text("output"));
@@ -326,6 +327,9 @@ fn whole_characters(bytes: &[u8]) -> usize {
     }
     bytes.len()
 }
+
+#[cfg(test)]
+mod transcript;
 
 #[cfg(test)]
 mod tests {
