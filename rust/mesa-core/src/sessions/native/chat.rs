@@ -224,11 +224,11 @@ pub fn chat_run(steps: &[&Step], at: Option<&str>, live: bool) -> Option<Value> 
 fn chat_messages(read: &Responses, count: usize, dated: bool) -> Option<(Vec<Value>, bool)> {
     let run_before = |newer: usize, at: Option<&str>| {
         // Responses groups steps and prompts by increasing number of newer replies.
-        let start = read.steps.partition_point(|(_, n)| *n < newer);
+        let start = read.steps.partition_point(|(_, n, _)| *n < newer);
         let mut steps: Vec<&Step> = read.steps[start..]
             .iter()
-            .take_while(|(_, n)| *n == newer)
-            .map(|(s, _)| s)
+            .take_while(|(_, n, _)| *n == newer)
+            .map(|(s, _, _)| s)
             .collect();
         steps.reverse();
         let own = steps.last().and_then(|step| step.at.as_deref());
@@ -404,7 +404,7 @@ pub(crate) fn chat_of(
     };
     let hosted = &journal.hosted;
     read.steps
-        .retain(|(step, _)| !hosted.covers(step.at.as_deref()));
+        .retain(|(step, _, _)| !hosted.covers(step.at.as_deref()));
     let (mut messages, more) =
         chat_messages(&read, count, !hosted.never()).ok_or_else(|| unread("chat"))?;
     messages.reverse();

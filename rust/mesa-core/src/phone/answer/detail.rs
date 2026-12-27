@@ -199,7 +199,7 @@ pub fn queued(call: &Call, id: &str) -> Result<Vec<Value>, String> {
 fn chat_messages(read: &Value, count: usize, with_prompts: bool) -> (Vec<Value>, bool) {
     let message = |m: &Value, from: &str| {
         json!({"id": m["revision"], "at": m.get("at").cloned().unwrap_or(Value::Null),
-            "text": m.get("command").unwrap_or(&m["text"]), "from": from})
+            "text": m.get("command").unwrap_or(&m["text"]), "from": from, "output": m["output"]})
     };
     let prompts_before = |newer: usize| -> Vec<Value> {
         if !with_prompts {
@@ -210,8 +210,7 @@ fn chat_messages(read: &Value, count: usize, with_prompts: bool) -> (Vec<Value>,
             .flat_map(|field| read[field].as_array().into_iter().flatten())
             .filter(|p| p["newer"].as_u64() == Some(newer as u64))
             .collect();
-        let at = |p: &Value| p["at"].as_str().unwrap_or_default().to_owned();
-        said.sort_by(|a, b| crate::shared::text::collate::locale_cmp(&at(b), &at(a)));
+        said.sort_by_key(|m| m["newerMessages"].as_u64());
         said.into_iter().map(|p| message(p, "you")).collect()
     };
     let rows = read["rows"].as_array().cloned().unwrap_or_default();
@@ -237,6 +236,11 @@ fn to_replies(messages: &[Value]) -> Vec<Value> {
             };
             let mut reply =
                 json!({"id": m["id"], "at": m["at"], "from": m["from"], "segments": segments});
+            if m["from"] == "you"
+                && let Some(output) = m["output"].as_str().filter(|s| !s.trim().is_empty())
+            {
+                reply["commandOutput"] = json!(crate::vault::map::clip(output, 600));
+            }
             for key in ["footer", "streaming"] {
                 if let Some(value) = m.get(key) {
                     reply[key] = value.clone();
@@ -290,7 +294,7 @@ fn phone_steps(steps: &Value, count: usize) -> Vec<Value> {
         .take(MAX_STEPS)
         .map(|s| {
             let text = |k: &str| s[k].as_str().unwrap_or_default();
-            match s["type"].as_str() {
+            let mut row = match s["type"].as_str() {
                 Some("thought") => json!({"type": "thought", "id": s["id"], "newer": s["newer"],
                     "line": crate::vault::map::clip(&crate::agents::reading::turns::first_line_of(text("text")), LINE)}),
                 Some("edit") => json!({"type": "edit", "id": s["id"], "newer": s["newer"],
@@ -299,7 +303,9 @@ fn phone_steps(steps: &Value, count: usize) -> Vec<Value> {
                 _ => json!({"type": "tool", "id": s["id"], "newer": s["newer"], "kind": s["kind"],
                     "name": s["name"], "target": crate::vault::map::clip(text("target"), LINE),
                     "status": s["status"]}),
-            }
+            };
+            row["newerMessages"] = s["newerMessages"].clone();
+            row
         })
         .collect()
 }
@@ -356,13 +362,14 @@ pub(crate) mod tests {
         assert_eq!(steps[2]["newerMessages"], 2);
         let commands = json!({"messages":[
             {"id":"a","from":"steps","steps":[{"id":"s","kind":"command","status":"done"}]},
-            {"id":"b","from":"command","text":"/review"},
+            {"id":"b","from":"command","text":"/review","output":"Review ready"},
             {"id":"c","from":"agent","text":"Looks good"}
         ]});
         let row = json!({"view":"structured"});
         let turns = session_response(&row, commands.clone(), 5, true);
         assert_eq!(turns["replies"][1]["from"], "you");
         assert_eq!(turns["steps"][0]["newerMessages"], 2);
+        assert_eq!(turns["replies"][1]["commandOutput"], "Review ready");
         assert_eq!(
             session_response(&row, commands, 5, false)["replies"]
                 .as_array()
@@ -393,8 +400,8 @@ pub(crate) mod tests {
     fn messages_place_prompts_among_replies() {
         let read = json!({
             "rows": [{"revision": "r2", "text": "two", "at": "2"}, {"revision": "r1", "text": "one"}],
-            "prompts": [{"revision": "p1", "text": "go", "at": "1", "newer": 1}],
-            "commands": [{"revision": "c1", "command": "/compact", "at": "1.5", "newer": 1}],
+            "prompts": [{"revision": "p1", "text": "go", "at": "1", "newer": 1, "newerMessages": 2}],
+            "commands": [{"revision": "c1", "command": "/compact", "at": "1.5", "newer": 1, "newerMessages": 1}],
         });
         let (messages, more) = chat_messages(&read, 1, true);
         let ids: Vec<&str> = messages.iter().filter_map(|m| m["id"].as_str()).collect();

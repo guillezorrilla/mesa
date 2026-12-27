@@ -67,18 +67,16 @@ function HistoryPage({
   );
   return (
     <Suspense fallback={<BusyLine label="Searching on your Mac..." />}>
-      <Results query={query} answer={answer} retry={again} older={older} />
+      <Results answer={answer} retry={again} older={older} />
     </Suspense>
   );
 }
 
 function Results({
-  query,
   answer,
   retry,
   older,
 }: {
-  query: string;
   answer: Promise<MacRead<Page>>;
   retry: () => void;
   older: (cursor: Cursor) => void;
@@ -116,7 +114,11 @@ function Results({
               ) : null}
             </View>
             <Text selectable className="leading-6">
-              <Passage text={hit.text} query={query} />
+              {hit.text.slice(0, hit.start)}
+              <Text className="bg-state-working/20 font-semibold">
+                {hit.text.slice(hit.start, hit.end)}
+              </Text>
+              {hit.text.slice(hit.end)}
             </Text>
           </View>
         ))}
@@ -126,20 +128,6 @@ function Results({
           <Text>Older matches</Text>
         </Button>
       ) : null}
-    </>
-  );
-}
-
-function Passage({ text, query }: { text: string; query: string }) {
-  const needle = query.toLowerCase();
-  const at = text.toLowerCase().indexOf(needle);
-  const match = text.slice(at, at + query.length);
-  if (at < 0 || match.toLowerCase() !== needle) return text;
-  return (
-    <>
-      {text.slice(0, at)}
-      <Text className="bg-state-working/20 font-semibold">{match}</Text>
-      {text.slice(at + match.length)}
     </>
   );
 }

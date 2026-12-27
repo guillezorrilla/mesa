@@ -67,6 +67,7 @@ export const phoneDetail = z.object({
       at: z.string().nullable(),
       segments: z.array(replySegment),
       streaming: z.boolean().optional(),
+      commandOutput: z.string().optional(),
       footer: z
         .object({
           model: z.string().optional(),
@@ -210,12 +211,16 @@ export const callResults = {
   'chat-search': z
     .object({
       hits: z.array(
-        z.object({
-          from: z.enum(['you', 'agent', 'steps', 'command']),
-          at: z.string().nullable(),
-          text: z.string(),
-          clipped: z.boolean(),
-        }),
+        z
+          .object({
+            from: z.enum(['you', 'agent', 'steps', 'command']),
+            at: z.string().nullable(),
+            text: z.string(),
+            clipped: z.boolean(),
+            start: z.number().int().nonnegative(),
+            end: z.number().int().positive(),
+          })
+          .refine(({ text, start, end }) => start < end && end <= text.length),
       ),
       before: z.number().int().positive().optional(),
       offset: z.number().int().positive().optional(),

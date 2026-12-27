@@ -152,10 +152,25 @@ esac"#,
     );
     live.session(id, json!({"agentSessionId":native}));
     let mut transcript = String::new();
-    for n in 0..=20 {
-        let line = json!({"type":"assistant","message":{"role":"assistant","content":format!("Route {n}")}});
+    // No timestamps: the transcript order alone places the tool between two turns.
+    let mut say = |role: &str, content: serde_json::Value| {
+        let line = json!({"type":role,"message":{"role":role,"content":content}});
         transcript += &format!("{line}\n");
+    };
+    for n in 0..20 {
+        say("assistant", json!(format!("Route {n}")));
     }
+    say("user", json!("Check the route"));
+    say(
+        "assistant",
+        json!([{"type":"tool_use","id":"check","name":"Bash","input":{"command":"pwd"}}]),
+    );
+    say("user", json!("<command-name>/usage</command-name>"));
+    say(
+        "user",
+        json!("<local-command-stdout>42 tokens</local-command-stdout>"),
+    );
+    say("assistant", json!("Route 20"));
     live.write(
         &format!(".claude/projects/fixture/{native}.jsonl"),
         &transcript,
@@ -165,8 +180,15 @@ esac"#,
     let detail = phone.call(json!({"method":"session","id":id,"replies":20}));
     assert_eq!(detail["chatSearch"], true, "{detail}");
     assert_eq!(detail["more"], true, "{detail}");
-    assert_eq!(detail["replies"].as_array().unwrap().len(), 20);
-    assert_eq!(detail["replies"][19]["segments"][0]["text"], "Route 1");
+    let replies = detail["replies"].as_array().unwrap();
+    assert_eq!(replies.len(), 22);
+    assert_eq!(replies[21]["segments"][0]["text"], "Route 1");
+    assert_eq!(replies[2]["segments"][0]["text"], "Check the route");
+    assert_eq!(detail["steps"][0]["newerMessages"], 2, "{detail}");
+    assert_eq!(replies[1]["from"], "you");
+    assert_eq!(replies[1]["segments"][0]["text"], "/usage");
+    assert_eq!(replies[1]["commandOutput"], "42 tokens");
+    assert_eq!(replies[0]["segments"][0]["text"], "Route 20");
 
     let found = phone.call(json!({"method":"chat-search","id":id,"query":"route 0"}));
     assert_eq!(found["hits"].as_array().unwrap().len(), 1, "{found}");

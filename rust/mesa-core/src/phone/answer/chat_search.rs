@@ -2,6 +2,7 @@
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
+use crate::phone::protocol::rpc::js_len;
 use crate::phone::serve::rows::Kept;
 use crate::vault::reading::search::snippet;
 
@@ -50,7 +51,7 @@ fn page(messages: &[Value], query: &str, before: Option<usize>, offset: Option<u
             0
         };
         let at_time = message["at"].as_str().filter(|s| s.len() <= 64);
-        for (position, text, clipped) in passages(&text, &text.to_lowercase(), &needle, start) {
+        for (position, mut hit) in passages(&text, &text.to_lowercase(), &needle, start) {
             if hits.len() == PAGE {
                 if cursor == Some(index) {
                     // Resume this message at the first match outside the last excerpt.
@@ -61,7 +62,9 @@ fn page(messages: &[Value], query: &str, before: Option<usize>, offset: Option<u
                 }
                 break 'messages;
             }
-            hits.push(json!({"from":from,"at":at_time,"text":text,"clipped":clipped}));
+            hit["from"] = json!(from);
+            hit["at"] = json!(at_time);
+            hits.push(hit);
             cursor = Some(index);
         }
     }
@@ -92,7 +95,7 @@ fn passages(
     lower: &str,
     needle: &str,
     offset: usize,
-) -> impl Iterator<Item = (usize, String, bool)> {
+) -> impl Iterator<Item = (usize, Value)> {
     let mut chars = text.char_indices().enumerate();
     let mut folded_end = 0;
     let mut covered = 0;
@@ -108,29 +111,48 @@ fn passages(
         if position < offset {
             return None;
         }
-        if text.chars().nth(CHARS).is_none() {
-            covered = lower.len();
-            return Some((position, text.to_owned(), false));
-        }
-        let start = text[..byte]
-            .char_indices()
-            .rev()
-            .nth(CHARS / 2 - 1)
-            .map_or(0, |(i, _)| i);
-        let (excerpt, _, complete) = snippet(text, start, CHARS);
+        let base = if text.chars().nth(CHARS).is_none() {
+            0
+        } else {
+            text[..byte]
+                .char_indices()
+                .rev()
+                .nth(CHARS / 2 - 1)
+                .map_or(0, |(i, _)| i)
+        };
+        let (excerpt, _, complete) = snippet(text, base, CHARS);
+        let prefix = if base > 0 { 3 } else { 0 };
+        let folded_start = folded_end - lower_len(c);
         if complete {
             covered = lower.len();
         } else {
-            let room = CHARS - 3 - if start > 0 { 3 } else { 0 };
+            let room = CHARS - 3 - prefix;
             let past = position.min(CHARS / 2);
-            covered = folded_end - lower_len(c)
+            covered = folded_start
                 + text[byte..]
                     .chars()
                     .take(room - past)
                     .map(lower_len)
                     .sum::<usize>();
         }
-        Some((position, excerpt, start > 0 || !complete))
+        // Phone slices the original excerpt in UTF-16. Searching the clipped text
+        // again could highlight the leading dots or a match from the previous hit.
+        let start = prefix + js_len(&text[base..byte]);
+        let mut end = start;
+        let mut folded = folded_start;
+        for ch in text[byte..].chars() {
+            end += ch.len_utf16();
+            folded += lower_len(ch);
+            if folded >= at + needle.len() {
+                break;
+            }
+        }
+        Some((
+            position,
+            json!({
+                "text":excerpt, "clipped":base > 0 || !complete, "start":start, "end":end
+            }),
+        ))
     })
 }
 
@@ -162,7 +184,7 @@ mod tests {
         assert!(text.ends_with("HARBOR") && text.chars().count() <= CHARS);
         assert_eq!(
             last["hits"][3],
-            json!({"from":"steps","at":null,"text":"+Harbor","clipped":false})
+            json!({"from":"steps","at":null,"text":"+Harbor","clipped":false,"start":1,"end":7})
         );
 
         let work: String = (0..=PAGE)
@@ -183,5 +205,22 @@ mod tests {
                 .contains("Harbor 15")
         );
         assert!(last.get("before").is_none());
+
+        let text = format!("...{}...{}...end", "🚢".repeat(1650), "🚢".repeat(150));
+        let result = page(&[json!({"from":"agent","text":text})], "...", None, None);
+        let second = &result["hits"][1];
+        let excerpt = second["text"].as_str().unwrap();
+        assert_eq!(excerpt.matches("...").count(), 3);
+        let start = js_len(&excerpt[..excerpt.rfind("...").unwrap()]);
+        assert_eq!(second["start"], start);
+        assert_eq!(second["end"], start + 3);
+        let expanded = page(
+            &[json!({"from":"you","text":"🚢İ🚢"})],
+            "i\u{307}🚢",
+            None,
+            None,
+        );
+        assert_eq!(expanded["hits"][0]["start"], 2);
+        assert_eq!(expanded["hits"][0]["end"], 5);
     }
 }

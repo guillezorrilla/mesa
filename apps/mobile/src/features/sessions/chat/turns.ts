@@ -4,8 +4,10 @@ import { messageText } from './messageText';
 
 type Turn = { key: string; index: number; prompt: string; reply?: string; at: string | null };
 
+const line = (text: string) => text.trim().replace(/\s+/g, ' ').slice(0, 180);
+
 function preview(item: ChatItem) {
-  const text = messageText(item).trim().replace(/\s+/g, ' ').slice(0, 180);
+  const text = line(messageText(item));
   return item.from === 'agent' ? inlineText(text) || text : text;
 }
 
@@ -17,7 +19,13 @@ export function recentTurns(items: ChatItem[]) {
     if (item.sending !== undefined) continue;
     const turn = turns.at(-1);
     if (item.from === 'you') {
-      turns.push({ index, key: item.key, prompt: preview(item), at: item.at });
+      turns.push({
+        index,
+        key: item.key,
+        prompt: preview(item),
+        at: item.at,
+        reply: item.commandOutput && line(item.commandOutput),
+      });
     } else if (turn && !item.steps) {
       turn.reply = preview(item);
     }

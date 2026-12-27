@@ -140,11 +140,14 @@ test('chat search has bounded queries and an exclusive earlier page', () => {
   expect(phoneCall.safeParse({ ...request, query: 'a'.repeat(201) }).success).toBe(false);
   expect(phoneCall.safeParse({ ...request, before: 0 }).success).toBe(false);
   const page = {
-    hits: [{ from: 'you', at: null, text: 'Earlier arrival', clipped: false }],
+    hits: [{ from: 'you', at: null, text: 'Earlier arrival', clipped: false, start: 8, end: 15 }],
     before: 23,
     offset: 1800,
   };
   expect(callResults['chat-search'].parse(page)).toEqual(page);
+  expect(
+    callResults['chat-search'].safeParse({ ...page, hits: [{ ...page.hits[0], end: 16 }] }).success,
+  ).toBe(false);
   const next = { ...request, before: page.before, offset: page.offset };
   expect(phoneCall.parse(next)).toEqual(next);
   expect(phoneCall.safeParse({ ...request, offset: 1 }).success).toBe(false);

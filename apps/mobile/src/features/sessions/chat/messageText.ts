@@ -45,7 +45,7 @@ export function matches(
   if (!term && !pinsOnly) return [];
   return items.flatMap((item, index) => {
     if (pinsOnly && !pinned(item.key)) return [];
-    const text = messageText(item);
+    const text = [messageText(item), item.commandOutput].filter(Boolean).join('\n');
     const at = text.toLocaleLowerCase().indexOf(term);
     if (at < 0) return [];
     const start = Math.max(0, at - 28);
