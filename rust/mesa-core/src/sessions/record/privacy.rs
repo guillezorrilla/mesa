@@ -57,7 +57,11 @@ pub(crate) fn remember(dir: &Path, record: &Map<String, Value>) -> Option<()> {
 }
 
 pub(crate) fn protect(dir: &Path, id: &str) -> Option<()> {
-    let current = store::edit(dir, id, |record| {
+    protect_with_lock(dir, id, false)
+}
+
+pub(crate) fn protect_with_lock(dir: &Path, id: &str, now: bool) -> Option<()> {
+    let current = store::edit_with_lock(dir, id, now, |record| {
         if record.contains_key("fromShare")
             || record
                 .get("permissionMode")

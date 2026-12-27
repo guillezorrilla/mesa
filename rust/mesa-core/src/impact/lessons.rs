@@ -20,8 +20,14 @@ pub(super) fn can_remember(dir: &Path, session: Option<&str>, project: &str) -> 
         && project != store::GENERAL_PROJECT
         && session.is_none_or(|id| {
             context::is_session_id(id)
-                && store::get(dir, id)
-                    .is_some_and(|r| r["project"] == project && eligible(dir, &r, None))
+                && store::get(dir, id).is_some_and(|r| {
+                    r["project"] == project
+                        && eligible(
+                            dir,
+                            &r,
+                            Some(Instant::now() + std::time::Duration::from_millis(500)),
+                        )
+                })
         })
 }
 
@@ -136,9 +142,13 @@ pub(crate) fn recall(
     let id = session.get("id")?.as_str()?;
     let dir = context::path_of(call, "decisionLog");
     let log = Path::new(&dir);
+    if Instant::now() >= deadline {
+        return None;
+    }
     let entries = log::prompt_history(log, project, deadline)?;
     let words = tokens(query).collect();
     let mut matching = latest(&entries)
+        .take_while(|_| Instant::now() < deadline)
         .map(|(_, mark)| mark)
         .filter(|mark| mark.text("lesson").is_some() && matches_task(mark, &words))
         .peekable();
@@ -169,7 +179,10 @@ pub(crate) fn recall(
     if Instant::now() >= deadline {
         return None;
     }
-    privacy::protect(sessions, id)?;
+    privacy::protect_with_lock(sessions, id, true)?;
+    if Instant::now() >= deadline {
+        return None;
+    }
     let entry = json!({"site":"relevance","session":id,"project":project,
         "question":"Which approved lesson matches this task?","rules":path,"answer":path,
         "by":"rules","status":"accepted","changed":true,"note":path,"probabilities":{(path):1}});

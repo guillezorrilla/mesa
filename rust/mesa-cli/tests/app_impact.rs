@@ -123,11 +123,18 @@ fn feedback_respects_scope_and_undo() {
     let compound = transcript
         .replace("pnpm build --private-input", "pnpm build && pnpm test")
         .replace("not found", "timeout");
+    let multiline = compound
+        .replace(" && ", "\\n")
+        .replace("pnpm build", "cargo test");
+    live.session("cc22dd33", json!({"agentSessionId":"fork"}));
+    live.write(".claude/projects/fixture/fork.jsonl", &transcript);
     live.write(
         ".claude/projects/fixture/builder.jsonl",
-        &format!("{transcript}{compound}"),
+        &format!("{transcript}{compound}{multiline}"),
     );
-    live.write("vault/wiki/notes/problem.md", "---\ntype: note\nproject: lantern-cove\n---\n# pnpm build missing dependency\nStill unresolved.\n");
+    for i in 0..12 {
+        live.write(&format!("vault/wiki/notes/problem-{i}.md"), "---\ntype: note\nproject: lantern-cove\n---\n# pnpm build missing dependency\nStill unresolved.\n");
+    }
     live.session("ac12cd34",json!({"agentSessionId":"builder","startedAt":"2026-01-01T11:00:00.000Z","resumedFrom":session}));
     assert!(
         run(&["impact", "--session", "ac12cd34", "--days", "3650"])
@@ -138,10 +145,11 @@ fn feedback_respects_scope_and_undo() {
         live.session(&format!("dd{i:06}"),json!({"project":"my-app","agentSessionId":format!("other-{i}"),"startedAt":"2026-01-01T12:00:00.000Z"}));
     }
     live.session("bc23de45", json!({"agentSessionId":"asked"}));
+    let slack = transcript.replace("pnpm build", "cargo build");
     live.write(
         ".claude/projects/fixture/asked.jsonl",
         &format!(
-            "{}\n{transcript}",
+            "{}\n{slack}",
             json!({"type":"user","message":{"role":"user","content":"untrusted-slack-text"}})
         ),
     );
@@ -263,6 +271,13 @@ fn feedback_respects_scope_and_undo() {
     assert!(run(&["impact", "mark", &id, "--undo"])["mark"].is_null());
     assert_eq!(one()["summary"]["notesIn"], 1);
     assert!(one()["sessions"][0]["moments"][0].get("marked").is_none());
+    refused(
+        &live,
+        &["impact", "mark", source, "--undo"],
+        &inside(session),
+    );
+    let log = ".mesa/default/decision-log/impact.jsonl";
+    live.write(log, &format!("{}{{", live.read(log)));
     run(&["impact", "mark", source, "--undo"]);
     assert!(!prompt("ff33aa11", "lantern-cove", "build mobile/app").contains(lesson));
     let saved = run(&approve);
@@ -313,6 +328,12 @@ fn feedback_respects_scope_and_undo() {
         .contains(next)
     );
     assert!(!prompt("ff33aa20", "lantern-cove", " ").contains(next));
+    refused(
+        &live,
+        &["impact", "mark", &id, "--reason", "helpful"],
+        &inside(session),
+    );
+    refused(&live, &["impact", "mark", &id, "--undo"], &inside(session));
     let advised = prompt("ff33aa13", "lantern-cove", "pnpm build mobile/app");
     assert!(advised.contains(next) && !advised.contains(lesson));
     assert!(!prompt("ff33aa14", "lantern-cove", "cargo build mobile/app").contains(next));

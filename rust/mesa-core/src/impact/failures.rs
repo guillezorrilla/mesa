@@ -7,11 +7,20 @@ use serde_json::{Value, json};
 use super::lessons;
 use crate::agents::reading::turns::{self, StepKind};
 use crate::cli::dispatch::Call;
-use crate::decisions::{context::sources_of, log};
+use crate::decisions::log;
 use crate::profile::context;
 use crate::sessions::{native::conversation_search, record::store};
+use crate::vault::reading::{decision::matching_fix, list};
+use std::time::{Duration, Instant};
 
-fn classify(command: &str, output: &str) -> Option<(&'static str, &'static str)> {
+fn classify(input: &str, output: &str) -> Option<(&'static str, &'static str)> {
+    // The displayed command target may contain just the first line.
+    let args: Value = serde_json::from_str(input).ok()?;
+    let command = args
+        .get("command")
+        .or_else(|| args.get("cmd"))
+        .or_else(|| args.get("input"))?
+        .as_str()?;
     if command.contains(['&', '|', ';', '\n', '`', '$', '<', '>', '(', ')']) {
         return None;
     }
@@ -89,6 +98,8 @@ pub(super) fn groups(
     // store::readable is oldest first. Bound the number of transcript tails per report.
     let mut counts = BTreeMap::new();
     let mut seen = HashSet::new();
+    let mut attempts = HashSet::new();
+    let deadline = Instant::now() + Duration::from_secs(1);
     // Approval can come from a project or a single older session. Recheck just that
     // project until the two matching steps are found, independent of the report window.
     let limit = if target_id.is_some() {
@@ -97,6 +108,9 @@ pub(super) fn groups(
         40
     };
     'records: for r in records.iter().rev().take(limit) {
+        if Instant::now() >= deadline {
+            break;
+        }
         let (Some(agent), Some(native), Some(project)) = (
             r["agent"].as_str(),
             r["agentSessionId"].as_str(),
@@ -104,7 +118,7 @@ pub(super) fn groups(
         ) else {
             continue;
         };
-        if !seen.insert((agent, native)) || !lessons::eligible(dir, r, None) {
+        if !seen.insert((agent, native)) || !lessons::eligible(dir, r, Some(deadline)) {
             continue;
         }
         let Some(turns) = conversation_search::transcript(&home, agent, native)
@@ -128,15 +142,17 @@ pub(super) fn groups(
                     .is_none_or(|since| step.at.as_deref().is_some_and(|at| at >= since))
                 && let StepKind::Tool {
                     kind: "command",
-                    target,
                     output,
                     ..
                 } = step.kind
-                && let Some((operation, reason)) = classify(&target, &output)
+                && let Some(input)=step.inspect.input
+                && let Some((operation, reason)) = classify(&input, &output)
+                // A fork can inherit its parent's tool calls under a different native ID.
+                && attempts.insert((project,agent,step.id,step.at))
             {
-                let row = counts.entry((project, operation, reason)).or_insert((0, r));
-                row.0 += 1;
-                if row.0 == 2
+                let row = counts.entry((project, operation, reason)).or_insert(0);
+                *row += 1;
+                if *row == 2
                     && target_id.is_some_and(|id| id == group_id(project, operation, reason))
                 {
                     break 'records;
@@ -146,7 +162,8 @@ pub(super) fn groups(
     }
 
     let mut groups = Vec::new();
-    for ((project, operation, reason), (count, record)) in counts {
+    let decisions = std::cell::OnceCell::new();
+    for ((project, operation, reason), count) in counts {
         if count < 2 {
             continue;
         }
@@ -163,18 +180,8 @@ pub(super) fn groups(
             group["remembered"] = json!(source);
         } else {
             let query = format!("{operation} {reason}");
-            let words = crate::vault::reading::search::content_words(&query);
-            if let Some(Ok(found)) = sources_of(call, vault, record, &query, true, None)
-                && let Some(path) = found
-                    .sources
-                    .iter()
-                    .filter(|s| s.shared.len() == words.len())
-                    .filter_map(|s| s.id.strip_prefix("note:"))
-                    .find(|path| {
-                        crate::vault::reading::decision::decision(vault, project, path, true)
-                            .is_ok()
-                    })
-            {
+            let items = decisions.get_or_init(|| list::decisions(vault).unwrap_or_default());
+            if let Some(path) = matching_fix(vault, project, items, &query) {
                 group["fix"] = json!(path);
             }
         }

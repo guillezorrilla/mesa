@@ -119,7 +119,7 @@ fn write_entry(dir: &Path, entry: Map<String, Value>, impact: bool) -> Option<()
     line.insert("id".into(), Value::String(id));
     line.insert("at".into(), Value::String(at.clone()));
     line.extend(entry);
-    let text = format!(
+    let mut text = format!(
         "{}\n",
         crate::shared::formats::js_json::compact(&Value::Object(line))
     );
@@ -129,6 +129,7 @@ fn write_entry(dir: &Path, entry: Map<String, Value>, impact: bool) -> Option<()
         .create(dir)
         .and_then(|()| {
             std::fs::OpenOptions::new()
+                .read(impact)
                 .append(true)
                 .create(true)
                 .mode(0o600)
@@ -138,7 +139,18 @@ fn write_entry(dir: &Path, entry: Map<String, Value>, impact: bool) -> Option<()
                     dir.join(format!("{}.jsonl", &at[..7]))
                 })
         })
-        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .and_then(|mut file| {
+            use std::os::unix::fs::FileExt;
+            // Isolate a torn final entry from the next mark, especially an undo.
+            if impact && let Some(last) = file.metadata()?.len().checked_sub(1) {
+                let mut byte = [0];
+                file.read_exact_at(&mut byte, last)?;
+                if byte[0] != b'\n' {
+                    text.insert_str(0, "!\n");
+                }
+            }
+            file.write_all(text.as_bytes())
+        })
         .ok()
 }
 

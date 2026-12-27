@@ -5,12 +5,12 @@ use std::path::Path;
 const UNAVAILABLE: &str = "Decision unavailable in this project";
 const SUPERSEDED: &str = "Decision superseded. Pin its replacement.";
 
-pub(crate) fn decision(
+fn read(
     vault: &str,
     project: &str,
     path: &str,
     listed: bool,
-) -> Result<(String, String), &'static str> {
+) -> Result<(String, serde_json::Value, usize), &'static str> {
     if !path.starts_with("wiki/decisions/")
         || !path.ends_with(".md")
         || path.len() > 300
@@ -31,7 +31,44 @@ pub(crate) fn decision(
     if supersede::replaced_by(vault, &fields).is_some() || fields.get("superseded_by").is_some() {
         return Err(SUPERSEDED);
     }
-    let body = body.trim();
+    let offset = source.len() - body.len();
+    Ok((source, fields, offset))
+}
+
+pub(crate) fn matching_fix<'a>(
+    vault: &str,
+    project: &str,
+    items: &'a [serde_json::Map<String, serde_json::Value>],
+    query: &str,
+) -> Option<&'a str> {
+    use super::{project_context, search};
+    let words = search::content_words(query);
+    items
+        .iter()
+        .rev()
+        .filter(|item| item.get("project").is_some_and(|p| p == project))
+        .filter_map(|item| item.get("path")?.as_str())
+        .find(|path| {
+            let Ok((source, fields, offset)) = read(vault, project, path, true) else {
+                return false;
+            };
+            if fields.get("impact").is_some() {
+                return false;
+            }
+            let body = &source[offset..];
+            let title = project_context::full_title(path, &fields, body).unwrap_or_default();
+            search::passage(body, &title, &words).is_some_and(|p| p.shared.len() == words.len())
+        })
+}
+
+pub(crate) fn decision(
+    vault: &str,
+    project: &str,
+    path: &str,
+    listed: bool,
+) -> Result<(String, String), &'static str> {
+    let (source, _, offset) = read(vault, project, path, listed)?;
+    let body = source[offset..].trim();
     let body = body
         .strip_prefix("# ")
         .and_then(|s| s.split_once('\n'))

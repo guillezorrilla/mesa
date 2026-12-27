@@ -673,7 +673,7 @@ pub fn update(
     id: &str,
     change: impl FnOnce(&Map<String, Value>) -> Patch,
 ) -> Option<Result<Map<String, Value>, String>> {
-    changed(dir, id, |record| {
+    changed(dir, id, false, |record| {
         for (k, v) in change(record) {
             match v {
                 Some(v) => record.insert(k.to_owned(), v),
@@ -691,7 +691,16 @@ pub fn edit(
     id: &str,
     change: impl FnOnce(&mut Map<String, Value>) -> bool,
 ) -> Option<Map<String, Value>> {
-    changed(dir, id, |record| {
+    edit_with_lock(dir, id, false, change)
+}
+
+pub(super) fn edit_with_lock(
+    dir: &Path,
+    id: &str,
+    now: bool,
+    change: impl FnOnce(&mut Map<String, Value>) -> bool,
+) -> Option<Map<String, Value>> {
+    changed(dir, id, now, |record| {
         change(record).then_some(()).ok_or_else(String::new)
     })?
     .ok()
@@ -701,11 +710,12 @@ pub fn edit(
 fn changed(
     dir: &Path,
     id: &str,
+    now: bool,
     change: impl FnOnce(&mut Map<String, Value>) -> Result<(), String>,
 ) -> Option<Result<Map<String, Value>, String>> {
     let file = dir.join(format!("{id}.json"));
     let mut read = None;
-    let changed = crate::shared::state::change_json(&file, |current| {
+    let apply = |current: Option<&Value>| {
         use crate::shared::state::Change;
         let Some(current) = current else {
             return Change::Fail(format!("no session {id}"));
@@ -734,7 +744,12 @@ fn changed(
         }
         read = Some(written.clone());
         Change::Next(Value::Object(written), ())
-    })?;
+    };
+    let changed = if now {
+        crate::shared::state::change_json_now(&file, apply)
+    } else {
+        crate::shared::state::change_json(&file, apply)
+    }?;
     Some(changed.map(|()| read.unwrap_or_default()))
 }
 

@@ -23,9 +23,14 @@ pub(crate) fn asked_before(
     deadline: Option<std::time::Instant>,
 ) -> Option<bool> {
     use std::io::{BufRead, BufReader};
+    // Impact must establish exclusion over the whole conversation, even if only the tail is displayed.
+    let mut remaining = 16_u64 << 20;
     let mut seen: Vec<String> = Vec::new();
     let mut at = Some(s.clone());
     while let Some(r) = at {
+        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+            return None;
+        }
         let text = |key: &str| r.get(key).and_then(Value::as_str);
         let id = text("id")?.to_owned();
         if seen.contains(&id) {
@@ -35,7 +40,11 @@ pub(crate) fn asked_before(
             && let Some(file) =
                 crate::sessions::native::conversation_search::transcript(home, agent, conversation)?
         {
-            let mut reader = BufReader::new(std::fs::File::open(file).ok()?);
+            let file = std::fs::File::open(file).ok()?;
+            if deadline.is_some() {
+                remaining = remaining.checked_sub(file.metadata().ok()?.len())?;
+            }
+            let mut reader = BufReader::new(file);
             let mut line = Vec::new();
             loop {
                 if deadline.is_some_and(|d| std::time::Instant::now() >= d) {

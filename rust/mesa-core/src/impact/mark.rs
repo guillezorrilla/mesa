@@ -185,6 +185,9 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         log::try_append(Path::new(&dir), row.as_object().unwrap().clone())
             .ok_or_else(|| Failure::internal("Could not record Impact feedback"))
     };
+    if context::agent().is_some() && (lesson || prior.is_some_and(|m| m.text("lesson").is_some())) {
+        return Err(invalid("Only a person can remember or clear a lesson"));
+    }
     if !lesson {
         append(row).map_err(|e| e.answer(json))?;
         let text = if undo {
@@ -200,9 +203,6 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         || moment.len() > 64
     {
         return Err(invalid("Invalid lesson source"));
-    }
-    if context::agent().is_some() {
-        return Err(invalid("Only a person can remember a lesson"));
     }
     let project = row["project"].as_str().unwrap_or_default().to_owned();
     let sessions = context::path_of(call, "sessions");

@@ -946,7 +946,7 @@ A private decision a person approves from a correction or a repeated failure. `m
 
 The prompt must name every task word, the optional project-relative path or a descendant, and the optional tool. The prompt hook checks the latest 4 MiB of Impact history for at most 500 ms of its remaining budget and supplies at most one current lesson with its source, as advice only. The session becomes private as with Task pins. Shared and Slack conversations are excluded.
 
-Impact groups eligible failed build, test and install commands by project, operation and reason. It checks the newest 40 matching session records with a conversation, using the native reader's last 2 MiB per conversation. Two or more failures get one row with a count and a link to the current fix when found. Only fixed labels are shown. The person writes the advice.
+Impact groups eligible failed build, test and install commands by project, operation and reason. It checks the newest 40 matching session records with a conversation, using the native reader's last 2 MiB per conversation. To exclude Slack, Impact skips histories it cannot verify within 16 MiB across a conversation and its predecessors. Failure scanning stops after a one-second budget. Two or more failures get one row with a count and a link to the current fix when found. Only fixed labels are shown. The person writes the advice.
 
 ## Feedback
 
