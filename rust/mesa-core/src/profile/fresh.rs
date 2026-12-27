@@ -109,14 +109,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let _ = crate::bots::proposals::store::expire(call);
             let rules = rules(&path("automations")).and_then(|mut rules| {
                 // Failing here keeps the asks that wait: a tick without these rules cancels them.
-                rules.extend(crate::bots::asks::settings::rules(call)?);
-                Ok(rules)
+                let bots = crate::bots::store::list(call)?;
+                let held = crate::bots::advisor::advises::reviews(call, &mut rules, &bots)?;
+                rules.extend(bots.iter().filter_map(crate::bots::asks::settings::rule));
+                Ok((rules, held))
             });
-            let rules = match rules {
+            let (rules, held) = match rules {
                 Ok(rules) => rules,
                 Err(failure) => return Some(failure.answer(call.json)),
             };
-            return crate::automations::tick::answer(call, &rules);
+            return crate::automations::tick::answer(call, &rules, &held);
         }
         // prs/voice.ts `reviewVoice`: no file is no voice.
         "prs voice" => {
@@ -192,6 +194,12 @@ pub(crate) fn when_words(rule: &Value) -> String {
         "file" => format!("When {} changes", s("file")),
         "asked" => format!("When someone asks {}", s("bot")),
         "pr" => pr_words(s("pr"), s("project")),
+        "ticket" if rule.get("changes").is_some() => {
+            format!("{} if tickets changed", cron_words(s("changes")))
+        }
+        "ticket" if rule.get("savedView").is_some() => {
+            format!("When a new ticket appears in {}", s("savedView"))
+        }
         "ticket" => ticket_words(rule["view"].as_str(), s("project")),
         _ => format!("When a session becomes {}", s("state")),
     }
@@ -230,6 +238,13 @@ fn cron_words(expression: &str) -> String {
     );
     let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let two = |s: &str| format!("{s:0>2}");
+    if parts.get(2..) == Some(&["1", "*", "*"][..]) && number(hour) && number(minute) {
+        return format!(
+            "On the first of every month at {}:{}",
+            two(hour),
+            two(minute)
+        );
+    }
     if at(2) == Some("*") && at(3) == Some("*") {
         if hour == "*" && weekday == "*" {
             if minute == "*" {
@@ -361,6 +376,10 @@ mod tests {
         assert_eq!(cron_words("0 */6 * * *"), "Every 6 hours");
         assert_eq!(cron_words("30 9 * * 1-5"), "Weekdays at 09:30");
         assert_eq!(cron_words("0 8 * * 7"), "Sundays at 08:00");
-        assert_eq!(cron_words("0 8 1 * *"), "On cron 0 8 1 * *");
+        assert_eq!(
+            cron_words("0 9 1 * *"),
+            "On the first of every month at 09:00"
+        );
+        assert_eq!(cron_words("0 8 1 2 *"), "On cron 0 8 1 2 *");
     }
 }

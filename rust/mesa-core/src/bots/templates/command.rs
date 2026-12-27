@@ -27,7 +27,11 @@ pub(crate) fn shown(template: &Value, needs: &[Value], project: Option<&str>) ->
             let note = notes.get(at).map_or(json!(preset), |note| (*note).clone());
             let says = crate::profile::fresh::when_words(rule);
             let check_in = at >= notes.len();
-            json!({"name": name, "says": says, "note": note, "when": rule["when"], "checkIn": check_in})
+            let mut row = json!({"name": name, "says": says, "note": note, "when": rule["when"], "checkIn": check_in});
+            if rule.get("changes").is_some() {
+                row["optional"] = json!(true);
+            }
+            row
         })
         .collect();
     let mut shown = template.clone();
@@ -52,8 +56,9 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     let mut lines = Vec::new();
     let mut group = Value::Null;
     let mut templates = Vec::new();
-    for template in &all {
-        let needs = states.of(template);
+    for mut template in all {
+        apply_view(call, &mut template);
+        let needs = states.of(&template);
         let text = |key: &str| template[key].as_str().unwrap_or_default();
         if template["group"] != group {
             group = template["group"].clone();
@@ -68,7 +73,7 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
         for need in needs::missing(&needs) {
             lines.push(format!("    needs {}", needs::said(need)));
         }
-        templates.push(shown(template, &needs, project));
+        templates.push(shown(&template, &needs, project));
     }
     for file in &broken {
         let text = |key: &str| file[key].as_str().unwrap_or_default();
@@ -78,9 +83,33 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &data, &lines.join("\n")))
 }
 
+/// Preview and creation watch the same saved view. Leave explicitly scoped rules alone.
+fn apply_view(call: &Call, template: &mut Value) -> bool {
+    let Some(view) = call.values.value("view") else {
+        return true;
+    };
+    let mut applied = false;
+    for rule in template["rules"].as_array_mut().into_iter().flatten() {
+        if rule["when"] == "ticket" && rule.get("view").is_none() && rule.get("savedView").is_none()
+        {
+            rule["savedView"] = json!(view);
+            applied = true;
+        }
+    }
+    applied
+}
+
 /// `mesa bots create --template`.
 pub(crate) fn create(call: &Call, config: &Value, id: &str) -> Result<ExitCode, Failure> {
-    let template = catalog::get(call, id)?;
+    let mut template = catalog::get(call, id)?;
+    if call.values.given("advises") && id != "advisor" {
+        return Err(Failure::usage("--advises goes with --template advisor"));
+    }
+    if !apply_view(call, &mut template) {
+        return Err(Failure::usage(
+            "--view needs a template with a ticket rule that watches all followed views",
+        ));
+    }
     let given = New::given(call, call.one("name"));
     finish(call, config, &template, given, |_| Ok(()))
 }

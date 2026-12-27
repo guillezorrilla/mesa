@@ -1,7 +1,7 @@
 import type { BotSuggestion, BotTemplate, ProjectRow } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { useState } from 'react';
-import { useCommand, useOptional, useRun } from '@/lib/calls/useCommand';
+import { useCommand, useCommandWhen, useOptional, useRun } from '@/lib/calls/useCommand';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { botLabel, botName, freeTitle, nameFromGoal } from '../botName';
 import type { Bots } from '../useBots';
@@ -10,6 +10,8 @@ import { useCompanyBots } from './useCompanyBots';
 /** The template New bot opens on when none is asked for, and the one the bots tour opens it on. */
 const FIRST = 'ci-failures';
 const GUIDED = 'pr-review';
+export const ADVISOR = 'advisor';
+const watchesTickets = (id: string) => id === 'ticket-triage' || id === 'bug-investigation';
 
 /** What New bot can start from: an empty bot, a look at the sessions, the company's bots, or a template, a suggestion or a company bot by its id. */
 export type Choice =
@@ -22,7 +24,8 @@ type Draft = {
   avatar?: string;
   on?: readonly string[];
   /** An advisor's Advises, as `mesa bots set` takes it. */
-  advises?: string;
+  advises?: string | null;
+  view?: string;
 };
 
 /**
@@ -31,7 +34,9 @@ type Draft = {
  */
 const itsWork = ({ rules, available }: BotTemplate) =>
   rules
-    .filter(({ checkIn, when }) => !checkIn && (available || when !== 'cron'))
+    .filter(
+      ({ checkIn, when, optional }) => !optional && !checkIn && (available || when !== 'cron'),
+    )
     .map(({ name }) => name);
 
 const keyOf = (choice: Choice) => ('id' in choice ? `${choice.kind} ${choice.id}` : choice.kind);
@@ -54,19 +59,24 @@ export function useNewBot(props: {
     props.template ? { kind: 'template', id: props.template } : undefined,
   );
   const [chosen, setProject] = useState(props.project);
+  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
+  const view = picked?.kind === 'template' ? drafts[keyOf(picked)]?.view : undefined;
   // Most templates work on a project, so with none in view they start on the first one.
   const project =
     chosen ??
     props.guided?.connected ??
-    (picked?.kind === 'scratch' ? undefined : props.projects?.[0]?.name) ??
+    (picked?.kind === 'scratch' ||
+    (picked?.kind === 'template' && (picked.id === ADVISOR || watchesTickets(picked.id)))
+      ? undefined
+      : props.projects?.find((row) => row.exists)?.name) ??
     GENERAL_PROJECT;
   const read = useOptional('bots.templates', {
+    view: view || undefined,
     project: project === GENERAL_PROJECT ? undefined : project,
   });
   // Another project's answer takes a moment: the list stays meanwhile.
   const [templates, setTemplates] = useState(read.data);
   if (read.data && read.data !== templates) setTemplates(read.data);
-  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
 
   const listed = templates?.templates ?? [];
   const look = useLook();
@@ -98,6 +108,20 @@ export function useNewBot(props: {
     (choice?.kind === 'template' ? listed.find(({ id }) => id === choice.id) : undefined);
 
   const draft = (choice && drafts[keyOf(choice)]) ?? {};
+  const advisor = template?.id === ADVISOR;
+  const general = project === GENERAL_PROJECT;
+  const advises =
+    draft.advises === undefined || draft.advises === 'this'
+      ? general
+        ? null
+        : 'this'
+      : draft.advises;
+  const tickets = choice?.kind === 'template' && watchesTickets(choice.id);
+  const views = useCommandWhen(tickets, 'tickets.views');
+  const later = !!template && !template.available && (!general || !!view);
+  const blocked = (rule: BotTemplate['rules'][number]) =>
+    later && rule.when === 'cron' && !rule.checkIn;
+  const selected = draft.on ?? (template ? itsWork(template) : []);
   const taken = (props.bots.bots ?? []).map((bot) => bot.name);
   const item = choice?.kind === 'company-bot' ? choice.id : undefined;
   const title = template?.name ?? (item && botLabel(item));
@@ -137,20 +161,38 @@ export function useNewBot(props: {
     chosenAvatar: draft.avatar ?? template?.avatar ?? own,
     avatar: draft.avatar ?? template?.avatar ?? own ?? DEFAULT_AVATAR,
     /** The rules switched on. */
-    on: draft.on ?? (template ? itsWork(template) : []),
+    on: (template?.rules ?? [])
+      .filter((rule) => selected.includes(rule.name) && !blocked(rule))
+      .map((rule) => rule.name),
+    blocked,
+    views,
+    view,
+    tickets,
+    reading: choice?.kind === 'template' && !read.data,
+    failure: read.error,
+    retry: read.refresh,
     /** What an advisor advises; its project, as the template makes it, until changed. */
-    advises: draft.advises ?? (project === GENERAL_PROJECT ? '' : 'this'),
+    advises,
     wrong,
     /** Something it needs is missing, but can be connected once the bot is there. */
-    later: !!template && !template.available && project !== GENERAL_PROJECT,
+    later,
     ready:
       (item
         ? company.ready
         : (choice?.kind === 'scratch' ||
-            (!!template && (template.available || project !== GENERAL_PROJECT))) &&
+            (!!template &&
+              (template.available || later) &&
+              (choice?.kind !== 'template' || (!!read.data && !read.error)) &&
+              (!advisor || advises !== null) &&
+              (!tickets || !general || !!view) &&
+              (!view || views.data?.some((v) => v.name === view)))) &&
           !!goal.trim()) && !wrong,
     edit: (change: Draft) => {
       if (!choice) return;
+      if (!picked) {
+        setPicked(choice);
+        setProject(project);
+      }
       const key = keyOf(choice);
       setDrafts((all) => ({ ...all, [key]: { ...all[key], ...change } }));
     },

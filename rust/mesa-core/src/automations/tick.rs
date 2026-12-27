@@ -11,11 +11,16 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::automations::cron;
+use crate::automations::triggers::changes;
 use crate::automations::triggers::forges::Forge;
 use crate::automations::triggers::project_read::{self, ProjectRead};
 use crate::automations::triggers::trackers::Tracker;
 use crate::bots::asks::look::Look;
 use crate::cli::dispatch::Call;
+
+fn observation_key(rule: &Value) -> String {
+    hex(Sha256::digest(crate::shared::formats::js_json::compact(rule).as_bytes()).as_slice())
+}
 
 /// `observeRules` over `ledger`, with the board's `rows` for state rules, the `forges` read for
 /// pr rules and the `trackers` read for ticket rules: each rule that triggers, with its trigger;
@@ -50,9 +55,7 @@ fn observe(
         if paused && waits {
             continue;
         }
-        let key = hex(
-            Sha256::digest(crate::shared::formats::js_json::compact(rule).as_bytes()).as_slice(),
-        );
+        let key = observation_key(rule);
         match rule["when"].as_str()? {
             // A bot still to be asked for the last occurrence is asked once, not once for each.
             "cron" if waits => {}
@@ -116,10 +119,23 @@ fn observe(
                 observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             "ticket" => {
-                let Some((_, views)) = project_read::of(trackers, rule)? else {
-                    continue;
-                };
+                let listed = project_read::of(trackers, rule)?;
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
+                if let Some(schedule) = rule["changes"].as_str() {
+                    if waits || !changes::due(observations.get(&key).unwrap_or(&Value::Null), now) {
+                        continue;
+                    }
+                    // Even when disconnected, avoid a fresh attempt on every scheduler tick.
+                    let next = cron::next(schedule, now)?;
+                    observations.insert(key.clone(), json!(crate::shared::state::iso(next)));
+                    if let Some((_, views)) = listed {
+                        let batch =
+                            changes::batch(observations, &key, views, rule["view"].as_str(), &at);
+                        observed.extend(batch.into_iter().map(|t| ((*rule).clone(), t)));
+                    }
+                    continue;
+                }
+                let Some((_, views)) = listed else { continue };
                 let mut triggers = crate::automations::triggers::ticket::triggers(
                     observations,
                     rule,
@@ -319,11 +335,14 @@ pub(super) fn take_worker(
 
 /// Cancel stale work. A manual run can start with its schedule off, but it still
 /// needs the exact definition that was confirmed, just like a scheduled run.
-fn settle(ledger: &mut Map<String, Value>, rules: &[Value]) -> Option<bool> {
+fn settle(ledger: &mut Map<String, Value>, rules: &[Value], held: &[Value]) -> Option<bool> {
     let at = crate::shared::state::iso(crate::shared::state::now_ms());
     let mut queued = false;
     for run in ledger.get_mut("runs")?.as_array_mut()?.iter_mut() {
         if run["status"] != "queued" && run["status"] != "pending" {
+            continue;
+        }
+        if held.contains(&run["rule"]) {
             continue;
         }
         if (run["rule"]["enabled"] == true || run["trigger"]["kind"] == "manual")
@@ -426,15 +445,15 @@ pub(super) fn finish(
 
 /// The tick for the profile's `rules` with its scheduler installed; `None` when the original
 /// would act (an action, a stop or a notice this port does not take), before anything is written.
-pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
-    match tick(call, rules) {
+pub fn answer(call: &Call, rules: &[Value], held: &[Value]) -> Option<ExitCode> {
+    match tick(call, rules, held) {
         Ok(Some(code)) | Err(code) => Some(code),
         Ok(None) => None,
     }
 }
 
 /// `tick` (automations/service.ts): the answer, `Ok(None)` for the original's, or the error.
-fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
+fn tick(call: &Call, rules: &[Value], held: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let json = call.json;
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);
@@ -464,9 +483,16 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     // A bot's rules see nothing while the company has bots off.
     let bots = !crate::profile::managed::rules::off("bots.enabled");
     let enabled = rules.iter().filter(|r| r["enabled"] == true);
-    let enabled: Vec<&Value> = enabled.filter(|r| bots || r["bot"].is_null()).collect();
-    let internal = |what: &str| crate::cli::output::fail(json, "internal", what);
     let now = crate::shared::state::now_ms();
+    let enabled: Vec<&Value> = enabled
+        .filter(|r| bots || r["bot"].is_null())
+        .filter(|rule| {
+            rule.get("changes").is_none()
+                || (!waits(&before, rule)
+                    && changes::due(&before["observations"][observation_key(rule)], now))
+        })
+        .collect();
+    let internal = |what: &str| crate::cli::output::fail(json, "internal", what);
     let token = crate::receipts::write::ulid(now).ok_or_else(|| internal("Invalid time value"))?;
     // Until somebody signs in nothing is observed, queued or started; the notices go on.
     if let Err(refused) = crate::signin::may_work() {
@@ -507,17 +533,7 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let trial = claim(call, &mut before, &enabled, seen, now, &token).ok_or_else(unobserved)?;
     let interrupted = trial.clone().unwrap_or_default();
     // The runs the loop would run, each one this port runs.
-    let queued = if trial.is_some() {
-        let mut after = before.clone();
-        settle(&mut after, rules).ok_or_else(lost)?;
-        after["runs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|r| r["status"] == "queued")
-    } else {
-        false
-    };
+    let queued = trial.is_some() && settle(&mut before.clone(), rules, held).ok_or_else(lost)?;
     let Some(stops) = to_stop(call, &interrupted) else {
         return Ok(None);
     };
@@ -549,7 +565,7 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                 return Some(Err(unobserved()));
             };
             if claimed.as_ref().is_some_and(|c| *c != interrupted)
-                || claimed.is_some() && settle(&mut ledger.clone(), rules) != Some(queued)
+                || claimed.is_some() && settle(&mut ledger.clone(), rules, held) != Some(queued)
             {
                 return None;
             }
@@ -591,11 +607,12 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                 if l["installed"] != true || !l.get("worker").is_some_and(|w| w["token"] == token) {
                     return None;
                 }
-                settle(l, rules)?;
-                let next = l["runs"]
-                    .as_array_mut()?
-                    .iter_mut()
-                    .find(|r| r["status"] == "queued" && !waiting.contains(&r["id"]))?;
+                settle(l, rules, held)?;
+                let next = l["runs"].as_array_mut()?.iter_mut().find(|r| {
+                    r["status"] == "queued"
+                        && !waiting.contains(&r["id"])
+                        && !held.contains(&r["rule"])
+                })?;
                 next["status"] = json!("running");
                 next["startedAt"] = json!(at);
                 Some(next.clone())

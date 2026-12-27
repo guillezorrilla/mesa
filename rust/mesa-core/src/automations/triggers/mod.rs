@@ -1,5 +1,6 @@
 //! What an event rule looks at, and what is new there since its last look.
 
+pub(super) mod changes;
 pub mod forges;
 pub mod observations;
 pub mod pr;

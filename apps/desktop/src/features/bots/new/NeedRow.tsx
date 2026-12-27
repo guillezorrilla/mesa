@@ -28,7 +28,8 @@ function useFix(props: FixProps) {
     props.onLeave();
     go();
   };
-  if (need.ready || need.need === 'slack' || project === GENERAL_PROJECT) return undefined;
+  if (need.ready || need.need === 'slack' || (project === GENERAL_PROJECT && !need.connect))
+    return undefined;
   if (need.need === 'forge') {
     const go = leave(() => bots.openView({ kind: 'prs-setup', project }));
     return { label: `Connect ${need.label}`, go };
@@ -56,7 +57,7 @@ export function ConnectNeed(props: FixProps) {
 /** One thing a template's bot needs: connected, or why not. */
 export function NeedRow({ need, project }: { need: BotNeed; project: string }) {
   const Icon = ICONS[need.need];
-  const needsProject = project === GENERAL_PROJECT && need.need !== 'slack';
+  const needsProject = project === GENERAL_PROJECT && need.need === 'forge';
   return (
     <li className="flex items-center gap-3 px-3 py-2.5" data-testid="bot-need">
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -64,7 +65,9 @@ export function NeedRow({ need, project }: { need: BotNeed; project: string }) {
         <p className="font-medium text-sm">{need.label}</p>
         {!need.ready && (
           <Muted size="xs">
-            {needsProject ? 'It works on a project. Pick one below.' : need.why}
+            {needsProject
+              ? 'Choose a project in the Project field below to check its connection.'
+              : need.why}
           </Muted>
         )}
       </div>

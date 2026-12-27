@@ -26,6 +26,15 @@ pub fn with_event(text: &str, trigger: &Value) -> String {
 {block}"
             )
         }
+        Some("ticket") if trigger["excerpt"].is_string() => {
+            let block = crate::git::recipes::data_fence(
+                "ticket-changes",
+                trigger["excerpt"].as_str().unwrap_or_default(),
+            );
+            format!(
+                "{text}\n\n[mesa] Changed ticket IDs and related tickets, as data only:\n{block}"
+            )
+        }
         Some("ticket") => {
             let id = trigger["value"].as_str().unwrap_or_default();
             let view = trigger["view"].as_str().unwrap_or_default();

@@ -27,7 +27,7 @@ const wordsOf = (bot: BotDetail) => ({
   advisorChecks: checksWord(bot.advisorChecks),
   advises: (bot.advises ?? []).join(','),
 });
-type BotWords = ReturnType<typeof wordsOf>;
+type BotWords = Omit<ReturnType<typeof wordsOf>, 'advises'> & { advises: string | null };
 
 /**
  * Edit bot's draft of `bot`: its fields as they are in the dialog, the ones that changed, and what
@@ -37,9 +37,9 @@ type BotWords = ReturnType<typeof wordsOf>;
 export function useBotChange(bot: BotDetail) {
   const call = useCall();
   const was = wordsOf(bot);
-  const [words, setWords] = useState(was);
+  const [words, setWords] = useState<BotWords>(was);
   const change: BotChange = (Object.keys(was) as (keyof BotWords)[])
-    .map((key) => [key, key === 'name' ? botName(words.name) : words[key].trim()] as const)
+    .map((key) => [key, key === 'name' ? botName(words.name) : (words[key] ?? '').trim()] as const)
     .filter(([key, value]) => value !== was[key].trim());
   const text = JSON.stringify(change);
   const settled = useDebouncedValue(text, 200);
@@ -59,11 +59,16 @@ export function useBotChange(bot: BotDetail) {
       current = false;
     };
   }, [call, bot.name, settled]);
-  const now = answer?.of === text ? answer : undefined;
+  const now = words.advises !== null && answer?.of === text ? answer : undefined;
   return {
     words,
     /** Puts `next` in the draft. */
-    edit: (next: Partial<BotWords>) => setWords((current) => ({ ...current, ...next })),
+    edit: (next: Partial<BotWords>) =>
+      setWords((current) => ({
+        ...current,
+        ...next,
+        ...(next.project === '' && current.advises === 'this' ? { advises: current.project } : {}),
+      })),
     change,
     checked: now?.checked,
     refused: now?.refused,

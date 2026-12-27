@@ -47,7 +47,7 @@ pub(crate) fn checks(text: &str) -> Result<Vec<String>, Failure> {
 }
 
 /// The checks listed in `given`, both when it lists none.
-fn checks_of(given: &Value) -> Vec<String> {
+pub(super) fn checks_of(given: &Value) -> Vec<String> {
     let given = given.as_array().filter(|given| !given.is_empty());
     match given {
         Some(given) => given

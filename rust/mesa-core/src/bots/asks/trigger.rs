@@ -274,6 +274,7 @@ mod tests {
             json!({"id": id, "key": id, "url": "https://example.com/t", "activity": {"updated": updated, "labels": labels}})
         });
         let view = View {
+            epics: Some(Vec::new()),
             name: "Sprint".into(),
             view: json!({"provider": "jira"}),
             tickets: tickets.collect(),

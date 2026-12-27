@@ -64,7 +64,7 @@ export function startedBy({ rule, trigger, via }: AutomationRun): { what: string
       return { what: `A session became ${rule.state}${how}` };
     }
     case 'ticket':
-      return { what: 'New ticket', on: trigger.value };
+      return { what: rule.changes ? 'Changed tickets' : 'New ticket', on: trigger.value };
     case 'asked':
       return { what: `${author ?? 'Someone'} asked ${rule.bot ?? 'the bot'} on`, on };
     case 'pr':

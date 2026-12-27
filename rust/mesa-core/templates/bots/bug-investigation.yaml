@@ -3,8 +3,8 @@ group: Code
 name: Bug investigation
 pitch: Reproduces each new bug and says where it starts.
 purpose: >-
-  Take each new bug ticket of this project, reproduce it, and write down where it starts, so that
-  whoever fixes it begins at the cause.
+  Investigate new bugs in the selected ticket view. Confirm which project the ticket affects before
+  trying to reproduce it. If the project is unclear, ask me. Report the cause and how to reproduce it.
 does:
   - Reads the new ticket and tries to reproduce the bug
   - Finds the code where it starts and what else it touches

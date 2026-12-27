@@ -27,6 +27,7 @@ import { InstallFailure } from '../scheduler/SchedulerStep';
 import { useScheduler } from '../scheduler/useScheduler';
 import { AutomationWhenField } from './AutomationWhenField';
 import { ruleOf, runsAgent } from './ruleOf';
+import { ADVISED_PROJECTS } from './ruleRows';
 import type { PrEvent, When } from './triggers';
 
 const ACTIONS: [AutomationRule['run'], string, LucideIcon][] = [
@@ -75,6 +76,7 @@ export function AutomationRuleDialog(props: {
   const project =
     picked ??
     (props.bot ? GENERAL_PROJECT : (projects.data?.find(({ exists }) => exists)?.name ?? ''));
+  const advised = from?.project === ADVISED_PROJECTS;
   const agents = modelAgents(useOptional('agents.models').data, from?.agent);
   const run = useRun();
   const { act, acting } = useAct();
@@ -231,27 +233,35 @@ export function AutomationRuleDialog(props: {
             <SectionLabel>
               <label htmlFor="automation-project">Project</label>
             </SectionLabel>
-            <ProjectField
-              id="automation-project"
-              framed
-              projects={projects.data}
-              general={Boolean(props.bot)}
-              value={project}
-              onChange={setPicked}
-            />
+            {advised ? (
+              <p className="text-sm">Change the projects in Advisor settings.</p>
+            ) : (
+              <ProjectField
+                id="automation-project"
+                framed
+                projects={projects.data}
+                general={Boolean(props.bot)}
+                value={project}
+                onChange={setPicked}
+              />
+            )}
             <input type="hidden" name="project" value={project} />
             {projects.error && <ErrorLine>{projects.error.message}</ErrorLine>}
           </div>
           <div className="space-y-2">
             <SectionLabel>When</SectionLabel>
-            <AutomationWhenField
-              project={fields?.get('project')?.toString()}
-              when={when}
-              onWhen={setWhen}
-              pr={pr}
-              onPr={setPr}
-              rule={from}
-            />
+            {advised ? (
+              <p className="text-sm">When pull request checks pass in an advised project</p>
+            ) : (
+              <AutomationWhenField
+                project={fields?.get('project')?.toString()}
+                when={when}
+                onWhen={setWhen}
+                pr={pr}
+                onPr={setPr}
+                rule={from}
+              />
+            )}
           </div>
           <div className="space-y-5">
             {runsAgent(action) && (
