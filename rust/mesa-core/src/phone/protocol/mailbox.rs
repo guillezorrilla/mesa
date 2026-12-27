@@ -78,7 +78,7 @@ struct State {
     ready: Option<Relay>,
     sent_seq: u64,
     seqs: Taken,
-    waiting: VecDeque<String>,
+    waiting: VecDeque<Value>,
     joiner: Joiner,
     /// The direct socket whose sealed hello opened, by its number among those accepted.
     direct: Option<(u64, ws::Socket)>,
@@ -252,7 +252,7 @@ impl Mailbox {
             let ping = got.get("ping").and_then(Value::as_bool) == Some(true);
             state.ready = Some(self.watch_relay(mine, ping));
             drop(state);
-            self.flush();
+            let _ = self.flush();
             (self.0.on)(Event::Ready);
             return;
         }
@@ -330,7 +330,7 @@ impl Mailbox {
                     if let Some((_, old)) = old {
                         old.close();
                     }
-                    self.flush();
+                    let _ = self.flush();
                     for event in events {
                         (self.0.on)(event);
                     }
@@ -349,7 +349,7 @@ impl Mailbox {
                     state.direct = None;
                 }
                 drop(state);
-                self.flush();
+                let _ = self.flush();
             }
             ws::Event::Open => {}
         }
@@ -402,23 +402,40 @@ impl Mailbox {
 
     /// `flush`: what waits goes out: on the direct socket while the phone speaks there, else by
     /// the broker once it is ready.
-    fn flush(&self) {
+    fn flush(&self) -> Result<(), String> {
         let mut state = self.state();
-        if let (true, Some((_, direct))) = (state.spoke_direct, state.direct.clone()) {
-            for sealed in state.waiting.drain(..) {
-                direct.send(frame(json!({"t": "msg", "id": 0, "box": sealed})));
-            }
-            return;
-        }
-        if state.ready.is_none() {
-            return;
-        }
-        let Some((_, socket)) = state.socket.clone() else {
-            return;
+        let direct = state.spoke_direct && state.direct.is_some();
+        let socket = if direct {
+            &state.direct
+        } else if state.ready.is_some() {
+            &state.socket
+        } else {
+            return Ok(());
         };
-        for sealed in state.waiting.drain(..) {
-            socket.send(frame(json!({"t": "send", "box": sealed})));
+        let Some((_, socket)) = socket.clone() else {
+            return Ok(());
+        };
+        self.dispatch(&mut state, |sealed| {
+            let fields = if direct {
+                json!({"t": "msg", "id": 0, "box": sealed})
+            } else {
+                json!({"t": "send", "box": sealed})
+            };
+            socket.send(frame(fields));
+        })
+    }
+
+    // A reconnect proof can advance the phone's replay floor beyond the whole queue.
+    // Seal pending replies only once there is a route, after the proof.
+    fn dispatch(&self, state: &mut State, send: impl Fn(String)) -> Result<(), String> {
+        while let Some(piece) = state.waiting.pop_front() {
+            let Some(sealed) = self.seal(state, &piece) else {
+                state.waiting.push_front(piece);
+                return Err("the box could not be sealed".into());
+            };
+            send(sealed);
         }
+        Ok(())
     }
 
     fn seal(&self, state: &mut State, message: &Value) -> Option<String> {
@@ -451,17 +468,13 @@ impl Mailbox {
             crate::phone::protocol::message::split_parts(&id, &json)?
         };
         for piece in pieces {
-            let sealed = self
-                .seal(&mut state, &piece)
-                .ok_or("the box could not be sealed")?;
-            state.waiting.push_back(sealed);
+            state.waiting.push_back(piece);
             if state.waiting.len() > QUEUE_MAX {
                 state.waiting.pop_front();
             }
         }
         drop(state);
-        self.flush();
-        Ok(())
+        self.flush()
     }
 
     /// `send` from another thread than the socket's: after the frame in hand is acked.
@@ -474,6 +487,38 @@ impl Mailbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queued_reply_survives_a_verified_reconnect_after_the_reorder_window() {
+        use crate::phone::protocol::message::open_message;
+        let end = End {
+            broker: String::new(),
+            pairing_id: "demo".into(),
+            token: String::new(),
+            seal: [7; 32],
+            open: [8; 32],
+            sent_seq: 0,
+            taken_seq: 0,
+        };
+        let mailbox = Mailbox::new(end, || 1, |_| {});
+        let reply = json!({"kind": "response", "id": "r", "result": {}});
+        mailbox.send(&reply).unwrap();
+        let mut state = mailbox.state();
+        state.sent_seq = REORDER_US * 2;
+        mailbox
+            .seal(&mut state, &json!({"kind": "direct", "proof": "hello"}))
+            .unwrap();
+        let floor = state.sent_seq - REORDER_US;
+        let count = std::cell::Cell::new(0);
+        mailbox
+            .dispatch(&mut state, |sealed| {
+                assert!(matches!(open_message(&[7; 32], "demo", &sealed, floor),
+                Opened::Message {message, ..} if message == reply));
+                count.set(count.get() + 1);
+            })
+            .unwrap();
+        assert_eq!(count.get(), 1);
+    }
 
     #[test]
     fn seqs_are_taken_once_within_the_reorder_window() {

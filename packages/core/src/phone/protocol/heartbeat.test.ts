@@ -107,6 +107,53 @@ test('a silent socket redials by ten seconds on both paths, and an older peer st
   }
 });
 
+test('a failed remembered redial switches watched updates back to the relay', async () => {
+  vi.useFakeTimers();
+  try {
+    const { line, broker, other } = setup();
+    line.nudge();
+    await vi.advanceTimersByTimeAsync(1000);
+    const asks = broker.sent
+      .map((raw) => JSON.parse(raw))
+      .filter((frame) => frame.t === 'send')
+      .map(({ box }) => openMessage(other, box, 0))
+      .map((opened) => (typeof opened === 'string' ? opened : opened.message));
+    expect(asks).toEqual([{ kind: 'direct', probe: true }, { kind: 'direct' }]);
+    line.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('a held call times out on the direct socket that sent it and falls back', async () => {
+  vi.useFakeTimers();
+  try {
+    const { line, sockets, other } = setup();
+    line.close();
+    line.connect();
+    const relay = sockets[2];
+    const saved = sockets[3];
+    if (!relay || !saved) throw new Error('missing reconnect');
+    relay.on.open();
+    relay.on.message('{"t":"ready"}');
+    saved.on.open();
+    const hello = openMessage(other, JSON.parse(saved.sent[0] ?? '').box, 0);
+    if (typeof hello === 'string') throw new Error('missing proof');
+    const first = line.call({ method: 'sessions' }, 1000).catch((error) => error.reason);
+    expect(saved.sent).toHaveLength(1);
+    const box = sealMessage(other, 2, new Date(), hello.message);
+    saved.on.message(JSON.stringify({ t: 'ready', box }));
+    expect(saved.sent).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await first).toBe('timeout');
+    expect(line.path()).toBe('relay');
+    expect(saved.close).toHaveBeenCalledOnce();
+    line.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('a responsive Broker cannot hide a Mac that stopped checking in, and closing stops both timers', async () => {
   vi.useFakeTimers();
   try {

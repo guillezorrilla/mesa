@@ -113,7 +113,7 @@ export function mailbox(
   const seqs = takenSeqs(end.takenSeq);
   // Assign sequence numbers at dispatch. A late handshake can overtake a queued call by
   // more than the reorder window, so sealing before enqueue would silently lose that call.
-  const waiting: PhoneMessage[] = [];
+  const waiting: { message: PhoneMessage; sent?: () => void }[] = [];
   const joiner = partJoiner(PART_TIMEOUT_MS);
 
   const frame = (fields: object) => JSON.stringify(fields);
@@ -128,15 +128,19 @@ export function mailbox(
     if (ready && relay) return (box) => relay.send(frame({ t: 'send', box }));
     return undefined;
   };
-  const flush = () => {
+  const deliver = (message: PhoneMessage, sent?: () => void) => {
     const to = route();
-    if (to) for (const message of waiting.splice(0)) to(seal(message));
-  };
-  const deliver = (message: PhoneMessage) => {
-    const to = route();
-    if (to) return to(seal(message));
-    waiting.push(JSON.parse(JSON.stringify(message)));
+    if (to) {
+      to(seal(message));
+      sent?.();
+      return;
+    }
+    waiting.push({ message: JSON.parse(JSON.stringify(message)), sent });
     if (waiting.length > QUEUE_MAX) waiting.shift();
+  };
+  const flush = () => {
+    if (!route()) return;
+    for (const { message, sent } of waiting.splice(0)) deliver(message, sent);
   };
   const seal = (message: PhoneMessage) => {
     const now = deps.now();
@@ -361,12 +365,13 @@ export function mailbox(
       };
     },
     /** Seals a message for the other side, in parts when it does not fit one box. */
-    send(message: PhoneMessage) {
+    send(message: PhoneMessage, sent?: () => void) {
       expire();
       const json = JSON.stringify(message);
       const id = 'id' in message ? message.id : `s${nextSeq(sentSeq, deps.now())}`;
       const pieces = fitsOneBox(json) ? [message] : splitParts(id, json);
-      for (const piece of pieces) deliver(piece);
+      for (const [i, piece] of pieces.entries())
+        deliver(piece, i === pieces.length - 1 ? sent : undefined);
     },
   };
   return api;

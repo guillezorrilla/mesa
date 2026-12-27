@@ -93,7 +93,15 @@ export class Pairing {
   }
 
   private seen = (side: Side) =>
-    this.update(() => ({ [`${side}SeenAt`]: this.now().toISOString() }));
+    this.update((meta) => {
+      const at = this.now().toISOString();
+      if (side === 'mac') return { macSeenAt: at };
+      // Retain the latest live check-in with the phone's existing write, even after disconnect.
+      const beat = this.macHeartbeat();
+      if (beat && (!meta.macSeenAt || beat > Date.parse(meta.macSeenAt)))
+        return { phoneSeenAt: at, macSeenAt: new Date(beat).toISOString() };
+      return { phoneSeenAt: at };
+    });
 
   /** Sets the alarm to `at` unless one is due sooner. */
   private async wake(at: number) {
@@ -113,7 +121,7 @@ export class Pairing {
   }
 
   // Presence is separate from the static pong. Read only runtime socket metadata, never storage.
-  private macAge() {
+  private macHeartbeat() {
     const macs = this.socketsOf('mac');
     if (!macs.length) return null;
     const latest = Math.max(
@@ -125,8 +133,7 @@ export class Pairing {
       }),
     );
     // An older, connected Mac has no heartbeat. Leave availability to its calls.
-    if (!latest) return undefined;
-    return Math.max(0, this.now().getTime() - latest);
+    return latest || undefined;
   }
 
   /** Keeps a box for the other side, hands it at once to that side's sockets, and returns its id. */
@@ -313,7 +320,9 @@ export class Pairing {
       return;
     }
     if (attachment.side === 'phone' && frame.t === 'presence') {
-      return socket.send(JSON.stringify({ t: 'presence', age: this.macAge() }));
+      const beat = this.macHeartbeat();
+      const age = beat == null ? beat : Math.max(0, this.now().getTime() - beat);
+      return socket.send(JSON.stringify({ t: 'presence', age }));
     }
     const meta = await this.meta();
     if (!meta) return socket.close(4004, 'unknown_pairing');

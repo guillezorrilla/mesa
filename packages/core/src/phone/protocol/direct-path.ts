@@ -38,7 +38,7 @@ export function directPath(
     kept = url;
     on.remember?.(url);
   };
-  const dial = () => {
+  const dial = (afterProbe = false) => {
     if (dialing) return;
     if (kept) box.dial([kept], hold, true);
     else if (advertised?.length) {
@@ -51,9 +51,12 @@ export function directPath(
     later(HEAD_START_MS, () => {
       dialing = false;
       box.undial();
-      if (!kept) return;
+      if (!kept && !afterProbe) return;
       remember(undefined);
-      dial();
+      // A parallel probe leaves replies on the old socket. Claim the relay
+      // once both the remembered dial and any replacement have failed.
+      if (advertised?.length) dial(true);
+      else box.askDirect();
     });
   };
   const relay = (immediate: boolean) => {

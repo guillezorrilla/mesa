@@ -19,7 +19,7 @@ type Waiting = { settle: (result: unknown, error?: Error) => void };
  * Mac asleep or offline answers nothing. Feed it every message (`settle`) and every lost payload.
  */
 export function macCalls(deps: {
-  send: (message: PhoneMessage) => void;
+  send: (message: PhoneMessage, sent?: () => void) => void;
   newId: () => string;
   wait: (ms: number) => Promise<void>;
   timeoutMs?: number;
@@ -35,6 +35,7 @@ export function macCalls(deps: {
     call<M extends PhoneCall['method']>(
       call: Extract<PhoneCall, { method: M }>,
       timeoutMs = deps.timeoutMs ?? 10_000,
+      sent?: () => void,
     ): Promise<CallResult<M>> {
       const id = deps.newId();
       const answer = new Promise<CallResult<M>>((resolve, reject) => {
@@ -48,7 +49,7 @@ export function macCalls(deps: {
           },
         });
       });
-      deps.send({ kind: 'request', id, call });
+      deps.send({ kind: 'request', id, call }, sent);
       void deps
         .wait(timeoutMs)
         .then(() =>

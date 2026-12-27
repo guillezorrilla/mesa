@@ -46,7 +46,7 @@ export function phoneLine(
     ...(on.taken ? { taken: on.taken } : {}),
   });
   const calls = macCalls({
-    send: (message) => box.send(message),
+    send: box.send,
     newId: deps.newId,
     wait: deps.wait,
   });
@@ -64,8 +64,12 @@ export function phoneLine(
       call: Extract<PhoneCall, { method: M }>,
       timeoutMs?: number,
     ): Promise<CallResult<M>> => {
-      const sentOn = generation;
-      return calls.call(call, timeoutMs).catch((error) => {
+      // The first call may wait for a dial and leave on a different connection.
+      let sentOn: number | undefined;
+      const answer = calls.call(call, timeoutMs, () => {
+        sentOn = generation;
+      });
+      return answer.catch((error) => {
         if (sentOn === generation && error instanceof MacCallError && error.reason === 'timeout') {
           // undial reports its path change synchronously. The call already records this timeout.
           timedOut = true;
