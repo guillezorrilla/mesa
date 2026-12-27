@@ -425,7 +425,12 @@ test("session details show the notes the session's vault capture saved, or why i
   const row = managedRow('aaaaaaaa');
   const notes = ['wiki/decisions/2026-09-24-tide-feed-retries.md', 'wiki/notes/tide-feed.md'];
   let capture: object = { at: row.startedAt, state: 'done', run: 'bbbbbbbb', notes };
-  const { bridge } = fakeBridge({
+  const { bridge, calls } = fakeBridge({
+    'vault open': () => envelope({ opened: true }),
+    'vault capture': () => {
+      capture = { at: row.startedAt, state: 'done', notes: [] };
+      return envelope({ ok: true, notes: [] });
+    },
     projects: () => envelope(PROJECTS),
     sessions: () => envelope([row]),
     show: () =>
@@ -440,6 +445,8 @@ test("session details show the notes the session's vault capture saved, or why i
   const details = document.querySelector('[aria-label="Session details"]') as HTMLElement;
   await click(details);
   expect(byTestId('session-vault-capture')[0]?.textContent).toBe(notes.join(''));
+  await click(byTestId('session-vault-capture')[0]?.querySelector('button') ?? undefined);
+  expect(calls).toContainEqual(['--json', 'vault', 'open', '--', notes[0]]);
   capture = {
     at: row.startedAt,
     state: 'failed',
@@ -448,8 +455,11 @@ test("session details show the notes the session's vault capture saved, or why i
   await click(details);
   await click(details);
   expect(byTestId('session-vault-capture')[0]?.textContent).toBe(
-    'Failed: the vault-capture run returned no JSON array',
+    'Failed: the vault-capture run returned no JSON arrayTry again',
   );
+  await click(byTestId('session-vault-capture')[0]?.querySelector('button') ?? undefined);
+  expect(calls).toContainEqual(['--json', 'vault', 'capture', row.id]);
+  expect(byTestId('session-vault-capture')[0]?.textContent).toBe('Nothing durable to save');
 });
 
 test("session details show Mesa's part, and its link opens Impact on the session's thread", async () => {

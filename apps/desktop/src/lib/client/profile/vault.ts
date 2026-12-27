@@ -122,6 +122,10 @@ export const vaultCommands = {
     '--',
     note,
   ]),
+  'vault.capture': commandWith<
+    { session: string },
+    { ok: boolean; notes: string[]; reason?: string }
+  >(({ session }) => ['vault', 'capture', session]),
   'vault.read': commandWith<{ path: string }, VaultRead>(({ path }) => [
     'vault',
     'read',

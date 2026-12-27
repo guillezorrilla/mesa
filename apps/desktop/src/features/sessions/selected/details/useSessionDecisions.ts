@@ -12,7 +12,10 @@ export function useSessionDecisions(session: string) {
   const call = useCall();
   const [status, setStatus] = useState<DecisionStatus>();
   const [error, setError] = useState<string>();
-  const [preview, setPreview] = useState<{ context?: ScopedContext; error?: string }>();
+  const [preview, setPreview] = useState<{
+    context?: Omit<ScopedContext, 'evaluation'>;
+    error?: string;
+  }>();
   const [source, setSource] = useState<{ item: Source; lines: string[] }>();
   const [reading, startReading] = useTransition();
   const [acting, setActing] = useState(false);
@@ -40,12 +43,15 @@ export function useSessionDecisions(session: string) {
       .then((result) => (result.ok ? read() : setError(result.error.message)))
       .finally(() => setActing(false));
   };
-  const showPreview = () => {
+  const showPreview = (query?: string) => {
     begin();
-    void call('decisions.context', { session })
+    const request = query
+      ? call('decisions.recall', { session, query })
+      : call('decisions.context', { session });
+    void request
       .then((result) => {
         setPreview(result.ok ? { context: result.data } : { error: result.error.message });
-        return read();
+        if (!query) return read();
       })
       .finally(() => setActing(false));
   };
