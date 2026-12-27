@@ -20,12 +20,10 @@ pub fn unknown(
     use crate::cli::output::Failure;
     use crate::shared::state::{Change, change_json};
     let retry = call.name == "tasks retry";
+    let checked = super::verification::before_change(call, file);
     let changed = change_json::<Value, Failure>(file, |current| {
-        let Some((tasks, gates)) = valid(current) else {
-            return Change::Fail(crate::profile::fresh::unread(file));
-        };
-        let tasks = match settle(call, tasks) {
-            Ok(tasks) => tasks,
+        let (tasks, gates) = match checked(current) {
+            Ok(read) => read,
             Err(failure) => return Change::Fail(failure),
         };
         let Some(found) = tasks.iter().find(|t| t["id"] == id).cloned() else {
@@ -179,8 +177,7 @@ pub fn settle(
 ) -> Result<Vec<Value>, crate::cli::output::Failure> {
     let sessions = std::path::PathBuf::from(crate::profile::context::path_of(call, "sessions"));
     let reports = std::path::PathBuf::from(crate::profile::context::path_of(call, "reports"));
-    let tasks = settle_at(tasks, &sessions, &reports, crate::shared::state::now_ms())?;
-    Ok(super::verification::for_dispatch(call, tasks))
+    settle_at(tasks, &sessions, &reports, crate::shared::state::now_ms())
 }
 
 /// `settle` over the profile's `sessions` folder and `reports` ledger at `now`.
@@ -227,6 +224,10 @@ fn settle_at(
         let report = ledger
             .as_ref()
             .map_or(&Value::Null, |l| &l["explicit"][&worker]);
+        if report["heldTask"] == task["id"] {
+            settled.push(task);
+            continue;
+        }
         // A follow-up's worker reported before it was given the task: that report is the last one's.
         let report = if reported_before(report, &task)
             || (report.get("evidence").is_some() && report["task"] != task["id"])

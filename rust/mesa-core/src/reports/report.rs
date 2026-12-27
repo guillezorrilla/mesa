@@ -180,6 +180,20 @@ pub(crate) fn kept(call: &Call, report: &Value, pending: bool) -> Result<(), Fai
         if let Err(failure) = crate::tasks::criteria::before_replacing(call, previous, report) {
             return Some((state, Err(failure)));
         }
+        let mut explicit = report.clone();
+        // A follow-up can finish while the original task still awaits its advisor.
+        if let Some(held) = previous["heldTask"].as_str()
+            && report["task"] != held
+            && report.get("heldTask").is_none()
+        {
+            let dir = crate::profile::context::path_of(call, "sessions");
+            if let Some(worker) =
+                crate::sessions::record::store::get(Path::new(&dir), child.as_str()?)
+                && worker.get("task").is_some_and(|id| id != held)
+            {
+                explicit["heldTask"] = json!(held);
+            }
+        }
         if pending {
             let waiting: Vec<Value> = state["pending"]
                 .as_array()
@@ -195,7 +209,7 @@ pub(crate) fn kept(call: &Call, report: &Value, pending: bool) -> Result<(), Fai
         }
         state["explicit"]
             .as_object_mut()?
-            .insert(child.as_str()?.to_owned(), report.clone());
+            .insert(child.as_str()?.to_owned(), explicit);
         ledger::with_latest(state["latest"].as_object_mut()?, report);
         Some((state, Ok(())))
     });

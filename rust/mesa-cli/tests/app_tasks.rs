@@ -9,6 +9,7 @@ fn criteria_follow_the_tested_revision() {
     use common::{Live, bots, machine_moves::git};
     use serde_json::{Value, json};
 
+    crate::app_bot_advisor::held_evidence_survives_a_follow_up();
     let live = Live::new();
     live.tool("claude", bots::CLAUDE);
     live.session("aaaaaaaa", json!({}));
@@ -160,6 +161,9 @@ fn criteria_follow_the_tested_revision() {
     let mut missing = pass(1, &first);
     missing["source"] = json!(live.home.join("missing/../checks.txt"));
     refuse(missing, &[]);
+    let mut trailing = pass(1, &first);
+    trailing["source"] = json!(live.home.join("checks.txt "));
+    refuse(trailing, &[]);
     let mut large = pass(1, &first);
     let log = live.home.join("large.log");
     std::fs::File::create(&log)

@@ -28,6 +28,7 @@ export const ChildReportSchema = z.object({
   /** A `gate` report's gate id, its task, and the option the person chose; `message` is its question. */
   gate: z.string().optional(),
   task: z.string().optional(),
+  heldTask: z.string().optional(),
   option: z.string().optional(),
   files: z.array(z.string()).optional(),
   evidence: z.array(CriterionEvidenceSchema).optional(),

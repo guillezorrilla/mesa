@@ -21,7 +21,7 @@ export function useCrew(sessionId: string) {
   // Review results and checkout changes do not change the worker's state.
   useEvery(
     listed.refresh,
-    tasks.some((task) => task.criteria?.length) ? FOCUSED_POLL_MS : undefined,
+    tasks.some((task) => task.criteria?.length || task.deps.length) ? FOCUSED_POLL_MS : undefined,
   );
   const mine = new Set(tasks.map((task) => task.id));
   const open = (gates.data?.gates ?? []).filter((gate) => mine.has(gate.task));

@@ -17,14 +17,14 @@ use crate::tasks::file::{failed_start, next_file, settled_file, valid, with_gate
 /// The claim's checks, before the worker's own: core's not_found or not-ready refusal, or the
 /// task's spec.
 pub fn ready(call: &Call, file: &Path, id: &str) -> Option<Result<String, ExitCode>> {
-    let read = change_json::<(), Result<String, Failure>>(file, |current| {
-        // Nothing written: the file stays as it is read.
-        Change::Fail(
-            settled_file(call, file, current).and_then(|(tasks, gates)| {
+    let checked = super::verification::before_change(call, file);
+    let read =
+        change_json::<(), Result<String, Failure>>(file, |current| {
+            // Nothing written: the file stays as it is read.
+            Change::Fail(checked(current).and_then(|(tasks, gates)| {
                 claimable(&tasks, &gates, id).map(super::criteria::goal)
-            }),
-        )
-    });
+            }))
+        });
     let spec = match read {
         Some(Err(read)) => read,
         _ => Err(crate::profile::fresh::unchanged(file)),
@@ -44,8 +44,9 @@ pub fn start(
 ) -> Option<ExitCode> {
     let json = call.json;
     let started_at = now_iso();
+    let checked = super::verification::before_change(call, file);
     let claimed = change_json::<Value, Failure>(file, |current| {
-        let (tasks, gates) = match settled_file(call, file, current) {
+        let (tasks, gates) = match checked(current) {
             Ok(read) => read,
             Err(failure) => return Change::Fail(failure),
         };

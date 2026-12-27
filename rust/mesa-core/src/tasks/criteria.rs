@@ -36,7 +36,14 @@ fn result(stored: bool) -> S {
         ("criterion", PosInt),
         ("result", Enum(&["passed", "failed"])),
         ("revision", filled(64)),
-        ("source", filled(4096)),
+        (
+            "source",
+            S::Text {
+                trim: false,
+                min: 1,
+                max: 4096,
+            },
+        ),
         ("assertion", filled(1000)),
     ];
     if stored {

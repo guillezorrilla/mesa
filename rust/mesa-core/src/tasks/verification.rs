@@ -139,16 +139,55 @@ fn deps(tasks: &[Value], wanted: impl Fn(&Value) -> bool) -> HashSet<String> {
         .collect()
 }
 
-pub(super) fn for_dispatch(call: &Call, tasks: Vec<Value>) -> Vec<Value> {
-    let needed = match call.name.as_str() {
-        "tasks create" => super::create::comma_list(call.flag("deps"))
-            .into_iter()
-            .collect(),
-        "tasks retry" => deps(&tasks, |t| t["id"] == call.arg("id")),
-        "worker" if call.values.given("task") => deps(&tasks, |t| t["id"] == call.flag("task")),
-        _ => return tasks,
-    };
-    prerequisites(call, tasks, needed)
+/// Do Git and file reads before taking the task lock. A result belongs only to
+/// the worker and evidence we saw. Refuse a changed prerequisite rather than using old checks.
+pub(super) fn before_change<'a>(
+    call: &'a Call,
+    path: &'a Path,
+) -> impl FnOnce(Option<&Value>) -> Result<file::TasksAndGates, crate::cli::output::Failure> + 'a {
+    let checked = super::commands::peek(path)
+        .and_then(|(tasks, _)| file::settle(call, tasks))
+        .map(|tasks| {
+            let needed = match call.name.as_str() {
+                "tasks create" => super::create::comma_list(call.flag("deps"))
+                    .into_iter()
+                    .collect(),
+                "tasks retry" => deps(&tasks, |t| t["id"] == call.arg("id")),
+                "worker" => deps(&tasks, |t| t["id"] == call.flag("task")),
+                _ => HashSet::new(),
+            };
+            let mut snapshot = Snapshot::new(call);
+            let mut checked = HashMap::new();
+            for mut t in tasks {
+                let id = t["id"].as_str().unwrap_or_default().to_owned();
+                if needed.contains(&id) && t.get("criteria").is_some() {
+                    let original = t["criteria"].clone();
+                    snapshot.refresh(&mut t, true);
+                    checked.insert(id, (t["worker"].clone(), original, t["criteria"].clone()));
+                }
+            }
+            checked
+        });
+    move |current| {
+        let (mut tasks, gates) = file::settled_file(call, path, current)?;
+        let checked = checked?;
+        if checked.is_empty() {
+            return Ok((tasks, gates));
+        }
+        for t in &mut tasks {
+            if let Some((worker, original, rows)) =
+                checked.get(t["id"].as_str().unwrap_or_default())
+            {
+                if worker != &t["worker"] || original != &t["criteria"] {
+                    return Err(crate::cli::output::Failure::usage(
+                        "prerequisite checks changed, try again",
+                    ));
+                }
+                t["criteria"] = rows.clone();
+            }
+        }
+        Ok((file::with_states(tasks), gates))
+    }
 }
 
 pub(super) fn for_ready(

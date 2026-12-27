@@ -251,6 +251,7 @@ fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     if let Some(held) = shown.get("heldBy").and_then(Value::as_str) {
         lines.push(format!("  held by {held}"));
     }
+    let shown_text = |v: &Value| crate::shared::text::untrusted::seen(s(v)).replace('\n', "\\n");
     for (i, row) in task["criteria"]
         .as_array()
         .into_iter()
@@ -267,16 +268,16 @@ fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
             i + 1,
             s(&row["status"]),
             s(&row["kind"]),
-            s(&row["text"])
+            shown_text(&row["text"])
         ));
         if let Some(e) = row.get("evidence") {
             lines.push(format!(
                 "     {} by {} at {}: {} ({})",
                 s(&e["result"]),
-                s(&e["by"]),
+                shown_text(&e["by"]),
                 s(&e["revision"]),
-                s(&e["assertion"]),
-                s(&e["source"])
+                shown_text(&e["assertion"]),
+                shown_text(&e["source"])
             ));
         }
     }

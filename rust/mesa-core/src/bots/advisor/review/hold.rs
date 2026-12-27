@@ -147,9 +147,12 @@ pub(crate) fn waits(call: &Call, child: &Value, entry: &Value, what: &str) -> Re
     };
     let id = str_of(child, "id");
     let name = ledger::name_of(child).unwrap_or_else(|| id.to_owned());
-    let mark = json!({"id": format!("{id}:advisor:{}", str_of(entry, "id")), "parent": parent,
+    let mut mark = json!({"id": format!("{id}:advisor:{}", str_of(entry, "id")), "parent": parent,
         "child": id, "childName": name, "kind": "blocked", "at": entry["at"],
         "advisor": entry["id"], "message": what});
+    if entry["report"].get("evidence").is_some() {
+        mark["heldTask"] = entry["report"]["task"].clone();
+    }
     crate::reports::report::kept(call, &mark, false)
 }
 

@@ -442,3 +442,58 @@ fn an_advisors_claude_refuses_to_push_or_merge() {
         assert!(argv.contains(rule), "{argv}");
     }
 }
+
+/// The criteria app case uses this family's fake forge and real advisor route.
+pub(super) fn held_evidence_survives_a_follow_up() {
+    let live = advised();
+    let project = live.home.join("code/lantern-cove");
+    let tree = live.home.join("trees/tide");
+    live.git(
+        &project,
+        &["worktree", "add", "-b", "feat/tide", tree.to_str().unwrap()],
+    );
+    let head = common::machine_moves::git(&tree, &["rev-parse", "HEAD"]);
+    let mut worker = common::bots::record(&live, "work0001");
+    worker["task"] = json!("t-tide");
+    live.session("work0001", worker.clone());
+    let task = json!({"id":"t-tide","graph":"bay","spec":"Tide alarm","deps":[],
+        "createdAt":"2026-01-01T11:00:00.000Z","state":"running","worker":"work0001",
+        "criteria":[{"text":"Alarm rings","kind":"test","required":true,"status":"unchecked"}]});
+    let file = ".mesa/default/tasks.json";
+    live.write(file, &json!({"tasks":[task],"gates":[]}).to_string());
+    live.write("alarm.txt", "Rang at noon");
+    let result = json!([{"criterion":1,"result":"passed","revision":head.trim(),"source":live.home.join("alarm.txt"),"assertion":"Rang at noon"}]);
+    let inside_worker = inside("work0001");
+    let reported = live.json(
+        &[
+            "report",
+            "done",
+            URL,
+            "--evidence",
+            &result.to_string(),
+            "--json",
+        ],
+        &inside_worker,
+    );
+    assert_eq!(
+        ledger(&live)["explicit"]["work0001"]["heldTask"],
+        "t-tide",
+        "{reported}"
+    );
+    let mut tasks: Value = serde_json::from_str(&live.read(file)).unwrap();
+    tasks["tasks"].as_array_mut().unwrap().push(json!({"id":"t-after","graph":"bay","spec":"Follow up","deps":[],"follows":"t-tide","createdAt":"2026-01-01T11:01:00.000Z","state":"running","worker":"work0001"}));
+    live.write(file, &tasks.to_string());
+    worker["task"] = json!("t-after");
+    live.session("work0001", worker);
+    live.json(
+        &["report", "failed", "Follow-up failed", "--json"],
+        &inside_worker,
+    );
+    let show = |id: &str| live.json(&["tasks", "show", id, "--json"], &[])["data"].clone();
+    assert_eq!(show("t-after")["state"], "failed");
+    assert_eq!(show("t-tide")["state"], "running");
+    record(&live, &home_of(&live, "advisor"), "signed-off");
+    let task = show("t-tide");
+    assert_eq!(task["state"], "succeeded");
+    assert_eq!(task["criteria"][0]["status"], "passed");
+}
