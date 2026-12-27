@@ -351,7 +351,7 @@
 </ul>
 <p>Example: <code>mesa --profile restored backup restore --vault /tmp/restored-vault /tmp/backup.json</code></p>
 <h2 id="bots">bots</h2>
-<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
+<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--advisor-mode &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
 <p>Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/&lt;name&gt;.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins</p>
 <ul>
 <li><code>--goal &lt;string&gt;</code>: Its first standing goal, such as &quot;Keep the tests steady&quot;</li>
@@ -363,6 +363,7 @@
 <li><code>--effort &lt;string&gt;</code>: The effort of its Home session; default: the agent's own</li>
 <li><code>--template &lt;string&gt;</code>: Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in</li>
 <li><code>--enable &lt;string&gt;</code>: With --template, its rules to switch on, such as failed-check,weekly; default: none</li>
+<li><code>--advisor-mode &lt;string&gt;</code>: With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)</li>
 <li><code>--advises &lt;string&gt;</code>: With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project</li>
 <li><code>--view &lt;string&gt;</code>: With a ticket template, watch this saved view independently of the chat project</li>
 <li><code>--connect-later</code>: With --template, make it though something it needs is not connected yet: its rules that are on start once it is</li>

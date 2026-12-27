@@ -441,3 +441,115 @@ fn nobody_waits_for_an_advisor_that_says_nothing() {
     done(&live, &["remove", "sage", "--stop"]);
     assert!(live.read(LOG).contains("its advisor was removed"));
 }
+
+#[test]
+fn the_advisor_template_routes_questions_and_only_the_chosen_checks() {
+    let live = with_claude();
+    let create = [
+        "create",
+        "sage",
+        "--template=advisor",
+        "--advises=lantern-cove",
+    ];
+    let made = done(&live, &create);
+    assert_eq!(made["advisorMode"], "questions");
+    assert_eq!(made["rules"], json!([]));
+    let id = open(&live, &[]);
+    let told = brief(&live, &id);
+    assert!(
+        told.contains("mesa advisor ask") && !told.contains("mesa advisor plan"),
+        "{told}"
+    );
+    assert!(!argv(&live, &id).contains("plan-guard"));
+    assert_eq!(edits(&live, &id).0, Some(0));
+    let question = mesa(&live, &["advisor", "ask", "Which unit?"], &inside(&id));
+    assert_eq!(question["state"], "waiting", "{}", advisor_log(&live));
+    let sage = home_of(&live, "sage");
+    let prompt = once(&live, &format!("typed-{sage}"), "Which unit?");
+    assert!(
+        prompt.contains("on lantern-cove") && prompt.contains("Round the heights"),
+        "{prompt}"
+    );
+    mesa(
+        &live,
+        &[
+            "advisor",
+            "answer",
+            question["id"].as_str().unwrap(),
+            "Metres",
+            "--because",
+            "The project uses SI",
+        ],
+        &inside(&sage),
+    );
+    assert!(queued(&live, &id).contains("Metres"));
+    assert!(
+        refused(&live, &["advisor", "check", "12"], &inside(&sage))
+            .1
+            .contains("pull requests")
+    );
+
+    live.session(
+        "home0001",
+        json!({"bot":"scout", "permissionMode":"ask", "goal":"Private bot memory"}),
+    );
+    set(&live, &["advisor", "sage"]);
+    mesa(&live, &["advisor", "ask", "Round up?"], &inside("home0001"));
+    let prompt = once(&live, &format!("typed-{sage}"), "Round up?");
+    assert!(
+        prompt.contains("Round up?") && !prompt.contains("Private bot memory"),
+        "{prompt}"
+    );
+
+    for mode in ["plans", "lead"] {
+        let flag = format!("--advisor-mode={mode}");
+        let made = done(&live, &["create", mode, "--template=advisor", &flag]);
+        assert_eq!(made["rules"], json!([]));
+        set(&live, &["advisor", mode]);
+        let peer = open(&live, &["--advisor", mode]);
+        let id = open(&live, &["--advisor", mode]);
+        assert_eq!(record(&live, &id)["advisor"]["checks"], json!(["plan"]));
+        assert_eq!(edits(&live, &id).0, Some(2));
+        mesa(
+            &live,
+            &["advisor", "plan", "Round the heights in metres"],
+            &inside(&id),
+        );
+        let home = home_of(&live, mode);
+        let prompt = once(&live, &format!("typed-{home}"), "untrusted-plan");
+        assert!(prompt.contains("untrusted-plan"), "{prompt}");
+        assert_eq!(prompt.contains(&peer), mode == "lead", "{prompt}");
+        assert_eq!(prompt.contains("home0001"), mode == "lead", "{prompt}");
+        assert!(!brief(&live, &id).contains("checks your pull request"));
+        if mode == "lead" {
+            for action in ["allow", "deny"] {
+                let args = [
+                    "reports",
+                    action,
+                    "work0001",
+                    "--prompt",
+                    "0a1b2c3d4e5f",
+                    "--reason",
+                    "Test",
+                ];
+                assert!(
+                    refused(&live, &args, &inside(&home))
+                        .1
+                        .contains("permission prompts")
+                );
+            }
+        }
+    }
+    let (_, why) = refused(
+        &live,
+        &[
+            "bots",
+            "create",
+            "bad",
+            "--template=advisor",
+            "--advisor-mode=other",
+        ],
+        &[],
+    );
+    assert!(why.contains("--advisor-mode"), "{why}");
+}

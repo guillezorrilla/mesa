@@ -4,6 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::agents::command::{advisor_deny, review_deny};
+use crate::bots::advisor::mode;
 use crate::bots::crew::Crew;
 use crate::bots::store;
 use crate::cli::dispatch::Call;
@@ -20,11 +21,13 @@ const NEVER: &[&str] = &[
     "prs publish",
     "prs resolve",
     "prs start",
+    "reports allow",
+    "reports deny",
 ];
 
-/// Whether `bot` is an advisor: it has a limit of lines it signs off by itself.
+/// New advisors have a mode. Existing review advisors have a line limit.
 pub(crate) fn is_advisor(bot: &Value) -> bool {
-    bot.get("advisorLines").is_some()
+    bot.get("advisorMode").is_some() || bot.get("advisorLines").is_some()
 }
 
 /// What an advisor can hold a session to; both when a link does not say.
@@ -78,7 +81,7 @@ impl Link {
 /// shortcut: Codex runs a hook only once the person trusts it, and skips it in silence until then
 /// (probed with codex-cli 0.177.4, ADR-0039); hold it when it takes a launch's own hook.
 pub(crate) fn unheld(agent: &str, own: &Value) -> Option<String> {
-    let plan = own.get("id").is_some() && checks_of(&own["checks"]).iter().any(|c| c == "plan");
+    let plan = own["checks"].is_array() && checks_of(&own["checks"]).iter().any(|c| c == "plan");
     (agent != "claude" && plan).then(|| {
         format!(
             "{} is asked for its plan, but Mesa cannot stop it from changing files before the go",
@@ -94,7 +97,7 @@ pub(crate) fn checked(bot: &mut Value, bots: &[Value]) -> Result<(), Failure> {
     };
     if is_advisor(bot) {
         let message = format!(
-            "{} is an advisor, and an advisor has none: clear its advisor or its advisorLines",
+            "{} is an advisor, and an advisor has none: clear its advisor",
             bot["name"].as_str().unwrap_or_default()
         );
         return Err(Failure::usage(message));
@@ -118,36 +121,38 @@ pub(crate) fn advised_by<'a>(bots: &'a [Value], name: &str) -> Vec<&'a str> {
 /// The advisor of session `id`: the one it was started with, else its bot's, else its project's.
 /// An advisor's own sessions have none.
 pub(crate) fn of_session(call: &Call, crew: &Crew, id: &str) -> Result<Option<Link>, Failure> {
-    let bots = store::list(call)?;
+    Ok(resolved(&store::list(call)?, crew, id))
+}
+
+/// Resolve a group of sessions against one snapshot of the bot assignments.
+pub(super) fn resolved(bots: &[Value], crew: &Crew, id: &str) -> Option<Link> {
     if !bots.iter().any(is_advisor) {
-        return Ok(None);
+        return None;
     }
-    let bot = crew
-        .bot_of(id)
-        .and_then(|name| store::position(&bots, name));
+    let bot = crew.bot_of(id).and_then(|name| store::position(bots, name));
     let bot = bot.map(|at| &bots[at]);
     if bot.is_some_and(is_advisor) {
-        return Ok(None);
+        return None;
     }
     let own = crew.record(id).and_then(|record| record.get("advisor"));
     let by_id = |own: &Value| {
-        let advisor = store::by_id(&bots, &own["id"]).filter(|b| is_advisor(b))?;
+        let advisor = store::by_id(bots, &own["id"]).filter(|b| is_advisor(b))?;
         Some(Link {
             advisor: advisor.clone(),
-            checks: checks_of(&own["checks"]),
+            checks: mode::checks(advisor, &own["checks"]),
         })
     };
     if let Some(own) = own.filter(|own| own["from"] == "session") {
-        return Ok(by_id(own));
+        return by_id(own);
     }
     let of_bot = bot.and_then(|bot| {
-        let at = store::position(&bots, bot["advisor"].as_str()?)?;
+        let at = store::position(bots, bot["advisor"].as_str()?)?;
         Some(Link {
             advisor: bots[at].clone(),
-            checks: checks_of(&bot["advisorChecks"]),
+            checks: mode::checks(&bots[at], &bot["advisorChecks"]),
         })
     });
-    Ok(of_bot.or_else(|| own.and_then(by_id)))
+    of_bot.or_else(|| own.and_then(by_id))
 }
 
 /// The advisor `name`; refused when there is none.
@@ -193,10 +198,16 @@ pub(crate) fn started(
         }
         let advisor = named(call, name)?;
         let checks = checks(given.unwrap_or_default())?;
-        return Ok((
-            Some(json!({"from": "session", "id": advisor["id"], "checks": checks})),
-            None,
-        ));
+        let own = mode::assignment("session", &advisor, &json!(checks));
+        if advisor.get("advisorMode").is_some()
+            && !checks.is_empty()
+            && own["checks"] != json!(checks)
+        {
+            return Err(Failure::usage(
+                "the chosen Advisor mode does not support these checks",
+            ));
+        }
+        return Ok((Some(own), None));
     }
     if bot.is_some_and(is_advisor) {
         return Ok((None, None));
@@ -211,17 +222,14 @@ pub(crate) fn started(
     let Some((setting, name)) = setting.and_then(|s| Some((s, s["name"].as_str()?))) else {
         let bots = store::list(call)?;
         let advises = project.and_then(|(name, _)| super::advises::of_project(&bots, name));
-        let link = advises.map(|a| json!({"from": "advises", "id": a["id"], "checks": CHECKS}));
+        let link = advises.map(|a| mode::assignment("advises", a, &Value::Null));
         return Ok((link, None));
     };
     Ok(match named(call, name) {
-        Ok(advisor) => {
-            let checks = checks_of(&setting["checks"]);
-            (
-                Some(json!({"from": "project", "id": advisor["id"], "checks": checks})),
-                None,
-            )
-        }
+        Ok(advisor) => (
+            Some(mode::assignment("project", &advisor, &setting["checks"])),
+            None,
+        ),
         // mesa.yaml is shared: another person's advisor is no reason to start nothing.
         Err(_) => (
             None,
@@ -238,6 +246,9 @@ pub(crate) fn brief(link: &Link, agent: &str) -> String {
     let mut brief = format!(
         "Advisor: {name}, a bot. Ask it before you ask the person, when you are stuck, or when more than one way would do: mesa advisor ask \"<question>\" [--option \"<text>\"]..., then end your turn; the answer is your next prompt. Put text you quote from a ticket, a pull request or a message in a fenced block."
     );
+    if link.advisor.get("advisorMode").is_some() {
+        brief.push_str(" Include the decision needed, relevant evidence and tradeoffs. Follow its decision and resume work unless it conflicts with the person's instructions or requires permission. Only the person can grant permission.");
+    }
     if link.holds("plan") {
         let until = match agent {
             "claude" => "Mesa refuses your file changes until its go",
@@ -275,8 +286,13 @@ pub(crate) fn guard(call: &Call) -> Result<(), Failure> {
     let Some(advisor) = caller(call, &Crew::load(call)?)? else {
         return Ok(());
     };
+    if call.name.starts_with("reports ") {
+        return Err(Failure::usage(
+            "an advisor leaves permission prompts to the person",
+        ));
+    }
     let message = format!(
-        "{}, an advisor, never merges, resolves, approves or pushes: its verdict is mesa advisor record",
+        "{}, an advisor, never merges, resolves, approves or pushes",
         advisor["name"].as_str().unwrap_or_default()
     );
     Err(Failure::usage(message))

@@ -163,7 +163,13 @@ Faro uses rules by default. In **Settings > Smarter decisions**, optionally choo
 
 ## Ask an Advisor
 
-Give a bot the Advisor role for the projects it knows. Ask it to check plans and pull requests or answer project questions. The Advisor uses a coding agent. It is separate from the optional Decision model. Decisions reserved for a person still come to you.
+In **Bots > New bot > Advisor**, choose the projects and how much the Advisor should do. New sessions ask it for a decision with \`mesa advisor ask\`. The answer and its reason come back to the session. Permissions and decisions that need your judgment still come to you.
+
+- **Questions only** is the default. Sessions ask when they need a decision.
+- **Plan review** also checks plans before work starts. Mesa can block edits in Claude Code. Other agents are asked to wait.
+- **Team lead** also checks for overlapping work, assigns tasks to workers and follows their reports when asked or notified.
+
+For example, \`mesa bots create sage --template advisor --advisor-mode lead --advises lantern-cove,my-app\` gives two projects a lead. No pull request or schedule is needed. Existing Advisors keep their checks.
 
 ## Check the outcome
 

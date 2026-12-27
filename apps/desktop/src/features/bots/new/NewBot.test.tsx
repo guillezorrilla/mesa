@@ -401,13 +401,24 @@ test('with no project in view a template starts on the first one, and From scrat
 });
 
 test('an Advisor keeps its selected projects when its chat moves to General', async () => {
-  const advisor = template('advisor', { group: 'Code', name: 'Advisor', rules: [] });
+  const advisor = template('advisor', {
+    group: 'Code',
+    name: 'Advisor',
+    advisorMode: 'questions',
+    rules: [],
+    needs: [],
+  });
   const { start, create, asked } = await opened({
     'bots templates': () => envelope({ templates: [...TEMPLATES, advisor], broken: [] }),
   });
   await start('ci-failures');
   expect(document.getElementById('new-bot-advises')).toBeNull();
   await start('advisor');
+  expect(button('Questions only')?.getAttribute('aria-checked')).toBe('true');
+  expect(document.body.textContent).not.toContain('Comes with');
+  await click(button('Plan review'));
+  expect(document.body.textContent).toContain('checks plans before work starts');
+  await click(button('Team lead'));
   const field = document.getElementById('new-bot-advises') as HTMLSelectElement;
   expect(field.value).toBe('this');
   await choose(field, 'chosen');
@@ -418,7 +429,11 @@ test('an Advisor keeps its selected projects when its chat moves to General', as
   expect(document.body.textContent).toContain('2 selected');
   await click(create());
   expect(asked('bots create')[0]).toEqual(
-    expect.arrayContaining(['--project=', `--advises=lantern-cove,${other}`]),
+    expect.arrayContaining([
+      '--project=',
+      '--advisor-mode=lead',
+      `--advises=lantern-cove,${other}`,
+    ]),
   );
   expect(asked('bots set')).toEqual([]);
   expect(asked('bots chat')).toHaveLength(1);

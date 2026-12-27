@@ -19,7 +19,7 @@ import { SessionsPanel } from './SessionsPanel';
 import { StartList } from './StartList';
 import { TemplatePanel } from './TemplatePanel';
 import { useCreateBot } from './useCreateBot';
-import { ADVISOR, useNewBot } from './useNewBot';
+import { useNewBot } from './useNewBot';
 
 /**
  * New bot: where to start from at the left, and the bot that gives at the right, already whole,
@@ -66,7 +66,7 @@ export function NewBotDialog(props: {
         looks ? undefined : (
           <>
             <Muted size="xs" className="w-full">
-              {template?.id === ADVISOR
+              {bot.advisor
                 ? 'Chat in General or in a project. Choose the projects this bot advises above.'
                 : bot.tickets
                   ? 'Choose where to chat with this bot. A saved view works in General too.'
@@ -74,7 +74,7 @@ export function NewBotDialog(props: {
             </Muted>
             <div className="-mx-2 w-[calc(100%+1rem)]">
               <ProjectField
-                label={template?.id === ADVISOR || bot.tickets ? 'Chat' : 'Project'}
+                label={bot.advisor || bot.tickets ? 'Chat' : 'Project'}
                 projects={props.projects}
                 general
                 value={project}
@@ -85,7 +85,7 @@ export function NewBotDialog(props: {
                   label="Agent"
                   agents="bot"
                   // An advisor gets another agent than its authors'.
-                  {...(template?.id === ADVISOR
+                  {...(bot.advisor
                     ? { unset: 'Mesa picks the agent and the model' }
                     : { defaultAgent })}
                   value={runsWith}

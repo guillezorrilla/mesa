@@ -71,6 +71,7 @@ fn schema() -> S {
         ("needs", def(list(Enum(NEEDS)), json!([]))),
         ("skills", def(list(line()), json!([]))),
         ("avatar", opt(line())),
+        ("advisorMode", opt(Enum(crate::bots::advisor::mode::MODES))),
         ("advisorLines", opt(PosInt)),
     ])
 }
@@ -212,7 +213,7 @@ mod tests {
             assert_eq!(goals::milestones(&goals[0]).len(), 1, "{id}");
             let rules = rules_of(&template, &json!({"name": "ci", "project": "lantern-cove"}));
             assert_eq!(rules.len(), rule_names(&template).len());
-            assert!(!template["rules"].as_array().unwrap().is_empty(), "{id}");
+            assert_eq!(rules.is_empty(), *id == "advisor", "{id}");
             for rule in &rules {
                 assert_eq!(
                     (&rule["enabled"], &rule["bot"]),

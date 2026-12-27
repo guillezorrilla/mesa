@@ -7,7 +7,7 @@ import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { useBotsTourContext } from '../tour/useBotsTour';
 import type { Bots } from '../useBots';
-import { ADVISOR, type NewBot } from './useNewBot';
+import type { NewBot } from './useNewBot';
 
 /**
  * Makes the bot that New bot has filled in, from whatever it started from, and opens its chat; and
@@ -43,11 +43,10 @@ export function useCreateBot(bots: Bots, bot: NewBot, runsWith: RunsWith) {
             ? await run('bots.createFrom', {
                 ...start,
                 template: template.id,
+                advisorMode: bot.advisorMode,
                 view: bot.view || undefined,
                 advises:
-                  template.id === ADVISOR && bot.advises !== 'this'
-                    ? (bot.advises ?? undefined)
-                    : undefined,
+                  bot.advisor && bot.advises !== 'this' ? (bot.advises ?? undefined) : undefined,
               })
             : await run('bots.create', { ...given, goal });
       if (!made) {
