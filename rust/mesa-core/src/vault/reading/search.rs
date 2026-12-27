@@ -201,7 +201,7 @@ pub(crate) fn passage(body: &str, title: &str, words: &[String]) -> Option<Passa
                 .cloned()
                 .collect();
             let count = shared.iter().filter(|w| held.contains(w)).count();
-            let rank = (shared.len(), count, complete);
+            let rank = (shared.len(), count, count > 0 && complete);
             if score.is_none_or(|top| rank > top) {
                 best = Some(Passage {
                     line: index + 1,

@@ -69,7 +69,7 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
         automatic: true,
         seconds,
     };
-    let request = json!({"site": "relevance", "query": clip(asked, 500)});
+    let request = json!({"site": "relevance", "query": asked});
     let Done::Answer(context, _) = evaluate_with(call, session, &request, false, None, &how)?
     else {
         return None;
@@ -80,7 +80,7 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
     // turnAdvice: the source the model was sure of, with its excerpt, in Mesa's fixed words.
     let advice = top
         .filter(|_| evaluation["status"] == "accepted" && evaluation["answer"] != "none")
-        .map(|top| {
+        .and_then(|top| {
             let words = format!(
                 "Mesa decision advice for this prompt (automatic; advice only, it never acts): {}\n{}:{} (modified {}) \"{}\": {}",
                 context["advice"].as_str().unwrap_or_default(),
@@ -90,7 +90,8 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
                 top["title"].as_str().unwrap_or_default(),
                 top["excerpt"].as_str().unwrap_or_default()
             );
-            clip(&words, ADVICE_CHARS)
+            // Never mark a truncated rule as delivered.
+            (words.chars().count() <= ADVICE_CHARS).then_some(words)
         });
     let id = session["id"].as_str()?;
     let log = crate::profile::context::path_of(call, "decisionLog");

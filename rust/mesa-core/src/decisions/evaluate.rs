@@ -138,7 +138,7 @@ const SHAPE: [&str; 7] = [
 
 /// request.ts `decisionRequest`: the request in its shape's order, or the usage message naming
 /// every field it gets wrong (`misfit`) and the ones it takes.
-pub fn request(raw: &Value) -> Result<Map<String, Value>, String> {
+fn request(raw: &Value, automatic: bool) -> Result<Map<String, Value>, String> {
     let mut issues: Issues = Vec::new();
     let Value::Object(raw) = raw else {
         let message = format!(
@@ -155,7 +155,13 @@ pub fn request(raw: &Value) -> Result<Map<String, Value>, String> {
         ));
     }
     if let Some(q) = raw.get("query") {
-        text(&mut issues, "query", q, 500);
+        // Match the original turn locally. Only the bounded packet leaves this process.
+        text(
+            &mut issues,
+            "query",
+            q,
+            if automatic { usize::MAX } else { 500 },
+        );
     }
     if let Some(c) = raw.get("candidates") {
         list(&mut issues, "candidates", c, 1, 8, &|issues, path, x| {
@@ -472,6 +478,10 @@ fn advice(e: &Value, shared: &[String]) -> String {
                 "Mesa is not sure which source is relevant, so they stay in their original order{how}."
             ),
             _ if answer == "none" => format!("No vault source is relevant to the query{how}."),
+            // The hook adds the full citation beside the passage, once.
+            _ if e["mode"] == "automatic" => {
+                format!("Recommended{how}{because}. Read it before relying on it.")
+            }
             _ => format!("Most relevant: {answer}{how}{because}. Read it before relying on it."),
         };
     }
@@ -573,7 +583,7 @@ pub fn evaluate_with(
         "on-demand"
     };
     let id = session["id"].as_str()?.to_owned();
-    let request = match request(raw) {
+    let request = match request(raw, how.automatic) {
         Ok(r) => r,
         Err(message) => return Some(Done::Refused("usage", message)),
     };

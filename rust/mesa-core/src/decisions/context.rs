@@ -79,9 +79,17 @@ pub fn sources_of(
             Err(failed) => return Some(Err(failed)),
         };
     let hub_path = overview["hub"]["path"].as_str();
+    let hub = hub_path.map(|p| json!({"path": p, "headings": overview["hub"]["headings"]}));
+    let words = search::content_words(query);
+    if require_overlap && words.len() < 2 {
+        return Some(Ok(Sources {
+            sources: Vec::new(),
+            hub,
+            revision: String::new(),
+        }));
+    }
     items.retain(|i| i["path"].as_str() != hub_path);
     let hits = search::paths(vault, &items, query);
-    let words = search::content_words(query);
     let listed = overview["decisions"]
         .as_array()?
         .iter()
@@ -143,7 +151,6 @@ pub fn sources_of(
         });
         revision.push(format!("{path}@{ms}:{}", meta.len()));
     }
-    let hub = hub_path.map(|p| json!({"path": p, "headings": overview["hub"]["headings"]}));
     Some(Ok(Sources {
         sources,
         hub,

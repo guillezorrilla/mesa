@@ -415,9 +415,16 @@ fn relevance_uses_the_matching_passage() {
     assert_eq!(source["bodyLine"], 22);
 
     let prompt = json!({"hook_event_name":"UserPromptSubmit","prompt":goal,"session_id":"c0ffee00-0000-4000-8000-000000000001"});
-    let (exit, out, err) = live.run(&["hook", "claude"], &prompt.to_string(), &env);
+    let mut turn = prompt.clone();
+    // Character 497 splits "releases" after "release". Neither half counts.
+    turn["prompt"] = json!(format!("harbour {} releases pending", "x".repeat(481)));
+    let (_, out, _) = live.run(&["hook", "claude"], &turn.to_string(), &env);
+    assert!(!out.contains("Mesa decision advice"), "{out}");
+    turn["prompt"] = json!(format!("harbour {} release", "x".repeat(510)));
+    let (exit, out, err) = live.run(&["hook", "claude"], &turn.to_string(), &env);
     assert_eq!(exit, Some(0), "{err}");
     assert!(out.contains("note:wiki/decisions/gate.md:26"), "{out}");
+    assert_eq!(out.matches(note).count(), 1, "{out}");
     assert!(
         out.contains(rule) && out.contains(source["modified"].as_str().unwrap()),
         "{out}"
@@ -477,6 +484,21 @@ fn relevance_uses_the_matching_passage() {
         &format!("{header}harbour {} releases pending.", "x".repeat(181)),
     );
     assert_eq!(context()["sources"], json!([]));
+
+    let titled = header.replace("Handbook", "Harbour release");
+    live.write(
+        path,
+        &format!("{titled}{}\nReleases pending.", "Intro ".repeat(50)),
+    );
+    assert!(
+        context()["sources"][0]["excerpt"]
+            .as_str()
+            .unwrap()
+            .starts_with("Intro")
+    );
+    live.session(id, json!({"goal": "release"}));
+    assert_eq!(context()["sources"], json!([]));
+    live.session(id, json!({"goal": goal}));
 
     // Ten metadata hits outrank an older decision outside the overview.
     // Its heading and hash-tagged body each supply one of the two words.

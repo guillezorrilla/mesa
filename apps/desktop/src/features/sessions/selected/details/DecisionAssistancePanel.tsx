@@ -154,11 +154,11 @@ function CitedLine({
   modified: string;
 }) {
   const { data, busy, error } = useOptional('vault.read', { path });
-  if (busy) return <Muted size="xs">Reading source...</Muted>;
   if (error) return <ErrorLine>{error.message}</ErrorLine>;
-  const lines = data?.preview === 'markdown' ? data.body.split('\n') : [];
+  if (busy || !data) return <Muted size="xs">Reading source...</Muted>;
+  const lines = data.preview === 'markdown' ? data.body.split('\n') : [];
   const at = bodyLine - 1;
-  if (!data || data.modified !== modified || data.supersededBy || !lines[at]) {
+  if (data.modified !== modified || data.supersededBy || !lines[at]) {
     return <ErrorLine>The source changed. Preview context again.</ErrorLine>;
   }
   return (
