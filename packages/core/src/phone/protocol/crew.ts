@@ -20,6 +20,7 @@ export const phoneWorker = z.object({
   branch: z.string().nullable(),
   /** Its agent, as a listed row's; an older Mac sends none. */
   agent: z.string().optional(),
+  asking: z.boolean().optional(),
   report: phoneReport.optional(),
 });
 export type PhoneWorker = z.infer<typeof phoneWorker>;

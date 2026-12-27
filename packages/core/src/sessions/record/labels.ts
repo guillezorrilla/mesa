@@ -82,13 +82,25 @@ export const crewTitle = (s: SessionRow) => (s.managed && s.taskTitle) || sessio
  * explicit report of `done` or `failed` as that state, `blocked` or an open question as waiting
  * on a person; else its session's.
  */
-export const reportedState = (s: SessionRow): SessionState => {
-  const state = s.lastState.state;
-  if (!s.managed || state === 'working') return state;
-  if (s.asking || s.report?.kind === 'blocked') return 'waiting-question';
-  if (s.report?.kind === 'done' || s.report?.kind === 'failed') return s.report.kind;
+export function reportedWorkerState<S extends string>({
+  state,
+  asking,
+  report,
+}: {
+  state: S;
+  asking?: boolean;
+  report?: { kind: string };
+}) {
+  if (state === 'working') return state;
+  if (asking || report?.kind === 'blocked') return 'waiting-question';
+  if (report?.kind === 'done' || report?.kind === 'failed') return report.kind;
   return state;
-};
+}
+
+export const reportedState = (s: SessionRow): SessionState =>
+  s.managed
+    ? reportedWorkerState({ state: s.lastState.state, asking: s.asking, report: s.report })
+    : s.lastState.state;
 
 /**
  * What a child is doing now, in one line: its agent's progress line until it ends, unless a newer

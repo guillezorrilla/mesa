@@ -15,17 +15,14 @@ export { CHECK_STATES } from '../../prs/check-list.js';
 export { REVIEW_WAYS } from '../../prs/defaults.js';
 export { MERGE_LABELS, MERGE_METHODS, type MergeMethod } from '../../prs/merge-methods.js';
 export {
-  type AnswerDraft,
-  hasAnswer,
-  NO_ANSWER,
   type QuestionAnswer,
-  toAnswer,
-  withOption,
-  withText,
+  questionSteps,
+  startQuestions,
 } from '../../sessions/answer/draft.js';
 export type { PromptQuestion } from '../../sessions/answer/pending.js';
 export { promptTitle, typedAnswerHint } from '../../sessions/answer/title.js';
 export { projectLabel } from '../../sessions/record/general.js';
+export { reportedWorkerState } from '../../sessions/record/labels.js';
 export { BUSY_STATES, FINAL_STATES, WAITING_STATES } from '../../sessions/record/states.js';
 export { withoutChrome } from '../../sessions/window/screen-chrome.js';
 export { groupByStatus } from '../../tickets/status-groups.js';

@@ -208,10 +208,9 @@ impl crate::sessions::answer::dialog::Pane for SessionPane {
             .map(|_| ())
     }
 
-    fn enter(&mut self, text: &str) -> Result<(), crate::sessions::window::tmux::Failed> {
+    fn type_text(&mut self, text: &str) -> Result<(), crate::sessions::window::tmux::Failed> {
         let target = (self.target.0.as_str(), self.target.1.as_str());
-        let delay = crate::sessions::input::send::submit_delay("claude");
-        crate::sessions::window::tmux::send_text(&self.socket, target, text, false, delay)
+        crate::sessions::window::tmux::type_text(&self.socket, target, text, false)
     }
 
     fn read(&mut self) -> Result<String, crate::sessions::window::tmux::Failed> {
@@ -221,54 +220,6 @@ impl crate::sessions::answer::dialog::Pane for SessionPane {
 
     fn pause(&mut self) {
         std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-}
-
-/// An answer to the prompt of several questions, or of several choices, session `id`'s pane
-/// shows: read again while no other answer is being given, as two at once would mix their keys.
-fn in_dialog(
-    call: &Call,
-    id: &str,
-    (option, text): (Option<&str>, Option<&str>),
-) -> Option<Result<(Value, String), ExitCode>> {
-    let json = call.json;
-    let sessions = crate::profile::context::path_of(call, "sessions");
-    let file = Path::new(&sessions).join(format!("{id}.answer"));
-    let answered = crate::shared::locked::with_file_lock(&file, || {
-        let read = match crate::sessions::answer::pending::read(call, id)? {
-            Ok(read) => read,
-            Err(failed) => return Some(Err(failed.answer(json))),
-        };
-        let found = read.prompt.filter(|(p, _)| !p.questions.is_empty());
-        let asked = call.values.value("prompt");
-        let Some((prompt, key)) = found.filter(|(_, key)| asked.is_none_or(|a| a == key)) else {
-            let message =
-                format!("session {id} now waits on another prompt (see mesa prompt {id})");
-            return Some(Err(stale(json, &message)));
-        };
-        let replies = match questions::replies(call, &prompt.questions, option, text) {
-            Ok(replies) => replies,
-            Err(message) => return Some(Err(usage_error(json, &message))),
-        };
-        let parts = match Parts::of_questions(call, text, &prompt.questions, &replies) {
-            Ok(parts) => parts,
-            Err(code) => return Some(Err(code)),
-        };
-        let mut pane = SessionPane {
-            socket: crate::sessions::window::tmux::socket(call)?,
-            target: read.target,
-        };
-        let left =
-            match crate::sessions::answer::dialog::give(&mut pane, &prompt.questions, &replies) {
-                Ok(left) => left,
-                Err(failed) => return Some(Err(failed.print(json))),
-            };
-        let of = (key.as_str(), prompt.questions.as_slice());
-        Some(Ok(told(call, &read.record, of, &replies, parts, &left)))
-    });
-    match answered {
-        Ok(answered) => answered,
-        Err(failure) => Some(Err(failure.answer(json))),
     }
 }
 
@@ -395,7 +346,6 @@ pub(crate) fn given(
     by: Option<&Map<String, Value>>,
 ) -> Option<Result<(Value, String), ExitCode>> {
     let json = call.json;
-    let asked = call.values.value("prompt");
     let typed = text.map(crate::shared::text::untrusted::typeable);
     if typed
         .as_deref()
@@ -416,28 +366,35 @@ pub(crate) fn given(
         return Some(Err(crate::profile::fresh::unread(&file).answer(json)));
     };
     let r = Value::Object(r);
-    if r["view"] == "structured" {
-        return structured(call, &r, (option, text, typed.as_deref()), by);
+    // Keep the prompt read and delivery together: pane keys must not interleave, and the next
+    // Structured answer must see the part the host just journalled.
+    let file = Path::new(&dir).join(format!("{id}.answer"));
+    let answer = || {
+        let args = (option, text, typed.as_deref());
+        if r["view"] == "structured" {
+            structured(call, &r, args, by)
+        } else {
+            terminal(call, id, args, by)
+        }
+    };
+    match crate::shared::locked::with_file_lock(&file, answer) {
+        Ok(answered) => answered,
+        Err(failure) => Some(Err(failure.answer(json))),
     }
+}
+
+fn terminal(
+    call: &Call,
+    id: &str,
+    (option, text, typed): (Option<&str>, Option<&str>, Option<&str>),
+    by: Option<&Map<String, Value>>,
+) -> Option<Result<(Value, String), ExitCode>> {
+    let json = call.json;
+    let asked = call.values.value("prompt");
     let read = match crate::sessions::answer::pending::read(call, id)? {
         Ok(read) => read,
         Err(failed) => return Some(Err(failed.answer(json))),
     };
-    let several = |(p, _): &(super::pending::Prompt, String)| !p.questions.is_empty();
-    if read.prompt.as_ref().is_some_and(several) {
-        if let Some(code) = by.and_then(|_| coordinator_refusal(json, "question")) {
-            return Some(Err(code));
-        }
-        return in_dialog(call, id, (option, text));
-    }
-    if option.is_none() == text.is_none() {
-        let message = if text.is_none() {
-            "pass an option or --text"
-        } else {
-            "pass an option or --text, not both"
-        };
-        return Some(Err(usage_error(json, message)));
-    }
     let Some((prompt, key)) = read.prompt else {
         return Some(Err(stale(
             json,
@@ -450,6 +407,35 @@ pub(crate) fn given(
     }
     if let Some(code) = by.and_then(|_| coordinator_refusal(json, prompt.kind)) {
         return Some(Err(code));
+    }
+    if !prompt.questions.is_empty() {
+        let replies = match questions::replies(call, &prompt.questions, option, text) {
+            Ok(replies) => replies,
+            Err(message) => return Some(Err(usage_error(json, &message))),
+        };
+        let parts = match Parts::of_questions(call, text, &prompt.questions, &replies) {
+            Ok(parts) => parts,
+            Err(code) => return Some(Err(code)),
+        };
+        let mut pane = SessionPane {
+            socket: crate::sessions::window::tmux::socket(call)?,
+            target: read.target,
+        };
+        let left =
+            match crate::sessions::answer::dialog::give(&mut pane, &prompt.questions, &replies) {
+                Ok(left) => left,
+                Err(failed) => return Some(Err(failed.print(json))),
+            };
+        let of = (key.as_str(), prompt.questions.as_slice());
+        return Some(Ok(told(call, &read.record, of, &replies, parts, &left)));
+    }
+    if option.is_none() == text.is_none() {
+        let message = if text.is_none() {
+            "pass an option or --text"
+        } else {
+            "pass an option or --text, not both"
+        };
+        return Some(Err(usage_error(json, message)));
     }
     // What is pressed, settled before the first key.
     // Exactly one of an option and a text was given (refused above otherwise).
@@ -493,7 +479,7 @@ pub(crate) fn given(
             return Some(Err(failed.print(json)));
         }
     }
-    if let Some(typed) = &typed {
+    if let Some(typed) = typed {
         let delay = crate::sessions::input::send::submit_delay(agent);
         if let Err(failed) =
             crate::sessions::window::tmux::send_text(&socket, target, typed, false, delay)
@@ -503,7 +489,7 @@ pub(crate) fn given(
     }
     let given = match chosen {
         Some(o) => o.option["label"].as_str().unwrap_or_default().to_owned(),
-        None => typed.clone().unwrap_or_default(),
+        None => typed.unwrap_or_default().to_owned(),
     };
     let option_id = chosen.and_then(|o| o.option["id"].as_str());
     let about = (prompt.kind, prompt.summary.as_str());

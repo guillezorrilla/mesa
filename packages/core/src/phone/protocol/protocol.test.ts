@@ -118,7 +118,13 @@ test("a listed row's agent and parent are optional, so an older Mac's row still 
     context: null,
     unread: false,
   };
-  const crewed = { ...row, agent: 'codex', parent: 'c1' };
+  const crewed = {
+    ...row,
+    agent: 'codex',
+    parent: 'c1',
+    report: { kind: 'question' },
+    asking: true,
+  };
   expect(callResults.sessions.parse({ rows: [row, crewed] }).rows).toEqual([row, crewed]);
 });
 

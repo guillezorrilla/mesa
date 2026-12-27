@@ -217,6 +217,21 @@ pub fn send_text(
     force: bool,
     delay_ms: u64,
 ) -> Result<(), Failed> {
+    type_text(socket, target, text, force)?;
+    if delay_ms > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+    }
+    on_window(socket, target, "send-keys", &["Enter"])?;
+    Ok(())
+}
+
+/// Type without submitting so a dialog can be checked again before Enter.
+pub fn type_text(
+    socket: &str,
+    target: (&str, &str),
+    text: &str,
+    force: bool,
+) -> Result<(), Failed> {
     let pane = on_window(
         socket,
         target,
@@ -265,10 +280,6 @@ pub fn send_text(
         };
         on_window(socket, target, "send-keys", &["-l", "--", &word])?;
     }
-    if delay_ms > 0 {
-        std::thread::sleep(std::time::Duration::from_millis(delay_ms));
-    }
-    on_window(socket, target, "send-keys", &["Enter"])?;
     Ok(())
 }
 

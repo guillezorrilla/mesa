@@ -10,8 +10,7 @@ use crate::sessions::window::tmux::Failed;
 /// The pane a dialog is in.
 pub trait Pane {
     fn press(&mut self, key: &str) -> Result<(), Failed>;
-    /// Types `text`, then Enter.
-    fn enter(&mut self, text: &str) -> Result<(), Failed>;
+    fn type_text(&mut self, text: &str) -> Result<(), Failed>;
     fn read(&mut self) -> Result<String, Failed>;
     /// Lets the dialog draw before it is read again.
     fn pause(&mut self);
@@ -50,7 +49,7 @@ pub fn showing(tail: &str, questions: &[Asked]) -> Option<Step> {
     }
     let shown = squashed(&dialog(tail));
     if questions.len() > 1 && shown.contains("1.Submitanswers") {
-        return Some(Step::Submit);
+        return remaining(tail, questions).map(|_| Step::Submit);
     }
     let shows = |q: &Asked| {
         let (text, label) = (squashed(&q.text), q.choices[0]["label"].as_str());
@@ -67,27 +66,54 @@ pub fn showing(tail: &str, questions: &[Asked]) -> Option<Step> {
 
 /// The dialog's row that starts with `start`, without the cursor, and whether that is on it.
 fn row(tail: &str, start: &str) -> Option<(String, bool)> {
-    dialog(tail).lines().find_map(|line| {
+    let dialog = dialog(tail);
+    let mut rows = dialog.lines().filter_map(|line| {
         let line = line.trim_start();
         let (line, on) = match line.strip_prefix('❯') {
             Some(rest) => (rest.trim_start(), true),
             None => (line, false),
         };
         line.starts_with(start).then(|| (line.to_owned(), on))
-    })
+    });
+    let first = rows.next()?;
+    rows.next().is_none().then_some(first)
+}
+
+/// Each question needs its own readable summary row, even when the pane capture is short.
+fn remaining(tail: &str, questions: &[Asked]) -> Option<Vec<usize>> {
+    let (button, _) = row(tail, "1. Submit answers")?;
+    if button.trim_end() != "1. Submit answers" {
+        return None;
+    }
+    let mut left = Vec::new();
+    let mut used = std::collections::HashSet::new();
+    for (at, q) in questions.iter().enumerate() {
+        if q.header.trim().is_empty() {
+            return None;
+        }
+        let start = format!("{}:", q.header);
+        let (line, _) = row(tail, &start)?;
+        match line[start.len()..].trim() {
+            // A narrow pane can wrap "Not answered" after the first word.
+            "" | "Not" => return None,
+            "Not answered" => left.push(at),
+            _ => {}
+        }
+        if !used.insert(line) {
+            return None;
+        }
+    }
+    Some(left)
 }
 
 /// Whether choice `n` of a question that takes several is ticked.
 fn ticked(tail: &str, n: usize) -> Option<bool> {
     let (row, _) = row(tail, &format!("{n}. ["))?;
-    Some(!row.starts_with(&format!("{n}. [ ]")))
-}
-
-/// Whether the cursor is on the button under the choices, Next or Submit.
-fn on_button(tail: &str) -> bool {
-    ["Next", "Submit"]
-        .iter()
-        .any(|b| row(tail, b).is_some_and(|(line, on)| on && line.trim_end() == *b))
+    match row.split_once('[')?.1.split_once(']')?.0 {
+        " " => Some(false),
+        "✔" => Some(true),
+        _ => None,
+    }
 }
 
 /// Whether digits and arrows choose now: the cursor is on a choice, not in the typed answer's
@@ -153,7 +179,7 @@ impl Drive<'_> {
     }
 
     /// Goes to `step`, with the cursor on a choice there.
-    fn go(&mut self, step: Step) -> Result<(), Failed> {
+    fn go(&mut self, step: Step) -> Result<String, Failed> {
         let questions = self.questions;
         let place = |s: Step| match s {
             Step::Question(at) => at,
@@ -166,21 +192,19 @@ impl Drive<'_> {
                 break;
             };
             tail = if !choosing(&tail) {
-                let was = tail.clone();
-                self.press("Up", |t| showing(t, questions).is_some() && t != was)?
+                self.press("Up", |t| showing(t, questions) == Some(now) && t != tail)?
             } else if now == step {
-                return Ok(());
+                return Ok(tail);
             } else {
-                let key = if place(now) < place(step) {
-                    "Right"
+                let (key, next) = if place(now) < place(step) {
+                    ("Right", self.after(place(now)))
                 } else {
-                    "Left"
+                    ("Left", Step::Question(place(now) - 1))
                 };
-                self.press(key, |t| showing(t, questions).is_some_and(|s| s != now))?
+                self.press(key, |t| showing(t, questions) == Some(next))?
             };
         }
         self.until(|t| choosing(t) && showing(t, questions) == Some(step))
-            .map(|_| ())
     }
 
     /// One answer to a question that takes one, which moves on by itself.
@@ -203,6 +227,16 @@ impl Drive<'_> {
     /// The choices of a question that takes several, ticked as `reply` has them, then its button.
     fn tick(&mut self, at: usize, reply: &Reply) -> Result<(), Failed> {
         let questions = self.questions;
+        let here = |t: &str| showing(t, questions) == Some(Step::Question(at));
+        let label = if questions.len() == 1 {
+            "Submit"
+        } else {
+            "Next"
+        };
+        let button = |t: &str| {
+            here(t) && row(t, label).is_some_and(|(line, on)| on && line.trim_end() == label)
+        };
+        let choice = |t: &str| here(t) && choosing(t);
         let field = questions[at].choices.len() + 1;
         for n in 1..=field {
             let want = if n == field {
@@ -214,16 +248,16 @@ impl Drive<'_> {
             } else {
                 reply.options.contains(&(n - 1))
             };
-            let tail = self.until(|t| ticked(t, n).is_some())?;
+            let tail = self.until(|t| choice(t) && ticked(t, n).is_some())?;
             if ticked(&tail, n) != Some(want) {
-                self.press(&n.to_string(), |t| ticked(t, n) == Some(want))?;
+                self.press(&n.to_string(), |t| choice(t) && ticked(t, n) == Some(want))?;
             }
         }
         if let Some(text) = &reply.text {
             self.write(at, text)?;
-            self.until(on_button)?;
+            self.until(button)?;
         } else if questions.len() == 1 {
-            self.press("Right", on_button)?;
+            self.press("Right", button)?;
         } else {
             let next = self.after(at);
             self.press("Right", |t| showing(t, questions) == Some(next))?;
@@ -237,21 +271,25 @@ impl Drive<'_> {
 
     /// `text` typed in question `at`'s field in place of what was there, then Enter.
     fn write(&mut self, at: usize, text: &str) -> Result<(), Failed> {
-        let start = format!("{}. ", self.questions[at].choices.len() + 1);
-        let in_field = |t: &str| !choosing(t) && row(t, &start).is_some_and(|(_, on)| on);
-        let mut tail = self.pane.read()?;
-        for _ in 0..=self.questions[at].choices.len() {
+        let questions = self.questions;
+        let here = |t: &str| showing(t, questions) == Some(Step::Question(at));
+        let start = format!("{}. ", questions[at].choices.len() + 1);
+        let in_field =
+            |t: &str| here(t) && !choosing(t) && row(t, &start).is_some_and(|(_, on)| on);
+        let mut tail = self.until(here)?;
+        for _ in 0..=questions[at].choices.len() {
             if in_field(&tail) {
                 break;
             }
-            let was = tail.clone();
-            tail = self.press("Down", |t| t != was)?;
+            tail = self.press("Down", |t| here(t) && t != tail)?;
         }
         self.until(in_field)?;
         self.press("C-u", |t| {
             in_field(t) && row(t, &start).is_some_and(|(line, _)| line.contains("Type something"))
         })?;
-        self.pane.enter(text)
+        self.pane.type_text(text)?;
+        self.until(in_field)?;
+        self.pane.press("Enter")
     }
 
     /// Sends the dialog once nothing is left open, and gives what is.
@@ -260,15 +298,9 @@ impl Drive<'_> {
         if questions.len() == 1 {
             return Ok(Vec::new());
         }
-        self.go(Step::Submit)?;
-        let tail = self.pane.read()?;
-        let open = |q: &Asked| {
-            let start = format!("{}:", q.header);
-            row(&tail, &start).is_some_and(|(line, _)| line[start.len()..].trim() == "Not answered")
-        };
-        let left: Vec<usize> = (0..questions.len())
-            .filter(|at| open(&questions[*at]))
-            .collect();
+        let tail = self.go(Step::Submit)?;
+        let left = remaining(&tail, questions)
+            .ok_or_else(|| Failed::new("agent_unavailable", "cannot read the answer summary"))?;
         if left.is_empty() {
             self.press("1", |t| showing(t, questions).is_none())?;
         }

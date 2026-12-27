@@ -1,4 +1,5 @@
 import { Alert, TextInput, View } from 'react-native';
+import { BusyLine } from '@/components/BusyLine';
 import { ErrorNote } from '@/components/ErrorNote';
 import { KeyboardScreen } from '@/components/KeyboardScreen';
 import { KeyCap } from '../terminal/KeyCap';
@@ -21,6 +22,8 @@ export function FileEditor({
   onClose,
   onSaved,
   onReload,
+  reloading,
+  reloadError,
 }: {
   id: string;
   path: string;
@@ -28,8 +31,12 @@ export function FileEditor({
   onClose: () => void;
   onSaved: (file: TextFile) => void;
   onReload: () => void;
+  reloading: boolean;
+  reloadError?: string;
 }) {
   const edit = useFileEdit({ id, path, file }, onSaved);
+  const busy = edit.saving || reloading;
+  const error = edit.error ?? reloadError;
   const cancel = () => {
     if (!edit.dirty) return onClose();
     Alert.alert('Discard your changes?', 'The file on your Mac stays as it was.', [
@@ -41,23 +48,27 @@ export function FileEditor({
     <KeyboardScreen
       bar={
         <View className="gap-2 border-border border-t bg-background p-2">
-          {edit.error ? <ErrorNote text={edit.error} /> : null}
-          <View className="flex-row gap-1">
-            {KEYS.map((key) => (
-              <KeyCap key={key} label={key} name={key} onPress={() => edit.typeKey(key)} />
-            ))}
-          </View>
+          {error ? <ErrorNote text={error} /> : null}
+          {busy ? (
+            <BusyLine label={reloading ? 'Reading the file...' : 'Saving...'} />
+          ) : (
+            <View className="flex-row gap-1">
+              {KEYS.map((key) => (
+                <KeyCap key={key} label={key} name={key} onPress={() => edit.typeKey(key)} />
+              ))}
+            </View>
+          )}
         </View>
       }
     >
       <FileTitle
         path={path}
-        left={() => <BarButton label="Cancel" disabled={edit.saving} onPress={cancel} />}
+        left={() => <BarButton label="Cancel" disabled={busy} onPress={cancel} />}
         right={() => (
           <BarButton
             strong
             label={edit.saving ? 'Saving...' : 'Save'}
-            disabled={!edit.dirty || edit.saving}
+            disabled={!edit.dirty || busy}
             onPress={edit.save}
           />
         )}
@@ -68,7 +79,7 @@ export function FileEditor({
         value={edit.text}
         onChangeText={edit.setText}
         onSelectionChange={(event) => edit.onSelection(event.nativeEvent.selection)}
-        editable={!edit.saving}
+        editable={!busy}
         accessibilityLabel={path}
         autoCapitalize="none"
         autoCorrect={false}
@@ -82,7 +93,10 @@ export function FileEditor({
       <StaleFileDialog
         open={edit.stale}
         text={edit.text}
-        onReload={onReload}
+        onReload={() => {
+          edit.keepEditing();
+          onReload();
+        }}
         onKeep={edit.keepEditing}
       />
     </KeyboardScreen>

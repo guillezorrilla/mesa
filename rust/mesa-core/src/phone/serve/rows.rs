@@ -60,7 +60,10 @@ pub fn phone_title(row: &Value, id: &str) -> String {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     };
     text(&row["taskTitle"])
-        .or_else(|| text(&row["from"]["title"]).filter(|_| row["name"].as_str().is_some_and(slug)))
+        .or_else(|| {
+            text(&row["from"]["title"])
+                .filter(|_| !truthy(&row["name"]) && row["agentName"].as_str().is_some_and(slug))
+        })
         .unwrap_or_else(|| crate::sessions::record::store::title(row, id))
 }
 
@@ -88,6 +91,13 @@ pub fn to_phone_row(row: &Value) -> Value {
     // The session it reports to now (parentNow follows a handoff), so a crew reads as one block.
     if truthy(&row["parentNow"]) {
         out["parent"] = row["parentNow"].clone();
+        // Only the kind is needed to show the worker's outcome. Keep the message in the crew.
+        if let Some(kind) = row["report"]["kind"].as_str() {
+            out["report"] = json!({"kind": kind});
+        }
+        if row["asking"] == true {
+            out["asking"] = json!(true);
+        }
     }
     out
 }
@@ -285,13 +295,19 @@ mod tests {
         worker["parentNow"] = json!("c0c0c0c0");
         worker["name"] = json!("tide-legend");
         worker["taskTitle"] = json!("Show the tide legend");
+        worker["lastState"]["state"] = json!("idle");
+        worker["report"] = json!({"kind": "failed", "message": "The legend overlaps"});
         let worker = to_phone_row(&worker);
         assert_eq!(worker["parent"], "c0c0c0c0");
         assert_eq!(worker["title"], "Show the tide legend");
+        assert_eq!(worker["state"], "idle");
+        assert_eq!(worker["report"], json!({"kind": "failed"}));
         let mut imported = row.clone();
-        imported["name"] = json!("tide-legend");
+        imported["agentName"] = json!("tide-legend");
         imported["from"] = json!({"title": "Legend for the tide map"});
         assert_eq!(phone_title(&imported, "x"), "Legend for the tide map");
+        imported["name"] = json!("release-fix");
+        assert_eq!(phone_title(&imported, "x"), "release-fix");
         imported["name"] = json!("My legend");
         assert_eq!(phone_title(&imported, "x"), "My legend");
         let mut plain = row.clone();

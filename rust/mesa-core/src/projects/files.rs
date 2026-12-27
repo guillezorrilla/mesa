@@ -273,7 +273,11 @@ pub(super) type Refusal = (&'static str, String);
 /// (`locked`, with its revision now).
 pub(crate) enum Changed {
     Refused(Refusal),
-    Stale(String, String),
+    Stale {
+        message: String,
+        revision: String,
+        same_text: bool,
+    },
 }
 
 impl From<Refusal> for Changed {
@@ -287,7 +291,9 @@ pub(crate) fn changed_answer(json: bool, changed: Result<Value, Changed>, text: 
     match changed {
         Ok(data) => crate::receipts::write::recorded(json, data, text, (Value::Null, None)),
         Err(Changed::Refused((code, message))) => fail(json, code, &message),
-        Err(Changed::Stale(message, revision)) => crate::cli::output::fail_with(
+        Err(Changed::Stale {
+            message, revision, ..
+        }) => crate::cli::output::fail_with(
             json,
             "locked",
             &message,
@@ -337,7 +343,17 @@ pub(crate) fn change(
         let now = current["revision"].as_str().unwrap_or_default();
         if now != revision {
             let message = format!("{of} changed outside Mesa; reload before editing");
-            return Err(Changed::Stale(message, now.to_owned()));
+            // The read strips a BOM that a write preserves. An explicit BOM must match the bytes.
+            let same_text = if text.starts_with('\u{feff}') {
+                now == crate::shared::hash::sha256(text.as_bytes())
+            } else {
+                current["text"] == text
+            };
+            return Err(Changed::Stale {
+                message,
+                revision: now.to_owned(),
+                same_text,
+            });
         }
         Ok(())
     };

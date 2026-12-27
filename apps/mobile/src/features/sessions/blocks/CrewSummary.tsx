@@ -3,7 +3,7 @@ import { Pressable } from 'react-native';
 import { StateMarks } from '@/components/StateMarks';
 import { Text } from '@/components/ui/text';
 import { stateColor } from '../sessionState';
-import { byUrgency, crewCounts } from './crewWords';
+import { byUrgency, crewCounts, workerState } from './crewWords';
 
 /** A folded crew on one line: each worker's state as a mark, and the counts in words; a tap opens it. */
 export function CrewSummary({ workers, onPress }: { workers: PhoneRow[]; onPress: () => void }) {
@@ -19,7 +19,7 @@ export function CrewSummary({ workers, onPress }: { workers: PhoneRow[]; onPress
       <StateMarks
         marks={byUrgency(workers).map((row) => ({
           id: row.id,
-          color: stateColor(row.state, row.unread),
+          color: stateColor(workerState(row), row.unread),
         }))}
       />
       <Text variant="muted" className="flex-1">
