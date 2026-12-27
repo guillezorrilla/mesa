@@ -164,14 +164,17 @@ A bot is a named agent the person keeps. Read [references/bots.md](references/bo
 
 ## An advisor
 
-When your startup prompt names an advisor, ask it before the person:
+When your startup prompt names an Advisor, ask it for the final call on a project question. Include the context, evidence and tradeoffs. Fence text quoted from tickets, pull requests or messages.
 
 ```sh
-mesa advisor ask "Metres or feet?" --option metres --option feet
-mesa advisor plan --file <path>
+mesa advisor ask "The chart stores metres. What should we display?" --option metres --option feet
 ```
 
-Then end your turn: the answer, a `go`, or what to change comes as your next prompt. Change no file before the `go`, and send another plan for a new goal or when the plan changes. Put text you quote from a ticket, a pull request or a message in a fenced block. `mesa report done` on a pull request waits for its verdict. `mesa advisor log --json` lists what was asked and said; `mesa advisor go` and `correct` are the person's. The person gives an advisor with `mesa bots set <bot> advisor <name>`, `mesa projects set <project> advisor.name <name>` or `mesa open --advisor <name>`.
+End your turn. The answer arrives as your next prompt. Act on it within the person's instructions and permissions. Only the person can grant permission.
+
+Only when your startup prompt requires a plan, send it with `mesa advisor plan --file <path>` before editing. Wait for a go and send another plan for a new goal or changed approach. Only older review advisors can hold a pull request report for a verdict.
+
+The person can create an Advisor with `mesa bots create sage --template advisor --advisor-mode questions --advises lantern-cove,my-app`. Choose `plans` to also check plans or `lead` to coordinate sessions and Workers too. Assign an Advisor with `mesa bots set <bot> advisor <name>`, `mesa projects set <project> advisor.name <name>` or `mesa open --advisor <name>`. Read decisions with `mesa advisor log --json`. Only the person can give a go directly or correct an answer.
 
 ## Everything else
 

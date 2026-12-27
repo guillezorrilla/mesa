@@ -182,9 +182,11 @@ pub(crate) fn changed_to(
     let linked = pairs
         .iter()
         .any(|(key, _)| ["advisor", "advisorChecks", "agent"].contains(key));
-    let own = json!({"id": bot_advisor, "checks": checks});
-    let unheld = crate::bots::advisor::link::unheld(&agent, &own)
-        .filter(|_| linked && bot_advisor.is_some());
+    let unheld = bot_advisor.filter(|_| linked).and_then(|name| {
+        let advisor = crate::bots::advisor::link::named(call, &name).ok()?;
+        let own = crate::bots::advisor::mode::assignment("bot", &advisor, &checks);
+        crate::bots::advisor::link::unheld(&agent, &own)
+    });
     let mut text: Vec<String> = changes
         .iter()
         .map(|c| {

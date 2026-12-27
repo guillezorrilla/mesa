@@ -2,11 +2,13 @@ import type { BotSuggestion } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { BookOpen, Check, Clock, History, Pencil, Zap } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
+import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { AS_TYPED } from '@/lib/text/asTyped';
 import { AdvisesField } from '../advisor/AdvisesField';
+import { modeLabels } from '../advisor/advisors';
 import { AvatarButton } from '../avatar/AvatarPicker';
 import type { Bots } from '../useBots';
 import { longDay } from '../when';
@@ -96,8 +98,37 @@ export function TemplatePanel(props: {
         </div>
       )}
       <GoalField rows={1} goal={bot.goal} onGoal={(goal) => bot.edit({ goal })} />
+      {template.id === ADVISOR && bot.advisorMode && (
+        <section className="space-y-2">
+          <h3 className="font-semibold text-sm">Advisor mode</h3>
+          <SegmentedControl
+            wide
+            label="Advisor mode"
+            options={[
+              ['questions', modeLabels.questions],
+              ['plans', modeLabels.plans],
+              ['lead', modeLabels.lead],
+            ]}
+            value={bot.advisorMode}
+            onChange={(advisorMode) => bot.edit({ advisorMode })}
+          />
+          <Muted size="xs">
+            {bot.advisorMode === 'questions'
+              ? 'Sessions work independently and ask for a final decision when stuck.'
+              : bot.advisorMode === 'plans'
+                ? 'Answers questions and checks plans before work starts.'
+                : 'Checks plans, assigns work to workers, tracks reports and resolves conflicts.'}
+          </Muted>
+          {bot.advisorMode !== 'questions' && (
+            <Muted size="xs">
+              Claude Code waits for plan approval before editing. Other agents are asked to wait.
+            </Muted>
+          )}
+        </section>
+      )}
       {template.id === ADVISOR && (
         <AdvisesField
+          mode={bot.advisorMode}
           id="new-bot-advises"
           value={bot.advises}
           project={bot.project === GENERAL_PROJECT ? undefined : bot.project}
@@ -115,46 +146,48 @@ export function TemplatePanel(props: {
           ))}
         </ul>
       </section>
-      <section aria-label="Comes with" className="space-y-2.5">
-        <div className="flex items-baseline justify-between gap-4">
-          <h3 className="font-semibold text-sm">Comes with</h3>
-          {template.rules.length > 0 && (
-            <Muted size="xs">Enabled rules run automatically and use your plan</Muted>
-          )}
-        </div>
-        <ul className="divide-y rounded-md border">
-          {template.rules.map((rule) => (
-            <RuleRow
-              key={rule.name}
-              disabled={bot.blocked(rule)}
-              icon={rule.when === 'cron' || rule.optional ? <Clock /> : <Zap />}
-              says={
-                pickView && rule.when === 'ticket' && !rule.optional
-                  ? 'When a new ticket appears in the selected view'
-                  : rule.says
-              }
-              note={rule.note}
-              on={bot.on.includes(rule.name)}
-              onSwitch={(on) =>
-                bot.edit({
-                  on: on ? [...bot.on, rule.name] : bot.on.filter((name) => name !== rule.name),
-                })
-              }
-            />
-          ))}
-          {!pickView &&
-            template.needs.map((need) => (
-              <NeedRow key={need.need} need={need} project={bot.project} />
+      {(template.rules.length > 0 || template.skills.length > 0 || template.needs.length > 0) && (
+        <section aria-label="Comes with" className="space-y-2.5">
+          <div className="flex items-baseline justify-between gap-4">
+            <h3 className="font-semibold text-sm">Comes with</h3>
+            {template.rules.length > 0 && (
+              <Muted size="xs">Enabled rules run automatically and use your plan</Muted>
+            )}
+          </div>
+          <ul className="divide-y rounded-md border">
+            {template.rules.map((rule) => (
+              <RuleRow
+                key={rule.name}
+                disabled={bot.blocked(rule)}
+                icon={rule.when === 'cron' || rule.optional ? <Clock /> : <Zap />}
+                says={
+                  pickView && rule.when === 'ticket' && !rule.optional
+                    ? 'When a new ticket appears in the selected view'
+                    : rule.says
+                }
+                note={rule.note}
+                on={bot.on.includes(rule.name)}
+                onSwitch={(on) =>
+                  bot.edit({
+                    on: on ? [...bot.on, rule.name] : bot.on.filter((name) => name !== rule.name),
+                  })
+                }
+              />
             ))}
-          {template.skills.map((skill) => (
-            <li key={skill} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-              <BookOpen aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 font-medium">{skill}</span>
-              <Muted size="xs">Skill, included</Muted>
-            </li>
-          ))}
-        </ul>
-      </section>
+            {!pickView &&
+              template.needs.map((need) => (
+                <NeedRow key={need.need} need={need} project={bot.project} />
+              ))}
+            {template.skills.map((skill) => (
+              <li key={skill} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+                <BookOpen aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 font-medium">{skill}</span>
+                <Muted size="xs">Skill, included</Muted>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

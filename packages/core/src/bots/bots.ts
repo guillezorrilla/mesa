@@ -36,7 +36,9 @@ export type Bot = {
   advisor?: string;
   /** What that advisor checks; both when it does not say. */
   advisorChecks?: AdvisorCheck[];
-  /** Makes it an advisor: the most changed lines it signs off by itself. */
+  /** How an Advisor settles decisions in the projects it advises. */
+  advisorMode?: 'questions' | 'plans' | 'lead';
+  /** Makes it a review advisor: the most changed lines it signs off by itself. */
   advisorLines?: number;
   /** Of an advisor, the projects it advises by itself: `this`, `all`, or their names. */
   advises?: string[];

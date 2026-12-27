@@ -8,7 +8,7 @@ use crate::bots::advisor::link::is_advisor;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
-/// The Advisor template's PR rule follows its assignments, independent of its chat project.
+/// A review advisor's PR rule follows its assignments, independent of its chat project.
 /// This scope cannot be a project slug.
 pub(crate) const PROJECTS: &str = "advised projects";
 
@@ -54,7 +54,7 @@ pub(crate) fn reviews(
                 && rule["enabled"] == true
                 && bots
                     .iter()
-                    .any(|b| b["name"] == rule["bot"] && is_advisor(b))
+                    .any(|b| b["name"] == rule["bot"] && b.get("advisorLines").is_some())
         })
         .cloned()
         .collect();

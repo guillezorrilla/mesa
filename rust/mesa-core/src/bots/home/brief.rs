@@ -133,6 +133,12 @@ fn with_memory(
     } else {
         String::new()
     };
+    let role = crate::bots::advisor::mode::instructions(bot);
+    let role = if role.is_empty() {
+        String::new()
+    } else {
+        format!("\n{role}")
+    };
     let mark = crate::bots::asks::mark::told();
     let first = if new {
         setup_brief::steps(bot)
@@ -143,7 +149,7 @@ fn with_memory(
         "[mesa] You are {name}, a bot: a named agent the person keeps. This is your Home session, the one chat they come back to. {place}
 
 Your purpose:
-{purpose}{goals}{waiting}
+{purpose}{goals}{waiting}{role}
 
 What you remember:
 {remembered}

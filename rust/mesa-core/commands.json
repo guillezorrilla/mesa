@@ -845,6 +845,10 @@
           "type": "string",
           "description": "With --template, its rules to switch on, such as failed-check,weekly; default: none"
         },
+        "advisor-mode": {
+          "type": "string",
+          "description": "With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)"
+        },
         "advises": {
           "type": "string",
           "description": "With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project"

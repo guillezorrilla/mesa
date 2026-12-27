@@ -182,9 +182,7 @@ fn for_bot(call: &Call, rule: &mut Value) -> Result<(), Failure> {
         return Ok(());
     };
     let bot = crate::bots::store::get(call, &name)?;
-    if crate::bots::advisor::advises::review_rule(rule)
-        && !crate::bots::advisor::link::is_advisor(&bot)
-    {
+    if crate::bots::advisor::advises::review_rule(rule) && bot.get("advisorLines").is_none() {
         return Err(Failure::usage(
             "Only an Advisor can review its advised projects",
         ));

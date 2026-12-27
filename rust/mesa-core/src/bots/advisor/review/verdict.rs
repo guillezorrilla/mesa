@@ -31,8 +31,11 @@ impl Case {
         let config = crate::profile::config::opened(call)?;
         let crew = Crew::load(call)?;
         let advisor = link::caller(call, &crew)?.ok_or_else(|| {
-            Failure::usage("an advisor signs off, from its own session: make one with mesa bots create <name> --template advisor")
+            Failure::usage("only a review advisor signs off from its own session")
         })?;
+        let limit = advisor["advisorLines"]
+            .as_u64()
+            .ok_or_else(|| Failure::usage("this advisor does not review pull requests"))?;
         let project = call.values.value("project").or(advisor["project"].as_str());
         let project =
             project.ok_or_else(|| Failure::usage("say which project: --project <slug>"))?;
@@ -48,7 +51,7 @@ impl Case {
             Some(waits) => Some(waits["author"].clone()),
             None => pull.author(&config, &crew),
         };
-        let forced = pull.forced(advisor["advisorLines"].as_u64().unwrap_or(0))?;
+        let forced = pull.forced(limit)?;
         Ok(Case {
             config,
             crew,

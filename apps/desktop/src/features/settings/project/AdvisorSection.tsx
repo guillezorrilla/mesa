@@ -21,6 +21,7 @@ export function AdvisorSection(props: {
   const own = props.project.overrides.advisor;
   // With none of its own, the advisor that advises it by itself (its Advises).
   const advising = bots?.find(({ advising }) => advising?.includes(props.project.name))?.name;
+  const mode = advisors.find(({ name }) => name === (own?.name ?? advising))?.advisorMode;
   return (
     <SettingSection
       id="project-advisor"
@@ -34,7 +35,7 @@ export function AdvisorSection(props: {
           !own?.name && advising
             ? `${botLabel(advising)} advises them, by its Advises setting. Pick one here to give this project its own.`
             : advisors.length || own?.name
-              ? "It answers their questions first, and checks their work before it reaches you. A bot's own advisor comes first."
+              ? "Sessions ask it for project decisions before asking you. A bot's own advisor comes first."
               : 'You have no advisor yet: New bot makes one from the Advisor template.'
         }
         keywords="project advisor questions plan pull request check"
@@ -52,22 +53,24 @@ export function AdvisorSection(props: {
           />
         }
       />
-      <SettingRow
-        icon={UserCheck}
-        title="Paths a person signs off"
-        description="Files, folders or patterns. Migrations, dependencies and CI always come to you."
-        keywords="project advisor sign off human review paths"
-        htmlFor="project-advisor-human"
-        control={
-          <TextField
-            id="project-advisor-human"
-            value={own?.human?.join(', ') ?? ''}
-            placeholder="e.g. billing, db/*.sql"
-            parse={orInherit(commaList)}
-            onSave={(value) => props.onSave('advisor.human', value)}
-          />
-        }
-      />
+      {!mode && (
+        <SettingRow
+          icon={UserCheck}
+          title="Paths a person signs off"
+          description="Files, folders or patterns. Migrations, dependencies and CI always come to you."
+          keywords="project advisor sign off human review paths"
+          htmlFor="project-advisor-human"
+          control={
+            <TextField
+              id="project-advisor-human"
+              value={own?.human?.join(', ') ?? ''}
+              placeholder="e.g. billing, db/*.sql"
+              parse={orInherit(commaList)}
+              onSave={(value) => props.onSave('advisor.human', value)}
+            />
+          }
+        />
+      )}
     </SettingSection>
   );
 }

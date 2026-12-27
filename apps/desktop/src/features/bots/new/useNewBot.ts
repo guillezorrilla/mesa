@@ -25,6 +25,7 @@ type Draft = {
   on?: readonly string[];
   /** An advisor's Advises, as `mesa bots set` takes it. */
   advises?: string | null;
+  advisorMode?: BotTemplate['advisorMode'];
   view?: string;
 };
 
@@ -173,6 +174,7 @@ export function useNewBot(props: {
     retry: read.refresh,
     /** What an advisor advises; its project, as the template makes it, until changed. */
     advises,
+    advisorMode: draft.advisorMode ?? template?.advisorMode,
     wrong,
     /** Something it needs is missing, but can be connected once the bot is there. */
     later,

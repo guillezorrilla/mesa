@@ -5,6 +5,7 @@ pub mod advises;
 pub mod command;
 pub mod link;
 pub mod log;
+pub mod mode;
 pub mod overdue;
 pub mod plan;
 pub mod questions;

@@ -30,15 +30,6 @@ fn open(live: &Live, project: &str) -> String {
 #[test]
 fn an_advisor_advises_its_project_from_the_start_and_more_when_set() {
     let live = with_claude();
-    let remote = "https://github.com/acme/lantern-cove.git";
-    live.git(
-        &live.home.join("code/lantern-cove"),
-        &["remote", "add", "origin", remote],
-    );
-    live.tool(
-        "gh",
-        "case \"$1 $2\" in '--version '|'auth status') exit 0 ;; esac; exit 97",
-    );
     let made = [
         "bots",
         "create",
@@ -53,10 +44,7 @@ fn an_advisor_advises_its_project_from_the_start_and_more_when_set() {
     assert_eq!(made["data"]["advises"], json!(["this"]), "{made}");
     let advised = open(&live, "lantern-cove");
     assert_eq!(record(&live, &advised)["advisor"]["from"], "advises");
-    assert_eq!(
-        record(&live, &advised)["advisor"]["checks"],
-        json!(["plan", "pull-request"])
-    );
+    assert!(record(&live, &advised)["advisor"].get("checks").is_none());
     assert!(
         record(&live, &open(&live, "my-app"))
             .get("advisor")
