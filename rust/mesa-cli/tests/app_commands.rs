@@ -50,6 +50,8 @@ fn session_command_discovery() {
     let event = |e: Value| format!("{}\n", json!({"event":e}));
     session("claude", "lantern-cove");
     live.write(".claude/commands/bay/map.md", "User chart");
+    live.write(".claude/plugins/installed_plugins.json", &json!({"plugins":{"harbor@store":[{"scope":"user","installPath":live.home.join("harbor")}]}}).to_string());
+    live.write("harbor/commands/lights.md", "Plugin lights");
     live.write(
         "code/lantern-cove/.claude/commands/bay/map.md",
         "---\nargument-hint: '[port]'\n---\nLocal chart",
@@ -62,7 +64,7 @@ fn session_command_discovery() {
     let rows = list();
     assert_eq!(named(&rows, "shoal")["source"], "builtin");
     assert!(named(&rows, "/shoal").is_null());
-    assert_eq!(named(&rows, "harbor:lights")["name"], "harbor:lights");
+    assert_eq!(named(&rows, "harbor:lights")["source"], "plugin");
     assert_eq!(named(&rows, "tide")["source"], "skill");
     assert_eq!(named(&rows, "bay:map")["argumentHint"], "[port]");
     live.write(&journal, &(first + &init(json!(["shoal"]))));
@@ -111,6 +113,8 @@ fn session_command_discovery_before_a_prompt() {
     let id = "harbor42";
     live.session(id, serde_json::json!({"view":"structured","agentSessionId":"01234567-0000-4000-8000-000000000000"}));
     live.tool("claude", r#"
+if [ "$1" = agents ]; then echo '[]'; exit 0; fi
+[ "$1" = -p ] || exit 1
 echo ready > "$HOME/started"
 while IFS= read -r line; do
   case "$line" in
@@ -131,16 +135,25 @@ done
         live.write("catalog", catalog);
         live.said(&["commands", id, "--json"], "", &[])["data"].clone()
     };
+    live.write(
+        &format!(".mesa/default/sessions/journals/{id}.jsonl"),
+        r#"{"event":{"type":"system","subtype":"init","slash_commands":["stale"]}}"#,
+    );
     let first = ask(
-        r#"[{"name":"wake","argumentHint":"[hours]"},{"name":"port:chart","source":"plugin"}]"#,
+        r#"[{"name":"wake","argumentHint":"[hours]","aliases":["rise","port:chart"]},{"name":"port:chart","source":"plugin"}]"#,
     );
     let second = ask(r#"[{"name":"wake","argumentHint":"[days]"}]"#);
+    let missing = ask("null");
     let _ = host.kill();
     let _ = host.wait();
     assert!(ready.contains("ready"));
+    assert!(!missing.to_string().contains("stale"));
     assert!(!live.home.join("unexpected").exists());
     assert_eq!(first[0]["argumentHint"], "[hours]");
     assert_eq!(first[1]["name"], "port:chart");
+    assert_eq!(first[1]["source"], "plugin");
+    assert_eq!(first[2]["name"], "rise");
+    assert_eq!(first[2]["argumentHint"], "[hours]");
     assert_eq!(second[0]["argumentHint"], "[days]");
     assert!(!second.to_string().contains("port:chart"));
 }

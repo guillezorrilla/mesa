@@ -15,18 +15,14 @@ pub(super) fn current(
     let id = record["id"].as_str()?;
     let socket = std::path::Path::new(&crate::profile::context::path_of(call, "hosts"))
         .join(format!("{id}.sock"));
+    // A failed refresh on a current host must not resurrect its startup snapshot.
     if let Some(reply) = client::ask(&socket, r#"{"type":"commands"}"#)
-        && reply["ok"] == true
+        && (reply["ok"] == true || reply["unsure"] == true)
     {
         if reply["agent"] != agent {
             return None;
         }
-        if let Some(rows) = reply["commands"].as_array() {
-            return Some(rows.clone());
-        }
-        if agent == "antigravity" {
-            return None;
-        }
+        return reply["commands"].as_array().cloned();
     }
     // Older hosts and agents can still have a catalog in this conversation's journal.
     let journal = session::read_journal(&session::journal_file(call, id))?;
@@ -85,12 +81,24 @@ pub(crate) fn offered(agent: &str, event: &Value, project: Option<&str>) -> Opti
         && event["response"]["subtype"] == "success"
     {
         let commands = event["response"]["response"]["commands"].as_array()?;
-        return Some(
-            commands
-                .iter()
-                .filter_map(|c| row(c, "builtin", false))
-                .collect(),
-        );
+        let mut rows = Vec::new();
+        let mut aliases = Vec::new();
+        for item in commands {
+            let Some(c) = row(item, "builtin", false) else {
+                continue;
+            };
+            for alias in item["aliases"].as_array().into_iter().flatten() {
+                if let Some(name) = invocation(alias) {
+                    let mut alternate = c.clone();
+                    alternate["name"] = json!(name);
+                    aliases.push(alternate);
+                }
+            }
+            rows.push(c);
+        }
+        // A real command with this name wins over another command's alias.
+        rows.extend(aliases);
+        return Some(rows);
     }
     if event["type"] != "system" || event["subtype"] != "init" {
         return None;
@@ -123,10 +131,7 @@ pub(crate) fn offered(agent: &str, event: &Value, project: Option<&str>) -> Opti
     Some(rows)
 }
 
-fn row(item: &Value, fallback: &str, dollar: bool) -> Option<Value> {
-    if item["enabled"] == false {
-        return None;
-    }
+fn invocation(item: &Value) -> Option<&str> {
     let name = item
         .as_str()
         .or_else(|| item["name"].as_str())?
@@ -135,6 +140,14 @@ fn row(item: &Value, fallback: &str, dollar: bool) -> Option<Value> {
     if name.is_empty() || name.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return None;
     }
+    Some(name)
+}
+
+fn row(item: &Value, fallback: &str, dollar: bool) -> Option<Value> {
+    if item["enabled"] == false {
+        return None;
+    }
+    let name = invocation(item)?;
     let name = if dollar && !name.starts_with('$') {
         format!("${name}")
     } else {
@@ -160,10 +173,13 @@ pub(super) fn merge(
     mut local: Map<String, Value>,
     live: Option<Vec<Value>>,
 ) -> Vec<Value> {
-    // The Codex TUI owns its slash commands. Only the host requests and $skills work in Chat.
+    // Chat handles the model picker locally. Other Codex slash commands need a host request.
     if agent == "codex" {
         for (name, c) in &mut local {
-            if c["source"] != "skill" && !HOSTED_COMMANDS.contains(&name.as_str()) {
+            if c["source"] != "skill"
+                && name != super::MODEL
+                && !HOSTED_COMMANDS.contains(&name.as_str())
+            {
                 c["terminalOnly"] = json!(true);
             }
         }
@@ -198,7 +214,8 @@ pub(super) fn merge(
         if rows.contains_key(&name) {
             continue;
         }
-        if agent != "claude" && c["source"] == "skill" {
+        // An installed plugin or skill can be disabled for this session.
+        if c["source"] == "skill" || c["source"] == "plugin" {
             continue;
         }
         if agent == "claude" && c["source"] == "builtin" {

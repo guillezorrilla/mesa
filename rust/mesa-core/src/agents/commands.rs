@@ -16,7 +16,10 @@ use crate::cli::output::{fail, say_data, usage_error};
 /// Most entries one folder scan reads, so a huge or looping tree cannot stall the menu.
 const SCAN_LIMIT: usize = 1000;
 
-/// builtins.ts: curated per agent; Antigravity names its own while it runs.
+// SessionControlsPanel opens the model picker in Chat.
+const MODEL: &str = "model";
+
+/// Local fallback for agents without a live catalog.
 const CLAUDE: [(&str, &str, Option<&str>); 20] = [
     ("add-dir", "Add a working directory", Some("<path>")),
     ("agents", "Manage subagents", None),
@@ -36,7 +39,7 @@ const CLAUDE: [(&str, &str, Option<&str>); 20] = [
     ("init", "Create a CLAUDE.md for this project", None),
     ("mcp", "Manage MCP servers", None),
     ("memory", "Edit memory files", None),
-    ("model", "Choose the model", Some("[model]")),
+    (MODEL, "Choose the model", Some("[model]")),
     ("permissions", "Manage tool permissions", None),
     (
         "resume",
@@ -62,7 +65,7 @@ const CODEX: [(&str, &str, Option<&str>); 11] = [
         "Attach a file to the conversation",
         Some("<path>"),
     ),
-    ("model", "Choose the model and reasoning effort", None),
+    (MODEL, "Choose the model and reasoning effort", None),
     ("new", "Start a new conversation", None),
     ("quit", "Exit Codex", None),
     ("review", "Review the working tree", Some("[instructions]")),

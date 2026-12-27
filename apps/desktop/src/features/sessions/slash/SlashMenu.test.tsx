@@ -136,5 +136,15 @@ test('the active agent owns completions across a late reply, a refresh and a rem
   current = envelope([{ name: 'berth', source: 'builtin', description: '' }]);
   await fill(box(), '/be');
   expect(names()).toEqual(['/berth']);
+  await fill(box(), '/');
+  expect(names()).toEqual(['/berth']);
+  await fill(box(), '');
+  current = envelope([
+    { name: 'dock', source: 'builtin', description: '', terminalOnly: true },
+    { name: '$dock-check', source: 'skill', description: '' },
+  ]);
+  await fill(box(), '/do');
+  await press(box(), 'Tab');
+  expect(box()?.value).toBe('$dock-check');
   expect(calls.some((args) => args.includes('send'))).toBe(false);
 });

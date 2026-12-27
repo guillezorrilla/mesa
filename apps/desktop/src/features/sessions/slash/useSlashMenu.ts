@@ -24,6 +24,7 @@ export function useSlashMenu(
   const scope =
     query === undefined ? undefined : JSON.stringify([session, context, machine, reads]);
   const [closed, close] = useResetState<string | undefined>(undefined, scope);
+  if (closed !== undefined && closed !== text) close(undefined);
   const wanted = scope && closed !== text ? scope : undefined;
   const [commands, setCommands] = useResetState<SlashCommand[]>([], wanted);
   useEffect(() => {
@@ -45,13 +46,13 @@ export function useSlashMenu(
       ? `${text.slice(0, -(skill[1] ?? '').length - 1)}${completion(c).trimEnd()} `
       : completion(c);
   const { open, ...keys } = useMenuKeys({
-    items: groups.flatMap((g) => g.items),
+    items: groups.flatMap((g) => g.items).filter((c) => !c.terminalOnly),
+    hasDisabled: groups.some((g) => g.items[0]?.terminalOnly),
     query: commands.length ? query : undefined,
     onDismiss: close,
     text,
-    completed: (command) => !command.terminalOnly && complete(command) === text,
+    completed: (command) => complete(command) === text,
     pick: (command) => {
-      if (command.terminalOnly) return text;
       const next = complete(command);
       setText(next);
       return next;

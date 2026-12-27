@@ -8,6 +8,8 @@ import { useResetState } from '@/lib/useResetState';
  */
 export function useMenuKeys<T>(menu: {
   items: readonly T[];
+  /** Keep explanatory rows visible even if none can be picked. */
+  hasDisabled?: boolean;
   query: string | undefined;
   onDismiss?: (text: string) => void;
   text: string;
@@ -20,7 +22,8 @@ export function useMenuKeys<T>(menu: {
   const [index, setIndex] = useResetState(0, query);
   const [dismissed, setDismissed] = useState<string>();
   const dismiss = menu.onDismiss ?? setDismissed;
-  const open = query !== undefined && dismissed !== text && items.length > 0;
+  const open =
+    query !== undefined && dismissed !== text && (items.length > 0 || !!menu.hasDisabled);
   const active = open ? items[Math.min(index, items.length - 1)] : undefined;
   const pick = (item: T) => {
     // The completed text still matches itself: keep the menu shut until the person types again.
@@ -29,6 +32,7 @@ export function useMenuKeys<T>(menu: {
   };
   const onKeyDown = (e: KeyboardEvent): boolean => {
     if (!open || (active && menu.completed?.(active) && e.key !== 'Escape')) return false;
+    if (!active && e.key !== 'Escape') return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const step = e.key === 'ArrowDown' ? 1 : items.length - 1;
       setIndex((i) => (Math.min(i, items.length - 1) + step) % items.length);
