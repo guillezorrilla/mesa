@@ -76,7 +76,16 @@ pub(crate) fn asked_before(
                 }
                 if deadline.is_some() {
                     let entry: Value = serde_json::from_slice(&line).ok()?;
-                    entry.get("type")?.as_str()?;
+                    let kind = entry.get("type")?.as_str()?;
+                    let message = entry.get("payload").unwrap_or(&entry["message"]);
+                    if kind == "user" && message["role"] != "user"
+                        || message["role"] == "user"
+                            && !matches!(&message["content"], Value::Array(_) | Value::String(_))
+                        || message["type"] == "user_message" && !message["message"].is_string()
+                        || message["type"] == "message" && !message["role"].is_string()
+                    {
+                        return None;
+                    }
                     verified = true;
                     if slack_prompt(&entry) {
                         return Some(true);

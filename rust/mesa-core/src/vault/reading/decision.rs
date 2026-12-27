@@ -93,6 +93,16 @@ pub(crate) fn lesson(
     path: &str,
     moment: &str,
 ) -> Result<(String, String), &'static str> {
+    // Reject an oversized edit before reading or parsing the decision on the prompt path.
+    if !path.starts_with("wiki/decisions/")
+        || path.split('/').any(|part| part == "..")
+        || std::fs::symlink_metadata(Path::new(vault).join(path))
+            .map_err(|_| UNAVAILABLE)?
+            .len()
+            > 64 << 10
+    {
+        return Err(UNAVAILABLE);
+    }
     let (source, fields, offset) = read(vault, project, path, false)?;
     if fields["impact"] != moment {
         return Err(UNAVAILABLE);

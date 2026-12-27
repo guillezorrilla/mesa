@@ -244,12 +244,20 @@ fn entry(vault: &str, path: String, link: bool) -> Option<Map<String, Value>> {
         Ok(bytes) => {
             let fields = parse_note(&String::from_utf8_lossy(&bytes))?.0;
             let mut listed = item(path, &stat, project_in(&fields), None)?;
+            if fields.get("impact").is_some() && fields["type"] == "decision" {
+                listed.insert("impactLesson".into(), json!(true));
+            }
             if let Some(by) = crate::vault::tidy::supersede::replaced_by(vault, &fields) {
                 listed.insert("supersededBy".into(), json!(by));
             }
             Some(listed)
         }
     }
+}
+
+/// Scope and revocation are enforced only by Impact. Ordinary retrieval has no task scope.
+pub(super) fn current(item: &Map<String, Value>) -> bool {
+    !item.contains_key("supersededBy") && !item.contains_key("impactLesson")
 }
 
 /// `item`: one listed item from its stats, the project its frontmatter names, and why it is

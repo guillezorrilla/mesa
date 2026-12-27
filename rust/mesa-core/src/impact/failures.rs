@@ -10,6 +10,7 @@ use crate::cli::dispatch::Call;
 use crate::decisions::log;
 use crate::profile::context;
 use crate::sessions::{native::conversation_search, record::store};
+use crate::shared::formats::schema::iso_offset_ms;
 use crate::vault::reading::{decision::fixes, search};
 use std::time::{Duration, Instant};
 
@@ -98,6 +99,7 @@ pub(super) fn groups(
     let dir = Path::new(&dir);
     let home = context::home();
     let deadline = Instant::now() + Duration::from_millis(700);
+    let since = filter.since.and_then(iso_offset_ms);
     let mut records = match filter.session {
         Some(id) => store::get(dir, id).into_iter().collect(),
         None => store::readable(dir).unwrap_or_default(),
@@ -110,9 +112,10 @@ pub(super) fn groups(
         }) && filter.session.is_none_or(|s| r["id"] == s)
             && filter.project.is_none_or(|p| r["project"] == p)
             && r.contains_key("agentSessionId")
-            && filter.since.is_none_or(|since| {
+            && since.is_none_or(|since| {
                 r.get("endedAt")
                     .and_then(Value::as_str)
+                    .and_then(iso_offset_ms)
                     .is_none_or(|at| at >= since)
             })
     });
@@ -153,17 +156,19 @@ pub(super) fn groups(
         };
         // Claude copies globally identified calls across nested forks. Other agents use local IDs.
         let conversation = (agent != "claude").then_some(native);
+        let Some(start) = r["startedAt"].as_str().and_then(iso_offset_ms) else {
+            continue;
+        };
+        let end = r
+            .get("endedAt")
+            .and_then(Value::as_str)
+            .and_then(iso_offset_ms);
         for (step, _) in turns.steps {
             if step.status == "failed"
-                && step.at.as_deref().is_some_and(|at| {
-                    r["startedAt"].as_str().is_some_and(|start| at >= start)
-                        && r.get("endedAt")
-                            .and_then(Value::as_str)
-                            .is_none_or(|end| at <= end)
-                })
-                && filter
-                    .since
-                    .is_none_or(|since| step.at.as_deref().is_some_and(|at| at >= since))
+                && let Some(at) = step.at.as_deref().and_then(iso_offset_ms)
+                && at >= start
+                && end.is_none_or(|end| at <= end)
+                && since.is_none_or(|since| at >= since)
                 && let StepKind::Tool {
                     kind: "command",
                     target,
@@ -172,7 +177,7 @@ pub(super) fn groups(
                 } = step.kind
                 && step.inspect.single_command
                 && let Some((operation, reason)) = classify(&target, &output)
-                && attempts.insert((project, agent, conversation, step.id, step.at))
+                && attempts.insert((project, agent, conversation, step.id, at))
             {
                 // Count by failure, but keep independent approvals for different source sessions.
                 let (count, source) = counts.entry((project, operation, reason)).or_insert((0, r));

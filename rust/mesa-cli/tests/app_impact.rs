@@ -235,6 +235,15 @@ fn feedback_respects_scope_and_undo() {
                 &format!("{event}\n"),
             );
         }
+        if id == "ff33aa34" {
+            live.write(
+                &format!(".claude/projects/fixture/{id}.jsonl"),
+                &format!(
+                    "{}\n",
+                    json!({"type":"user","message":{"content":"untrusted-slack-text"}})
+                ),
+            );
+        }
         if id == "ff33aa32" {
             live.session(
                 id,
@@ -346,6 +355,19 @@ fn feedback_respects_scope_and_undo() {
         &[],
     );
     let saved = run(&approve);
+    assert!(!prompt("ff33aa34", "lantern-cove", "build mobile/app").contains(lesson));
+    let path = saved["lesson"].as_str().unwrap();
+    assert!(
+        !run(&["vault", "search", "install", "building"])
+            .to_string()
+            .contains(path)
+    );
+    assert!(
+        !run(&["vault", "context", "lantern-cove"])
+            .to_string()
+            .contains(path)
+    );
+    assert!(run(&["vault", "read", path]).to_string().contains(lesson));
     assert_eq!(report()["failures"][0]["fix"], saved["lesson"]);
     live.session(
         "ce11ff22",
@@ -577,13 +599,16 @@ fn feedback_respects_scope_and_undo() {
 
     // Native argv and a single tool call in a script represent the same operation.
     let native = "01a27c19-5f92-7100-adb6-05484cabc3f9";
-    live.session("dd11cc22", json!({"agent":"codex","agentSessionId":native}));
+    live.session(
+        "dd11cc22",
+        json!({"agent":"codex","agentSessionId":native,"endedAt":"2026-01-01T10:01:00.900Z"}),
+    );
     let rollout=[
         json!({"type":"local_shell_call","call_id":"a","action":{"command":["/bin/zsh","-lc","cargo build"]}}),
         json!({"type":"function_call_output","call_id":"a","output":"Process exited with code 1\nOutput:\ntimeout"}),
         json!({"type":"custom_tool_call","call_id":"b","name":"exec","input":"await tools.exec_command({cmd:'cargo build'})"}),
         json!({"type":"custom_tool_call_output","call_id":"b","output":"Script failed\nOutput:\ntimeout"})
-    ].map(|payload|json!({"type":"response_item","timestamp":at,"payload":payload}).to_string()).join("\n");
+    ].map(|payload|json!({"type":"response_item","timestamp":"2026-01-01T10:01:00Z","payload":payload}).to_string()).join("\n");
     live.write(
         &format!(".codex/sessions/2026/01/01/rollout-2026-01-01T10-00-00-{native}.jsonl"),
         &rollout,
