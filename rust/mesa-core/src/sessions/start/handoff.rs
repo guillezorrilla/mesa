@@ -213,10 +213,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         Err(failure) => return Some(failure.answer(json)),
     };
     let task = active.as_ref().and_then(|t| t["id"].as_str());
-    // Follow-up replaces the worker's task while its original goal stays on the record.
+    // A follow-up replaces the active spec, even when the first goal was untracked.
     let goal = active
         .as_ref()
-        .filter(|t| t["follows"].is_string())
         .and_then(|t| t["spec"].as_str())
         .unwrap_or(&goal);
     let brief = task
@@ -272,6 +271,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     }
     if brief.is_some() {
         fields.insert("brief".into(), json!(true));
+    }
+    if from.contains_key("pinContext") {
+        fields.insert("pinContext".into(), json!("private"));
     }
     fields.extend(carried);
     fields.insert("parent".into(), json!(id));

@@ -298,6 +298,24 @@ pub fn due_dry(
     Some(due_now(&mine))
 }
 
+/// A child can quote a decision in an explicit report or in its final reply.
+pub(super) fn protect_parent(
+    dir: &Path,
+    records: &[Value],
+    parent: &str,
+    reports: &[Value],
+) -> Option<()> {
+    if reports.iter().any(|report| {
+        report["parent"] == parent
+            && records
+                .iter()
+                .any(|r| r["id"] == report["child"] && r.get("pinContext").is_some())
+    }) {
+        crate::sessions::record::privacy::protect(dir, parent)?;
+    }
+    Some(())
+}
+
 /// The parent's own hook or native queue takes the same guarded batch, once.
 pub(crate) fn handoff(
     call: &crate::cli::dispatch::Call,
@@ -315,6 +333,7 @@ pub(crate) fn handoff(
     let record = crate::sessions::record::store::get(dir, parent).map(Value::Object)?;
     let project = record["project"].as_str()?;
     let claimed = claim_at_hook(
+        dir,
         Path::new(&file),
         Path::new(&events),
         &turn.records,
@@ -393,6 +412,7 @@ pub(super) fn hook_ready(
 /// `reportsAtTurnEnd`'s claim: `parent`'s due reports collected and claimed, written; none when
 /// nothing is due or the ledger does not read.
 fn claim_at_hook(
+    dir: &Path,
     file: &Path,
     events: &Path,
     records: &[Value],
@@ -407,7 +427,9 @@ fn claim_at_hook(
         .into_iter()
         .filter(|r| r["parent"] == parent)
         .collect();
-    let ids: Vec<String> = fitting(due_now(&mine))?
+    let due = fitting(due_now(&mine))?;
+    protect_parent(dir, records, parent, &due)?;
+    let ids: Vec<String> = due
         .iter()
         .filter_map(|r| r["id"].as_str().map(str::to_owned))
         .collect();

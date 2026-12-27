@@ -10,14 +10,19 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context;
 use crate::sessions::board::successors;
-use crate::sessions::record::store;
+use crate::sessions::record::{privacy, store};
 use crate::vault::{reading::note, save, tidy::supersede};
 
 const LIMIT: usize = 5;
 const UNAVAILABLE: &str = "Decision unavailable in this project";
 const SUPERSEDED: &str = "Decision superseded. Pin its replacement.";
 
-fn decision(vault: &str, project: &str, path: &str) -> Result<(String, String), &'static str> {
+fn decision(
+    vault: &str,
+    project: &str,
+    path: &str,
+    listed: bool,
+) -> Result<(String, String), &'static str> {
     if !path.starts_with("wiki/decisions/")
         || !path.ends_with(".md")
         || path.len() > 300
@@ -26,7 +31,20 @@ fn decision(vault: &str, project: &str, path: &str) -> Result<(String, String), 
     {
         return Err(UNAVAILABLE);
     }
-    let source = std::fs::read_to_string(Path::new(vault).join(path)).map_err(|_| UNAVAILABLE)?;
+    // vault read requires exact spelling, including after case-only renames on macOS.
+    let mut file = Path::new(vault).to_owned();
+    for part in path.split('/') {
+        if !listed
+            && !std::fs::read_dir(&file)
+                .map_err(|_| UNAVAILABLE)?
+                .flatten()
+                .any(|e| e.file_name() == part)
+        {
+            return Err(UNAVAILABLE);
+        }
+        file.push(part);
+    }
+    let source = std::fs::read_to_string(file).map_err(|_| UNAVAILABLE)?;
     let (fields, body) = note::parse_note(&source).ok_or(UNAVAILABLE)?;
     if fields["type"] != "decision" || fields["project"] != project {
         return Err(UNAVAILABLE);
@@ -63,7 +81,7 @@ fn resolve(vault: &str, project: &str, task: &Value) -> Vec<Value> {
         .take(LIMIT)
         .map(|p| {
             let path = p["path"].as_str().unwrap_or_default();
-            match decision(vault, project, path) {
+            match decision(vault, project, path, false) {
                 Ok((text, digest)) if p["digest"] == digest => json!({"path":path, "text":text}),
                 Ok(_) => json!({"path":path, "warning":"Decision changed. Review and pin again."}),
                 Err(why) => json!({"path":path, "warning":why}),
@@ -108,10 +126,6 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
     let pin = call.values.value("pin");
     let unpin = call.values.value("unpin");
     let agent = context::agent().is_some();
-    // Match vault read's exact inventory spelling even on case-insensitive volumes.
-    let inventory = std::cell::LazyCell::new(|| {
-        crate::vault::reading::list::inventory_all(vault).unwrap_or_default()
-    });
     let result = super::commands::change(call, file, |mut tasks, gates| {
         let task = tasks
             .iter_mut()
@@ -141,10 +155,7 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
                         "Pin up to {LIMIT} decisions per task"
                     )));
                 }
-                if !inventory.iter().any(|item| item["path"] == path) {
-                    return Err(Failure::usage(UNAVAILABLE));
-                }
-                let (_, digest) = decision(vault, &project, path).map_err(Failure::usage)?;
+                let (_, digest) = decision(vault, &project, path, false).map_err(Failure::usage)?;
                 refs.push(json!({"project":project,"path":path,"digest":digest}));
             }
             task["pins"] = Value::Array(refs);
@@ -152,16 +163,9 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
         let pins = resolve(vault, &project, task);
         if agent && !pins.is_empty() {
             let dir = context::path_of(call, "sessions");
-            store::edit(
+            privacy::protect(
                 Path::new(&dir),
                 task["coordinator"].as_str().ok_or_else(denied)?,
-                |r| {
-                    if r.contains_key("endedAt") || r["project"] != project {
-                        return false;
-                    }
-                    r.entry("pinContext").or_insert(json!("coordinator"));
-                    true
-                },
             )
             .ok_or_else(denied)?;
         }
@@ -172,8 +176,9 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
             let text = format!("{project} decisions for {id}\n{}", lines(&pins));
             let mut data = json!({"project":project,"pins":pins});
             if call.json && !agent {
-                let choices: Vec<_> = inventory
-                    .iter()
+                let choices: Vec<_> = crate::vault::reading::list::inventory_all(vault)
+                    .unwrap_or_default()
+                    .into_iter()
                     .filter_map(|item| {
                         let path = item["path"].as_str()?;
                         if pins
@@ -182,7 +187,7 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
                         {
                             return None;
                         }
-                        decision(vault, &project, path)
+                        decision(vault, &project, path, true)
                             .ok()
                             .map(|_| path.to_owned())
                     })
@@ -206,11 +211,21 @@ pub(crate) fn delivery(
     if worker["permissionMode"] == SHARED || worker.get("fromShare").is_some() {
         return None;
     }
-    let task = super::start::active(call, task_id).ok()??;
-    if !task["pins"].is_array() {
-        return None;
-    }
     let id = worker["id"].as_str()?;
+    let sessions = context::path_of(call, "sessions");
+    let dir = Path::new(&sessions);
+    let empty = || {
+        if worker["pinRefresh"] == true {
+            let _ = store::update(dir, id, |_| vec![("pinRefresh", None)]);
+        }
+        None
+    };
+    let Some(task) = super::start::active(call, task_id).ok()? else {
+        return empty();
+    };
+    if task["pins"].as_array().is_none_or(Vec::is_empty) {
+        return empty();
+    }
     // The first hook can run before the launch returns its worker id to the task store.
     let starting =
         task["worker"].is_null() && worker["startedAt"].as_str()? >= task["startedAt"].as_str()?;
@@ -220,8 +235,7 @@ pub(crate) fn delivery(
     if !starting && !successor && task["worker"] != id {
         return None;
     }
-    let dir = context::path_of(call, "sessions");
-    let family = store::readable(Path::new(&dir))?
+    let family = store::readable(dir)?
         .into_iter()
         .map(Value::Object)
         .collect::<Vec<_>>();
@@ -235,7 +249,7 @@ pub(crate) fn delivery(
     }
     let pins = resolve(config?["vault"].as_str()?, &project, &task);
     if pins.is_empty() {
-        return None;
+        return empty();
     }
     // A reply could quote a pin, even after it is removed. Keep only the delivery identity.
     let conversation = format!(
@@ -243,7 +257,8 @@ pub(crate) fn delivery(
         worker["agent"].as_str()?,
         worker["agentSessionId"].as_str()?
     );
-    store::edit(Path::new(&dir), id, |r| {
+    privacy::protect(dir, id)?;
+    store::edit(dir, id, |r| {
         if r.contains_key("endedAt")
             || r.get("project") != Some(&worker["project"])
             || r.get("task") != Some(&worker["task"])
@@ -253,6 +268,9 @@ pub(crate) fn delivery(
             || r.get("permissionMode").is_some_and(|m| m == SHARED)
             || (!compact && r.get("pinContext").is_some_and(|v| v == &conversation))
         {
+            return false;
+        }
+        if worker["pinRefresh"] == true && r.remove("pinRefresh").is_none() {
             return false;
         }
         r.insert("pinContext".into(), json!(conversation));

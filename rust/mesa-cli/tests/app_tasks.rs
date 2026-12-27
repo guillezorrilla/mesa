@@ -434,6 +434,11 @@ fn pins_follow_authorized_successors() {
     let pinned = pins(&["--pin", chart]);
     assert_eq!(pinned["pins"].as_array().unwrap().len(), 2);
     assert_eq!(pinned["pins"][0]["text"], "Use fathoms");
+    let lower = live.home.join("vault").join(units);
+    let upper = lower.with_file_name("Units.md");
+    std::fs::rename(&lower, &upper).unwrap();
+    assert!(pins(&[])["pins"][0]["warning"].is_string());
+    std::fs::rename(&upper, &lower).unwrap();
     assert!(
         !live
             .read(".mesa/default/tasks.json")
@@ -579,30 +584,61 @@ fn pins_follow_authorized_successors() {
             .contains("Use metres")
     );
 
-    let original = start(&plan(), "lantern-cove");
-    live.json(
-        &["report", "done", "First chart ready", "--json"],
-        &inside(&original),
+    let ad_hoc = live.json(
+        &["worker", "lantern-cove", "First chart", "--json"],
+        &inside(parent),
     );
-    let more = live.json(
-        &["worker", "--follow", &original, "Mark buoys", "--json"],
-        &inside("cd34ef56"),
+    for original in [
+        start(&plan(), "lantern-cove"),
+        ad_hoc["data"]["worker"].as_str().unwrap().to_owned(),
+    ] {
+        live.json(
+            &["report", "done", "First chart ready", "--json"],
+            &inside(&original),
+        );
+        let more = live.json(
+            &["worker", "--follow", &original, "Mark buoys", "--json"],
+            &inside("cd34ef56"),
+        );
+        let follow = more["data"]["task"].as_str().unwrap();
+        live.json(
+            &[
+                "tasks",
+                "pins",
+                follow,
+                "--pin",
+                "wiki/decisions/metric.md",
+                "--json",
+            ],
+            &[],
+        );
+        assert!(hook(&original, "compact").contains("Use metres"));
+        let next = handoff(&original);
+        let next = record(&next);
+        assert_eq!(next["task"], follow);
+        assert!(next["goal"].as_str().unwrap().starts_with("Mark buoys"));
+    }
+
+    // A private report follows the coordinator even when the person pinned the rule.
+    let current = "cd34ef56";
+    assert!(record(current)["pinContext"].is_null());
+    let payload = json!({"hook_event_name":"Stop","session_id":"parent-turn","last_assistant_message":"Working."});
+    let (status, out, err) = live.run(
+        &["hook", "claude", "--continues"],
+        &payload.to_string(),
+        &inside(current),
     );
-    let follow = more["data"]["task"].as_str().unwrap();
-    live.json(
-        &[
-            "tasks",
-            "pins",
-            follow,
-            "--pin",
-            "wiki/decisions/metric.md",
-            "--json",
-        ],
-        &[],
+    assert_eq!(status, Some(0), "{err}");
+    assert!(out.contains("News from your child sessions"), "{out}");
+    assert!(record(current)["pinContext"].is_string());
+    std::fs::remove_file(
+        live.home
+            .join(format!(".mesa/default/sessions/{parent}.json")),
+    )
+    .unwrap();
+    assert!(
+        refused(&live, &["share", prior, "--out", "copy"], &[])
+            .1
+            .contains("private")
     );
-    assert!(hook(&original, "compact").contains("Use metres"));
-    let next = handoff(&original);
-    let next = record(&next);
-    assert_eq!(next["task"], follow);
-    assert!(next["goal"].as_str().unwrap().starts_with("Mark buoys"));
 }

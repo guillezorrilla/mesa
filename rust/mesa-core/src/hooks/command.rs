@@ -278,9 +278,6 @@ fn agent_hook(
         && let Some(worker) = after.as_ref()
     {
         let refresh = worker["pinRefresh"] == true;
-        if refresh && let Err(code) = changed(call, dir, &id, vec![("pinRefresh", None)]) {
-            return Ok(code);
-        }
         if let Some(pins) = crate::tasks::pins::delivery(
             call,
             worker,

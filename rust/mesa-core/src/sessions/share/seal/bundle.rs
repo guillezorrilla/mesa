@@ -44,19 +44,7 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
     let record =
         crate::sessions::record::store::record(Path::new(&sessions), id).map_err(refuse)?;
     let text = |k: &str| record.get(k).and_then(Value::as_str);
-    // A resume leaves earlier records pointing at the same growing transcript.
-    let private = match text("agentSessionId").filter(|id| !id.is_empty()) {
-        Some(native) => crate::sessions::record::store::listed(Path::new(&sessions))
-            .map_err(refuse)?
-            .iter()
-            .any(|other| {
-                other.contains_key("pinContext")
-                    && other["agent"] == record["agent"]
-                    && other.get("agentSessionId").is_some_and(|id| id == native)
-            }),
-        None => false,
-    };
-    if private || record.contains_key("pinContext") {
+    if crate::sessions::record::privacy::private(Path::new(&sessions), &record).map_err(refuse)? {
         return usage(format!(
             "session {id} received private task decisions and cannot be shared"
         ));

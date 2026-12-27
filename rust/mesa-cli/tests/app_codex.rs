@@ -654,6 +654,12 @@ fn compaction_refreshes_decisions_pinned_after_start() {
     let file = format!(".mesa/default/sessions/{sid}.json");
     assert!(once(&live, &file, "pinRefresh").contains("pinRefresh"));
     assert!(record(&live, sid)["pinContext"].is_null());
+    let tasks = ".mesa/default/tasks.json";
+    let kept = live.read(tasks);
+    live.write(tasks, "{");
+    assert!(!prompt().contains("Include dinghies"));
+    assert_eq!(record(&live, sid)["pinRefresh"], true);
+    live.write(tasks, &kept);
     let reply: Value = serde_json::from_str(&prompt()).unwrap();
     assert_eq!(
         reply["hookSpecificOutput"]["additionalContext"]

@@ -187,6 +187,13 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                 }));
                 continue;
             }
+            if super::delivery::protect_parent(dir, &records, parent, &pending).is_none() {
+                return Some(fail(
+                    json,
+                    "internal",
+                    "cannot protect private worker reports",
+                ));
+            }
             let claimed = match ledger::change(&file, |state| ledger::claim(state, &ids)) {
                 Some(Ok(claimed)) => claimed,
                 Some(Err(message)) => return Some(fail(json, "invalid_config", &message)),
