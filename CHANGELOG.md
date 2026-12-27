@@ -2,6 +2,20 @@
 
 Each version's changes, newest first, in the [Keep a Changelog](https://keepachangelog.com/) style: Added, Changed and Fixed. Each user-visible pull request adds a change file under [changes/](changes/README.md), and `pnpm release:version` collects them into the version's section, which the release publishes as its notes and Mesa shows in its Notifications menu ([docs/release.md](docs/release.md)). To reword a note, edit its change file, not the bump pull request. Sections up to 0.2.11 were written from pull request titles and stay as they were.
 
+## 1.6.2 - 2026-12-27
+
+### Added
+
+- Bots now has four Monitoring templates for Bitrise, Jenkins, Sentry and Google Cloud. You can also add a monitor to any bot from Schedule, choose the days it checks and tell it how to respond. (#1846)
+
+### Changed
+
+- Choose Questions only, Plan review or Team lead when creating an Advisor for your projects. New Advisors settle questions without waiting for a pull request and come with no scheduled reports. (#1844)
+
+### Fixed
+
+- The daily cost chart now shows every model by name in the legend and on hover, even when you use more than eight models. (#1845)
+
 ## 1.6.1 - 2026-12-27
 
 ### Added
