@@ -1,6 +1,6 @@
 import type { UsageReport } from '@mesa/core';
 import { money } from '@mesa/core/browser';
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
@@ -46,6 +46,8 @@ export function UsageChart(props: {
   onDays: (days: ChartDays) => void;
   onMode: (mode: ChartMode) => void;
 }) {
+  const tooltipId = useId();
+  const tooltip = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number>();
   const range = props.report.daily.slice(-props.days);
   const format = props.mode === 'cost' ? money : compact;
@@ -111,7 +113,11 @@ export function UsageChart(props: {
             </span>
           ))}
         </div>
-        <div className="relative flex items-end">
+        <fieldset
+          aria-label="Daily bars"
+          className="relative flex min-w-0 items-end"
+          onMouseLeave={() => setHover(undefined)}
+        >
           {[4, 3, 2, 1, 0].map((step) => (
             <span
               key={step}
@@ -126,12 +132,22 @@ export function UsageChart(props: {
               type="button"
               aria-label={`${dayLabel(day.day)}: ${format(stack(day))}`}
               className={cn(
-                'relative z-10 flex h-full flex-1 flex-col-reverse items-center gap-[2px] outline-none',
+                'relative z-10 flex h-full flex-1 flex-col-reverse items-center outline-none',
                 hover === index && 'bg-accent/40',
               )}
               onMouseEnter={() => setHover(index)}
               onFocus={() => setHover(index)}
-              onMouseLeave={() => setHover(undefined)}
+              aria-describedby={hover === index ? tooltipId : undefined}
+              onKeyDown={(event) => {
+                if (hover !== index) return;
+                if (event.key === 'Escape') {
+                  event.stopPropagation();
+                  setHover(undefined);
+                } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  tooltip.current?.scrollBy(0, event.key === 'ArrowDown' ? 40 : -40);
+                }
+              }}
               onBlur={() => setHover(undefined)}
             >
               {series.map((line) =>
@@ -150,10 +166,13 @@ export function UsageChart(props: {
           ))}
           {shown && hover !== undefined && (
             <div
+              key={shown.day}
+              ref={tooltip}
+              id={tooltipId}
               role="tooltip"
-              className="pointer-events-none absolute top-2 z-20 min-w-40 max-w-1/2 rounded-lg border bg-popover px-3 py-2 shadow-xl"
+              className="absolute top-2 z-20 max-h-40 min-w-40 max-w-1/2 overflow-y-auto overscroll-contain rounded-lg border bg-popover px-3 py-2 shadow-xl"
               style={
-                hover > range.length / 2
+                hover >= range.length / 2
                   ? { right: `${((range.length - hover) / range.length) * 100}%` }
                   : { left: `${((hover + 1) / range.length) * 100}%` }
               }
@@ -184,7 +203,7 @@ export function UsageChart(props: {
               )}
             </div>
           )}
-        </div>
+        </fieldset>
         <span />
         <div className="relative">
           {range.map((day, index) =>

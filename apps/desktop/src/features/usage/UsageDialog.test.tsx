@@ -91,7 +91,11 @@ test('the cost chart names models beyond the palette in the legend and on hover'
   const report = {
     ...used,
     breakdown: models,
-    daily: [...used.daily.slice(0, -1), day('2026-09-26', models.slice(-2))],
+    daily: [
+      day('2026-08-25', models),
+      ...used.daily.slice(0, -1),
+      day('2026-09-26', models.slice(-2)),
+    ],
   };
   const { bridge } = fakeBridge({ usage: () => envelope(report) });
   await renderWithMesa(<UsageDialog open onOpenChange={() => {}} onSession={() => {}} />, bridge);
@@ -102,6 +106,13 @@ test('the cost chart names models beyond the palette in the legend and on hover'
   });
   const tooltip = document.querySelector('[aria-label="Daily usage chart"] [role="tooltip"]');
   expect(tooltip?.textContent).toContain('new-model-8$9.00new-model-9$10.00Total$19.00');
+  await click(button('90d'));
+  const crowded = button('Tue, Aug 25: $55.00');
+  await act(async () => crowded?.focus());
+  const breakdown = document.querySelector('[aria-label="Daily usage chart"] [role="tooltip"]');
+  expect(crowded?.getAttribute('aria-describedby')).toBe(breakdown?.id);
+  expect(breakdown?.textContent).toContain('new-model-9$10.00Total$55.00');
+  expect(breakdown?.textContent?.match(/new-model-\d+/g)).toEqual(models.map((row) => row.model));
 });
 
 test('partial totals show what is priced, how many sessions they leave out, and hide empty models', async () => {
