@@ -138,7 +138,7 @@ const SHAPE: [&str; 7] = [
 
 /// request.ts `decisionRequest`: the request in its shape's order, or the usage message naming
 /// every field it gets wrong (`misfit`) and the ones it takes.
-pub fn request(raw: &Value) -> Result<Map<String, Value>, String> {
+fn request(raw: &Value, automatic: bool) -> Result<Map<String, Value>, String> {
     let mut issues: Issues = Vec::new();
     let Value::Object(raw) = raw else {
         let message = format!(
@@ -155,7 +155,13 @@ pub fn request(raw: &Value) -> Result<Map<String, Value>, String> {
         ));
     }
     if let Some(q) = raw.get("query") {
-        text(&mut issues, "query", q, 500);
+        // Match the original turn locally. Only the bounded packet leaves this process.
+        text(
+            &mut issues,
+            "query",
+            q,
+            if automatic { PACKET_CHARS } else { 500 },
+        );
     }
     if let Some(c) = raw.get("candidates") {
         list(&mut issues, "candidates", c, 1, 8, &|issues, path, x| {
@@ -472,6 +478,10 @@ fn advice(e: &Value, shared: &[String]) -> String {
                 "Mesa is not sure which source is relevant, so they stay in their original order{how}."
             ),
             _ if answer == "none" => format!("No vault source is relevant to the query{how}."),
+            // The hook adds the full citation beside the passage, once.
+            _ if e["mode"] == "automatic" => {
+                format!("Recommended{how}{because}. Read it before relying on it.")
+            }
             _ => format!("Most relevant: {answer}{how}{because}. Read it before relying on it."),
         };
     }
@@ -567,13 +577,16 @@ pub fn evaluate_with(
     rationale: Option<&str>,
     how: &How,
 ) -> Option<Done> {
+    let deadline = how
+        .automatic
+        .then(|| std::time::Instant::now() + std::time::Duration::from_secs(how.seconds));
     let mode = if how.automatic {
         "automatic"
     } else {
         "on-demand"
     };
     let id = session["id"].as_str()?.to_owned();
-    let request = match request(raw) {
+    let request = match request(raw, how.automatic) {
         Ok(r) => r,
         Err(message) => return Some(Done::Refused("usage", message)),
     };
@@ -605,8 +618,11 @@ pub fn evaluate_with(
         let goal = session
             .get("goal")
             .and_then(Value::as_str)
+            .map(crate::sessions::start::open::without_brief)
             .map(crate::shared::formats::schema::js_trim)
             .filter(|g| !g.is_empty());
+        // Preview the saved goal with the same filter as prepare and the prompt hook.
+        let require_overlap = how.automatic || query.is_none();
         let Some(query) = query.or(goal).map(str::to_owned) else {
             return Some(Done::Refused(
                 "usage",
@@ -617,7 +633,14 @@ pub fn evaluate_with(
         let file = crate::profile::context::path_of(call, "config");
         let config = crate::profile::config::load(std::path::Path::new(&file))??;
         let vault = config["vault"].as_str()?;
-        let found = match crate::decisions::context::sources_of(call, vault, session, &query)? {
+        let found = match crate::decisions::context::sources_of(
+            call,
+            vault,
+            session,
+            &query,
+            require_overlap,
+            deadline,
+        )? {
             Ok(found) => found,
             Err(failed) => return Some(Done::Refused(failed.code, failed.message)),
         };
@@ -633,7 +656,7 @@ pub fn evaluate_with(
     let mut receipt: Option<(Value, Option<String>)> = None;
     let evaluation = if scoped.as_ref().is_some_and(|s| s.2.is_empty()) {
         // With no source there is nothing to ask.
-        json!({"site": site, "mode": mode, "status": "unavailable", "reason": "the vault holds no source for this session", "latencyMs": 0})
+        json!({"site": site, "mode": mode, "status": "unavailable", "reason": "no eligible vault source matched this query", "latencyMs": 0})
     } else if disabled {
         json!({"site": site, "mode": mode, "status": "unavailable", "reason": format!("decision assistance is off for session {id}"), "latencyMs": 0})
     } else if model == "none" {
@@ -678,7 +701,13 @@ pub fn evaluate_with(
                         config.as_ref(),
                         &state_text,
                         &questions,
-                        how.seconds,
+                        match deadline {
+                            Some(end) => end
+                                .checked_duration_since(std::time::Instant::now())?
+                                .as_secs_f64()
+                                .ceil() as u64,
+                            None => how.seconds,
+                        },
                     )?,
                     Some(r) => {
                         let scope = match crate::decisions::decide::scope(call, None, Some(&id))? {
@@ -766,14 +795,10 @@ pub fn evaluate_with(
         saw(&dir, &id, "tool")?;
     }
     // At relevance the picked source's words shared with the query are the advice's reason.
-    let shared = scoped.as_ref().map_or(Vec::new(), |(query, _, sent)| {
-        sent.iter()
-            .find(|s| evaluation["answer"] == s.id.as_str())
-            .map_or(Vec::new(), |s| {
-                crate::decisions::context::shared_with(query, s)
-            })
-    });
-    let words = advice(&evaluation, &shared);
+    let shared = scoped
+        .as_ref()
+        .and_then(|(_, _, sent)| sent.iter().find(|s| evaluation["answer"] == s.id.as_str()));
+    let words = advice(&evaluation, shared.map_or(&[], |s| &s.shared));
     let mut how: Vec<String> = vec![evaluation["status"].as_str().unwrap_or_default().to_owned()];
     if let Some(m) = evaluation
         .get("model")
