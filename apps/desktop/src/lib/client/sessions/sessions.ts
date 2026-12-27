@@ -30,6 +30,7 @@ import type {
   TreeRow,
   View,
 } from '@mesa/core';
+import type { QuestionAnswer } from '@mesa/core/browser';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { lookArgs, type PatchLook } from '../projects/git';
 import { command, commandWith, commandWithStdin, type Recorded } from '../spec';
@@ -168,15 +169,16 @@ export const sessionsCommands = {
   'sessions.prompt': commandWith<{ id: string }, PendingPrompt>(({ id }) => ['prompt', '--', id]),
   // `--via app` names the app in the receipt; `--prompt` refuses the answer once another waits.
   'sessions.answer': commandWith<
-    { id: string; prompt: string; option?: string; text?: string },
+    { id: string; prompt: string; option?: string; text?: string; answers?: QuestionAnswer[] },
     Recorded<Pick<Answered, 'answered' | 'session' | 'prompt' | 'kind' | 'option' | 'answer'>>
-  >(({ id, prompt, option, text }) => [
+  >(({ id, prompt, option, text, answers }) => [
     'answer',
     '--via',
     'app',
     '--prompt',
     prompt,
     ...(text === undefined ? [] : ['--text', text]),
+    ...(answers === undefined ? [] : ['--answers', JSON.stringify(answers)]),
     '--',
     id,
     ...(option === undefined ? [] : [option]),

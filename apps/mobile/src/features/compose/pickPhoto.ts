@@ -2,27 +2,37 @@ import { IMAGE_MAX } from '@mesa/core/phone';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 
-/** A photo or screenshot ready to send: its local uri to show, and its JPEG as base64. */
-export type Photo = { uri: string; base64: string };
+export const PHOTO_LIMIT = 4;
 
-/** The longest side a photo keeps, and its JPEG quality: an agent reads it, a few hundred KB. */
-const LONGEST = 1600;
-const QUALITY = 0.6;
+/** Keep the originals for retry. Resize just before sending so all photos share one message. */
+export async function pickPhotos(remaining: number) {
+  const picked = await launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsMultipleSelection: true,
+    orderedSelection: true,
+    selectionLimit: remaining,
+    quality: 1,
+  });
+  return picked.assets?.map((asset) => asset.uri) ?? [];
+}
 
-/**
- * A photo the person picks, decoded at most LONGEST on a side and saved as JPEG, so it seals and
- * chunks under the request's limit; none when they cancel.
- */
-export async function pickPhoto(): Promise<Photo | undefined> {
-  const picked = await launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
-  const asset = picked.canceled ? undefined : picked.assets[0];
-  if (!asset) return undefined;
-  const image = await ImageManipulator.manipulate(asset.uri, {
-    maxWidth: LONGEST,
-    maxHeight: LONGEST,
-  }).renderAsync();
-  const saved = await image.saveAsync({ base64: true, compress: QUALITY, format: SaveFormat.JPEG });
-  if (!saved.base64 || saved.base64.length > IMAGE_MAX)
-    throw new Error('That photo is too large to send; try a screenshot or a smaller one.');
-  return { uri: saved.uri, base64: saved.base64 };
+async function jpeg(uri: string, budget: number) {
+  for (const size of [1600, 1080, 720, 480]) {
+    const image = await ImageManipulator.manipulate(uri, {
+      maxWidth: size,
+      maxHeight: size,
+    }).renderAsync();
+    const saved = await image.saveAsync({ base64: true, compress: 0.6, format: SaveFormat.JPEG });
+    if (saved.base64 && saved.base64.length <= budget) return saved.base64;
+  }
+  throw new Error('A photo is too large. Try a smaller one or send fewer photos.');
+}
+
+export async function photoFields(uris: string[]) {
+  if (!uris.length) return {};
+  const images = [];
+  for (const uri of uris) images.push(await jpeg(uri, IMAGE_MAX / uris.length));
+  // An older Mac reads only image. Never retry the turn to negotiate support.
+  const [image, ...extraImages] = images;
+  return extraImages.length ? { image, extraImages } : { image };
 }

@@ -31,9 +31,15 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "step" => crate::phone::answer::detail::step(call, kept, text("id"), text("step")),
         "worktrees" => worktrees(call, text("project")),
         "inbox" => inbox(call),
-        "prompt" => prompt(call, text("id")),
+        "prompt" => prompt(call, text("id"), asked["questions"] == true),
         "prompts" => prompts(call),
-        "send" => reply(call, asked),
+        "send" => {
+            let mut result = reply(call, asked)?;
+            if let Some(extra) = asked["extraImages"].as_array() {
+                result["photos"] = json!(extra.len() + 1);
+            }
+            Ok(result)
+        }
         "answer" => answer_prompt(call, asked),
         "act" => act(call, asked),
         "unqueue" => {
@@ -161,11 +167,18 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         .ok_or_else(|| format!("no session {id}"))?;
     let terminal = row["terminal"] == true;
     let mut text = asked["text"].as_str().unwrap_or_default().to_owned();
+    if !asked["extraImages"].is_null() && asked["image"].as_str().unwrap_or_default().is_empty() {
+        return Err("the first photo is missing".into());
+    }
     if let Some(image) = asked["image"].as_str().filter(|i| !i.is_empty()) {
         if terminal {
             return Err(format!("session {id} is a terminal; it takes no photo"));
         }
+        // Prepare the whole turn before handing it to either delivery path.
         text = photo(call, id, image, &text)?;
+        for extra in asked["extraImages"].as_array().into_iter().flatten() {
+            text = photo(call, id, extra.as_str().ok_or("invalid photo")?, &text)?;
+        }
     }
     let text = text.as_str();
     let yes = asked["yes"] == true;
@@ -190,6 +203,7 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
             )?;
             return Ok(json!({"status": "queued"}));
         }
+        // The normal send gate records the refusal and its decision in the receipt.
     }
     let sent = if terminal {
         let words: &[&str] = if yes { &["type", "--yes"] } else { &["type"] };
@@ -367,6 +381,9 @@ fn answer_prompt(call: &Call, asked: &Value) -> Result<Value, String> {
     if let Some(text) = asked["text"].as_str() {
         words.push(format!("--text={text}"));
     }
+    if asked["answers"].is_array() {
+        words.push(format!("--answers={}", asked["answers"]));
+    }
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     let mut values = vec![id];
     values.extend(asked["option"].as_str());
@@ -427,13 +444,18 @@ pub fn known(call: &Call, id: &str) -> Result<(), String> {
     }
 }
 
-/// answer.ts `prompt`: session `id`'s pending prompt (pendingPrompt), without its session.
-fn prompt(call: &Call, id: &str) -> Result<Value, String> {
+/// answer.ts `prompt`: session `id`'s pending prompt (pendingPrompt), without its session; one of
+/// several `questions` only for a phone that shows them.
+fn prompt(call: &Call, id: &str, questions: bool) -> Result<Value, String> {
     known(call, id)?;
     let read = crate::cli::output::quietly(|| crate::sessions::answer::pending::prompt(call, id));
     let mut prompt = read
         .ok_or_else(|| format!("mesa phone serve does not read session {id}'s prompt in Rust yet"))?
         .map_err(|failed| failed.message)?;
+    if !questions && prompt["questions"].is_array() {
+        let reason = "update Mesa on the phone to answer several questions there";
+        return Ok(json!({"status": "unsupported", "reason": reason}));
+    }
     if let Some(map) = prompt.as_object_mut() {
         map.remove("session");
     }

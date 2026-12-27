@@ -119,6 +119,60 @@ test('a question takes a typed answer too', async () => {
   ]);
 });
 
+test('several questions show one at a time and go together at the end', async () => {
+  const several: PendingPrompt = {
+    ...question,
+    options: [],
+    freeText: false,
+    questions: [
+      { question: 'Tea or coffee?', multi: false, options: question.options },
+      {
+        question: 'What goes with it?',
+        multi: true,
+        options: [
+          { id: '1', label: 'Milk' },
+          { id: '2', label: 'Honey' },
+          { id: '3', label: 'Lemon' },
+        ],
+      },
+    ],
+  };
+  const { bridge, calls } = fakeBridge({
+    prompt: () => envelope(several),
+    answer: () => envelope({ answered: true, prompt: 'q1', receipt: null }),
+  });
+  const byTestId = await renderWithMesa(<PromptCard row={asking} />, bridge);
+  const card = byTestId('session-prompt')[0];
+  expect(card?.textContent).toContain('1 of 2');
+  expect(button('Next')?.disabled).toBe(true);
+  await click(button('Coffee'));
+  await click(button('Next'));
+  expect(card?.textContent).toContain('What goes with it?');
+  await click(button('Milk'));
+  await click(button('Lemon'));
+  await click(button('Back'));
+  expect(button('Coffee')?.getAttribute('aria-checked')).toBe('true');
+  await click(button('Next'));
+  await fill(
+    document.querySelector<HTMLInputElement>('[aria-label="Or type your own answer"]'),
+    'ginger',
+  );
+  expect(calls.filter((c) => c[1] === 'answer')).toEqual([]);
+  await click(button('Send 2 answers'));
+  const sent = calls.find((c) => c[1] === 'answer');
+  expect(sent?.slice(0, 7)).toEqual([
+    '--json',
+    'answer',
+    '--via',
+    'app',
+    '--prompt',
+    'q1',
+    '--answers',
+  ]);
+  expect(JSON.parse(sent?.[7] ?? '')).toEqual([{ option: '2' }, { option: '1,3', text: 'ginger' }]);
+  expect(byTestId('session-prompt')).toHaveLength(0);
+});
+
 test('a stale answer is toasted and the prompt read again; an unqualified one says why', async () => {
   let shown: PendingPrompt = permission;
   const { bridge } = fakeBridge({

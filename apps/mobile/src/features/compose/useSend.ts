@@ -5,7 +5,7 @@ import { haptic } from '@/lib/haptics';
 import { outcomeFeel } from '@/lib/outcomeFeel';
 import { useMac } from '../mac/useMac';
 import { draftOf } from './drafts';
-import type { Photo } from './pickPhoto';
+import { photoFields } from './pickPhoto';
 import { useDraft } from './useDraft';
 
 /** A reply this screen sent: shown at once while it travels, kept once the Mac typed it. */
@@ -14,7 +14,7 @@ export type Outgoing = { key: string; text: string; photo: boolean; sending: boo
 /** What the last send came to: the Mac's answer, or why it failed. */
 type Outcome = { result?: SendResult; error?: string };
 
-type Sending = { text: string; photo?: Photo; yes: boolean };
+type Sending = { text: string; photos: string[]; yes: boolean };
 
 /**
  * Sending session `id`'s draft: a send shows at once (useOptimistic) and settles with the Mac's
@@ -23,19 +23,19 @@ type Sending = { text: string; photo?: Photo; yes: boolean };
  */
 export function useSend(
   id: string,
-  { onSent, restorePhoto }: { onSent: () => void; restorePhoto: (photo: Photo) => void },
+  { onSent, restorePhoto }: { onSent: () => void; restorePhoto: (photos: string[]) => void },
 ) {
   const link = useMac();
   const [draft, setDraft] = useDraft(id);
   const [sent, setSent] = useState<Outgoing[]>([]);
   const [shown, addShown] = useOptimistic(sent, (list, item: Outgoing) => [...list, item]);
-  const [outcome, dispatch] = useActionState(
+  const [outcome, dispatch, pending] = useActionState(
     async (_last: Outcome, input: Sending): Promise<Outcome> => {
-      const item = { key: randomUUID(), text: input.text, photo: Boolean(input.photo) };
+      const item = { key: randomUUID(), text: input.text, photo: input.photos.length > 0 };
       addShown({ ...item, sending: true });
       const rollBack = () => {
         if (!draftOf(id)) setDraft(input.text);
-        if (input.photo) restorePhoto(input.photo);
+        if (input.photos.length) restorePhoto(input.photos);
       };
       try {
         const result = await link.call({
@@ -43,7 +43,7 @@ export function useSend(
           id,
           text: input.text,
           yes: input.yes,
-          ...(input.photo ? { image: input.photo.base64 } : {}),
+          ...(await photoFields(input.photos)),
         });
         // After an await, a state update joins the action's transition only inside startTransition.
         if (result.status === 'sent')
@@ -52,6 +52,17 @@ export function useSend(
         if (result.status === 'sent' || result.status === 'queued' || result.status === 'uncertain')
           onSent();
         else rollBack();
+        if (
+          input.photos.length > 1 &&
+          !result.photos &&
+          (result.status === 'sent' || result.status === 'queued')
+        ) {
+          restorePhoto(input.photos.slice(1));
+          return {
+            result,
+            error: 'This Mac only accepts one photo. The rest are still in your draft.',
+          };
+        }
         return { result };
       } catch (error) {
         haptic('error');
@@ -67,12 +78,12 @@ export function useSend(
     },
     {},
   );
-  /** Sends the draft with `photo`; `yes` past a guardrail ask (Send anyway). */
-  const submit = (photo: Photo | undefined, yes = false) => {
+  /** Sends the draft with photos; `yes` past a guardrail ask (Send anyway). */
+  const submit = (photos: string[] = [], yes = false) => {
     const text = draft.trim();
-    if (!text && !photo) return;
+    if (!text && !photos.length) return;
     setDraft('');
-    startTransition(() => dispatch({ text, photo, yes }));
+    startTransition(() => dispatch({ text, photos, yes }));
   };
-  return { draft, setDraft, shown, outcome, submit };
+  return { draft, setDraft, shown, outcome, pending, submit };
 }

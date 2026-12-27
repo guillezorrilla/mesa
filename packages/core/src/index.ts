@@ -258,7 +258,7 @@ export type { ReceiptEntry } from './receipts/store.js';
 export type { KeptReport, ReportList, ReportsDelivered } from './reports/report-delivery.js';
 export type { Question } from './reports/reports.js';
 export type { Answered } from './sessions/answer/answer.js';
-export type { PendingPrompt, PromptOption } from './sessions/answer/pending.js';
+export type { PendingPrompt, PromptOption, PromptQuestion } from './sessions/answer/pending.js';
 export type { CrewRow } from './sessions/board/crew.js';
 export type { CrewReport, ForeignRow, ManagedRow, SessionRow } from './sessions/board/rows.js';
 export type { TreeRow } from './sessions/board/tree.js';

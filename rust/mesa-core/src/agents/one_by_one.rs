@@ -1,6 +1,17 @@
 //! Several questions an agent asks at once, asked of the person one after another as Mesa answers
 //! one at a time: each has an id of its own, and the answers go back together.
 
+/// The id of the answer to question `at` of the several request `id` asks together.
+pub(crate) fn part(id: &str, at: usize) -> String {
+    format!("{id}:{at}")
+}
+
+/// Whether `id` is a `part`: an answer kept in the journal, which the agent does not hear yet.
+pub(crate) fn is_part(id: &str) -> bool {
+    id.rsplit_once(':')
+        .is_some_and(|(_, at)| !at.is_empty() && at.bytes().all(|b| b.is_ascii_digit()))
+}
+
 #[derive(Clone)]
 pub(crate) struct OneByOne {
     ids: Vec<String>,

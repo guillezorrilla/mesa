@@ -14,6 +14,12 @@ export { BUCKET_LABELS, commentPlace } from '../../prs/buckets.js';
 export { CHECK_STATES } from '../../prs/check-list.js';
 export { REVIEW_WAYS } from '../../prs/defaults.js';
 export { MERGE_LABELS, MERGE_METHODS, type MergeMethod } from '../../prs/merge-methods.js';
+export {
+  type QuestionAnswer,
+  questionSteps,
+  startQuestions,
+} from '../../sessions/answer/draft.js';
+export type { PromptQuestion } from '../../sessions/answer/pending.js';
 export { promptTitle, typedAnswerHint } from '../../sessions/answer/title.js';
 export { projectLabel } from '../../sessions/record/general.js';
 export { reportedWorkerState } from '../../sessions/record/labels.js';

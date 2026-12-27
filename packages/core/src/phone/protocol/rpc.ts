@@ -85,6 +85,10 @@ export const phoneDetail = z.object({
 });
 export type PhoneDetail = z.infer<typeof phoneDetail>;
 
+const promptOptions = z.array(
+  z.object({ id: z.string(), label: z.string(), description: z.string().optional() }),
+);
+
 /** A session's pending prompt (core's PendingPrompt, CONTEXT.md), as the prompt card shows it. */
 export const phonePrompt = z.discriminatedUnion('status', [
   z.object({
@@ -93,10 +97,12 @@ export const phonePrompt = z.discriminatedUnion('status', [
     kind: z.enum(['permission', 'question']),
     tool: z.string().optional(),
     summary: z.string(),
-    options: z.array(
-      z.object({ id: z.string(), label: z.string(), description: z.string().optional() }),
-    ),
+    options: promptOptions,
     freeText: z.boolean(),
+    /** Several questions, or one that takes several choices, for a phone that asked for them. */
+    questions: z
+      .array(z.object({ question: z.string(), multi: z.boolean(), options: promptOptions }))
+      .optional(),
   }),
   z.object({ status: z.literal('unsupported'), reason: z.string() }),
 ]);
@@ -131,13 +137,23 @@ export const phoneCall = z.discriminatedUnion('method', [
   }),
   z.object({ method: z.literal('unwatch'), id: z.string() }),
   z.object({ method: z.literal('mark'), id: z.string(), unread: z.boolean() }),
-  z.object({ method: z.literal('prompt'), id: z.string() }),
+  /**
+   * `questions` says this phone shows a prompt of several questions; without it, as from an older
+   * one, the Mac calls such a prompt unsupported.
+   */
+  z.object({ method: z.literal('prompt'), id: z.string(), questions: z.boolean().optional() }),
   z.object({
     method: z.literal('answer'),
     id: z.string(),
     prompt: z.string(),
     option: z.string().optional(),
     text: z.string().max(4000).optional(),
+    /** Every answer to a prompt of several questions, in order, in place of the two above. */
+    answers: z
+      .array(z.object({ option: z.string().optional(), text: z.string().max(4000).optional() }))
+      .min(1)
+      .max(20)
+      .optional(),
   }),
   ...crewCalls,
   ...inboxCalls,

@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::agents::reading::prompt_readers::Asked;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -30,6 +31,9 @@ pub struct Prompt {
     pub summary: String,
     pub options: Vec<Choice>,
     pub free_text: Option<String>,
+    /// What it asks when that is several questions, or one that takes several choices; the
+    /// options are then each question's own.
+    pub questions: Vec<Asked>,
 }
 
 /// `readPrompt`'s answer: the record, its window, the prompt shown and its id, and whether
@@ -69,7 +73,7 @@ pub fn read(call: &Call, id: &str) -> Option<Result<Read, Failure>> {
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let target = (text(&r["tmux"]["session"]), text(&r["tmux"]["window"]));
     let socket = crate::sessions::window::tmux::socket(call)?;
-    let tail = match capture(&socket, (&target.0, &target.1), TAIL_LINES) {
+    let tail = match self::tail(&socket, (&target.0, &target.1)) {
         Ok(tail) => tail,
         Err(failed) => return Some(Err(Failure::new(failed.code, failed.message))),
     };
@@ -98,6 +102,14 @@ pub fn read(call: &Call, id: &str) -> Option<Result<Read, Failure>> {
     }))
 }
 
+/// The end of a window's screen, as far up as the readers look.
+pub(crate) fn tail(
+    socket: &str,
+    target: (&str, &str),
+) -> Result<String, crate::sessions::window::tmux::Failed> {
+    capture(socket, target, TAIL_LINES)
+}
+
 /// backend.ts `capturePane`: the last `lines` lines, trailing blank lines dropped.
 pub fn capture(
     socket: &str,
@@ -118,10 +130,13 @@ pub fn capture(
 
 /// `promptId`: the event before the prompt and what it asks, hashed.
 fn prompt_id(event: Option<&Map<String, Value>>, p: &Prompt) -> String {
+    let several = p.questions.iter().flat_map(|q| &q.choices);
     let labels: Vec<Value> = p
         .options
         .iter()
-        .map(|o| o.option["label"].clone())
+        .map(|o| &o.option)
+        .chain(several)
+        .map(|o| o["label"].clone())
         .collect();
     let at = event.map_or(Value::Null, |e| e["at"].clone());
     let text = crate::shared::formats::js_json::compact(&json!([at, p.kind, p.summary, labels]));
@@ -144,6 +159,7 @@ pub fn claude_permission_id(event: &Map<String, Value>) -> Option<String> {
         summary: crate::agents::reading::prompt_readers::tool_summary(tool, input),
         options: crate::agents::reading::prompt_readers::allow_deny("1"),
         free_text: None,
+        questions: Vec::new(),
     };
     Some(prompt_id(Some(event), &prompt))
 }
@@ -158,6 +174,13 @@ fn said(data: &Value) -> String {
     let (id, key) = (s(&data["session"]), s(&data["id"]));
     let kind = s(&data["kind"]);
     let mut text = vec![format!("{kind} {key}: {}", s(&data["summary"]))];
+    if let Some(questions) = data["questions"].as_array() {
+        text.extend(crate::sessions::answer::questions::listed(questions));
+        text.push(format!(
+            "answer one: mesa answer {id} --question <n> --option <options, as 1,3> --prompt {key}"
+        ));
+        return text.join("\n");
+    }
     for o in data["options"].as_array().into_iter().flatten() {
         text.push(format!("  {}: {}", s(&o["id"]), s(&o["label"])));
     }
@@ -213,6 +236,10 @@ pub fn prompt(call: &Call, id: &str) -> Option<Result<Value, Failure>> {
     let options: Vec<Value> = p.options.iter().map(|o| o.option.clone()).collect();
     data.insert("options".into(), json!(options));
     data.insert("freeText".into(), json!(p.free_text.is_some()));
+    if !p.questions.is_empty() {
+        let questions = crate::sessions::answer::questions::shown(&p.questions);
+        data.insert("questions".into(), questions);
+    }
     Some(Ok(Value::Object(data)))
 }
 

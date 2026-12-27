@@ -127,6 +127,11 @@ export { PROMPT_ONLY, promptGuarded } from './prs/review-guard.js';
 export { canPost, reviewing, reviewsOf } from './prs/review-sessions.js';
 export { parseChangelog, RELEASE_GROUPS, type ReleaseNotes } from './release/notes.js';
 export { type CommandId, type SearchHit, searchWorkspace } from './search/search.js';
+export {
+  type QuestionAnswer,
+  questionSteps,
+  startQuestions,
+} from './sessions/answer/draft.js';
 export { promptTitle, typedAnswerHint } from './sessions/answer/title.js';
 export {
   KEEP_AWAKE_LABELS,
