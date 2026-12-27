@@ -15,13 +15,9 @@ export { CHECK_STATES } from '../../prs/check-list.js';
 export { REVIEW_WAYS } from '../../prs/defaults.js';
 export { MERGE_LABELS, MERGE_METHODS, type MergeMethod } from '../../prs/merge-methods.js';
 export {
-  type AnswerDraft,
-  hasAnswer,
-  NO_ANSWER,
   type QuestionAnswer,
-  toAnswer,
-  withOption,
-  withText,
+  questionSteps,
+  startQuestions,
 } from '../../sessions/answer/draft.js';
 export type { PromptQuestion } from '../../sessions/answer/pending.js';
 export { promptTitle, typedAnswerHint } from '../../sessions/answer/title.js';

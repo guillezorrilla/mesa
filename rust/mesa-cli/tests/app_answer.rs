@@ -81,7 +81,77 @@ fn answer_question_of_several_choices() {
     let shown = live.tmux(&["-L", "mesa-default", "capture-pane", "-p", "-t", &window]);
     let shown = String::from_utf8_lossy(&shown.stdout).into_owned();
     assert!(shown.contains("sent [✔ ✔]"), "{shown}");
+    let retry = answer(&["--answers", r#"[{"option":"1,3"}]"#, "--prompt", id]);
+    assert_eq!(retry["error"]["details"]["stale"], true, "{retry}");
     assert_eq!(common::holding(&live.home, given).len(), 1);
+}
+
+#[test]
+fn concurrent_structured_answers_send_both_questions_once() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+
+    let live = Live::new();
+    let id = "a1b2c3d4";
+    live.session(id, json!({"view": "structured"}));
+    let input = json!({"questions": [
+        {"question": "Which boat?", "options": [{"label": "Skiff"}]},
+        {"question": "Which gear?", "options": [{"label": "Nets"}]}
+    ]});
+    let event = json!({"at": "t", "event": {"type": "control_request", "request_id": "r1",
+        "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": input}}});
+    let journal = format!(".mesa/default/sessions/journals/{id}.jsonl");
+    live.write(&journal, &format!("{event}\n"));
+    let hosts = live.home.join(".mesa/default/hosts");
+    std::fs::create_dir_all(&hosts).unwrap();
+    let host = UnixListener::bind(hosts.join(format!("{id}.sock"))).unwrap();
+    host.set_nonblocking(true).unwrap();
+
+    std::thread::scope(|scope| {
+        for n in ["1", "2"] {
+            let live = &live;
+            scope.spawn(move || {
+                let args = [
+                    "answer",
+                    id,
+                    "--question",
+                    n,
+                    "1",
+                    "--prompt",
+                    "r1",
+                    "--json",
+                ];
+                live.json(&args, &[]);
+            });
+        }
+        // Each caller reads the journal before its ping. The first part must be kept before
+        // the other caller reads, whichever reached the host first.
+        for expected in ["ping", "allow", "ping", "allow"] {
+            let mut socket = None;
+            until("host request", || {
+                socket = host.accept().ok();
+                socket.is_some()
+            });
+            let (mut stream, _) = socket.unwrap();
+            stream.set_nonblocking(false).unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let request: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(request["type"], expected, "{request}");
+            if expected == "allow" {
+                let sent = json!({"at": "t", "sent": request});
+                live.write(&journal, &format!("{}{sent}\n", live.read(&journal)));
+            }
+            stream.write_all(b"{\"ok\":true}\n").unwrap();
+        }
+    });
+    let lines = live.read(&journal);
+    let last: Value = serde_json::from_str(lines.lines().next_back().unwrap()).unwrap();
+    assert_eq!(last["sent"]["requestId"], "r1");
+    assert_eq!(
+        last["sent"]["input"]["answers"],
+        json!({"Which boat?": "Skiff", "Which gear?": "Nets"})
+    );
 }
 
 #[test]

@@ -247,6 +247,11 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
                     let together = asked_questions(Some(&e["input"]))
                         .filter(|_| agent == "claude" && e["toolName"] == "AskUserQuestion")
                         .filter(|asked| asked.len() > 1 || asked[0].multi)
+                        // updatedInput.answers uses the question text as its key.
+                        .filter(|asked| {
+                            let mut keys = std::collections::HashSet::new();
+                            asked.iter().all(|q| keys.insert(&q.text))
+                        })
                         .unwrap_or_default();
                     let ids = match together.len() {
                         0 | 1 => vec![request_id.clone()],
@@ -593,6 +598,21 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn structured_questions_with_the_same_answer_key_are_unsupported() {
+        let input = json!({"questions": [
+            {"header": "Boat", "question": "Which one?", "options": [{"label": "Skiff"}]},
+            {"header": "Gear", "question": "Which one?", "options": [{"label": "Nets"}]}
+        ]});
+        let event = json!({"at": "t", "event": {"type": "control_request", "request_id": "r1",
+            "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": input}}})
+        .to_string();
+        let prompt = journal_prompt(&[&event], "a1b2c3d4", "claude")
+            .unwrap()
+            .unwrap();
+        assert_eq!(prompt["status"], "unsupported");
     }
 
     #[test]

@@ -15,6 +15,9 @@ struct Fake {
     sent: bool,
     /// Keys that reached what is behind the dialog.
     stray: usize,
+    /// Close the dialog on this key, leaving a different screen behind it.
+    close_on: Option<&'static str>,
+    behind: &'static str,
 }
 
 impl Fake {
@@ -30,6 +33,8 @@ impl Fake {
             at: 0,
             sent: false,
             stray: 0,
+            close_on: None,
+            behind: "──────\n❯\n──────\n  manual mode on",
         }
     }
 
@@ -71,6 +76,10 @@ impl Pane for Fake {
             self.stray += 1;
             return Ok(());
         }
+        if self.close_on == Some(key) {
+            self.sent = true;
+            return Ok(());
+        }
         if self.tab == self.questions.len() {
             match key {
                 "1" => self.sent = true,
@@ -91,6 +100,11 @@ impl Pane for Fake {
                 self.typed[self.tab].clear();
                 self.ticks[self.tab][field] = false;
             }
+            "Enter" if self.at == field && multi => {
+                self.ticks[self.tab][field] = true;
+                self.at = field + 1;
+            }
+            "Enter" if self.at == field => self.choose(field),
             "Enter" if self.at == field + 1 => self.next(),
             // In the field and on the button, these keys choose nothing.
             _ if self.at >= field => {}
@@ -102,22 +116,17 @@ impl Pane for Fake {
         Ok(())
     }
 
-    fn enter(&mut self, text: &str) -> Result<(), Failed> {
+    fn type_text(&mut self, text: &str) -> Result<(), Failed> {
         let (tab, field) = (self.tab, self.questions[self.tab].choices.len());
         assert_eq!(self.at, field, "typed outside the field");
         self.typed[tab].push_str(text);
-        if self.questions[tab].multi {
-            self.ticks[tab][field] = true;
-            self.at = field + 1;
-        } else {
-            self.choose(field);
-        }
+        self.sent = self.close_on == Some("type");
         Ok(())
     }
 
     fn read(&mut self) -> Result<String, Failed> {
         if self.sent {
-            return Ok("──────\n❯\n──────\n  manual mode on".into());
+            return Ok(self.behind.into());
         }
         let mut out = "an older line\n──────\n  Ask  Boat   Gear   Submit\n\n".to_owned();
         if self.tab == self.questions.len() {
@@ -252,4 +261,46 @@ fn a_dialog_that_went_away_gets_no_key() {
     pane.sent = true;
     assert!(give(&mut pane, &asked, &[(0, reply(&[0], None))]).is_err());
     assert_eq!(pane.stray, 0);
+}
+
+#[test]
+fn losing_the_question_mid_answer_stops_before_the_next_key() {
+    let asked = questions(false);
+    for (key, behind, answer) in [
+        ("Down", "❯ composer", reply(&[], Some("rope"))),
+        ("type", "❯ composer", reply(&[], Some("rope"))),
+        (
+            "1",
+            "1. [✔] Nets\n2. [ ] Lamps\nspace to toggle · esc to cancel",
+            reply(&[0, 1], None),
+        ),
+        (
+            "Right",
+            "❯ Submit\nenter to confirm · esc to cancel",
+            reply(&[0], None),
+        ),
+    ] {
+        let mut pane = Fake::new(&asked);
+        pane.close_on = Some(key);
+        pane.behind = behind;
+        assert!(give(&mut pane, &asked, &[(0, answer)]).is_err(), "{key}");
+        assert!(pane.sent, "{key}");
+        assert_eq!(pane.stray, 0, "{key}");
+    }
+}
+
+#[test]
+fn an_ambiguous_or_truncated_summary_is_never_sent() {
+    let mut asked = questions(true);
+    asked[1].header = asked[0].header.clone();
+    let mut pane = Fake::new(&asked);
+    let replies = [(0, reply(&[0], None)), (2, reply(&[0], None))];
+    assert!(give(&mut pane, &asked, &replies).is_err());
+    assert!(!pane.sent);
+
+    let asked = questions(true);
+    let mut pane = Fake::new(&asked);
+    pane.questions[1].header = "Missing".into();
+    assert!(give(&mut pane, &asked, &replies).is_err());
+    assert!(!pane.sent);
 }
