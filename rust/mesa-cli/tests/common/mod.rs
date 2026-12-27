@@ -43,6 +43,14 @@ use std::time::{Duration, Instant};
 use regex::Regex;
 use serde_json::Value;
 
+pub fn now() -> String {
+    let date = Command::new("date")
+        .args(["-u", "+%Y-%m-%dT%H:%M:%S.000Z"])
+        .output()
+        .unwrap();
+    String::from_utf8(date.stdout).unwrap().trim().to_owned()
+}
+
 const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/cases");
 // Files every case's home starts with, by their path under the home.
 const HOME_FILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/home");

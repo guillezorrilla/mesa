@@ -1,4 +1,4 @@
-//! What Claude Code's transcripts and Codex's rollouts say they charged: agents/claude/usage.ts
+//! What each agent's transcripts say it charged: agents/claude/usage.ts
 //! (`claudeUsageFiles`, `claudeReading`, `claudeUsage`) and agents/codex/usage.ts (`codexUsage`), with
 //! each agent's transcript lookup (claude `transcriptFile`, codex `rolloutForThread`). `None` is
 //! unsure: a line serde_json refuses where JSON.parse may not, a time V8 may read another way.
@@ -122,13 +122,14 @@ fn js_string(v: &Value) -> Option<String> {
     })
 }
 
-/// The readings in `files`: `Ok(None)` when unsure, `Err` when a file does not read.
+/// The readings in `files` and whether every reply was readable: `Ok(None)` when unsure, `Err` when a file does not read.
 pub fn read(
     agent: &str,
     files: &[PathBuf],
     session: &str,
     native: &str,
-) -> std::io::Result<Option<Vec<Row>>> {
+) -> std::io::Result<Option<(Vec<Row>, bool)>> {
+    let mut complete = true;
     let mut rows = Vec::new();
     let mut at = HashMap::new();
     // One file at a time: a session's transcripts can be gigabytes together.
@@ -137,13 +138,80 @@ pub fn read(
             .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
         let sure = match agent {
             "claude" => claude(lines(&text), session, native, &mut rows, &mut at),
+            "antigravity" => {
+                complete &= antigravity(lines(&text), session, native, &mut rows);
+                Some(())
+            }
             _ => codex(lines(&text), session, native, &mut rows),
         };
         if sure.is_none() {
             return Ok(None);
         }
     }
-    Ok(Some(rows))
+    Ok(Some((rows, complete)))
+}
+
+/// Antigravity records uncached input and cache reads separately, one reading per reply.
+fn antigravity<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    session: &str,
+    native: &str,
+    rows: &mut Vec<Row>,
+) -> bool {
+    use crate::agents::antigravity::lines::model_and_effort;
+    use crate::usage::ledger::Tokens;
+    let mut complete = true;
+    for line in lines {
+        if !line.contains("PLANNER_RESPONSE") {
+            continue;
+        }
+        let Some(Some(entry)) = parsed(line) else {
+            complete = false;
+            continue;
+        };
+        let text = |key: &str| entry.get(key).and_then(Value::as_str);
+        if text("source") != Some("MODEL") || text("type") != Some("PLANNER_RESPONSE") {
+            continue;
+        }
+        let step = entry.get("step_index").and_then(Value::as_u64);
+        let at = text("created_at").and_then(crate::shared::formats::schema::iso_offset_ms);
+        let (Some(step), Some(at)) = (step, at) else {
+            complete = false;
+            continue;
+        };
+        let tokens = |key: &str| count(entry.get(key)).map(|n| n as u64);
+        // A partial rewrite must not replace a good reading already in the ledger.
+        let (Some(input), Some(output), Some(cached)) = (
+            tokens("input_tokens"),
+            tokens("output_tokens"),
+            tokens("cache_read_tokens"),
+        ) else {
+            complete = false;
+            continue;
+        };
+        rows.push(Row {
+            id: format!("antigravity:{native}:{step}"),
+            session: session.into(),
+            agent: "antigravity".into(),
+            native_session_id: native.into(),
+            model: text("model").map(|id| model_and_effort(id).0.to_owned()),
+            at: crate::shared::state::iso(at),
+            source: "antigravity-transcript".into(),
+            tier: None,
+            tokens: Tokens {
+                input: Some(input),
+                output: Some(output),
+                cache_read: Some(cached),
+                cache_write: Some(0),
+                ..Tokens::default()
+            },
+            price_version: None,
+            estimated_cost_usd: None,
+            org: None,
+            person: None,
+        });
+    }
+    complete
 }
 
 /// `claudeUsage`: each line's reading (`claudeReading`) added to `rows`, a repeated message id

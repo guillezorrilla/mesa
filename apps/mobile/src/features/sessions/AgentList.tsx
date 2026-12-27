@@ -1,11 +1,12 @@
 import type { PhoneBot, PhoneGate, PhoneRow } from '@mesa/core/phone';
 import { router } from 'expo-router';
 import Bot from 'lucide-react-native/icons/bot';
-import { type ReactNode, use, useState } from 'react';
+import { type ReactNode, use } from 'react';
 import { RefreshControl, SectionList, View } from 'react-native';
 import { CardSlice } from '@/components/CardSlice';
 import { EmptyState } from '@/components/EmptyState';
 import { GroupHeader } from '@/components/GroupHeader';
+import { useGroupFolds } from '@/lib/useGroupFolds';
 import { useNow } from '@/lib/useNow';
 import { BotGroup } from '../bots/BotGroup';
 import { visibleBots } from '../bots/botRows';
@@ -23,15 +24,7 @@ import {
 } from './agentRows';
 import { agentsEmpty } from './agentsEmpty';
 import { AgentBlock } from './blocks/AgentBlock';
-import {
-  type Block,
-  blockKey,
-  blocksOf,
-  crewPicks,
-  filterBlocks,
-  groupBlocks,
-  isGate,
-} from './blocks/agentBlocks';
+import { blockKey, blocksOf, filterBlocks, groupBlocks, isGate } from './blocks/agentBlocks';
 import { OfflineNote } from './OfflineNote';
 
 /**
@@ -77,16 +70,7 @@ export function AgentList({
   const nameOf = (mac: string) => macs.find((m) => m.id === mac)?.name;
   const shownGates = gates.filter((gate) => !shown.mac || gate.mac === shown.mac);
   const now = useNow();
-  const [last, setPicked] = useState(() => crewPicks(shown));
-  const picked = crewPicks(shown, last);
-  if (picked !== last) setPicked(picked);
-  const scope = (block: Block) => (block.found ? 'found' : 'normal');
-  const isOpen = (block: Block) =>
-    picked[scope(block)].get(blockKey(block)) ?? Boolean(block.found);
-  const toggle = (block: Block) => {
-    const key = scope(block);
-    setPicked({ ...picked, [key]: new Map(picked[key]).set(blockKey(block), !isOpen(block)) });
-  };
+  const fold = useGroupFolds(shown);
   return (
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
@@ -130,8 +114,7 @@ export function AgentList({
               group={section.key}
               place={placeOf(item.row.project, several ? nameOf(item.row.mac) : undefined)}
               now={now}
-              open={isOpen(item)}
-              onToggle={() => toggle(item)}
+              {...fold(blockKey(item), item.found ? 'found' : 'normal', !!item.found)}
               onOpen={({ id, mac }) =>
                 router.push({ pathname: '/agents/[id]', params: { id, mac } })
               }

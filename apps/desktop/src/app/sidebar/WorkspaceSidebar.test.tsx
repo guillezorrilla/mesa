@@ -107,6 +107,18 @@ test('Reviews opened from a project stays on it past a pull request, until the s
   expect(narrowed()).toBe('');
 });
 
+test('Crew stays folded when the sidebar switches to the rail and back', async () => {
+  const byTestId = await sidebar([
+    inState('coord001', 'amber', 'idle'),
+    inState('child001', 'amber', 'working', { parent: 'coord001', parentNow: 'coord001' }),
+  ]);
+  await click(byTestId('sidebar-crew')[0]);
+  await click(labelled('Collapse sidebar'));
+  await click(labelled('Expand sidebar'));
+  expect(byTestId('sidebar-crew')[0]?.getAttribute('aria-expanded')).toBe('false');
+  expect(byTestId('sidebar-worker')).toHaveLength(0);
+});
+
 test('the rail shows the five most pressing projects, waiting first, and the rest behind +N', async () => {
   const byTestId = await sidebar([
     inState('aaaaaaaa', 'dune', 'working'),

@@ -3,53 +3,61 @@ import { router } from 'expo-router';
 import { type ReactNode, use } from 'react';
 import { RefreshControl, SectionList, View } from 'react-native';
 import { CardSlice } from '@/components/CardSlice';
-import { CountChips } from '@/components/CountChips';
 import { ErrorNote } from '@/components/ErrorNote';
 import { GroupHeader } from '@/components/GroupHeader';
 import { StateDot } from '@/components/StateDot';
 import { Text } from '@/components/ui/text';
-import { ALL, keptChoice } from '@/lib/keptChoice';
 import { useKept } from '@/lib/useKept';
+import { useNow } from '@/lib/useNow';
 import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import type { MacRead } from '../mac/tryCall';
+import { WorkFilters } from '../work/WorkFilters';
 import { PrRow } from './PrRow';
-import { bucketChoices, groupPrs } from './prGroups';
+import { prQueue } from './prGroups';
 import { bucketColor } from './prText';
 
-/**
- * The queue grouped by bucket, most urgent first, under `header` and the buckets as counted chips
- * (the picked one kept across visits), each PR opening its screen.
- */
+/** The review queue, most urgent first, with the last project and status kept across visits. */
 export function PrList({
   answer,
   header,
+  query = '',
   refreshing,
   onRefresh,
 }: {
   answer: Promise<MacRead<CallResult<'prs'>>>;
   header?: ReactNode;
+  query?: string;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
   const { result, error, keptAt } = use(answer);
-  const now = Date.now();
-  const [kept, setBucket] = useKept('prs.bucket');
-  const sections = groupPrs(result?.prs ?? []);
-  const choices = bucketChoices(sections);
-  const bucket = keptChoice(choices, kept);
+  const now = useNow();
+  const [keptProject, setProject] = useKept('prs.project');
+  const [keptBucket, setBucket] = useKept('prs.bucket');
+  const { projects, project, buckets, bucket, sections } = prQueue(
+    result?.prs ?? [],
+    keptProject,
+    keptBucket,
+    query,
+  );
   return (
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
       className="flex-1 bg-background"
       contentContainerClassName="pb-4"
-      sections={bucket === ALL ? sections : sections.filter((s) => s.key === bucket)}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      sections={sections}
       keyExtractor={(pr) => `${pr.project}#${pr.number}`}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       ListHeaderComponent={
         <>
           {header}
-          {choices.length ? (
-            <CountChips label="Status" choices={choices} value={bucket} onChange={setBucket} />
+          {projects.length > 1 ? (
+            <WorkFilters
+              project={{ choices: projects, value: project, onChange: setProject }}
+              filter={{ label: 'Status', choices: buckets, value: bucket, onChange: setBucket }}
+            />
           ) : null}
           {error || keptAt || result?.problems.length ? (
             <View className="gap-2 px-4 pb-2">
@@ -66,7 +74,9 @@ export function PrList({
       ListEmptyComponent={
         result ? (
           <Text className="px-4 py-8 text-center text-muted-foreground">
-            No pull request needs you.
+            {result.prs.length
+              ? 'No pull requests match your search.'
+              : 'No pull request needs you.'}
           </Text>
         ) : undefined
       }

@@ -61,7 +61,7 @@ const SIGKILL: i32 = 9;
 /// How a launched program ended: never started, killed at its timeout, or exited.
 enum Launched {
     NoStart(std::io::Error),
-    /// Its stderr so far (empty when killed with SIGKILL, which no caller reads).
+    /// Its stderr so far, or the combined check output for a private process group.
     TimedOut(Vec<u8>),
     Done(std::process::ExitStatus, Vec<u8>, Vec<u8>),
 }
@@ -82,7 +82,7 @@ fn launch(
     input: Option<&[u8]>,
     signal: i32,
 ) -> Option<Launched> {
-    launch_reading(command, seconds, input, signal, u64::MAX, &|| false)
+    launch_reading(command, seconds, input, signal, u64::MAX, &|| false, false)
 }
 
 /// `launch` that keeps at most `most` bytes of its output: past them its pipe closes, which ends it.
@@ -94,9 +94,14 @@ fn launch_reading(
     signal: i32,
     most: u64,
     stopped: &dyn Fn() -> bool,
+    group: bool,
 ) -> Option<Launched> {
     if let Err(refused) = allowed(command) {
         return Some(Launched::NoStart(refused));
+    }
+    if group {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
     }
     let spawned = command
         .stdin(if input.is_some() {
@@ -133,15 +138,31 @@ fn launch_reading(
     let start = Instant::now();
     let mut killed = false;
     let status = loop {
-        if let Some(status) = child.try_wait().ok()? {
+        // A background check may hold the pipes after its shell exits. Keep the group leader unreaped until EOF.
+        if (!group || (stdout.is_finished() && stderr.is_finished()))
+            && let Some(status) = child.try_wait().ok()?
+        {
             break status;
         }
         if !killed && (start.elapsed() > Duration::from_secs(seconds) || stopped()) {
             if signal == SIGKILL {
-                // Nothing reads a killed run's output: not waiting on its pipes, which a
-                // descendant may still hold open.
-                let _ = child.kill();
+                if group {
+                    // SAFETY: the unreaped child leads this private process group.
+                    unsafe { kill(-(child.id() as i32), SIGKILL) };
+                } else {
+                    let _ = child.kill();
+                }
                 let _ = child.wait();
+                if group {
+                    // A check redirects both streams to stdout. An escaped child may still hold it open.
+                    let until = Instant::now() + Duration::from_millis(100);
+                    while !stdout.is_finished() && Instant::now() < until {
+                        thread::sleep(Duration::from_millis(2));
+                    }
+                    if stdout.is_finished() {
+                        return Some(Launched::TimedOut(stdout.join().ok()?.ok()?));
+                    }
+                }
                 return Some(Launched::TimedOut(Vec::new()));
             }
             // SAFETY: the pid is this process's own child, not yet waited on.
@@ -224,6 +245,46 @@ pub fn run_in(
     )
 }
 
+pub(crate) const OUTPUT_OVERFLOW: &str = "output exceeded 64 MB";
+
+/// A preview command and its subprocesses share cancellation and timeout.
+pub(crate) fn run_group(
+    name: &str,
+    args: &[&str],
+    seconds: u64,
+    cwd: &str,
+    stopped: &dyn Fn() -> bool,
+) -> Option<Ran> {
+    if stopped() {
+        return None;
+    }
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    let mut cmd = Command::new(program(name));
+    cmd.args(args).current_dir(cwd);
+    let launched = launch_reading(&mut cmd, seconds, None, SIGKILL, LIMIT + 1, stopped, true)?;
+    if let Launched::TimedOut(out) = launched {
+        return Some(Ran {
+            ok: false,
+            code: None,
+            stdout: String::from_utf8_lossy(&out).into_owned(),
+            stderr: String::new(),
+            failed: format!("{name} did not answer within {seconds} s"),
+        });
+    }
+    if let Launched::Done(_, out, err) = &launched
+        && (out.len() + err.len()) as u64 > LIMIT
+    {
+        return Some(Ran {
+            ok: false,
+            code: None,
+            stdout: String::from_utf8_lossy(&out[..out.len().min(LIMIT as usize)]).into_owned(),
+            stderr: OUTPUT_OVERFLOW.into(),
+            failed: command_failed(name, args),
+        });
+    }
+    ran(launched, command_failed(name, args))
+}
+
 /// A run that exited, its output decoded as execFile decodes it; anything else is `None`.
 fn ran(launched: Launched, failed: String) -> Option<Ran> {
     match launched {
@@ -279,7 +340,7 @@ pub(crate) fn bytes_of(
     most: u64,
 ) -> Option<Option<(bool, Vec<u8>)>> {
     let input = input.map(str::as_bytes);
-    match launch_reading(command, seconds, input, SIGKILL, most, &|| false)? {
+    match launch_reading(command, seconds, input, SIGKILL, most, &|| false, false)? {
         Launched::Done(status, out, _) => Some(Some((status.success(), out))),
         Launched::TimedOut(_) => Some(None),
         Launched::NoStart(_) => None,
@@ -476,6 +537,7 @@ pub fn exec_with(
             SIGTERM,
             u64::MAX,
             stopped,
+            false,
         )? {
             Launched::NoStart(e) if e.raw_os_error().is_none() => Outcome::Failed(e.to_string()),
             Launched::NoStart(e) => {

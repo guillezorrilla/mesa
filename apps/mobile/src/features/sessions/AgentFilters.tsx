@@ -4,8 +4,9 @@ import Monitor from 'lucide-react-native/icons/monitor';
 import { View } from 'react-native';
 import { Chip } from '@/components/Chip';
 import { SheetPicker } from '@/components/SheetPicker';
+import { projectChoices } from '../../lib/projectChoices';
 import type { Mac } from '../mac/macsContext';
-import { type OnMac, projectChoices, type RowFilter } from './agentRows';
+import type { OnMac, RowFilter } from './agentRows';
 
 /** What the list shows of `rows`: a project, a Mac when several are paired, and Unread only. */
 export function AgentFilters({
@@ -27,8 +28,10 @@ export function AgentFilters({
       <SheetPicker
         label="Project"
         icon={Folder}
-        all={{ label: 'All projects', count: count(filter.mac) }}
-        choices={projectChoices(rows, filter.mac)}
+        choices={[
+          { value: undefined, label: 'All projects', count: count(filter.mac) },
+          ...projectChoices(rows, filter.mac),
+        ]}
         value={filter.project}
         onChange={(project) => onChange({ ...filter, project })}
       />
@@ -36,12 +39,14 @@ export function AgentFilters({
         <SheetPicker
           label="Mac"
           icon={Monitor}
-          all={{ label: 'All Macs', count: count(undefined, filter.project) }}
-          choices={macs.map((mac) => ({
-            value: mac.id,
-            label: mac.name,
-            count: count(mac.id, filter.project),
-          }))}
+          choices={[
+            { value: undefined, label: 'All Macs', count: count(undefined, filter.project) },
+            ...macs.map((mac) => ({
+              value: mac.id,
+              label: mac.name,
+              count: count(mac.id, filter.project),
+            })),
+          ]}
           value={filter.mac}
           onChange={(mac) => onChange({ ...filter, mac })}
         />

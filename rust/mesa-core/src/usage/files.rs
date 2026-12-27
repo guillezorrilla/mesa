@@ -15,6 +15,8 @@ use serde_json::{Map, Value};
 
 use super::ledger::{Ledger, Row, hook_of, merge, source_of, without};
 
+// Earlier Mesa releases reject a whole ledger containing an unfamiliar source.
+const ANTIGRAVITY: &str = ".antigravity";
 const STAMPS: &str = "stamps.json";
 /// The sessions a removal is taking out, there only while it runs.
 const REMOVING: &str = "removing.json";
@@ -71,6 +73,7 @@ pub(super) fn months(file: &Path) -> Vec<(String, PathBuf)> {
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
             let month = name.strip_suffix(".json")?;
+            let month = month.strip_suffix(ANTIGRAVITY).unwrap_or(month);
             let (year, number) = month.split_once('-')?;
             let digits = |s: &str, n| s.len() == n && s.bytes().all(|b| b.is_ascii_digit());
             (digits(year, 4) && digits(number, 2)).then(|| (month.to_owned(), entry.path()))
@@ -142,12 +145,20 @@ pub fn read(file: &Path) -> Option<(Ledger, Seen)> {
         hooks: stamps.hooks,
     };
     let mut stale = BTreeSet::new();
+    let mut prior = None;
     for (name, path) in months(file) {
         let rows: Vec<Row> = json(&path)?.unwrap_or_default();
         for row in rows.iter().filter(|row| month(row) != name) {
             stale.extend([name.clone(), month(row).to_owned()]);
         }
+        let start = ledger.rows.len();
         ledger.rows.extend(rows);
+        if let Some((previous, from)) = prior
+            && previous == name
+        {
+            super::ledger::sort(&mut ledger.rows[from..]);
+        }
+        prior = Some((name, start));
     }
     if !valid(&ledger) {
         return None;
@@ -194,11 +205,16 @@ fn gone(path: &Path) -> Option<()> {
 /// The files of `months` with their part of `rows`; the folder is there.
 fn save_months(file: &Path, rows: &[Row], months: &BTreeSet<String>) -> Option<()> {
     for name in months {
-        let path = folder(file).join(format!("{name}.json"));
-        let rows: Vec<&Row> = rows.iter().filter(|r| month(r) == name).collect();
-        match rows.is_empty() {
-            true => gone(&path)?,
-            false => write(&path, &rows)?,
+        let (agy, other): (Vec<_>, Vec<_>) = rows
+            .iter()
+            .filter(|r| month(r) == name)
+            .partition(|r| r.source == "antigravity-transcript");
+        for (suffix, rows) in [(ANTIGRAVITY, agy), ("", other)] {
+            let path = folder(file).join(format!("{name}{suffix}.json"));
+            match rows.is_empty() {
+                true => gone(&path)?,
+                false => write(&path, &rows)?,
+            }
         }
     }
     Some(())

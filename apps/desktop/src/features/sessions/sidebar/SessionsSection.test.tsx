@@ -87,6 +87,8 @@ async function sidebar(sessions = SESSIONS) {
         onToggleProject={() => {}}
         compactSessions={[]}
         onToggleCompact={() => {}}
+        foldedCrew={new Set()}
+        onToggleCrew={() => {}}
         chosen={[]}
         onSelection={() => {}}
         onArchiveSession={(id) => archived.push(id)}

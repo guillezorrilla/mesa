@@ -53,7 +53,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - notifications: read, clear, deliver, delivery, delivered
 - open
 - worker
-- merge
+- merge: preview
 - wait
 - ports
 - pr-events

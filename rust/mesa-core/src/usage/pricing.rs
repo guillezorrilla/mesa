@@ -1,27 +1,32 @@
-//! usage/pricing.ts `listPricing`: a reading's estimated cost from the built-in list prices, the
-//! profile's `usage.prices` winning, with the same arithmetic in the same order so the doubles agree.
+//! A reading costs the profile's price, then the public catalog's, then the offline list's.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::usage::ledger::Tokens;
+use crate::shared::hash::sha256;
+use crate::usage::{catalog, ledger::Tokens};
 
 /// A model's rates in USD per million tokens (`Price`).
 #[derive(Clone, Debug)]
-struct Rates {
+struct Rates<'a> {
     input: f64,
     output: f64,
     cache_read: f64,
     cache_write: Option<f64>,
-    as_of: &'static str,
+    as_of: &'a str,
     anthropic: bool,
     /// Above a prompt size, the multipliers of input and output.
     long: Option<(f64, f64, f64)>,
 }
 
-const fn anthropic(input: f64, output: f64, cache_read: f64, as_of: &'static str) -> Rates {
+const fn anthropic(
+    input: f64,
+    output: f64,
+    cache_read: f64,
+    as_of: &'static str,
+) -> Rates<'static> {
     Rates {
         input,
         output,
@@ -34,7 +39,7 @@ const fn anthropic(input: f64, output: f64, cache_read: f64, as_of: &'static str
 }
 
 /// PRICES.
-fn listed(alias: &str) -> Option<Rates> {
+fn listed(alias: &str) -> Option<Rates<'static>> {
     Some(match alias {
         "claude-fable-5-2" | "claude-mythos-5-2" => anthropic(8.0, 40.0, 0.2, "2026-11-03"),
         "claude-fable-5-1" | "claude-mythos-5-1" => anthropic(10.0, 50.0, 0.25, "2026-09-25"),
@@ -51,6 +56,15 @@ fn listed(alias: &str) -> Option<Rates> {
             ..anthropic(0.1, 0.5, 0.01, "2026-10-06")
         },
         "claude-haiku-4-5" => anthropic(1.0, 5.0, 0.1, "2026-09-25"),
+        "gpt-6.3-astra" => Rates {
+            input: 8.0,
+            output: 40.0,
+            cache_read: 0.4,
+            cache_write: Some(10.0),
+            as_of: "2026-12-26",
+            anthropic: false,
+            long: Some((272_000.0, 2.0, 1.5)),
+        },
         "gpt-6-astra" => Rates {
             input: 10.0,
             output: 50.0,
@@ -77,20 +91,31 @@ pub fn alias(model: &str) -> String {
         .map(|source| JsRegex::new(source, "g"))
     });
     // Each matches at most once but for an empty match after it, so `g` replaces as `replace` does.
-    PATTERNS.iter().fold(model.to_lowercase(), |s, re| {
+    let name = PATTERNS.iter().fold(model.to_lowercase(), |s, re| {
         re.replace_all(&s, |_| String::new())
-    })
+    });
+    if name.starts_with("gemini-") {
+        return crate::agents::antigravity::lines::model_and_effort(&name)
+            .0
+            .to_owned();
+    }
+    name
 }
 
 /// The profile's `usage.prices` by alias, later entries winning; `None` when one is unsure.
 pub struct Pricing {
-    custom: Vec<(String, Rates)>,
+    custom: Vec<(String, Rates<'static>)>,
+    catalog: catalog::Catalog,
+    revision: String,
     /// Each model's alias once worked out: a ledger prices the same few models over and over.
     aliases: RefCell<HashMap<String, String>>,
 }
 
 impl Pricing {
-    pub fn new(overrides: Option<&Map<String, Value>>) -> Option<Pricing> {
+    pub(crate) fn new(
+        catalog: catalog::Catalog,
+        overrides: Option<&Map<String, Value>>,
+    ) -> Option<Pricing> {
         let mut custom: Vec<(String, Rates)> = Vec::new();
         for (model, rates) in overrides.into_iter().flatten() {
             let rate = |k: &str| rates.get(k).and_then(Value::as_f64);
@@ -112,19 +137,24 @@ impl Pricing {
                 None => custom.push((alias, rates)),
             }
         }
+        let revision = sha256(&serde_json::to_vec(&catalog.prices).ok()?);
         Some(Pricing {
+            catalog,
+            revision: format!("models.dev-{}", &revision[..16]),
             custom,
             aliases: RefCell::default(),
         })
     }
 
-    /// `version`: changes whenever the effective prices do, as the built-in list ships with each
-    /// release (its version) and the profile's overrides are hashed with it.
+    /// Invalidate the status line tally when rates change, even within a release.
     pub fn version(&self) -> String {
-        use sha2::{Digest, Sha256};
-        let effective = format!("{}{:?}", crate::cli::table::table().version, self.custom);
-        let hash = Sha256::digest(effective.as_bytes());
-        hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
+        let effective = format!(
+            "{}{}{:?}",
+            crate::cli::table::table().version,
+            self.revision,
+            self.custom
+        );
+        sha256(effective.as_bytes())[..16].to_owned()
     }
 
     /// A reading's priceVersion and estimatedCostUsd, each unknown where its price is.
@@ -169,9 +199,6 @@ impl Pricing {
             Some("fast") => 2.0,
             Some(_) => return unknown,
         };
-        let Some(rates) = own.or_else(|| listed(&alias)) else {
-            return unknown;
-        };
         let [
             Some(input),
             Some(output),
@@ -181,6 +208,30 @@ impl Pricing {
             hour,
         ] = all.map(|n| n.map(|n| n as f64))
         else {
+            return unknown;
+        };
+        let size = input + cache_read + cache_write;
+        let downloaded = || {
+            let price = self.catalog.prices.get(&alias)?;
+            let rate = price.rate(size);
+            // One-hour writes use the input rate alone.
+            let short_writes = five.zip(hour).map_or(cache_write, |(five, _)| five);
+            if (cache_read > 0.0 && rate.cache_read.is_none())
+                || (short_writes > 0.0 && rate.cache_write.is_none())
+            {
+                return None;
+            }
+            Some(Rates {
+                input: rate.input,
+                output: rate.output,
+                cache_read: rate.cache_read.unwrap_or_default(),
+                cache_write: rate.cache_write,
+                as_of: &self.revision,
+                anthropic: price.anthropic,
+                long: None,
+            })
+        };
+        let Some(rates) = own.or_else(downloaded).or_else(|| listed(&alias)) else {
             return unknown;
         };
         let write = rates.cache_write.unwrap_or(rates.input * 1.25);
@@ -194,9 +245,7 @@ impl Pricing {
             _ if rates.anthropic && cache_write > 0.0 => return unknown,
             _ => cache_write * write,
         };
-        let long = rates
-            .long
-            .filter(|(above, _, _)| input + cache_read + cache_write > *above);
+        let long = rates.long.filter(|(above, _, _)| size > *above);
         let prompt = input * rates.input + cache_read * rates.cache_read + writes;
         let (long_in, long_out) = long.map_or((1.0, 1.0), |(_, i, o)| (i, o));
         let cost = (times * (long_in * prompt + long_out * output * rates.output)) / 1_000_000.0;

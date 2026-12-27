@@ -292,6 +292,7 @@ Commands:
   open [project]                                  Start an agent session for a project in a new tmux window
   worker [project] [task]                         Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
   merge <child>                                   Merge a worker's branch into its parent's checkout with git merge --no-ff; on a conflict it aborts, names the files and exits 1
+  merge preview <parent> <project> [workers...]   Combine selected workers' committed heads in a disposable checkout of the parent's project
   wait [ids...]                                   Block until each session is idle, waiting on a person, or over (--any: one of them), for scripts that cannot end a turn; past --timeout it returns the states so far with timeout and exits 1
   ports [session]                                 List the local URLs sessions' dev servers printed in their windows, listening first, or one session's
   pr-events                                       List new PR events (checks, reviews, comments) for live sessions' branches; --deliver forwards them into idle sessions

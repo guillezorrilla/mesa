@@ -19,23 +19,6 @@ const keyOf = (mac: string | undefined, id: string) => `${mac ?? ''}:${id}`;
 /** A block's key in a list: its Mac and its first session. */
 export const blockKey = ({ row }: Block) => keyOf(row.mac, row.id);
 
-type CrewPicks = {
-  filter: string;
-  normal: ReadonlyMap<string, boolean>;
-  found: ReadonlyMap<string, boolean>;
-};
-
-/** Folding a crew opened by a worker match lasts only until the filter changes. */
-export function crewPicks(
-  { query, project, mac, unreadOnly }: RowFilter,
-  last?: CrewPicks,
-): CrewPicks {
-  const filter = JSON.stringify([query, project, mac, unreadOnly]);
-  return last?.filter === filter
-    ? last
-    : { filter, normal: last?.normal ?? new Map(), found: new Map() };
-}
-
 /**
  * The rows as blocks, in the rows' order: each under the topmost listed session it reports to on
  * its Mac, so a worker's own worker joins the same block; on its own with no parent listed, as

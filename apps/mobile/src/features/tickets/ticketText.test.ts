@@ -18,7 +18,7 @@ test("a ticket's line says whose it is, and its live sessions", () => {
     'Ada · 1 live session',
   );
   expect(ticketDetail({ ...ticket, mine: true, assignee: 'Grace', sessions: ['a1', 'b2'] })).toBe(
-    'Yours · 2 live sessions',
+    'You · 2 live sessions',
   );
 });
 
@@ -26,8 +26,11 @@ test('the panel names its assignees, the title leads with the key, and an empty 
   expect(assigneesText({ assignees: [], mine: false })).toBe('Unassigned');
   expect(assigneesText({ assignees: ['Ada', 'Grace'], mine: true })).toBe('Ada, Grace (you)');
   expect(ticketTitle(ticket)).toBe('HAR-219: Berth schedule export');
-  expect(noTicketsText(0)).toBe(
+  expect(noTicketsText([], '', false)).toBe(
     'This project follows no ticket views. Follow one in Mesa on your Mac.',
   );
-  expect(noTicketsText(2)).toBe('No tickets in the views this project follows.');
+  const views = [{ name: 'cycle', note: 'No active cycle.' }, { name: 'queue' }];
+  expect(noTicketsText(views, 'cycle', false)).toBe('No active cycle.');
+  expect(noTicketsText(views, 'queue', true)).toBe('No matching tickets.');
+  expect(noTicketsText(views, '', false)).toBe('No tickets in the views this project follows.');
 });

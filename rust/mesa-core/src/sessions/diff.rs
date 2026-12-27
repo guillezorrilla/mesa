@@ -30,6 +30,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &data, &text))
 }
 
+pub(super) fn checkout_root(folder: String) -> String {
+    match crate::git::command::git(&folder, &["rev-parse", "--show-toplevel"]) {
+        Some(Ok(top)) => crate::shared::formats::schema::js_trim(&top).to_owned(),
+        _ => folder,
+    }
+}
+
 /// inspect.ts `diff`: the session's diff against `base` (or its own), without its rows, and the
 /// patch; `Err` once the refusal is said.
 pub fn read(
@@ -58,13 +65,7 @@ pub fn read(
         let message = format!("no project named {project}; see mesa projects");
         Err(fail(json, "not_found", &message))
     };
-    let folder =
-        folder.map(
-            |f| match crate::git::command::git(&f, &["rev-parse", "--show-toplevel"]) {
-                Some(Ok(top)) => crate::shared::formats::schema::js_trim(&top).to_owned(),
-                _ => f,
-            },
-        );
+    let folder = folder.map(checkout_root);
     // sessionDiffBase, when no --base: the recorded base, else defaultBranchRef.
     let base = match base {
         Some(base) => Some(base.to_owned()),

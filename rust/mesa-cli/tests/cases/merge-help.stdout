@@ -1,5 +1,8 @@
 Usage: mesa merge <child> [flags]
 
+Subcommands:
+  merge preview <parent> <project> [workers...]  Combine selected workers' committed heads in a disposable checkout of the parent's project
+
 Merge a worker's branch into its parent's checkout with git merge --no-ff; on a conflict it aborts, names the files and exits 1
 
 Flags:

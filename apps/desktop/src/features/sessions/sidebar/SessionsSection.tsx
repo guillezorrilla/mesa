@@ -42,6 +42,8 @@ export function SessionsSection(props: {
   /** Sessions whose cards show only their title. */
   compactSessions: readonly string[];
   onToggleCompact: (id: string) => void;
+  foldedCrew: ReadonlySet<string>;
+  onToggleCrew: (id: string) => void;
   /** The selected sessions, in selection order. */
   chosen: readonly string[];
   onSelection: (input: SelectionInput) => void;
@@ -122,6 +124,8 @@ export function SessionsSection(props: {
               <WorkerRows
                 owner={session.id}
                 rows={rows}
+                folded={props.foldedCrew.has(session.id)}
+                onToggle={() => props.onToggleCrew(session.id)}
                 failedSetupsOf={failedSetupsOf}
                 selected={view.kind === 'session' ? view.id : undefined}
                 onOpen={open}

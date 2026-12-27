@@ -57,8 +57,12 @@ fn settings(call: &Call) -> Option<Value> {
 }
 
 /// `rows` with what each cost by today's prices.
-fn priced(settings: &Value, mut rows: Vec<Row>) -> Option<Vec<Row>> {
-    let pricing = crate::usage::pricing::Pricing::new(settings["prices"].as_object())?;
+fn priced(
+    catalog: super::catalog::Catalog,
+    settings: &Value,
+    mut rows: Vec<Row>,
+) -> Option<Vec<Row>> {
+    let pricing = super::pricing::Pricing::new(catalog, settings["prices"].as_object())?;
     for row in &mut rows {
         let (version, cost) = pricing.price(row.model.as_deref(), row.tier.as_deref(), &row.tokens);
         row.price_version = version;
@@ -72,7 +76,11 @@ fn priced(settings: &Value, mut rows: Vec<Row>) -> Option<Vec<Row>> {
 pub(crate) fn kept(call: &Call, since: i64) -> Option<Vec<Row>> {
     let file = crate::profile::context::path_of(call, "usage");
     let rows = crate::usage::recent::rows(Path::new(&file), since)?;
-    priced(&settings(call)?, rows)
+    priced(
+        super::catalog::read(Path::new(&file).parent()?),
+        &settings(call)?,
+        rows,
+    )
 }
 
 /// `list(session)`: the synced report, its ledger written. `None` for the original.
@@ -122,7 +130,7 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
                 Some(f) => Some(PathBuf::from(f)),
                 None => crate::usage::readers::transcript(agent, native)?,
             };
-            let Some(file) = file.filter(|_| agent != "antigravity") else {
+            let Some(file) = file else {
                 unknown.push((id.to_owned(), format!("{agent} usage is unavailable")));
                 continue;
             };
@@ -155,9 +163,14 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
             {
                 continue;
             }
-            let readings = match crate::usage::readers::read(agent, &files, id, native) {
+            let (readings, complete) = match crate::usage::readers::read(agent, &files, id, native)
+            {
                 Err(_) => {
                     unknown.push(unreadable());
+                    continue;
+                }
+                Ok(Some((rows, _))) if rows.is_empty() && agent == "antigravity" => {
+                    unknown.push((id.to_owned(), format!("{agent} usage is unavailable")));
                     continue;
                 }
                 Ok(readings) => readings?,
@@ -173,6 +186,10 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
                     fresh.push(reading);
                 }
             }
+            if !complete {
+                unknown.push(unreadable());
+                continue;
+            }
             scanned.insert(
                 key,
                 json!({"session": id, "nativeSessionId": native, "file": file_text,
@@ -183,7 +200,15 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
     let mut rows =
         crate::usage::ledger::refresh(&ledger_file, read, fresh, scanned, &scanned_hooks)?.rows;
     rows.retain(|r| session.is_none_or(|s| r.session == s));
-    let rows = priced(&usage_config, rows)?;
+    if !rows.is_empty() {
+        // Audit exports and other indirect reads must not make an unrelated web request.
+        let root = ledger_file.parent()?;
+        let catalog = match call.name.as_str() {
+            "usage" | "bots usage" => super::catalog::current(root),
+            _ => super::catalog::read(root),
+        };
+        rows = priced(catalog, &usage_config, rows)?;
+    }
     let now = crate::shared::state::now_ms();
     let unknown_records: Vec<(String, i64, Option<i64>)> = records
         .iter()
