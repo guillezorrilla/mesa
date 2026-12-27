@@ -330,6 +330,7 @@ fn a_long_answer_goes_as_numbered_messages_one_a_second_past_a_rate_limit() {
     let (live, slack) = asked();
     let _listener = slack.listen(&live);
     let (ask, home, env) = one_sent(&live, &slack);
+    hook(&live, &home, "UserPromptSubmit");
     slack.limits("chat.postMessage", 2);
     let answer = ["a", "b", "c"].map(|c| c.repeat(3000)).join("\n\n");
     let started = std::time::Instant::now();
@@ -343,6 +344,50 @@ fn a_long_answer_goes_as_numbered_messages_one_a_second_past_a_rate_limit() {
         let text = format!("({}/3) {}", i + 1, c.repeat(3000));
         assert_eq!(message["text"], text);
     }
+}
+
+#[test]
+fn a_no_answer_notice_waits_for_its_own_reply_and_precedes_a_late_one() {
+    let (live, slack) = asked();
+    // Both Homes are gone. The listener checks the posting ask first.
+    let sent = |id: &str, ts: &str| {
+        json!({"id": id, "channel": "C0COVE", "ts": ts, "user": "U0OWNER",
+            "ask": {"id": id, "state": "sent", "session": id, "bot": {"id": id},
+                "sentAt": "2026-01-01T10:00:00.000Z"}})
+    };
+    let mentions = [sent("aaaa1111", "1.0"), sent("bbbb2222", "2.0")];
+    live.write(
+        ".mesa/default/slack.json",
+        &json!({"mentions": mentions}).to_string(),
+    );
+    std::thread::scope(|s| {
+        let release = slack.hold_post();
+        let reply = s.spawn(|| {
+            live.json(
+                &["slack", "reply", "aaaa1111", "Done", "--json"],
+                &slack.env(),
+            )
+        });
+        assert_eq!(told(&slack, 1)[0]["text"], "Done");
+        slack.limits("chat.postMessage", 2);
+        let _listener = slack.listen(&live);
+        until("the rate-limited notice", || {
+            slack.called("chat.postMessage").len() >= 2
+        });
+        assert_eq!(asks(&live, &slack)[1]["state"], "sent");
+        drop(release);
+        reply.join().unwrap();
+        live.json(
+            &["slack", "reply", "bbbb2222", "Late", "--json"],
+            &slack.env(),
+        );
+        let messages = told(&slack, 4);
+        assert_eq!(messages[1]["thread_ts"], "2.0");
+        assert!(messages[1]["text"].starts_with("No answer was written"));
+        assert_eq!(messages[1], messages[2]);
+        assert_eq!(messages[3]["text"], "Late");
+        assert_eq!(asks(&live, &slack)[1]["state"], "answered");
+    });
 }
 
 #[test]

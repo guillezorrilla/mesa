@@ -28,6 +28,7 @@ struct State {
     answers: BTreeMap<String, Value>,
     /// The methods whose next call is limited, and for how many seconds.
     limited: BTreeMap<String, u64>,
+    hold_post: Option<Receiver<()>>,
     /// The socket each connection got, in order; what is sent on it goes to the listener, and
     /// `None` ends it with no close frame.
     links: Vec<Sender<Option<Value>>>,
@@ -150,8 +151,12 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>, socket: &str) -> Option<(
         )
         .ok();
     }
+    let mut hold = None;
     let body = {
         let mut state = state.lock().unwrap();
+        if method == "chat.postMessage" {
+            hold = state.hold_post.take();
+        }
         state
             .called
             .push((method.clone(), token.clone(), args.clone()));
@@ -166,6 +171,9 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>, socket: &str) -> Option<(
         }
     }
     .to_string();
+    if let Some(hold) = hold {
+        let _ = hold.recv();
+    }
     write!(
         stream,
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -228,6 +236,13 @@ impl Slack {
     pub fn limits(&self, method: &str, seconds: u64) {
         let limited = &mut self.state.lock().unwrap().limited;
         limited.insert(method.into(), seconds);
+    }
+
+    /// The next successful HTTP post gets its response when the sender is dropped.
+    pub fn hold_post(&self) -> Sender<()> {
+        let (release, held) = channel();
+        self.state.lock().unwrap().hold_post = Some(held);
+        release
     }
 
     /// The arguments of each call of `method` so far.
