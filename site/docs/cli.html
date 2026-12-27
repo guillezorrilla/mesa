@@ -109,6 +109,16 @@
 <h3 id="mesa-automations-tick"><code>mesa automations tick</code></h3>
 <p>Observe rules and dispatch queued work serially</p>
 <p>Example: <code>mesa automations tick</code></p>
+<h3 id="mesa-automations-plan"><code>mesa automations plan &lt;name&gt;</code></h3>
+<p>Show the event and confirmation needed to run a rule now, or why it cannot run</p>
+<p>Example: <code>mesa automations plan refresh-docs</code></p>
+<h3 id="mesa-automations-run"><code>mesa automations run &lt;name&gt; --revision &lt;string&gt; [--yes]</code></h3>
+<p>Start one rule now and return its run id; follow the run in automations status</p>
+<ul>
+<li><code>--revision &lt;string&gt;</code> (required): The current rule and event revision from automations plan</li>
+<li><code>--yes</code>: Confirm an ask for this revision; never overrides a block</li>
+</ul>
+<p>Example: <code>mesa automations run refresh-docs --revision &lt;revision&gt; --yes</code></p>
 <h3 id="mesa-automations-approve"><code>mesa automations approve &lt;id&gt;</code></h3>
 <p>Approve one saved pending run; never overrides a block</p>
 <p>Example: <code>mesa automations approve 01ARZ3NDEKTSV4RRFFQ69G5FAV</code></p>
@@ -341,7 +351,7 @@
 </ul>
 <p>Example: <code>mesa --profile restored backup restore --vault /tmp/restored-vault /tmp/backup.json</code></p>
 <h2 id="bots">bots</h2>
-<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
+<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
 <p>Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/&lt;name&gt;.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins</p>
 <ul>
 <li><code>--goal &lt;string&gt;</code>: Its first standing goal, such as &quot;Keep the tests steady&quot;</li>
@@ -353,14 +363,17 @@
 <li><code>--effort &lt;string&gt;</code>: The effort of its Home session; default: the agent's own</li>
 <li><code>--template &lt;string&gt;</code>: Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in</li>
 <li><code>--enable &lt;string&gt;</code>: With --template, its rules to switch on, such as failed-check,weekly; default: none</li>
+<li><code>--advises &lt;string&gt;</code>: With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project</li>
+<li><code>--view &lt;string&gt;</code>: With a ticket template, watch this saved view independently of the chat project</li>
 <li><code>--connect-later</code>: With --template, make it though something it needs is not connected yet: its rules that are on start once it is</li>
 <li><code>--dry-run</code>: With --template, print what would be written and write nothing</li>
 </ul>
 <p>Example: <code>mesa bots create scout --project lantern-cove --purpose &quot;Watch the tide-table issues&quot;</code></p>
-<h3 id="mesa-bots-templates"><code>mesa bots templates [--project &lt;string&gt;]</code></h3>
+<h3 id="mesa-bots-templates"><code>mesa bots templates [--project &lt;string&gt;] [--view &lt;string&gt;]</code></h3>
 <p>The templates a new bot can start from, Mesa's own and those in the profile folder's templates/bots/, each with what it does, its goal and rules, and whether this project has what it needs</p>
 <ul>
 <li><code>--project &lt;string&gt;</code>: The project the bot would work on; without one, a template that needs a project says so</li>
+<li><code>--view &lt;string&gt;</code>: Check ticket templates against this saved view</li>
 </ul>
 <p>Example: <code>mesa bots templates --project lantern-cove</code></p>
 <h3 id="mesa-bots-suggest"><code>mesa bots suggest [--project &lt;string&gt;] [--days &lt;string&gt;] [--dry-run]</code></h3>
@@ -1820,6 +1833,16 @@
 <li><code>--into &lt;string&gt;</code>: The session whose checkout it merges into; default: the one it reports to</li>
 </ul>
 <p>Example: <code>mesa merge b2c3d4e5</code></p>
+<h3 id="mesa-merge-preview"><code>mesa merge preview &lt;parent&gt; &lt;project&gt; [workers...] [--inspect] [--check] [--expect &lt;string&gt;] [--id &lt;string&gt;] [--cancel &lt;string&gt;]</code></h3>
+<p>Combine selected workers' committed heads in a disposable checkout of the parent's project</p>
+<ul>
+<li><code>--inspect</code>: Only list revisions, skipped edits and possible overlaps</li>
+<li><code>--check</code>: Run the approved project check after a clean preview</li>
+<li><code>--expect &lt;string&gt;</code>: Require the revisions token from the inspected selection</li>
+<li><code>--id &lt;string&gt;</code>: Name this preview so it can be cancelled</li>
+<li><code>--cancel &lt;string&gt;</code>: Cancel the named preview</li>
+</ul>
+<p>Example: <code>mesa merge preview a1b2c3d4 lantern-cove b2c3d4e5 c3d4e5f6</code></p>
 <h2 id="wait">wait</h2>
 <h3 id="mesa-wait"><code>mesa wait [ids...] [--any] [--timeout &lt;string&gt;]</code></h3>
 <p>Block until each session is idle, waiting on a person, or over (--any: one of them), for scripts that cannot end a turn; past --timeout it returns the states so far with timeout and exits 1</p>
@@ -1840,10 +1863,11 @@
 </ul>
 <p>Example: <code>mesa pr-events --deliver</code></p>
 <h2 id="report">report</h2>
-<h3 id="mesa-report"><code>mesa report &lt;kind&gt; &lt;text&gt; [--files &lt;string&gt;] [--details &lt;string&gt;]</code></h3>
+<h3 id="mesa-report"><code>mesa report &lt;kind&gt; &lt;text&gt; [--files &lt;string&gt;] [--evidence &lt;string&gt;] [--details &lt;string&gt;]</code></h3>
 <p>Report your work to the session that started you: done, failed, or blocked (it must act), or ask it a question; it goes to your parent with Mesa's other child reports</p>
 <ul>
 <li><code>--files &lt;string&gt;</code>: The files it touched or made, comma separated</li>
+<li><code>--evidence &lt;string&gt;</code>: On done or failed, a JSON array of {criterion (1-based), result (passed or failed), revision (full clean HEAD), source (local file), assertion (observed behavior)}</li>
 <li><code>--details &lt;string&gt;</code>: A file with more than the report says; your parent gets its path, and reads it only if it needs to</li>
 </ul>
 <p>Example: <code>mesa report done &quot;Counted 12 tide tables; none missing&quot; --files docs/tides.md --details docs/tides-notes.md</code></p>
@@ -1890,24 +1914,35 @@
 <li><code>--full</code>: In a Mesa window, every field and whole specs, as outside one</li>
 </ul>
 <p>Example: <code>mesa tasks --graph tides --ready</code></p>
-<h3 id="mesa-tasks-create"><code>mesa tasks create [spec] [--graph &lt;string&gt;] [--deps &lt;string&gt;] [--coordinator &lt;string&gt;] [--spec-file &lt;string&gt;]</code></h3>
+<h3 id="mesa-tasks-create"><code>mesa tasks create [spec] [--graph &lt;string&gt;] [--deps &lt;string&gt;] [--coordinator &lt;string&gt;] [--criteria &lt;string&gt;] [--spec-file &lt;string&gt;]</code></h3>
 <p>Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator</p>
 <ul>
 <li><code>--graph &lt;string&gt;</code>: The task graph it belongs to (default: default)</li>
 <li><code>--deps &lt;string&gt;</code>: The tasks it waits on, comma separated; each must exist</li>
 <li><code>--coordinator &lt;string&gt;</code>: The session that plans it, in place of yours</li>
+<li><code>--criteria &lt;string&gt;</code>: JSON array of {text, required?, kind?}. Only required checks hold dependents. Kind is test (default) or review</li>
 <li><code>--spec-file &lt;string&gt;</code>: A file holding the spec, in place of the spec argument</li>
 </ul>
 <p>Example: <code>mesa tasks create &quot;Draw the tide chart&quot; --graph tides --deps t-1a2b3c4d</code></p>
 <h3 id="mesa-tasks-show"><code>mesa tasks show &lt;id&gt;</code></h3>
 <p>One task, with each task it waits on and that one's state, and each earlier attempt's worker and how it ended</p>
 <p>Example: <code>mesa tasks show t-1a2b3c4d</code></p>
+<h3 id="mesa-tasks-evidence"><code>mesa tasks evidence &lt;id&gt; &lt;results&gt;</code></h3>
+<p>Add or replace checks for a task after testing or independent review. Pass the JSON array used by report --evidence</p>
+<p>Example: <code>mesa tasks evidence t-1a2b3c4d &quot;$RESULTS&quot;</code></p>
 <h3 id="mesa-tasks-retry"><code>mesa tasks retry &lt;id&gt;</code></h3>
 <p>Return a failed or cancelled task to ready or pending, clearing its worker, reason and failed starts</p>
 <p>Example: <code>mesa tasks retry t-1a2b3c4d</code></p>
 <h3 id="mesa-tasks-cancel"><code>mesa tasks cancel &lt;id&gt;</code></h3>
 <p>Cancel a pending or ready task; a running one needs its worker stopped first</p>
 <p>Example: <code>mesa tasks cancel t-1a2b3c4d</code></p>
+<h3 id="mesa-tasks-pins"><code>mesa tasks pins &lt;id&gt; [--pin &lt;string&gt;] [--unpin &lt;string&gt;]</code></h3>
+<p>Show the current project decisions for a task, or pin or unpin one by vault path</p>
+<ul>
+<li><code>--pin &lt;string&gt;</code>: Pin this project decision</li>
+<li><code>--unpin &lt;string&gt;</code>: Stop delivering this decision</li>
+</ul>
+<p>Example: <code>mesa tasks pins t-1a2b3c4d</code></p>
 <h2 id="gates">gates</h2>
 <h3 id="mesa-gates"><code>mesa gates [--task &lt;string&gt;]</code></h3>
 <p>List the open decision gates, oldest first; only a person resolves one</p>
@@ -2248,10 +2283,13 @@
 <p>Show the permission or question a waiting session's agent asks, with the options mesa answer takes</p>
 <p>Example: <code>mesa prompt a1b2c3d4</code></p>
 <h2 id="answer">answer</h2>
-<h3 id="mesa-answer"><code>mesa answer &lt;session&gt; [option] [--text &lt;string&gt;] [--prompt &lt;string&gt;] [--via &lt;string&gt;]</code></h3>
+<h3 id="mesa-answer"><code>mesa answer &lt;session&gt; [option] [--text &lt;string&gt;] [--option &lt;string&gt;] [--question &lt;string&gt;] [--answers &lt;string&gt;] [--prompt &lt;string&gt;] [--via &lt;string&gt;]</code></h3>
 <p>Answer a waiting session's permission or question prompt as a person, with an option from mesa prompt or --text</p>
 <ul>
 <li><code>--text &lt;string&gt;</code>: A typed answer, where the question takes one; for a Structured session's permission, a denial with this reason</li>
+<li><code>--option &lt;string&gt;</code>: The option, as the argument gives it; several as 1,3 where the question takes them</li>
+<li><code>--question &lt;string&gt;</code>: Which question of a prompt that asks several this answers, from 1; the answers are sent once each has one</li>
+<li><code>--answers &lt;string&gt;</code>: Every question's answer at once, in order, as JSON: [{&quot;option&quot;:&quot;2&quot;},{&quot;option&quot;:&quot;1,3&quot;,&quot;text&quot;:&quot;a lamp&quot;}]</li>
 <li><code>--prompt &lt;string&gt;</code>: The prompt id from mesa prompt; refused as stale when another one waits</li>
 <li><code>--via &lt;string&gt;</code>: Where the person answered, for the receipt: cli, app, phone; default cli</li>
 </ul>
@@ -2280,9 +2318,16 @@
 <li><code>--session &lt;string&gt;</code>: Only this Mesa session</li>
 </ul>
 <p>Example: <code>mesa impact --project lantern-cove --days 30</code></p>
-<h3 id="mesa-impact-mark"><code>mesa impact mark &lt;moment&gt; [--undo]</code></h3>
-<p>Mark a Moment of mesa impact not right by its id from --json, or clear the mark</p>
+<h3 id="mesa-impact-mark"><code>mesa impact mark &lt;moment&gt; [--reason &lt;string&gt;] [--lesson &lt;string&gt;] [--when &lt;string&gt;] [--path &lt;string&gt;] [--tool &lt;string&gt;] [--supersedes &lt;string&gt;] [--approve] [--undo]</code></h3>
+<p>Give feedback on a Moment, remember a scoped lesson or undo feedback</p>
 <ul>
+<li><code>--reason &lt;string&gt;</code>: Helpful, wrong, irrelevant or outdated (lowercase)</li>
+<li><code>--lesson &lt;string&gt;</code>: Preview a correction for this Moment or repeated failure</li>
+<li><code>--when &lt;string&gt;</code>: Task words that must all match</li>
+<li><code>--path &lt;string&gt;</code>: Require this project-relative path in the task</li>
+<li><code>--tool &lt;string&gt;</code>: Require this tool name in the task</li>
+<li><code>--supersedes &lt;string&gt;</code>: Replace this outdated lesson</li>
+<li><code>--approve</code>: Save the lesson and its scope for future prompts</li>
 <li><code>--undo</code>: Clear the mark</li>
 </ul>
 <p>Example: <code>mesa impact mark 01K7A2B3C4D5E6F7G8H9J0K1M2</code></p>
@@ -3292,7 +3337,7 @@
 <h3 id="mesa-vault-read"><code>mesa vault read &lt;path&gt;</code></h3>
 <p>Read one vault item: a note with its properties, links, and backlinks, or its preview; org:&lt;path&gt; is a note of your company's</p>
 <p>Example: <code>mesa vault read wiki/harbour-lights.md</code></p>
-<h3 id="mesa-vault-save-decision"><code>mesa vault save decision [--project &lt;string&gt;] --title &lt;string&gt; --decision &lt;string&gt; --rationale &lt;string&gt; [--probability &lt;string&gt;] [--confidence &lt;string&gt;] [--supersedes &lt;string&gt;] [--session &lt;string&gt;]</code></h3>
+<h3 id="mesa-vault-save-decision"><code>mesa vault save decision [--project &lt;string&gt;] --title &lt;string&gt; --decision &lt;string&gt; --rationale &lt;string&gt; [--probability &lt;string&gt;] [--confidence &lt;string&gt;] [--review &lt;string&gt;] [--supersedes &lt;string&gt;] [--session &lt;string&gt;]</code></h3>
 <p>Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing</p>
 <ul>
 <li><code>--project &lt;string&gt;</code>: The registered project it is for (default: the Mesa session's it runs in)</li>
@@ -3301,6 +3346,7 @@
 <li><code>--rationale &lt;string&gt;</code> (required): Why it was decided</li>
 <li><code>--probability &lt;string&gt;</code>: Faro's probability of one option, &lt;option&gt;=&lt;p&gt;, from mesa decide; once per option</li>
 <li><code>--confidence &lt;string&gt;</code>: Faro's confidence, from 0 to 1, from mesa decide</li>
+<li><code>--review &lt;string&gt;</code>: Check the source review ID from vault tidy before superseding its decision</li>
 <li><code>--supersedes &lt;string&gt;</code>: The path of the earlier decision it replaces: both notes link each other, and search and context leave the earlier one out</li>
 <li><code>--session &lt;string&gt;</code>: The Mesa session it is from (default: the Mesa window this runs in, on the project)</li>
 </ul>
@@ -3333,9 +3379,23 @@
 <li><code>--all</code>: Search everything: what it leaves out too, and items with only 2 words of a longer phrase</li>
 </ul>
 <p>Example: <code>mesa vault search harbour lights --project tide</code></p>
-<h3 id="mesa-vault-tidy"><code>mesa vault tidy [--project &lt;string&gt;]</code></h3>
-<p>List the notes to consider archiving, each with why: a newer decision replaced it, or it repeats another note. Changes nothing</p>
+<h3 id="mesa-vault-cite"><code>mesa vault cite &lt;note&gt; &lt;snapshot&gt; &lt;paragraph&gt; [--decision-version &lt;string&gt;] [--fingerprint &lt;string&gt;]</code></h3>
+<p>Attach an imported snapshot and its passage number (vault read --json, starting at 1) to a decision in its project</p>
 <ul>
+<li><code>--decision-version &lt;string&gt;</code>: Require the same decision preview returned by vault read</li>
+<li><code>--fingerprint &lt;string&gt;</code>: Require the same snapshot preview returned by vault read</li>
+</ul>
+<p>Example: <code>mesa vault cite wiki/decisions/gate.md raw/web/rules/2026-01-01T1200.md 1</code></p>
+<h3 id="mesa-vault-review"><code>mesa vault review &lt;id&gt; &lt;action&gt; [--by &lt;string&gt;]</code></h3>
+<p>Confirm or dismiss a source review from vault tidy, or supersede one conflicting decision with the other</p>
+<ul>
+<li><code>--by &lt;string&gt;</code>: For supersede, the decision to keep from the pair</li>
+</ul>
+<p>Example: <code>mesa vault review 3f9a1c5e7b20 confirm</code></p>
+<h3 id="mesa-vault-tidy"><code>mesa vault tidy [--reviews-only] [--project &lt;string&gt;]</code></h3>
+<p>List source reviews and notes to consider archiving. Changes nothing</p>
+<ul>
+<li><code>--reviews-only</code>: Check cited decisions without looking for notes to archive</li>
 <li><code>--project &lt;string&gt;</code>: Only the notes of this project</li>
 </ul>
 <p>Example: <code>mesa vault tidy --project tide</code></p>
