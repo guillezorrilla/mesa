@@ -138,7 +138,10 @@ fn launch_reading(
     let start = Instant::now();
     let mut killed = false;
     let status = loop {
-        if let Some(status) = child.try_wait().ok()? {
+        // A background check may hold the pipes after its shell exits. Keep the group leader unreaped until EOF.
+        if (!group || (stdout.is_finished() && stderr.is_finished()))
+            && let Some(status) = child.try_wait().ok()?
+        {
             break status;
         }
         if !killed && (start.elapsed() > Duration::from_secs(seconds) || stopped()) {

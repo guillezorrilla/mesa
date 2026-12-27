@@ -75,11 +75,12 @@ fn preview(call: &Call) -> Result<Value, Failure> {
     let project = call.arg("project");
     let registry = crate::receipts::record_scope::registry(call)?;
     let heads = heads::selected(call, &registry)?;
-    let revisions = heads
+    // A branch switch or another checkout at the same commit also changes the selection.
+    let selection: Vec<_> = heads
         .iter()
-        .map(|h| h.oid.as_str())
-        .collect::<Vec<_>>()
-        .join(",");
+        .map(|h| (&h.id, &h.path, &h.branch, &h.oid))
+        .collect();
+    let revisions = crate::shared::hash::sha256(json!([project, selection]).to_string().as_bytes());
     let mut data = json!({
         "project": project,
         "heads": heads,

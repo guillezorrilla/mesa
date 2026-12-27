@@ -1,5 +1,6 @@
 import type { MergePreview } from '@mesa/core';
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { useToast } from '@/components/status/Toast';
 import { useCall, useCommandWhen, useRun } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
 
@@ -13,7 +14,10 @@ export function useMergePreview(parent: string, project: string, ids: string[]) 
   const run = useRun();
   const [result, setResult] = useState<MergePreview>();
   const [error, setError] = useState<string>();
-  const [active, setActive] = useState<string>();
+  const toast = useToast();
+  const pending = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => pending.current?.abort(), []);
+  const [active, setActive] = useState(false);
   const [busy, start] = useTransition();
   const stale =
     result &&
@@ -30,12 +34,21 @@ export function useMergePreview(parent: string, project: string, ids: string[]) 
     const expect = read.data?.revisions;
     if (!expect) return;
     const id = crypto.randomUUID();
-    setActive(id);
+    const controller = new AbortController();
+    pending.current = controller;
+    controller.signal.addEventListener(
+      'abort',
+      () => void run('sessions.cancelPreview', { parent, project, id }),
+    );
+    setActive(true);
     setResult(undefined);
     setError(undefined);
     start(async () => {
       const reply = await call('sessions.preview', { ...selection, run: { id, expect, check } });
-      setActive(undefined);
+      pending.current = undefined;
+      setActive(false);
+      if (controller.signal.aborted && !reply.ok && reply.error.code === 'internal')
+        toast(reply.error.message);
       await read.refresh();
       if (reply.ok) setResult(reply.data);
       else setError(reply.error.message);
@@ -50,8 +63,6 @@ export function useMergePreview(parent: string, project: string, ids: string[]) 
     error,
     busy,
     preview,
-    cancel: active
-      ? () => void run('sessions.cancelPreview', { parent, project, id: active })
-      : undefined,
+    cancel: active ? () => pending.current?.abort() : undefined,
   };
 }

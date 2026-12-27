@@ -28,22 +28,29 @@ impl Head {
     }
 }
 
-fn read(registry: &[Value], project: &str, record: &Value, parent: bool) -> Result<Head, Failure> {
+fn read(
+    dir: &Path,
+    registry: &[Value],
+    project: &str,
+    record: &Value,
+    parent: bool,
+) -> Result<Head, Failure> {
     let id = record["id"].as_str().unwrap_or_default();
-    let held = holders::held(record);
-    let tree = held
-        .iter()
-        .find(|(name, _)| name == project)
-        .map(|(_, tree)| tree);
-    let cwd = if record["project"] == project {
-        record["cwd"].as_str()
-    } else if tree.is_none() && !parent {
-        return Err(Failure::usage(format!("{id} does not work in {project}")));
+    let folder = if record["project"] == project {
+        let (_, _, cwd) = crate::sessions::merge::working_folder(dir, id)
+            .ok_or_else(|| Failure::internal(format!("cannot read checkout of {id}")))??;
+        cwd
     } else {
-        None
+        let held = holders::held(record)
+            .into_iter()
+            .find(|(name, _)| name == project);
+        if held.is_none() && !parent {
+            return Err(Failure::usage(format!("{id} does not work in {project}")));
+        }
+        // For a coordinator outside this repository the target is its registered checkout.
+        held.and_then(|(_, tree)| tree["path"].as_str().map(str::to_owned))
     };
-    // For a coordinator outside this repository the target is its registered checkout.
-    let path = resolve_checkout(registry, project, cwd.or_else(|| tree?["path"].as_str()))?;
+    let path = resolve_checkout(registry, project, folder.as_deref())?;
     let branch =
         current_branch(&path)?.ok_or_else(|| Failure::usage(format!("{path} is on no branch")))?;
     let oid = commit(&path, "HEAD")?;
@@ -98,7 +105,7 @@ pub(super) fn selected(call: &Call, registry: &[Value]) -> Result<Vec<Head>, Fai
             .iter()
             .find(|r| r["id"] == id)
             .ok_or_else(|| Failure::new("not_found", format!("no session {id}")))?;
-        let head = read(registry, project, record, target)?;
+        let head = read(Path::new(&dir), registry, project, record, target)?;
         if heads.iter().any(|h: &Head| h.path == head.path) {
             return Err(Failure::usage(format!("{id} shares a selected checkout")));
         }

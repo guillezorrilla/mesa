@@ -135,6 +135,15 @@ fn preview_keeps_parent_and_workers_intact() {
                 .contains(&json!("notes"))
         );
     }
+    live.git(&b, &["switch", "-qc", "other"]);
+    let switched = preview(&[
+        "--check",
+        "--expect",
+        result["data"]["revisions"].as_str().unwrap(),
+    ]);
+    assert_eq!(switched["data"]["stale"], true);
+    assert!(switched["data"]["check"].is_null());
+    live.git(&b, &["switch", "-q", "south"]);
     commit(&b, "routes", &routes.replace("one", "start"));
     let conflict = preview(&["--check"]);
     assert_eq!(
@@ -184,7 +193,7 @@ fn preview_keeps_parent_and_workers_intact() {
     .unwrap();
     assert_eq!(preview(&["--check"])["error"]["code"], "needs_approval");
 
-    approve("touch \"$HOME/checking\"; sleep 60");
+    approve("(sleep 0.2; touch \"$HOME/checking\"; sleep 60) &");
     let before = snapshot();
     let child = live
         .command(&[&args[..], &["--check", "--id", "slow"]].concat())
@@ -206,6 +215,10 @@ fn preview_keeps_parent_and_workers_intact() {
         .map(|p| p.unwrap().path())
         .find(|p| p.join("keep").exists())
         .unwrap();
-    assert!(common::message(&error).contains(replacement.to_str().unwrap()));
+    assert!(replacement.join("keep").exists());
+    assert!(
+        common::message(&error).contains(live.home.join("moved").to_str().unwrap()),
+        "{error}"
+    );
     assert_eq!(before, snapshot());
 }

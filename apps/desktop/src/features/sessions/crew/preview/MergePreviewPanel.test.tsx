@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import {
   button,
   click,
+  deferred,
   envelope,
   fakeBridge,
   labelled,
@@ -17,25 +18,42 @@ test('Crew only checks an explicit preview and retires the result when the targe
     branch: id,
     project: 'harbor',
   }));
+  workers.push({
+    ...managedRow('shell', { agent: 'terminal', kind: 'terminal' }),
+    branch: 'main',
+    project: 'harbor',
+  });
+  const waiting = deferred();
+  let hold = false;
   let revisions = 'a,b,c';
   const { bridge, calls } = fakeBridge({
     'merge preview': (args) =>
-      envelope({
-        project: 'harbor',
-        revisions,
-        stale: false,
-        heads: ['main', 'north', 'south'].map((id, i) => ({
-          id,
-          branch: id,
-          oid: revisions.split(',')[i],
-          skipped: [],
-        })),
-        overlaps: [{ path: 'routes', workers: ['north', 'south'] }],
-        clean: args.includes('--inspect') ? undefined : true,
-        check: args.includes('--check')
-          ? { ok: false, errors: ['incompatible API'], log: '/checks/test.log' }
-          : undefined,
-      }),
+      hold && args.includes('--id')
+        ? waiting.promise
+        : envelope({
+            project: 'harbor',
+            revisions,
+            stale: false,
+            heads: ['main', 'north', 'south'].map((id, i) => ({
+              id,
+              branch: id,
+              oid: revisions.split(',')[i],
+              skipped: [],
+            })),
+            overlaps: [{ path: 'routes', workers: ['north', 'south'] }],
+            clean: args.includes('--inspect') ? undefined : true,
+            check: args.includes('--check')
+              ? {
+                  ok: false,
+                  exitCode: 1,
+                  command: 'verify',
+                  durationMs: 10,
+                  more: 0,
+                  errors: ['incompatible API'],
+                  log: '/checks/test.log',
+                }
+              : undefined,
+          }),
   });
   await renderWithMesa(<MergePreviewPanel parent="coordinator" workers={workers} />, bridge);
   await click(button('Merge preview'));
@@ -50,8 +68,24 @@ test('Crew only checks an explicit preview and retires the result when the targe
     expect.arrayContaining(['--expect', 'a,b,c']),
   ]);
   expect(document.body.textContent).toContain('Combined check failed');
+  expect(document.body.textContent).toContain('exited 1');
   revisions = 'd,b,c';
   await click(labelled('Refresh revisions'));
   expect(document.body.textContent).toContain('Stale preview');
   expect(button('Run approved check')).toBeUndefined();
+  hold = true;
+  await click(button('Preview merge'));
+  const id = calls.at(-1)?.[4];
+  await click(button('Merge preview'));
+  expect(calls.at(-1)).toEqual([
+    '--json',
+    'merge',
+    'preview',
+    '--cancel',
+    id,
+    '--',
+    'coordinator',
+    'harbor',
+  ]);
+  waiting.resolve(envelope({}));
 });

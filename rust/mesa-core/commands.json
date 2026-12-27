@@ -4727,7 +4727,7 @@
         },
         "expect": {
           "type": "string",
-          "description": "Require these comma-separated commit IDs, parent first"
+          "description": "Require the revisions token from the inspected selection"
         },
         "id": {
           "type": "string",

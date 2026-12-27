@@ -1,5 +1,5 @@
 import type { CrewRow, MergePreview } from '@mesa/core';
-import { crewTitle, GENERAL_PROJECT, sessionProjects } from '@mesa/core/browser';
+import { checkText, crewTitle, GENERAL_PROJECT, sessionProjects } from '@mesa/core/browser';
 import { GitMerge, RefreshCw } from 'lucide-react';
 import { CopyField } from '@/components/controls/CopyField';
 import { IconButton } from '@/components/controls/IconButton';
@@ -15,7 +15,8 @@ import { useMergePreview } from './useMergePreview';
 export function MergePreviewPanel({ parent, workers }: { parent: string; workers: CrewRow[] }) {
   const groups = new Map<string, CrewRow[]>();
   for (const worker of workers) {
-    if (worker.pending || worker.project === GENERAL_PROJECT) continue;
+    if (worker.agent === 'terminal' || worker.pending || worker.project === GENERAL_PROJECT)
+      continue;
     for (const project of sessionProjects(worker)) {
       const group = groups.get(project) ?? [];
       group.push(worker);
@@ -169,7 +170,10 @@ function Repository({
                 {result.check.errors.join('\n')}
               </ErrorLine>
             )}
-            <Muted size="xs">Full check log</Muted>
+            <details>
+              <summary className="cursor-pointer">Check details and full log path</summary>
+              <p className="whitespace-pre-wrap">{checkText(result.check)}</p>
+            </details>
             <CopyField value={result.check.log} />
           </>
         )}

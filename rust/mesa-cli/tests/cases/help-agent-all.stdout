@@ -2560,7 +2560,7 @@ Combine selected workers' committed heads in a disposable checkout of the parent
 
 - `--inspect`: Only list revisions, skipped edits and possible overlaps
 - `--check`: Run the approved project check after a clean preview
-- `--expect <string>`: Require these comma-separated commit IDs, parent first
+- `--expect <string>`: Require the revisions token from the inspected selection
 - `--id <string>`: Name this preview so it can be cancelled
 - `--cancel <string>`: Cancel the named preview
 

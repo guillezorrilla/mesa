@@ -1,5 +1,6 @@
 //! A private clone borrows objects only. Even refs, hooks and the merge index stay separate.
 use std::fs;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::Path;
 
@@ -21,7 +22,13 @@ pub(super) fn disposable(
         .mode(0o700)
         .create(dir)
         .map_err(|e| Failure::internal(format!("cannot create {path}: {e}")))?;
-    let identity = fs::symlink_metadata(dir);
+    let handle = fs::File::open(dir).map_err(|e| {
+        let cleanup = fs::remove_dir(dir)
+            .err()
+            .map(|e| format!(", cleanup failed: {e}"))
+            .unwrap_or_default();
+        Failure::internal(format!("cannot open preview at {path}: {e}{cleanup}"))
+    })?;
     let result = (|| {
         must(
             &path,
@@ -67,7 +74,8 @@ pub(super) fn disposable(
         run(&path)
     })();
     // A check can rename or replace its folder. Never remove the replacement.
-    let cleanup = identity.and_then(|before| {
+    let cleanup = (|| {
+        let before = handle.metadata()?;
         let after = fs::symlink_metadata(dir)?;
         if (before.dev(), before.ino()) != (after.dev(), after.ino()) {
             return Err(std::io::Error::other("folder replaced"));
@@ -77,17 +85,45 @@ pub(super) fn disposable(
             return Err(std::io::Error::other("folder remains"));
         }
         Ok(())
-    });
+    })();
     if let Err(error) = cleanup {
         let why = result
             .err()
             .map(|f| format!("{}; ", f.message))
             .unwrap_or_default();
+        let location = location(&handle).unwrap_or_else(|| {
+            format!("unknown location (original path {path}, do not delete a replacement)")
+        });
         return Err(Failure::internal(format!(
-            "{why}could not clean up preview at {path}: {error}"
+            "{why}could not clean up preview at {location}: {error}"
         )));
     }
     result
+}
+
+/// Report the original directory even if an approved check moved it.
+#[cfg(target_os = "macos")]
+fn location(file: &fs::File) -> Option<String> {
+    let mut buf = [0u8; libc::PATH_MAX as usize];
+    // SAFETY: F_GETPATH writes a NUL-terminated path into the PATH_MAX buffer for this live descriptor.
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETPATH, buf.as_mut_ptr()) } == -1 {
+        return None;
+    }
+    Some(
+        std::ffi::CStr::from_bytes_until_nul(&buf)
+            .ok()?
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+fn location(file: &fs::File) -> Option<String> {
+    fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()
 }
 
 pub(super) fn combine(path: &str, head: &Head) -> Result<Vec<String>, Failure> {
