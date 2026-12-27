@@ -36,7 +36,9 @@ export function CrewTaskCard(props: CrewTaskCardProps) {
     >
       <CrewCardHeading card={card} now={now} merged={merged} onOpen={props.onOpen} />
       <CrewCardNotes card={card} />
-      {card.task?.coordinator && <TaskPins task={card.task} />}
+      {card.task?.coordinator && (
+        <TaskPins key={JSON.stringify([card.task.id, card.task.pins])} task={card.task} />
+      )}
       <CrewCardActions {...actions} />
       {outcome && (
         <p

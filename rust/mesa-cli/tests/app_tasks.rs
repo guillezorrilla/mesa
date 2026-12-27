@@ -320,7 +320,12 @@ fn pins_follow_authorized_successors() {
         "case \"$1\" in --version) echo 'codex-cli 0.179.0' ;; *) exec cat ;; esac",
     );
     let parent = "ab12cd34";
-    live.session(parent, json!({}));
+    let prior = "dd33ff44";
+    live.session(prior, json!({"agentSessionId":"original","resumedBy":parent,"endedAt":"2026-01-01T10:05:00.000Z"}));
+    live.session(
+        parent,
+        json!({"agentSessionId":"original","resumedFrom":prior}),
+    );
     let plan = || {
         live.json(
             &["tasks", "create", "Chart the bay", "--json"],
@@ -409,7 +414,17 @@ fn pins_follow_authorized_successors() {
     let choices = live.json(&["tasks", "pins", &task, "--json"], &[]);
     assert_eq!(choices["data"]["choices"], json!([chart, units]));
     assert!(record(parent)["pinContext"].is_null());
+    refused(
+        &live,
+        &["tasks", "pins", &task, "--pin", "wiki/decisions/Units.md"],
+        &inside(parent),
+    );
     pins(&["--pin", units]);
+    assert!(
+        refused(&live, &["share", prior, "--out", "copy"], &[])
+            .1
+            .contains("private")
+    );
     assert!(
         refused(&live, &["share", parent, "--out", "copy"], &[])
             .1
@@ -464,6 +479,24 @@ fn pins_follow_authorized_successors() {
         "superseded_by: '[[wiki/decisions/metric]]'\n",
     );
     live.session("cd34ef56", json!({"handoffFrom":parent,"parent":parent}));
+    let lock = live.home.join(".mesa/default/tasks.json.lock");
+    std::fs::create_dir(&lock).unwrap();
+    let note = live.home.join("next.md");
+    let (_, why) = refused(
+        &live,
+        &[
+            "handoff",
+            &worker,
+            "--note",
+            note.to_str().unwrap(),
+            "--agent",
+            "codex",
+        ],
+        &[],
+    );
+    assert!(why.contains("stopped successor"), "{why}");
+    assert!(record(&worker)["endedAt"].is_null());
+    std::fs::remove_dir(lock).unwrap();
     let successor = handoff(&worker);
     assert!(
         record(&successor)["goal"]
@@ -545,4 +578,31 @@ fn pins_follow_authorized_successors() {
         live.read("vault/wiki/decisions/metric.md")
             .contains("Use metres")
     );
+
+    let original = start(&plan(), "lantern-cove");
+    live.json(
+        &["report", "done", "First chart ready", "--json"],
+        &inside(&original),
+    );
+    let more = live.json(
+        &["worker", "--follow", &original, "Mark buoys", "--json"],
+        &inside("cd34ef56"),
+    );
+    let follow = more["data"]["task"].as_str().unwrap();
+    live.json(
+        &[
+            "tasks",
+            "pins",
+            follow,
+            "--pin",
+            "wiki/decisions/metric.md",
+            "--json",
+        ],
+        &[],
+    );
+    assert!(hook(&original, "compact").contains("Use metres"));
+    let next = handoff(&original);
+    let next = record(&next);
+    assert_eq!(next["task"], follow);
+    assert!(next["goal"].as_str().unwrap().starts_with("Mark buoys"));
 }

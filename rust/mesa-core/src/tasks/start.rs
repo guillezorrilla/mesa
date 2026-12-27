@@ -188,26 +188,26 @@ fn written(file: Value) -> Value {
 }
 
 /// Read the current attempt, including reports not yet applied to the tasks file.
-pub(crate) fn active(call: &Call, id: &str) -> Option<Value> {
+pub(crate) fn active(call: &Call, id: &str) -> Result<Option<Value>, Failure> {
     let file = crate::profile::context::path_of(call, "tasks");
-    let (tasks, _) = super::commands::peek(Path::new(&file)).ok()?;
-    let task = tasks.into_iter().find(|t| t["id"] == id)?;
-    super::file::settle(call, vec![task])
-        .ok()?
+    let (tasks, _) = super::commands::peek(Path::new(&file))?;
+    let task = tasks.into_iter().filter(|t| t["id"] == id).collect();
+    Ok(super::file::settle(call, task)?
         .pop()
-        .filter(|t| t["state"] == "running")
+        .filter(|t| t["state"] == "running"))
 }
 
 /// Transfer a running attempt before its old worker stops and settlement marks it failed.
 pub(crate) fn handoff(call: &Call, task: &str, from: &str, to: &str) -> Result<(), Failure> {
     let file = crate::profile::context::path_of(call, "tasks");
     super::commands::change(call, Path::new(&file), |mut tasks, gates| {
-        if let Some(active) = tasks
+        let Some(active) = tasks
             .iter_mut()
             .find(|t| t["id"] == task && t["worker"] == from && t["state"] == "running")
-        {
-            active["worker"] = json!(to);
-        }
+        else {
+            return Err(Failure::usage(format!("{from} no longer owns task {task}")));
+        };
+        active["worker"] = json!(to);
         Ok((tasks, gates, ()))
     })
 }

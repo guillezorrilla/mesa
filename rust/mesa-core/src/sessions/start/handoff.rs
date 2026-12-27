@@ -205,14 +205,26 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         agents::start_command(&agent, &launch, &start)
     };
     // Checked before anything is written, with a note path as long as the successor's will be.
-    let task = text("task")
-        .filter(|task| crate::tasks::start::active(call, task).is_some_and(|t| t["worker"] == id));
+    let active = match text("task")
+        .map(|task| crate::tasks::start::active(call, task))
+        .transpose()
+    {
+        Ok(found) => found.flatten().filter(|t| t["worker"] == id),
+        Err(failure) => return Some(failure.answer(json)),
+    };
+    let task = active.as_ref().and_then(|t| t["id"].as_str());
+    // Follow-up replaces the worker's task while its original goal stays on the record.
+    let goal = active
+        .as_ref()
+        .filter(|t| t["follows"].is_string())
+        .and_then(|t| t["spec"].as_str())
+        .unwrap_or(&goal);
     let brief = task
         .filter(|_| from.get("brief").is_some())
         .and_then(|_| crate::sessions::board::successors::parent_now(&records, id))
         .map(|parent| crate::sessions::start::open::worker_brief(&parent));
     let prepare_goal = |path: &str| {
-        let next = handoff_goal(&goal, path);
+        let next = handoff_goal(goal, path);
         match &brief {
             Some(words) => format!("{next}\n\n{words}"),
             None => next,
@@ -318,6 +330,40 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     // A started successor has had its note copied (`prepare`).
     let path = path.unwrap_or_default();
     let to_id = to["id"].as_str().unwrap_or_default().to_owned();
+    if let Some(task) = task
+        && let Err(why) = crate::tasks::start::handoff(call, task, id, &to_id)
+    {
+        // Keep the original worker and its checkout if the attempt could not move.
+        let (_, stopped) = stop_handed_off(call, &ctx, &to_id, false, false);
+        let recovery = match stopped {
+            Some(message) => message,
+            None => {
+                let detached = crate::sessions::record::store::update(
+                    Path::new(&ctx.sessions),
+                    &to_id,
+                    |_| {
+                        vec![
+                            ("task", None),
+                            ("worktree", None),
+                            ("handoffFrom", None),
+                            ("parent", None),
+                            ("brief", None),
+                        ]
+                    },
+                );
+                if matches!(detached, Some(Ok(_))) {
+                    format!("stopped successor {to_id}")
+                } else {
+                    format!("successor {to_id} stopped but still holds its worktree")
+                }
+            }
+        };
+        return Some(fail(
+            json,
+            "internal",
+            &format!("{}; kept {id}, {recovery}", why.message),
+        ));
+    }
     // The successor runs now, so marking the session is best effort: a failure is a warning.
     let marked = crate::sessions::record::store::edit(Path::new(&ctx.sessions), id, |r| {
         if let Some(Value::Array(events)) = r.get_mut("events") {
@@ -337,12 +383,6 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             let why = format!("session {id} not marked handed off: {why}");
             crate::sessions::start::launch::join_warnings(warning, Some(why))
         }
-    };
-    let warning = if let Some(task) = task {
-        let moved = crate::tasks::start::handoff(call, task, id, &to_id);
-        crate::sessions::start::launch::join_warnings(warning, moved.err().map(|e| e.message))
-    } else {
-        warning
     };
     let (stop, stopped) = stop_handed_off(call, &ctx, id, keep, itself);
     let warning = crate::sessions::start::launch::join_warnings(warning, stopped);

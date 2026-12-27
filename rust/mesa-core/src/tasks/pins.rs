@@ -108,6 +108,10 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
     let pin = call.values.value("pin");
     let unpin = call.values.value("unpin");
     let agent = context::agent().is_some();
+    // Match vault read's exact inventory spelling even on case-insensitive volumes.
+    let inventory = std::cell::LazyCell::new(|| {
+        crate::vault::reading::list::inventory_all(vault).unwrap_or_default()
+    });
     let result = super::commands::change(call, file, |mut tasks, gates| {
         let task = tasks
             .iter_mut()
@@ -137,6 +141,9 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
                         "Pin up to {LIMIT} decisions per task"
                     )));
                 }
+                if !inventory.iter().any(|item| item["path"] == path) {
+                    return Err(Failure::usage(UNAVAILABLE));
+                }
                 let (_, digest) = decision(vault, &project, path).map_err(Failure::usage)?;
                 refs.push(json!({"project":project,"path":path,"digest":digest}));
             }
@@ -165,9 +172,8 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
             let text = format!("{project} decisions for {id}\n{}", lines(&pins));
             let mut data = json!({"project":project,"pins":pins});
             if call.json && !agent {
-                let choices: Vec<_> = crate::vault::reading::list::inventory_all(vault)
-                    .unwrap_or_default()
-                    .into_iter()
+                let choices: Vec<_> = inventory
+                    .iter()
                     .filter_map(|item| {
                         let path = item["path"].as_str()?;
                         if pins
@@ -200,7 +206,7 @@ pub(crate) fn delivery(
     if worker["permissionMode"] == SHARED || worker.get("fromShare").is_some() {
         return None;
     }
-    let task = super::start::active(call, task_id)?;
+    let task = super::start::active(call, task_id).ok()??;
     if !task["pins"].is_array() {
         return None;
     }
@@ -215,16 +221,12 @@ pub(crate) fn delivery(
         return None;
     }
     let dir = context::path_of(call, "sessions");
-    if worker["handoffFrom"].is_string() {
-        let family = store::readable(Path::new(&dir))?
-            .into_iter()
-            .map(Value::Object)
-            .collect::<Vec<_>>();
-        let parent = successors::parent_now(&family, id)?;
-        if successors::successor(&family, id, task["coordinator"].as_str()?)? != parent {
-            return None;
-        }
-    } else if worker["parent"] != task["coordinator"] {
+    let family = store::readable(Path::new(&dir))?
+        .into_iter()
+        .map(Value::Object)
+        .collect::<Vec<_>>();
+    let parent = successors::parent_now(&family, id)?;
+    if successors::successor(&family, id, task["coordinator"].as_str()?)? != parent {
         return None;
     }
     let project = project(call, &task)?;
