@@ -76,15 +76,17 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
     };
     let evaluation = &context["evaluation"];
     let sources = context["sources"].as_array()?;
-    let top = sources.first();
+    let top = sources.iter().find(|s| s["id"] == evaluation["answer"]);
     // turnAdvice: the source the model was sure of, with its excerpt, in Mesa's fixed words.
     let advice = top
         .filter(|_| evaluation["status"] == "accepted" && evaluation["answer"] != "none")
         .map(|top| {
             let words = format!(
-                "Mesa decision advice for this prompt (automatic; advice only, it never acts): {}\n{} \"{}\": {}",
+                "Mesa decision advice for this prompt (automatic; advice only, it never acts): {}\n{}:{} (modified {}) \"{}\": {}",
                 context["advice"].as_str().unwrap_or_default(),
                 top["id"].as_str().unwrap_or_default(),
+                top["line"],
+                top["modified"].as_str().unwrap_or_default(),
                 top["title"].as_str().unwrap_or_default(),
                 top["excerpt"].as_str().unwrap_or_default()
             );

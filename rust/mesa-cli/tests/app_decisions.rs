@@ -344,3 +344,105 @@ fn example_021_decisions() {
 fn example_022_decisions() {
     case("example-022-decisions", &["decisions", "use", "jev"], 2);
 }
+
+#[test]
+fn relevance_uses_the_matching_passage() {
+    use serde_json::json;
+
+    let live = common::Live::linux();
+    let id = "abcd1806";
+    let goal = "How do we authorize a harbour release?";
+    live.session(id, json!({"goal": goal}));
+    let path = "vault/wiki/decisions/gate.md";
+    let header = "---\r\nproject: lantern-cove\r\ntype: decision\r\n---\r\n# Handbook\r\n";
+    let intro = "Harbour background.\n".repeat(20);
+    let rule = "Before a harbour release, obtain the pilot's signature.";
+    live.write(path, &format!("{header}{intro}{rule}"));
+    live.write("vault/projects/tide-pool/other.md", rule);
+    for excluded in ["daily", "receipts", "archive"] {
+        live.write(
+            &format!("vault/{excluded}/rule.md"),
+            &format!("{header}{rule}"),
+        );
+    }
+    // An unavailable neighbour must neither leak its text nor hide the good source.
+    live.write("outside.md", &format!("{header}{rule}"));
+    std::os::unix::fs::symlink(
+        live.home.join("outside.md"),
+        live.home.join("vault/link.md"),
+    )
+    .unwrap();
+    let config = ".mesa/default/config.yaml";
+    live.write(
+        config,
+        &live.read(config).replace("model: none", "model: jev"),
+    );
+    let key = ".mesa/secrets/mesa-default-decisions@typesafe";
+    live.write(key, "invented");
+    common::chmod(&live.home.join(".mesa/secrets"), 0o700);
+    common::chmod(&live.home.join(key), 0o600);
+    let note = "note:wiki/decisions/gate.md";
+    let base = common::http::serve(&live, move |request| {
+        let packet: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+        assert!(packet["state"].as_str().unwrap().encode_utf16().count() <= 4096);
+        let answer = json!({"type":"choice", "choice":note, "confidence":1,
+            "probabilities":{(note):1, "none":0}});
+        let body = json!({"model":"jev-1.13.0", "answers":{"source":answer}});
+        Some((200, String::new(), body.to_string().into_bytes()))
+    });
+    let env = [
+        ("MESA_TEST_BASE_URL", base.as_str()),
+        ("MESA_SESSION_ID", id),
+    ];
+    let context = || live.json(&["decisions", "context", "--json"], &env)["data"].clone();
+    let prepare = || live.json(&["decisions", "prepare", "--json"], &env)["data"].clone();
+    assert_eq!(prepare()["prepared"], true);
+    let found = context();
+    let sources = found["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 1, "{found}");
+    let source = &sources[0];
+    assert_eq!(source["excerpt"], rule);
+    assert_eq!(source["line"], 26);
+    assert_eq!(source["id"], note);
+    assert_eq!(source["shared"], json!(["harbour", "release"]));
+    assert_eq!(found["evaluation"]["cached"], true);
+    let read = live.json(&["vault", "read", "wiki/decisions/gate.md", "--json"], &env);
+    assert_eq!(source["modified"], read["data"]["modified"]);
+    assert_eq!(
+        read["data"]["body"].as_str().unwrap().lines().nth(21),
+        Some(rule)
+    );
+    assert_eq!(source["bodyLine"], 22);
+
+    let edited = rule.replace("pilot", "chief");
+    live.write(path, &format!("{header}{intro}{edited}"));
+    let fresh = context();
+    assert_eq!(fresh["sources"][0]["excerpt"], edited);
+    assert_eq!(fresh["evaluation"]["status"], "accepted");
+    assert_ne!(fresh["evaluation"]["cached"], true);
+    live.session(id, json!({"goal":"Change harbour lighting"}));
+    let skipped = prepare();
+    assert_eq!(skipped["prepared"], false);
+    assert_eq!(
+        skipped["evaluation"]["reason"],
+        "no eligible vault source matched this query"
+    );
+    let explicit = live.json(&["decisions", "context", "harbour", "--json"], &env);
+    assert_eq!(explicit["data"]["sources"][0]["id"], note);
+    assert_eq!(context()["sources"], json!([]));
+    live.session(id, json!({"goal":goal}));
+    live.write("vault/wiki/new.md", "Replacement");
+    let retired = header.replace(
+        "type: decision",
+        "type: decision\nsuperseded_by: '[[wiki/new]]'",
+    );
+    live.write(path, &format!("{retired}{rule}"));
+    assert_eq!(context()["sources"], json!([]));
+
+    live.write(path, &format!("{header}{rule}"));
+    live.write(config, &live.read(config).replace("/vault", "/outside.md"));
+    let prompt = json!({"hook_event_name":"UserPromptSubmit","prompt":goal,"session_id":"c0ffee00-0000-4000-8000-000000000001"});
+    let (exit, out, err) = live.run(&["hook", "claude"], &prompt.to_string(), &env);
+    assert_eq!(exit, Some(0), "{err}");
+    assert!(!out.contains("Mesa decision advice"), "{out}");
+}

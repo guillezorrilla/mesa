@@ -208,7 +208,6 @@ pub fn project_context(
     exclude: Option<&str>,
     shelf: Option<&Shelf>,
 ) -> Option<Result<Value, Failure>> {
-    let general = project == GENERAL_PROJECT;
     let exists = std::fs::metadata(vault);
     let items = match &exists {
         Err(_) => Vec::new(),
@@ -220,6 +219,20 @@ pub fn project_context(
         }
         Ok(_) => crate::vault::reading::list::inventory(vault)?,
     };
+    from_items(dir, vault, project, exclude, shelf, &items)
+}
+
+/// Scoped recall uses one inventory for the overview and the search.
+pub(crate) fn from_items(
+    dir: &Path,
+    vault: &str,
+    project: &str,
+    exclude: Option<&str>,
+    shelf: Option<&Shelf>,
+    items: &[Map<String, Value>],
+) -> Option<Result<Value, Failure>> {
+    let general = project == GENERAL_PROJECT;
+    let exists = Path::new(vault).exists();
     let field =
         |i: &Map<String, Value>, k: &str| i.get(k).and_then(Value::as_str).map(String::from);
     let by_path: HashMap<String, &Map<String, Value>> = items
@@ -422,7 +435,7 @@ pub fn project_context(
         for k in ["index", "notes", "decisions", "goals"] {
             c.insert(k.into(), Value::Array(lists[k].clone()));
         }
-        let mut more = hint_of(project, left, empty, exists.is_ok());
+        let mut more = hint_of(project, left, empty, exists);
         if let Some(shelf) = shelf {
             c.insert("org".into(), Value::Array(lists["org"].clone()));
             c.insert("company".into(), json!(shelf.company));

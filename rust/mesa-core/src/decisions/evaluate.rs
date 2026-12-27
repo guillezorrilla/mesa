@@ -607,6 +607,8 @@ pub fn evaluate_with(
             .and_then(Value::as_str)
             .map(crate::shared::formats::schema::js_trim)
             .filter(|g| !g.is_empty());
+        // Preview the saved goal with the same filter as prepare and the prompt hook.
+        let require_overlap = how.automatic || query.is_none();
         let Some(query) = query.or(goal).map(str::to_owned) else {
             return Some(Done::Refused(
                 "usage",
@@ -617,7 +619,13 @@ pub fn evaluate_with(
         let file = crate::profile::context::path_of(call, "config");
         let config = crate::profile::config::load(std::path::Path::new(&file))??;
         let vault = config["vault"].as_str()?;
-        let found = match crate::decisions::context::sources_of(call, vault, session, &query)? {
+        let found = match crate::decisions::context::sources_of(
+            call,
+            vault,
+            session,
+            &query,
+            require_overlap,
+        )? {
             Ok(found) => found,
             Err(failed) => return Some(Done::Refused(failed.code, failed.message)),
         };
@@ -633,7 +641,7 @@ pub fn evaluate_with(
     let mut receipt: Option<(Value, Option<String>)> = None;
     let evaluation = if scoped.as_ref().is_some_and(|s| s.2.is_empty()) {
         // With no source there is nothing to ask.
-        json!({"site": site, "mode": mode, "status": "unavailable", "reason": "the vault holds no source for this session", "latencyMs": 0})
+        json!({"site": site, "mode": mode, "status": "unavailable", "reason": "no eligible vault source matched this query", "latencyMs": 0})
     } else if disabled {
         json!({"site": site, "mode": mode, "status": "unavailable", "reason": format!("decision assistance is off for session {id}"), "latencyMs": 0})
     } else if model == "none" {
@@ -766,14 +774,10 @@ pub fn evaluate_with(
         saw(&dir, &id, "tool")?;
     }
     // At relevance the picked source's words shared with the query are the advice's reason.
-    let shared = scoped.as_ref().map_or(Vec::new(), |(query, _, sent)| {
-        sent.iter()
-            .find(|s| evaluation["answer"] == s.id.as_str())
-            .map_or(Vec::new(), |s| {
-                crate::decisions::context::shared_with(query, s)
-            })
-    });
-    let words = advice(&evaluation, &shared);
+    let shared = scoped
+        .as_ref()
+        .and_then(|(_, _, sent)| sent.iter().find(|s| evaluation["answer"] == s.id.as_str()));
+    let words = advice(&evaluation, shared.map_or(&[], |s| &s.shared));
     let mut how: Vec<String> = vec![evaluation["status"].as_str().unwrap_or_default().to_owned()];
     if let Some(m) = evaluation
         .get("model")

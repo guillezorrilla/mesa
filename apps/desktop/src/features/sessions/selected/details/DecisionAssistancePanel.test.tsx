@@ -43,6 +43,8 @@ const STATUS: DecisionStatus = {
   ],
 };
 
+const excerpt = 'Feed import retries go through the helper.';
+const modified = '2026-10-01T00:00:00.000Z';
 const CONTEXT = {
   session: 'aaaaaaaa',
   project: 'lantern-cove',
@@ -52,7 +54,11 @@ const CONTEXT = {
     {
       id: 'note:projects/lantern-cove/retry.md',
       title: 'Retry',
-      excerpt: 'Retries go through the helper.',
+      excerpt,
+      line: 26,
+      bodyLine: 22,
+      modified,
+      shared: ['feed', 'import'],
     },
   ],
   evaluation: { site: 'relevance', mode: 'on-demand', status: 'accepted', latencyMs: 80 },
@@ -76,6 +82,12 @@ test("the panel shows each site's mode, the deadlines and recent use, turns the 
       return envelope({ session: 'aaaaaaaa', off: true, changed: true });
     },
     'decisions context': () => envelope(CONTEXT),
+    'vault read': () =>
+      envelope({
+        preview: 'markdown',
+        modified,
+        body: `${'Intro\n'.repeat(21)}${excerpt}\nWait one minute.`,
+      }),
   });
   const byTestId = await renderWithMesa(<DecisionAssistancePanel session="aaaaaaaa" />, bridge);
   const panel = text(byTestId, 'session-decisions');
@@ -95,9 +107,15 @@ test("the panel shows each site's mode, the deadlines and recent use, turns the 
     [...document.querySelectorAll('button')].find((b) => b.textContent === 'Preview context'),
   );
   expect(calls).toContainEqual(['--json', 'decisions', 'context', '--session', 'aaaaaaaa']);
-  expect(text(byTestId, 'session-context-preview')).toBe(
-    `${CONTEXT.advice}note:projects/lantern-cove/retry.md`,
-  );
+  const preview = byTestId('session-context-preview')[0];
+  if (!preview) throw new Error('Missing preview');
+  expect(preview.textContent).toContain('projects/lantern-cove/retry.md:26');
+  expect(preview.textContent).toContain('Updated 2026-10-01 · Matches feed, import');
+  expect(preview.textContent).toContain(excerpt);
+  await click(preview.querySelector('button') ?? undefined);
+  expect(calls).toContainEqual(['--json', 'vault', 'read', '--', 'projects/lantern-cove/retry.md']);
+  expect(preview.querySelector('mark')?.textContent).toBe(excerpt);
+  expect(preview.textContent).toContain('Wait one minute.');
 
   await click(
     document.querySelector<HTMLElement>('[aria-label="Decision assistance for this session"]') ??

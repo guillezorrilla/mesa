@@ -1,11 +1,13 @@
-import type { SiteMode } from '@mesa/core';
+import type { ScopedContext, SiteMode } from '@mesa/core';
 import { measuredText, shortAgo } from '@mesa/core/browser';
+import { TextLink } from '@/components/controls/TextLink';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
+import { useOptional } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
 import { useSessionDecisions } from './useSessionDecisions';
 
@@ -26,7 +28,8 @@ const seconds = (ms: number) => `${ms / 1000} s`;
  */
 export function DecisionAssistancePanel(props: { session: string }) {
   const now = useNow();
-  const { status, error, preview, acting, setOn, showPreview } = useSessionDecisions(props.session);
+  const { status, error, preview, acting, setOn, showPreview, source, setSource } =
+    useSessionDecisions(props.session);
   const openSettings = useOpenSettings();
 
   if (error) return <ErrorLine className="text-xs">{error}</ErrorLine>;
@@ -98,18 +101,51 @@ export function DecisionAssistancePanel(props: { session: string }) {
           {preview?.error && <ErrorLine>{preview.error}</ErrorLine>}
           {preview?.context && (
             <div data-testid="session-context-preview" className="grid gap-1">
-              <p>{preview.context.advice}</p>
-              <ol className="list-decimal pl-4">
-                {preview.context.sources.map((s) => (
-                  <li key={s.id} className="break-all font-mono" title={s.excerpt}>
-                    {s.id}
-                  </li>
-                ))}
+              <p className="wrap-anywhere">{preview.context.advice}</p>
+              <ol className="grid gap-2">
+                {preview.context.sources.map((s) => {
+                  const path = s.id.slice('note:'.length);
+                  const citation = `${path}:${s.line}`;
+                  const open = source === s;
+                  return (
+                    <li key={s.id} className="grid gap-1 wrap-anywhere border-l-2 pl-2">
+                      <TextLink
+                        href={citation}
+                        aria-expanded={open}
+                        onOpen={() => setSource(open ? undefined : s)}
+                      >
+                        <span className="font-mono">{citation}</span>
+                      </TextLink>
+                      <Muted size="xs">
+                        Updated {s.modified.slice(0, 10)} · Matches {s.shared.join(', ')}
+                      </Muted>
+                      {open ? <CitedLine path={path} source={s} /> : <p>{s.excerpt}</p>}
+                    </li>
+                  );
+                })}
               </ol>
             </div>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+function CitedLine({ path, source }: { path: string; source: ScopedContext['sources'][number] }) {
+  const { data, busy, error } = useOptional('vault.read', { path });
+  if (busy) return <Muted size="xs">Reading source...</Muted>;
+  if (error) return <ErrorLine>{error.message}</ErrorLine>;
+  const lines = data?.preview === 'markdown' ? data.body.split('\n') : [];
+  const at = source.bodyLine - 1;
+  if (!data || data.modified !== source.modified || data.supersededBy || !lines[at]) {
+    return <ErrorLine>The source changed. Preview context again.</ErrorLine>;
+  }
+  return (
+    <blockquote className="whitespace-pre-wrap">
+      {lines[at - 1] && <Muted size="xs">{lines[at - 1]}</Muted>}
+      <mark className="bg-accent text-accent-foreground">{lines[at]}</mark>
+      {lines[at + 1] && <Muted size="xs">{lines[at + 1]}</Muted>}
+    </blockquote>
   );
 }

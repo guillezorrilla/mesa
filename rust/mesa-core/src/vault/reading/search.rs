@@ -153,21 +153,52 @@ fn snippet(line: &str, at: usize) -> String {
     crate::vault::map::clip(&format!("{dots}{rest}"), SNIPPET_LENGTH)
 }
 
-/// The first lines with any of the words in them, each as a snippet.
-fn matches_in(lines: &[String], words: &[String]) -> Vec<Value> {
-    let mut matches = Vec::new();
-    for (index, raw) in lines.iter().enumerate() {
+/// The same numbered match for Vault search and a freshly read source body.
+fn matching_line(raw: &str, words: &[String]) -> Option<String> {
+    let line = crate::shared::formats::schema::js_trim(raw);
+    let lower = line.to_lowercase();
+    let at = words.iter().filter_map(|w| index_of(&lower, w)).min()?;
+    Some(snippet(line, at))
+}
+
+/// Search shows the first three matches, including metadata. For advice, weigh every
+/// body match by the distinct query words visible in its snippet. Earlier ties win.
+pub(crate) fn passage(body: &str, words: &[String]) -> Option<(usize, String)> {
+    let mut best = None;
+    let mut score = 0;
+    for (index, raw) in body.lines().enumerate() {
         let line = crate::shared::formats::schema::js_trim(raw);
-        let lower = line.to_lowercase();
-        let Some(at) = words.iter().filter_map(|w| index_of(&lower, w)).min() else {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        // A title-only hit can still point to the opening sentence.
+        best.get_or_insert_with(|| (index + 1, crate::vault::map::clip(line, SNIPPET_LENGTH)));
+        let Some(text) = matching_line(line, words) else {
             continue;
         };
-        matches.push(json!({"line": index + 1, "text": snippet(line, at)}));
-        if matches.len() == SNIPPETS {
-            break;
+        let held = content_words(&text);
+        let count = words.iter().filter(|w| held.contains(w)).count();
+        if count > score {
+            best = Some((index + 1, text));
+            score = count;
+            if score == words.len() {
+                break;
+            }
         }
     }
-    matches
+    best
+}
+
+fn matches_in(lines: &[String], words: &[String]) -> Vec<Value> {
+    lines
+        .iter()
+        .enumerate()
+        .filter_map(|(index, raw)| {
+            let text = matching_line(raw, words)?;
+            Some(json!({"line": index + 1, "text": text}))
+        })
+        .take(SNIPPETS)
+        .collect()
 }
 
 /// Whether the item records what happened, or was put away, and is no current knowledge.

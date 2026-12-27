@@ -11,6 +11,7 @@ export function useSessionDecisions(session: string) {
   const [status, setStatus] = useState<DecisionStatus>();
   const [error, setError] = useState<string>();
   const [preview, setPreview] = useState<{ context?: ScopedContext; error?: string }>();
+  const [source, setSource] = useState<ScopedContext['sources'][number]>();
   const [acting, setActing] = useState(false);
   const read = useCallback(
     () =>
@@ -25,14 +26,19 @@ export function useSessionDecisions(session: string) {
   useEffect(() => {
     void read();
   }, [read]);
-  const setOn = (on: boolean) => {
+  const begin = () => {
+    setPreview(undefined);
+    setSource(undefined);
     setActing(true);
+  };
+  const setOn = (on: boolean) => {
+    begin();
     void call('decisions.setOff', { session, off: !on })
       .then((result) => (result.ok ? read() : setError(result.error.message)))
       .finally(() => setActing(false));
   };
   const showPreview = () => {
-    setActing(true);
+    begin();
     void call('decisions.context', { session })
       .then((result) => {
         setPreview(result.ok ? { context: result.data } : { error: result.error.message });
@@ -40,5 +46,5 @@ export function useSessionDecisions(session: string) {
       })
       .finally(() => setActing(false));
   };
-  return { status, error, preview, acting, setOn, showPreview };
+  return { status, error, preview, acting, setOn, showPreview, source, setSource };
 }
