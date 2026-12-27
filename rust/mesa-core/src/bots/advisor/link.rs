@@ -21,6 +21,8 @@ const NEVER: &[&str] = &[
     "prs publish",
     "prs resolve",
     "prs start",
+    "reports allow",
+    "reports deny",
 ];
 
 /// New advisors have a mode. Existing review advisors have a line limit.
@@ -119,36 +121,38 @@ pub(crate) fn advised_by<'a>(bots: &'a [Value], name: &str) -> Vec<&'a str> {
 /// The advisor of session `id`: the one it was started with, else its bot's, else its project's.
 /// An advisor's own sessions have none.
 pub(crate) fn of_session(call: &Call, crew: &Crew, id: &str) -> Result<Option<Link>, Failure> {
-    let bots = store::list(call)?;
+    Ok(resolved(&store::list(call)?, crew, id))
+}
+
+/// Resolve a group of sessions against one snapshot of the bot assignments.
+pub(super) fn resolved(bots: &[Value], crew: &Crew, id: &str) -> Option<Link> {
     if !bots.iter().any(is_advisor) {
-        return Ok(None);
+        return None;
     }
-    let bot = crew
-        .bot_of(id)
-        .and_then(|name| store::position(&bots, name));
+    let bot = crew.bot_of(id).and_then(|name| store::position(bots, name));
     let bot = bot.map(|at| &bots[at]);
     if bot.is_some_and(is_advisor) {
-        return Ok(None);
+        return None;
     }
     let own = crew.record(id).and_then(|record| record.get("advisor"));
     let by_id = |own: &Value| {
-        let advisor = store::by_id(&bots, &own["id"]).filter(|b| is_advisor(b))?;
+        let advisor = store::by_id(bots, &own["id"]).filter(|b| is_advisor(b))?;
         Some(Link {
             advisor: advisor.clone(),
             checks: mode::checks(advisor, &own["checks"]),
         })
     };
     if let Some(own) = own.filter(|own| own["from"] == "session") {
-        return Ok(by_id(own));
+        return by_id(own);
     }
     let of_bot = bot.and_then(|bot| {
-        let at = store::position(&bots, bot["advisor"].as_str()?)?;
+        let at = store::position(bots, bot["advisor"].as_str()?)?;
         Some(Link {
             advisor: bots[at].clone(),
             checks: mode::checks(&bots[at], &bot["advisorChecks"]),
         })
     });
-    Ok(of_bot.or_else(|| own.and_then(by_id)))
+    of_bot.or_else(|| own.and_then(by_id))
 }
 
 /// The advisor `name`; refused when there is none.
@@ -282,8 +286,13 @@ pub(crate) fn guard(call: &Call) -> Result<(), Failure> {
     let Some(advisor) = caller(call, &Crew::load(call)?)? else {
         return Ok(());
     };
+    if call.name.starts_with("reports ") {
+        return Err(Failure::usage(
+            "an advisor leaves permission prompts to the person",
+        ));
+    }
     let message = format!(
-        "{}, an advisor, never merges, resolves, approves or pushes: its verdict is mesa advisor record",
+        "{}, an advisor, never merges, resolves, approves or pushes",
         advisor["name"].as_str().unwrap_or_default()
     );
     Err(Failure::usage(message))

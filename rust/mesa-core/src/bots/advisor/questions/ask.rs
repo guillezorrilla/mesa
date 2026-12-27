@@ -27,6 +27,7 @@ const SENT_BACK: usize = 3;
 struct Asker {
     config: Value,
     crew: Crew,
+    bots: Vec<Value>,
     id: String,
     link: Link,
 }
@@ -37,12 +38,14 @@ impl Asker {
             .ok_or_else(|| Failure::usage("a session asks its advisor, from its own window"))?;
         let config = crate::profile::config::opened(call)?;
         let crew = Crew::load(call)?;
-        let link = link::of_session(call, &crew, &id)?.ok_or_else(|| {
+        let bots = crate::bots::store::list(call)?;
+        let link = link::resolved(&bots, &crew, &id).ok_or_else(|| {
             Failure::usage("this session has no advisor: ask the person, or the session that started it (mesa report question)")
         })?;
         Ok(Asker {
             config,
             crew,
+            bots,
             id,
             link,
         })
@@ -65,8 +68,13 @@ impl Asker {
     /// Give a lead the other sessions to check without copying their conversations into the request.
     fn context(&self) -> Result<String, Failure> {
         let record = self.record()?;
-        let mut context = crate::shared::text::untrusted::short(str_of(record, "goal"), 1_500)
-            .unwrap_or_default();
+        // A Home goal is its generated brief, including the bot's private memory.
+        let mut context = String::new();
+        if record.get("bot").is_none() {
+            let redact = crate::vault::save::Redactor::of(&self.config);
+            let goal = redact.whole(str_of(record, "goal"));
+            context = crate::shared::text::untrusted::short(&goal, 1_500).unwrap_or_default();
+        }
         if self.link.advisor["advisorMode"] == "lead" {
             let mut peers: Vec<_> = self
                 .crew
@@ -74,10 +82,13 @@ impl Asker {
                 .filter(|r| {
                     r["project"] == record["project"]
                         && r["id"] != self.id
-                        && r["advisor"]["id"] == self.link.advisor["id"]
                         && r["endedAt"].is_null()
                 })
                 .filter_map(|r| r["id"].as_str())
+                .filter(|id| {
+                    link::resolved(&self.bots, &self.crew, id)
+                        .is_some_and(|peer| peer.advisor["id"] == self.link.advisor["id"])
+                })
                 .collect();
             peers.sort_unstable();
             if !peers.is_empty() {

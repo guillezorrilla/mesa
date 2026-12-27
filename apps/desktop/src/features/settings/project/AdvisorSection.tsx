@@ -21,7 +21,7 @@ export function AdvisorSection(props: {
   const own = props.project.overrides.advisor;
   // With none of its own, the advisor that advises it by itself (its Advises).
   const advising = bots?.find(({ advising }) => advising?.includes(props.project.name))?.name;
-  const mode = advisors.find(({ name }) => name === (own?.name ?? advising))?.advisorMode;
+  const reviews = own?.human?.length || advisors.some((bot) => bot.advisorLines);
   return (
     <SettingSection
       id="project-advisor"
@@ -53,7 +53,7 @@ export function AdvisorSection(props: {
           />
         }
       />
-      {!mode && (
+      {!!reviews && (
         <SettingRow
           icon={UserCheck}
           title="Paths a person signs off"

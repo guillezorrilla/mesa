@@ -15,7 +15,7 @@ import { longDay } from '../when';
 import { GoalField } from './GoalField';
 import { ConnectNeed, NeedRow } from './NeedRow';
 import { TicketViewField } from './TicketViewField';
-import { ADVISOR, type NewBot, type Start } from './useNewBot';
+import type { NewBot, Start } from './useNewBot';
 
 /**
  * A template or a suggestion as the bot it makes: who it is, its goal, what it does, and what it
@@ -98,7 +98,7 @@ export function TemplatePanel(props: {
         </div>
       )}
       <GoalField rows={1} goal={bot.goal} onGoal={(goal) => bot.edit({ goal })} />
-      {template.id === ADVISOR && bot.advisorMode && (
+      {bot.advisorMode && (
         <section className="space-y-2">
           <h3 className="font-semibold text-sm">Advisor mode</h3>
           <SegmentedControl
@@ -126,7 +126,7 @@ export function TemplatePanel(props: {
           )}
         </section>
       )}
-      {template.id === ADVISOR && (
+      {bot.advisor && (
         <AdvisesField
           mode={bot.advisorMode}
           id="new-bot-advises"

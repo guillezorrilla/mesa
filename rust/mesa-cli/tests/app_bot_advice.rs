@@ -489,10 +489,23 @@ fn the_advisor_template_routes_questions_and_only_the_chosen_checks() {
             .contains("pull requests")
     );
 
+    live.session(
+        "home0001",
+        json!({"bot":"scout", "permissionMode":"ask", "goal":"Private bot memory"}),
+    );
+    set(&live, &["advisor", "sage"]);
+    mesa(&live, &["advisor", "ask", "Round up?"], &inside("home0001"));
+    let prompt = once(&live, &format!("typed-{sage}"), "Round up?");
+    assert!(
+        prompt.contains("Round up?") && !prompt.contains("Private bot memory"),
+        "{prompt}"
+    );
+
     for mode in ["plans", "lead"] {
         let flag = format!("--advisor-mode={mode}");
         let made = done(&live, &["create", mode, "--template=advisor", &flag]);
         assert_eq!(made["rules"], json!([]));
+        set(&live, &["advisor", mode]);
         let peer = open(&live, &["--advisor", mode]);
         let id = open(&live, &["--advisor", mode]);
         assert_eq!(record(&live, &id)["advisor"]["checks"], json!(["plan"]));
@@ -506,7 +519,26 @@ fn the_advisor_template_routes_questions_and_only_the_chosen_checks() {
         let prompt = once(&live, &format!("typed-{home}"), "untrusted-plan");
         assert!(prompt.contains("untrusted-plan"), "{prompt}");
         assert_eq!(prompt.contains(&peer), mode == "lead", "{prompt}");
+        assert_eq!(prompt.contains("home0001"), mode == "lead", "{prompt}");
         assert!(!brief(&live, &id).contains("checks your pull request"));
+        if mode == "lead" {
+            for action in ["allow", "deny"] {
+                let args = [
+                    "reports",
+                    action,
+                    "work0001",
+                    "--prompt",
+                    "0a1b2c3d4e5f",
+                    "--reason",
+                    "Test",
+                ];
+                assert!(
+                    refused(&live, &args, &inside(&home))
+                        .1
+                        .contains("permission prompts")
+                );
+            }
+        }
     }
     let (_, why) = refused(
         &live,
