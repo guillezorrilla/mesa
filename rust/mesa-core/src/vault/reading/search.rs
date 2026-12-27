@@ -177,9 +177,10 @@ pub(crate) struct Passage {
 }
 
 /// Prefer distinct words across title and passage, then in the passage itself.
-/// Try dropping the lead-in when it would push a second match out of view.
+/// Drop the lead-in only to fit another match. Losing "do not" can reverse a rule.
 pub(crate) fn passage(body: &str, title: &str, words: &[String]) -> Option<Passage> {
     let title = content_words(title);
+    let wanted: std::collections::HashSet<_> = words.iter().map(String::as_str).collect();
     let mut best = None;
     let mut score = None;
     for (index, raw) in body.lines().enumerate() {
@@ -188,10 +189,19 @@ pub(crate) fn passage(body: &str, title: &str, words: &[String]) -> Option<Passa
             continue;
         }
         // The opening line is also the fallback for a title-only hit.
-        let opening = best.is_none().then_some(0);
+        let opening = best.is_none().then_some((0, true));
         let long = line.char_indices().nth(SNIPPET_LENGTH).is_some();
-        let windows = matches(line, words).flat_map(|at| [lead(line, at), at]);
-        for start in opening.into_iter().chain(windows) {
+        let mut offset = 0;
+        let windows = line
+            .split_inclusive(|c| !word(c))
+            .filter_map(|part| {
+                let at = offset;
+                offset += part.len();
+                let token = part.trim_end_matches(|c| !word(c));
+                (!token.is_empty() && wanted.contains(token.to_lowercase().as_str())).then_some(at)
+            })
+            .flat_map(|at| [(lead(line, at), true), (at, false)]);
+        for (start, with_lead) in opening.into_iter().chain(windows) {
             let start = if long { start } else { 0 };
             let (text, whole, complete) = snippet(line, start, SNIPPET_LENGTH);
             let held = content_words(whole);
@@ -201,7 +211,7 @@ pub(crate) fn passage(body: &str, title: &str, words: &[String]) -> Option<Passa
                 .cloned()
                 .collect();
             let count = shared.iter().filter(|w| held.contains(w)).count();
-            let rank = (shared.len(), count, count > 0 && complete);
+            let rank = (shared.len(), count, with_lead, count > 0 && complete);
             if score.is_none_or(|top| rank > top) {
                 best = Some(Passage {
                     line: index + 1,
@@ -209,7 +219,7 @@ pub(crate) fn passage(body: &str, title: &str, words: &[String]) -> Option<Passa
                     shared,
                 });
                 score = Some(rank);
-                if count == words.len() && complete {
+                if count == words.len() && with_lead && complete {
                     return best;
                 }
             }

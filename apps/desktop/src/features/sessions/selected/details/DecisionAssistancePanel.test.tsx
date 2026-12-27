@@ -72,6 +72,7 @@ const text = (byTestId: (id: string) => HTMLElement[], id: string) =>
 test("the panel shows each site's mode, the deadlines and recent use, turns the session off, and previews its context", async () => {
   let status = STATUS;
   let context: ScopedContext = CONTEXT;
+  let current = modified;
   const { bridge, calls } = fakeBridge({
     'decisions status': () => envelope(status),
     'decisions off': () => {
@@ -86,7 +87,7 @@ test("the panel shows each site's mode, the deadlines and recent use, turns the 
     'vault read': () =>
       envelope({
         preview: 'markdown',
-        modified,
+        modified: current,
         body: `${'Intro\n'.repeat(21)}${excerpt}\nWait one minute.`,
       }),
   });
@@ -117,6 +118,13 @@ test("the panel shows each site's mode, the deadlines and recent use, turns the 
   expect(calls).toContainEqual(['--json', 'vault', 'read', '--', 'projects/lantern-cove/retry.md']);
   expect(preview.querySelector('mark')?.textContent).toBe(excerpt);
   expect(preview.textContent).toContain('Wait one minute.');
+
+  await click(preview.querySelector('button') ?? undefined);
+  current = '2026-10-02T00:00:00.000Z';
+  await click(preview.querySelector('button') ?? undefined);
+  expect(text(byTestId, 'session-decisions')).toContain('The source changed');
+  expect(text(byTestId, 'session-decisions')).not.toContain(excerpt);
+  expect(byTestId('session-context-preview')).toHaveLength(0);
 
   context = {
     ...CONTEXT,

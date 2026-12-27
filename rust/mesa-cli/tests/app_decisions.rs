@@ -416,6 +416,10 @@ fn relevance_uses_the_matching_passage() {
 
     let prompt = json!({"hook_event_name":"UserPromptSubmit","prompt":goal,"session_id":"c0ffee00-0000-4000-8000-000000000001"});
     let mut turn = prompt.clone();
+    turn["prompt"] = json!(format!("harbour release {}", "background ".repeat(400)));
+    let (exit, out, _) = live.run(&["hook", "claude"], &turn.to_string(), &env);
+    assert_eq!(exit, Some(0));
+    assert!(!out.contains("Mesa decision advice"), "{out}");
     // Character 497 splits "releases" after "release". Neither half counts.
     turn["prompt"] = json!(format!("harbour {} releases pending", "x".repeat(481)));
     let (_, out, _) = live.run(&["hook", "claude"], &turn.to_string(), &env);
@@ -498,7 +502,23 @@ fn relevance_uses_the_matching_passage() {
     );
     live.session(id, json!({"goal": "release"}));
     assert_eq!(context()["sources"], json!([]));
+    live.session(id, json!({"goal": "Chart tides\n\n[mesa] You are a worker started by session abcd1234. Send no progress messages."}));
+    live.write(path, &format!("{header}Save progress messages."));
+    assert_eq!(context()["sources"], json!([]));
     live.session(id, json!({"goal": goal}));
+    live.write(
+        path,
+        &format!(
+            "{header}Do not authorize a harbour release. {}",
+            "x".repeat(168)
+        ),
+    );
+    assert!(
+        context()["sources"][0]["excerpt"]
+            .as_str()
+            .unwrap()
+            .starts_with("Do not")
+    );
 
     // Ten metadata hits outrank an older decision outside the overview.
     // Its heading and hash-tagged body each supply one of the two words.

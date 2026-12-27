@@ -54,6 +54,7 @@ pub fn sources_of(
     session: &Record,
     query: &str,
     require_overlap: bool,
+    deadline: Option<std::time::Instant>,
 ) -> Option<Result<Sources, Failure>> {
     let project = session.get("project").and_then(Value::as_str)?;
     let scope = (project != crate::sessions::start::launch::GENERAL).then_some(project);
@@ -99,6 +100,9 @@ pub fn sources_of(
     let mut sources = Vec::new();
     let mut revision = Vec::new();
     for path in hits.into_iter().chain(listed) {
+        if deadline.is_some_and(|end| std::time::Instant::now() >= end) {
+            return None;
+        }
         if sources.len() == MAX_SOURCES {
             break;
         }

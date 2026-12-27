@@ -160,7 +160,7 @@ fn request(raw: &Value, automatic: bool) -> Result<Map<String, Value>, String> {
             &mut issues,
             "query",
             q,
-            if automatic { usize::MAX } else { 500 },
+            if automatic { PACKET_CHARS } else { 500 },
         );
     }
     if let Some(c) = raw.get("candidates") {
@@ -577,6 +577,9 @@ pub fn evaluate_with(
     rationale: Option<&str>,
     how: &How,
 ) -> Option<Done> {
+    let deadline = how
+        .automatic
+        .then(|| std::time::Instant::now() + std::time::Duration::from_secs(how.seconds));
     let mode = if how.automatic {
         "automatic"
     } else {
@@ -615,6 +618,7 @@ pub fn evaluate_with(
         let goal = session
             .get("goal")
             .and_then(Value::as_str)
+            .map(crate::sessions::start::open::without_brief)
             .map(crate::shared::formats::schema::js_trim)
             .filter(|g| !g.is_empty());
         // Preview the saved goal with the same filter as prepare and the prompt hook.
@@ -635,6 +639,7 @@ pub fn evaluate_with(
             session,
             &query,
             require_overlap,
+            deadline,
         )? {
             Ok(found) => found,
             Err(failed) => return Some(Done::Refused(failed.code, failed.message)),
@@ -696,7 +701,13 @@ pub fn evaluate_with(
                         config.as_ref(),
                         &state_text,
                         &questions,
-                        how.seconds,
+                        match deadline {
+                            Some(end) => end
+                                .checked_duration_since(std::time::Instant::now())?
+                                .as_secs_f64()
+                                .ceil() as u64,
+                            None => how.seconds,
+                        },
                     )?,
                     Some(r) => {
                         let scope = match crate::decisions::decide::scope(call, None, Some(&id))? {

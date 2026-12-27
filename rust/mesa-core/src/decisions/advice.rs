@@ -69,7 +69,8 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
         automatic: true,
         seconds,
     };
-    let request = json!({"site": "relevance", "query": asked});
+    let request =
+        json!({"site": "relevance", "query": crate::sessions::start::open::without_brief(asked)});
     let Done::Answer(context, _) = evaluate_with(call, session, &request, false, None, &how)?
     else {
         return None;

@@ -7,7 +7,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
-import { useOptional } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
 import { useSessionDecisions } from './useSessionDecisions';
 
@@ -28,7 +27,7 @@ const seconds = (ms: number) => `${ms / 1000} s`;
  */
 export function DecisionAssistancePanel(props: { session: string }) {
   const now = useNow();
-  const { status, error, preview, acting, setOn, showPreview, source, setSource } =
+  const { status, error, preview, acting, setOn, showPreview, source, toggleSource } =
     useSessionDecisions(props.session);
   const openSettings = useOpenSettings();
 
@@ -114,24 +113,22 @@ export function DecisionAssistancePanel(props: { session: string }) {
                     );
                   }
                   const citation = `${path}:${s.line}`;
-                  const open = source === s;
+                  const open = source?.item === s;
+                  const bodyLine = s.bodyLine;
                   return (
                     <li key={s.id} className="grid gap-1 wrap-anywhere border-l-2 pl-2">
                       <TextLink
                         href={citation}
                         aria-expanded={open}
-                        onOpen={() => setSource(open ? undefined : s)}
+                        disabled={acting}
+                        onOpen={() => toggleSource(s, path, bodyLine)}
                       >
                         <span className="font-mono">{citation}</span>
                       </TextLink>
                       <Muted size="xs">
                         Updated {s.modified.slice(0, 10)} · Matches {s.shared.join(', ')}
                       </Muted>
-                      {open ? (
-                        <CitedLine path={path} bodyLine={s.bodyLine} modified={s.modified} />
-                      ) : (
-                        <p>{s.excerpt}</p>
-                      )}
+                      {open ? <CitedLine lines={source.lines} /> : <p>{s.excerpt}</p>}
                     </li>
                   );
                 })}
@@ -144,34 +141,18 @@ export function DecisionAssistancePanel(props: { session: string }) {
   );
 }
 
-function CitedLine({
-  path,
-  bodyLine,
-  modified,
-}: {
-  path: string;
-  bodyLine: number;
-  modified: string;
-}) {
-  const { data, busy, error } = useOptional('vault.read', { path });
-  if (error) return <ErrorLine>{error.message}</ErrorLine>;
-  if (busy || !data) return <Muted size="xs">Reading source...</Muted>;
-  const lines = data.preview === 'markdown' ? data.body.split('\n') : [];
-  const at = bodyLine - 1;
-  if (data.modified !== modified || data.supersededBy || !lines[at]) {
-    return <ErrorLine>The source changed. Preview context again.</ErrorLine>;
-  }
+function CitedLine({ lines: [before, line, after] }: { lines: string[] }) {
   return (
     <blockquote className="whitespace-pre-wrap">
-      {lines[at - 1] && (
+      {before && (
         <Muted size="xs">
-          <span>{lines[at - 1]}</span>
+          <span>{before}</span>
         </Muted>
       )}
-      <mark className="bg-accent text-accent-foreground">{lines[at]}</mark>
-      {lines[at + 1] && (
+      <mark className="bg-accent text-accent-foreground">{line}</mark>
+      {after && (
         <Muted size="xs">
-          <span>{lines[at + 1]}</span>
+          <span>{after}</span>
         </Muted>
       )}
     </blockquote>
