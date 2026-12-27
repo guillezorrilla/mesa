@@ -178,7 +178,9 @@ Open **Impact** in the title bar. Choose a period, expand a session and read the
       'Check plan limits, compare daily token use and estimated costs, then narrow the chart to a single session.',
     guide: `## Read the numbers
 
-Select **Cost** in the title bar. Switch between cost and tokens, then choose 7, 30 or 90 days. Use the session picker to narrow the report. The breakdown uses recorded tokens and list prices. It can differ from your bill, particularly on a subscription.
+Select **Cost** in the title bar. Switch between cost and tokens, then choose 7, 30 or 90 days. Use the session picker to narrow the report. Mesa estimates API costs from the tokens Claude Code, Codex and Antigravity record. A subscription bill can differ.
+
+When you check usage, Mesa looks for new prices on models.dev once a day and applies them to past sessions too. Your profile's \`usage.prices\` overrides take priority. Offline, Mesa uses its last saved prices or the built-in list. A model without a known price shows as **n/a** and the total leaves it out.
 
 ## Plan the next run
 

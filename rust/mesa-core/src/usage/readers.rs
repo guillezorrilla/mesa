@@ -1,4 +1,4 @@
-//! What Claude Code's transcripts and Codex's rollouts say they charged: agents/claude/usage.ts
+//! What each agent's transcripts say it charged: agents/claude/usage.ts
 //! (`claudeUsageFiles`, `claudeReading`, `claudeUsage`) and agents/codex/usage.ts (`codexUsage`), with
 //! each agent's transcript lookup (claude `transcriptFile`, codex `rolloutForThread`). `None` is
 //! unsure: a line serde_json refuses where JSON.parse may not, a time V8 may read another way.
@@ -137,6 +137,7 @@ pub fn read(
             .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
         let sure = match agent {
             "claude" => claude(lines(&text), session, native, &mut rows, &mut at),
+            "antigravity" => antigravity(lines(&text), session, native, &mut rows),
             _ => codex(lines(&text), session, native, &mut rows),
         };
         if sure.is_none() {
@@ -144,6 +145,56 @@ pub fn read(
         }
     }
     Ok(Some(rows))
+}
+
+/// Antigravity records uncached input and cache reads separately, one reading per reply.
+fn antigravity<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    session: &str,
+    native: &str,
+    rows: &mut Vec<Row>,
+) -> Option<()> {
+    use crate::agents::antigravity::lines::model_and_effort;
+    use crate::usage::ledger::Tokens;
+    for line in lines {
+        if !line.contains("PLANNER_RESPONSE") {
+            continue;
+        }
+        let Some(entry) = parsed(line)? else { continue };
+        let text = |key: &str| entry.get(key).and_then(Value::as_str);
+        if text("source") != Some("MODEL") || text("type") != Some("PLANNER_RESPONSE") {
+            continue;
+        }
+        let Some(step) = entry.get("step_index").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(at) = text("created_at").and_then(crate::shared::formats::schema::iso_ms) else {
+            continue;
+        };
+        let tokens = |key: &str| count(entry.get(key)).map(|n| n as u64);
+        rows.push(Row {
+            id: format!("antigravity:{native}:{step}"),
+            session: session.into(),
+            agent: "antigravity".into(),
+            native_session_id: native.into(),
+            model: text("model").map(|id| model_and_effort(id).0.to_owned()),
+            at: crate::shared::state::iso(at),
+            source: "antigravity-transcript".into(),
+            tier: None,
+            tokens: Tokens {
+                input: tokens("input_tokens"),
+                output: tokens("output_tokens"),
+                cache_read: tokens("cache_read_tokens"),
+                cache_write: Some(0),
+                ..Tokens::default()
+            },
+            price_version: None,
+            estimated_cost_usd: None,
+            org: None,
+            person: None,
+        });
+    }
+    Some(())
 }
 
 /// `claudeUsage`: each line's reading (`claudeReading`) added to `rows`, a repeated message id

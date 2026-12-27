@@ -15,6 +15,107 @@ fn usage_json() {
 }
 
 #[test]
+fn usage_prices_saved_astra_6_3_readings() {
+    let live = common::Live::new();
+    let now = common::now();
+    let row = |id: &str, cached: u64| {
+        serde_json::json!({
+            "id": id, "session": "astra001", "agent": "codex", "nativeSessionId": "thread",
+            "model": "gpt-6.3-astra", "at": now, "source": "codex-rollout",
+            "tokens": {"input": 10000, "output": 2000, "cacheRead": cached, "cacheWrite": 1000},
+            "priceVersion": null, "estimatedCostUsd": null
+        })
+    };
+    let rows = [row("short", 100_000), row("long", 300_000)];
+    live.write(
+        &format!(".mesa/default/usage/{}.json", &now[..7]),
+        &serde_json::to_string(&rows).unwrap(),
+    );
+    let report = live.json(&["usage", "--json"], &[]);
+    let data = &report["data"];
+    // The two requests cost $0.21 and $0.54, including the long-context premium.
+    assert_eq!(data["breakdown"][0]["totals"]["estimatedCostUsd"], 0.75);
+    assert_eq!(data["periods"]["7d"]["estimatedCostUsd"], 0.75);
+    assert_eq!(data["periods"]["7d"]["excluded"], 0);
+}
+
+#[test]
+fn usage_prices_all_agents_from_one_catalog() {
+    use serde_json::{Value, json};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let live = common::Live::new();
+    let now = common::now();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let count = hits.clone();
+    let base = common::http::serve(&live, move |request| {
+        assert_eq!(request.line, "GET /models.dev/api.json HTTP/1.1");
+        assert!(request.body.is_empty() && request.header("authorization").is_none());
+        let attempt = count.fetch_add(1, Ordering::SeqCst);
+        let mut feed = json!({
+            "anthropic": {"models": {"claude-tide": {"cost": {"input": 3, "output": 15, "cache_read": 0.3, "cache_write": 4}}}},
+            "openai": {"models": {"gpt-6.3-astra": {"cost": {"input": 7, "output": 35,
+                "tiers": [{"tier": {"type": "context", "size": 272000}, "input": 14, "output": 50}]}}}},
+            "google": {"models": {"gemini-tide": {"cost": {"input": 2 + attempt, "output": 10, "cache_read": 0.5}}}}
+        });
+        if attempt > 1 {
+            feed["google"]["models"]["gemini-tide"]["cost"]["input"] = json!(-1);
+        }
+        Some((200, String::new(), feed.to_string().into_bytes()))
+    });
+    live.session(
+        "tide0001",
+        json!({"agent": "antigravity", "agentSessionId": "tide"}),
+    );
+    live.write(".gemini/antigravity-cli/brain/tide/.system_generated/logs/transcript_full.jsonl",
+        &json!({"type":"PLANNER_RESPONSE","source":"MODEL","step_index":1,"created_at":now,
+            "model":"gemini-tide-high","input_tokens":100000, "cache_read_tokens":200000,"output_tokens":10000}).to_string());
+    let row = |agent: &str, model: &str, source: &str| {
+        json!({
+            "id": agent, "session": "tide0002", "agent": agent, "model": model, "source": source,
+            "nativeSessionId": "tide", "at": now, "tokens": {"input": 500000, "output": 0, "cacheRead": 0, "cacheWrite": 0}
+        })
+    };
+    let rows = [
+        row("claude", "claude-tide-20261201", "claude-transcript"),
+        row("codex", "openai/gpt-6.3-astra", "codex-rollout"),
+    ];
+    live.write(
+        &format!(".mesa/default/usage/{}.json", &now[..7]),
+        &serde_json::to_string(&rows).unwrap(),
+    );
+    let usage =
+        || live.json(&["usage", "--json"], &[("MESA_TEST_BASE_URL", &base)])["data"].clone();
+    let first = usage();
+    assert_eq!(first["periods"]["7d"]["estimatedCostUsd"], 8.9);
+    assert_eq!(first["periods"]["7d"]["excluded"], 0);
+    assert_eq!(usage(), first);
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    let expire = || {
+        let file = ".mesa/default/model-prices.json";
+        let mut cache: Value = serde_json::from_str(&live.read(file)).unwrap();
+        cache["next_check"] = json!(0);
+        live.write(file, &cache.to_string());
+    };
+    expire();
+    let changed = usage();
+    assert_eq!(changed["periods"]["7d"]["estimatedCostUsd"], 9);
+    expire();
+    assert_eq!(usage(), changed);
+    assert_eq!(hits.load(Ordering::SeqCst), 3);
+    let config = ".mesa/default/config.yaml";
+    live.write(
+        config,
+        &live.read(config).replace(
+            "prices: {}",
+            "prices: {claude-tide: {input: 1, output: 2, cacheRead: 0.1}}",
+        ),
+    );
+    assert_eq!(usage()["periods"]["7d"]["estimatedCostUsd"], 8);
+}
+
+#[test]
 fn usage_session_json() {
     case(
         "usage-session-json",

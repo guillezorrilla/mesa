@@ -80,7 +80,7 @@ pub(super) fn input(sessions: &[Value], templates: &[Value]) -> String {
 }
 
 /// About what a run that reads `input` costs in dollars; none when its agent's price is not known.
-pub(super) fn cost(config: &Value, input: &str) -> Option<f64> {
+pub(super) fn cost(call: &Call, config: &Value, input: &str) -> Option<f64> {
     /// What a run reads besides its input, and what it writes: measured on 2026-12-15.
     const OWN_TOKENS: usize = 20_000;
     const WRITTEN_TOKENS: u64 = 1_500;
@@ -96,6 +96,10 @@ pub(super) fn cost(config: &Value, input: &str) -> Option<f64> {
         cache_write: Some(0),
         ..Default::default()
     };
-    let prices = crate::usage::pricing::Pricing::new(config["usage"]["prices"].as_object())?;
+    let root = crate::profile::context::path_of(call, "root");
+    let prices = crate::usage::pricing::Pricing::new(
+        crate::usage::catalog::read(Path::new(&root)),
+        config["usage"]["prices"].as_object(),
+    )?;
     prices.price(Some(model), None, &tokens).1
 }

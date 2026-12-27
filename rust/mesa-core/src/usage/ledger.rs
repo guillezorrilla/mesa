@@ -60,7 +60,12 @@ fn as_js<S: Serializer>(n: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
 impl Row {
     pub(crate) fn valid(&self) -> bool {
         ["claude", "codex", "antigravity"].contains(&self.agent.as_str())
-            && ["claude-transcript", "codex-rollout"].contains(&self.source.as_str())
+            && [
+                "claude-transcript",
+                "codex-rollout",
+                "antigravity-transcript",
+            ]
+            .contains(&self.source.as_str())
             && crate::shared::formats::schema::iso_datetime(&self.at)
             && self.estimated_cost_usd.is_none_or(|n| n >= 0.0)
     }

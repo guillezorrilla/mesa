@@ -817,7 +817,7 @@
   {
     "title": "Usage and limits / Read the numbers",
     "href": "/docs/usage#read-the-numbers",
-    "text": "Read the numbers Select Cost in the title bar. Switch between cost and tokens, then choose 7, 30 or 90 days. Use the session picker to narrow the report. The breakdown uses recorded tokens and list prices. It can differ from your bill, particularly on a subscription."
+    "text": "Read the numbers Select Cost in the title bar. Switch between cost and tokens, then choose 7, 30 or 90 days. Use the session picker to narrow the report. Mesa estimates API costs from the tokens Claude Code, Codex and Antigravity record. A subscription bill can differ. When you check usage, Mesa looks for new prices on models.dev once a day and applies them to past sessions too. Your profile's usage.prices overrides take priority. Offline, Mesa uses its last saved prices or the built-in list. A model without a known price shows as n/a and the total leaves it out."
   },
   {
     "title": "Usage and limits / Plan the next run",

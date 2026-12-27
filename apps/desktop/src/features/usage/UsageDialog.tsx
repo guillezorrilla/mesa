@@ -108,7 +108,7 @@ function UsageBody(props: { onSession: (id: string) => void }) {
         )}
       </div>
       <DialogDescription className="border-t px-4 py-3 text-center text-xs">
-        Estimates from public list prices, not billing, read from session records in your profile
+        Estimated API costs for your recorded tokens. Mesa checks models.dev daily for prices
         {updated ? `. Updated ${new Date(updated).toLocaleTimeString()}` : ''}
       </DialogDescription>
     </>

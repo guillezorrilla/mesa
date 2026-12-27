@@ -62,7 +62,7 @@ fn suggest(call: &Call) -> Result<ExitCode, Failure> {
     let count = sessions.len();
     let input = gather::input(&sessions, &templates);
     let mut data = json!({"sessions": count, "days": days, "enough": count >= gather::ENOUGH,
-        "estimatedCostUsd": gather::cost(&config, &input)});
+        "estimatedCostUsd": gather::cost(call, &config, &input)});
     if count < gather::ENOUGH {
         let names: Vec<&str> = templates
             .iter()
