@@ -1,4 +1,4 @@
-//! `mesa automations tick` with the scheduler installed and a rule enabled
+//! `mesa automations tick` with the scheduler installed
 //! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file, state, pr and ticket rules
 //! and the asks of bots (bots/asks) observed into the run ledger, runs queued (pending when their guardrail asks), the worker
 //! claimed, the runs it interrupts failed and their sessions stopped, waiting runs whose rule is
@@ -27,6 +27,10 @@ fn observe(
     seen: Seen,
     now: i64,
 ) -> Option<Vec<(Value, Value)>> {
+    // A recovery-only tick must not advance the clock or clear saved observations.
+    if rules.is_empty() {
+        return Some(Vec::new());
+    }
     let (rows, forges, trackers, looks) = seen;
     let at = crate::shared::state::iso(now);
     let observed_at = ledger
@@ -313,21 +317,18 @@ pub(super) fn take_worker(
     Some(Some(interrupted))
 }
 
-/// The loop's first pass: waiting runs whose rule is no longer enabled as written, cancelled;
-/// whether a queued run is left.
+/// Cancel stale work. A manual run can start with its schedule off, but it still
+/// needs the exact definition that was confirmed, just like a scheduled run.
 fn settle(ledger: &mut Map<String, Value>, rules: &[Value]) -> Option<bool> {
     let at = crate::shared::state::iso(crate::shared::state::now_ms());
-    let current: Vec<String> = rules
-        .iter()
-        .filter(|r| r["enabled"] == true)
-        .map(crate::shared::formats::js_json::compact)
-        .collect();
     let mut queued = false;
     for run in ledger.get_mut("runs")?.as_array_mut()?.iter_mut() {
         if run["status"] != "queued" && run["status"] != "pending" {
             continue;
         }
-        if current.contains(&crate::shared::formats::js_json::compact(&run["rule"])) {
+        if (run["rule"]["enabled"] == true || run["trigger"]["kind"] == "manual")
+            && rules.contains(&run["rule"])
+        {
             queued |= run["status"] == "queued";
             continue;
         }
@@ -435,18 +436,9 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
 /// `tick` (automations/service.ts): the answer, `Ok(None)` for the original's, or the error.
 fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let json = call.json;
-    // Nobody has to look for what an advisor left waiting to reach the person.
-    crate::bots::advisor::overdue::pass_on(call);
-    // A bot's rules see nothing while the company has bots off.
-    let bots = !crate::profile::managed::rules::off("bots.enabled");
-    let enabled = rules.iter().filter(|r| r["enabled"] == true);
-    let enabled: Vec<&Value> = enabled.filter(|r| bots || r["bot"].is_null()).collect();
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);
     let lost = || crate::automations::scheduler::refusal(file).answer(json);
-    let internal = |what: &str| crate::cli::output::fail(json, "internal", what);
-    let now = crate::shared::state::now_ms();
-    let token = crate::receipts::write::ulid(now).ok_or_else(|| internal("Invalid time value"))?;
     let mut before = crate::automations::scheduler::run_ledger(file)
         .ok_or_else(|| crate::automations::scheduler::refusal(file).answer(json))?;
     let inert = || {
@@ -456,6 +448,26 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     if before["installed"] != true {
         return Ok(Some(inert()));
     }
+    crate::audit::sending::sink::tick(call);
+    let unfinished = || {
+        before["runs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|r| matches!(r["status"].as_str(), Some("running" | "queued" | "pending")))
+    };
+    if !rules.iter().any(|r| r["enabled"] == true) && !unfinished() {
+        return Ok(Some(inert()));
+    }
+    // Nobody has to look for what an advisor left waiting to reach the person.
+    crate::bots::advisor::overdue::pass_on(call);
+    // A bot's rules see nothing while the company has bots off.
+    let bots = !crate::profile::managed::rules::off("bots.enabled");
+    let enabled = rules.iter().filter(|r| r["enabled"] == true);
+    let enabled: Vec<&Value> = enabled.filter(|r| bots || r["bot"].is_null()).collect();
+    let internal = |what: &str| crate::cli::output::fail(json, "internal", what);
+    let now = crate::shared::state::now_ms();
+    let token = crate::receipts::write::ulid(now).ok_or_else(|| internal("Invalid time value"))?;
     // Until somebody signs in nothing is observed, queued or started; the notices go on.
     if let Err(refused) = crate::signin::may_work() {
         crate::notifications::deliver::deliver(call);

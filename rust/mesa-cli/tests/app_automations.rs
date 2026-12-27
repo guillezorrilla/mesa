@@ -262,6 +262,7 @@ fn a_manual_run_recovers_an_abandoned_worker_without_a_scheduler() {
     live.write(file, &state.to_string());
     let plan = live.json(&["automations", "plan", "tides", "--json"], &[]);
     assert_eq!(plan["data"]["ask"], true);
+    assert_eq!(&plan["data"]["rule"], rule);
     let revision = plan["data"]["revision"].as_str().unwrap();
     let mut command = vec![
         "automations",
@@ -295,6 +296,62 @@ fn a_manual_run_recovers_an_abandoned_worker_without_a_scheduler() {
     assert_eq!(ledger["runs"][1]["via"], "cli");
     assert_eq!(ledger["runs"][1]["id"], next);
     assert_eq!(ledger["runs"][1]["status"], "failed");
+}
+
+#[test]
+fn disabled_schedules_recover_and_finish_manual_work_without_observing_events() {
+    let live = Live::new();
+    let definition = "{name: tides, project: lantern-cove, enabled: false, when: cron, cron: '* * * * *', run: send, session: abcdefgh, prompt: 'DROP TABLE tides', guardrail: ask}";
+    live.json(&["automations", "add", definition, "--json"], &[]);
+    let list = live.json(&["automations", "list", "--json"], &[]);
+    let rule = &list["data"][0];
+    assert_eq!(rule["enabled"], false);
+    let at = "2026-01-02T09:00:00.000Z";
+    let run = |n: u8, status: &str| {
+        json!({"id":format!("01ARZ3NDEKTSV4RRFFQ69G5FA{n}"),
+        "rule":rule,"status":status,"via":"phone","approved":status != "pending",
+        "trigger":{"kind":"manual","at":at,"value":at}})
+    };
+    let running = run(1, "running");
+    let pending = run(2, "pending");
+    let queued = run(3, "queued");
+    let mut changed = run(4, "queued");
+    changed["rule"]["prompt"] = json!("An old prompt");
+    let mut scheduled = run(5, "queued");
+    scheduled["trigger"]["kind"] = json!("cron");
+    let state = json!({"installed":true,"observations":{},"observedAt":at,
+        "worker":{"token":running["id"],"pid":2147483647},
+        "runs":[running,pending,queued,changed,scheduled]});
+    live.write(".mesa/default/automation-state.yaml", &state.to_string());
+
+    tick(&live);
+    let ledger = status(&live);
+    assert_eq!(ledger["observedAt"], at);
+    assert!(ledger.get("worker").is_none());
+    let runs = ledger["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 5);
+    assert_eq!(
+        runs[0]["reason"],
+        "scheduler interrupted; action was not replayed"
+    );
+    assert_eq!(runs[1]["status"], "pending");
+    assert_eq!(runs[2]["status"], "failed");
+    assert_eq!(runs[3]["status"], "cancelled");
+    assert_eq!(runs[4]["status"], "cancelled");
+
+    live.json(
+        &[
+            "automations",
+            "approve",
+            pending["id"].as_str().unwrap(),
+            "--json",
+        ],
+        &[],
+    );
+    tick(&live);
+    let ledger = status(&live);
+    assert_eq!(ledger["runs"][1]["status"], "failed");
+    assert_eq!(ledger["observedAt"], at);
 }
 
 #[test]

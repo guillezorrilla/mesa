@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
 const name = z.string().min(1).max(80);
-// Identifies both the rule and the waiting event the person saw.
+// A toggle binds to the rule. Run now also binds to the waiting event.
 const revision = z.string().length(64);
 
 export const automationCalls = [
   z.object({ method: z.literal('automations') }),
-  z.object({ method: z.literal('automation-set'), name, enabled: z.boolean() }),
+  z.object({ method: z.literal('automation-set'), name, revision, enabled: z.boolean() }),
   z.object({ method: z.literal('automation-run'), name, revision, yes: z.boolean().optional() }),
 ] as const;
 
@@ -19,6 +19,7 @@ const run = z.object({
 
 const rule = z.object({
   name,
+  revision,
   enabled: z.boolean(),
   agent: z.string().nullable(),
   when: z.string(),

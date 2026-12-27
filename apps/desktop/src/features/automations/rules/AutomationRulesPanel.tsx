@@ -189,7 +189,12 @@ export function AutomationRulesPanel(props: {
                 </div>
                 {!rule.preset && (
                   <div className="relative flex gap-2">
-                    <RunAutomationButton name={rule.name} disabled={acting} onChanged={refresh} />
+                    <RunAutomationButton
+                      key={JSON.stringify(rule)}
+                      rule={rule}
+                      disabled={acting}
+                      onChanged={refresh}
+                    />
                     <Button
                       size="sm"
                       variant="outline"

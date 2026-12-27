@@ -34,7 +34,6 @@ fn matches(rule: &Value, trigger: &Value) -> bool {
                         .is_none_or(|v| crate::tickets::views::same(v, view))
                 })
         }
-        Some("asked") => event && (trigger["pr"].is_number() || text("ticket").is_some()),
         _ => trigger["kind"] == "manual",
     }
 }
@@ -42,6 +41,10 @@ fn matches(rule: &Value, trigger: &Value) -> bool {
 /// Only a waiting event for this exact definition can be dispatched. Never replay
 /// completed work, or let a phone supply a trigger or the text to run.
 fn plan(rule: &Value, runs: &[Value]) -> Result<Plan, &'static str> {
+    // Bot requests come from bot settings, never from an editable schedule.
+    if rule["when"] == "asked" {
+        return Err("Manage bot requests in Bots.");
+    }
     let waiting = runs.iter().rposition(|run| {
         matches!(run["status"].as_str(), Some("pending" | "queued"))
             && run["rule"] == *rule
@@ -51,7 +54,6 @@ fn plan(rule: &Value, runs: &[Value]) -> Result<Plan, &'static str> {
         match rule["when"].as_str().unwrap_or_default() {
             "pr" => return Err("This rule needs a pull request."),
             "ticket" => return Err("This rule needs a ticket."),
-            "asked" => return Err("This rule needs a bot request."),
             _ => {}
         }
     }
@@ -61,12 +63,10 @@ fn plan(rule: &Value, runs: &[Value]) -> Result<Plan, &'static str> {
         if let Some(pr) = trigger.get("pr") {
             return Some(format!("pull request #{pr}"));
         }
-        let key = if trigger["kind"] == "ticket" {
-            "value"
-        } else {
-            "ticket"
-        };
-        trigger[key].as_str().map(|id| format!("ticket {id}"))
+        if trigger["kind"] == "ticket" {
+            return trigger["value"].as_str().map(|id| format!("ticket {id}"));
+        }
+        None
     });
     let ask = rule["guardrail"] == "ask" || run.is_some_and(|r| r["status"] == "pending");
     let key = json!([rule, run.map(|r| &r["id"]), ask]);
@@ -150,7 +150,9 @@ fn planned(call: &Call) -> Result<Value, Failure> {
     let runs = ledger["runs"]
         .as_array()
         .ok_or_else(|| Failure::internal("Missing runs"))?;
-    Ok(preview(&rule, runs))
+    let mut result = preview(&rule, runs);
+    result["rule"] = rule;
+    Ok(result)
 }
 
 pub fn answer(call: &Call) -> ExitCode {

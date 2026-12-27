@@ -5,11 +5,12 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::command;
-use crate::automations::{manual, scheduler};
+use crate::automations::{manual, rules, scheduler};
 use crate::cli::dispatch::Call;
 
 pub(super) fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
     let name = asked["name"].as_str().unwrap_or_default();
+    let revision = asked["revision"].as_str().unwrap_or_default();
     Some(match asked["method"].as_str()? {
         "automations" => list(call),
         "automation-set" => {
@@ -18,10 +19,16 @@ pub(super) fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>
             } else {
                 "disable"
             };
-            command(call, &["automations", verb], &[name]).map(|_| json!({}))
+            super::run(
+                call,
+                &["automations", verb],
+                &[name],
+                &[("revision", revision)],
+            )
+            .map(|_| json!({}))
+            .map_err(|e| crate::sessions::host::client::js_string(&e["message"]))
         }
         "automation-run" => {
-            let revision = asked["revision"].as_str().unwrap_or_default();
             let mut words = vec!["automations", "run", "--revision", revision];
             if asked["yes"] == true {
                 words.push("--yes");
@@ -59,7 +66,7 @@ fn row(rule: &Value, runs: &[Value]) -> Value {
     let mut history: Vec<_> = runs
         .iter()
         .rev()
-        .filter(|r| r["rule"]["name"] == rule["name"])
+        .filter(|r| r["rule"]["name"] == rule["name"] && r["rule"]["project"] == rule["project"])
         .collect();
     history.sort_by_key(|&r| std::cmp::Reverse(at(r)));
     let history: Vec<_> = history
@@ -71,7 +78,7 @@ fn row(rule: &Value, runs: &[Value]) -> Value {
         })
         .collect();
     let run = manual::preview(rule, runs);
-    json!({"name": rule["name"], "enabled": rule["enabled"], "agent": rule["agent"],
+    json!({"name": rule["name"], "revision": rules::revision(rule), "enabled": rule["enabled"], "agent": rule["agent"],
         "when": crate::profile::fresh::when_words(rule), "runs": history, "run": run})
 }
 
@@ -143,8 +150,19 @@ mod tests {
             ask(json!({"method":"automations"})).unwrap()["installed"],
             false
         );
-        assert_eq!(read()["enabled"], true);
-        ask(json!({"method":"automation-set","name":"Tide","enabled":false})).unwrap();
+        let toggle = |rule: &Value, enabled| {
+            ask(
+                json!({"method":"automation-set","name":"Tide","enabled":enabled,"revision":rule["revision"]}),
+            )
+        };
+        let file = root.join("automations.yaml");
+        let original = read();
+        assert_eq!(original["enabled"], true);
+        let replaced = fs::read_to_string(&file).unwrap().replace("tides", "waves");
+        fs::write(&file, &replaced).unwrap();
+        assert!(toggle(&original, false).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), replaced);
+        toggle(&read(), false).unwrap();
         let row = read();
         assert_eq!(row["enabled"], false);
         assert_eq!(row["when"], "Every day at 09:00");
@@ -160,6 +178,16 @@ mod tests {
         let last = read();
         assert_eq!(last["runs"][0]["status"], "failed");
         assert_eq!(last["runs"][0]["phone"], true);
+        // Reusing the name in another project carries neither the history nor permission to enable.
+        let moved = fs::read_to_string(&file)
+            .unwrap()
+            .replace("harbor", "inlet");
+        fs::write(&file, &moved).unwrap();
+        assert!(toggle(&last, true).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), moved);
+        assert_eq!(read()["runs"], json!([]));
+        toggle(&read(), true).unwrap();
+        assert_eq!(read()["enabled"], true);
         let receipts = crate::receipts::store::list(&vault).unwrap();
         let receipt = receipts
             .iter()

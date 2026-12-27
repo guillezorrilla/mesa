@@ -69,7 +69,11 @@ const CALLS: &[(&str, Fields)] = &[
     ("automations", NONE),
     (
         "automation-set",
-        &[("name", F::Str(1, 80), false), ("enabled", F::Bool, false)],
+        &[
+            ("name", F::Str(1, 80), false),
+            ("revision", F::Str(64, 64), false),
+            ("enabled", F::Bool, false),
+        ],
     ),
     (
         "automation-run",

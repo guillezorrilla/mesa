@@ -23,7 +23,7 @@ pub(super) fn run(call: &Call) -> ExitCode {
     };
     let mut sent = false;
     let result = super::manual::work(call, via, |id| {
-        say_data(true, &json!({"id":id}), "");
+        let _ = say_data(true, &json!({"id":id}), "");
         sent = true;
     });
     match result {

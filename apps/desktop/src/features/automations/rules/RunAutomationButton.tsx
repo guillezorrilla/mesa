@@ -1,3 +1,4 @@
+import type { AutomationRule } from '@mesa/core';
 import { Play } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
@@ -6,14 +7,15 @@ import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 
 export function RunAutomationButton({
-  name,
+  rule,
   disabled,
   onChanged,
 }: {
-  name: string;
+  rule: AutomationRule;
   disabled: boolean;
   onChanged: () => void;
 }) {
+  const { name } = rule;
   const run = useRun();
   const { act, acting } = useAct();
   const [pending, setPending] = useState<{ revision: string; target: string | null }>();
@@ -27,6 +29,10 @@ export function RunAutomationButton({
     act(async () => {
       const result = await run('automations.plan', { name });
       if (!result) return;
+      if (JSON.stringify(result.rule) !== JSON.stringify(rule)) {
+        onChanged();
+        return { text: 'This rule changed. Review it before running it.', tone: 'alert' };
+      }
       if ('reason' in result) return { text: result.reason, tone: 'alert' };
       if (!result.ask) return start(result.revision, false);
       setPending(result);

@@ -130,8 +130,8 @@ export function RuleWorkspace(props: Props) {
               <h3 className="mr-auto font-semibold text-lg">{rule.name}</h3>
               {!active.archived && (
                 <RunAutomationButton
-                  key={rule.name}
-                  name={rule.name}
+                  key={JSON.stringify(rule)}
+                  rule={rule}
                   disabled={props.acting}
                   onChanged={props.onChanged}
                 />

@@ -25,7 +25,8 @@ export function useAutomation(rule: PhoneAutomation, again: () => Promise<void>)
       }
       await again();
     });
-  const toggle = (enabled: boolean) => change({ method: 'automation-set', name, enabled });
+  const toggle = (enabled: boolean) =>
+    change({ method: 'automation-set', name, revision: rule.revision, enabled });
   const runNow = () => {
     if ('reason' in run) return;
     const send = () =>

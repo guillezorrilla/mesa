@@ -194,13 +194,8 @@ pub(crate) fn glance(view: &View, bot: &Value, others: usize) -> (Value, Vec<Val
                 .map(str::to_owned),
         );
     }
-    let name = bot["name"].as_str();
-    count += crate::reports::ledger::open_questions(&view.reports)
-        .filter(|q| {
-            q["parent"]
-                .as_str()
-                .is_some_and(|id| view.crew.bot_of(id) == name)
-        })
+    count += view
+        .questions_for(bot)
         .filter(|q| {
             q["id"]
                 .as_str()
@@ -213,6 +208,16 @@ pub(crate) fn glance(view: &View, bot: &Value, others: usize) -> (Value, Vec<Val
 }
 
 impl View {
+    /// Include coordinators and earlier Home sessions belonging to this bot.
+    fn questions_for<'a>(&'a self, bot: &'a Value) -> impl Iterator<Item = &'a Value> {
+        crate::reports::ledger::open_questions(&self.reports).filter(move |q| {
+            q["parent"]
+                .as_str()
+                .and_then(|id| self.crew.bot_of(id))
+                .is_some_and(|name| bot["name"] == name)
+        })
+    }
+
     /// The profile's items, with no look at what their sessions do now.
     pub(crate) fn still(call: &Call) -> Result<View, Failure> {
         let (read, _) = crate::tasks::commands::look(call, &items::file(call))?;

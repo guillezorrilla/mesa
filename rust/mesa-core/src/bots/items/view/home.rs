@@ -95,11 +95,9 @@ fn home(view: &View, bot: &Value, body: &str, other: Vec<Value>) -> Value {
             progress.push(row);
         }
     }
-    if let Some(home) = home {
-        for q in crate::reports::ledger::open_questions(&view.reports) {
-            if q["parent"] == home && !covered.contains(q["child"].as_str().unwrap_or_default()) {
-                needs.push(json!({"id": q["id"], "title": q["text"], "session": q["child"]}));
-            }
+    for q in view.questions_for(bot) {
+        if !covered.contains(q["child"].as_str().unwrap_or_default()) {
+            needs.push(json!({"id": q["id"], "title": q["text"], "session": q["child"]}));
         }
     }
     for row in &view.board {
@@ -142,7 +140,9 @@ mod tests {
                 task(3, "work0003"),
             ],
             gates: vec![json!({"id":"g1","task":"t1","question":"Ship?"})],
-            reports: json!({"questions":[{"id":"q1","parent":"home0001","child":"work0002","text":"When?"}]}),
+            reports: json!({"questions":[{"id":"q1","parent":"home0001","child":"work0002","text":"When?"},
+                {"id":"q2","parent":"work0002","child":"helper01","text":"Wind?"},
+                {"id":"q3","parent":"other001","child":"helper02","text":"Rain?"}]}),
             crew: Crew::of(vec![
                 json!({"id":"home0001", "bot":"scout"}),
                 json!({"id":"work0002", "parent":"home0001"}),
@@ -161,8 +161,9 @@ mod tests {
         );
         assert_eq!(row["purpose"], "Watch tides");
         assert_eq!(row["home"], "home0001");
-        assert_eq!(row["needsYou"], 3);
-        assert_eq!(row["needs"][2]["session"], "home0001");
+        assert_eq!(row["needsYou"], 4);
+        assert_eq!(row["needs"][2]["session"], "helper01");
+        assert_eq!(row["needs"][3]["session"], "home0001");
         assert_eq!(row["needs"][0]["gate"], "g1");
         assert_eq!(row["needs"][1]["session"], "work0002");
         assert_eq!(row["needs"][1]["detail"], "When?");
