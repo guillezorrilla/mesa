@@ -97,6 +97,9 @@ export function useSidePanel(selectedSession: string | undefined, project?: stri
       aim(selectedSession, { searchTarget: asked });
       show('search');
     },
+    targetGoals: () => {
+      if (selectedSession) aim(selectedSession, { botTarget: { tab: 'goals' } });
+    },
     /** Opens item `item` in the bot's panel beside the selected session. */
     showItem: (item: string) => {
       if (selectedSession) aim(selectedSession, { botTarget: { item } });

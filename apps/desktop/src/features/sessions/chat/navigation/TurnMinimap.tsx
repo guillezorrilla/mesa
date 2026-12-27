@@ -33,7 +33,7 @@ export function TurnMinimap({
     <nav
       ref={nav}
       aria-label="Turn minimap"
-      className="pointer-events-none absolute top-10 right-2 bottom-3 z-10 flex w-4 flex-col justify-center"
+      className="pointer-events-none absolute top-10 right-2 bottom-3 z-10 flex w-5 flex-col justify-center"
       onPointerLeave={() => point(undefined)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) select(undefined);
@@ -58,7 +58,7 @@ export function TurnMinimap({
                 aria-label={`Turn ${index + 1}: ${turn.text.slice(0, 90)}`}
                 aria-current={current === index ? 'step' : undefined}
                 tabIndex={bucket(current) === i ? 0 : -1}
-                className="pointer-events-auto flex min-h-0 max-h-4 flex-1 items-center justify-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="pointer-events-auto flex min-h-0 max-h-6 flex-1 items-center justify-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onPointerMove={(event) => {
                   const rect = event.currentTarget.getBoundingClientRect();
                   const fraction = (event.clientY - rect.top) / rect.height;
@@ -96,8 +96,8 @@ export function TurnMinimap({
               >
                 <span
                   className={cn(
-                    'h-0.5 w-2 max-h-full rounded-full bg-muted-foreground/50 motion-safe:transition-transform origin-right',
-                    bucket(current) === i && 'bg-primary scale-x-150',
+                    'h-[3px] w-2 max-h-full rounded-full bg-muted-foreground/50 motion-safe:transition-transform origin-right',
+                    bucket(current) === i && 'bg-state-working scale-x-150',
                     distance === 2 && 'scale-x-150',
                     distance === 1 && 'scale-x-200',
                     distance === 0 && 'scale-x-300 bg-foreground',

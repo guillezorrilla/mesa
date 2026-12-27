@@ -44,9 +44,7 @@ export function useSidePane(props: {
   const branch = checked?.branch ?? (row && branchOf(row));
   const pr = useBranchPr(project, branch, side.open === 'checks');
   const facts = row && { row, coordinates, bot, logs, branch, pr, work: checked?.work };
-  // A chat has the shared conversation in it: the panel waits for the terminal.
-  const inChat = (panel?: SidePanelId) => Boolean(props.chat) && panel === 'shared';
-  const column = row && !inChat(side.open) ? side.open : undefined;
+  const column = row ? side.open : undefined;
   const area = Boolean(row) && side.area;
   const layout = usePaneLayout(project, {
     area,
@@ -55,9 +53,7 @@ export function useSidePane(props: {
   });
   // A slim window shows one of the two: what is read, until it is put away.
   const open = layout.slim && area ? undefined : column;
-  const available = SIDE_PANELS.filter(
-    (panel) => facts && !inChat(panel.id) && panel.available(facts),
-  );
+  const available = SIDE_PANELS.filter((panel) => facts && panel.available(facts));
   /** What shows, in the column and in the file area. */
   const shown = [open, area ? side.tool : undefined].filter((id) => id !== undefined);
   /** The column's icons; an open one stays listed while what it needs is read again. */
@@ -149,6 +145,12 @@ export function useSidePane(props: {
     covers,
     /** Shows a panel from the switch or the menu: the keyboard stays where it is. */
     pick,
+    showGoals: available.some(({ id }) => id === 'bot')
+      ? () => {
+          side.targetGoals();
+          show('bot');
+        }
+      : undefined,
     toSession,
     close,
     closeArea,

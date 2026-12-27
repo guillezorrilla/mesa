@@ -1,5 +1,6 @@
 import type { ControlChange, SessionControls } from '@mesa/core';
 import { controlChoices, effortLabel, modelChoiceLabel, modelLabel } from '@mesa/core/browser';
+import { AgentMark } from '@/components/figures/AgentMark';
 import {
   DropdownMenuSeparator,
   DropdownMenuSub,
@@ -38,7 +39,8 @@ export function ModelPicker(props: {
       label="Model and effort"
       trigger={
         <>
-          <span>{shown}</span>
+          <AgentMark agent={controls.agent} />
+          <span className="truncate font-medium text-foreground">{shown}</span>
           {effort && (
             <span className="text-muted-foreground">
               {effortLabel(effort)}

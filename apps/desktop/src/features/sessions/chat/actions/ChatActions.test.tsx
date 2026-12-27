@@ -137,8 +137,11 @@ test('chat_queue_and_fork keeps the right draft, delivery and actions through re
     document.querySelector<HTMLTextAreaElement>('[aria-label="Queued prompt"]'),
     'changed',
   );
-  await click(label('Save'));
-  await click(label('Restore stash'));
+  await press(document.querySelector<HTMLTextAreaElement>('[aria-label="Queued prompt"]'), 'Enter');
+  expect(queue.map((m) => m.text)).toEqual(['changed', 'two']);
+  await click(find('Discard saved draft'));
+  await click(label('Undo'));
+  await click(find('Restore stash'));
   expect(field()?.value).toBe('foredeck');
   const data = new DataTransfer();
   data.items.add(new File(['png'], 'lamp.png', { type: 'image/png' }));

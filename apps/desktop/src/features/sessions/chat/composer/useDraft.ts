@@ -64,6 +64,7 @@ export function useDraft(
     if (accepted && parse(readKept(key)).id === accepted) writeKept(key, undefined);
     if (stashed && parse(readKept(stashKey)).id === stashed) writeKept(stashKey, undefined);
   }, [key, stashKey, accepted, stashed]);
+  const [discarded, setDiscarded] = useState<Draft>();
   const [collapsed, collapse] = useState(false);
   const [history, recall] = useState(-1);
   const toast = useToast();
@@ -115,7 +116,10 @@ export function useDraft(
   });
   const swap = () => {
     if (!occupied(draft) && !occupied(stash)) return;
-    if (put(draft, stashKey)) put(stash);
+    if (put(draft, stashKey)) {
+      if (!put(stash)) put(stash, stashKey);
+      else setDiscarded(undefined);
+    }
     recall(-1);
     focus();
   };
@@ -201,7 +205,16 @@ export function useDraft(
     draft,
     loading: actions?.loading,
     occupied: occupied(draft),
-    hasStash: occupied(stash),
+    stash: occupied(stash) ? stash : undefined,
+    discard: () => {
+      if (put(empty, stashKey)) setDiscarded(stash);
+    },
+    undo:
+      discarded && !occupied(stash)
+        ? () => {
+            if (put(discarded, stashKey)) setDiscarded(undefined);
+          }
+        : undefined,
     collapsed,
     collapse,
     setText,

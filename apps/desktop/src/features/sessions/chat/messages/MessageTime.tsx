@@ -9,7 +9,7 @@ export function MessageTime(props: { at: string | null; side: 'left' | 'right' }
     <time
       dateTime={props.at}
       className={cn(
-        '-top-5 absolute text-muted-foreground text-xs',
+        '-top-5 absolute text-muted-foreground text-xs opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 motion-safe:transition-opacity',
         props.side === 'right' ? 'right-1' : 'left-0',
       )}
     >

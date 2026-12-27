@@ -1,7 +1,8 @@
 import type { SessionChat, SessionImage } from '@mesa/core';
 import { botLabel } from '@mesa/core/browser';
-import { ArrowUp, ChevronUp, Plus, Square, X } from 'lucide-react';
+import { ArrowUp, ChevronUp, Plus, Square, Target, X } from 'lucide-react';
 import {
+  type ReactNode,
   type Ref,
   type RefObject,
   use,
@@ -23,7 +24,7 @@ import type { SendChat } from '../../selected/prompt/useSessionPrompt';
 import { SlashMenu } from '../../slash/SlashMenu';
 import { useSlashMenu } from '../../slash/useSlashMenu';
 import { ChatReading } from '../reading/reading';
-import { DraftButtons, DraftChips } from './DraftChips';
+import { DraftButtons, DraftChips, SavedDraft } from './DraftChips';
 import { midTurn } from './delivery';
 import { useAttachments } from './useAttachments';
 import { useDraft } from './useDraft';
@@ -39,6 +40,8 @@ export type FillComposer = (prompt: string) => boolean;
  */
 export function ChatComposer(props: {
   sessionId: string;
+  tools?: ReactNode;
+  onGoals?: () => void;
   /** The bot whose chat this is, which the empty field names. */
   bot?: string;
   acting: boolean;
@@ -147,165 +150,176 @@ export function ChatComposer(props: {
       </Button>
     );
   return (
-    <form
-      ref={attachments.form}
-      onReset={() => legacy.current?.accepted()}
-      onDragOver={(e) => {
-        if (delivery) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        if (delivery && e.dataTransfer.files.length) {
-          e.preventDefault();
-          void attachments.add(Array.from(e.dataTransfer.files));
-        }
-      }}
-      className="relative rounded-2xl bg-muted p-2 transition-shadow focus-within:ring-2 focus-within:ring-ring/80"
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit(event.currentTarget);
-      }}
-    >
-      {slash.groups.length > 0 && (
-        <div className="absolute inset-x-0 bottom-full mb-2">
-          <SlashMenu groups={slash.groups} active={slash.active} onPick={slash.pick} />
-        </div>
-      )}
-      {mention.groups.length > 0 && (
-        <div className="absolute inset-x-0 bottom-full mb-2">
-          <MentionMenu groups={mention.groups} active={mention.active} onPick={mention.pick} />
-        </div>
-      )}
-      <DraftChips state={state} />
-      {attachments.pending && (
-        <Muted role="status" size="xs">
-          Attaching files...
-        </Muted>
-      )}
-      {image && (
-        <div className="mb-2 flex items-center gap-2 px-1 text-xs">
-          <img
-            src={image.dataUrl}
-            alt={`Selected image: ${image.name}`}
-            className="max-h-16 max-w-24 rounded-md object-contain"
-          />
-          <span className="min-w-0 flex-1 truncate">{image.name}</span>
-          <IconButton label="Remove image" icon={X} onClick={props.onClearImage} />
-        </div>
-      )}
-      <div className="flex items-end gap-1">
-        {props.onPickImage && (
-          <IconButton
-            label="Attach image"
-            icon={Plus}
-            disabled={props.acting || props.answerAbove}
-            onClick={delivery ? () => void attachments.pick() : props.onPickImage}
-          />
-        )}
-        <Textarea
-          ref={field}
-          spellCheck={settings.spellcheck}
-          aria-keyshortcuts={settings.shortcut === 'command' ? 'Meta+Enter' : 'Enter'}
-          data-session-input
-          name="prompt"
-          aria-label={`Message ${props.sessionId}`}
-          placeholder={
-            props.answerAbove
-              ? 'Answer above'
-              : (ghost ??
-                `${props.bot ? `Message ${botLabel(props.bot)}, or type` : 'Type'} / for commands, @ for bots and files`)
+    <>
+      <SavedDraft state={state} />
+      <form
+        ref={attachments.form}
+        onReset={() => legacy.current?.accepted()}
+        onDragOver={(e) => {
+          if (delivery) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (delivery && e.dataTransfer.files.length) {
+            e.preventDefault();
+            void attachments.add(Array.from(e.dataTransfer.files));
           }
-          aria-description={ghost ? 'Suggested prompt: Tab or Right arrow takes it' : undefined}
-          readOnly={state.loading}
-          disabled={props.answerAbove}
-          rows={1}
-          autoFocus
-          className="max-h-60 min-h-8 flex-1 resize-none border-0 bg-transparent px-1.5 py-1.5 shadow-none focus-visible:ring-0 md:text-[15px] dark:bg-transparent"
-          value={text}
-          onPaste={(event) => {
-            if (delivery && event.clipboardData.files.length) {
-              event.preventDefault();
-              void attachments.add(Array.from(event.clipboardData.files));
-            } else state.paste(event);
-          }}
-          onChange={(event) => {
-            setText(event.target.value);
-            setCaret(event.target.selectionStart);
-          }}
-          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-          onKeyDown={(event) => {
-            if (slash.onKeyDown(event) || mention.onKeyDown(event)) return;
-            if (state.keys(event)) return;
-            if (ghost && (event.key === 'Tab' || event.key === 'ArrowRight') && !event.shiftKey) {
-              event.preventDefault();
-              setText(ghost);
-              return;
+        }}
+        className="relative min-w-0 rounded-2xl border border-input bg-card p-2.5 shadow-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit(event.currentTarget);
+        }}
+      >
+        {slash.groups.length > 0 && (
+          <div className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-lg">
+            <SlashMenu groups={slash.groups} active={slash.active} onPick={slash.pick} />
+          </div>
+        )}
+        {mention.groups.length > 0 && (
+          <div className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-lg">
+            <MentionMenu groups={mention.groups} active={mention.active} onPick={mention.pick} />
+          </div>
+        )}
+        <DraftChips state={state} />
+        {attachments.pending && (
+          <Muted role="status" size="xs">
+            Attaching files...
+          </Muted>
+        )}
+        {image && (
+          <div className="mb-2 flex items-center gap-2 px-1 text-xs">
+            <img
+              src={image.dataUrl}
+              alt={`Selected image: ${image.name}`}
+              className="max-h-16 max-w-24 rounded-md object-contain"
+            />
+            <span className="min-w-0 flex-1 truncate">{image.name}</span>
+            <IconButton label="Remove image" icon={X} onClick={props.onClearImage} />
+          </div>
+        )}
+        <div className="flex items-end gap-1">
+          <Textarea
+            ref={field}
+            spellCheck={settings.spellcheck}
+            aria-keyshortcuts={settings.shortcut === 'command' ? 'Meta+Enter' : 'Enter'}
+            data-session-input
+            name="prompt"
+            aria-label={`Message ${props.sessionId}`}
+            placeholder={
+              props.answerAbove
+                ? 'Answer above'
+                : (ghost ??
+                  `Message ${props.bot ? botLabel(props.bot) : 'the agent'}...   / commands   @ bots and files`)
             }
-            if (event.key === 'Escape' && props.stop?.working && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              props.stop.onStop();
-              return;
-            }
-            if (settings.shortcut === 'command' && !event.metaKey && !event.ctrlKey) return;
-            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            if (event.currentTarget.form) submit(event.currentTarget.form);
-          }}
-        />
-        {ghost && <Kbd className="mb-2 shrink-0">Tab</Kbd>}
-        <DraftButtons state={state} />
-        {duringTurn && duringTurn.action !== 'queue' && state.occupied && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={(e) => {
-              if (e.currentTarget.form) submit(e.currentTarget.form, true);
+            aria-description={ghost ? 'Suggested prompt: Tab or Right arrow takes it' : undefined}
+            readOnly={state.loading}
+            disabled={props.answerAbove}
+            rows={1}
+            autoFocus
+            className="max-h-[min(15rem,30vh)] min-h-12 min-w-0 flex-1 resize-none border-0 bg-transparent px-1.5 py-1 text-foreground leading-6 shadow-none focus-visible:ring-0 md:text-[15px] dark:bg-transparent"
+            value={text}
+            onPaste={(event) => {
+              if (delivery && event.clipboardData.files.length) {
+                event.preventDefault();
+                void attachments.add(Array.from(event.clipboardData.files));
+              } else state.paste(event);
             }}
-          >
-            Queue
-          </Button>
+            onChange={(event) => {
+              setText(event.target.value);
+              setCaret(event.target.selectionStart);
+            }}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            onKeyDown={(event) => {
+              if (slash.onKeyDown(event) || mention.onKeyDown(event)) return;
+              if (state.keys(event)) return;
+              if (ghost && (event.key === 'Tab' || event.key === 'ArrowRight') && !event.shiftKey) {
+                event.preventDefault();
+                setText(ghost);
+                return;
+              }
+              if (event.key === 'Escape' && props.stop?.working && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                props.stop.onStop();
+                return;
+              }
+              if (settings.shortcut === 'command' && !event.metaKey && !event.ctrlKey) return;
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (event.currentTarget.form) submit(event.currentTarget.form);
+            }}
+          />
+          {ghost && <Kbd className="mb-2 shrink-0">Tab</Kbd>}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-0.5 text-muted-foreground">
+          {props.onPickImage && (
+            <IconButton
+              label="Attach image"
+              icon={Plus}
+              disabled={props.acting || props.answerAbove}
+              onClick={delivery ? () => void attachments.pick() : props.onPickImage}
+            />
+          )}
+          {props.tools}
+          {props.onGoals && (
+            <IconButton icon={Target} label="Set or manage bot goals" onClick={props.onGoals} />
+          )}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-0.5">
+            <DraftButtons state={state} />
+            {duringTurn && duringTurn.action !== 'queue' && state.occupied && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={(e) => {
+                  if (e.currentTarget.form) submit(e.currentTarget.form, true);
+                }}
+              >
+                Queue
+              </Button>
+            )}
+            {stopping ? (
+              <Button
+                type="button"
+                size="icon-sm"
+                className="rounded-full bg-ring text-background hover:bg-ring/90"
+                disabled={stopping.stopping}
+                aria-label={stopping.stopping ? 'Stopping' : 'Stop'}
+                title="Stop (Esc)"
+                // A double click's second press would cut the turn that starts next.
+                onClick={(event) => event.detail < 2 && stopping.onStop()}
+              >
+                <Square aria-hidden className="size-3 fill-current" />
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                size="icon-sm"
+                className="rounded-full bg-ring text-background hover:bg-ring/90"
+                disabled={busy}
+                aria-label={duringTurn?.label ?? 'Send'}
+              >
+                <ArrowUp aria-hidden />
+              </Button>
+            )}
+          </div>
+        </div>
+        {asksOthers && (
+          <Muted size="xs" className="px-2 pt-1">
+            Send asks the mentioned bots now.
+          </Muted>
         )}
-        {stopping ? (
-          <Button
-            type="button"
-            size="icon-sm"
-            className="rounded-full"
-            disabled={stopping.stopping}
-            aria-label={stopping.stopping ? 'Stopping' : 'Stop'}
-            title="Stop (Esc)"
-            // A double click's second press would cut the turn that starts next.
-            onClick={(event) => event.detail < 2 && stopping.onStop()}
-          >
-            <Square aria-hidden className="size-3 fill-current" />
-          </Button>
-        ) : (
-          <Button
-            type="submit"
-            size="icon-sm"
-            className="rounded-full"
-            disabled={busy}
-            aria-label={duringTurn?.label ?? 'Send'}
-          >
-            <ArrowUp aria-hidden />
-          </Button>
+        {duringTurn?.hint && !props.answerAbove && (
+          <Muted size="xs" className="px-2 pt-1">
+            {duringTurn.hint}
+          </Muted>
         )}
-      </div>
-      {asksOthers && (
-        <Muted size="xs" className="px-2 pt-1">
-          Send asks the mentioned bots now.
-        </Muted>
-      )}
-      {duringTurn?.hint && !props.answerAbove && (
-        <Muted size="xs" className="px-2 pt-1">
-          {duringTurn.hint}
-        </Muted>
-      )}
-      {props.midTurnNote && props.stop?.working && !props.answerAbove && (
-        <Muted size="xs" className="px-2 pt-1">
-          {props.midTurnNote}
-        </Muted>
-      )}
-    </form>
+        {props.midTurnNote && props.stop?.working && !props.answerAbove && (
+          <Muted size="xs" className="px-2 pt-1">
+            {props.midTurnNote}
+          </Muted>
+        )}
+      </form>
+    </>
   );
 }

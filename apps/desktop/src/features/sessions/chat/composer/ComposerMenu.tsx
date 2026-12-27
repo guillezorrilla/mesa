@@ -18,7 +18,7 @@ export function ComposerMenu<T>(props: {
     <Command
       shouldFilter={false}
       value={props.active ? keyOf(props.active) : ''}
-      className="max-h-64 rounded-md border shadow-md"
+      className="max-h-[min(16rem,40vh)] rounded-xl border shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1"
       aria-label={props.label}
     >
       <CommandList>

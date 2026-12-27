@@ -1,5 +1,6 @@
 import type { SessionControls } from '@mesa/core';
 import { controlChoices, modeChoice } from '@mesa/core/browser';
+import { ShieldCheck } from 'lucide-react';
 import { DropdownMenuLabel } from '@/components/ui/dropdown-menu';
 import { ControlMenu, ControlMenuItem } from './ControlMenu';
 
@@ -20,7 +21,10 @@ export function ModePicker(props: {
     <ControlMenu
       label="Mode"
       trigger={
-        <span>{controls.mode ? modeChoice(controls.agent, controls.mode).label : 'Mode'}</span>
+        <>
+          <ShieldCheck aria-hidden className="size-3.5" />
+          <span>{controls.mode ? modeChoice(controls.agent, controls.mode).label : 'Mode'}</span>
+        </>
       }
       busy={props.busy}
       numbered={modes}

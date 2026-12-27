@@ -34,6 +34,7 @@ export function usePaneLayout(
   const [keptArea, keepArea] = useKept(`mesa.area.width.${key}`);
   const [full, keepFull] = useKept(`mesa.pane.full.${key}`);
   const [side, keepSide] = useKept('mesa.pane.side');
+  const [orientation, keepOrientation] = useKept('mesa.pane.orientation');
   const room = useWindowWidth();
   const slim = room < NARROW;
   const panel = Number(
@@ -57,6 +58,8 @@ export function usePaneLayout(
     resizeArea: (next: number) => keepArea(String(clampWidth(AREA_WIDTH, next))),
     full: full === 'true',
     setFull: (on: boolean) => keepFull(on ? 'true' : undefined),
+    vertical: orientation !== 'horizontal',
+    setVertical: (on: boolean) => keepOrientation(on ? undefined : 'horizontal'),
     left: side === 'left',
     setLeft: (on: boolean) => keepSide(on ? 'left' : undefined),
     narrow: slim || (tight && shows.area && shows.column),

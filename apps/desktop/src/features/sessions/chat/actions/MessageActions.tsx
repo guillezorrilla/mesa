@@ -129,28 +129,35 @@ export function MessageActions({
               children
             )}
           </div>
-          {!you && <ReplyFooter message={message} />}
-          <fieldset
-            data-message-actions
-            aria-label="Message actions"
+          <div
             className={cn(
-              'flex items-center rounded-lg text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100',
-              selected && 'sticky bottom-1 z-10 self-start bg-popover shadow-sm',
-              selected && 'opacity-100',
-              pinned && 'opacity-100',
+              'flex max-w-full flex-wrap items-center gap-x-3',
+              selected && 'sticky bottom-1 z-10 self-start',
             )}
           >
-            {actions.map(({ icon, label, run }) => (
-              <IconButton
-                key={label}
-                icon={icon}
-                label={label}
-                className="size-7"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={run}
-              />
-            ))}
-          </fieldset>
+            {!you && <ReplyFooter message={message} />}
+            <fieldset
+              data-message-actions
+              aria-label="Message actions"
+              className={cn(
+                'flex items-center rounded-lg text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100',
+                selected && 'bg-popover shadow-sm',
+                selected && 'opacity-100',
+                pinned && 'opacity-100',
+              )}
+            >
+              {actions.map(({ icon, label, run }) => (
+                <IconButton
+                  key={label}
+                  icon={icon}
+                  label={label}
+                  className="size-7"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={run}
+                />
+              ))}
+            </fieldset>
+          </div>
         </li>
       </ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={(event) => event.preventDefault()}>

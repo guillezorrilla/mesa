@@ -18,23 +18,7 @@ export function ToolDetails({ step }: { step: ChatStepLine }) {
   const payload = step[section];
   return (
     <div className="min-w-0 space-y-1.5">
-      {step.hunk?.length ? (
-        <pre className="max-h-72 overflow-auto rounded-md border bg-card py-1 font-mono text-foreground text-xs leading-5">
-          {step.hunk.map((line, i) => (
-            <span
-              // biome-ignore lint/suspicious/noArrayIndexKey: immutable hunk with repeated lines.
-              key={i}
-              className={cn(
-                'block min-w-full w-fit px-2',
-                line.startsWith('+') && 'bg-state-idle/10',
-                line.startsWith('-') && 'bg-state-failed/10',
-              )}
-            >
-              {line}
-            </span>
-          ))}
-        </pre>
-      ) : null}
+      {step.hunk?.length ? <EditPreview lines={step.hunk} /> : null}
       {(step.input !== undefined || step.output !== undefined) && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-1">
@@ -72,5 +56,25 @@ export function ToolDetails({ step }: { step: ChatStepLine }) {
         </>
       )}
     </div>
+  );
+}
+
+export function EditPreview({ lines }: { lines: string[] }) {
+  return (
+    <pre className="max-h-72 overflow-auto rounded-md border bg-card py-1 font-mono text-foreground text-xs leading-5">
+      {lines.map((line, i) => (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: immutable hunk with repeated lines.
+          key={i}
+          className={cn(
+            'block min-w-full w-fit px-2',
+            line.startsWith('+') && 'bg-state-idle/10 text-state-idle',
+            line.startsWith('-') && 'bg-state-failed/10 text-state-failed',
+          )}
+        >
+          {line}
+        </span>
+      ))}
+    </pre>
   );
 }

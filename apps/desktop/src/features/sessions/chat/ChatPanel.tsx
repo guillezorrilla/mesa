@@ -1,7 +1,7 @@
 import type { Config, SessionImage, TreeRow } from '@mesa/core';
 import { exited, sessionFolder, takesImage } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
-import { type Ref, use, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, use, useRef, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -35,7 +35,7 @@ import { PlanProgress } from './work/PlanProgress';
  * The one column every part of the chat shares, messages to composer: the pane's width with even
  * gutters, up to a width a reply still reads at.
  */
-const COLUMN = 'mx-auto w-full px-6';
+const COLUMN = 'mx-auto w-full min-w-0 px-6';
 
 type ChatPanelProps = {
   sessionId: string;
@@ -53,6 +53,8 @@ type ChatPanelProps = {
   onClearImage?: () => void;
   /** Opens the session's diff, for an Edited card's See all; none when it has no diff. */
   onOpenDiff?: () => void;
+  onGoals?: () => void;
+  workspace?: ComponentProps<typeof SessionControlsPanel>['workspace'];
   /** The profile's terminal settings, whose colours a command's output draws in. */
   terminal?: Config['terminal'];
   /** The Crew panel's actions, for a coordinator's worker cards and crew strip, and its children's states (crewStamp). */
@@ -119,14 +121,14 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
     props.row?.lastState.state === 'working',
     props.run?.id,
   );
-  const { scroller, fresh, onScroll, toBottom, keepBottom, readOlder } = scroll;
+  const { scroller, atBottom, fresh, onScroll, toBottom, keepBottom, readOlder } = scroll;
   const { settings } = use(ChatReading);
   const column = cn(
     COLUMN,
     settings.width === 'compact'
       ? 'max-w-[53rem]'
       : settings.width === 'comfortable'
-        ? 'max-w-[78rem]'
+        ? 'max-w-[max(53rem,calc(84%+3rem))]'
         : undefined,
   );
   const copy = useCopyCode();
@@ -146,6 +148,48 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
     props.onForked,
   );
   const blocked = read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt);
+  const compose = (tools?: ReactNode) => (
+    <ChatComposer
+      tools={tools}
+      onGoals={props.onGoals}
+      chat={chat}
+      fieldRef={composer}
+      fillRef={props.fillRef}
+      sessionId={props.sessionId}
+      bot={props.row?.managed && props.row.home ? props.row.bot : undefined}
+      acting={props.acting}
+      answerAbove={blocked}
+      suggestion={chat?.suggestion}
+      files={
+        props.row?.project
+          ? {
+              project: props.row.project,
+              checkout: props.row.managed ? sessionFolder(props.row) : undefined,
+            }
+          : undefined
+      }
+      image={props.image}
+      onPickImage={props.row && takesImage(props.row) ? props.onPickImage : undefined}
+      midTurnNote={
+        props.row?.managed && props.row.agent === 'antigravity'
+          ? 'Antigravity takes a message sent now once this turn ends.'
+          : undefined
+      }
+      onClearImage={props.onClearImage}
+      onSend={props.onSend}
+      stop={{ ...interrupt, onStop: () => void interrupt.stop() }}
+      onCommand={
+        read.cards
+          ? (prompt) => {
+              // As in Claude Desktop: /model picks from the footer's menu, nothing is sent.
+              if (prompt.trim() !== '/model') return false;
+              setModelOpen(true);
+              return true;
+            }
+          : undefined
+      }
+    />
+  );
   const panel = (
     <section
       data-chat-panel
@@ -169,7 +213,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
           className="min-h-0 flex-1 overflow-y-auto [container-type:inline-size] [overflow-anchor:none] data-[stats=false]:[&_[data-turn-stats]]:hidden [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]"
           onScroll={onScroll}
         >
-          <div className={cn(column, 'pt-6 pb-8')}>
+          <div className={cn(column, 'pt-6 pb-3')}>
             <ol className="flex flex-col gap-6 empty:hidden pb-6">
               {chat?.more && !props.run && (
                 <li className="self-center">
@@ -222,15 +266,16 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
           {error && !chat && <Muted className="p-6 text-center">{error.message}</Muted>}
         </section>
       </div>
-      <div className={cn(column, 'relative grid gap-2 pb-4')}>
-        {fresh && (
+      <div className={cn(column, 'relative grid grid-cols-1 gap-2 pb-2')}>
+        {(!atBottom || fresh) && (
           <Button
             size="sm"
             variant="secondary"
             className="-translate-x-1/2 absolute bottom-full left-1/2 mb-3 rounded-full shadow-sm"
+            aria-label={fresh ? 'New' : 'Jump to latest'}
             onClick={toBottom}
           >
-            <ArrowDown aria-hidden /> New
+            <ArrowDown aria-hidden /> {fresh && 'New'}
           </Button>
         )}
         {read.prompt === undefined ? (
@@ -259,52 +304,19 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
             blocked={blocked}
           />
         ) : null}
-        <ChatComposer
-          chat={chat}
-          fieldRef={composer}
-          fillRef={props.fillRef}
-          sessionId={props.sessionId}
-          bot={props.row?.managed && props.row.home ? props.row.bot : undefined}
-          acting={props.acting}
-          answerAbove={blocked}
-          suggestion={chat?.suggestion}
-          files={
-            props.row?.project
-              ? {
-                  project: props.row.project,
-                  checkout: props.row.managed ? sessionFolder(props.row) : undefined,
-                }
-              : undefined
-          }
-          image={props.image}
-          onPickImage={props.row && takesImage(props.row) ? props.onPickImage : undefined}
-          midTurnNote={
-            props.row?.managed && props.row.agent === 'antigravity'
-              ? 'Antigravity takes a message sent now once this turn ends.'
-              : undefined
-          }
-          onClearImage={props.onClearImage}
-          onSend={props.onSend}
-          stop={{ ...interrupt, onStop: () => void interrupt.stop() }}
-          onCommand={
-            read.cards
-              ? (prompt) => {
-                  // As in Claude Desktop: /model picks from the footer's menu, nothing is sent.
-                  if (prompt.trim() !== '/model') return false;
-                  setModelOpen(true);
-                  return true;
-                }
-              : undefined
-          }
-        />
-        {props.row?.managed && props.row.view === 'structured' && (
+        {props.row?.managed && props.row.view === 'structured' ? (
           <SessionControlsPanel
             row={props.row}
             items={messages.length}
+            workspace={props.workspace}
             modelOpen={modelOpen}
             onModelOpenChange={setModelOpen}
             onReturnFocus={focusComposer}
-          />
+          >
+            {compose}
+          </SessionControlsPanel>
+        ) : (
+          compose()
         )}
       </div>
     </section>

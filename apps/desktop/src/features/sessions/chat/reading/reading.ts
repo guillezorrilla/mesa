@@ -2,7 +2,7 @@ import { createContext, use, useState } from 'react';
 import { useProfileKept } from '@/lib/profileKept';
 
 const defaults = {
-  width: 'compact' as 'compact' | 'comfortable' | 'full',
+  width: 'comfortable' as 'compact' | 'comfortable' | 'full',
   size: 15,
   timestamps: true,
   stats: true,

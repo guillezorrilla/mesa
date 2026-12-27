@@ -25,6 +25,7 @@ export function PointMenu(props: {
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
+        collisionPadding={8}
         className="min-w-52"
         onCloseAutoFocus={(event) => {
           event.preventDefault();

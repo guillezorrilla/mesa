@@ -10,11 +10,14 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
+import { PointMenu } from '@/components/controls/PointMenu';
 import { Kbd } from '@/components/text/Kbd';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -33,6 +36,7 @@ export function PaneMenu(props: {
   layout: PaneLayout;
   onPick: (panel: SidePanelId) => void;
   onSession: () => void;
+  at?: { x: number; y: number };
   onOpenChange: (open: boolean) => void;
 }) {
   const { layout } = props;
@@ -53,52 +57,84 @@ export function PaneMenu(props: {
         />
       ));
   const openers = items('area');
-  return (
-    <DropdownMenu onOpenChange={props.onOpenChange}>
-      <PaneTip text="Side pane menu" end>
-        <DropdownMenuTrigger asChild>
-          <IconButton label="Side pane menu" icon={MoreHorizontal} title={undefined} />
-        </DropdownMenuTrigger>
-      </PaneTip>
-      <DropdownMenuContent
-        align="end"
-        className="w-60"
-        onCloseAutoFocus={(event) => {
-          if (!back.current) return;
-          back.current = false;
-          event.preventDefault();
-          props.onSession();
+  const choices = (
+    <>
+      {items('column')}
+      <DropdownMenuSeparator />
+      {openers}
+      {openers.length > 0 && <DropdownMenuSeparator />}
+      <Item
+        icon={CornerUpLeft}
+        label="Back to the session"
+        shortcut={FIXED_SHORTCUTS.focusPane}
+        onSelect={() => {
+          back.current = true;
         }}
+      />
+      {!layout.narrow && (
+        <>
+          <Item
+            icon={layout.left ? PanelRight : PanelLeft}
+            label={layout.left ? 'Move to the right' : 'Move to the left'}
+            onSelect={() => layout.setLeft(!layout.left)}
+          />
+          <Item
+            icon={layout.full ? Minimize2 : Maximize2}
+            label={layout.full ? 'Beside the session' : 'Full width'}
+            shortcut={FIXED_SHORTCUTS.fullPane}
+            onSelect={() => layout.setFull(!layout.full)}
+          />
+        </>
+      )}
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel>Sidebar orientation</DropdownMenuLabel>
+      <DropdownMenuCheckboxItem checked={layout.vertical} onSelect={() => layout.setVertical(true)}>
+        Vertical
+      </DropdownMenuCheckboxItem>
+      <DropdownMenuCheckboxItem
+        checked={!layout.vertical}
+        onSelect={() => layout.setVertical(false)}
       >
-        {items('column')}
-        <DropdownMenuSeparator />
-        {openers}
-        {openers.length > 0 && <DropdownMenuSeparator />}
-        <Item
-          icon={CornerUpLeft}
-          label="Back to the session"
-          shortcut={FIXED_SHORTCUTS.focusPane}
-          onSelect={() => {
-            back.current = true;
+        Horizontal
+      </DropdownMenuCheckboxItem>
+    </>
+  );
+  return (
+    <>
+      {props.at && (
+        <PointMenu
+          at={props.at}
+          onClose={() => props.onOpenChange(false)}
+          onClosed={() => {
+            if (back.current) {
+              back.current = false;
+              props.onSession();
+            }
           }}
-        />
-        {!layout.narrow && (
-          <>
-            <Item
-              icon={layout.left ? PanelRight : PanelLeft}
-              label={layout.left ? 'Move to the right' : 'Move to the left'}
-              onSelect={() => layout.setLeft(!layout.left)}
-            />
-            <Item
-              icon={layout.full ? Minimize2 : Maximize2}
-              label={layout.full ? 'Beside the session' : 'Full width'}
-              shortcut={FIXED_SHORTCUTS.fullPane}
-              onSelect={() => layout.setFull(!layout.full)}
-            />
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        >
+          {choices}
+        </PointMenu>
+      )}
+      <DropdownMenu onOpenChange={props.onOpenChange}>
+        <PaneTip text="Side pane menu" end>
+          <DropdownMenuTrigger asChild>
+            <IconButton label="Side pane menu" icon={MoreHorizontal} title={undefined} />
+          </DropdownMenuTrigger>
+        </PaneTip>
+        <DropdownMenuContent
+          align="end"
+          className="w-60"
+          onCloseAutoFocus={(event) => {
+            if (!back.current) return;
+            back.current = false;
+            event.preventDefault();
+            props.onSession();
+          }}
+        >
+          {choices}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }
 

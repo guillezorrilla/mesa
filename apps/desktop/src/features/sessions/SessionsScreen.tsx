@@ -17,6 +17,7 @@ import { SessionDialogs } from './dialogs/SessionDialogs';
 import { GridToolbar } from './grid/GridToolbar';
 import { SessionFilesContext } from './pane/files/sessionFiles';
 import { SidePane } from './pane/SidePane';
+import { projectOf } from './pane/sidePanels';
 import { SessionStart } from './SessionStart';
 import { SelectedSessionBar } from './selected/SelectedSessionBar';
 import { SessionActionsMenu } from './selected/SessionActionsMenu';
@@ -31,6 +32,7 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
   const { data, look, selected, acting, dialog, setDialog, commands, prompt, insert } = screen;
   const { view, chat, composer, tabs, crew, panels, grid, side, pane, fill, files } = screen;
   const { logs, looked, emptyStart } = screen;
+  const project = selected && projectOf(selected);
   return (
     <SessionFilesContext value={files}>
       <section
@@ -201,6 +203,10 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
                   image={prompt.image}
                   onPickImage={() => prompt.pickImage(props.selectedSession ?? '')}
                   onClearImage={prompt.clearImage}
+                  onGoals={pane.showGoals}
+                  workspace={
+                    project ? { project, branch: pane.branch, open: pane.pick } : undefined
+                  }
                   onOpenDiff={selected && diffable(selected) ? () => pane.pick('diff') : undefined}
                   terminal={props.terminalPreferences}
                   crew={crew}
