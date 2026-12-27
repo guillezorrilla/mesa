@@ -29,6 +29,7 @@ import { SessionsScreen } from '@/features/sessions/SessionsScreen';
 import type { SessionPreset } from '@/features/sessions/start/useStartSession';
 import { SmarterDecisionsTip } from '@/features/settings/decisions/SmarterDecisionsTip';
 import { TasksScreen } from '@/features/tasks/TasksScreen';
+import { SourceReviewNotice } from '@/features/vault/upkeep/SourceReviewNotice';
 import { VaultScreen } from '@/features/vault/VaultScreen';
 import type { CommandState } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
@@ -98,6 +99,9 @@ export function WorkspaceMain(props: {
       {startView && (
         <>
           <HooksUpdateCard />
+          {config.data?.vault && !needsProfileSetup && !unready && (
+            <SourceReviewNotice key={config.data.vault} />
+          )}
           <SmarterDecisionsTip config={config.data} onChanged={() => void config.refresh()} />
         </>
       )}

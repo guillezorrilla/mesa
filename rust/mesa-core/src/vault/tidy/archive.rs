@@ -85,7 +85,7 @@ fn hash_of(vault: &Path, path: &str) -> Result<String, Failure> {
 /// unchanged since.
 fn to_archive(vault: &Path, given: &[&str]) -> Result<Vec<Move>, Failure> {
     let root = vault.to_string_lossy();
-    let (listed, _) = scan(&root, None)?;
+    let (listed, _) = scan(&root, None, false)?;
     let index = index_text(vault)?;
     let mut moves = Vec::new();
     for note in given {

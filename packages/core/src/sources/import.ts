@@ -1,3 +1,4 @@
+import type { SourceReview } from '../vault/tidy.js';
 import type { NotesRun } from './import-notes.js';
 import type { ItemSource } from './items.js';
 
@@ -15,6 +16,7 @@ export type ImportedItem = {
 export type ImportResult = {
   project: string;
   items: ImportedItem[];
+  reviews?: SourceReview[];
   /** The Write notes run, absent with notes off: its session, and why it wrote no notes. */
   notes?: NotesRun;
   /** Each changed-only notes batch, when more than one was needed. */

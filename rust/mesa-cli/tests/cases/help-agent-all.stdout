@@ -4783,10 +4783,11 @@ Confirm or dismiss a source review from vault tidy, or supersede one conflicting
 
 Example: `mesa vault review 3f9a1c5e7b20 confirm`
 
-### `mesa vault tidy [--project <string>]`
+### `mesa vault tidy [--reviews-only] [--project <string>]`
 
 List source reviews and notes to consider archiving. Changes nothing
 
+- `--reviews-only`: Check cited decisions without looking for notes to archive
 - `--project <string>`: Only the notes of this project
 
 Example: `mesa vault tidy --project tide`

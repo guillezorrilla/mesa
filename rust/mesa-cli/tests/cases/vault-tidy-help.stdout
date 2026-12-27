@@ -3,6 +3,7 @@ Usage: mesa vault tidy [flags]
 List source reviews and notes to consider archiving. Changes nothing
 
 Flags:
+  --reviews-only      Check cited decisions without looking for notes to archive
   --project <string>  Only the notes of this project
 
 Global flags:

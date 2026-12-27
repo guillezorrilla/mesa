@@ -131,6 +131,14 @@ pub fn run(
     };
     let rows = crate::sources::imports::snapshots::list(&vault, project)?;
     use super::snapshots::selected;
+    if ids.iter().any(|id| {
+        rows.iter()
+            .any(|r| r["id"] == id.as_str() && r.get("selector").is_some())
+    }) {
+        return refuse(Failure::usage(
+            "This item id is ambiguous. Choose its snapshot from mesa import list.",
+        ));
+    }
     let unknown: Vec<&str> = ids
         .iter()
         .filter(|id| !rows.iter().any(|r| selected(r, id)))
@@ -487,6 +495,16 @@ fn import(
             skipped.len(),
             refreshed.len()
         ));
+    }
+    if (call.name == "import refresh" || o.automation.is_some())
+        && let Ok(reviews) = crate::vault::tidy::reviews(vault, Some(project))
+        && !reviews.is_empty()
+    {
+        lines.push(format!(
+            "{} to review in Tidy up",
+            crate::impact::report::counted(reviews.len(), "source")
+        ));
+        result["reviews"] = json!(reviews);
     }
     Some(Ok(Refreshed {
         result,

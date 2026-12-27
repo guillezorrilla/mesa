@@ -1,5 +1,5 @@
 //! A person's choice, against the preview still pending under the vault lock.
-use super::{citation, scan, supersede};
+use super::{citation, reviews, supersede};
 use crate::cli::{dispatch::Call, output::Failure};
 use crate::vault::save::{record_change, write_note};
 use serde_json::{Value, json};
@@ -7,8 +7,7 @@ use std::{fs, path::Path, process::ExitCode};
 
 pub(crate) fn pending(vault: &str, id: &str) -> Result<Value, Failure> {
     crate::profile::context::person_only("Reviewing a decision")?;
-    scan(vault, None)?
-        .1
+    reviews(vault, None)?
         .into_iter()
         .find(|r| r["id"] == id)
         .ok_or_else(|| {
@@ -139,7 +138,7 @@ fn apply(call: &Call, vault: &Path, review: &Value) -> Result<ExitCode, Failure>
             format!("{verb} source review for {path}"),
             project.to_owned(),
             json!({
-                "review": review["id"], "action": action, "target": path, "other": review["other"],
+                "review": review["id"], "action": action, "decision": path, "other": review["other"],
                 "by": by, "reason": review["reason"], "before": review["before"]["snapshot"],
                 "after": review["after"]["snapshot"]
             }),

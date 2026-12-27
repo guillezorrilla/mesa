@@ -34,7 +34,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .iter()
                 .map(|r| {
                     let f = |k: &str| r[k].as_str().unwrap_or("-");
-                    vec![f("source"), f("id"), f("title"), f("fetched"), f("note")]
+                    vec![
+                        f("source"),
+                        r["selector"].as_str().unwrap_or_else(|| f("id")),
+                        f("title"),
+                        f("fetched"),
+                        f("note"),
+                    ]
                 })
                 .collect();
             let text = crate::cli::columns::columns(&cells).join("\n");
@@ -143,6 +149,12 @@ fn find(call: &Call, project: &str, from: &str) -> Option<Result<Found, ExitCode
     let id = crate::shared::formats::schema::js_trim(from);
     if let Some(row) = rows.iter().find(|r| snapshots::selected(r, id)) {
         return Some(Ok(Found::Item(row.clone())));
+    }
+    if rows.iter().any(|r| r["id"] == id) {
+        return Some(Err(usage_error(
+            call.json,
+            "This item id is ambiguous. Choose its snapshot from mesa import list.",
+        )));
     }
     let src = Sources::of(call)?;
     let resolved = match crate::sources::items::links::reached(&src)? {

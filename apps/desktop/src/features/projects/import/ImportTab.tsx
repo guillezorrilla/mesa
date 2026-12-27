@@ -6,6 +6,7 @@ import { type Message, said, useToast } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useOpenInObsidian } from '@/features/vault/obsidian/useOpenInObsidian';
+import { SourceReviewNotice } from '@/features/vault/upkeep/SourceReviewNotice';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 import { ImportedItems } from './ImportedItems';
@@ -49,8 +50,10 @@ export function ImportTab(props: { project: string; onStartSession: (from: strin
   const progress = useImportProgress(project, starting);
   const importing = starting || Boolean(progress);
   const [browsing, setBrowsing] = useState<SourceRow>();
+  const [revision, setRevision] = useState(0);
   const [lastRefresh, setLastRefresh] = useState<string>();
   const settle = async (result: (ImportResult & { warning?: string }) | undefined) => {
+    setRevision((n) => n + 1);
     await list.refresh();
     if (result?.checked) setLastRefresh(outcome(result).text);
     return result && outcome(result);
@@ -106,6 +109,7 @@ export function ImportTab(props: { project: string; onStartSession: (from: strin
           Refresh changed items
         </Button>
         {lastRefresh && <Muted role="status">{lastRefresh}</Muted>}
+        <SourceReviewNotice project={project} revision={revision} />
         <ImportedItems
           items={list.data?.items ?? []}
           acting={acting || importing}

@@ -8705,6 +8705,10 @@
       "name": "vault tidy",
       "summary": "List source reviews and notes to consider archiving. Changes nothing",
       "flags": {
+        "reviews-only": {
+          "type": "boolean",
+          "description": "Check cited decisions without looking for notes to archive"
+        },
         "project": {
           "type": "string",
           "description": "Only the notes of this project"

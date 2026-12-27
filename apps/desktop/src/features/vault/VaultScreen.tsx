@@ -86,7 +86,14 @@ function VaultContent(props: {
         />
       )}
       <VaultHealthPanel onSelect={setSelected} />
-      <VaultTidyPanel project={project} onSelect={openItem} onMoved={props.refresh} />
+      <VaultTidyPanel
+        cited={inventory.items.some(
+          (item) => item.hasCitations && (!project || item.project === project),
+        )}
+        project={project}
+        onSelect={openItem}
+        onMoved={props.refresh}
+      />
       {inventory.total === 0 ? (
         <VaultEmpty
           vault={inventory.vault}

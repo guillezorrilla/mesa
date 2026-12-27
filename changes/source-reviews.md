@@ -2,4 +2,4 @@
 type: added
 ---
 
-In Vault, cite an imported passage on a decision. Tidy up shows when the passage changes, disappears or cannot be checked, and lets you review possible conflicts while keeping both versions.
+Cite an imported passage on a decision in Vault. Mesa checks it on refresh and brings changes, unavailable sources and possible conflicts to the Session Board. Review them there or in Tidy up, with the original evidence and history intact.

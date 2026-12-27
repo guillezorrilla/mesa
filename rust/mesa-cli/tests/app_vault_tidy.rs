@@ -533,14 +533,21 @@ fn source_changes_flag_dependent_decisions() {
     let refresh = ["import", "refresh", "--project", project, "--no-notes"];
     let change = |n| {
         phase.store(n, Ordering::SeqCst);
-        run(&refresh);
+        run(&refresh)
     };
-    change(1);
+    assert!(change(1).get("reviews").is_none());
     assert_eq!(reviews(), json!([]));
-    change(2);
-    change(2);
+    let once = change(2);
+    let twice = change(2);
+    assert_eq!(once["reviews"].as_array().unwrap().len(), 1);
+    assert_eq!(twice["reviews"][0]["id"], once["reviews"][0]["id"]);
     let before = all(&live);
     let changed = reviews();
+    assert_eq!(changed, twice["reviews"]);
+    assert_eq!(
+        changed,
+        run(&["vault", "tidy", "--project", project, "--reviews-only"])["reviews"]
+    );
     assert_eq!(all(&live), before);
     assert_eq!(changed.as_array().unwrap().len(), 1);
     assert_eq!(changed[0]["reason"], "changed");
@@ -669,6 +676,11 @@ fn conflicting_sources_need_an_explicit_choice() {
             .iter()
             .all(|i| i["selector"] == i["snapshot"])
     );
+    refused(
+        &live,
+        &["import", "refresh", "--project", "lantern-cove", "pier"],
+        &[],
+    );
     // Identical text under a different heading cannot stand in for the cited occurrence.
     let repeated = "raw/confluence/point/2026-01-01T1200.md";
     let revised = "raw/confluence/point/2026-01-01T1201.md";
@@ -721,6 +733,9 @@ fn conflicting_sources_need_an_explicit_choice() {
     );
     put(&live, revised, 2, &swapped);
     assert_eq!(reviews()[0]["after"]["passage"], "Check every 6 hours.");
+    let repeated_value = moved.replace("12 hours", "6 hours");
+    put(&live, revised, 2, &repeated_value);
+    assert_eq!(reviews()[0]["after"]["paragraph"], 2);
     let removed = moved.replacen("Check every 12 hours.\n\n", "", 1) + "\nNew signs.\n";
     put(&live, revised, 2, &removed);
     assert_eq!(reviews()[0]["reason"], "missing");

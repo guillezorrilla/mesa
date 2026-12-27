@@ -87,7 +87,7 @@ pub(super) fn reference(r: &crate::sources::items::links::ItemRef) -> Value {
 }
 
 pub(super) fn selected(row: &Value, id: &str) -> bool {
-    row["id"] == id || row["snapshot"] == id
+    (row["selector"].is_null() && row["id"] == id) || row["snapshot"] == id
 }
 
 pub(crate) fn item_path(fields: &Value) -> Option<String> {

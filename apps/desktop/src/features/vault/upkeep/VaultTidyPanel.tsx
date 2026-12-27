@@ -5,6 +5,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SourceReviewPanel } from './SourceReviewPanel';
+import { useSourceReviews } from './useSourceReviews';
 import { useVaultTidy } from './useVaultTidy';
 
 const REASONS: Record<VaultTidy['items'][number]['reason'], string> = {
@@ -18,12 +19,19 @@ const REASONS: Record<VaultTidy['items'][number]['reason'], string> = {
  */
 export function VaultTidyPanel(props: {
   project: string;
+  cited: boolean;
   onSelect: (path: string) => void;
   /** Lists the vault again once notes moved. */
   onMoved: () => Promise<void>;
 }) {
   const { list, picked, toggle, chosen, archived, said, busy, look, reviewed, archive, undo } =
     useVaultTidy(props.project, props.onMoved);
+  const automatic = useSourceReviews(props.project, 0, props.cited);
+  const reviews = props.cited ? automatic.reviews : (list?.reviews ?? []);
+  const sync = async (action: () => Promise<void>) => {
+    await action();
+    if (props.cited) await automatic.refresh();
+  };
   const open = (path: string, label = path) => (
     <Button
       data-testid="vault-tidy-open"
@@ -47,8 +55,8 @@ export function VaultTidyPanel(props: {
           Tidy up
         </h3>
         <Muted size="xs" className="mr-auto">
-          {list
-            ? `${counted(list.reviews?.length ?? 0, 'review')} pending`
+          {list || reviews.length
+            ? `${counted(reviews.length, 'review')} pending`
             : 'Check sources, conflicting decisions and notes to archive.'}
         </Muted>
         <Button
@@ -57,7 +65,7 @@ export function VaultTidyPanel(props: {
           variant="outline"
           size="sm"
           disabled={busy}
-          onClick={() => void look()}
+          onClick={() => void sync(look)}
         >
           <RefreshCw aria-hidden /> {busy ? 'Checking...' : list ? 'Look again' : 'Find notes'}
         </Button>
@@ -85,15 +93,15 @@ export function VaultTidyPanel(props: {
           )}
         </div>
       )}
-      {list?.reviews?.map((review) => (
+      {reviews.map((review) => (
         <SourceReviewPanel
           key={review.id}
           review={review}
           onSelect={props.onSelect}
-          done={reviewed}
+          done={(receipt) => sync(() => reviewed(receipt))}
         />
       ))}
-      {list?.total === 0 && !list.reviews?.length && (
+      {list?.total === 0 && !reviews.length && (
         <p role="status" className="flex items-center gap-2 border-t py-5 text-sm">
           <CircleCheck aria-hidden className="size-4 text-state-done" />
           Nothing to tidy up. No pending reviews or archive suggestions.

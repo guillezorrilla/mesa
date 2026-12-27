@@ -50,11 +50,14 @@ export const vaultCommands = {
   ]),
   'vault.list': command<VaultInventory>('vault', 'list'),
   'vault.health': command<VaultHealth>('vault', 'health'),
-  'vault.tidy': commandWith<{ project: string }, VaultTidy>(({ project }) => [
-    'vault',
-    'tidy',
-    ...(project ? ['--project', project] : []),
-  ]),
+  'vault.tidy': commandWith<{ project: string; reviewsOnly?: boolean }, VaultTidy>(
+    ({ project, reviewsOnly }) => [
+      'vault',
+      'tidy',
+      ...(reviewsOnly ? ['--reviews-only'] : []),
+      ...(project ? ['--project', project] : []),
+    ],
+  ),
   'vault.cite': commandWith<
     { path: string; snapshot: string; paragraph: number; fingerprint: string },
     Recorded<{ target: string }>
@@ -70,7 +73,7 @@ export const vaultCommands = {
   ]),
   'vault.review': commandWith<
     { id: string; action: 'confirm' | 'dismiss' | 'supersede'; by?: string },
-    Recorded<{ target: string }>
+    Recorded<{ decision: string }>
   >(({ id, action, by }) => ['vault', 'review', ...(by ? ['--by', by] : []), '--', id, action]),
   'vault.replace': commandWith<
     {

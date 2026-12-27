@@ -231,6 +231,8 @@ fn entry(vault: &str, path: String, link: bool) -> Option<Map<String, Value>> {
             let mut listed = item(path, &stat, project_in(&fields), None)?;
             if let Some(by) = crate::vault::tidy::supersede::replaced_by(vault, &fields) {
                 listed.insert("supersededBy".into(), json!(by));
+            } else if crate::vault::tidy::cited(&fields) {
+                listed.insert("hasCitations".into(), json!(true));
             }
             Some(listed)
         }

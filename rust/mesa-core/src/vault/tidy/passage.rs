@@ -1,0 +1,102 @@
+//! Match a cited paragraph across revisions of one imported item.
+use std::collections::{HashMap, HashSet};
+
+/// A unique paragraph may move. If identical text occurs twice, check the selected
+/// occurrence against its neighbours instead of accepting the other occurrence.
+pub(super) fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
+    let text = was[at];
+    if was == now {
+        return true;
+    }
+    if was.iter().filter(|p| **p == text).count() == 1 {
+        return now.contains(&text);
+    }
+    let range = section(was, at, now, &remaining(was, now));
+    if range.start != 0 || range.end != now.len() {
+        let copies = was[..at].iter().rev().take_while(|p| **p == text).count();
+        return now[range].iter().filter(|p| **p == text).count() > copies;
+    }
+    now.get(at) == Some(&text)
+        && was.iter().filter(|p| **p == text).count() == now.iter().filter(|p| **p == text).count()
+}
+
+/// Negative values identify text that now appears more often.
+fn remaining<'a>(was: &[&'a str], now: &[&'a str]) -> HashMap<&'a str, isize> {
+    let mut old = HashMap::new();
+    for p in was {
+        *old.entry(*p).or_insert(0isize) += 1;
+    }
+    for p in now {
+        *old.entry(*p).or_default() -= 1;
+    }
+    old
+}
+
+fn section(
+    was: &[&str],
+    at: usize,
+    now: &[&str],
+    old: &HashMap<&str, isize>,
+) -> std::ops::Range<usize> {
+    let text = was[at];
+    let mut start = 0;
+    let mut end = now.len();
+    for offset in [-1, 1] {
+        let Some(anchor) = at.checked_add_signed(offset).and_then(|i| was.get(i)) else {
+            continue;
+        };
+        if *anchor == text || was.iter().filter(|p| *p == anchor).count() != 1 {
+            continue;
+        }
+        let mut hits = now.iter().enumerate().filter(|(_, p)| *p == anchor);
+        if let Some((i, _)) = hits.next()
+            && hits.next().is_none()
+        {
+            if offset < 0 {
+                start = i + 1;
+            } else if i >= start {
+                end = i;
+            }
+        }
+    }
+    if start > 0
+        && let Some(n) = now[start..end]
+            .iter()
+            .position(|p| *p != text && old[p] >= 0)
+    {
+        end = start + n;
+    }
+    start..end
+}
+
+/// Never present a surviving neighbour as the replacement for a deleted paragraph.
+pub(super) fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize> {
+    let old = remaining(was, now);
+    // A replacement can repeat wording that another section already used.
+    let range = section(was, at, now, &old);
+    let candidates: Vec<_> = now
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| range.contains(i) && old[**p] < 0)
+        .collect();
+    let fallback = (was.len() == now.len()
+        && candidates.iter().any(|(i, _)| *i == at)
+        && (candidates.len() == 1 || was.contains(&now[at])))
+    .then_some(at + 1);
+    let words = |s: &str| {
+        crate::vault::reading::search::content_words(s)
+            .into_iter()
+            .collect::<HashSet<_>>()
+    };
+    let old = words(was[at]);
+    candidates
+        .into_iter()
+        .map(|(i, p)| (i + 1, super::alike(&old, &words(p))))
+        .filter(|(_, score)| *score >= super::BODY)
+        .max_by(|a, b| {
+            a.1.total_cmp(&b.1)
+                .then_with(|| b.0.abs_diff(at + 1).cmp(&a.0.abs_diff(at + 1)))
+        })
+        .map(|(n, _)| n)
+        .or(fallback)
+}

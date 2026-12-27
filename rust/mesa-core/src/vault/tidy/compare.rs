@@ -1,6 +1,10 @@
 //! Compare only cited paragraphs. Neither the snapshot filename nor a whole-page revision
 //! belongs in the acknowledgement key: either can change without changing the requirement.
-use super::{citation::Snapshot, hash};
+use super::{
+    citation::Snapshot,
+    hash,
+    passage::{replacement, unchanged},
+};
 use crate::sources::imports::snapshots::{Latest, identity};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -58,7 +62,9 @@ impl Scan {
             return;
         };
         let out = &f["outputs"];
-        if let Some(review) = out["review"].as_str() {
+        if f["status"] == "ok"
+            && let Some(review) = out["review"].as_str()
+        {
             self.reviewed.insert(review.to_owned());
         }
         let mut check = |url: &str, checked: Option<String>| {
@@ -140,6 +146,17 @@ impl Scan {
                             continue;
                         }
                         let at = replacement(&was, n - 1, &now);
+                        // Prose reflow alone does not change a requirement. Keep code and tables literal.
+                        let cited = was[n - 1];
+                        if let Some(i) = at
+                            && !cited.contains(['`', '|', '\t'])
+                            && !cited.contains("  ")
+                            && !now[i - 1].contains("  ")
+                            && cited.split_whitespace().eq(now[i - 1].split_whitespace())
+                        {
+                            sources.push(before);
+                            continue;
+                        }
                         (
                             if at.is_some() { "changed" } else { "missing" },
                             new.evidence(at),
@@ -192,81 +209,6 @@ impl Scan {
     }
 }
 
-/// A unique paragraph may move. If identical text occurs twice, check the selected
-/// occurrence against its neighbours instead of accepting the other occurrence.
-fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
-    let text = was[at];
-    if was.iter().filter(|p| **p == text).count() == 1 {
-        return now.contains(&text);
-    }
-    let mut start = 0;
-    let mut end = now.len();
-    for offset in [-1, 1] {
-        let Some(anchor) = at.checked_add_signed(offset).and_then(|i| was.get(i)) else {
-            continue;
-        };
-        if *anchor == text || was.iter().filter(|p| *p == anchor).count() != 1 {
-            continue;
-        }
-        let mut hits = now.iter().enumerate().filter(|(_, p)| *p == anchor);
-        if let Some((i, _)) = hits.next()
-            && hits.next().is_none()
-        {
-            if offset < 0 {
-                start = i + 1;
-            } else if i >= start {
-                end = i;
-            }
-        }
-    }
-    if start != 0 || end != now.len() {
-        // A moved section ends at the next surviving neighbour, even when
-        // the cited paragraph used to be the very last one.
-        let old: HashSet<_> = was.iter().copied().collect();
-        return now[start..end].iter().find(|p| old.contains(**p)) == Some(&text);
-    }
-    now.get(at) == Some(&text)
-        && was.iter().filter(|p| **p == text).count() == now.iter().filter(|p| **p == text).count()
-}
-
-/// Never present a surviving neighbour as the replacement for a deleted paragraph.
-fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize> {
-    let mut previous = HashMap::new();
-    for p in was {
-        *previous.entry(*p).or_insert(0usize) += 1;
-    }
-    let mut counts = HashMap::new();
-    for p in now {
-        *counts.entry(*p).or_insert(0usize) += 1;
-    }
-    // A replacement can repeat wording that another section already used.
-    let candidates: Vec<_> = now
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| counts[**p] > previous.get(**p).copied().unwrap_or(0))
-        .collect();
-    let fallback = (was.len() == now.len()
-        && candidates.iter().any(|(i, _)| *i == at)
-        && (candidates.len() == 1 || previous.contains_key(now[at])))
-    .then_some(at + 1);
-    let words = |s: &str| {
-        crate::vault::reading::search::content_words(s)
-            .into_iter()
-            .collect::<HashSet<_>>()
-    };
-    let old = words(was[at]);
-    candidates
-        .into_iter()
-        .map(|(i, p)| (i + 1, super::alike(&old, &words(p))))
-        .filter(|(_, score)| *score >= super::BODY)
-        .max_by(|a, b| {
-            a.1.total_cmp(&b.1)
-                .then_with(|| b.0.abs_diff(at + 1).cmp(&a.0.abs_diff(at + 1)))
-        })
-        .map(|(n, _)| n)
-        .or(fallback)
-}
-
 /// Same subject and wording with different quantities or negation. Rationale is not a claim.
 fn opposed(a: &Value, b: &Value) -> bool {
     if a["title"].as_str().map(str::to_lowercase) != b["title"].as_str().map(str::to_lowercase) {
@@ -274,13 +216,19 @@ fn opposed(a: &Value, b: &Value) -> bool {
     }
     let parts = |v: &Value| {
         let statement = v["statement"].as_str().unwrap_or_default().to_lowercase();
-        statement
+        let words: Vec<_> = statement
             .split(|c: char| !c.is_alphanumeric() && c != '_')
             .filter(|w| !w.is_empty() && *w != "do")
             .map(str::to_owned)
-            .partition::<Vec<_>, _>(|w| {
-                matches!(w.as_str(), "no" | "not" | "never") || w.chars().all(char::is_numeric)
+            .collect();
+        let subject: Vec<_> = words
+            .iter()
+            .filter(|w| {
+                !matches!(w.as_str(), "no" | "not" | "never") && !w.chars().all(char::is_numeric)
             })
+            .cloned()
+            .collect();
+        (words, subject)
     };
     let (x, left) = parts(a);
     let (y, right) = parts(b);
