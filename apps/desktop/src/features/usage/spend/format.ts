@@ -47,6 +47,6 @@ export const dayLabel = (day: string, weekday = true) =>
 
 export const modelKey = (row: UsageBreakdown[number]) => `${row.agent}:${row.model}`;
 
-/** Chart colours in fixed order; a ninth model and beyond share the last slot as Other. */
-export const SERIES = 8;
-export const seriesColor = (index: number) => `var(--series-${Math.min(index, SERIES - 1) + 1})`;
+/** Keep the theme palette, then space additional hues by the golden angle. */
+export const seriesColor = (index: number) =>
+  index < 8 ? `var(--series-${index + 1})` : `oklch(65% 0.15 ${(index * 137.508) % 360})`;
