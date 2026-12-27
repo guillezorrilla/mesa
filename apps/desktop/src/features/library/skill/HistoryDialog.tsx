@@ -1,6 +1,7 @@
 import type { JoinedLibrary } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import { ExternalLink } from '@/components/controls/ExternalLink';
+import { Notice } from '@/components/status/Notice';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,6 +41,9 @@ export function HistoryDialog(props: {
             Every change, who made it and who approved it. Going back is a change too: this Mac uses
             the older text at once, and you propose it for everyone.
           </DialogDescription>
+          {history.data?.missing && (
+            <Notice tone="warning" title={history.data.missing} onRetry={history.refresh} />
+          )}
         </DialogHeader>
         {versions ? (
           <ol className="min-h-0 divide-y overflow-y-auto rounded-lg border">

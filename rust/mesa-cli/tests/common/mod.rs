@@ -11,44 +11,25 @@
 //! generated files compile to nothing in a release build), a proxy that refuses, and tmux only
 //! through a guard that keeps it on the case's own TMUX_TMPDIR.
 
-#[allow(dead_code)]
 pub mod audit;
 pub mod bots;
-#[allow(dead_code)]
 pub mod bucket;
-#[allow(dead_code)]
 pub mod cloud;
-#[allow(dead_code)]
 pub mod clouds;
-#[allow(dead_code)]
 pub mod code_hosts;
-#[allow(dead_code)]
 pub mod company;
-#[allow(dead_code)]
 pub mod door;
-#[allow(dead_code)]
 pub mod google;
-#[allow(dead_code)]
 pub mod http;
-#[allow(dead_code)]
 pub mod identity;
-#[allow(dead_code)]
 pub mod machine_moves;
-#[allow(dead_code)]
 pub mod machines;
-#[allow(dead_code)]
 pub mod moves;
-#[allow(dead_code)]
 pub mod prs;
-#[allow(dead_code)]
 pub mod share;
-#[allow(dead_code)]
 pub mod slack;
-#[allow(dead_code)]
 pub mod systemd;
-#[allow(dead_code)]
 pub mod touch;
-#[allow(dead_code)]
 pub mod trackers;
 
 use std::collections::BTreeMap;
@@ -204,7 +185,6 @@ pub fn case(name: &str, args: &[&str], code: i32) {
 
 /// A case's folder for a test that drives the binary itself: the same invented home, fakes and
 /// guarded tmux as `case`, kept until the value drops (its tmux servers stopped, its folder gone).
-#[allow(dead_code)]
 pub struct Live {
     pub root: PathBuf,
     pub home: PathBuf,
@@ -215,7 +195,6 @@ pub struct Live {
     pub system: &'static str,
 }
 
-#[allow(dead_code)]
 impl Live {
     pub fn new() -> Live {
         let root = base().join(format!("c{}", NEXT.fetch_add(1, Ordering::SeqCst)));
@@ -315,6 +294,29 @@ impl Live {
         script(&self.bin.join(name), body);
     }
 
+    /// A native queue that requires a persisted attempt before accepting the message.
+    pub fn idle_codex(&self, id: &str) {
+        self.tool(
+            "tmux",
+            &format!(
+                r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@{id}\t123\tcodex\t/\t1\t0\t\t\tlatest\n' ;;
+  *) echo "$*" >> "$HOME/unexpected"; exit 97 ;;
+esac"#
+            ),
+        );
+        self.tool("codex", r#"if [ "$*" = 'queue --help' ]; then
+  echo 'Usage: codex queue --thread <THREAD> --message <TEXT>'; exit 0
+fi
+if [ "$#" != 4 ] || [ "$1" != queue ] || [ "$2" != --thread ] || [ "$3" != 4b1c0de0-0000-4000-8000-000000000001 ]; then
+  echo "wrong target" >> "$HOME/unexpected"; exit 97
+fi
+grep -q '"uncertain": true' "$HOME/.mesa/default/"*json || exit 99
+printf '%s\n' "$4" >> "$HOME/native"
+[ ! -f "$HOME/no-ack" ] || exit 1
+echo "Queued message 01a2b46d-ae85-7c52-846f-bb27d4d069d0 for thread $3.""#);
+    }
+
     pub fn managed_file(&self) -> PathBuf {
         self.root.join("managed/com.guillezorrilla.mesa.plist")
     }
@@ -408,7 +410,6 @@ impl Live {
 }
 
 /// Every file of a home that holds `text`.
-#[allow(dead_code)]
 pub fn holding(home: &Path, text: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut folders = vec![home.to_owned()];
@@ -431,7 +432,6 @@ pub fn holding(home: &Path, text: &str) -> Vec<PathBuf> {
 }
 
 /// The message of a refusal.
-#[allow(dead_code)]
 pub fn message(said: &Value) -> &str {
     said["error"]["message"]
         .as_str()
@@ -439,7 +439,6 @@ pub fn message(said: &Value) -> &str {
 }
 
 /// Waits for `done`, up to 20 seconds.
-#[allow(dead_code)]
 pub fn until(what: &str, mut done: impl FnMut() -> bool) {
     let started = Instant::now();
     while !done() {
@@ -512,7 +511,6 @@ fn base() -> &'static Path {
 
 /// `dir` made with nothing in it: macOS gives a process number again, and an earlier run may have left
 /// its folder, with a library's read-only ones inside.
-#[allow(dead_code)]
 pub fn emptied(dir: &Path) {
     if dir.exists() {
         let _ = Command::new("/bin/chmod")

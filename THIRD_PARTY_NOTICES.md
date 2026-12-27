@@ -1,10 +1,10 @@
 # Third-party notices
 
-Mesa vendors agent skills from these MIT-licensed projects. Their files are kept unchanged, and `skills-lock.json` records the source and hash of each one.
+Mesa vendors agent skills from these MIT-licensed projects. `skills-lock.json` records their upstream sources and hashes. The project now maintains `code-review` locally in place of the former mattpocock/skills reviewer.
 
 | Project | Where in this repo | Skills |
 | --- | --- | --- |
-| [mattpocock/skills](https://github.com/mattpocock/skills) | `.agents/skills/` (linked from `.claude/skills/`) | ask-matt, claude-handoff, code-review, codebase-design, diagnosing-bugs, domain-modeling, grill-me, grill-with-docs, grilling, handoff, implement, improve-codebase-architecture, loop-me, pr, research, setup-matt-pocock-skills, setup-pre-commit, tdd, to-questionnaire, to-spec, to-tickets, triage, writing-for-agents |
+| [mattpocock/skills](https://github.com/mattpocock/skills) | `.agents/skills/` (linked from `.claude/skills/`) | ask-matt, claude-handoff, codebase-design, diagnosing-bugs, domain-modeling, grill-me, grill-with-docs, grilling, handoff, implement, improve-codebase-architecture, loop-me, pr, research, setup-matt-pocock-skills, setup-pre-commit, tdd, to-questionnaire, to-spec, to-tickets, triage, writing-for-agents |
 | [kepano/obsidian-skills](https://github.com/kepano/obsidian-skills) | `.agents/skills/`, and copies under `skills/` with a NOTICE each | defuddle, json-canvas, knap, obsidian-bases, obsidian-cli, obsidian-markdown |
 
 ## mattpocock/skills

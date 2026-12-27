@@ -384,8 +384,7 @@ fn the_same_account_again_and_an_old_gh_say_so() {
     assert_eq!(ended(&hosts, &["--another"])["reason"], "old");
 }
 
-#[test]
-fn a_machine_signed_in_before_gets_the_new_rules_without_a_sign_in() {
+fn earlier_mesa() -> Hosts {
     let hosts = hosts(
         "ssh://git@ssh.github.com:443/tide/cove.git",
         "https://github.com/tide/cove.git",
@@ -407,6 +406,13 @@ fn a_machine_signed_in_before_gets_the_new_rules_without_a_sign_in() {
         ".gitconfig",
         &format!("[include]\n\tpath = {}\n", file.display()),
     );
+    hosts
+}
+
+#[test]
+fn a_machine_signed_in_before_gets_the_new_rules_without_a_sign_in() {
+    let hosts = earlier_mesa();
+    let there = hosts.there();
     assert_eq!(hosts.host("github")["state"], "signed-in");
     hosts.pushes("lantern-cove");
     assert!(!hosts.two.mac.home.join("opened").exists());
@@ -417,17 +423,13 @@ fn a_machine_signed_in_before_gets_the_new_rules_without_a_sign_in() {
 
 #[test]
 fn which_of_two_an_earlier_mesa_signed_in_is_not_guessed() {
-    let hosts = two();
+    let hosts = earlier_mesa();
     let there = hosts.there();
-    let file = ".mesa/git/github.gitconfig";
-    let rules = there.read(file);
-    let start = rules.find("[mesa]").unwrap();
-    there.write(
-        file,
-        &format!("{}[mesa]\n\tlogin = true\n", &rules[..start]),
-    );
+    there.write("gh/kelp", KELP);
     let said = hosts.code(&["--sign-out", "github"]);
     assert!(message(&said).contains("gh auth logout"), "{said}");
+    assert_eq!(there.read("gh/kelp"), KELP);
+    assert_eq!(there.read("gh/pebble"), "g00d-secret");
     std::fs::remove_file(there.home.join("gh/pebble")).unwrap();
     there.write("gh.active", "kelp");
     hosts.code(&[]);

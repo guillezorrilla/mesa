@@ -284,8 +284,8 @@ fn commands(shortcuts: &Value, can_start: bool) -> Vec<Value> {
         hit(
             "navigation",
             "logs",
-            "Logs",
-            "Cloud Logs for your GCP projects",
+            "Cloud logs",
+            "Error Reporting and Logs Explorer for Google Cloud projects",
         ),
         hit(
             "navigation",

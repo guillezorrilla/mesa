@@ -197,3 +197,24 @@ test('usage shows the limits an agent says by itself, and offers Antigravity its
   await act(async () => card()?.querySelector('button')?.click());
   expect(calls.some((args) => args.includes('/usage'))).toBe(true);
 });
+
+test('restored controls describe the active settings before the first message', async () => {
+  for (const [agent, mode, label] of [
+    ['claude', 'manual', 'Manual'],
+    ['codex', 'full-access', 'Full access'],
+    ['antigravity', 'auto', 'Auto'],
+  ] as const) {
+    const restored = { ...controls, agent, mode, modes: [mode], model: 'tern', effort: 'high' };
+    const { bridge } = fakeBridge({ 'sessions controls': () => envelope(restored) });
+    await renderWithMesa(<SessionControlsPanel row={{ ...row, agent }} />, bridge);
+    const description = (label: string) =>
+      document.getElementById(button(label)?.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(description('Mode')).toBe(label);
+    expect(description('Model and effort')).toMatch(/ternHigh/i);
+    await open(button('Mode'));
+    expect(
+      document.querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent,
+    ).toContain(label);
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+  }
+});

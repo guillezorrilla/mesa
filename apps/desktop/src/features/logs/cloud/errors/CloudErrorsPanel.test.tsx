@@ -37,7 +37,7 @@ test('the first read shows skeleton rows and a status line naming what it reads;
     <CloudErrorsPanel
       filters={{ env: 'beta' }}
       reading="tide-tables-123 beta"
-      onAsk={() => {}}
+      onAsked={() => {}}
       onExplore={() => {}}
       onSession={() => {}}
     />,
@@ -68,4 +68,10 @@ test('the first read shows skeleton rows and a status line naming what it reads;
       expect.stringContaining('"findCustomerByCustomerId"'),
     ]),
   );
+  await click(q('[data-group]'));
+  await click(q('[role="switch"]'));
+  expect(document.body.textContent).toContain('Turn off New only');
+  expect(q('[aria-label="Error detail"]')).toBeUndefined();
+  await click(q('[role="switch"]'));
+  expect(q('[aria-label="Error detail"]')).toBeDefined();
 });

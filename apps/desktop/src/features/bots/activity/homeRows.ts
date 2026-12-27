@@ -6,7 +6,7 @@ export type HomeRow =
   | { kind: 'message'; message: ChatItem }
   | { kind: 'entry'; entry: ChatEntry }
   /** A rule's run; `prompt` is what it typed. */
-  | { kind: 'run'; run: RunHeader; prompt?: string }
+  | { kind: 'run'; run: RunHeader; prompt?: string; promptId?: string }
   /** A finished turn's work, before its reply. */
   | { kind: 'worked'; id: string; seconds: number; items: ChatItem[] };
 
@@ -34,7 +34,15 @@ function folded(messages: readonly ChatItem[], working: boolean) {
     const reply = body.at(-1)?.from === 'agent' ? body.at(-1) : undefined;
     const work = reply ? body.slice(0, -1) : body;
     const end = body.at(-1)?.at;
-    if (going || !work.some((item) => item.from === 'steps')) {
+    // A second fold would hide a failure, diff or Crew card the Chat run leaves out.
+    const exposed = work.some(
+      (item) =>
+        item.from === 'steps' &&
+        item.steps.some(
+          (step) => step.workers?.length || (step.visible && step.kind !== 'thought'),
+        ),
+    );
+    if (going || exposed || !work.some((item) => item.from === 'steps')) {
       for (const message of body) push({ kind: 'message', message }, message.at);
       return;
     }
@@ -79,9 +87,10 @@ export function homeRows(
       before?.kind === 'run' &&
       before.prompt === undefined &&
       Date.parse(at) - Date.parse(before.run.at) < PROMPT_MS
-    )
+    ) {
       before.prompt = row.message.text;
-    else rows.push(row);
+      before.promptId = row.message.turnId ?? row.message.id;
+    } else rows.push(row);
   }
   place();
   return rows;

@@ -6,7 +6,7 @@ import { AutomationRows } from './AutomationRows';
 import { ProactiveRows } from './ProactiveRows';
 
 /** What wakes the bot with nobody asking: its Heartbeat and check-ins, then its own rules. */
-export function ScheduleTab({ work }: { work: BotWork }) {
+export function ScheduleTab({ work }: { work: Pick<BotWork, 'bot' | 'detail' | 'refresh'> }) {
   const { bot, detail, refresh } = work;
   const scheduler = useScheduler();
   return (

@@ -3,29 +3,49 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  CirclePause,
   CircleSlash,
   CircleX,
   LoaderCircle,
   type LucideIcon,
 } from 'lucide-react';
+import type { Bots } from '@/features/bots/useBots';
 
 /** A run's status as a person reads it: its word, its mark and the mark's colour. */
-export const RUN_MARKS: Record<
-  AutomationRun['status'],
-  { label: string; icon: LucideIcon; ink: string }
-> = {
-  pending: { label: 'Waits for your OK', icon: CircleAlert, ink: 'text-state-waiting' },
-  queued: { label: 'Starts soon', icon: CircleDashed, ink: 'text-muted-foreground' },
-  running: {
-    label: 'Running',
-    icon: LoaderCircle,
-    ink: 'text-state-working motion-safe:animate-spin',
-  },
-  done: { label: 'Done', icon: CircleCheck, ink: 'text-state-idle' },
-  failed: { label: 'Failed', icon: CircleX, ink: 'text-state-failed' },
-  cancelled: { label: 'Cancelled', icon: CircleSlash, ink: 'text-muted-foreground' },
-  skipped: { label: 'Skipped', icon: CircleSlash, ink: 'text-muted-foreground' },
-};
+const RUN_MARKS: Record<AutomationRun['status'], { label: string; icon: LucideIcon; ink: string }> =
+  {
+    pending: { label: 'Approval needed', icon: CircleAlert, ink: 'text-state-waiting' },
+    queued: { label: 'Queued', icon: CircleDashed, ink: 'text-muted-foreground' },
+    running: {
+      label: 'Running',
+      icon: LoaderCircle,
+      ink: 'text-state-working motion-safe:animate-spin',
+    },
+    done: { label: 'Done', icon: CircleCheck, ink: 'text-state-idle' },
+    failed: { label: 'Failed', icon: CircleX, ink: 'text-state-failed' },
+    cancelled: { label: 'Cancelled', icon: CircleSlash, ink: 'text-muted-foreground' },
+    skipped: { label: 'Skipped', icon: CircleSlash, ink: 'text-muted-foreground' },
+  };
+
+export function heldBy(run: AutomationRun, bots: Bots | undefined) {
+  const name = run.rule.bot;
+  return run.status === 'queued' && name && bots?.named(name)?.paused ? name : undefined;
+}
+
+export function attentionRun(runs: AutomationRun[], bots: Bots | undefined) {
+  const last = runs.at(-1);
+  return (
+    runs.find((run) => heldBy(run, bots)) ??
+    runs.find((run) => run.status === 'pending') ??
+    (last?.status === 'failed' ? last : undefined)
+  );
+}
+
+export function runMark(run: AutomationRun, bots: Bots | undefined) {
+  return heldBy(run, bots)
+    ? { label: 'Held', icon: CirclePause, ink: 'text-state-waiting' }
+    : RUN_MARKS[run.status];
+}
 
 /** What started a run, in words: who did what, and `on`, the pull request or ticket it is about. */
 export function startedBy({ rule, trigger }: AutomationRun): { what: string; on?: string } {

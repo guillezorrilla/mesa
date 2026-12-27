@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesa 0.5.1 | Mesa</title>
+<meta name="description" content="Release notes for Mesa 0.5.1">
+<link rel="canonical" href="https://mesaai.dev/changelog/0.5.1">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/changelog/0.5.1">
+<meta property="og:title" content="Mesa 0.5.1 | Mesa">
+<meta property="og:description" content="Release notes for Mesa 0.5.1">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a aria-current="page" href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="repo" href="https://github.com/guillezorrilla/mesa">GitHub <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right" aria-hidden="true"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg></a>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><article class="wrap release"><a href="/changelog">All releases</a><h1>Mesa 0.5.1</h1><time datetime="2026-11-13">Nov 13, 2026</time><div class="changes"><section data-kind="New"><h2><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>New</h2><ul>
+<li>The phone's session chat shows what the agent did between its replies: its commands, reads, searches, edits and reasoning, as one line per turn that opens to each step. A tap shows a step's output or thinking, or opens an edit's diff, and <code>mesa review responses --json</code> lists the same steps. <a href="https://github.com/guillezorrilla/mesa/pull/1149">#1149</a></li>
+<li>The phone talks to your Mac directly: on the same Wi-Fi or over Tailscale, replies and answers go straight to the Mac instead of through Mesa's relay, and the phone switches back to the relay on its own anywhere else. Settings shows which path each paired Mac is on. <a href="https://github.com/guillezorrilla/mesa/pull/1136">#1136</a></li>
+<li>Mark all read on the phone: the Inbox marks every notice read from a button beside its title, and a finished session in Agents swipes left to Archive. <code>mesa notifications read --all</code> does the same from the terminal, and the Mac's Mark all read now takes one step. <a href="https://github.com/guillezorrilla/mesa/pull/1131">#1131</a></li>
+<li>Formatted descriptions on the phone: a pull request's description and review threads, and a ticket's description and comments, now show their headings, lists, task boxes, links, code and tables as GitHub does, with collapsed sections that open on tap, and a pull request's changed files and line counts sit right under its title, one tap from the file list. <a href="https://github.com/guillezorrilla/mesa/pull/1140">#1140</a></li>
+<li>Tab badges on the phone: the Agents tab shows how many sessions and decision gates need you across your paired Macs, and the Inbox tab how many notices are unread, both kept current while the app is open and capped at 99+. <a href="https://github.com/guillezorrilla/mesa/pull/1127">#1127</a></li>
+<li>The phone's Usage chart responds to touch: tap a day or drag across the last 14 days to see that day's estimated cost, the sessions it leaves out and the models that made it up, with a labelled scale so a small day still reads beside a large one. <a href="https://github.com/guillezorrilla/mesa/pull/1150">#1150</a></li>
+</ul>
+</section><section data-kind="Changed"><h2><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-refresh-cw" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>Changed</h2><ul>
+<li>The phone's Agents tab lists the most recently active session first in Needs you, Working and Done, matching the time each row shows, and keeps that order through the Unread and project filters. <a href="https://github.com/guillezorrilla/mesa/pull/1148">#1148</a></li>
+<li>A session's output on the phone is a real terminal: it shows the session's own screen in its colours, sized to the phone while you watch, follows what it prints as it comes, keeps still when you scroll up with a button to jump back, and copies the lines you long press. <a href="https://github.com/guillezorrilla/mesa/pull/1151">#1151</a></li>
+<li>Live session screens on the phone: an open session's new replies, and a terminal's output, now arrive as soon as your Mac has them, pushed by your Mac instead of asked for every few seconds. A Mac on an older Mesa keeps working as before. <a href="https://github.com/guillezorrilla/mesa/pull/1132">#1132</a></li>
+<li>A session's chat on the phone reads cleanly: the agent's replies show formatted, with bold, code, lists, links and headings, under a solid bar whose back, output and menu buttons show in light and dark; the terminal output moved behind the bar's output button, without Claude Code's and Codex's screen chrome. <a href="https://github.com/guillezorrilla/mesa/pull/1145">#1145</a></li>
+</ul>
+</section><section data-kind="Fixed"><h2><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wrench" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"></path></svg>Fixed</h2><ul>
+<li>The phone's one-line fields, such as the pairing link, the branch of a new session and the terminal's command line, now center their text and no longer cut off the tails of letters like p and g. <a href="https://github.com/guillezorrilla/mesa/pull/1130">#1130</a></li>
+<li>Phone listener after an update: when Mesa updates, the listener that answers your phone restarts on the new version, so the phone gets the update's fixes without a manual restart; Settings &gt; Phone says which version answers it if it could not restart. <a href="https://github.com/guillezorrilla/mesa/pull/1137">#1137</a></li>
+<li>Pairing the phone again right after unpairing it now keeps the new pairing instead of dropping it. <a href="https://github.com/guillezorrilla/mesa/pull/1141">#1141</a></li>
+<li>Usage totals for today, the last 7 days, this month and each day now show the estimated cost of everything that can be priced, with a note such as &quot;excludes 2 sessions&quot;, instead of Unknown when a few sessions or models have no price, on the Mac and on the phone. <a href="https://github.com/guillezorrilla/mesa/pull/1139">#1139</a></li>
+</ul>
+</section></div></article></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

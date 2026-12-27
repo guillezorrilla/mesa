@@ -12,7 +12,10 @@ import { useRefreshOnStamp } from '@/lib/calls/useRefreshOnStamp';
 export function useSessionControls(row: ManagedRow, items = 0) {
   const controls = useCommand('sessions.controls', { id: row.id });
   // A new chat item too: a change made from `/model`'s card adds one, and the footer follows it.
-  useRefreshOnStamp(`${row.lastState.state} ${row.lastState.at} ${items}`, controls.refresh);
+  useRefreshOnStamp(
+    `${row.lastState.state} ${row.lastState.at} ${row.agentSessionId} ${row.agentMode} ${items}`,
+    controls.refresh,
+  );
   const call = useCall();
   const [pending, setPending] = useState<ControlChange>();
   const [failure, setFailure] = useState<string>();

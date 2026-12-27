@@ -1,11 +1,13 @@
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
 import { callouts } from './markdown/callouts';
 import { ELEMENTS } from './markdown/elements';
 import { FrontMatter } from './markdown/FrontMatter';
 import { htmlWords } from './markdown/htmlWords';
 import { type MarkdownParts, MarkdownPartsContext, sourced } from './markdown/markdownParts';
 import { readFrontMatter } from './markdown/readFrontMatter';
+import { revealTail } from './markdown/revealTail';
 
 // Block and inline elements only: no HTML. Any other element GitHub's Markdown makes (a footnote)
 // shows as its text.
@@ -51,17 +53,23 @@ export function MarkdownView({
   text,
   sourced: says,
   words,
+  reveal,
   ...parts
-}: MarkdownParts & { text: string; sourced?: boolean; words?: boolean }) {
+}: MarkdownParts & { text: string; sourced?: boolean; words?: boolean; reveal?: boolean }) {
   const { rows, body } = readFrontMatter(text);
   return (
     <MarkdownPartsContext value={parts}>
       {rows.length > 0 && <FrontMatter rows={rows} />}
       <Markdown
         skipHtml
-        remarkPlugins={[remarkGfm, callouts, ...(words ? [htmlWords] : [])]}
-        rehypePlugins={says ? [sourced] : []}
-        allowedElements={ALLOWED}
+        remarkPlugins={[
+          remarkGfm,
+          callouts,
+          ...(parts.math ? [remarkMath] : []),
+          ...(words ? [htmlWords] : []),
+        ]}
+        rehypePlugins={[...(says ? [sourced] : []), ...(reveal ? [revealTail] : [])]}
+        allowedElements={reveal ? [...ALLOWED, 'span'] : ALLOWED}
         unwrapDisallowed
         components={ELEMENTS}
       >

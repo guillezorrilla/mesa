@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bridge;
+
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 

@@ -171,7 +171,8 @@ mod tests {
         let (ada, eve) = (Touch::new(), Touch::new());
         let keys = [public(&Touch::new()), public(&ada)];
         let told = |signature: &str, text: &[u8]| signer(signature, text, "git", &keys);
-        let good = ada.sign(b"tide", "git", 1);
+        // The fake signing process reloads the key from disk.
+        let good = Touch::of(ada.kept.clone()).sign(b"tide", "git", 1);
         assert_eq!(told(&good, b"tide"), Some(1));
         assert_eq!(told(&good, b"tides"), None);
         assert_eq!(signer(&good, b"tide", "file", &keys), None);

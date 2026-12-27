@@ -1,65 +1,182 @@
-import { type UIEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { HomeRow } from '@/features/bots/activity/homeRows';
+import { rowId } from './navigation/history';
 import type { ChatRead } from './useChat';
 
-/** How near an end of the list counts as at it, in pixels. */
 const NEAR = 40;
+const ESTIMATE = 104;
+const OVERSCAN = 6;
+type Anchor = { id: string; offset: number };
+type Position = { id: string; count: number };
 
-/**
- * Where a chat is scrolled: it opens at the bottom and stays there as `newest` changes; scrolled up
- * it holds still and `fresh` says something came; at the top it reads further back and keeps its place.
- */
+// All offsets are relative to the transcript, below the paging button and any shared history.
 export function useChatScroll(
-  { chat, loadingOlder, older }: Pick<ChatRead, 'chat' | 'loadingOlder' | 'older'>,
+  { chat, loadingOlder, older, error }: ChatRead,
   newest: string,
+  rows: HomeRow[],
 ) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
-  /** How far from the bottom the view was when it asked for older messages, to stay there. */
-  const fromBottom = useRef<number>(undefined);
+  const scroller = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const anchor = useRef<Anchor | undefined>(undefined);
+  const sizes = useRef(new Map<string, number>());
+  const [position, setPosition] = useState<Position>();
   const [fresh, setFresh] = useState(false);
   const seen = useRef(newest);
-  useLayoutEffect(() => {
-    const view = scroller.current;
-    if (!view) return;
-    if (fromBottom.current !== undefined) {
-      if (loadingOlder) return;
-      view.scrollTop = view.scrollHeight - fromBottom.current;
-      fromBottom.current = undefined;
-    } else if (atBottom.current) view.scrollTop = view.scrollHeight;
-    else if (newest !== seen.current) setFresh(true);
-    seen.current = newest;
-  }, [newest, loadingOlder]);
-  // The worker chips and cards under the messages come later, and take height from them.
+  const ids = rows.map(rowId);
+  const [kept, setKept] = useState<string[]>([]);
+  const [bottomStart, setBottomStart] = useState(0);
+  const first = position ? Math.max(0, ids.indexOf(position.id)) : Math.max(0, rows.length - 16);
+  const last = position ? first + position.count : rows.length - 1;
+  const [measured, setMeasured] = useState(new Map<string, number>());
+  const visible: { index: number; gap: number }[] = [];
+  let gap = 0;
+  for (const [index, id] of ids.entries()) {
+    if (
+      rows.length < 60 ||
+      (index >= first - OVERSCAN && index <= last + OVERSCAN) ||
+      kept.includes(id)
+    ) {
+      visible.push({ index, gap });
+      gap = 0;
+    } else gap += measured.get(id) ?? ESTIMATE;
+  }
+
+  // Retain the actual nodes selected by the reader, including both ends of a multi-row range.
   useEffect(() => {
     const view = scroller.current;
     if (!view) return;
-    const resized = new ResizeObserver(() => {
-      if (atBottom.current) view.scrollTop = view.scrollHeight;
-    });
-    resized.observe(view);
-    return () => resized.disconnect();
+    const doc = view.ownerDocument;
+    function retain() {
+      const selection = doc.getSelection();
+      const next: string[] = [];
+      for (const node of view?.querySelectorAll<HTMLElement>('[data-chat-row]') ?? []) {
+        if (
+          node.contains(doc.activeElement) ||
+          (selection && !selection.isCollapsed && selection.containsNode(node, true))
+        )
+          next.push(node.dataset.chatRow ?? '');
+      }
+      setKept((old) =>
+        old.length === next.length && old.every((id, i) => id === next[i]) ? old : next,
+      );
+    }
+    doc.addEventListener('selectionchange', retain);
+    doc.addEventListener('focusin', retain);
+    return () => {
+      doc.removeEventListener('selectionchange', retain);
+      doc.removeEventListener('focusin', retain);
+    };
   }, []);
-  const toBottom = () => {
-    const view = scroller.current;
-    if (view) view.scrollTop = view.scrollHeight;
-    atBottom.current = true;
-    setFresh(false);
-  };
+
   const readOlder = () => {
-    const view = scroller.current;
-    if (!view || !chat?.more || fromBottom.current !== undefined) return;
-    fromBottom.current = view.scrollHeight - view.scrollTop;
-    older();
+    if (chat?.more && !loadingOlder && !error) older();
   };
-  /** Something above took its height: the bottom is kept if the view was there. */
+  const toBottom = () => {
+    anchor.current = undefined;
+    setPosition(undefined);
+    setFresh(false);
+    if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+  };
   const keepBottom = () => {
-    if (atBottom.current) toBottom();
+    if (!anchor.current) toBottom();
   };
-  const onScroll = (event: UIEvent<HTMLDivElement>) => {
-    const view = event.currentTarget;
-    atBottom.current = view.scrollHeight - view.scrollTop - view.clientHeight < NEAR;
-    if (atBottom.current) setFresh(false);
+  const jump = (id: string, offset = -48) => {
+    const index = ids.indexOf(id);
+    if (index < 0) return;
+    anchor.current = { id, offset };
+    setPosition({ id, count: 16 });
+  };
+  const onScroll = () => {
+    const view = scroller.current;
+    const el = list.current;
+    if (!view || !el) return;
+    if (view.scrollHeight - view.scrollTop - view.clientHeight < NEAR) {
+      anchor.current = undefined;
+      setFresh(false);
+      setPosition(undefined);
+    } else {
+      const top = view.getBoundingClientRect().top - el.getBoundingClientRect().top;
+      let y = 0,
+        start = -1,
+        end = 0;
+      for (const [i, id] of ids.entries()) {
+        const h = sizes.current.get(id) ?? ESTIMATE;
+        if (start < 0 && y + h > top) {
+          start = i;
+          anchor.current = { id, offset: top - y };
+        }
+        end = i;
+        y += h;
+        if (y > top + view.clientHeight) break;
+      }
+      const id = ids[start];
+      if (id)
+        setPosition((old) =>
+          old?.id === id && old.count === end - start ? old : { id, count: end - start },
+        );
+    }
     if (view.scrollTop < NEAR) readOlder();
   };
-  return { scroller, fresh, onScroll, toBottom, keepBottom, readOlder };
+
+  useLayoutEffect(() => {
+    const view = scroller.current;
+    const el = list.current;
+    if (!view || !el) return;
+    const update = () => {
+      let changed = false;
+      for (const row of el.querySelectorAll<HTMLElement>('[data-chat-row]')) {
+        const id = row.dataset.chatRow;
+        const height = row.getBoundingClientRect().height;
+        if (id && height && height !== sizes.current.get(id)) {
+          sizes.current.set(id, height);
+          changed = true;
+        }
+      }
+      if (changed) setMeasured(new Map(sizes.current));
+      const saved = anchor.current;
+      if (!saved) {
+        view.scrollTop = view.scrollHeight;
+        const top = view.getBoundingClientRect().top;
+        const firstVisible = [...el.querySelectorAll<HTMLElement>('[data-chat-row]')].find(
+          (node) => node.getBoundingClientRect().bottom > top,
+        );
+        const id = firstVisible?.dataset.chatRow;
+        if (id) setBottomStart(ids.indexOf(id));
+        return;
+      }
+      const index = ids.indexOf(saved.id);
+      if (index < 0) {
+        // A Run tab or a newly folded group can remove the anchored row.
+        toBottom();
+        return;
+      }
+
+      let y = el.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
+      for (const id of ids.slice(0, index)) y += sizes.current.get(id) ?? ESTIMATE;
+      const target = y + saved.offset;
+      if (Math.abs(view.scrollTop - target) > 0.5) view.scrollTop = target;
+    };
+    update();
+    if (anchor.current && seen.current !== newest && !loadingOlder) setFresh(true);
+    seen.current = newest;
+    const resized = new ResizeObserver(update);
+    resized.observe(view);
+    resized.observe(el);
+    if (el.parentElement) resized.observe(el.parentElement);
+    return () => resized.disconnect();
+  });
+  return {
+    scroller,
+    list,
+    visible,
+    tail: gap,
+    first: position ? first : bottomStart,
+    atBottom: !position,
+    fresh,
+    onScroll,
+    toBottom,
+    keepBottom,
+    readOlder,
+    jump,
+  };
 }

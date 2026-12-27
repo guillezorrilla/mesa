@@ -1,25 +1,18 @@
 import type { Agent, ProjectRow, TreeRow } from '@mesa/core';
-import {
-  FIXED_SHORTCUTS,
-  GENERAL_PROJECT,
-  projectLabel,
-  recoverable,
-  sessionTitle,
-} from '@mesa/core/browser';
-import { FilePlus, PanelLeft, PanelRight, Server } from 'lucide-react';
+import { GENERAL_PROJECT, projectLabel, recoverable, sessionTitle } from '@mesa/core/browser';
+import { PanelLeft, PanelRight, Server } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { IconButton } from '@/components/controls/IconButton';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { AutomationBanner } from '@/features/automations/AutomationBanner';
 import { BotMark } from '@/features/bots/avatar/BotMark';
-import { keyCaps } from '@/lib/keyboard/shortcutKeys';
 import { usePlace } from '@/lib/place/usePlace';
 import { cn } from '@/lib/utils';
 import type { ShownView } from '../chat/view/useSessionView';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
 import { AlertDot } from '../pane/header/PaneSwitch';
 import type { SidePaneView } from '../pane/useSidePane';
+import { SessionAgentIcon } from '../state/SessionAgentIcon';
 import { AgentSwitcher } from './AgentSwitcher';
 import { SelectedSessionDetails } from './details/SelectedSessionDetails';
 
@@ -38,7 +31,6 @@ export function SelectedSessionBar({
   projects,
   acting,
   pane,
-  onFindFile,
   onProject,
   onSessions,
   onSwap,
@@ -54,8 +46,6 @@ export function SelectedSessionBar({
   acting: boolean;
   /** The side pane's toggle, none for a session with no panel to show. */
   pane?: SidePaneView['button'];
-  /** Finds a file to open beside the session, none for one with no files. */
-  onFindFile?: () => void;
   onProject?: (project: string) => void;
   onSessions?: () => void;
   onSwap: (id: string, agent: Agent) => void;
@@ -141,19 +131,13 @@ export function SelectedSessionBar({
             onHandoff={(agent) => onDialog({ kind: 'handoff', row, agent })}
           />
         ) : (
-          <span className="text-xs text-muted-foreground">{row?.agent}</span>
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <SessionAgentIcon agent={row?.agent} decorative className="size-3.5 opacity-100" />
+            {row?.agent}
+          </span>
         )}
         {row && recoverable(row) && (
           <span className="text-xs text-state-waiting">Terminal ended</span>
-        )}
-        {onFindFile && (
-          <IconButton
-            label={`Open file (${keyCaps(FIXED_SHORTCUTS.goToFile).join('')})`}
-            icon={FilePlus}
-            // Beside a tight bar the pane is open, with its own.
-            className="hidden @md:inline-flex"
-            onClick={onFindFile}
-          />
         )}
         {pane && (
           <Button

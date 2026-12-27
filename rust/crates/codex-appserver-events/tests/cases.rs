@@ -22,14 +22,14 @@ fn call(name: &str, args: &[Value]) -> Result<Value, String> {
 /// `requestKey`.
 fn request_key(args: &[Value]) -> Result<String, String> {
     let id = recorded_cases::json(args, 0);
-    let id = codex_appserver_events::js::from_json(&id)?;
+    let id = recorded_cases::from_json(&id)?;
     let out = codex_appserver_events::port::request_key(id)?;
-    codex_appserver_events::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }
 
 /// `parseAppServerLine`.
 fn parse_app_server_line(args: &[Value]) -> Result<String, String> {
     let line = recorded_cases::string(args, 0)?;
     let out = codex_appserver_events::port::parse_app_server_line(line)?;
-    codex_appserver_events::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }

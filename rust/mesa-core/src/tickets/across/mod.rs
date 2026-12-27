@@ -23,7 +23,7 @@ fn with_states(call: &Call, mut live: Sessions) -> Sessions {
     if live.is_empty() {
         return live;
     }
-    let rows = crate::sessions::board::look::rows(call, "all")
+    let rows = crate::sessions::board::look::states(call)
         .and_then(Result::ok)
         .unwrap_or_default();
     for (_, session) in &mut live {

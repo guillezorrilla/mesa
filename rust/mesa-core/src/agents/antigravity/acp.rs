@@ -521,7 +521,7 @@ impl Acp {
                 if refused {
                     events.push(assistant(json!({"type": "text", "text": reason(error)})));
                 }
-                let count = |key: &str| result["usage"][key].as_f64().unwrap_or(0.0);
+                let count = |key: &str| result["usage"][key].as_f64();
                 let subtype = match (refused, text(&result["stopReason"])) {
                     (true, _) => "error_during_execution",
                     (_, "cancelled") => "cancelled",
@@ -566,13 +566,19 @@ impl Acp {
                 events
             }
             "agent_thought_chunk" => {
-                let events = match self.text.is_empty() {
+                let mut events = match self.text.is_empty() {
                     true => Vec::new(),
                     false => self.flush(),
                 };
-                self.thought.push_str(text(&update["content"]["text"]));
+                let chunk = text(&update["content"]["text"]);
+                self.thought.push_str(chunk);
+                events.push(json!({"type":"stream_event","event":{
+                    "type":"content_block_delta","index":0,
+                    "delta":{"type":"thinking_delta","thinking":chunk},
+                }}));
                 events
             }
+            "plan" => vec![json!({"type":"plan","entries":update["entries"]})],
             "tool_call" | "tool_call_update" => self.call(update),
             "available_commands_update" => {
                 let listed = update["availableCommands"].as_array().into_iter().flatten();

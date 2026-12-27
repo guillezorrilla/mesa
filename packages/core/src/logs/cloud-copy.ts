@@ -56,9 +56,12 @@ export function groupQuery(
   ].join(' AND ');
 }
 
+/** A citation and its Cloud Console link target the same insert ID. */
+export const entryQuery = (id: string) => `insertId=${quoted(id)}`;
+
 /** One entry's own link: its insert id at its time, in its project. */
 export const entryConsoleUrl = (entry: CloudLogEntry) =>
-  consoleUrl(entry.project, `insertId=${quoted(entry.id)}`, { at: entry.time, since: '1d' });
+  consoleUrl(entry.project, entryQuery(entry.id), { at: entry.time, since: '1d' });
 
 /** A Cloud entry in the shared copy's terms, and the fields that go beside it. */
 const asLogEntry = (entry: CloudLogEntry): ServerLogEntry => {

@@ -1,10 +1,11 @@
 import { type QueryField as Field, quoted } from '@mesa/core/browser';
 import { Play, Sparkles } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { useSlashFocus } from './useSlashFocus';
 
 /** The last word being typed in `query` (what a suggestion completes). */
 const lastWord = (query: string) => /[^\s()]*$/.exec(query)?.[0] ?? '';
@@ -52,20 +53,10 @@ export function QueryField(props: {
   onRun: (query: string) => void;
   onWords: (sentence: string) => Promise<void>;
 }) {
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useSlashFocus<HTMLTextAreaElement>();
   const [words, setWords] = useState('');
   const [asking, setAsking] = useState(false);
   const suggestions = suggestionsFor(lastWord(props.query), props.fields);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (event.key !== '/' || target?.closest('input, textarea, [contenteditable="true"]')) return;
-      event.preventDefault();
-      box.current?.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
   const complete = (suggestion: string) => {
     const word = lastWord(props.query);
     props.onChange(props.query.slice(0, props.query.length - word.length) + suggestion);
@@ -140,7 +131,7 @@ export function QueryField(props: {
         <Sparkles aria-hidden className="size-3.5 shrink-0 text-state-working" />
         <Input
           aria-label="Ask in words"
-          placeholder="Ask in words, for example: errors for one customer since the last deploy"
+          placeholder="Describe a filter, for example errors for one customer since the last deploy"
           className="min-w-0 h-8 text-xs"
           value={words}
           onChange={(event) => setWords(event.currentTarget.value)}

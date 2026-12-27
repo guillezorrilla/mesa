@@ -77,6 +77,7 @@ export function TerminalTiles({
     >
       <TerminalPanel
         sessionId={id}
+        agent={rows?.find((row) => row.id === id)?.agent}
         preferences={preferences(id)}
         onFileLink={onFileLink}
         onWebLink={onWebLink}

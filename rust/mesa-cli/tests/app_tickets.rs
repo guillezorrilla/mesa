@@ -24,9 +24,11 @@ fn tickets_of_every_tracker_with_scope_sprint_epic_and_session() {
     let trackers = Trackers::start(&live, None);
     live.session(
         "ab12cd34",
-        json!({"from": {"source": "github", "id": "tide-co/quay/12"}}),
+        json!({"gitBranch": "tide", "from": {"source": "github", "id": "tide-co/quay/12"}}),
     );
+    live.tool("gh", r#"echo "$1" >> "$HOME/gh-asked"; echo '[]'"#);
     let listed = trackers.json(&live, &["tickets"]);
+    assert!(!live.home.join("gh-asked").exists());
     let all = [
         "jira:HBR-1",
         "github:tide-co/quay#12",

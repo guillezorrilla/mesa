@@ -20,5 +20,5 @@ fn call(name: &str, args: &[Value]) -> Result<Value, String> {
 fn parse_stream_line(args: &[Value]) -> Result<String, String> {
     let line = recorded_cases::string(args, 0)?;
     let out = claude_stream_events::port::parse_stream_line(line)?;
-    claude_stream_events::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }

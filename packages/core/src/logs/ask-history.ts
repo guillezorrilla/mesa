@@ -42,6 +42,7 @@ const TurnSchema = z.object({
   /** The registered project whose code the run read; none when it read none. */
   code: z.string().optional(),
   /** The model that answered, how long the run took and what it cost. */
+  agent: z.string().optional(),
   model: z.string().optional(),
   durationMs: z.number().optional(),
   costUsd: z.number().optional(),

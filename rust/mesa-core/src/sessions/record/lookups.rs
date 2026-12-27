@@ -23,7 +23,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             session(call, call.one("source")?)
         }
         "chat" => {
-            if let Some(code) = whole_flag(call, "count") {
+            if call.values.value("count") != Some("all")
+                && let Some(code) = whole_flag(call, "count")
+            {
                 return Some(code);
             }
             // sessionChat checks the count before it reads the record, a follow's too.
@@ -31,6 +33,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(usage_error(json, "count must be a whole number above 0"));
             }
             let session = session(call, call.one("session")?);
+            if call.values.given("action") {
+                return session.or_else(|| Some(crate::sessions::input::chat::answer(call)));
+            }
             if call.values.given("follow") {
                 return session.or_else(|| crate::sessions::host::chat_follow::answer(call));
             }

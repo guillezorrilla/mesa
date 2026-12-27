@@ -103,6 +103,10 @@ pub fn agent_gate(
 /// `logs query` (cloud-service.ts `query`): the entries read, then the query a `cloud-logs` run
 /// writes from them (logs/ask.rs).
 pub fn query(call: &Call) -> Option<ExitCode> {
+    let agent = match crate::logs::cloud::agent::requested(call) {
+        Ok(agent) => agent,
+        Err(code) => return Some(code),
+    };
     let mut query = match q::from_call(call) {
         Ok(query) => query,
         Err(code) => return Some(code),
@@ -117,7 +121,7 @@ pub fn query(call: &Call) -> Option<ExitCode> {
     };
     query.env = Some(env.unwrap_or_else(|| q::ALL_ENVS.into()));
     query.limit = Some(200);
-    crate::logs::cloud::ask::from_words(call, config, &gcp, &query)
+    crate::logs::cloud::ask::from_words(call, config, &gcp, &query, agent)
 }
 
 /// `gcpServices`: the services `--env` logged in the last hour in every project, with their kind.

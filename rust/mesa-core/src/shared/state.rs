@@ -386,6 +386,19 @@ pub fn read_json(file: &Path) -> Option<Option<Value>> {
     serde_json::from_str(&text).ok().map(Some)
 }
 
+/// A disposable cache. Only discard malformed JSON if it is still broken under the lock.
+pub(crate) fn read_json_cache(file: &Path) -> Option<Value> {
+    if let Some(value) = read_json(file) {
+        return value;
+    }
+    let _lock = Lock::wait_file(file, 0)?.ok()?;
+    let bytes = fs::read(file).ok()?;
+    serde_json::from_slice(&bytes).ok().or_else(|| {
+        let _ = fs::remove_file(file);
+        None
+    })
+}
+
 /// The object in `file`; empty when there is none, or it does not read as one.
 pub fn read_object(file: &Path) -> Map<String, Value> {
     match read_json(file) {

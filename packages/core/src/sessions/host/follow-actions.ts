@@ -3,6 +3,7 @@
 
 /** The commands a follow runs, by their words: the ones Chat calls on its session. */
 const FOLLOW_ACTIONS = [
+  ['chat', '--action'],
   ['send'],
   ['answer'],
   ['interrupt'],

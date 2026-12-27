@@ -76,6 +76,7 @@ test('an exited session with a conversation not yet resumed is resumable', () =>
   expect(resumable(managed({ ...over, alive: true }))).toBe(false);
   expect(resumable(managed({ ...over, agentSessionId: undefined }))).toBe(false);
   expect(resumable(managed({ ...over, resumedBy: 'b2c3d4e5' }))).toBe(false);
+  expect(resumable(managed({ alive: false, agent: 'codex', resumeEmpty: true }))).toBe(true);
   expect(resumable(foreign(over))).toBe(false);
 });
 

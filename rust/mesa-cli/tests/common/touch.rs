@@ -9,7 +9,6 @@ const ECDSA: &str = "sk-ecdsa-sha2-nistp256@openssh.com";
 
 pub struct Touch {
     /// The private key, for another process that signs with it.
-    #[allow(dead_code)]
     pub kept: Vec<u8>,
     pair: EcdsaKeyPair,
     blob: Vec<u8>,

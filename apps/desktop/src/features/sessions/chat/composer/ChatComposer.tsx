@@ -1,9 +1,10 @@
-import type { SessionImage } from '@mesa/core';
+import type { SessionChat, SessionImage } from '@mesa/core';
 import { botLabel } from '@mesa/core/browser';
-import { ArrowUp, Plus, Square, X } from 'lucide-react';
+import { ArrowUp, ChevronUp, Plus, Square, X } from 'lucide-react';
 import {
   type Ref,
   type RefObject,
+  use,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -14,10 +15,18 @@ import { Kbd } from '@/components/text/Kbd';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useBotsContext } from '@/features/bots/useBots';
 import { MentionMenu } from '../../mention/MentionMenu';
+import { mentioned } from '../../mention/mentions';
 import { type MentionFiles, useMentionMenu } from '../../mention/useMentionMenu';
+import type { SendChat } from '../../selected/prompt/useSessionPrompt';
 import { SlashMenu } from '../../slash/SlashMenu';
 import { useSlashMenu } from '../../slash/useSlashMenu';
+import { ChatReading } from '../reading/reading';
+import { DraftButtons, DraftChips } from './DraftChips';
+import { midTurn } from './delivery';
+import { useAttachments } from './useAttachments';
+import { useDraft } from './useDraft';
 
 /** Puts a prompt in the empty composer, with the keyboard; false when it holds a draft. */
 export type FillComposer = (prompt: string) => boolean;
@@ -41,7 +50,8 @@ export function ChatComposer(props: {
   onClearImage?: () => void;
   /** What becomes of a message sent while the agent works, shown then. */
   midTurnNote?: string;
-  onSend: (prompt: string, form: HTMLFormElement, image?: SessionImage) => void;
+  chat?: SessionChat;
+  onSend: SendChat;
   /** Takes a prompt the chat answers itself (`/model` opens its menu): true when it did, so nothing is sent. */
   onCommand?: (prompt: string) => boolean;
   /** Where the files `@` offers are. */
@@ -54,11 +64,27 @@ export function ChatComposer(props: {
   /** Stop for an agent mid-turn: Send becomes Stop while the field is empty, and Esc stops it. */
   stop?: { working: boolean; stopping: boolean; onStop: () => void };
 }) {
-  const [text, setText] = useState('');
+  const { settings } = use(ChatReading);
   const [caret, setCaret] = useState(0);
-  const slash = useSlashMenu(props.sessionId, text, setText);
   const own = useRef<HTMLTextAreaElement>(null);
   const field = props.fieldRef ?? own;
+  const state = useDraft(props.sessionId, field, props.chat);
+  const bots = useBotsContext();
+  const asksOthers = mentioned(state.prompt, bots?.bots ?? []).some(
+    (bot) => bot.name !== props.bot,
+  );
+  const legacy = useRef<ReturnType<typeof state.submit> | undefined>(undefined);
+  const {
+    draft: { text },
+    setText,
+  } = state;
+  const delivery = props.chat?.delivery;
+  const attachments = useAttachments(
+    props.sessionId,
+    delivery ? props.chat?.profile : undefined,
+    state.attach,
+  );
+  const slash = useSlashMenu(props.sessionId, text, setText);
   const mention = useMentionMenu(
     text,
     caret,
@@ -70,7 +96,8 @@ export function ChatComposer(props: {
     props.files,
   );
   useImperativeHandle(props.fillRef, () => (prompt: string) => {
-    if (text.trim() || props.answerAbove) return false;
+    if (state.occupied || props.answerAbove) return false;
+    state.collapse(false);
     setText(prompt);
     field.current?.focus();
     return true;
@@ -86,17 +113,52 @@ export function ChatComposer(props: {
   const image = props.image?.session === props.sessionId ? props.image : undefined;
   const ghost = !text && !props.answerAbove ? props.suggestion : undefined;
   // With a draft, Send stays: it queues behind the turn, as in Claude Desktop and orca.
-  const stopping = props.stop?.working && !text.trim() && !image ? props.stop : undefined;
-  const submit = (form: HTMLFormElement) => {
-    const prompt = String(new FormData(form).get('prompt') ?? '');
-    if (!image && props.onCommand?.(prompt)) setText('');
-    else if (!props.acting && !props.answerAbove && (prompt.trim() || image)) {
+  const stopping = props.stop?.working && !state.occupied && !image ? props.stop : undefined;
+  const busy = state.loading || props.acting || props.answerAbove || attachments.pending;
+  // Bot fan-out happens on a direct send, never from a later queue replay.
+  const duringTurn =
+    props.stop?.working && delivery && !text.trimStart().startsWith('/') && !asksOthers
+      ? midTurn[delivery]
+      : undefined;
+  const submit = (form: HTMLFormElement, queue = false) => {
+    if (busy || (!state.occupied && !image)) return;
+    const prompt = state.text;
+    if (!image && !state.draft.files.length && props.onCommand?.(prompt)) return state.clear();
+    if (delivery && !image) {
+      const action = queue ? 'queue' : (duringTurn?.action ?? 'send');
+      props.onSend(prompt, form, undefined, { ...state.submit(), action });
+    } else {
+      legacy.current = state.submit();
       props.onSend(prompt, form, image);
-      setText('');
     }
   };
+  if (state.collapsed)
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          state.collapse(false);
+          requestAnimationFrame(() => field.current?.focus());
+        }}
+      >
+        <ChevronUp aria-hidden />
+        Show composer{state.occupied ? ' (draft)' : ''}
+      </Button>
+    );
   return (
     <form
+      ref={attachments.form}
+      onReset={() => legacy.current?.accepted()}
+      onDragOver={(e) => {
+        if (delivery) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (delivery && e.dataTransfer.files.length) {
+          e.preventDefault();
+          void attachments.add(Array.from(e.dataTransfer.files));
+        }
+      }}
       className="relative rounded-2xl bg-muted p-2 transition-shadow focus-within:ring-2 focus-within:ring-ring/80"
       onSubmit={(event) => {
         event.preventDefault();
@@ -112,6 +174,12 @@ export function ChatComposer(props: {
         <div className="absolute inset-x-0 bottom-full mb-2">
           <MentionMenu groups={mention.groups} active={mention.active} onPick={mention.pick} />
         </div>
+      )}
+      <DraftChips state={state} />
+      {attachments.pending && (
+        <Muted role="status" size="xs">
+          Attaching files...
+        </Muted>
       )}
       {image && (
         <div className="mb-2 flex items-center gap-2 px-1 text-xs">
@@ -130,11 +198,13 @@ export function ChatComposer(props: {
             label="Attach image"
             icon={Plus}
             disabled={props.acting || props.answerAbove}
-            onClick={props.onPickImage}
+            onClick={delivery ? () => void attachments.pick() : props.onPickImage}
           />
         )}
         <Textarea
           ref={field}
+          spellCheck={settings.spellcheck}
+          aria-keyshortcuts={settings.shortcut === 'command' ? 'Meta+Enter' : 'Enter'}
           data-session-input
           name="prompt"
           aria-label={`Message ${props.sessionId}`}
@@ -145,11 +215,18 @@ export function ChatComposer(props: {
                 `${props.bot ? `Message ${botLabel(props.bot)}, or type` : 'Type'} / for commands, @ for bots and files`)
           }
           aria-description={ghost ? 'Suggested prompt: Tab or Right arrow takes it' : undefined}
+          readOnly={state.loading}
           disabled={props.answerAbove}
           rows={1}
           autoFocus
           className="max-h-60 min-h-8 flex-1 resize-none border-0 bg-transparent px-1.5 py-1.5 shadow-none focus-visible:ring-0 md:text-[15px] dark:bg-transparent"
           value={text}
+          onPaste={(event) => {
+            if (delivery && event.clipboardData.files.length) {
+              event.preventDefault();
+              void attachments.add(Array.from(event.clipboardData.files));
+            } else state.paste(event);
+          }}
           onChange={(event) => {
             setText(event.target.value);
             setCaret(event.target.selectionStart);
@@ -157,6 +234,7 @@ export function ChatComposer(props: {
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={(event) => {
             if (slash.onKeyDown(event) || mention.onKeyDown(event)) return;
+            if (state.keys(event)) return;
             if (ghost && (event.key === 'Tab' || event.key === 'ArrowRight') && !event.shiftKey) {
               event.preventDefault();
               setText(ghost);
@@ -167,12 +245,27 @@ export function ChatComposer(props: {
               props.stop.onStop();
               return;
             }
+            if (settings.shortcut === 'command' && !event.metaKey && !event.ctrlKey) return;
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
             if (event.currentTarget.form) submit(event.currentTarget.form);
           }}
         />
         {ghost && <Kbd className="mb-2 shrink-0">Tab</Kbd>}
+        <DraftButtons state={state} />
+        {duringTurn && duringTurn.action !== 'queue' && state.occupied && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={(e) => {
+              if (e.currentTarget.form) submit(e.currentTarget.form, true);
+            }}
+          >
+            Queue
+          </Button>
+        )}
         {stopping ? (
           <Button
             type="button"
@@ -191,13 +284,23 @@ export function ChatComposer(props: {
             type="submit"
             size="icon-sm"
             className="rounded-full"
-            disabled={props.acting || props.answerAbove}
-            aria-label="Send"
+            disabled={busy}
+            aria-label={duringTurn?.label ?? 'Send'}
           >
             <ArrowUp aria-hidden />
           </Button>
         )}
       </div>
+      {asksOthers && (
+        <Muted size="xs" className="px-2 pt-1">
+          Send asks the mentioned bots now.
+        </Muted>
+      )}
+      {duringTurn?.hint && !props.answerAbove && (
+        <Muted size="xs" className="px-2 pt-1">
+          {duringTurn.hint}
+        </Muted>
+      )}
       {props.midTurnNote && props.stop?.working && !props.answerAbove && (
         <Muted size="xs" className="px-2 pt-1">
           {props.midTurnNote}
