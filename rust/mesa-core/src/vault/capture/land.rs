@@ -38,9 +38,16 @@ fn settle(
     id: &str,
     mut capture: Map<String, Value>,
     landed: Option<&str>,
+    versions: &[(String, String)],
 ) -> Option<()> {
     crate::sessions::record::store::edit(Path::new(&ctx.sessions), id, |r| {
         let current = r.get("capture").cloned().unwrap_or(Value::Null);
+        if current["state"] == "running"
+            && current.get("run").is_some()
+            && current["run"] != capture["run"]
+        {
+            return true;
+        }
         let claim = (current["state"] == "running").then_some(&current);
         let ours = landed
             .is_some_and(|run| claim.is_some_and(|c| c.get("run").is_none() || c["run"] == run));
@@ -59,8 +66,8 @@ fn settle(
                 capture.insert("throughCount".into(), n.clone());
             }
         }
-        if ours && let Some(vault) = ctx.config["vault"].as_str() {
-            super::source::remember(Path::new(vault), r, &current, &capture);
+        if ours && current["run"] == capture["run"] {
+            super::source::remember(r, &current, versions);
         }
         r.insert("capture".into(), ordered(&capture));
         true
@@ -296,7 +303,7 @@ fn prepare(vault: &Path, path: &str, p: &Planned) -> Option<Result<Kept, Failure
 }
 
 /// What a landing wrote: the changed notes and every item.
-type Written = (Vec<String>, Vec<Value>);
+type Written = (Vec<(String, String)>, Vec<Value>);
 
 /// `write`: every note's path settled before the first write, then each changed one written, a
 /// new one indexed: the changed notes and every item. A decision whose `supersedes` is refused is
@@ -343,7 +350,7 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
         crate::vault::save::ProjectHub::new(p.fields["project"].as_str()?).create(vault, ms)?;
     }
     let mut items = Vec::new();
-    let mut notes = Vec::new();
+    let mut versions = Vec::new();
     for (p, (path, body)) in planned.iter().zip(&kept) {
         let previous = crate::vault::save::existing(vault, path)?;
         let before = previous.as_ref().map(|(f, _)| f);
@@ -364,7 +371,7 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
                     .as_ref()
                     .is_some_and(|(f, b)| b == body && crate::vault::save::own_fields(f) == fields);
         if !same {
-            crate::vault::save::write_note(vault, path, before, fields, body, ms)?;
+            let text = crate::vault::save::write_note_text(vault, path, before, fields, body, ms)?;
             if let Some(older) = older {
                 older.retire(vault, path, ms)?;
             }
@@ -375,7 +382,7 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
                     &p.title,
                 )?;
             }
-            notes.push(path.clone());
+            versions.push((path.clone(), crate::shared::hash::sha256(text.as_bytes())));
         }
         let mut item = Map::new();
         item.insert(
@@ -400,7 +407,7 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
         }
         items.push(Value::Object(item));
     }
-    Some(Ok((notes, items)))
+    Some(Ok((versions, items)))
 }
 
 /// `captureFailed` of a claim whose run never started: the record `failed` with why, and a
@@ -527,6 +534,7 @@ pub fn land(
                 about_id,
                 capture.as_object().cloned().unwrap_or_default(),
                 None,
+                &[],
             );
             Err(failure)
         };
@@ -538,13 +546,18 @@ pub fn land(
             Err(f) => return failed(f),
         };
         match write(vault, &planned, ms) {
-            Some(Ok((notes, items))) => {
+            Some(Ok((versions, items))) => {
+                let notes = versions
+                    .iter()
+                    .map(|(path, _)| path.clone())
+                    .collect::<Vec<_>>();
                 let capture = json!({"run": id, "at": at, "state": "done", "notes": notes});
                 settle(
                     ctx,
                     about_id,
                     capture.as_object().cloned().unwrap_or_default(),
                     Some(id),
+                    &versions,
                 );
                 Ok((notes, items, false))
             }

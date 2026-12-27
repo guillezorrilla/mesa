@@ -808,10 +808,23 @@ pub(crate) fn write_note(
     body: &str,
     now: i64,
 ) -> Option<()> {
+    write_note_text(vault, path, previous, fields, body, now).map(drop)
+}
+
+/// Return exactly the bytes written, even if an external editor replaces the file.
+pub(crate) fn write_note_text(
+    vault: &Path,
+    path: &str,
+    previous: Option<&Map<String, Value>>,
+    fields: Map<String, Value>,
+    body: &str,
+    now: i64,
+) -> Option<String> {
     let file = vault.join(path);
     let text = note_text(previous, &fields, body, now)?;
     fs::create_dir_all(file.parent()?).ok()?;
-    crate::shared::state::write_atomic(&file, text.as_bytes(), 0o666)
+    crate::shared::state::write_atomic(&file, text.as_bytes(), 0o666)?;
+    Some(text)
 }
 
 /// The page a decision links to before the project has a brief or imports.

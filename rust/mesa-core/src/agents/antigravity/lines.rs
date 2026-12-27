@@ -197,7 +197,7 @@ mod tests {
     #[test]
     fn a_transcript_reads_as_what_was_said_and_done() {
         let at = "2026-12-01T10:00:00Z";
-        let read = turns(&[
+        let entries = [
             json!({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "created_at": at,
                 "content": "<USER_REQUEST>\nCount the boats\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nx\n</ADDITIONAL_METADATA>"}),
             json!({"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": at, "tool_calls": [
@@ -208,7 +208,14 @@ mod tests {
             json!({"step_index": 3, "source": "MODEL", "type": "GENERIC", "status": "DONE", "created_at": at, "content": "ok"}),
             json!({"step_index": 4, "source": "SYSTEM", "type": "SYSTEM_MESSAGE", "created_at": at, "content": "hidden"}),
             json!({"step_index": 5, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": at, "content": "None yet."}),
-        ]);
+        ];
+        let lines: Vec<_> = entries.iter().map(Value::to_string).collect();
+        let captured = crate::agents::reading::turns::conversation(&lines, "antigravity").unwrap();
+        assert_eq!(
+            captured.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(),
+            ["Count the boats", "None yet."]
+        );
+        let read = turns(&entries);
         let said: Vec<_> = read.messages.iter().filter(|m| !m.tool).collect();
         assert_eq!(
             said.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(),

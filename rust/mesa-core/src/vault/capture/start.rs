@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::cli::args::Parsed;
 use crate::cli::dispatch::{Bound, Call};
@@ -54,21 +54,9 @@ pub fn start(call: &Call, config: &Value, dir: &Path, id: &str) {
     });
     match started {
         Some(Ok(data)) => {
-            // A run quick enough to land first has already written its own outcome.
-            let run = data["session"].clone();
-            let _ = crate::sessions::record::store::edit(dir, id, |r| {
-                if let Some(Value::Object(c)) = r.get_mut("capture")
-                    && c.get("state") == Some(&json!("running"))
-                    && c.get("run").is_none()
-                {
-                    c.insert("run".into(), run);
-                    *c = crate::vault::capture::land::ordered(c)
-                        .as_object()
-                        .cloned()
-                        .unwrap_or_default();
-                }
-                true
-            });
+            if let Some(run) = data["session"].as_str() {
+                super::claim::bind(dir, &claimed, run);
+            }
         }
         _ => {
             let (code, message) = crate::cli::output::last_failure().unwrap_or_else(|| {

@@ -78,8 +78,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         yes: false,
         automation: None,
     };
-    let waited =
-        crate::sessions::run::skill::run_text(&run_call, config.clone(), &run, &|_| Some(()));
+    let waited = crate::sessions::run::skill::run_text(&run_call, config.clone(), &run, &|id| {
+        super::claim::bind(Path::new(&dir), &claimed, id)
+    });
     let data = match waited {
         Some(Ok(done)) => done,
         Some(Err(failure)) => {

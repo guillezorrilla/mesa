@@ -138,3 +138,19 @@ pub fn claim(
         Err(running)
     })
 }
+
+/// Bind only the claim that supplied this run's stdin. A quick run may have landed already.
+pub(super) fn bind(dir: &Path, claimed: &Record, run: &str) -> Option<()> {
+    let id = claimed["id"].as_str()?;
+    crate::sessions::record::store::edit(dir, id, |r| {
+        if r.get("capture") == claimed.get("capture")
+            && let Some(Value::Object(c)) = r.get_mut("capture")
+        {
+            c.insert("run".into(), json!(run));
+            let bound = super::land::ordered(c);
+            r.insert("capture".into(), bound);
+        }
+        true
+    })?;
+    Some(())
+}

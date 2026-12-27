@@ -447,7 +447,14 @@ fn captured_source_is_verified_each_time() {
     assert_eq!(refused(&live, &args, &[]).0, "not_found");
     live.write(session, &record);
     assert!(!get(&live, path).contains("from now on."));
-    refused(&live, &args, &[("MESA_SESSION_ID", "a1b2c3d4")]);
+    for name in [
+        "MESA_SESSION_ID",
+        "CLAUDECODE",
+        "CODEX_SANDBOX",
+        "CODEX_THREAD_ID",
+    ] {
+        refused(&live, &args, &[(name, "a1b2c3d4")]);
+    }
     let original = get(&live, path);
     put(&live, path, &format!("{original}Changed."));
     assert_eq!(refused(&live, &args, &[]).0, "not_found");

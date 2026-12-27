@@ -564,7 +564,7 @@ fn local_recall_checks_a_question_without_feedback() {
         "vault/wiki/decisions/elsewhere.md",
         "---\nproject: my-app\n---\n# Other\nHarbour release is automatic.\n",
     );
-    let test = |q| {
+    let recall = |q, env: &[(&str, &str)]| {
         live.json(
             &[
                 "decisions",
@@ -576,25 +576,40 @@ fn local_recall_checks_a_question_without_feedback() {
                 "--",
                 q,
             ],
-            &[],
+            env,
         )["data"]
             .clone()
     };
     live.write(
         "vault/wiki/decisions/invoices.md",
-        "---\nproject: lantern-cove\n---\n# Charges\nInvoice approval requires two people.\n",
+        "---\nproject: lantern-cove\n---\n# Charges\nBilling invoice\nInvoice approval requires two people.\n",
     );
     live.write(
         "vault/wiki/decisions/direct.md",
         "---\nproject: lantern-cove\n---\n# Policy\nBilling approval belongs to finance.\n",
     );
-    let found = test("billing approval");
-    assert_eq!(found["sources"][0]["id"], "note:wiki/decisions/direct.md");
-    assert!(found["sources"][0].get("related").is_none());
-    if let Some(other) = found["sources"].get(1) {
-        assert_eq!(other["related"], "billing ~ invoice");
-        assert_eq!(other["shared"], serde_json::json!(["approval"]));
-    }
+    let test = |q| recall(q, &[]);
+    assert_eq!(
+        test("billing approval")["sources"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let found = recall(
+        "billing approval",
+        &[("MESA_TEST_NEIGHBOR", "billing invoice")],
+    );
+    let sources = found["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 2, "{found}");
+    assert_eq!(sources[0]["id"], "note:wiki/decisions/direct.md");
+    assert!(sources[0].get("related").is_none());
+    assert_eq!(sources[1]["related"], "billing ~ invoice");
+    assert_eq!(sources[1]["shared"], serde_json::json!(["approval"]));
+    assert_eq!(
+        sources[1]["excerpt"],
+        "Invoice approval requires two people."
+    );
     let before = common::bots::record(&live, id);
     let goal = live.json(
         &["decisions", "context", "--session", id, "--local", "--json"],

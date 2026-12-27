@@ -87,6 +87,14 @@ pub(crate) fn agent() -> Option<String> {
     window_id().or_else(|| claude().then(|| "claude".to_owned()))
 }
 
+/// A local excerpt is for the person, including when no Mesa window is set.
+pub(crate) fn agent_shell() -> bool {
+    agent().is_some()
+        || ["CODEX_SANDBOX", "CODEX_THREAD_ID"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()))
+}
+
 /// The Mesa session id a window's environment names, if any (`windowId` in sessions/window/caller.ts).
 pub fn window_id() -> Option<String> {
     std::env::var("MESA_SESSION_ID")

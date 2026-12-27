@@ -2,8 +2,26 @@
 //! shares one exact term. Never send a vault passage to the embedding provider.
 use crate::vault::reading::search;
 
-#[cfg(target_os = "macos")]
 pub(super) fn neighbors(words: &[String]) -> Vec<(String, String)> {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("MESA_TEST_BIN").is_some() {
+        return std::env::var("MESA_TEST_NEIGHBOR")
+            .ok()
+            .and_then(|pair| {
+                let (term, near) = pair.split_once(' ')?;
+                words
+                    .iter()
+                    .any(|w| w == term)
+                    .then(|| (term.to_owned(), near.to_owned()))
+            })
+            .into_iter()
+            .collect();
+    }
+    system_neighbors(words)
+}
+
+#[cfg(target_os = "macos")]
+fn system_neighbors(words: &[String]) -> Vec<(String, String)> {
     use objc2_foundation::NSString;
     use objc2_natural_language::{NLDistanceType, NLEmbedding, NLLanguageEnglish};
 
@@ -41,7 +59,7 @@ pub(super) fn neighbors(words: &[String]) -> Vec<(String, String)> {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(super) fn neighbors(_: &[String]) -> Vec<(String, String)> {
+fn system_neighbors(_: &[String]) -> Vec<(String, String)> {
     Vec::new()
 }
 
@@ -52,10 +70,13 @@ pub(super) fn passage(
 ) -> Option<(search::Passage, String)> {
     let mut expanded = words.to_vec();
     expanded.extend(pairs.iter().map(|(_, other)| other.clone()));
-    let mut hit = search::passage(body, "", &expanded)?;
-    let (asked, found) = pairs.iter().find(|(asked, found)| {
-        hit.shared.contains(found) && hit.shared.iter().any(|w| w != asked && words.contains(w))
-    })?;
+    let pair = |shared: &[String]| {
+        pairs.iter().find(|(asked, found)| {
+            shared.contains(found) && shared.iter().any(|w| w != asked && words.contains(w))
+        })
+    };
+    let mut hit = search::passage_where(body, "", &expanded, |held| pair(held).is_some())?;
+    let (asked, found) = pair(&hit.shared)?;
     hit.shared.retain(|w| words.contains(w));
     Some((hit, format!("{asked} ~ {found}")))
 }
@@ -71,7 +92,8 @@ mod tests {
         let find = |text| passage(text, &query, &pairs);
         assert!(find("Billing invoice").is_none());
         assert!(find("Invoice\nApproval").is_none());
-        let (hit, why) = find("Invoice approval").unwrap();
+        let (hit, why) = find("Billing invoice\nInvoice approval").unwrap();
+        assert_eq!(hit.line, 2);
         assert_eq!(hit.shared, ["approval"]);
         assert_eq!(why, "billing ~ invoice");
     }

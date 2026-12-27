@@ -19,22 +19,13 @@ use std::{
 
 type Record = Map<String, Value>;
 
-pub(super) fn remember(vault: &Path, session: &mut Record, claim: &Value, done: &Record) {
-    let (Some(notes), Some(digest), Some(size)) = (
-        done.get("notes").and_then(Value::as_array),
-        claim["spanHash"].as_str(),
-        claim["spanSize"].as_u64(),
-    ) else {
+pub(super) fn remember(session: &mut Record, claim: &Value, versions: &[(String, String)]) {
+    let (Some(digest), Some(size)) = (claim["spanHash"].as_str(), claim["spanSize"].as_u64())
+    else {
         return;
     };
-    for path in notes.iter().filter_map(Value::as_str) {
-        if save::scope(&vault.to_string_lossy(), path) != Some(Ok(true)) {
-            continue;
-        }
-        let Ok(bytes) = fs::read(vault.join(path)) else {
-            continue;
-        };
-        let mut proof = json!({"version":sha256(&bytes),"digest":digest,"size":size});
+    for (path, version) in versions {
+        let mut proof = json!({"version":version,"digest":digest,"size":size});
         for (key, field) in [("through", "after"), ("throughCount", "skip")] {
             if let Some(v) = claim.get(key) {
                 proof[field] = v.clone();
@@ -52,7 +43,7 @@ struct Capture {
 }
 
 fn verified(call: &Call, vault: &str, path: &str) -> Option<Capture> {
-    if context::agent().is_some() || !path.starts_with("wiki/") {
+    if context::agent_shell() || !path.starts_with("wiki/") {
         return None;
     }
     if save::scope(vault, path) != Some(Ok(true))

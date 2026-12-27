@@ -416,7 +416,11 @@ pub(super) fn message_of(raw: Option<&Value>, at: Option<&Value>, line: &str) ->
 /// messages, sometimes alongside typed text. History still reads the full blocks.
 pub(crate) fn conversation(lines: &[String], agent: &str) -> Option<Vec<Message>> {
     if agent != "claude" {
-        return Some(turns(lines, agent, false)?.0);
+        let mut messages = turns(lines, agent, false)?.0;
+        if agent == "antigravity" {
+            messages.retain(|m| !m.tool);
+        }
+        return Some(messages);
     }
     let mut messages = Vec::new();
     let mut questions = std::collections::HashSet::new();
