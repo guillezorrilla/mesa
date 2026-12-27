@@ -45,6 +45,24 @@ fn observe(
     let registry = crate::projects::registry::registry(Path::new(
         &crate::profile::context::path_of(call, "registry"),
     ))?;
+    // A paused or busy Home can still have Friday's check queued on Saturday.
+    let today = crate::shared::local_time::day_number(now);
+    if rules.iter().any(|rule| rule.get("monitor").is_some()) {
+        for run in ledger.get_mut("runs")?.as_array_mut()? {
+            if matches!(run["status"].as_str(), Some("pending" | "queued"))
+                && run["rule"].get("monitor").is_some()
+                && run["trigger"]["kind"] == "cron"
+                && let Some(due) = run["trigger"]["value"]
+                    .as_str()
+                    .and_then(crate::shared::formats::schema::iso_ms)
+                && crate::shared::local_time::day_number(due)? < today?
+            {
+                run["status"] = json!("skipped");
+                run["reason"] = json!("monitor check expired");
+                run["endedAt"] = json!(at);
+            }
+        }
+    }
     let paused = paused_bots(call, rules)?;
     let mut observed = Vec::new();
     for rule in rules {
@@ -52,7 +70,7 @@ fn observe(
         let waits = rule["run"] == "ask" && rule["when"] != "asked" && waits(ledger, rule);
         let paused = paused.iter().any(|name| rule["bot"] == name.as_str());
         // One run of a paused bot's rule waits; what happens meanwhile is seen once it is resumed.
-        if paused && waits {
+        if waits && (paused || rule.get("monitor").is_some()) {
             continue;
         }
         let key = observation_key(rule);
@@ -65,6 +83,12 @@ fn observe(
                     None => now - 60_000,
                 };
                 if let Some(occurrence) = cron::due(rule["cron"].as_str()?, after, now)? {
+                    // A missed weekday check must not wake a monitor over the weekend.
+                    if rule.get("monitor").is_some()
+                        && crate::shared::local_time::day_number(occurrence)? != today?
+                    {
+                        continue;
+                    }
                     let value = crate::shared::state::iso(occurrence);
                     observed.push((
                         (*rule).clone(),
@@ -86,7 +110,17 @@ fn observe(
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
                 if let Some(previous) = observations.insert(key, json!(value))
                     && previous != json!(value)
+                    && (rule.get("monitor").is_none() || value != "missing")
                 {
+                    if rule.get("monitor").is_some()
+                        && ledger["runs"].as_array()?.iter().any(|run| {
+                            run["rule"] == **rule
+                                && run["trigger"]["kind"] == "file"
+                                && run["trigger"]["value"] == value
+                        })
+                    {
+                        continue;
+                    }
                     let trigger =
                         json!({"kind": "file", "at": at, "previous": previous, "value": value});
                     observed.push(((*rule).clone(), trigger));

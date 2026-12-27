@@ -839,11 +839,19 @@
         },
         "template": {
           "type": "string",
-          "description": "Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in"
+          "description": "Start from a template (mesa bots templates) with its goal, purpose and rules"
         },
         "enable": {
           "type": "string",
-          "description": "With --template, its rules to switch on, such as failed-check,weekly; default: none"
+          "description": "Rules to switch on, such as failed-check,weekly. Defaults to shipped monitors only. Use --enable= for none."
+        },
+        "watch": {
+          "type": "string",
+          "description": "What to watch with a monitor template, such as a job, workflow or service"
+        },
+        "channel": {
+          "type": "string",
+          "description": "Read a monitor template's alerts from this Slack channel through the agent"
         },
         "advises": {
           "type": "string",

@@ -162,7 +162,10 @@ fn listed(rule: &Value) -> String {
         "skill" => format!("run skill {}", s("skill")),
         "send" => format!("message session {}", s("session")),
         "open" => "open a session".to_owned(),
-        "ask" => format!("ask {}", s("bot")),
+        "ask" => match rule["monitor"]["source"].as_str() {
+            Some(source) => format!("ask {} to check {source}", s("bot")),
+            None => format!("ask {}", s("bot")),
+        },
         _ => "refresh sources".to_owned(),
     };
     let agent = Some(s("agent"))
@@ -246,6 +249,17 @@ fn cron_words(expression: &str) -> String {
         );
     }
     if at(2) == Some("*") && at(3) == Some("*") {
+        if matches!(weekday, "1-5" | "0,6") && (hour == "*" || hour.starts_with("*/")) {
+            let interval = cron_words(&format!("{minute} {hour} * * *"));
+            if !interval.starts_with("On cron") {
+                let days = if weekday == "1-5" {
+                    "weekdays"
+                } else {
+                    "weekends"
+                };
+                return format!("{interval} on {days}");
+            }
+        }
         if hour == "*" && weekday == "*" {
             if minute == "*" {
                 return "Every minute".into();

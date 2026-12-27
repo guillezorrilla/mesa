@@ -144,7 +144,7 @@ pub(crate) fn create(call: &Call) -> Result<ExitCode, Failure> {
     if let Some(id) = call.values.value("template") {
         return crate::bots::templates::command::create(call, &config, id);
     }
-    if let Some(flag) = ["enable", "dry-run", "advises", "view"]
+    if let Some(flag) = ["enable", "dry-run", "advises", "view", "watch", "channel"]
         .iter()
         .find(|f| call.values.given(f))
     {

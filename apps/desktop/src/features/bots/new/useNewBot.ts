@@ -26,6 +26,8 @@ type Draft = {
   /** An advisor's Advises, as `mesa bots set` takes it. */
   advises?: string | null;
   view?: string;
+  watch?: string;
+  channel?: string;
 };
 
 /**
@@ -167,6 +169,8 @@ export function useNewBot(props: {
     blocked,
     views,
     view,
+    watch: draft.watch ?? '',
+    channel: draft.channel ?? '',
     tickets,
     reading: choice?.kind === 'template' && !read.data,
     failure: read.error,

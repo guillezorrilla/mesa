@@ -28,6 +28,9 @@ pub(crate) fn shown(template: &Value, needs: &[Value], project: Option<&str>) ->
             let says = crate::profile::fresh::when_words(rule);
             let check_in = at >= notes.len();
             let mut row = json!({"name": name, "says": says, "note": note, "when": rule["when"], "checkIn": check_in});
+            if let Some(monitor) = rule.get("monitor") {
+                row["monitor"] = monitor.clone();
+            }
             if rule.get("changes").is_some() {
                 row["optional"] = json!(true);
             }
@@ -111,6 +114,31 @@ pub(crate) fn create(call: &Call, config: &Value, id: &str) -> Result<ExitCode, 
         ));
     }
     let given = New::given(call, call.one("name"));
+    if call.values.given("watch") || call.values.given("channel") {
+        let mut monitors = template["rules"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+            .filter(|rule| rule.get("monitor").is_some());
+        let Some(rule) = monitors.next() else {
+            return Err(Failure::usage(
+                "--watch and --channel need a monitor template",
+            ));
+        };
+        if monitors.next().is_some() {
+            return Err(Failure::usage("Choose a template with just one monitor"));
+        }
+        if let Some(scope) = call.values.value("watch") {
+            let prompt = rule["prompt"].as_str().unwrap_or_default();
+            rule["prompt"] = json!(format!(
+                "{prompt} Scope: {}",
+                crate::shared::text::untrusted::typeable(scope)
+            ));
+        }
+        if let Some(channel) = call.values.value("channel") {
+            rule["monitor"]["channel"] = json!(channel);
+        }
+    }
     finish(call, config, &template, given, |_| Ok(()))
 }
 
@@ -124,11 +152,21 @@ pub(crate) fn finish(
     done: impl FnOnce(&Value) -> Result<(), Failure>,
 ) -> Result<ExitCode, Failure> {
     let enable = call.values.value("enable").unwrap_or_default();
-    let enable: Vec<&str> = enable
+    let mut enable: Vec<&str> = enable
         .split(',')
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .collect();
+    if !call.values.given("enable") && template["source"] == "shipped" {
+        enable.extend(
+            template["rules"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|rule| rule.get("monitor").is_some())
+                .filter_map(|rule| rule["name"].as_str()),
+        );
+    }
     let later = call.values.given("connect-later");
     let plan = make::plan(call, config, template, given, &enable, later)?;
     if call.values.given("dry-run") {

@@ -28,7 +28,7 @@ pub(crate) fn rule_keys() -> Vec<&'static str> {
     ["name", "when"]
         .into_iter()
         .chain(triggers)
-        .chain(["prompt"])
+        .chain(["prompt", "monitor"])
         .collect()
 }
 

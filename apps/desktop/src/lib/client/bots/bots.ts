@@ -84,12 +84,22 @@ export const botsCommands = {
     ],
   ),
   'bots.createFrom': commandWith<
-    BotStart & { template: string; advises?: string; view?: string },
+    BotStart & {
+      template: string;
+      advises?: string;
+      view?: string;
+      monitor?: boolean;
+      watch?: string;
+      channel?: string;
+    },
     Recorded<BotDetail>
   >((args) => [
     'bots',
     'create',
     `--template=${args.template}`,
+    ...(args.monitor && !args.enable.length ? ['--enable='] : []),
+    ...(args.watch ? [`--watch=${args.watch}`] : []),
+    ...(args.channel ? [`--channel=${args.channel}`] : []),
     ...(args.advises !== undefined ? [`--advises=${args.advises}`] : []),
     ...(args.view ? [`--view=${args.view}`] : []),
     ...start(args),

@@ -58,6 +58,16 @@ export function ScheduleField(props: {
         </NativeSelect>,
       )}
       {field(
+        'active',
+        'Active days',
+        repeat === 'every',
+        <NativeSelect id="automation-active" name="active" defaultValue={start.active}>
+          <option value="*">Every day</option>
+          <option value="1-5">Weekdays</option>
+          <option value="0,6">Weekends</option>
+        </NativeSelect>,
+      )}
+      {field(
         'weekday',
         'On',
         repeat === 'weekly',

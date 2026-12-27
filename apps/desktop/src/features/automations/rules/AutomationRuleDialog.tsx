@@ -26,6 +26,7 @@ import { PlaceText } from '@/lib/place/PlaceText';
 import { InstallFailure } from '../scheduler/SchedulerStep';
 import { useScheduler } from '../scheduler/useScheduler';
 import { AutomationWhenField } from './AutomationWhenField';
+import { MonitorDialog } from './monitors/MonitorDialog';
 import { ruleOf, runsAgent } from './ruleOf';
 import { ADVISED_PROJECTS } from './ruleRows';
 import type { PrEvent, When } from './triggers';
@@ -49,7 +50,7 @@ const fieldsOf = (el: HTMLElement | null) => {
  * agent and the permission in a sidebar. Saving never starts it, and installs the scheduler first
  * when there is none to run it.
  */
-export function AutomationRuleDialog(props: {
+type RuleProps = {
   /** The project chosen at first. */
   project?: string;
   /** The rule asks this bot, and does nothing else. */
@@ -60,7 +61,15 @@ export function AutomationRuleDialog(props: {
   start?: Partial<AutomationRule>;
   onClose: () => void;
   onChanged: () => void;
-}) {
+};
+
+export function AutomationRuleDialog(props: RuleProps) {
+  if (props.rule?.monitor && props.rule.bot)
+    return <MonitorDialog {...props} bot={props.rule.bot} />;
+  return <RuleDialog {...props} />;
+}
+
+function RuleDialog(props: RuleProps) {
   const was = props.rule;
   const from = was ?? props.start;
   const [when, setWhen] = useState<When>(!from?.when || from.when === 'asked' ? 'cron' : from.when);

@@ -28,6 +28,10 @@ const SHIPPED: &[(&str, &str)] = shipped![
     "release-readiness",
     "ticket-triage",
     "docs-upkeep",
+    "e2e-guardian",
+    "ci-guardian",
+    "incident-triage",
+    "infrastructure-watch",
 ];
 /// What a template can need before its bot can work.
 const NEEDS: &[&str] = &["forge", "tracker", "slack"];
@@ -50,6 +54,7 @@ fn schema() -> S {
     let mut rule = vec![("name", Pattern(store::is_name, "a rule's name is a slug"))];
     rule.push(("note", line()));
     rule.push(("prompt", long()));
+    rule.push(("monitor", opt(crate::automations::monitor::schema())));
     rule.push(("when", line()));
     // Each trigger's own keys, checked as the rule's when it is made one.
     let triggers = rules::TRIGGERS.iter().flat_map(|trigger| trigger.1);

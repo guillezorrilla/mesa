@@ -38,7 +38,7 @@ const ACTIONS: &[(&str, &[&str], &[&str])] = &[
     ("send", &["session", "prompt"], &["session", "prompt"]),
     ("open", &["goal", "agent"], &["goal"]),
     ("refresh", &["notes", "agent"], &[]),
-    ("ask", &["bot", "prompt", "preset"], &["bot"]),
+    ("ask", &["bot", "prompt", "preset", "monitor"], &["bot"]),
 ];
 /// A bot's Heartbeat and check-ins, whose prompt is built from its goals when one is due
 /// (bots/goals/prompts.rs).
@@ -449,6 +449,7 @@ pub(crate) fn rule_schema() -> S {
             )),
         ),
         ("prompt", opt(long())),
+        ("monitor", opt(super::monitor::schema())),
         ("preset", opt(Enum(PRESETS))),
         ("goal", opt(long())),
         ("notes", opt(Bool)),
@@ -514,6 +515,21 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
     }
     if run == "ask" && rule.get("prompt").is_some() == rule.get("preset").is_some() {
         issues.push(("prompt", "prompt is required".to_owned()));
+    }
+    if rule.get("monitor").is_some()
+        && (!matches!(when, "file" | "cron")
+            || rule["prompt"].as_str().is_none_or(|s| s.trim().is_empty()))
+    {
+        issues.push((
+            "monitor",
+            "A monitor needs a schedule or event file and something to watch".into(),
+        ));
+    }
+    if rule["monitor"]["source"] == "Webhook" && when != "file" {
+        issues.push(("monitor", "A webhook needs a local relay file".into()));
+    }
+    if rule["monitor"]["response"] == "pr" && rule["project"] == GENERAL_PROJECT {
+        issues.push(("project", "Choose a project for a draft PR".into()));
     }
     if when == "cron"
         && let Some(cron) = rule["cron"].as_str().filter(|c| !c.is_empty())

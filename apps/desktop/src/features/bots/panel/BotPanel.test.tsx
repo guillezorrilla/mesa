@@ -275,6 +275,72 @@ test('its rules read as sentences with a switch, and Add makes one that asks it'
   });
 });
 
+test('a monitor uses the bot connection and edits keep its switch off', async () => {
+  const start = {
+    name: 'scout Jenkins',
+    project: 'lantern-cove',
+    enabled: false,
+    when: 'cron' as const,
+    cron: '*/15 * * * 1-5',
+    run: 'ask' as const,
+    bot: 'scout',
+    prompt: 'Watch failed builds',
+    guardrail: 'allow' as const,
+    monitor: {
+      source: 'Jenkins' as const,
+      response: 'investigate' as const,
+      server: 'jenkins-mcp',
+    },
+    ...NO_RUNS,
+  };
+  const { byTestId, asked } = await show(
+    { detail: { home: 'aaaaaaaa', rules: [start] } },
+    {
+      projects: () => envelope(PROJECTS),
+      chat: () =>
+        envelope([
+          { name: 'jenkins-mcp', source: 'Session', status: 'Connected', disabled: false },
+        ]),
+      'automations add': () => envelope(start),
+      'automations edit': () => envelope(start),
+    },
+  );
+  await openTab('Schedule');
+  const next = () => click(byTestId('monitor-submit')[0]);
+  await click(button('Add monitor'));
+  await choose(document.getElementById('monitor-source') ?? undefined, 'GCP');
+  await fill('monitor-watch', 'Check new incidents');
+  await fill('monitor-channel', '#ops');
+  await next();
+  await next();
+  await choose(document.getElementById('automation-repeat') ?? undefined, 'weekdays');
+  await fill('automation-time', '06:00');
+  await next();
+  const sent = (cmd: string) =>
+    JSON.parse(asked(cmd)[0]?.find((arg) => arg.startsWith('{')) ?? '{}');
+  expect(sent('automations add')).toEqual({
+    name: 'scout GCP',
+    project: 'lantern-cove',
+    enabled: true,
+    when: 'cron',
+    cron: '0 6 * * 1-5',
+    run: 'ask',
+    bot: 'scout',
+    prompt: 'Check new incidents',
+    guardrail: 'allow',
+    monitor: { source: 'GCP', response: 'investigate', channel: '#ops' },
+  });
+  await click(button('scout Jenkins'));
+  await click(button('Edit monitor'));
+  expect(byTestId('monitor-dialog')[0]?.textContent).toContain('Connected');
+  await next();
+  await next();
+  await next();
+  const { next: _next, last: _last, weeklyCost: _cost, ...rule } = start;
+  expect(sent('automations edit')).toEqual(rule);
+  expect(asked('bots create')).toHaveLength(0);
+});
+
 test('the usage line opens its card, by period', async () => {
   const bot = { ...scout, budgetUsdPerWeek: 8, cost7dUsd: 3.1 };
   const { asked } = await show(

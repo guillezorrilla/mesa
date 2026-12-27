@@ -92,7 +92,11 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
             rule["skill"].as_str().unwrap_or("imported items")
         ),
     });
-    let text = with_event(&text, &run["trigger"]);
+    let text = if rule.get("monitor").is_some() {
+        super::monitor::prompt(rule, &run["trigger"])
+    } else {
+        with_event(&text, &run["trigger"])
+    };
     let target = rule["session"].as_str().unwrap_or(project);
     let done = match action {
         _ if refused.is_some() => Err(refused?),

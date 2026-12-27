@@ -65,6 +65,7 @@ export type Bot = {
 
 /** One bot with what its note says, as `mesa bots show` gives it. */
 export type BotDetail = Bot & {
+  home?: string | null;
   purpose: string;
   memory: string[];
   /** Its note's path in the vault. */

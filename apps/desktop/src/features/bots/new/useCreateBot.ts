@@ -43,6 +43,9 @@ export function useCreateBot(bots: Bots, bot: NewBot, runsWith: RunsWith) {
             ? await run('bots.createFrom', {
                 ...start,
                 template: template.id,
+                monitor: template.rules.some((rule) => rule.monitor),
+                watch: bot.watch.trim() || undefined,
+                channel: bot.channel || undefined,
                 view: bot.view || undefined,
                 advises:
                   template.id === ADVISOR && bot.advises !== 'this'

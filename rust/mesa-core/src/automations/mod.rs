@@ -5,6 +5,7 @@ pub mod cron;
 mod dispatch;
 pub mod holder;
 pub(crate) mod manual;
+pub(crate) mod monitor;
 pub mod rules;
 pub mod run_event;
 pub mod scheduler;

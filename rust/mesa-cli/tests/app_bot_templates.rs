@@ -46,7 +46,11 @@ fn the_list_says_what_a_project_is_missing() {
             "ci-failures",
             "release-readiness",
             "ticket-triage",
-            "docs-upkeep"
+            "docs-upkeep",
+            "e2e-guardian",
+            "ci-guardian",
+            "incident-triage",
+            "infrastructure-watch"
         ]
     );
     let ci = template(&listed, "ci-failures");

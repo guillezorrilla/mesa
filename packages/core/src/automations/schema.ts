@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AGENT_NAMES } from '../agents/names.js';
 import { AGENT_STATES } from '../agents/states.js';
 import { relativeFilePath } from '../git/path.js';
+import { GENERAL_PROJECT } from '../sessions/record/general.js';
 import { SESSION_ID_PATTERN } from '../sessions/record/id.js';
 import { cronFields } from './cron.js';
 
@@ -37,7 +38,7 @@ const ACTION_FIELDS = {
   send: ['session', 'prompt'],
   open: ['goal', 'agent'],
   refresh: ['notes', 'agent'],
-  ask: ['bot', 'prompt', 'preset'],
+  ask: ['bot', 'prompt', 'preset', 'monitor'],
 } as const;
 const REQUIRED_ACTION = {
   skill: ['skill'],
@@ -78,6 +79,20 @@ export const AutomationRuleSchema = z
     args: z.array(z.string()).optional(),
     session: z.string().regex(SESSION_ID_PATTERN).optional(),
     prompt: z.string().min(1).max(20_000).optional(),
+    monitor: z
+      .strictObject({
+        source: z.enum(['Bitrise', 'Jenkins', 'Sentry', 'GCP', 'Slack', 'Webhook', 'Other']),
+        response: z.enum(['report', 'investigate', 'ticket', 'pr']),
+        server: z
+          .string()
+          .regex(/^[A-Za-z0-9_.-]{1,100}$/)
+          .optional(),
+        channel: z
+          .string()
+          .regex(/^#?[A-Za-z0-9_.-]{1,100}$/)
+          .optional(),
+      })
+      .optional(),
     // A bot's Heartbeat or check-in, whose prompt is built from its goals when one is due.
     preset: z.enum(['heartbeat', 'daily', 'weekly', 'monthly']).optional(),
     goal: z.string().min(1).max(20_000).optional(),
@@ -116,6 +131,24 @@ export const AutomationRuleSchema = z
       });
     if (rule.run === 'ask' && (rule.prompt === undefined) === (rule.preset === undefined))
       ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'prompt is required' });
+    if (rule.monitor && (!['cron', 'file'].includes(rule.when) || !rule.prompt?.trim()))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['monitor'],
+        message: 'A monitor needs a schedule or event file and something to watch',
+      });
+    if (rule.monitor?.response === 'pr' && rule.project === GENERAL_PROJECT)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['project'],
+        message: 'Choose a project for a draft PR',
+      });
+    if (rule.monitor?.source === 'Webhook' && rule.when !== 'file')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['monitor'],
+        message: 'A webhook needs a local relay file',
+      });
     if (rule.when === 'cron' && rule.cron) {
       try {
         cronFields(rule.cron);

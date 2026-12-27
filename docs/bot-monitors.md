@@ -1,0 +1,44 @@
+# Bot monitors
+
+In **New bot > Monitoring**, choose a starter. Pick the project and the agent that already has access. In **What to watch**, name the job, workflows, environment or service. Keep keys, tokens and private log samples out of the form.
+
+| Starter | Connection | Default check, local time |
+| --- | --- | --- |
+| E2E Guardian | Bitrise builds, steps and test results | Weekdays at 06:00 |
+| CI Guardian | Jenkins MCP with job and build log access | Every 15 minutes |
+| Incident Triage | Sentry issues and events | Every 15 minutes |
+| Infrastructure Watch | Google Cloud Monitoring or its Slack notifications | Every 15 minutes |
+
+The main check starts on when you create the bot. Each check uses an agent turn, up to 96 a day at 15-minute intervals. The starters use Trust and ask for an investigation in Home. Trust allows commands and edits. The requested response guides the agent. Use scoped read-only provider credentials to enforce access limits.
+
+## Check access
+
+1. For Jenkins, choose the agent that already has Jenkins MCP enabled. Enter the folder or job name. For direct Sentry or Bitrise checks, choose an agent signed in to that service.
+2. For Google Cloud alerts without a daily user login, use an existing [Cloud Monitoring Slack notification channel](https://cloud.google.com/monitoring/support/notification-options#slack) or ask the workspace admin to connect one and add it to the relevant alert policies. Enter the channel in **Read alerts through Slack**. The bot needs an agent with Slack search access to the channel, including app messages. Mesa's Slack mention connection alone cannot do this.
+3. To investigate Google Cloud directly, give the agent approved read access to Monitoring and sign in through Cloud logs for logs. A [user session can expire](https://cloud.google.com/docs/authentication/reauthentication). For unattended direct access ask your administrator about [Workload Identity Federation](https://cloud.google.com/iam/docs/workload-identity-federation) if your environment has a suitable identity provider. Slack alone cannot verify cloud logs.
+4. Open **Schedule**, expand the monitor and choose **Run now**. This starts a real check with the selected response. Look in Home for the source and results. An Automation marked done means the prompt was delivered. If a connection is missing, open the bot's chat, check the agent's MCP settings, sign in and reopen **Edit monitor**. Configured means the agent has a server entry. Only a successful read confirms access.
+
+## Add another monitor
+
+Open **Schedule > Add monitor**. Choose the source and scope, then the project and response. Choose when to check and whether to ask before each check. Ticket and draft PR actions start with approval required. Existing bot permissions still apply. Edit or switch off individual monitors in Schedule. Automations shows each run and lets you remove rules.
+
+A schedule needs the profile scheduler and a signed-in, awake machine. Missed checks coalesce within the local day. Older scheduled checks expire. The bot is asked to group duplicates by build or incident ID and track the investigation in its Items.
+
+For a webhook, use an existing trusted relay that verifies the sender. Have it atomically replace a small, ignored file in the registered checkout with a unique event ID. Select **Webhook** and enter the relative path, for example `.events/build.id`. The first tick sets a baseline. Subsequent changes wake the bot at the next tick, normally within 30 seconds. Repeated IDs for the same rule are ignored while in run history. Several writes between ticks can become one check, so give the agent access to the source to read all changes. Mesa opens no public listener.
+
+## CLI
+
+Preview a starter without creating a bot or installing anything.
+
+```sh
+mesa bots templates --json
+mesa bots create build-watch --template ci-guardian --project lantern-cove --watch "Check the nightly build" --dry-run --json
+```
+
+Remove `--dry-run` to create it. Use `--channel '#alerts'` to read notifications through Slack, or `--enable=` to leave the monitor off. Run `mesa automations status --json` to check the scheduler. Installing it with `mesa automations install` is a separate action.
+
+To add a monitor to an existing bot, use the usual Automation commands.
+
+```sh
+mesa automations add '{"name":"checkout errors","run":"ask","bot":"build-watch","when":"cron","cron":"*/15 * * * 1-5","monitor":{"source":"Sentry","response":"investigate"},"prompt":"Check new production checkout errors"}' --json
+```
