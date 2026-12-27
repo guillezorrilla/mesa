@@ -3,6 +3,7 @@ import type { TreeRow } from '@mesa/core';
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
 import {
+  click,
   envelope,
   fakeBridge,
   fakePlatform,
@@ -11,6 +12,7 @@ import {
   PROJECTS,
   renderWithMesa,
 } from '@/lib/testing';
+import { useToggleSet } from '@/lib/useToggleSet';
 import { useSessions } from '../useSessions';
 import { SessionsSection } from './SessionsSection';
 import { sidebarGroups, sidebarOrder } from './sidebarGroups';
@@ -25,6 +27,7 @@ const worker = (id: string, name: string) =>
 
 /** The sidebar's sessions over the app's own look (useSessions), as the sidebar reads it. */
 function Sidebar(props: { names?: boolean }) {
+  const [foldedCrew, toggleCrew] = useToggleSet();
   const { data } = useSessions(props.names);
   const groups = sidebarGroups(PROJECTS, data ?? []);
   return (
@@ -41,11 +44,42 @@ function Sidebar(props: { names?: boolean }) {
       onToggleProject={() => {}}
       compactSessions={[]}
       onToggleCompact={() => {}}
+      foldedCrew={foldedCrew}
+      onToggleCrew={toggleCrew}
       chosen={[]}
       onSelection={() => {}}
     />
   );
 }
+
+test('folded workers keep a live count and expand to the latest rows', async () => {
+  const parent = coordinator('Reading the charts');
+  const lost = { ...worker('lost0001', 'lost'), alive: false };
+  let rows = [parent, worker('charts01', 'charts'), lost];
+  const { bridge } = fakeBridge({
+    sessions: (args) => (args.includes('--archived') ? envelope([]) : envelope(rows)),
+  });
+  const events = fakeSessionEvents();
+  const byTestId = await renderWithMesa(
+    <Sidebar />,
+    bridge,
+    fakePlatform({ sessions: events.host }),
+  );
+  const toggle = () => byTestId('sidebar-crew')[0];
+  expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
+  await click(toggle());
+  expect(byTestId('sidebar-worker')).toHaveLength(0);
+  expect(toggle()?.textContent).toContain('1 working');
+
+  // A second top-level card moves the first into a sortable list.
+  rows = [...rows, worker('tides001', 'tides'), managedRow('sibling1')];
+  await act(async () => events.push());
+  expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle()?.textContent).toContain('3');
+  expect(toggle()?.textContent).toContain('2 working');
+  await click(toggle());
+  expect(byTestId('sidebar-worker')).toHaveLength(3);
+});
 
 test("a coordinator's card shows a worker started and a progress line set after it rendered, at the next look", async () => {
   let rows: TreeRow[] = [coordinator('Reading the charts'), worker('charts01', 'charts')];

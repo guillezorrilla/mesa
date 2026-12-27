@@ -1,17 +1,18 @@
 import type { TreeRow } from '@mesa/core';
 import { crewTitle, doingNow, reportedState, shortAgo } from '@mesa/core/browser';
-import { TriangleAlert, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, TriangleAlert, X } from 'lucide-react';
+import { Spinner } from '@/components/status/Spinner';
+import { Button } from '@/components/ui/button';
 import { usePlace } from '@/lib/place/usePlace';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { SessionAgentIcon } from '../../state/SessionAgentIcon';
 import { StateIcon } from '../../state/StateIcon';
 import { useUnreadContext } from '../../useUnread';
+import type { NestedRow } from '../sidebarGroups';
 import { SessionsMenu } from './SessionsMenu';
 
 const SETUP_FAILED = 'Setup failed, click to open its Setup session';
-
-import { useNow } from '@/lib/time/useNow';
-import type { NestedRow } from '../sidebarGroups';
 
 /**
  * A session's children inside its sidebar card (CONTEXT.md, Crew), one button each: the state
@@ -26,6 +27,8 @@ export function WorkerRows(props: {
   /** The card's session. */
   owner: string;
   rows: readonly NestedRow[];
+  folded: boolean;
+  onToggle: () => void;
   /** A session's failed Setup sessions. */
   failedSetupsOf: (id: string) => readonly TreeRow[];
   /** The shown session's id. */
@@ -52,11 +55,13 @@ export function WorkerRows(props: {
         {worded && 'setup failed'}
       </button>
     ));
-  return (
-    <ul aria-label="Workers" className="mx-1 border-t border-border/60 pt-1">
-      {marks(props.owner).length > 0 && (
-        <li className="flex flex-col items-start pb-1 pl-3">{marks(props.owner, true)}</li>
-      )}
+  const failures = marks(props.owner, true);
+  const working = props.rows.filter(
+    ({ session }) => session.alive && reportedState(session) === 'working',
+  ).length;
+  const Chevron = props.folded ? ChevronRight : ChevronDown;
+  const workers = !props.folded && (
+    <ul aria-label="Crew">
       {props.rows.map(({ session, depth }) => {
         const title = crewTitle(session);
         const doing = doingNow(session);
@@ -139,5 +144,31 @@ export function WorkerRows(props: {
         );
       })}
     </ul>
+  );
+  return (
+    <div className="mx-1 border-t border-border/60">
+      {failures.length > 0 && <div className="flex flex-col items-start pt-1 pl-3">{failures}</div>}
+      {props.rows.length > 0 && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          data-testid="sidebar-crew"
+          aria-expanded={!props.folded}
+          className="w-full justify-start gap-1.5 text-muted-foreground tabular-nums"
+          onClick={props.onToggle}
+        >
+          <Chevron aria-hidden />
+          Crew <span className="font-normal">{props.rows.length}</span>
+          {working > 0 && (
+            <span className="ml-auto flex items-center gap-1 font-normal text-[11px] text-state-working">
+              <Spinner className="size-3" />
+              {working} working
+            </span>
+          )}
+        </Button>
+      )}
+      {props.rows.length > 0 && workers}
+    </div>
   );
 }
