@@ -211,7 +211,7 @@ pub(crate) fn recall(
     if !log::can_append_impact(log) || Instant::now() >= deadline {
         return None;
     }
-    privacy::protect_with_lock(sessions, id, true)?;
+    privacy::protect_with_lock(sessions, id, Some(session))?;
     if Instant::now() >= deadline {
         return None;
     }

@@ -52,11 +52,15 @@ export function DecisionAssistancePanel(props: { session: string }) {
         </span>
         <Switch
           aria-label="Decision assistance for this session"
-          checked={!noModel && !status.off}
-          disabled={noModel || acting}
+          checked={!status.off}
+          disabled={acting}
           onCheckedChange={setOn}
         />
       </div>
+      <Muted size="xs">
+        Approved Impact lessons are {status.off ? 'off' : 'on'} for this session. They can match
+        prompts without a model.
+      </Muted>
       <ul className="grid gap-1">
         {status.sites.map((s) => (
           <li key={s.site} className="grid gap-0.5">

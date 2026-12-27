@@ -211,6 +211,13 @@ fn feedback_respects_scope_and_undo() {
                 &format!("{mixed}\n"),
             );
         }
+        if id == "ff33aa28" {
+            let event = json!({"type":"event_msg","payload":{"type":"user_message","message":"untrusted-slack-text"}});
+            live.write(
+                &format!(".claude/projects/fixture/{id}.jsonl"),
+                &format!("{event}\n"),
+            );
+        }
         let event = json!({"hook_event_name":"UserPromptSubmit","session_id":id,"prompt":words});
         let (code, out, err) = live.run(
             &["hook", "claude", "--continues"],
@@ -310,7 +317,7 @@ fn feedback_respects_scope_and_undo() {
     assert_eq!(retained["lessons"][0]["source"], source);
     assert!(!prompt("ff33aa23", "lantern-cove", "build mobile/app").contains(lesson));
     assert!(!prompt("ff33aa24", "lantern-cove", "build mobile/app").contains(lesson));
-    for id in ["ff33aa25", "ff33aa26", "ff33aa27"] {
+    for id in ["ff33aa25", "ff33aa26", "ff33aa27", "ff33aa28"] {
         assert!(!prompt(id, "lantern-cove", "build mobile/app").contains(lesson));
     }
     let after = trial(["ff22aa11", "ff22aa12", "ff22aa13", "ff22aa14", "ff22aa15"]);

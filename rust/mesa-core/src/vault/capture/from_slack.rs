@@ -46,7 +46,7 @@ pub(crate) fn asked_before(
         let file = match (text("agent"), text("agentSessionId")) {
             (Some(agent), Some(conversation)) => {
                 if native.insert((agent.to_owned(), conversation.to_owned())) {
-                    let path = paths.resolve(home, agent, conversation)?;
+                    let path = paths.resolve(home, agent, conversation, deadline)?;
                     if deadline.is_some() && path.is_none() {
                         return None;
                     }
@@ -111,7 +111,7 @@ fn typed(line: &str) -> bool {
         return false;
     }
     let entry: Value = serde_json::from_str(line).unwrap_or_default();
-    prompt(&entry)
+    slack_prompt(&entry)
 }
 
 fn slack_prompt(entry: &Value) -> bool {
@@ -127,6 +127,9 @@ fn slack_prompt(entry: &Value) -> bool {
         return fenced(entry);
     }
     let message = entry.get("payload").unwrap_or(&entry["message"]);
+    if message["type"] == "user_message" {
+        return fenced(&message["message"]);
+    }
     message["role"] == "user"
         && match message["content"].as_array() {
             Some(blocks) => blocks
@@ -134,24 +137,6 @@ fn slack_prompt(entry: &Value) -> bool {
                 .any(|block| block["type"] != "tool_result" && fenced(block)),
             None => fenced(&message["content"]),
         }
-}
-
-fn prompt(entry: &Value) -> bool {
-    if entry["source"] == "USER_EXPLICIT" {
-        return true;
-    }
-    // Claude Code keeps a prompt typed in the middle of a turn as an attachment.
-    if entry["attachment"]["type"] == "queued_command" {
-        return true;
-    }
-    let message = match entry.get("payload") {
-        Some(payload) => payload,
-        None => &entry["message"],
-    };
-    let results = message["content"]
-        .as_array()
-        .is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "tool_result"));
-    message["role"] == "user" && !results
 }
 
 #[cfg(test)]

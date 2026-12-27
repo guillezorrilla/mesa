@@ -57,11 +57,31 @@ pub(crate) fn remember(dir: &Path, record: &Map<String, Value>) -> Option<()> {
 }
 
 pub(crate) fn protect(dir: &Path, id: &str) -> Option<()> {
-    protect_with_lock(dir, id, false)
+    protect_with_lock(dir, id, None)
 }
 
-pub(crate) fn protect_with_lock(dir: &Path, id: &str, now: bool) -> Option<()> {
-    let current = store::edit_with_lock(dir, id, now, |record| {
+pub(crate) fn protect_with_lock(
+    dir: &Path,
+    id: &str,
+    expected: Option<&Map<String, Value>>,
+) -> Option<()> {
+    let current = store::edit_with_lock(dir, id, expected.is_some(), |record| {
+        if let Some(verified) = expected
+            && (record.contains_key("endedAt")
+                || [
+                    "agent",
+                    "agentSessionId",
+                    "project",
+                    "kind",
+                    "bot",
+                    "resumedFrom",
+                    "handoffFrom",
+                ]
+                .iter()
+                .any(|k| record.get(*k) != verified.get(*k)))
+        {
+            return false;
+        }
         if record.contains_key("fromShare")
             || record
                 .get("permissionMode")

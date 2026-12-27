@@ -21,7 +21,11 @@ fn classify(command: &str, output: &str) -> Option<(&'static str, &'static str)>
     let tool = args.next()?;
     let action = args.next()?;
     let action = if tool == "pnpm" && action == "run" {
-        args.next()?
+        let script = args.next()?;
+        if !matches!(script, "build" | "test") {
+            return None;
+        }
+        script
     } else {
         action
     };
@@ -96,7 +100,7 @@ pub(super) fn groups(
     let mut counts = BTreeMap::new();
     let mut seen = HashSet::new();
     let mut attempts = HashSet::new();
-    let deadline = Instant::now() + Duration::from_secs(1);
+    let deadline = Instant::now() + Duration::from_millis(700);
     // Approval can come from a project or a single older session. Recheck just that
     // project until the two matching steps are found, independent of the report window.
     let limit = if target_id.is_some() {
@@ -119,7 +123,7 @@ pub(super) fn groups(
             continue;
         }
         let Some(turns) = paths
-            .resolve(&home, agent, native)
+            .resolve(&home, agent, native, Some(deadline))
             .flatten()
             .and_then(|file| turns::read(&file, agent))
         else {
@@ -160,6 +164,7 @@ pub(super) fn groups(
         }
     }
 
+    let deadline = deadline + Duration::from_millis(300);
     let mut groups = Vec::new();
     let decisions = std::cell::OnceCell::new();
     for ((project, operation, reason), count) in counts {

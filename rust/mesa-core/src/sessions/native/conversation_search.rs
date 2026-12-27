@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::sessions::native::history::{Row, codex_home, env_dir, rollout_files, sorted};
+use crate::sessions::native::history::{Row, codex_home, env_dir, rollout_files_before, sorted};
 
 const FILES: usize = 100;
 const HITS: usize = 30;
@@ -101,7 +101,7 @@ fn find(hay: &[u16], needle: &[u16]) -> Option<usize> {
 /// The conversation's transcript as its agent's `file` finds it: Claude Code's in the first folder
 /// holding it, Codex's the first rollout named for it. `Some(None)` when none is.
 pub(crate) fn transcript(home: &str, agent: &str, id: &str) -> Option<Option<PathBuf>> {
-    Transcripts::default().resolve(home, agent, id)
+    Transcripts::default().resolve(home, agent, id, None)
 }
 
 /// Reuse the rollout listing and the path checked for Slack within a single report.
@@ -112,16 +112,28 @@ pub(crate) struct Transcripts {
 }
 
 impl Transcripts {
-    pub(crate) fn resolve(&mut self, home: &str, agent: &str, id: &str) -> Option<Option<PathBuf>> {
+    pub(crate) fn resolve(
+        &mut self,
+        home: &str,
+        agent: &str,
+        id: &str,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Option<PathBuf>> {
         let key = (agent.to_owned(), id.to_owned());
         if let Some(path) = self.paths.get(&key) {
             return Some(path.clone());
         }
-        let path = self.find(home, agent, id)?;
+        let path = self.find(home, agent, id, deadline)?;
         self.paths.insert(key, path.clone());
         Some(path)
     }
-    fn find(&self, home: &str, agent: &str, id: &str) -> Option<Option<PathBuf>> {
+    fn find(
+        &self,
+        home: &str,
+        agent: &str,
+        id: &str,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Option<PathBuf>> {
         if agent == "claude" {
             let transcripts = env_dir("CLAUDE_CONFIG_DIR", home, ".claude").join("projects");
             if !transcripts.exists() {
@@ -131,6 +143,7 @@ impl Transcripts {
             return Some(
                 sorted(&transcripts)?
                     .into_iter()
+                    .take_while(|_| deadline.is_none_or(|d| std::time::Instant::now() < d))
                     .map(|e| e.path().join(&name))
                     .find(|f| f.exists()),
             );
@@ -141,7 +154,7 @@ impl Transcripts {
         let suffix = format!("-{id}.jsonl");
         let files = self
             .rollouts
-            .get_or_init(|| rollout_files(&codex_home(home).join("sessions")))
+            .get_or_init(|| rollout_files_before(&codex_home(home).join("sessions"), deadline))
             .as_ref()?;
         Some(
             files
