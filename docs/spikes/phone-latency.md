@@ -26,25 +26,30 @@ For pushes the start is the Mac event, excluding the synthetic agent's delay. An
 
 ## Relay breakdown
 
-Estimated medians to first answer frame, in ms. The tap pairs a request and reply by sequence and estimates clock offsets using the fastest trip. The inbound hops include Broker work. These are separate medians, so their sum can differ from the median total.
+Estimated medians in ms. Only completed calls with one request and one reply, adjacent Broker IDs and matching frame sizes at the tap qualify. The report omits discovery, overlapping pushes and multipart calls from this table and from clock calibration. It estimates clock offsets from the fastest qualifying trip. The inbound hops include Broker work. These are separate medians, so their sum can differ from the median total.
 
-| Call | Phone to Broker | Broker to Mac | Mac work | Mac to Broker | Broker to phone | Remaining parts |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Consecutive list | 21 | 30 | 21 | 22 | 34 | 0 |
-| Interleaved list | 28 | 22 | 354 | 30 | 42 | 0 |
-| Short | 29 | 20 | 21 | 32 | 26 | 5 |
-| Long | 27 | 24 | 21 | 31 | 29 | 5 |
-| Prompt | 25 | 26 | 42 | 24 | 27 | 0 |
-| Changes | 24 | 26 | 168 | 25 | 26 | 0 |
-| Send | 25 | 24 | 397 | 28 | 22 | 0 |
+| Call | Phone to Broker | Broker to Mac | Mac work | Mac to Broker | Broker to phone |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Consecutive list | 21 | 30 | 21 | 22 | 34 |
+| Interleaved list | 28 | 22 | 354 | 30 | 42 |
+| Prompt | 25 | 26 | 42 | 24 | 27 |
+| Changes | 24 | 26 | 168 | 25 | 26 |
+| Send | 25 | 24 | 397 | 28 | 22 |
 
-An HTTP control saw 9 ms to the edge, 15 to the Worker, 70 for a read-only object request and 69 with a write. The preceding run saw 13, 17, 57 and 74 ms. This cannot isolate the cost of persisting a box. Neither the object location nor its internal timings are known.
+The original HTTP control did not verify response status. Treat these historical timings as unverified. It saw 9 ms to the edge, 15 to the Worker, 70 for a read-only object request and 69 with a write. The preceding run saw 13, 17, 57 and 74 ms. This cannot isolate the cost of persisting a box. Neither the object location nor its internal timings are known.
+
+## Silent relay interruption
+
+On December 26 the loopback tap stopped forwarding on an established relay connection, leaving both sockets open. The Mac log confirms the interruption. The phone tried a list read 2.2 s later. That first read timed out after 10,003 ms. Thirty consecutive reads timed out before the 31st succeeded, 305.6 s after the first attempt. The tap saw the Mac dial again 307.1 s after the interruption and the answer reached the phone at 307.8 s. This one controlled failure is consistent with the listener's five-minute redial interval and is a target for #1327.
+
+An earlier attempt without a fault in the tap log was discarded. This run used the tap's local marker directly on the isolated Mac. For a new seeded pairing use MEASURE_PATH=relay and the dead mode, then match the marker on both sides with latency-report.mjs before counting recovery.
 
 ## What to investigate
 
-1. Board propagation dominates both paths. The relay median was over three seconds. Track the listener's board refresh cadence in #1802 before changing transport.
-2. A cold board read and send spent about 350-400 ms on the Mac. Showing kept rows (#1326) can hide the initial wait. Confirm it independently on a device.
-3. The warm direct list saved 107 ms at the median. Check reconnect behaviour (#1327) away from home before choosing new timeouts. The long read alone does not explain the delay.
+1. A silent dead line cost more than five minutes on the relay. Check #1327 against the same fault before and after.
+2. Board propagation dominates healthy connections on both paths. The relay median was over three seconds. Track the listener's board refresh cadence in #1802 before changing transport.
+3. A cold board read and send spent about 350-400 ms on the Mac. Showing kept rows (#1326) can hide the initial wait. Confirm it independently on a device.
+4. The warm direct list saved 107 ms at the median. Check reconnect behaviour (#1327) away from home before choosing new timeouts. The long read alone does not explain the delay.
 
 ## Still to measure
 
@@ -55,10 +60,10 @@ MEASURE_PATH=relay LABEL=cellular node scripts/phone/reply-latency.mjs open call
 node scripts/phone/latency-report.mjs phone-relay-cellular.json
 ```
 
-Check list within 2 s, median under 500 ms, long session within 3 s and 50 calls without timeout separately. All four are unverified on cellular. Also outstanding are Tailscale, a full 150-part transfer, the dead socket probe, and ten minutes of sleep each with the lid open and closed. Do not put a shared Mac to sleep during other sessions. No relay change or deployment was made.
+Check list within 2 s, median under 500 ms, long session within 3 s and 50 calls without timeout separately. All four are unverified on cellular. Also outstanding are Tailscale, a full 150-part transfer and ten minutes of sleep each with the lid open and closed. Do not put a shared Mac to sleep during other sessions. No relay change or deployment was made.
 
 ## Watch traffic
 
-A separate two-minute relay watch on December 26, with one renewal per minute and no injected replies, recorded 9 sends and 13 acknowledgements from the phone and 13 sends and 9 acknowledgements from the Mac. That extrapolates to 1,320 inbound WebSocket frames per hour for the pair, before reconnects. The original summary counted the watch interval as a failed call because it had no duration field. The frame log covers 120 seconds and the script now reports the interval separately.
+A partial two-minute relay watch on December 26, with one renewal per minute and no injected replies, recorded 9 sends and 13 acknowledgements from the phone and 13 sends and 9 acknowledgements from the Mac. That run omitted Inbox refreshes. For that smaller workload it extrapolates to 1,320 inbound WebSocket frames per hour for the pair, before reconnects. The original summary counted the watch interval as a failed call because it had no duration field. The frame log covers 120 seconds and the script now reports the interval separately.
 
 Frames are not a billable request count. One frame per request would use 1.32% of a 100,000 request daily allowance in one hour. Actual Broker request accounting and an active hour with changing sessions still need verification.
