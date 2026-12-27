@@ -60,16 +60,19 @@ impl Snapshot {
             .clone()
     }
 
-    fn refresh(&mut self, task: &mut Value) {
+    fn refresh(&mut self, task: &mut Value, required_only: bool) {
         let Some(rows) = task["criteria"].as_array() else {
             return;
         };
         let current = rows
             .iter()
-            .any(|r| r.get("evidence").is_some())
+            .any(|r| (!required_only || r["required"] == true) && r.get("evidence").is_some())
             .then(|| self.head(task))
             .flatten();
         for row in task["criteria"].as_array_mut().into_iter().flatten() {
+            if required_only && row["required"] != true {
+                continue;
+            }
             let e = &row["evidence"];
             row["status"] = if e.is_null() {
                 json!("unchecked")
@@ -136,23 +139,35 @@ fn deps(tasks: &[Value], wanted: impl Fn(&Value) -> bool) -> HashSet<String> {
         .collect()
 }
 
-pub(super) fn for_dispatch(call: &Call, mut tasks: Vec<Value>) -> Vec<Value> {
+pub(super) fn for_dispatch(call: &Call, tasks: Vec<Value>) -> Vec<Value> {
     let needed = match call.name.as_str() {
         "tasks create" => super::create::comma_list(call.flag("deps"))
             .into_iter()
             .collect(),
         "tasks retry" => deps(&tasks, |t| t["id"] == call.arg("id")),
         "worker" if call.values.given("task") => deps(&tasks, |t| t["id"] == call.flag("task")),
-        "worker" if call.values.given("ready") => deps(&tasks, file::is_open),
         _ => return tasks,
     };
+    prerequisites(call, tasks, needed)
+}
+
+pub(super) fn for_ready(
+    call: &Call,
+    tasks: Vec<Value>,
+    selected: impl Fn(&Value) -> bool,
+) -> Vec<Value> {
+    let needed = deps(&tasks, |t| file::is_open(t) && selected(t));
+    prerequisites(call, tasks, needed)
+}
+
+fn prerequisites(call: &Call, mut tasks: Vec<Value>, needed: HashSet<String>) -> Vec<Value> {
     if needed.is_empty() {
         return tasks;
     }
     let mut snapshot = Snapshot::new(call);
     for task in &mut tasks {
         if needed.contains(task["id"].as_str().unwrap_or_default()) {
-            snapshot.refresh(task);
+            snapshot.refresh(task, true);
         }
     }
     file::with_states(tasks)
@@ -167,8 +182,9 @@ pub(super) fn for_display(
     let needed = deps(&tasks, &visible);
     let mut snapshot = Snapshot::new(call);
     for task in &mut tasks {
-        if visible(task) || needed.contains(task["id"].as_str().unwrap_or_default()) {
-            snapshot.refresh(task);
+        let shown = visible(task);
+        if shown || needed.contains(task["id"].as_str().unwrap_or_default()) {
+            snapshot.refresh(task, !shown);
             if task["state"] == "succeeded" && !criteria::releases(task) {
                 task["checksPending"] = json!(true);
             }

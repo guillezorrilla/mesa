@@ -129,9 +129,10 @@ pub(crate) fn prepare(call: &Call, id: Option<&str>, raw: &str) -> Result<Value,
             .get(n.saturating_sub(1))
             .filter(|_| n > 0 && seen.insert(n))
             .ok_or_else(|| Failure::usage(format!("unknown or duplicate criterion {n}")))?;
-        if !crate::shared::text::untrusted::has_visible_text(
+        let assertion = crate::sessions::window::terminal_text::plain_text(
             evidence["assertion"].as_str().unwrap_or_default(),
-        ) {
+        );
+        if !crate::shared::text::untrusted::has_visible_text(&assertion) {
             return Err(Failure::usage(format!(
                 "criterion {n} needs a visible assertion"
             )));
@@ -152,18 +153,55 @@ pub(crate) fn prepare(call: &Call, id: Option<&str>, raw: &str) -> Result<Value,
                 "criterion {n} needs evidence for {head}"
             )));
         }
-        let path = crate::shared::state::absolute(evidence["source"].as_str().unwrap_or_default())?;
-        let hash = snapshot.digest(&path).ok_or_else(|| {
+        // Preserve symlinks and .. so the OS opens the exact path supplied on every read.
+        let source = Path::new(evidence["source"].as_str().unwrap_or_default());
+        let path = if source.is_absolute() {
+            source.to_owned()
+        } else {
+            Path::new(&crate::shared::state::absolute(".")?).join(source)
+        };
+        let path = path
+            .to_str()
+            .ok_or_else(|| Failure::usage("invalid evidence path"))?;
+        let hash = snapshot.digest(path).ok_or_else(|| {
             Failure::usage(format!(
                 "criterion {n} needs a readable, nonempty file up to 8 MiB"
             ))
         })?;
+        evidence["assertion"] = json!(assertion);
         evidence["source"] = json!(path);
         evidence["at"] = json!(at);
         evidence["by"] = json!(by);
         evidence["digest"] = json!(hash);
     }
     Ok(json!({"task":task["id"], "worker":task["worker"], "evidence":results}))
+}
+
+/// Settle a queued turn's evidence before a later report can replace it in the ledger.
+/// Recheck the incoming assignment here too, in case another report already settled it.
+pub(crate) fn before_replacing(
+    call: &Call,
+    previous: &Value,
+    report: &Value,
+) -> Result<(), Failure> {
+    if previous.get("evidence").is_none() && report.get("evidence").is_none() {
+        return Ok(());
+    }
+    let path = crate::profile::context::path_of(call, "tasks");
+    commands::change(call, Path::new(&path), |tasks, gates| {
+        if report.get("evidence").is_some()
+            && !tasks.iter().any(|t| {
+                t["id"] == report["task"]
+                    && t["state"] == "running"
+                    && t["worker"] == report["child"]
+            })
+        {
+            return Err(Failure::usage(
+                "task already settled or reassigned; use mesa tasks evidence for later checks",
+            ));
+        }
+        Ok((tasks, gates, ()))
+    })
 }
 
 fn number(evidence: &Value) -> usize {

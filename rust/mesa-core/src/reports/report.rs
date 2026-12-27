@@ -176,14 +176,9 @@ pub(crate) fn kept(call: &Call, report: &Value, pending: bool) -> Result<(), Fai
     let file = Path::new(&file);
     let written = ledger::change(file, |mut state| {
         let child = &report["child"];
-        // A queued turn may report again before the parent has read the first task.
-        // Settle the previous evidence while it still owns the worker's ledger entry.
-        if state["explicit"][child.as_str()?].get("evidence").is_some() {
-            let tasks = crate::profile::context::path_of(call, "tasks");
-            crate::tasks::commands::change(call, Path::new(&tasks), |tasks, gates| {
-                Ok((tasks, gates, ()))
-            })
-            .ok()?;
+        let previous = &state["explicit"][child.as_str()?];
+        if let Err(failure) = crate::tasks::criteria::before_replacing(call, previous, report) {
+            return Some((state, Err(failure)));
         }
         if pending {
             let waiting: Vec<Value> = state["pending"]
@@ -202,9 +197,9 @@ pub(crate) fn kept(call: &Call, report: &Value, pending: bool) -> Result<(), Fai
             .as_object_mut()?
             .insert(child.as_str()?.to_owned(), report.clone());
         ledger::with_latest(state["latest"].as_object_mut()?, report);
-        Some((state, ()))
+        Some((state, Ok(())))
     });
-    written_or(written, file)
+    written_or(written, file)?
 }
 
 /// The ledger's change, or its error.

@@ -115,6 +115,19 @@ fn criteria_follow_the_tested_revision() {
     std::fs::rename(&ledger, &held).unwrap();
     add(json!([evidence(3, &first, "failed")]));
     std::fs::rename(&held, &ledger).unwrap();
+    let correction = live.said(
+        &[
+            "report",
+            "done",
+            "Correction",
+            "--evidence",
+            &json!([evidence(1, &first, "failed")]).to_string(),
+            "--json",
+        ],
+        "",
+        worker,
+    );
+    assert_eq!(correction["error"]["code"], "usage");
     // A follow-up reports before the parent next looks at the task.
     live.json(&["report", "failed", "Follow-up failed", "--json"], worker);
     let shown = show(&task);
@@ -132,11 +145,21 @@ fn criteria_follow_the_tested_revision() {
     refuse(pass(2, &first), worker);
     let mut screenshot = pass(2, &first);
     screenshot["source"] = json!(live.home.join("chart.png"));
-    for empty in [" ", "\u{200b}", "\u{001b}", "\u{3164}", "\u{2800}"] {
+    for empty in [
+        " ",
+        "\u{200b}",
+        "\u{001b}",
+        "\u{3164}",
+        "\u{2800}",
+        "\u{1b}[0m",
+    ] {
         screenshot["assertion"] = json!(empty);
         refuse(screenshot.clone(), &[]);
     }
     refuse(pass(2, &"f".repeat(40)), &[]);
+    let mut missing = pass(1, &first);
+    missing["source"] = json!(live.home.join("missing/../checks.txt"));
+    refuse(missing, &[]);
     let mut large = pass(1, &first);
     let log = live.home.join("large.log");
     std::fs::File::create(&log)

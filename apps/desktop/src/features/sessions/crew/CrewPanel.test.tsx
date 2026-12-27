@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { TreeRow } from '@mesa/core';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { click, envelope, fakeBridge, managedRow, renderWithMesa } from '@/lib/testing';
 import { type CrewActions, CrewPanel } from './CrewPanel';
 
@@ -411,7 +411,11 @@ test("a worker's open question waits in Your choice with a reply box, and its ca
   expect(calls.some((argv) => argv[1] === 'reports' && argv[2] === 'reply')).toBe(false);
 });
 
-test('a done report leaves the checks and the waiting task as the task list says', async () => {
+test('a done report leaves the checks and the waiting task as the task list says', async ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  onTestFinished(() => void vi.useRealTimers());
   const evidence = {
     by: 'aaaaaaaa',
     revision: '12345678'.repeat(5),
@@ -419,7 +423,7 @@ test('a done report leaves the checks and the waiting task as the task list says
     assertion: 'Noon labels remain',
     result: 'passed',
   };
-  const criteria = ['passed', 'failed', 'unchecked', 'stale'].map((status, index) => ({
+  let criteria = ['passed', 'failed', 'unchecked', 'stale'].map((status, index) => ({
     text: 'Check tide chart',
     required: true,
     kind: 'review',
@@ -456,4 +460,11 @@ test('a done report leaves the checks and the waiting task as the task list says
   expect(checks?.textContent).toContain(evidence.assertion);
   expect(checks?.textContent).toContain(evidence.source);
   expect(text('crew-card-state')).toContain('Waits for Tide chart');
+  criteria = criteria.map((row) => (row.status === 'passed' ? { ...row, status: 'stale' } : row));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  expect(document.querySelector('[aria-label="Acceptance criteria"]')?.textContent).toContain(
+    '0 of 4 verified',
+  );
 });
