@@ -52,7 +52,7 @@ pub(crate) fn look(call: &Call, file: &Path) -> Result<bool, Failure> {
 
 fn mark_unanswered(file: &Path, id: &str) -> bool {
     // A reply stays sent through every part and retry. Check again on the next listener tick.
-    let Some(_lock) = reply::lock(file, 0) else {
+    let Some(_lock) = reply::lock_ask(file, id, 0) else {
         return false;
     };
     asks::fail(file, id, &[asks::SENT], "no-answer") == Some(true)
@@ -77,22 +77,6 @@ fn over(row: Option<&Value>, sent: i64, now: i64) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn a_reply_in_progress_defers_the_no_answer_notice() {
-        let dir = std::env::temp_dir().join(format!("mesa-reply-{}", std::process::id()));
-        let file = dir.join("slack.json");
-        let ask = json!({"id": "a1", "state": asks::SENT});
-        let now = crate::shared::state::now_iso();
-        crate::slack::mentions::save(&file, json!({"id": "Ev1", "at": now, "ask": ask})).unwrap();
-        let posting = reply::lock(&file, 0).unwrap();
-        assert!(!mark_unanswered(&file, "a1"));
-        assert_eq!(asks::find(&file, "a1").unwrap()["ask"], ask);
-        drop(posting);
-        assert!(mark_unanswered(&file, "a1"));
-        assert!(!mark_unanswered(&file, "a1"));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
 
     #[test]
     fn a_turn_is_over_once_its_home_settles_idle() {

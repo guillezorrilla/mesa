@@ -66,8 +66,9 @@ fn no_secret(call: &Call, id: &str, text: &str, tokens: &Tokens) -> Result<(), F
     Err(Failure::new("guardrail_blocked", message))
 }
 
-pub(crate) fn lock(file: &Path, tries: u32) -> Option<Lock> {
-    Lock::wait(&file.with_file_name("slack-reply.lock"), tries, 100)?.ok()
+pub(crate) fn lock_ask(file: &Path, id: &str, tries: u32) -> Option<Lock> {
+    let lock = file.with_file_name(format!("slack-reply-{}.lock", hash20(id)));
+    Lock::wait(&lock, tries, 100)?.ok()
 }
 
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
@@ -85,9 +86,13 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         let message = "nothing to post: give the answer as text or on stdin";
         return Err(Failure::usage(message));
     }
-    // One answer at a time: a second to the same ask reads that it is answered.
-    let _lock = lock(&file, 1200)
-        .ok_or_else(|| Failure::new("locked", "another answer is being posted; try again"))?;
+    // Protect this ask even while another reply has the channel.
+    let busy = || Failure::new("locked", "another answer is being posted; try again");
+    let _ask = lock_ask(&file, id, 1200).ok_or_else(busy)?;
+    let lock = file.with_file_name("slack-reply.lock");
+    let _lock = Lock::wait(&lock, 1200, 100)
+        .and_then(Result::ok)
+        .ok_or_else(busy)?;
     let mention = mine(call, &file, id)?;
     let tokens = tokens::of(call)?.ok_or_else(settings::not_connected)?;
     no_secret(call, id, &text, &tokens)?;

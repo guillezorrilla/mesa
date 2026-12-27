@@ -347,6 +347,41 @@ fn a_long_answer_goes_as_numbered_messages_one_a_second_past_a_rate_limit() {
 }
 
 #[test]
+fn only_the_ask_being_answered_is_spared_a_no_answer_notice() {
+    let (live, slack) = asked();
+    // Both Homes are gone. The listener checks the posting ask first.
+    let sent = |id: &str, ts: &str| {
+        json!({"id": id, "channel": "C0COVE", "ts": ts, "user": "U0OWNER",
+            "ask": {"id": id, "state": "sent", "session": id, "bot": {"id": id},
+                "sentAt": "2026-01-01T10:00:00.000Z"}})
+    };
+    let mentions = [sent("aaaa1111", "1.0"), sent("bbbb2222", "2.0")];
+    live.write(
+        ".mesa/default/slack.json",
+        &json!({"mentions": mentions}).to_string(),
+    );
+    std::thread::scope(|s| {
+        let release = slack.hold_post();
+        let reply = s.spawn(|| {
+            live.json(
+                &["slack", "reply", "aaaa1111", "Done", "--json"],
+                &slack.env(),
+            )
+        });
+        assert_eq!(told(&slack, 1)[0]["text"], "Done");
+        let _listener = slack.listen(&live);
+        let messages = told(&slack, 2);
+        assert_eq!(messages[1]["thread_ts"], "2.0");
+        assert!(messages[1]["text"].starts_with("No answer was written"));
+        assert_eq!(asks(&live, &slack)[1]["state"], "sent");
+        drop(release);
+        reply.join().unwrap();
+        assert_eq!(asks(&live, &slack)[1]["state"], "answered");
+        assert_eq!(slack.called("chat.postMessage").len(), 2);
+    });
+}
+
+#[test]
 fn an_answer_slack_stopped_halfway_goes_on_with_the_part_it_stopped_at() {
     let (live, slack) = asked();
     let _listener = slack.listen(&live);
