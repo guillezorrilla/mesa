@@ -351,7 +351,7 @@
 </ul>
 <p>Example: <code>mesa --profile restored backup restore --vault /tmp/restored-vault /tmp/backup.json</code></p>
 <h2 id="bots">bots</h2>
-<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--watch &lt;string&gt;] [--channel &lt;string&gt;] [--advisor-mode &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
+<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--watch &lt;string&gt;] [--schedules &lt;string&gt;] [--update-tickets] [--sources &lt;string&gt;] [--channel &lt;string&gt;] [--advisor-mode &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
 <p>Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/&lt;name&gt;.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins</p>
 <ul>
 <li><code>--goal &lt;string&gt;</code>: Its first standing goal, such as &quot;Keep the tests steady&quot;</li>
@@ -362,8 +362,11 @@
 <li><code>--model &lt;string&gt;</code>: The model of its Home session; default: the agent's own</li>
 <li><code>--effort &lt;string&gt;</code>: The effort of its Home session; default: the agent's own</li>
 <li><code>--template &lt;string&gt;</code>: Start from a template (mesa bots templates) with its goal, purpose and rules</li>
-<li><code>--enable &lt;string&gt;</code>: Rules to switch on, such as failed-check,weekly. Defaults to shipped monitors only. Use --enable= for none.</li>
+<li><code>--enable &lt;string&gt;</code>: Rules to switch on, such as failed-check,weekly. Defaults to shipped monitors and Ticket triage change checks. Use --enable= for none.</li>
 <li><code>--watch &lt;string&gt;</code>: What to watch with a monitor template, such as a job, workflow or service</li>
+<li><code>--schedules &lt;string&gt;</code>: JSON object mapping timed template rule names to five-field cron schedules</li>
+<li><code>--update-tickets</code>: With Ticket triage, ask the agent to update related descriptions and links instead of drafting in chat</li>
+<li><code>--sources &lt;string&gt;</code>: Replace the monitor sources with a JSON array of objects, each with source and optional scope, server or channel</li>
 <li><code>--channel &lt;string&gt;</code>: Read a monitor template's alerts from this Slack channel through the agent</li>
 <li><code>--advisor-mode &lt;string&gt;</code>: With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)</li>
 <li><code>--advises &lt;string&gt;</code>: With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project</li>
