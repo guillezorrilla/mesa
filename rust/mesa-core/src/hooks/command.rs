@@ -270,8 +270,8 @@ fn agent_hook(
     if let Some((ctx, due)) = plan.queue {
         crate::sessions::start::queue::start::start(call, &ctx, due);
     }
-    let advice = plan.advise.and_then(|(asking, prompt)| {
-        crate::decisions::advice::advise(call, asking.as_object()?, prompt.as_deref())
+    let advice = plan.advise.and_then(|(asking, prompt, speaking)| {
+        crate::decisions::advice::advise(call, asking.as_object()?, prompt.as_deref(), speaking)
     });
     let mut instruction = plan.instruction;
     if plan.pins

@@ -449,7 +449,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // A category asked for by its name is wanted whole.
     let category = kind.is_some_and(|k| crate::vault::reading::list::CATEGORIES.contains(&k));
     let out = |item: &Map<String, Value>, weak| {
-        !all && (weak || !super::list::current(item) || !category && is_history(item))
+        item.contains_key("impactLesson")
+            || !all && (weak || !super::list::current(item) || !category && is_history(item))
     };
     let mut found = hits(vault, &items, company, &text, limit, &out);
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();

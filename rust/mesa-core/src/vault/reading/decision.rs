@@ -2,6 +2,7 @@
 use crate::vault::{reading::note, save, tidy::supersede};
 use std::path::Path;
 
+pub(super) const IMPACT_LIMIT: u64 = 16 << 10;
 const UNAVAILABLE: &str = "Decision unavailable in this project";
 const SUPERSEDED: &str = "Decision superseded. Pin its replacement.";
 
@@ -99,7 +100,7 @@ pub(crate) fn lesson(
         || std::fs::symlink_metadata(Path::new(vault).join(path))
             .map_err(|_| UNAVAILABLE)?
             .len()
-            > 64 << 10
+            > IMPACT_LIMIT
     {
         return Err(UNAVAILABLE);
     }

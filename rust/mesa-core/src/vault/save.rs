@@ -512,8 +512,14 @@ fn decision(
     frontmatter.extend(odds.clone());
     let mut inputs = Map::new();
     inputs.insert("title".into(), json!(title));
-    inputs.insert("decision".into(), json!(decision));
-    inputs.insert("rationale".into(), json!(rationale));
+    let argv = if call.name == "impact mark" {
+        // Receipts are searchable history. Keep only the source and target of a private lesson.
+        vec!["impact".into(), "mark".into(), call.arg("moment").into()]
+    } else {
+        inputs.insert("decision".into(), json!(decision));
+        inputs.insert("rationale".into(), json!(rationale));
+        r.argv()
+    };
     inputs.extend(odds);
     let supersedes = call.values.value("supersedes");
     let supersedes = supersedes.map(crate::vault::tidy::supersede::note_path);
@@ -533,7 +539,7 @@ fn decision(
             kind_type: "decision",
             kind: "decision",
             inputs,
-            argv: r.argv(),
+            argv,
             supersedes,
         },
         activate,

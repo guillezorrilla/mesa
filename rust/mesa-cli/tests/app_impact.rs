@@ -270,7 +270,11 @@ fn feedback_respects_scope_and_undo() {
         }
         let event = json!({"hook_event_name":"UserPromptSubmit","session_id":id,"prompt":words});
         let (code, out, err) = live.run(
-            &["hook", "claude", "--continues"],
+            if id == "ff33aa35" {
+                &["hook", "claude"][..]
+            } else {
+                &["hook", "claude", "--continues"][..]
+            },
             &event.to_string(),
             &inside(id),
         );
@@ -355,8 +359,14 @@ fn feedback_respects_scope_and_undo() {
         &[],
     );
     let saved = run(&approve);
+    assert!(!prompt("ff33aa35", "lantern-cove", "build mobile/app").contains(lesson));
     assert!(!prompt("ff33aa34", "lantern-cove", "build mobile/app").contains(lesson));
     let path = saved["lesson"].as_str().unwrap();
+    assert!(
+        !run(&["vault", "search", "install", "building", "--all"])
+            .to_string()
+            .contains(lesson)
+    );
     assert!(
         !run(&["vault", "search", "install", "building"])
             .to_string()
@@ -607,7 +617,9 @@ fn feedback_respects_scope_and_undo() {
         json!({"type":"local_shell_call","call_id":"a","action":{"command":["/bin/zsh","-lc","cargo build"]}}),
         json!({"type":"function_call_output","call_id":"a","output":"Process exited with code 1\nOutput:\ntimeout"}),
         json!({"type":"custom_tool_call","call_id":"b","name":"exec","input":"await tools.exec_command({cmd:'cargo build'})"}),
-        json!({"type":"custom_tool_call_output","call_id":"b","output":"Script failed\nOutput:\ntimeout"})
+        json!({"type":"custom_tool_call_output","call_id":"b","output":"Script failed\nOutput:\ntimeout"}),
+        json!({"type":"custom_tool_call","call_id":"c","name":"exec","input":"await tools.exec_command({cmd:'cargo build' + ' && cargo test'})"}),
+        json!({"type":"custom_tool_call_output","call_id":"c","output":"Script failed\nOutput:\ntimeout"})
     ].map(|payload|json!({"type":"response_item","timestamp":"2026-01-01T10:01:00Z","payload":payload}).to_string()).join("\n");
     live.write(
         &format!(".codex/sessions/2026/01/01/rollout-2026-01-01T10-00-00-{native}.jsonl"),

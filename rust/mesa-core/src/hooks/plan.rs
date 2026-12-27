@@ -85,7 +85,7 @@ pub(crate) struct Plan {
     /// checkDone's session and reply, asked when no report continues the turn.
     pub(crate) done: Option<(Record, String)>,
     /// advise's session and prompt, for a UserPromptSubmit of the conversation Mesa holds.
-    pub(crate) advise: Option<(Record, Option<String>)>,
+    pub(crate) advise: Option<(Record, Option<String>, bool)>,
     /// startAfter: what was queued after a session whose agent ended.
     pub(crate) queue: Option<(
         crate::sessions::start::launch::Ctx,
@@ -245,8 +245,8 @@ pub(crate) fn plan(
                     Some(v) => v["prompt"].as_str().map(str::to_owned),
                     None => None,
                 };
-                if !call.json || model(&config()?) != "none" {
-                    plan.advise = Some((asking.clone(), prompt));
+                if speaking || model(&config()?) != "none" {
+                    plan.advise = Some((asking.clone(), prompt, speaking));
                 }
             }
         }

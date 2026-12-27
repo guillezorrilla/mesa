@@ -59,10 +59,13 @@ fn note_path(id: &Value) -> Option<&str> {
 }
 
 /// `advise`: the words to send for `query` (else the saved goal), or nothing.
-pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) -> Option<String> {
-    if !call.json
-        && let Some(prompt) = query.filter(|q| !q.trim().is_empty())
-    {
+pub fn advise(
+    call: &Call,
+    session: &Map<String, Value>,
+    query: Option<&str>,
+    speaking: bool,
+) -> Option<String> {
+    if speaking && let Some(prompt) = query.filter(|q| !q.trim().is_empty()) {
         use std::time::{Duration, Instant};
         let deadline = Instant::now() + Duration::from_millis(remaining_ms().clamp(0, 500) as u64);
         if let Some(lesson) = crate::impact::lessons::recall(

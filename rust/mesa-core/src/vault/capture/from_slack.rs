@@ -106,6 +106,7 @@ pub(crate) fn asked_before(
             && !r.contains_key("forkOf")
             && !r.contains_key("handoffFrom")
             && !r.contains_key("resumedFrom")
+            && !r.contains_key("after")
             && !r.contains_key("task")
             && r.get("brief") != Some(&Value::Bool(true))
         {

@@ -211,7 +211,7 @@ fn walk(
         if kind.is_dir() {
             walk(vault, &path, items, deadline)?;
         } else {
-            items.push(entry(vault, path, kind.is_symlink())?);
+            items.push(entry(vault, path, kind.is_symlink(), deadline.is_some())?);
         }
     }
     Some(())
@@ -219,7 +219,7 @@ fn walk(
 
 /// `entry`: one file (or link). Only a note in scope is read, for its frontmatter; a link is
 /// followed only when its target is in scope, and never into a folder.
-fn entry(vault: &str, path: String, link: bool) -> Option<Map<String, Value>> {
+fn entry(vault: &str, path: String, link: bool, bounded: bool) -> Option<Map<String, Value>> {
     let file = Path::new(vault).join(&path);
     let own = fs::symlink_metadata(&file).ok()?;
     if link && let (Some(why), _) = crate::vault::scope::out_of_scope(vault, &path)? {
@@ -238,6 +238,9 @@ fn entry(vault: &str, path: String, link: bool) -> Option<Map<String, Value>> {
     }
     if kind_of(&path) != "markdown" {
         return item(path, &stat, None, None);
+    }
+    if bounded && stat.len() > super::decision::IMPACT_LIMIT {
+        return None;
     }
     match fs::read(&file) {
         Err(_) => item(path, &stat, None, Some("unreadable")),
