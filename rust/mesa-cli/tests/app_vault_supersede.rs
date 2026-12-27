@@ -71,6 +71,45 @@ fn paths(found: &Value) -> Vec<&str> {
     items.map(|i| i["path"].as_str().unwrap()).collect()
 }
 
+const HUB: &str = "projects/lantern-cove.md";
+
+#[test]
+fn decisions_create_a_missing_hub_only() {
+    let live = Live::new();
+    let mut args = save(OLD);
+    args.truncate(args.len() - 2);
+    mesa(&live, &args, &[]);
+    let context = mesa(&live, &["vault", "context", "lantern-cove"], &[]);
+    assert_eq!(context["hub"]["path"], HUB);
+    let health = mesa(&live, &["vault", "health"], &[]);
+    assert_eq!(health["findings"], json!([]), "{health}");
+
+    let personal = "---\nlocked: true\n---\n# My cove\n";
+    put(&live, HUB, personal);
+    args[6] = "Low tide";
+    mesa(&live, &args, &[]);
+    assert_eq!(get(&live, HUB), personal);
+
+    let other = Live::new();
+    let projects = other.home.join("vault/projects");
+    std::fs::remove_dir(&projects).unwrap();
+    std::os::unix::fs::symlink(&other.home, &projects).unwrap();
+    refused(&other, &args, &[]);
+    assert!(!other.home.join("lantern-cove.md").exists());
+
+    let long = "c".repeat(252);
+    let registry = ".mesa/default/registry.yaml";
+    live.write(
+        registry,
+        &live
+            .read(registry)
+            .replace("name: my-app", &format!("name: {long}")),
+    );
+    args[4] = &long;
+    mesa(&live, &args, &[]);
+    assert!(get(&live, &format!("projects/{long}.md")).ends_with(&format!("# {long}\n")));
+}
+
 #[test]
 fn a_newer_decision_retires_the_one_it_replaces() {
     let live = Live::new();
@@ -273,6 +312,9 @@ fn a_capture_replaces_a_decision_another_session_saved() {
     earlier(&live, OLD, "session: b2c3d4e5\n");
     // The same title as the old one: still a note of its own.
     let done = capture(&live, json!([item("Tide feed hourly", OLD)]));
+    let hub = mesa(&live, &["vault", "read", HUB], &[]);
+    assert_eq!(hub["frontmatter"]["type"], "project");
+    assert_eq!(hub["project"], "lantern-cove");
     let new = done["notes"][0].as_str().unwrap();
     assert_ne!(new, OLD);
     assert_eq!(

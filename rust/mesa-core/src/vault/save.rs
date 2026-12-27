@@ -748,7 +748,19 @@ fn keep(
                     }),
             );
         }
+        let hub = action
+            .project
+            .as_deref()
+            .filter(|_| previous.is_none() && save.kind == "decision")
+            .map(ProjectHub::new);
         let apply = |written: &mut dyn FnMut(&str)| {
+            if let Some(hub) = &hub
+                && hub
+                    .create(vault, now)
+                    .ok_or_else(|| unwritten(hub.path.clone()))?
+            {
+                written(&hub.path);
+            }
             let before = previous.as_ref().map(|(f, _)| f);
             write_note(vault, &save.path, before, fields, &body, now)
                 .ok_or_else(|| unwritten(file.display().to_string()))?;
@@ -774,6 +786,7 @@ fn keep(
         if call.values.given("review") || call.name == "impact mark" {
             let mut paths = vec![save.path.as_str()];
             paths.extend(save.supersedes.as_deref());
+            paths.extend(hub.as_ref().map(|h| h.path.as_str()));
             if previous.is_none() {
                 paths.push("index.md");
             }
@@ -796,6 +809,50 @@ pub(crate) fn write_note(
     now: i64,
 ) -> Option<()> {
     let file = vault.join(path);
+    let text = note_text(previous, &fields, body, now)?;
+    fs::create_dir_all(file.parent()?).ok()?;
+    crate::shared::state::write_atomic(&file, text.as_bytes(), 0o666)
+}
+
+/// The page a decision links to before the project has a brief or imports.
+pub(crate) struct ProjectHub {
+    pub path: String,
+    pub fields: Map<String, Value>,
+    pub body: String,
+}
+
+impl ProjectHub {
+    pub fn new(project: &str) -> Self {
+        Self {
+            path: format!("projects/{project}.md"),
+            fields: Map::from_iter([
+                ("type".into(), json!("project")),
+                ("project".into(), json!(project)),
+            ]),
+            body: format!("# {project}\n"),
+        }
+    }
+
+    /// Return true only if we created the page, so rollback never takes an editor's file.
+    pub fn create(&self, vault: &Path, now: i64) -> Option<bool> {
+        if self.path.matches('/').count() != 1 {
+            return None;
+        }
+        if scope(vault.to_str()?, &self.path)?.ok()? {
+            return Some(false);
+        }
+        let text = note_text(None, &self.fields, &self.body, now)?;
+        fs::create_dir_all(vault.join("projects")).ok()?;
+        crate::shared::state::create_atomic(&vault.join(&self.path), text.as_bytes(), 0o666)
+    }
+}
+
+fn note_text(
+    previous: Option<&Map<String, Value>>,
+    fields: &Map<String, Value>,
+    body: &str,
+    now: i64,
+) -> Option<String> {
     let time = crate::receipts::write::note_time(now)?;
     let created = previous
         .and_then(|f| f.get("created").filter(|c| !c.is_null()).cloned())
@@ -804,10 +861,9 @@ pub(crate) fn write_note(
     frontmatter.insert("created".into(), created);
     frontmatter.insert("updated".into(), json!(time));
     frontmatter.insert("source".into(), json!("mesa"));
-    frontmatter.extend(own_fields(&fields));
+    frontmatter.extend(own_fields(fields));
     let yaml = crate::shared::formats::yaml::write(&Value::Object(frontmatter), None);
-    fs::create_dir_all(file.parent()?).ok()?;
-    crate::shared::state::write_atomic(&file, format!("---\n{yaml}---\n{body}").as_bytes(), 0o666)
+    Some(format!("---\n{yaml}---\n{body}"))
 }
 
 /// `existingNote`: the note at `path`, its frontmatter (an object) and body; `Some(None)` when
