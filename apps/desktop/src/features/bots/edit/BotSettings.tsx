@@ -1,4 +1,4 @@
-import type { BotMode, ProjectRow } from '@mesa/core';
+import type { Bot, BotMode, ProjectRow } from '@mesa/core';
 import { AGENT_LABELS, AGENT_NAMES, DEFAULT_AGENT, GENERAL_PROJECT } from '@mesa/core/browser';
 import { Minus, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -28,10 +28,9 @@ const Group = (props: { title: string; children: ReactNode }) => (
 export function BotSettings(props: {
   draft: BotDraft;
   projects: readonly ProjectRow[] | undefined;
-  /** The bots that can advise this one, by name. */
-  advisors: readonly string[];
+  advisors: readonly Bot[];
   /** It is an advisor, which advises projects by itself. */
-  advisor: boolean;
+  advisor?: Bot;
   agreed: boolean;
   onAgree: (agreed: boolean) => void;
 }) {
@@ -39,6 +38,7 @@ export function BotSettings(props: {
   const { words, edit } = draft;
   const defaultAgent = useDefaultAgent(words.project);
   const agent = AGENT_NAMES.find((name) => name === words.agent) ?? DEFAULT_AGENT;
+  const mode = props.advisors.find(({ name }) => name === words.advisor)?.advisorMode;
   const label = botLabel(botName(words.name));
   const waits = (...keys: string[]) =>
     draft.checked?.changes.some(
@@ -212,9 +212,12 @@ export function BotSettings(props: {
             label="Advisor"
             htmlFor="bot-advisor"
             hint={
-              words.advisor && words.advisorChecks !== 'pull-request' && agent !== 'claude'
+              words.advisor &&
+              mode !== 'questions' &&
+              (mode || words.advisorChecks !== 'pull-request') &&
+              agent !== 'claude'
                 ? `It answers the questions of ${label} and its workers first. Mesa asks ${AGENT_LABELS[agent]} for its plan, and cannot hold it.`
-                : `It answers the questions of ${label} and its workers first, and checks their work before it reaches you`
+                : `It answers the questions of ${label} and its workers first.`
             }
             control={
               <AdvisorField
@@ -234,6 +237,7 @@ export function BotSettings(props: {
         {props.advisor && (
           <AdvisesField
             id="bot-advises"
+            mode={props.advisor.advisorMode}
             value={words.advises}
             project={words.project || undefined}
             projects={(props.projects ?? []).map(({ name }) => name)}

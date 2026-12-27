@@ -1141,27 +1141,32 @@ fn a_general_advisor_follows_its_projects_and_gets_bitbucket_checks_in_chat() {
         ],
     );
     live.tool("twg", TWG_PRS);
-    let templates = done(&live, &["templates"]);
-    let advisor = templates["templates"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["id"] == "advisor")
-        .unwrap();
-    assert_eq!(advisor["available"], true, "{advisor}");
-    let made = done(
+    // Existing review advisors keep following assignments after the template changes.
+    done(&live, &["create", "sage", "--purpose=Review pull requests"]);
+    done(
         &live,
         &[
-            "create",
+            "set",
             "sage",
-            "--template=advisor",
-            "--project=",
-            "--advises=lantern-cove",
-            "--enable=checks-passed",
+            "advisorLines",
+            "400",
+            "advises",
+            "lantern-cove",
         ],
     );
-    assert!(made.get("project").is_none(), "{made}");
-    assert_eq!(made["advises"], json!(["lantern-cove"]));
+    live.write(
+        ".mesa/default/automations.yaml",
+        r#"- name: sage checks-passed
+  project: advised projects
+  bot: sage
+  when: pr
+  pr: checks-passed
+  run: ask
+  enabled: true
+  guardrail: allow
+  prompt: Run mesa advisor check <number> --project <project>
+"#,
+    );
     let check = |state: &str| {
         let pr = json!({"id": 4, "links": {"html": {"href": "https://bitbucket.org/ws/lantern-cove/pull-requests/4"}},
             "source": {"commit": {"hash": "abcd"}}, "participants": [], "_statuses": [{"state": state}], "_comments": []});

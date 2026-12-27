@@ -1,10 +1,13 @@
+import type { Bot } from '@mesa/core';
+import { Muted } from '@/components/text/Muted';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { botLabel } from '../botName';
+import { modeLabels } from './advisors';
 
 /** Picks an advisor and, once one is picked, what it checks. Questions it always takes. */
 export function AdvisorField(props: {
   id: string;
-  advisors: readonly string[];
+  advisors: readonly Bot[];
   /** The advisor's name, or one of `others`. */
   value: string;
   /** `plan`, `pull-request`, or empty for both. */
@@ -20,7 +23,9 @@ export function AdvisorField(props: {
   const { advisors, value, others, size, disabled } = props;
   const other = others.some(([each]) => each === value);
   // One that was renamed or removed still shows, so it can be changed.
-  const names = other || advisors.includes(value) ? advisors : [value, ...advisors];
+  const mode = advisors.find(({ name }) => name === value)?.advisorMode;
+  const names = advisors.map(({ name }) => name);
+  if (!other && !names.includes(value)) names.unshift(value);
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <div className="w-40">
@@ -44,7 +49,8 @@ export function AdvisorField(props: {
           ))}
         </NativeSelect>
       </div>
-      {!other && (
+      {!other && mode && <Muted size="xs">{modeLabels[mode]}</Muted>}
+      {!other && !mode && (
         <div className="w-58">
           <NativeSelect
             aria-label="What the advisor checks"

@@ -1,5 +1,5 @@
 import type { AutomationRule } from '../automations/schema.js';
-import type { BotMode } from './bots.js';
+import type { Bot, BotMode } from './bots.js';
 
 // What `mesa bots templates` and `mesa bots suggest` print (ADR-0039), as the app reads it:
 // rust/mesa-core/src/bots/templates/ and suggest/.
@@ -41,6 +41,7 @@ export type BotTemplate = {
   needs: BotNeed[];
   skills: string[];
   permissionMode: BotMode;
+  advisorMode?: Bot['advisorMode'];
   avatar?: string;
   source: 'shipped' | 'profile' | 'sessions';
   /** Whether the project has everything it needs. */

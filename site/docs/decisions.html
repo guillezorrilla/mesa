@@ -37,7 +37,13 @@
 <h2 id="choose-how-much-help-to-use">Choose how much help to use</h2>
 <p>Faro uses rules by default. In <strong>Settings &gt; Smarter decisions</strong>, optionally choose Jev or CLEF and supply a key. A hosted model receives the text needed for that judgment. Review <a href="/privacy">what leaves your Mac</a> before enabling it. The model can abstain.</p><a class="screen" href="/img/models.webp" aria-label="Enlarge screenshot. Smarter decisions shows the available decision models."><img loading="lazy" src="/img/models.webp" alt="Smarter decisions shows the available decision models."></a>
 <h2 id="ask-an-advisor">Ask an Advisor</h2>
-<p>Give a bot the Advisor role for the projects it knows. Ask it to check plans and pull requests or answer project questions. The Advisor uses a coding agent. It is separate from the optional Decision model. Decisions reserved for a person still come to you.</p>
+<p>In <strong>Bots &gt; New bot &gt; Advisor</strong>, choose the projects and how much the Advisor should do. New sessions ask it for a decision with <code>mesa advisor ask</code>. The answer and its reason come back to the session. Permissions and decisions that need your judgment still come to you.</p>
+<ul>
+<li><strong>Questions only</strong> is the default. Sessions ask when they need a decision.</li>
+<li><strong>Plan review</strong> also checks plans before work starts. Mesa can block edits in Claude Code. Other agents are asked to wait.</li>
+<li><strong>Team lead</strong> also checks for overlapping work, assigns tasks to workers and follows their reports when asked or notified.</li>
+</ul>
+<p>For example, <code>mesa bots create sage --template advisor --advisor-mode lead --advises lantern-cove,my-app</code> gives two projects a lead. No pull request or schedule is needed. Existing Advisors keep their checks.</p>
 <h2 id="check-the-outcome">Check the outcome</h2>
 <p>Open <strong>Impact</strong> in the title bar. Choose a period, expand a session and read the question, the answer and the next event. Mark a mistaken decision <strong>Not right</strong>. Use <code>mesa impact --json</code> to inspect the report from the CLI.</p><a class="screen" href="/img/proof.webp" aria-label="Enlarge screenshot. Impact shows when the station ID decision reached a session and when a question got an answer."><img loading="lazy" src="/img/proof.webp" alt="Impact shows when the station ID decision reached a session and when a question got an answer."></a>
 

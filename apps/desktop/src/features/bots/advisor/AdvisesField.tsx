@@ -1,3 +1,4 @@
+import type { Bot } from '@mesa/core';
 import { useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
 import { Notice } from '@/components/status/Notice';
@@ -8,6 +9,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 /** null is an unfinished selection. The empty string explicitly leaves assignment to projects. */
 export function AdvisesField(props: {
   id: string;
+  mode?: Bot['advisorMode'];
   value: string | null;
   project?: string;
   projects: readonly string[];
@@ -94,9 +96,9 @@ export function AdvisesField(props: {
         ))}
       {kind === 'all' ? (
         <Notice tone="warning" title="This includes projects you add later.">
-          New sessions without another advisor will send their plans here. Claude Code waits for
-          approval before editing files. Other agents are asked to wait. Choose specific projects to
-          limit these checks.
+          {props.mode === 'questions'
+            ? 'New sessions without another advisor will ask this bot for decisions.'
+            : 'New sessions without another advisor will send their plans here. Claude Code waits for approval before editing files. Other agents are asked to wait.'}
         </Notice>
       ) : (
         <Muted size="xs">

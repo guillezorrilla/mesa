@@ -55,12 +55,18 @@ fn advised() -> Live {
     let advisor = [
         "create",
         "advisor",
-        "--template",
-        "advisor",
+        "--purpose",
+        "Review completed pull requests",
+        "--model",
+        "opus",
         "--project",
         "lantern-cove",
     ];
     done(&live, &advisor);
+    done(
+        &live,
+        &["set", "advisor", "advisorLines", "400", "advises", "this"],
+    );
     set(&live, &["advisor", "Advisor"]);
     live.session(
         "home0001",

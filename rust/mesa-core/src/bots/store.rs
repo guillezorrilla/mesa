@@ -50,6 +50,7 @@ fn schema() -> S {
                 crate::bots::advisor::link::CHECKS,
             ))),
         ),
+        ("advisorMode", opt(Enum(crate::bots::advisor::mode::MODES))),
         ("advisorLines", opt(PosInt)),
         // Of an advisor, the projects it advises by itself: this, all, or their names (advises.rs).
         ("advises", opt(List(Box::new(line())))),

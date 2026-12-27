@@ -108,6 +108,14 @@ pub(crate) fn create(call: &Call, config: &Value, id: &str) -> Result<ExitCode, 
     if call.values.given("advises") && id != "advisor" {
         return Err(Failure::usage("--advises goes with --template advisor"));
     }
+    if let Some(mode) = call.values.value("advisor-mode") {
+        if id != "advisor" || !crate::bots::advisor::mode::MODES.contains(&mode) {
+            return Err(Failure::usage(
+                "--advisor-mode takes questions, plans or lead with --template advisor",
+            ));
+        }
+        template["advisorMode"] = json!(mode);
+    }
     if !apply_view(call, &mut template) {
         return Err(Failure::usage(
             "--view needs a template with a ticket rule that watches all followed views",

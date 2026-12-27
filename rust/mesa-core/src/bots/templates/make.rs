@@ -35,7 +35,7 @@ fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(St
         .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
         .collect();
     let has = |fields: &[(String, String)], key: &str| fields.iter().any(|(k, _)| k == key);
-    for key in ["permissionMode", "avatar", "advisorLines"] {
+    for key in ["permissionMode", "avatar", "advisorLines", "advisorMode"] {
         let value = match &template[key] {
             Value::String(text) => text.clone(),
             Value::Number(number) => number.to_string(),
@@ -51,7 +51,7 @@ fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(St
         fields.push(("skills".to_owned(), skills.join(",")));
     }
     let chosen = has(&fields, "agent") || has(&fields, "model");
-    if template.get("advisorLines").is_some() && !chosen {
+    if crate::bots::advisor::link::is_advisor(template) && !chosen {
         let project = given.fields.iter().find(|(key, _)| *key == "project");
         let author = create::default_agent(call, config, project.map(|(_, project)| *project));
         fields.extend(reviewer(config, &author.unwrap_or_default()));
@@ -93,6 +93,12 @@ pub(crate) fn plan(
 ) -> Result<Plan, Failure> {
     let text = |key: &str| template[key].as_str().unwrap_or_default();
     let names = catalog::rule_names(template);
+    if names.is_empty() && !enable.is_empty() {
+        return Err(Failure::usage(format!(
+            "{} has no automation rules to enable",
+            text("id")
+        )));
+    }
     if let Some(unknown) = enable.iter().find(|name| !names.contains(name)) {
         let message = format!(
             "{} has no rule {unknown}; it has {}",
@@ -118,8 +124,8 @@ pub(crate) fn plan(
     let mut fields = fields(call, config, template, &given);
     // An advisor advises its project at once, unless the project has an advisor already.
     let mut kept = None;
-    let advises =
-        template.get("advisorLines").is_some() && !fields.iter().any(|(k, _)| k == "advises");
+    let advises = crate::bots::advisor::link::is_advisor(template)
+        && !fields.iter().any(|(k, _)| k == "advises");
     if let Some(project) = project.filter(|p| advises && !p.is_empty()) {
         match crate::bots::advisor::advises::already(call, config, project)? {
             Some(other) => {
@@ -243,9 +249,12 @@ impl Plan {
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
-                text.push_str(&format!("; it advises {names}: it answers the questions of its sessions and checks their plans and pull requests"));
+                text.push_str(&format!("; new sessions in {names} ask it for decisions"));
             }
             _ => {}
+        }
+        if let Some(mode) = data["advisorMode"].as_str() {
+            text.push_str(&format!(" (advisor mode: {mode})"));
         }
         match self.enable_line() {
             Some(line) => {

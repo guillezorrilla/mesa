@@ -83,7 +83,9 @@ export function SessionComposer(props: {
   // The field is hidden for an agent that cannot add a folder, and sends nothing then.
   const extra = supportsAgentCapability(selectedAgent, 'addDir') ? chosen : [];
   const advisors = advisorsOf(useBotsContext()?.bots);
-  const its = project.overrides.advisor?.name;
+  const its =
+    project.overrides.advisor?.name ??
+    advisors.find((bot) => bot.advising?.includes(project.name))?.name;
   const { advisor, setAdvisor, advisorChecks, setAdvisorChecks } = props.state;
   const where = extra.length ? 'worktree' : location;
   const goalBox = useRef<HTMLTextAreaElement>(null);
@@ -225,7 +227,10 @@ export function SessionComposer(props: {
                 }
                 value={advisor}
                 checks={advisorChecks}
-                onAdvisor={setAdvisor}
+                onAdvisor={(name) => {
+                  setAdvisor(name);
+                  setAdvisorChecks('');
+                }}
                 onChecks={setAdvisorChecks}
               />
             )}

@@ -184,8 +184,8 @@ fn an_advisor_runs_on_a_model_its_authors_do_not() {
     let args = ["create", "advisor", "--template", "advisor"];
     let made = done(&live, &[&args[..], &COVE].concat());
     assert_eq!(
-        (&made["agent"], &made["model"], &made["advisorLines"]),
-        (&json!("claude"), &json!("opus"), &json!(400))
+        (&made["agent"], &made["model"], &made["advisorMode"]),
+        (&json!("claude"), &json!("opus"), &json!("questions"))
     );
 }
 

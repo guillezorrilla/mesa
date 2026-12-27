@@ -250,6 +250,11 @@ pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
     if let Some(project) = bot["project"].as_str() {
         crate::projects::registry::registered_failure(call, project)?;
     }
+    if bot.get("advisorMode").is_some() && bot.get("advisorLines").is_some() {
+        return Err(Failure::usage(
+            "an Advisor with a mode cannot sign off pull requests",
+        ));
+    }
     crate::bots::advisor::advises::checked(call, bot)?;
     let agent = bot["agent"].as_str().unwrap_or_default();
     for (model, effort) in [("model", "effort"), ("workerModel", "workerEffort")] {

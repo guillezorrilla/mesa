@@ -10,7 +10,7 @@ import { useCompanyBots } from './useCompanyBots';
 /** The template New bot opens on when none is asked for, and the one the bots tour opens it on. */
 const FIRST = 'ci-failures';
 const GUIDED = 'pr-review';
-export const ADVISOR = 'advisor';
+const ADVISOR = 'advisor';
 const watchesTickets = (id: string) => id === 'ticket-triage' || id === 'bug-investigation';
 
 /** What New bot can start from: an empty bot, a look at the sessions, the company's bots, or a template, a suggestion or a company bot by its id. */
@@ -25,6 +25,7 @@ type Draft = {
   on?: readonly string[];
   /** An advisor's Advises, as `mesa bots set` takes it. */
   advises?: string | null;
+  advisorMode?: BotTemplate['advisorMode'];
   view?: string;
   watch?: string;
   channel?: string;
@@ -110,7 +111,7 @@ export function useNewBot(props: {
     (choice?.kind === 'template' ? listed.find(({ id }) => id === choice.id) : undefined);
 
   const draft = (choice && drafts[keyOf(choice)]) ?? {};
-  const advisor = template?.id === ADVISOR;
+  const advisor = choice?.kind === 'template' && template?.id === ADVISOR;
   const general = project === GENERAL_PROJECT;
   const advises =
     draft.advises === undefined || draft.advises === 'this'
@@ -177,6 +178,8 @@ export function useNewBot(props: {
     retry: read.refresh,
     /** What an advisor advises; its project, as the template makes it, until changed. */
     advises,
+    advisor,
+    advisorMode: advisor ? (draft.advisorMode ?? template?.advisorMode) : undefined,
     wrong,
     /** Something it needs is missing, but can be connected once the bot is there. */
     later,

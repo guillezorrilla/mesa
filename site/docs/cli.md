@@ -482,7 +482,7 @@ Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tm
 
 ## bots
 
-### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--advises <string>] [--view <string>] [--connect-later] [--dry-run]`
+### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--advisor-mode <string>] [--advises <string>] [--view <string>] [--connect-later] [--dry-run]`
 
 Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
 
@@ -495,6 +495,7 @@ Make a bot: a named agent with goals, a purpose and a memory of its own, kept in
 - `--effort <string>`: The effort of its Home session; default: the agent's own
 - `--template <string>`: Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in
 - `--enable <string>`: With --template, its rules to switch on, such as failed-check,weekly; default: none
+- `--advisor-mode <string>`: With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)
 - `--advises <string>`: With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project
 - `--view <string>`: With a ticket template, watch this saved view independently of the chat project
 - `--connect-later`: With --template, make it though something it needs is not connected yet: its rules that are on start once it is
