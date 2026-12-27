@@ -22,6 +22,7 @@ use crate::sessions::window::tmux::Failed;
 
 const RECENT_MS: i64 = 24 * 60 * 60 * 1000;
 const FRESH_MS: i64 = 60_000;
+const PHONE_BURST_MS: i64 = 5_000;
 /// How old the kept listing may be when `claude agents` does not answer.
 const STALE_MS: i64 = 10 * FRESH_MS;
 use crate::sessions::record::store::GENERAL_PROJECT as GENERAL;
@@ -204,17 +205,24 @@ fn look(
     } else {
         None
     };
-    // A busy machine: `claude agents` did not answer in time, which says nothing of the sessions. The
-    // last listing stands in, and the next look asks again.
-    let asked = match kept {
-        Some(_) => None,
-        None => crate::sessions::native::discover::claude_listed(),
+    // A burst of transcript writes can invalidate the board several times within seconds.
+    // Use the provisional path here too: newer hooks win, and a kept process cannot
+    // start or end a session. The fallback look always outlives this short window.
+    let recent = if kept.is_none() && matches!(view, View::Phone) {
+        kept_listing(&listing_file, now_ms, PHONE_BURST_MS)?
+    } else {
+        None
     };
-    // It is only shown: nothing is saved, ended or started by what may be over by now.
-    let late = (kept.is_none() && asked.is_none()).then_some(());
-    let late = match late {
-        Some(()) => Some(kept_listing(&listing_file, now_ms, STALE_MS)?.unwrap_or_default()),
-        None => None,
+    let asked = if kept.is_none() && recent.is_none() {
+        crate::sessions::native::discover::claude_listed()
+    } else {
+        None
+    };
+    // If Claude failed to answer, a previous listing is safer than treating every agent as gone.
+    let late = if kept.is_none() && asked.is_none() && recent.is_none() {
+        Some(kept_listing(&listing_file, now_ms, STALE_MS)?.unwrap_or_default())
+    } else {
+        recent
     };
     let kept = kept.or(late.clone()).map(|(_, processes)| processes);
     let late = late.map(|(at, _)| at);
@@ -660,7 +668,7 @@ fn kept_listing(file: &Path, now_ms: i64, stale: i64) -> Option<Option<(i64, Vec
         return Some(None);
     }
     let at = ms(at)?;
-    if now_ms - at >= stale {
+    if !(0..stale).contains(&now_ms.saturating_sub(at)) {
         return Some(None);
     }
     Some(Some((at, processes.clone())))
@@ -1395,4 +1403,26 @@ fn stored(value: &Value) -> Option<Value> {
     Some(Value::Object(crate::sessions::record::store::parse_record(
         value,
     )?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phone_listing_expires_even_if_the_clock_moves_back() {
+        let path = std::env::temp_dir().join(crate::shared::state::uuid().unwrap());
+        let listing = json!({"at": "2026-01-01T00:00:00.000Z", "processes": []});
+        std::fs::write(&path, listing.to_string()).unwrap();
+        let at = ms(listing["at"].as_str().unwrap()).unwrap();
+        let cached = |delta| {
+            kept_listing(&path, at + delta, PHONE_BURST_MS)
+                .unwrap()
+                .is_some()
+        };
+        assert!(cached(4999));
+        assert!(!cached(5000));
+        assert!(!cached(-1));
+        std::fs::remove_file(path).unwrap();
+    }
 }
