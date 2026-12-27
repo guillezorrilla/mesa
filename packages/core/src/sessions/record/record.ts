@@ -44,7 +44,7 @@ const SessionRecordFields = z.strictObject({
   /** Its own model and effort (`mesa open --model --effort`), which a resume keeps; absent, the agent's default. */
   model: z.string().optional(),
   effort: z.string().optional(),
-  /** The mode Claude Code or Antigravity was in last: what it starts in again, in either view. */
+  /** The last permission mode or Codex approval preset, kept in either view. */
   agentMode: z.string().optional(),
   /** Claude's native background handle; its terminal is only a view of that process. */
   backgroundId: z
@@ -56,6 +56,8 @@ const SessionRecordFields = z.strictObject({
   agentSessionId: z.string().optional(),
   /** The conversation a Structured fork starts as a copy of, until it has one of its own. */
   forkOf: z.string().optional(),
+  forkPoint: z.string().optional(),
+  forkCut: z.string().optional(),
   /**
    * How its agent runs (ADR-0029): `structured`, under `mesa host` in its window; absent or
    * `terminal`, the agent's own TUI.

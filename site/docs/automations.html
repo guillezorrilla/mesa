@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automations - Docs | Mesa</title>
+<meta name="description" content="Wake a bot after a failed check, refresh notes every morning or start a session when a ticket changes. See the rule and its run history side by side.">
+<link rel="canonical" href="https://mesaai.dev/docs/automations">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/docs/automations">
+<meta property="og:title" content="Automations - Docs | Mesa">
+<meta property="og:description" content="Wake a bot after a failed check, refresh notes every morning or start a session when a ticket changes. See the rule and its run history side by side.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a href="/features">Features</a><a aria-current="page" href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="repo" href="https://github.com/guillezorrilla/mesa">GitHub <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right" aria-hidden="true"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg></a>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><div class="docs">
+<aside><div class="search"><label><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg><input type="search" placeholder="Search docs" aria-label="Search docs" autocomplete="off" aria-controls="results"><kbd>⌘ K</kbd></label>
+<div id="results" aria-live="polite" hidden></div></div>
+<button type="button" id="browse" aria-expanded="false" aria-controls="chapters">Browse docs</button>
+<nav id="chapters" aria-label="Documentation"><details ><summary><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rocket" aria-hidden="true"><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"></path><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"></path><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05"></path></svg>Getting started<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary><a href="/docs" >Quick start</a><a href="/docs/agents" >Coding agents and sign-in</a><a href="/docs/projects" >Projects and repositories</a><a href="/docs/profiles" >Profiles and backups</a><a href="/docs/concepts" >Key concepts</a></details><details open><summary><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bot" aria-hidden="true"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg>Bots and Slack<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary><a href="/docs/bots" >Bots and Slack</a><a href="/docs/templates" >Bot templates and suggestions</a><a href="/docs/slack" >Connect Slack</a><a href="/docs/goals" >Goals and schedules</a><a href="/docs/bot-work" >Bot inbox and memory</a><a href="/docs/automations" aria-current="page">Automations</a></details><details ><summary><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-panels-top-left lucide-layout" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9h18"></path><path d="M9 21V9"></path></svg>Sessions and workers<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary><a href="/docs/board" >Session Board and Office</a><a href="/docs/sessions" >Sessions and workers</a><a href="/docs/lifecycle" >Queue, switch and resume</a><a href="/docs/chat" >Chat and Terminal</a><a href="/docs/crew" >Workers, tasks and gates</a><a href="/docs/prompts" >Saved prompts and guardrails</a><a href="/docs/sharing" >Session sharing</a></details><details ><summary><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code-xml lucide-code-2" aria-hidden="true"><path d="m18 16 4-4-4-4"></path><path d="m6 8-4 4 4 4"></path><path d="m14.5 4-5 16"></path></svg>Code and review<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary><a href="/docs/files" >Files and editor</a><a href="/docs/browser" >Browser and annotations</a><a href="/docs/worktrees" >Git worktrees and cleanup</a><a href="/docs/tickets" >Tasks and tickets</a><a href="/docs/changes" >Diffs and review notes</a><a href="/docs/reviews" >Git and reviews</a><a href="/docs/drafts" >Pull request drafts</a><a href="/docs/local-logs" >Local logs and checks</a><a href="/docs/logs" >Cloud logs</a></details><details ><summary><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-book-open" aria-hidden="true"><path d="M12 5v16"></path><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"></path></svg>Memory and decisions<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary><a href="/docs/vault" >Project memory</a><a href="/docs/vault-care" >Vault health and cleanup</a><a href="/docs/history" >History and daily notes</a><a href="/docs/rewind" >Weekly Rewind and receipts</a><a href="/docs/sources" >Connections and imports</a><a href="/docs/skills" >Skills and instructions</a><a href="/docs/decisions" >Faro and Advisors</a></details><details ><summary><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-monitor-smartphone" aria-hidden="true"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"></path><path d="M10 19v-3.96 3.15"></path><path d="M7 19h5"></path><rect width="6" height="10" x="16" y="12" rx="2"></rect></svg>Devices and usage<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary><a href="/docs/iphone" >Mesa for iPhone</a><a href="/docs/machines" >Remote machines</a><a href="/docs/code-hosts" >Remote code sign-in</a><a href="/docs/usage" >Usage and limits</a><a href="/docs/notifications" >Notifications and sleep</a></details><details ><summary><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-building-complex lucide-building-2" aria-hidden="true"><path d="M10 12h4"></path><path d="M10 8h4"></path><path d="M14 21v-3a2 2 0 0 0-4 0v3"></path><path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"></path><path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"></path></svg>For teams<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary><a href="/docs/enterprise" >Enterprise</a><a href="/docs/company-setup" >Company setup</a><a href="/docs/company-people" >On a work Mac</a><a href="/docs/company-sign-in" >Work sign-in</a><a href="/docs/audit-log" >Audit log</a></details><details ><summary><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-library" aria-hidden="true"><path d="m16 6 4 14"></path><path d="M12 6v14"></path><path d="M8 8v12"></path><path d="M4 4v16"></path></svg>Reference<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary><a href="/docs/settings" >Settings directory</a><a href="/docs/shortcuts" >Keyboard shortcuts</a><a href="/docs/updates" >Updates and diagnostics</a><a href="/docs/cli" >CLI reference</a><a href="/docs/troubleshooting" >Troubleshooting</a><a href="/docs/privacy" >Privacy</a></details></nav></aside>
+<article class="prose"><div class="tools"><a href="/docs">Docs</a><span>/</span><span>Bots and Slack</span><a href="/docs/automations.md">Raw Markdown</a><button type="button" data-copy="/docs/automations.md"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>Copy Markdown</button></div>
+<h1>Automations</h1>
+
+<details class="mobile-toc"><summary>On this page</summary><nav aria-label="Jump to section"><a href="#set-up-a-rule">Set up a rule</a><a href="#check-a-run">Check a run</a><a href="#cli-rules">CLI rules</a><a href="#change-aware-refresh">Change-aware refresh</a></nav></details>
+<p>Wake a bot after a failed check, refresh notes every morning or start a session when a ticket changes. See the rule and its run history side by side.</p>
+<h2 id="set-up-a-rule">Set up a rule</h2>
+<p>Open <strong>Automations &gt; Add automation</strong>. Pick a project and a trigger such as a schedule, file change, session state, pull request or ticket event. Choose an action and keep the approval step for work you want to review.</p><a class="screen" href="/img/automations.webp" aria-label="Enlarge screenshot. A morning briefing awaits approval next to the rule and its run history."><img loading="lazy" src="/img/automations.webp" alt="A morning briefing awaits approval next to the rule and its run history."></a>
+<p>Save the rule. Install the background scheduler separately if it is off. Keep the machine awake when a run is due.</p>
+<h2 id="check-a-run">Check a run</h2>
+<p>Select a rule to see its run history. <strong>Needs you</strong> surfaces approval requests, failures and held runs. Inspect the reason before approving or resuming. Disable the rule to stop future runs.</p>
+<h2 id="cli-rules">CLI rules</h2>
+<p>Automations are optional, profile-local rules. With none defined, Mesa behaves as before. Rule management is available in the Automations screen and with <code>mesa automations list|add|edit|remove|enable|disable --json</code>. Creating or enabling a rule never installs a scheduler or starts a run. Install, uninstall, status and pending approvals are also available there.</p>
+<p>Add one rule as YAML or JSON:</p>
+<pre><code class="language-sh">mesa --profile work automations add '{name: refresh-docs, project: lantern-cove, when: cron, cron: &quot;*/2 * * * *&quot;, run: refresh, notes: false, agent: claude, guardrail: ask}' --json
+mesa --profile work automations list --json
+mesa --profile work automations disable refresh-docs --json
+mesa --profile work automations enable refresh-docs --json
+mesa --profile work automations remove refresh-docs --json
+</code></pre>
+<p>The private file is <code>~/.mesa/work/automations.yaml</code>, an array of rules. Rule names are unique ignoring case; the project must already be registered. In the app, Add automation asks for a trigger, action, and permission. Notes start off, the agent defaults to Claude Code, and permission starts at Ask. Removing asks for confirmation.</p>
+<table>
+<thead>
+<tr>
+<th>Trigger</th>
+<th>Required detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>when: cron</code></td>
+<td><code>cron: &quot;*/2 * * * *&quot;</code>: minute, hour, day of month, month, weekday</td>
+</tr>
+<tr>
+<td><code>when: file</code></td>
+<td><code>file: docs/spec.md</code>: path within the project</td>
+</tr>
+<tr>
+<td><code>when: state</code></td>
+<td><code>state: idle</code>: working, waiting-permission, waiting-question, idle, done or failed</td>
+</tr>
+<tr>
+<td><code>when: pr</code></td>
+<td><code>pr: check-failed</code>: opened, check-failed, checks-passed, review-asked (your review), review or comment, on an open pull request of the project</td>
+</tr>
+<tr>
+<td><code>when: ticket</code></td>
+<td>optional <code>view: Sprint</code>: one of the project's followed ticket views; without it, every followed view</td>
+</tr>
+</tbody>
+</table>
+<p>A pull request rule reads the project's forge from its <code>origin</code> remote: GitHub with <code>gh</code>, Bitbucket Cloud with <code>twg</code> (<code>mesa prs setup</code> shows whether each is ready). Each tick lists the open pull requests with their checks, reviews and comments; Bitbucket's failed checks are the head commit's build statuses. A fork's pull request never triggers. The first look records what is there and queues nothing; each later event queues one run, once. A CLI that is missing, signed out or not answering queues nothing, and <code>automations status --json</code> shows it under <code>forges</code>.</p>
+<p>A ticket rule reads the project's followed ticket views through its tracker, as <code>mesa tickets &lt;project&gt;</code> does. Each view's first read records what it lists and queues nothing; each ticket that newly appears in a watched view then queues one run, once. A project that follows no view, or whose source is not connected or needs a reconnect, queues nothing, and <code>automations status --json</code> shows it under <code>trackers</code>.</p>
+<p>An event rule's run knows its event. A <code>pr</code> run's goal or prompt is followed by the block PR events write: the pull request's link, the event, the check's name or the author, and quoted text only from a trusted author (GitHub's owners, members and collaborators) inside the untrusted-text fence; a Bitbucket author is named but never quoted. <code>run: open</code> on a <code>pr</code> rule starts the session in a worktree on the pull request's branch, unless an unended session already holds that branch: then the event is typed into it as a PR event would be, only while it is idle, with a decision receipt of the board's placement, and the run fails saying why when it is not. <code>run: open</code> on a <code>ticket</code> rule starts as <code>mesa open --from &lt;ticket id&gt;</code> does, the rule's goal after the ticket's. The run's receipt names the event id under <code>event</code>.</p>
+<p>Cron supports numeric values, <code>*</code>, comma lists, inclusive ranges and positive steps. Weekday 0 or 7 means Sunday. It uses local time. Invalid ranges, missing detail, unknown fields and details for a different trigger or action are refused before writes.</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Details</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>run: skill</code></td>
+<td>Required <code>skill</code>; optional <code>args</code> array, each a literal argument</td>
+</tr>
+<tr>
+<td><code>run: send</code></td>
+<td>Required Mesa <code>session</code> ID and <code>prompt</code></td>
+</tr>
+<tr>
+<td><code>run: open</code></td>
+<td>Required <code>goal</code></td>
+</tr>
+<tr>
+<td><code>run: refresh</code></td>
+<td>Optional <code>notes: false</code> to avoid notes runs</td>
+</tr>
+<tr>
+<td><code>run: ask</code></td>
+<td>Required <code>bot</code> and <code>prompt</code>: what <code>mesa bots ask</code> would type into the bot's Home</td>
+</tr>
+</tbody>
+</table>
+<p>Skill, Open and Refresh can specify <code>agent: claude</code> or <code>agent: codex</code>. Every rule must explicitly choose <code>guardrail: ask</code> or <code>guardrail: allow</code>, except a bot's, which starts as <code>allow</code>; Allow never implies overriding Mesa's blocking guardrails. An absent <code>enabled</code> means true.</p>
+<p>A <code>run: ask</code> rule belongs to its bot. It takes the bot's project when none is given (General for a bot with none, on a <code>cron</code> or <code>state</code> trigger), follows the bot's new name, is listed under <code>rules</code> by <code>mesa bots show &lt;name&gt; --json</code>, and is turned off when the bot is removed. A run opens the bot's Home when there is none. While the Home works or waits on the person the run stays queued, by the rule PR events use, and a <code>cron</code> rule has one waiting run at most. With <code>guardrail: ask</code> each run also shows in the Inbox until it is approved or cancelled. A bot's own sessions cannot add or change a rule: it proposes one in its chat.</p>
+<p>A bot's Heartbeat and check-ins are such rules too, with a <code>preset</code> in place of the prompt. <code>mesa bots heartbeat</code> and <code>mesa bots checkins</code> make them and <code>mesa automations add</code> refuses one. A bot cannot add, change or remove a rule: it proposes one (<code>mesa bots propose rule</code>), and the person applies it. A run that is not to happen now ends as <code>skipped</code> with its reason: <code>busy</code> (a Heartbeat only), <code>paused</code>, <code>budget</code> or <code>no active goal</code>.</p>
+<p>While a bot is paused its other rules' runs stay queued, one per rule: what a <code>pr</code>, <code>ticket</code>, <code>state</code> or <code>file</code> rule would see next is left for the ticks after <code>mesa bots resume</code>.</p>
+<h2 id="change-aware-refresh">Change-aware refresh</h2>
+<p><code>mesa import refresh --project &lt;slug&gt; --changed-only [--no-notes] --json</code> checks every selected item before writing. It compares <a href="https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-get">Confluence <code>version.number</code></a>, <a href="https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get">Jira <code>fields.updated</code></a>, <a href="https://developers.notion.com/reference/page">Notion <code>last_edited_time</code></a>, <a href="https://developer.clickup.com/reference/gettask">ClickUp <code>date_updated</code></a> (a task's, or a Doc page's), <a href="https://linear.app/developers/graphql">Linear <code>updatedAt</code></a> (an issue's, project's, or document's), and the SHA-256 of a web page's HTML. Native unchanged items need only a metadata GET; public web pages need a GET to hash their content. Each snapshot keeps the revision of the content actually fetched. Legacy snapshots without one refresh once to seed it.</p>
+<p>One receipt lists checked, skipped, and refreshed ids. Skipped items create no snapshot and run no agent. All source reads must succeed before the first snapshot write; an inaccessible item leaves earlier snapshots and notes intact. Changed notes run in batches of at most 50, preserving the existing locked-note and <code>&lt;!-- keep --&gt;</code> behavior. Change-aware notes use Claude by default, even if the project's default is Antigravity. The core caller may explicitly choose Codex. Write notes can be turned off.</p>
+<p>The project's Context tab has <strong>Refresh changed items</strong> and shows the last check's counts. Ordinary per-item Refresh and CLI refresh without <code>--changed-only</code> keep their prior behavior. A failed notes run leaves its new snapshots and reports the failure. Changed notes are marked pending in the profile before snapshot writes. The next check still preflights every source, then retries failed or unattempted notes from the existing snapshots, without creating duplicate snapshots. <code>notesRetried</code> lists those ids. Locked notes stay pending until unlocked; Write notes off leaves pending work alone.</p>
+<p>Install explicitly after adding rules:</p>
+<pre><code class="language-sh">mesa --profile work automations install --json
+mesa --profile work automations status --json
+mesa --profile work automations approve RUN_ID --json
+mesa --profile work automations cancel RUN_ID --json
+mesa --profile work automations uninstall --json
+</code></pre>
+<p>Installation creates only <code>~/Library/LaunchAgents/com.mesa.automations.work.plist</code> in the logged-in user's GUI domain. It calls the same absolute Mesa CLI, with an explicit PATH, UTF-8 locale and profile working directory, every 30 seconds. Source tokens stay in that user's Keychain. The app can be closed. <code>automations tick --json</code> runs one observation/dispatch pass when installed; otherwise it is inert.</p>
+<p>Cron uses local time. Restricted day-of-month and weekday fields match either one. Missed schedule occurrences coalesce to the latest due minute; a restart does not replay every missed interval. Files and Faro state transitions establish a baseline on their first observation. Polling cannot detect a change reverted before the next tick. One profile worker runs queued actions serially. Ask creates a saved pending approval; approving it lets that occurrence pass an ask, but never bypasses a block. Allow still uses the project's normal guardrail.</p>
+<p>The Automations screen shows pending approvals and recent runs. The project Context tab shows its refresh rules and their saved last results. Board sessions show the rule that created them. A removed, disabled or changed definition cannot launch its saved queued action. Pending approvals survive a restart. After an interrupted worker, in-progress actions are marked failed with an uncertain outcome and are not replayed automatically.</p>
+<p>Uninstall cancels waiting work, unloads this profile's job, removes its plist and stops sessions created by its automation runs. Existing sessions that received a send remain yours. If an owned tick is still stopping, the command reports that and can be retried. It preserves other jobs and profiles. Runtime state and audit receipts remain as history until you remove the disposable profile and vault. Each automation audit links its normal action receipt; each refresh has one separate refresh audit with item counts. Routine audit entries do not populate meaningful project history.</p>
+<p>Failures stay in the private run ledger and appear in the Inbox with the source's reconnect or Notion re-share guidance. Review automation opens its saved history. Earlier snapshots and notes survive a source preflight failure. Notification Settings has an Automation failure delivery choice; quiet mode and muted kinds apply to background delivery too.</p>
+<p>A bundled Mesa app supplies its notification executable when installing from the app. For an installation from a terminal before packaging, set <code>MESA_NOTIFICATION_HELPER</code> to the absolute <code>Mesa.app/Contents/MacOS/mesa-desktop</code> executable when running <code>automations install</code>. The job retains that path in its private plist. It posts notifications through a short-lived notification-only process without opening the desktop or asking for permission. Enable notifications in bundled Mesa first. <code>mesa notifications deliver --json</code> reports unavailable/denied delivery as well as accepted attempts; the Inbox keeps the notice in every case.</p>
+<p>The app and scheduler claim each notice through the same durable Inbox owner before attempting native delivery. A restart does not repeat a claimed attempt. If macOS rejects a send after the claim, only the banner is lost; the Inbox remains. A missing helper or denied permission leaves the notice pending. Notification clicks retain their profile and open Automations for a failed rule.</p>
+
+<div class="related"><strong>Related commands</strong><a href="/docs/cli#automations">mesa automations</a></div>
+
+<nav class="pager" aria-label="More guides"><a href="/docs/bot-work"><small>Previous</small>Bot inbox and memory</a><a href="/docs/board"><small>Next</small>Session Board and Office</a></nav></article>
+<nav class="outline" aria-label="On this page"><b>On this page</b><a href="#set-up-a-rule">Set up a rule</a><a href="#check-a-run">Check a run</a><a href="#cli-rules">CLI rules</a><a href="#change-aware-refresh">Change-aware refresh</a></nav></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

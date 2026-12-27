@@ -12,7 +12,9 @@ export function restoredFilters(filters: CloudFilters, gcp: Pick<GcpLogs, 'proje
   let next = filters;
   const envs = Object.keys(gcp.envs);
   if (next.env && next.env !== ALL_ENVS && !envs.includes(next.env)) {
-    notes.push(`The env ${next.env} is no longer set up: showing ${envs[0] ?? 'every env'}.`);
+    notes.push(
+      `The environment ${next.env} is no longer available. Showing ${envs[0] ?? 'all environments'}.`,
+    );
     next = { ...next, env: undefined };
   }
   const gone = (next.projects ?? []).filter((p) => !gcp.projects.includes(p));

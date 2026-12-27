@@ -103,7 +103,7 @@ test('Sessions says where a first message goes for a name, and turns naming off'
   await click(nav('Sessions'));
   const toggle = document.getElementById('sessions-auto-name');
   expect(toggle?.getAttribute('aria-checked')).toBe('true');
-  expect(toggle?.closest('[data-setting-row]')?.textContent).toContain('to Anthropic');
+  expect(toggle?.closest('[data-setting-row]')?.textContent).toContain('to its agent');
   await click(toggle ?? undefined);
   expect(sets(calls)).toEqual([['sessions.autoName', 'false']]);
 });

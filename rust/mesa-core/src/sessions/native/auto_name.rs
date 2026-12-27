@@ -1,6 +1,7 @@
 //! sessions/native/auto-name.ts `autoName` (`mesa rename <session> --auto`): a name for a session
-//! no one has named, one Claude Haiku ask (agents/ask.rs) over what the person
-//! asked it, or over its ticket's title after the ticket's branch, kept as its `agentName`.
+//! no one has named, one cheap ask (agents/ask.rs `ask_cheap`) to the session's agent (falling back
+//! to another allowed agent when it is missing or fails) over what the person asked it, or over its
+//! ticket's title after the ticket's branch, kept as its `agentName`.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -114,10 +115,31 @@ fn source_of(call: &Call, r: &Map<String, Value>) -> Option<Vec<String>> {
     )
 }
 
-/// Refuses to ask Claude for a name when the company does not let Mesa, or the person turned it off.
-fn allowed(call: &Call) -> Result<(), crate::cli::output::Failure> {
-    crate::agents::ask::allowed("claude")?;
+/// The agents the company lets Mesa ask for a session's name, or why naming is refused.
+fn allowed_agents() -> Result<Vec<&'static str>, crate::cli::output::Failure> {
+    crate::profile::managed::rules::on("headless.enabled")?;
     crate::profile::managed::rules::on("sessions.autoName")?;
+    let Some(managed) = crate::profile::managed::current()? else {
+        return Ok(crate::profile::config::AGENTS.to_vec());
+    };
+    crate::signin::allows(&managed)?;
+    let permitted: Vec<&'static str> = crate::profile::config::AGENTS
+        .iter()
+        .copied()
+        .filter(|agent| crate::profile::managed::agents::allowed(&managed, agent))
+        .collect();
+    if permitted.is_empty() {
+        return Err(crate::profile::managed::rules::blocked(
+            "agents.allowed",
+            "No agent is allowed",
+        ));
+    }
+    Ok(permitted)
+}
+
+/// Refuses to ask an agent for a name when the company does not let Mesa, or the person turned it off.
+fn allowed(call: &Call) -> Result<(), crate::cli::output::Failure> {
+    allowed_agents()?;
     let config = crate::hooks::command::config_if_any(call).flatten();
     match config.is_some_and(|config| config["sessions"]["autoName"] == false) {
         true => Err(crate::cli::output::Failure::usage(
@@ -125,6 +147,30 @@ fn allowed(call: &Call) -> Result<(), crate::cli::output::Failure> {
         )),
         false => Ok(()),
     }
+}
+
+/// The order of agents to ask for a session's name: the session's own agent first, then the
+/// profile's default agent, then the other permitted agents as fallbacks.
+fn candidates(
+    record: &Map<String, Value>,
+    config: Option<&Value>,
+    permitted: &[&'static str],
+) -> Vec<&'static str> {
+    let mut order = Vec::with_capacity(permitted.len());
+    let mut push = |name: Option<&str>| {
+        if let Some(name) = name
+            && let Some(&agent) = permitted.iter().find(|&&a| a == name)
+            && !order.contains(&agent)
+        {
+            order.push(agent);
+        }
+    };
+    push(record.get("agent").and_then(Value::as_str));
+    push(config.and_then(|c| c["defaultAgent"].as_str()));
+    for &agent in permitted {
+        push(Some(agent));
+    }
+    order
 }
 
 /// `mesa rename <session> --auto` (inspect.ts `autoName`): the record, named when it could
@@ -184,7 +230,7 @@ pub fn answer(call: &Call, id: &str) -> Option<ExitCode> {
     ))
 }
 
-/// `autoName` past `nameable`: the ask claimed (`nameAsked`) before Haiku is asked, so two
+/// `autoName` past `nameable`: the ask claimed (`nameAsked`) before an agent is asked, so two
 /// calls at once ask once; the record as it ends.
 fn name(
     call: &Call,
@@ -195,6 +241,9 @@ fn name(
     if allowed(call).is_err() {
         return Some(found.clone());
     }
+    let Ok(permitted) = allowed_agents() else {
+        return Some(found.clone());
+    };
     let ask = name_ask(found);
     let mut claimed = false;
     let record = crate::sessions::record::store::edit(dir, id, |current| {
@@ -228,8 +277,14 @@ fn name(
         .map(|t| crate::shared::text::redact::whole(t, &home, &secrets))
         .collect();
     let prompt = ask_text(&asked, title.is_some());
-    let reply = crate::agents::ask::ask(call, "claude", "haiku", &prompt, ASK_SECONDS, None);
-    let Some(slug) = reply.ok().and_then(|r| slug_name(&r)) else {
+    let mut reply = None;
+    for agent in candidates(&record, config.as_ref(), &permitted) {
+        if let Ok(said) = crate::agents::ask::ask_cheap(call, agent, &prompt, ASK_SECONDS) {
+            reply = Some(said);
+            break;
+        }
+    }
+    let Some(slug) = reply.and_then(|r| slug_name(&r)) else {
         return Some(record);
     };
     // Its own key only: lc-12-tide-alarm is not a name for lc-1.
@@ -241,7 +296,7 @@ fn name(
         }
         _ => slug,
     };
-    // A name given while Haiku was asked wins.
+    // A name given while the agent was asked wins.
     let named = crate::sessions::record::store::edit(dir, id, |current| {
         if nameable(current) {
             current.insert("agentName".into(), json!(agent_name));
@@ -277,5 +332,36 @@ mod tests {
         assert_eq!(slug_name(""), None);
         assert_eq!(branch_of("owner/repo#12"), "issue-12");
         assert_eq!(branch_of("LC-12"), "lc-12");
+    }
+
+    #[test]
+    fn candidates_try_the_sessions_agent_then_default_then_the_rest() {
+        let all = crate::profile::config::AGENTS;
+        let rec = |agent: &str| {
+            let mut m = Map::new();
+            m.insert("agent".into(), json!(agent));
+            m
+        };
+        let cfg = json!({"defaultAgent": "claude"});
+        assert_eq!(
+            candidates(&rec("codex"), Some(&cfg), all),
+            ["codex", "claude", "antigravity"]
+        );
+        assert_eq!(
+            candidates(&rec("antigravity"), Some(&cfg), all),
+            ["antigravity", "claude", "codex"]
+        );
+        assert_eq!(
+            candidates(
+                &rec("terminal"),
+                Some(&json!({"defaultAgent": "codex"})),
+                all
+            ),
+            ["codex", "claude", "antigravity"]
+        );
+        assert_eq!(
+            candidates(&rec("claude"), Some(&cfg), &["codex", "antigravity"]),
+            ["codex", "antigravity"]
+        );
     }
 }

@@ -56,9 +56,14 @@ fn busy(call: &Call, bot: &Value, old: Option<&str>) -> Result<Option<&'static s
     }
     let invalid = |message: String| Failure::new("invalid_config", message);
     let queue = crate::phone::answer::queue_file(call).map_err(invalid)?;
-    let queued = crate::phone::serve::queue::all(&queue).map_err(invalid)?;
+    let queued = crate::sessions::input::queue::all(&queue).map_err(invalid)?;
     if old.is_some_and(|old| queued.iter().any(|m| m["session"] == old)) {
         return Ok(Some("has messages queued from the phone"));
+    }
+    let terminal = crate::sessions::input::queue::terminal(call);
+    let queued = crate::sessions::input::queue::all(&terminal).map_err(invalid)?;
+    if old.is_some_and(|old| queued.iter().any(|m| m["session"] == old)) {
+        return Ok(Some("has messages queued for its next turn"));
     }
     // Its pause ended the turn, which Claude Code logs nothing of.
     if store::is_paused(bot) {

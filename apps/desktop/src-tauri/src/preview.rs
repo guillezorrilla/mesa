@@ -164,6 +164,9 @@ pub fn serve<R: Runtime>(
     context: UriSchemeContext<'_, R>,
     request: tauri::http::Request<Vec<u8>>,
     responder: tauri::UriSchemeResponder,
+    read: impl FnOnce(&AppHandle<R>, Option<String>, &[String]) -> Result<Value, String>
+        + Send
+        + 'static,
 ) {
     let app = context.app_handle().clone();
     let label = context.webview_label().to_owned();
@@ -172,7 +175,7 @@ pub fn serve<R: Runtime>(
         let previews = app.state::<Previews>();
         let given = asset_of(&label, request.uri())
             .and_then(|asset| previews.command(&label, &asset))
-            .and_then(|(machine, args)| crate::mesa_on(&app, machine, &args, None, None).ok())
+            .and_then(|(machine, args)| read(&app, machine, &args).ok())
             .map(|envelope| envelope["data"].clone());
         if let Some(folder) = given.as_ref().and_then(|data| data["asks"].as_str()) {
             if previews.asks(&label, folder) {

@@ -42,6 +42,7 @@ fn run(
     config: Value,
     input: String,
     code: Option<(String, String)>,
+    agent: &str,
     model: Option<&str>,
     on_start: &dyn Fn(&str) -> Option<()>,
 ) -> Option<Result<Record, ExitCode>> {
@@ -49,7 +50,7 @@ fn run(
         skill: SKILL,
         project: Some(crate::sessions::start::launch::GENERAL),
         session: None,
-        agent: None,
+        agent: Some(agent),
         args: &[],
         input: Some(input),
         code,
@@ -74,7 +75,13 @@ fn answer_query(answer: &str) -> Option<String> {
 }
 
 /// `logs query` past its checks (logs/cloud/gcp.rs): the entries read, then `queryFromWords`.
-pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Option<ExitCode> {
+pub fn from_words(
+    call: &Call,
+    config: Value,
+    gcp: &Value,
+    query: &Query,
+    agent: Option<&str>,
+) -> Option<ExitCode> {
     let json = call.json;
     let read = match q::cloud_logs(gcp, query, crate::shared::state::now_ms()) {
         Ok(read) => read,
@@ -118,12 +125,14 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
         &data_fence("text", &named),
     ]
     .join("\n");
-    let done = match run(call, config, input, None, None, &|_| Some(()))? {
+    let agent = general_agent(&config, agent);
+    let done = match run(call, config, input, None, &agent, None, &|_| Some(()))? {
         Ok(done) => done,
         Err(code) => return Some(code),
     };
     let done = Value::Object(done);
-    let info = crate::sessions::run::skill::run_info(done.as_object()?);
+    let mut info = crate::sessions::run::skill::run_info(done.as_object()?);
+    info.insert("agent".into(), json!(agent));
     let output = text_of(&done["output"]).unwrap_or_default();
     let found = answer_query(&output);
     let problem = match &found {
@@ -155,8 +164,19 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
     }
 }
 
+/// General has no project override. Use the same agent for the launch and its recorded turn.
+fn general_agent(config: &Value, requested: Option<&str>) -> String {
+    requested
+        .unwrap_or_else(|| config["defaultAgent"].as_str().unwrap_or("claude"))
+        .to_owned()
+}
+
 /// `logs ask` (cloud-service.ts `ask`).
 pub fn ask(call: &Call) -> Option<ExitCode> {
+    let agent = match crate::logs::cloud::agent::requested(call) {
+        Ok(agent) => agent,
+        Err(code) => return Some(code),
+    };
     let json = call.json;
     let query = match q::from_call(call) {
         Ok(query) => query,
@@ -172,7 +192,22 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     };
     let logs = &config["logs"];
     let mask = logs["mask"] != json!(false);
-    let ask_model = logs["askModel"].as_str().map(str::to_owned);
+    let agent = general_agent(&config, agent);
+    let named = call.values.value("code");
+    if agent != "claude"
+        && named.is_some_and(|name| {
+            !matches!(name, "general" | crate::sessions::start::launch::GENERAL)
+        })
+    {
+        return Some(usage_error(
+            json,
+            "Only Claude can read project code during Ask. Use --agent claude or omit --code.",
+        ));
+    }
+    let ask_model = logs["askModel"]
+        .as_str()
+        .filter(|_| agent == "claude")
+        .map(str::to_owned);
     let mut read_query = query.clone();
     read_query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
     let now = crate::shared::state::now_ms();
@@ -202,7 +237,6 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
             return Some(usage_error(json, &message));
         }
     }
-    let named = call.values.value("code");
     if named.is_some() && caller.in_window {
         let message = "Naming the code an Ask reads (--code) is a person's to do: from the app, or a terminal outside a Mesa session";
         return Some(usage_error(json, message));
@@ -235,7 +269,11 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
             })
             .collect(),
     };
-    let code = code_project(&logs["fixProjects"], &refs, named);
+    let code = if agent == "claude" {
+        code_project(&logs["fixProjects"], &refs, named)
+    } else {
+        None
+    };
     let filter = read
         .filters
         .iter()
@@ -289,6 +327,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         config.clone(),
         input,
         code_entry,
+        &agent,
         ask_model.as_deref(),
         &started,
     );
@@ -302,6 +341,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     let done = Value::Object(done);
     let session = done["session"].as_str().unwrap_or_default().to_owned();
     let mut info = crate::sessions::run::skill::run_info(done.as_object()?);
+    info.insert("agent".into(), json!(agent));
     if let Some(model) = &ask_model {
         info.insert("model".into(), json!(model));
     }
@@ -332,6 +372,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         "cited": cited,
         "queries": queries,
         "session": session,
+        "agent": agent,
     });
     if let Some(code) = &code {
         turn["code"] = json!(code);

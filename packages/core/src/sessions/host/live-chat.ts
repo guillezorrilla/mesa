@@ -4,6 +4,7 @@ import type { ChatActivity, ChatItem, SessionChat } from '../native/chat.js';
 /** One line of `mesa chat --follow`: the chat at the start, then each item as it changes. */
 export type ChatFollowLine =
   | ({ type: 'chat' } & SessionChat)
+  | { type: 'queue'; queue: NonNullable<SessionChat['queue']> }
   | { type: 'item'; item: ChatItem }
   /** The prompt suggestion changed: a new one, or null once a message is sent. */
   | { type: 'suggestion'; text: string | null }

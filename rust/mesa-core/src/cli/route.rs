@@ -2,9 +2,9 @@
 
 use std::process::ExitCode;
 
-pub fn dispatch(command: &str) -> Option<ExitCode> {
+pub fn dispatch(command: &str, hook_output: impl std::io::Write) -> Option<ExitCode> {
     match command {
-        "mesa" | "help" | "hook" => Some(crate::cli::prelude::run(command)),
+        "mesa" | "help" | "hook" => Some(crate::cli::prelude::run(hook_output)),
         "show" | "archive" | "unarchive" | "goal" | "read" | "unread" | "diff" | "interrupt"
         | "sessions" | "config" | "projects" | "answer" | "browser" | "files" | "force-start"
         | "fork" | "handoff" | "image" | "logs" | "merge" | "panel" | "prompt" | "review"

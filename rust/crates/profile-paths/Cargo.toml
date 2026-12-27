@@ -7,7 +7,7 @@ publish = false
 description = "Rust port of `src/profile/paths.ts`"
 
 [dependencies]
-serde = "1"
+js-json = { path = "../js-json" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
 
 [lints.clippy]

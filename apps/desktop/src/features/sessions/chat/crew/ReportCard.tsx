@@ -1,8 +1,8 @@
 import type { ChildReport } from '@mesa/core';
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { YOU } from '../messages/ChatRow';
+import { useRowChoice } from '../reading/reading';
 import { CrewChatCard } from './CrewChatCard';
 import { ReportRow } from './ReportRow';
 
@@ -15,10 +15,10 @@ const needsYou = (report: ChildReport) =>
  * row per report (ReportRow), the first that needs you opened. Show as sent gives the prompt as
  * typed.
  */
-export function ReportCard(props: { reports: readonly ChildReport[]; text: string }) {
-  const [raw, setRaw] = useState(false);
+export function ReportCard(props: { id: string; reports: readonly ChildReport[]; text: string }) {
+  const [raw, setRaw] = useRowChoice(`raw:${props.id}`, false);
   const first = props.reports.findIndex(needsYou);
-  const [open, setOpen] = useState<number | undefined>(first < 0 ? undefined : first);
+  const [open, setOpen] = useRowChoice(`report:${props.id}`, first);
   const count = props.reports.length;
   return (
     <CrewChatCard
@@ -38,7 +38,7 @@ export function ReportCard(props: { reports: readonly ChildReport[]; text: strin
           variant="ghost"
           aria-pressed={raw}
           className="ml-auto h-7 text-xs"
-          onClick={() => setRaw((shown) => !shown)}
+          onClick={() => setRaw(!raw)}
         >
           {raw ? 'Show as card' : 'Show as sent'}
         </Button>
@@ -56,7 +56,7 @@ export function ReportCard(props: { reports: readonly ChildReport[]; text: strin
               key={index}
               report={report}
               open={open === index}
-              onToggle={() => setOpen(open === index ? undefined : index)}
+              onToggle={() => setOpen(open === index ? -1 : index)}
             />
           ))}
         </ul>

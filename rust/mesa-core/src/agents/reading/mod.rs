@@ -7,4 +7,5 @@ pub mod first_page;
 pub mod prompt_readers;
 pub mod run_result;
 pub mod screen;
+pub mod turn_stats;
 pub mod turns;

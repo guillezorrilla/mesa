@@ -1,0 +1,1 @@
+{"ok":true,"data":{"suggested":[{"name":"Errors and above","query":{"severity":"error"}},{"name":"HTTP server errors","query":{"filter":"httpRequest.status>=500"}}],"recent":[{"text":"Lantern Cove"},{"severity":"error"},{"filter":"httpRequest.status>=500"},{"text":"tide"},{"text":"harbour"}]}}

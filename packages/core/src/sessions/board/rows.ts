@@ -44,6 +44,8 @@ export type ManagedRow = { hasOutputLog?: boolean } & SessionRecord &
     takenOver?: TakenOver[];
     /** It has a conversation an agent swap would lose (hasConversation): it hands off instead. */
     conversation?: true;
+    /** Its agent assigns an id on the first message. Restore can reopen it before then. */
+    resumeEmpty?: true;
     /** Who placed its state, the rules or the chosen model, and that model's reply (#461). */
     supervision: Supervision;
     /**

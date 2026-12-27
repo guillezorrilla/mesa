@@ -11,15 +11,24 @@ import { GcloudFixPanel } from './GcloudFixPanel';
  */
 export function CloudReadAlert(props: {
   error?: CommandError;
+  title?: string;
   warnings?: readonly CloudWarning[];
   /** Reads again, for a failure and once a fix is done. */
   onRetry?: () => void;
 }) {
-  const details = props.error?.details as { fix?: string; action?: GcloudAction } | undefined;
+  const details = props.error?.details as
+    | { reason?: string; fix?: string; action?: GcloudAction }
+    | undefined;
   if (props.error)
     return (
       <RetryAlert
-        title="Cloud Logs could not be read"
+        title={
+          details?.reason === 'permission_denied'
+            ? 'This Google Cloud account needs access'
+            : details?.action === 'login'
+              ? 'Sign in to Google Cloud to continue'
+              : (props.title ?? 'Cloud logs could not be read')
+        }
         message={props.error.message}
         onRetry={props.onRetry}
       >
@@ -30,7 +39,7 @@ export function CloudReadAlert(props: {
   return (
     <Alert>
       <TriangleAlert aria-hidden className="text-state-waiting" />
-      <AlertTitle>Some of it could not be read</AlertTitle>
+      <AlertTitle>Some projects could not be read. Results may be incomplete.</AlertTitle>
       <AlertDescription className="grid gap-2">
         {props.warnings.map((w) => (
           <div key={`${w.project} ${w.message}`} className="grid gap-1">

@@ -56,6 +56,14 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
 /// The switched record, whether it switched, and its start's warning.
 type Switched = (Map<String, Value>, bool, Option<String>);
 
+/// Non-empty `agentSessionId` on `record`, when it has one.
+fn session_id(record: &Map<String, Value>) -> Option<&str> {
+    record
+        .get("agentSessionId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+}
+
 /// `switchView` of record `found` to view `to`.
 fn switch(
     call: &Call,
@@ -89,21 +97,14 @@ fn switch(
             "runs in Claude's background mode, which has no views",
         ));
     }
-    let Some(conversation) = text("agentSessionId").filter(|s| !s.is_empty()) else {
-        return Err(refuse(if agent == "claude" {
-            "has no Claude session id to resume"
-        } else {
-            "has no conversation yet; send it a message first"
-        }));
-    };
-    let transcript = match agent.as_str() {
-        "claude" => crate::usage::readers::transcript("claude", conversation).flatten(),
+    let conversation = session_id(&found);
+    if agent == "claude" && conversation.is_none() {
+        return Err(refuse("has no Claude session id to resume"));
+    }
+    let transcript = match (agent.as_str(), conversation) {
+        ("claude", Some(id)) => crate::usage::readers::transcript("claude", id).flatten(),
         _ => None,
     };
-    // `claude --resume` needs a transcript; the host starts a new conversation without one.
-    if to == "terminal" && agent == "claude" && transcript.is_none() {
-        return Err(refuse("has no conversation yet; send it a message first"));
-    }
     // Refused before the TUI stops: the host's `claude -p` would fail on it and end the session.
     if to == "structured"
         && transcript.is_some_and(|t| {
@@ -195,6 +196,7 @@ fn switch(
             .map_err(tmux)?;
         // shortcut: Codex and Antigravity list no processes, so their stop is the pane's.
         if agent == "claude"
+            && let Some(conversation) = conversation
             && let Some(pid) = crate::sessions::native::discover::claude_gone(conversation)
                 .ok_or_else(|| lost("claude's listing does not read"))?
         {
@@ -211,6 +213,7 @@ fn switch(
             if let Some(mode) = &mode {
                 current.insert("agentMode".into(), json!(mode));
             }
+            super::restart::prepare(ctx, &found, current, &folder);
             // Idle from now, as after a wake: the new process's hooks speak next.
             let mut state = current["lastState"].clone();
             state["state"] = json!("idle");
@@ -223,17 +226,9 @@ fn switch(
             true
         })
         .ok_or_else(|| lost("its record was not written"))?;
-        start_in_place(
-            call,
-            ctx,
-            &found,
-            record,
-            dir.as_deref(),
-            &folder,
-            conversation,
-        )
-        .ok_or_else(|| lost("its agent's start could not be prepared"))?
-        .map_err(refusal)
+        start_in_place(call, ctx, &found, record, dir.as_deref(), &folder)
+            .ok_or_else(|| lost("its agent's start could not be prepared"))?
+            .map_err(refusal)
     })();
     match started {
         Ok(warning) => {
@@ -261,8 +256,9 @@ fn switch(
     }
 }
 
-/// `startSession` in place with `resumeCommand` of `found`: its start's warning, or core's
-/// refusal; `None` for a step that could not be taken.
+/// `startSession` in place with `resumeCommand` when a conversation exists, else a fresh
+/// `startCommand` (with no goal): its start's warning, or core's refusal; `None` for a step that
+/// could not be taken.
 fn start_in_place(
     call: &Call,
     ctx: &Ctx,
@@ -270,12 +266,10 @@ fn start_in_place(
     record: Map<String, Value>,
     dir: Option<&str>,
     folder: &str,
-    conversation: &str,
 ) -> Option<Result<Option<String>, crate::sessions::start::launch::Refusal>> {
     let text = |k: &str| found.get(k).and_then(Value::as_str);
     let agent = text("agent")?;
     let project = text("project")?;
-    let dirs = crate::sessions::start::additional::dirs(found);
     let deny = crate::bots::advisor::link::deny_again(call, agent, found);
     let carried = crate::sessions::start::additional::carried(call, found)?;
     let skills = match dir {
@@ -283,26 +277,7 @@ fn start_in_place(
         None => None,
     };
     let codex_untrusted = crate::sessions::start::open::codex_untrusted(ctx, agent)?;
-    let reads = crate::bots::home::reads::of(found);
-    // Its own model and effort come again: they are the session's, not the conversation's.
-    let launch = agents::Launch {
-        defaults: &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &record),
-        model: text("model"),
-        effort: text("effort"),
-        reads: reads.as_deref(),
-    };
-    let command = |r: &Map<String, Value>| {
-        let resume = agents::Resume {
-            id: r.get("id")?.as_str()?,
-            logs: &ctx.logs,
-            conversation,
-            folder,
-            mode: text("mode"),
-            dirs: &dirs,
-            disallowed: &deny,
-        };
-        agents::resume_command(agent, &launch, &resume)
-    };
+    let command = |r: &Map<String, Value>| super::restart::command(ctx, r, folder, &deny);
     let start = crate::sessions::start::launch::Start {
         carried,
         additional: Vec::new(),

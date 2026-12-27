@@ -182,6 +182,9 @@ pub(super) fn script_steps(id: &str, code: &str) -> Option<Vec<Step>> {
     if steps.is_empty() {
         steps.push(tool(id, "script", "exec", String::new(), "running"));
     }
+    if let Some(first) = steps.first_mut() {
+        first.inspect.input = crate::agents::reading::turns::keep(code);
+    }
     for (nth, step) in steps.iter_mut().enumerate().skip(1) {
         step.id = format!("{id}:{nth}");
     }

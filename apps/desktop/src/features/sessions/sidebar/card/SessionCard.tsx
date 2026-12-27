@@ -30,6 +30,7 @@ import { clock } from '@/lib/time/clock';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import type { SessionLocation } from '../../start/useStartSession';
+import { SessionAgentIcon } from '../../state/SessionAgentIcon';
 import { stateTone } from '../../state/stateTone';
 import { HoverAction } from './HoverAction';
 import { limitLabel } from './limitLabel';
@@ -171,6 +172,7 @@ export function SessionCard(props: {
                 )}
               />
             )}
+            <SessionAgentIcon agent={session.agent} />
             {session.managed && <BotMark bot={session.bot} />}
             <span className={cn('truncate', unread && 'font-bold')}>{sessionTitle(session)}</span>
             {session.managed && session.sleeping && (

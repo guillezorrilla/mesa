@@ -8,12 +8,10 @@ use crate::cli::dispatch::Call;
 use crate::prs::list::pr::{Listed, Pr};
 use crate::prs::list::{changed, github, text};
 use crate::prs::reach::asked::Asked;
+use crate::prs::reach::bitbucket::WAIT;
 use crate::prs::reach::failure::{ReadFailure, brief};
 use crate::prs::reach::provider::cli_of;
 use crate::prs::setup::setup_row;
-
-/// What a person reads when Bitbucket answers that Mesa asked too much.
-const WAIT: &str = "Bitbucket asks Mesa to wait. Try again in a minute.";
 
 /// What one `mesa prs` lists, and what its projects share.
 pub(super) struct Look<'a> {

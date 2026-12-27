@@ -125,6 +125,8 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
         "agent",
         "agentSessionId",
         "forkOf",
+        "forkPoint",
+        "forkCut",
         "mode",
         "agentMode",
         "tmux",
@@ -142,6 +144,8 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
             None => r.shift_remove("agentSessionId"),
         };
         r.shift_remove("forkOf");
+        r.shift_remove("forkPoint");
+        r.shift_remove("forkCut");
         r.shift_remove("mode");
         r.shift_remove("agentMode");
         let mut tmux = r["tmux"].clone();

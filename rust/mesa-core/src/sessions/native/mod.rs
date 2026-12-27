@@ -6,4 +6,5 @@ pub mod conversation_search;
 pub mod discover;
 pub mod history;
 pub mod responses;
+mod work;
 pub mod worker_starts;

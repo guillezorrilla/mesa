@@ -23,7 +23,7 @@ export function SendNote({
   const text = outcome.result && sendNoteText(outcome.result);
   if (!text) return null;
   const status = outcome.result?.status;
-  if (status === 'blocked') return <ErrorNote text={text} />;
+  if (status === 'blocked' || status === 'uncertain') return <ErrorNote text={text} />;
   if (status === 'queued')
     return (
       <View className="flex-row items-center gap-2" accessible accessibilityLiveRegion="polite">

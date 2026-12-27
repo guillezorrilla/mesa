@@ -59,7 +59,7 @@ const button = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.includes(text));
 const q = (selector: string) => document.querySelector<HTMLElement>(selector) ?? undefined;
 const listed = () =>
-  [...document.querySelectorAll('[aria-label="GCP projects"] li')].map(
+  [...document.querySelectorAll('[aria-label="Google Cloud projects"] li')].map(
     (li) => li.textContent ?? '',
   );
 
@@ -146,12 +146,12 @@ test("a project's name alone switches to just it; a failed metrics import says w
   expect(toastTexts(byTestId)).toContainEqual(expect.stringContaining('no role on quay-ops-7'));
 });
 
-test("Errors with an env says its groups come from that env's logs; All envs reads Error Reporting", async () => {
+test("Errors with an env says its groups come from that env's logs; All environments reads Error Reporting", async () => {
   const { bridge: b, calls } = bridge();
   await renderWithMesa(<Harness />, b);
   await attached();
   expect(document.body.textContent).toContain('Errors in beta, grouped from its logs');
-  const env = document.querySelector<HTMLSelectElement>('[aria-label="Env"]');
+  const env = document.querySelector<HTMLSelectElement>('[aria-label="Environment"]');
   if (env) {
     env.value = '*';
     env.dispatchEvent(new Event('change', { bubbles: true }));
@@ -161,7 +161,7 @@ test("Errors with an env says its groups come from that env's logs; All envs rea
   expect(calls.filter((argv) => argv[2] === 'errors').at(-1)).toContain('--env=*');
 });
 
-test('Edit envs starts from the kept envs: one that is a suggestion comes back as it, checked; Save keeps the projects', async () => {
+test('Edit environments starts from the kept envs: one that is a suggestion comes back as it, checked; Save keeps the projects', async () => {
   const { bridge: b, calls } = fakeBridge({
     'logs envs': () =>
       envelope({
@@ -182,16 +182,20 @@ test('Edit envs starts from the kept envs: one that is a suggestion comes back a
     b,
   );
   await attached();
-  const rows = [...document.querySelectorAll('[aria-label="Suggested envs"] li')].map((li) => ({
-    name: li.querySelector<HTMLInputElement>('input[aria-label^="Env name"]')?.value,
-    on: li.querySelector('[role="checkbox"]')?.getAttribute('aria-checked'),
-  }));
+  const rows = [...document.querySelectorAll('[aria-label="Suggested environments"] li')].map(
+    (li) => ({
+      name: li.querySelector<HTMLInputElement>('input[aria-label^="Environment name"]')?.value,
+      on: li.querySelector('[role="checkbox"]')?.getAttribute('aria-checked'),
+    }),
+  );
   expect(rows).toEqual([
     { name: 'prod', on: 'true' },
     { name: 'sandbox', on: 'false' },
   ]);
-  expect(document.querySelector<HTMLInputElement>('[aria-label="Env name"]')?.value).toBe('beta');
-  await click(button('Save 2 envs'));
+  expect(document.querySelector<HTMLInputElement>('[aria-label="Environment name"]')?.value).toBe(
+    'beta',
+  );
+  await click(button('Save 2 environments'));
   await attached();
   expect(calls.find((argv) => argv[2] === 'setup')).toEqual([
     '--json',

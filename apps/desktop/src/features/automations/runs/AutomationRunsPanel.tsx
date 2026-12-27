@@ -1,14 +1,16 @@
 import type { AutomationRun } from '@mesa/core';
-import { projectLabel } from '@mesa/core/browser';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { BotMark } from '@/features/bots/avatar/BotMark';
+import { botLabel } from '@/features/bots/botName';
+import { useBotsContext } from '@/features/bots/useBots';
 import { stamp } from '@/features/bots/when';
 import { useNow } from '@/lib/time/useNow';
 import { useNavigate } from '@/lib/window/useNavigate';
-import { RUN_MARKS, startedBy } from './runWords';
+import { ResumeBotButton } from './ResumeBotButton';
+import { heldBy, runMark, startedBy } from './runWords';
 
 /** The session a run started or typed into, else the one its rule names. */
 const sessionOf = (run: AutomationRun) =>
@@ -20,6 +22,7 @@ const open = (run: AutomationRun) => run.status === 'pending' || run.status === 
 export function AutomationRunsPanel(props: {
   runs: AutomationRun[];
   acting: boolean;
+  onChanged: () => void;
   onAction: (action: 'approve' | 'cancel', id: string) => void;
 }) {
   const visible = [
@@ -31,15 +34,21 @@ export function AutomationRunsPanel(props: {
   ];
   return (
     <section className="space-y-2" aria-label="Automation runs">
-      <SectionLabel>Runs</SectionLabel>
+      <SectionLabel>Run history</SectionLabel>
       {visible.length ? (
-        <ul className="divide-y rounded-lg border bg-card">
+        <ul className="divide-y border-t">
           {visible.map((run) => (
-            <RunRow key={run.id} run={run} acting={props.acting} onAction={props.onAction} />
+            <RunRow
+              onChanged={props.onChanged}
+              key={run.id}
+              run={run}
+              acting={props.acting}
+              onAction={props.onAction}
+            />
           ))}
         </ul>
       ) : (
-        <Muted>No runs yet. Each one shows here once a rule fires.</Muted>
+        <Muted>No runs yet.</Muted>
       )}
     </section>
   );
@@ -49,24 +58,34 @@ export function AutomationRunsPanel(props: {
 function RunRow(props: {
   run: AutomationRun;
   acting: boolean;
+  onChanged: () => void;
   onAction: (action: 'approve' | 'cancel', id: string) => void;
 }) {
   const now = useNow();
   const { run, acting, onAction } = props;
   const navigate = useNavigate();
-  const { label, icon: Icon, ink } = RUN_MARKS[run.status];
+  const bots = useBotsContext();
+  const held = heldBy(run, bots);
+  const { label, icon: Icon, ink } = runMark(run, bots);
   const { what, on } = startedBy(run);
   const { url, excerpt } = run.trigger;
   const session = sessionOf(run);
   const count = (key: string) => (run.result?.[key] as string[] | undefined)?.length ?? 0;
   return (
-    <li data-testid="automation-run" className="flex items-start gap-3 px-4 py-3 text-sm">
-      <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${ink}`} />
+    <li data-testid="automation-run" className="space-y-2 py-3 text-sm">
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="flex items-center gap-2">
+        <p className="flex flex-wrap items-center gap-2">
           <BotMark session={session} />
-          <span className="truncate font-medium">{run.rule.name}</span>
-          <span className="truncate text-muted-foreground">{projectLabel(run.rule.project)}</span>
+          <span className={`flex items-center gap-1 font-medium ${ink}`}>
+            <Icon aria-hidden className="size-4 shrink-0" />
+            {label}
+          </span>
+          <time
+            dateTime={run.trigger.at}
+            className="ml-auto text-xs tabular-nums text-muted-foreground"
+          >
+            {stamp(run.trigger.at, now)}
+          </time>
         </p>
         <p className="text-muted-foreground">
           {what}{' '}
@@ -81,24 +100,25 @@ function RunRow(props: {
         {excerpt && (
           <p className="line-clamp-2 break-words border-l-2 pl-3 text-foreground/85">{excerpt}</p>
         )}
-        {run.reason && <p className="break-words text-muted-foreground">{run.reason}</p>}
+        {held ? (
+          <p>{botLabel(held)} is paused. This run will wait until you resume the bot.</p>
+        ) : (
+          run.reason && <p className="break-words text-muted-foreground">{run.reason}</p>
+        )}
         {Array.isArray(run.result?.checked) && (
           <p className="text-muted-foreground">
             Checked {count('checked')}, skipped {count('skipped')}, refreshed {count('refreshed')}
           </p>
         )}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-2">
-        <p className="text-muted-foreground text-xs leading-5">
-          {label} ·{' '}
-          <time dateTime={run.trigger.at} className="tabular-nums">
-            {stamp(run.trigger.at, now)}
-          </time>
-        </p>
+      <div>
         {open(run) ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {bots && held && (
+              <ResumeBotButton bots={bots} name={held} onChanged={props.onChanged} />
+            )}
             <Button
-              size="xs"
+              size="sm"
               variant="ghost"
               disabled={acting}
               aria-label={`Cancel ${run.rule.name}`}
@@ -108,7 +128,7 @@ function RunRow(props: {
             </Button>
             {run.status === 'pending' && (
               <Button
-                size="xs"
+                size="sm"
                 disabled={acting}
                 aria-label={`Approve ${run.rule.name}`}
                 onClick={() => onAction('approve', run.id)}
@@ -121,7 +141,7 @@ function RunRow(props: {
           session &&
           navigate && (
             <Button
-              size="xs"
+              size="sm"
               variant="outline"
               aria-label={`Open the session of ${run.rule.name}`}
               onClick={() => navigate({ kind: 'session', id: session })}

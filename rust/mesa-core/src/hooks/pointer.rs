@@ -89,7 +89,7 @@ pub fn pointer(r: &Record, profile: &str, cwd: &str, decisions: bool, guidelines
     let id = r["id"].as_str().unwrap_or_default();
     let project = r["project"].as_str().unwrap_or_default();
     let general = project == GENERAL_PROJECT;
-    let prefix = if r["agent"] == "codex" { "$" } else { "/" };
+    let prefix = crate::agents::command::skill_prefix(r["agent"].as_str().unwrap_or_default());
     let skills = if general {
         "mesa skills list --json".to_owned()
     } else {

@@ -115,6 +115,116 @@ fn a_library_at_bitbucket_is_started_changed_and_taken() {
 }
 
 #[test]
+fn a_missing_bitbucket_pull_request_keeps_the_other_library_merges() {
+    let at = Bitbucket::new();
+    let company = &at.0;
+    at.start();
+    company.git(&["fetch", "-q", "origin"]);
+    company.git(&["reset", "-q", "--hard", "origin/main"]);
+    let commit = company.push(CY, "Local subject", &[(SKILL, &skill("Add 0.5 m."))]);
+    at.says("pull-requests-query", json!([{"id": 5}, {"id": 4}]));
+    let approved = json!([{"user": who("cy"), "approved": true}]);
+    let merged = pull("MERGED", &commit, approved);
+    let missing = json!({"input": "5", "ok": false, "error": {"message": "Gone"}});
+    let batch = json!({"partial": true, "items": [
+        missing, {"input": "4", "ok": true, "data": merged}
+    ]});
+    at.says("pull-requests-get", batch.clone());
+    at.says("pull-requests-activity", items(log_of_four()));
+
+    let taken = company.takes(2);
+    assert_eq!(taken["version"]["approver"], "cy", "{taken}");
+    let history = ["library", "history", "tide-check"];
+    let all = company.mesa(&history);
+    let version = &all["versions"][0];
+    assert_eq!(version["title"], "Add more");
+    assert_eq!(version["author"], "ada");
+    assert_eq!(version["approver"], "cy");
+    assert_eq!(
+        version["url"],
+        format!("https://bitbucket.org/{REPO}/pull-requests/4")
+    );
+    let why = "Could not read #5. Mesa tries again at the next read.";
+    assert_eq!(taken["missing"], why);
+    assert!(taken.get("problem").is_none());
+    assert_eq!(company.takes(2)["missing"], why);
+    assert_eq!(company.mesa(&["library", "status"])["missing"], why);
+    assert_eq!(all["missing"], why);
+    let (_, text, _) = company.live.run(&history, "", &[]);
+    assert_eq!(
+        text.lines()
+            .filter(|line| line.contains('#'))
+            .collect::<Vec<_>>(),
+        [why]
+    );
+    assert!(!text.contains('{'), "{text}");
+    assert!(at.log().contains("pull-requests activity 4 --limit"));
+
+    let mut limited = batch;
+    limited["items"][0]["error"]["statusCode"] = json!(429);
+    at.says("pull-requests-get", limited);
+    let asked = at.log();
+    let wait = company.mesa(&history);
+    assert_eq!(wait["versions"][0]["url"], version["url"]);
+    assert!(
+        wait["missing"]
+            .as_str()
+            .unwrap()
+            .contains("asks Mesa to wait")
+    );
+    assert!(!at.log()[asked.len()..].contains("activity"));
+
+    let mut other = pull("MERGED", "0123456789ab", json!([]));
+    other["id"] = json!(5);
+    at.says(
+        "pull-requests-get",
+        json!({"items": [
+            {"ok": true, "data": other}, {"ok": true, "data": merged}
+        ]}),
+    );
+    at.says(
+        "pull-requests-activity",
+        json!({"partial": true, "items": [
+            missing, {"ok": true, "data": log_of_four()}
+        ]}),
+    );
+    let partial = company.mesa(&history);
+    assert_eq!(partial["versions"][0]["approver"], "cy");
+    assert_eq!(
+        partial["missing"],
+        "Could not read Bitbucket pull request activity."
+    );
+    at.says("pull-requests-activity", items(log_of_four()));
+
+    at.says(
+        "pull-requests-get",
+        json!({"partial": true, "items": [missing, {"input": "4", "ok": false}]}),
+    );
+    let none = company.mesa(&history);
+    assert_eq!(none["versions"][0]["title"], "Local subject");
+    assert_eq!(
+        none["missing"],
+        "Could not read #4, #5. Mesa tries again at the next read."
+    );
+
+    at.says("pull-requests-query", json!([{"id": 4}]));
+    at.says("pull-requests-get", json!({"data": merged}));
+    let again = company.mesa(&history);
+    assert_eq!(again["versions"][0], *version);
+    assert!(again.get("missing").is_none());
+    assert!(company.takes(2).get("missing").is_none());
+
+    std::fs::remove_file(company.fakes().join("pull-requests-activity")).unwrap();
+    let no_log = company.mesa(&history);
+    assert_eq!(no_log["versions"][0]["url"], version["url"]);
+    assert!(no_log["versions"][0]["approver"].is_null());
+    assert_eq!(
+        no_log["missing"],
+        "Could not read Bitbucket pull request activity."
+    );
+}
+
+#[test]
 fn a_change_is_a_pull_request_there() {
     let at = Bitbucket::new();
     let company = &at.0;

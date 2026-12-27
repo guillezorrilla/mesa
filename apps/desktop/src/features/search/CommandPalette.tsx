@@ -113,7 +113,12 @@ export function CommandPalette(props: {
         <PaletteRow
           key={`${hit.kind}:${hit.id}`}
           hit={hit}
-          session={switcher ? props.sessions.find((session) => session.id === hit.id) : undefined}
+          session={
+            hit.kind === 'session'
+              ? props.sessions.find((session) => session.id === hit.id)
+              : undefined
+          }
+          switcher={switcher}
           onChoose={() => choose(hit)}
         />
       ))}

@@ -183,3 +183,25 @@ test('with a project in view its files that fit are a group, and one opens as a 
     expect.arrayContaining(['--line', '3', 'src/tide.ts']),
   );
 });
+
+test('the switcher shows each session agent icon', async () => {
+  await renderWithMesa(
+    <App />,
+    fakeBridge({
+      projects: () => envelope(PROJECTS),
+      sessions: () =>
+        envelope([
+          managedRow('aaaaaaaa', { ...at('2026-09-25T13:00:00.000Z', 'idle'), agent: 'codex' }),
+          managedRow('bbbbbbbb', {
+            ...at('2026-09-25T12:00:00.000Z', 'working'),
+            agent: 'antigravity',
+          }),
+        ]),
+    }).bridge,
+  );
+  await pressKey({ key: 'K', metaKey: true, shiftKey: true });
+  expect(rows().map((hit) => hit.querySelector('[data-logo]')?.getAttribute('data-logo'))).toEqual([
+    'codex',
+    'antigravity',
+  ]);
+});

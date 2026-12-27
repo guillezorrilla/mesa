@@ -168,8 +168,7 @@ fn delivered(call: &Call, id: &str, kind: &str, checked: &Value) -> Result<Value
                 .as_ref()
                 .is_some_and(|d| d["safeNoSend"] == true);
             // typedNothing: refused before anything was typed.
-            let safe =
-                blocked || failure.code == "usage" || (failure.code == "not_found" && safe_no_send);
+            let safe = blocked || failure.code == "usage" || safe_no_send;
             let status = if safe { "failed" } else { "uncertain" };
             if !set_status(dir, id, key, status, Some(&failure.message)) {
                 return Err(crate::profile::fresh::unchanged(&file).answer(json));

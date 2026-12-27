@@ -104,7 +104,7 @@ The secret can be read out of any release, so it is not a secret to rely on, and
 
 ## Cut a release with CI
 
-1. Open a pull request titled `chore(release): 0.1.0-beta.2` that runs `pnpm release:version 0.1.0-beta.2` (or `0.1.0`, which also deletes the change files), and review its `CHANGELOG.md` section. Right before merging it, run `pnpm release:version` again so the notes hold every pull request merged meanwhile.
+1. Open a pull request titled `chore(release): 0.1.0-beta.2` that runs `pnpm release:version 0.1.0-beta.2` (or `0.1.0`, which also deletes the change files), and review its `CHANGELOG.md` section. The command also rebuilds the static website. Include the updated `site/` pages and the new version page in the bump PR. Right before merging it, run `pnpm release:version` again so the notes hold every pull request merged meanwhile.
 2. From `main` at that commit, push the tag: `git tag v0.1.0-beta.2 && git push origin v0.1.0-beta.2`.
 3. Approve the `release` environment in the workflow run (Actions > Release > Review deployments).
 4. Check the result: `gh release view v0.1.0-beta.2` and `gh attestation verify Mesa_0.1.0-beta.2_universal.dmg -R guillezorrilla/mesa`.

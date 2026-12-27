@@ -21,6 +21,10 @@ use crate::vault::map::clip;
 const VERIFY: &str = "After the fix is deployed, you may check it with the read-only mesa logs gcp --json and mesa logs errors --json (the same filters, a later --since).";
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    let agent = match crate::logs::cloud::agent::requested(call) {
+        Ok(agent) => agent,
+        Err(code) => return Some(code),
+    };
     let json = call.json;
     let conversation = call.values.value("conversation").filter(|c| !c.is_empty());
     // The CLI's read: the group on stdin, before anything else; none with a conversation.
@@ -115,7 +119,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         worker: false,
         project,
         general,
-        agent: None,
+        agent,
         mode: None,
         model: None,
         effort: None,

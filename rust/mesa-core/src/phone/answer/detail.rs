@@ -130,14 +130,14 @@ pub fn step(call: &Call, kept: &Kept, id: &str, step: &str) -> Result<Value, Str
 
 /// queue.ts `of`: session `id`'s queued replies, oldest first, as the phone shows them.
 pub fn queued(call: &Call, id: &str) -> Result<Vec<Value>, String> {
-    let held = crate::phone::serve::queue::all(&crate::phone::answer::queue_file(call)?)?;
+    let held = crate::sessions::input::queue::listed(call)?;
     Ok(held
         .into_iter()
         .filter(|m| m["session"] == id)
         .map(|mut m| {
             if let Some(m) = m.as_object_mut() {
                 m.remove("session");
-                m.remove("yes");
+                m.remove("from");
             }
             m
         })

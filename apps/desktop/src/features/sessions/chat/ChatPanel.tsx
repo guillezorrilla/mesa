@@ -1,7 +1,7 @@
 import type { Config, SessionImage, TreeRow } from '@mesa/core';
 import { exited, sessionFolder, takesImage } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
-import { type Ref, useRef, useState } from 'react';
+import { type Ref, use, useRef, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -10,27 +10,32 @@ import { cn } from '@/lib/utils';
 import { PendingPromptCard } from '../answer/PendingPromptCard';
 import { awaitsAnswer, PromptCard } from '../answer/PromptCard';
 import type { CrewActions } from '../crew/CrewPanel';
-import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
+import type { SendChat, SentPrompt } from '../selected/prompt/useSessionPrompt';
+import { MessageTools } from './actions/MessageTools';
+import { MessageContext, type OnForked, useMessageActions } from './actions/useMessageActions';
 import { AdvisorWait } from './composer/AdvisorWait';
 import { ChatComposer, type FillComposer } from './composer/ChatComposer';
+import { QueueStack } from './composer/QueueStack';
 import { useInterrupt } from './composer/useInterrupt';
 import { SessionControlsPanel } from './controls/SessionControlsPanel';
 import { CrewChat } from './crew/CrewChat';
 import { CrewStrip } from './crew/CrewStrip';
 import { ChatMessages } from './messages/ChatMessages';
-import { YOU } from './messages/ChatRow';
-import { HeldMessages } from './messages/HeldMessages';
+import { PendingMessages } from './messages/PendingMessages';
 import { SharedPart } from './messages/SharedPart';
 import { useCopyCode } from './messages/useCopyCode';
+import { ChatNavigation } from './navigation/ChatNavigation';
+import { useTranscript } from './navigation/useTranscript';
+import { ChatReading, useChatReading } from './reading/reading';
 import { type ChatRead, useChat } from './useChat';
-import { useChatScroll } from './useChatScroll';
 import { useFollowedChat } from './useFollowedChat';
+import { PlanProgress } from './work/PlanProgress';
 
 /**
  * The one column every part of the chat shares, messages to composer: the pane's width with even
  * gutters, up to a width a reply still reads at.
  */
-const COLUMN = 'mx-auto w-full max-w-[78rem] px-6';
+const COLUMN = 'mx-auto w-full px-6';
 
 type ChatPanelProps = {
   sessionId: string;
@@ -40,7 +45,8 @@ type ChatPanelProps = {
   sent?: SentPrompt;
   /** Why the last prompt was not sent: a guardrail's block, or the send's failure. */
   refused?: string;
-  onSend: (prompt: string, form: HTMLFormElement, image?: SessionImage) => void;
+  onSend: SendChat;
+  onForked?: OnForked;
   /** The image picked to send with the next prompt, and picking or dropping it. */
   image?: SessionImage;
   onPickImage?: () => void;
@@ -74,7 +80,17 @@ const followedRow = (row?: TreeRow) => Boolean(row?.managed && row.view === 'str
  * stream. A view switch swaps the source, as the two are separate components.
  */
 export function ChatPanel(props: ChatPanelProps) {
-  const chat = followedRow(props.row) ? <FollowedChat {...props} /> : <TranscriptChat {...props} />;
+  const reading = useChatReading();
+
+  const chat = (
+    <ChatReading value={reading}>
+      {followedRow(props.row) ? (
+        <FollowedChat key={props.sessionId} {...props} />
+      ) : (
+        <TranscriptChat key={props.sessionId} {...props} />
+      )}
+    </ChatReading>
+  );
   // A coordinator's chat reads its crew once, for its cards and strip.
   return props.crew && props.row?.managed && props.row.children.length ? (
     <CrewChat sessionId={props.sessionId} stamp={props.crewStamp ?? ''} actions={props.crew}>
@@ -95,100 +111,118 @@ function TranscriptChat(props: ChatPanelProps) {
   return <ChatView {...props} read={useChat(props.sessionId, props.sent)} />;
 }
 
-/** Whether `prompt` is a slash command, which shows with its output rather than as a bubble. */
-const isCommand = (prompt: string) => /^\/\S/.test(prompt.trimStart());
-
-function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { cards?: boolean } }) {
-  const { chat, error, sending, loadingOlder, older } = read;
+function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
+  const { error, sending, loadingOlder } = read;
+  const { chat, transcript, scroll, navigation, announcement, reveal, divider } = useTranscript(
+    props.sessionId,
+    read,
+    props.row?.lastState.state === 'working',
+    props.run?.id,
+  );
+  const { scroller, fresh, onScroll, toBottom, keepBottom, readOlder } = scroll;
+  const { settings } = use(ChatReading);
+  const column = cn(
+    COLUMN,
+    settings.width === 'compact'
+      ? 'max-w-[53rem]'
+      : settings.width === 'comfortable'
+        ? 'max-w-[78rem]'
+        : undefined,
+  );
   const copy = useCopyCode();
   const messages = chat?.messages ?? [];
   /** It goes on from a share, whose conversation comes before its own first message. */
   const shared = Boolean(props.row?.managed && props.row.shareFiles) && !props.run;
-  const codex = props.row?.managed && props.row.agent === 'codex';
   const composer = useRef<HTMLTextAreaElement>(null);
   const interrupt = useInterrupt(props.row);
   const focusComposer = () => composer.current?.focus();
   /** The footer's model menu, which `/model` opens in a Structured chat. */
   const [modelOpen, setModelOpen] = useState(false);
-  // The last item's text too: a reply growing on the live stream keeps the view at the bottom.
-  const last = messages.at(-1);
-  const newest = `${props.run?.id}:${messages.length}:${chat?.activity?.length}:${last?.id}:${last && 'text' in last ? last.text.length : 0}:${sending?.at}`;
-  const { scroller, fresh, onScroll, toBottom, keepBottom, readOlder } = useChatScroll(
-    read,
-    newest,
+  const actions = useMessageActions(
+    props.sessionId,
+    { ...read, chat },
+    scroller,
+    props.row,
+    props.onForked,
   );
-  return (
+  const blocked = read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt);
+  const panel = (
     <section
+      data-chat-panel
+      style={{ '--chat-size': `${settings.size}px` } as React.CSSProperties}
       aria-label={`Session ${props.sessionId} chat`}
       className="relative flex h-full min-w-0 flex-1 flex-col"
     >
-      <div
-        ref={scroller}
-        data-testid="chat-messages"
-        className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]"
-        onScroll={onScroll}
-      >
-        <ol className={cn(COLUMN, 'flex flex-col gap-6 pt-6 pb-8')}>
-          {chat?.more && !props.run && (
-            <li className="self-center">
-              <Button variant="ghost" size="sm" disabled={loadingOlder} onClick={readOlder}>
-                {loadingOlder ? 'Reading older messages' : 'Older messages'}
-              </Button>
-            </li>
-          )}
-          {shared && chat && !chat.more && (
-            <SharedPart
-              sessionId={props.sessionId}
-              terminal={props.terminal}
-              onOpenDiff={props.onOpenDiff}
-              onDrawn={keepBottom}
-            />
-          )}
-          <ChatMessages
-            sessionId={props.sessionId}
-            chat={chat}
-            cards={Boolean(read.cards)}
-            working={props.row?.lastState.state === 'working'}
-            run={props.run}
-            terminal={props.terminal}
-            onCopyCode={copy}
-            onOpenDiff={props.onOpenDiff}
-            onFocusComposer={focusComposer}
-            onOlder={older}
-          />
-          {!props.run && props.row?.managed && props.row.home && (
-            <HeldMessages sessionId={props.sessionId} sent={props.sent} />
-          )}
-          {!props.run &&
-            sending &&
-            (isCommand(sending.prompt) ? (
-              <li className="flex opacity-60">
-                <div className="flex w-full items-center gap-2 rounded-lg border bg-card px-3 py-2">
-                  <code className="font-mono text-sm">{sending.prompt.trim()}</code>
-                  <Muted size="xs">Running</Muted>
-                </div>
-              </li>
-            ) : (
-              <li className="flex flex-col items-end gap-1 opacity-60">
-                <div className={YOU}>{sending.prompt}</div>
-                {/* Mid-turn Codex takes it at once; the others hold it. */}
-                <Muted size="xs">
-                  {props.row?.lastState.state === 'working' && !codex ? 'Queued' : 'Sending'}
-                </Muted>
-              </li>
-            ))}
-        </ol>
-        {chat && !shared && !messages.length && !sending && !chat.activity?.length && (
-          <Muted className="p-6 text-center">
-            {/* An agent that runs writes its transcript with its first prompt: none is no fault. */}
-            {props.row && !exited(props.row)
-              ? 'No messages yet. Write the first one below.'
-              : (chat.unavailable ?? 'No messages yet.')}
-          </Muted>
-        )}
-        {error && !chat && <Muted className="p-6 text-center">{error.message}</Muted>}
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement && <span key={announcement.id}>{announcement.text}</span>}
       </div>
-      <div className={cn(COLUMN, 'relative grid gap-2 pb-4')}>
+      <div className="relative flex flex-1 flex-col min-h-0">
+        <ChatNavigation {...navigation} />
+        <section
+          ref={scroller}
+          data-scroller
+          data-stats={settings.stats}
+          aria-label="Chat messages"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard readers scroll the transcript with Page Up and Down.
+          tabIndex={0}
+          data-testid="chat-messages"
+          className="min-h-0 flex-1 overflow-y-auto [container-type:inline-size] [overflow-anchor:none] data-[stats=false]:[&_[data-turn-stats]]:hidden [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]"
+          onScroll={onScroll}
+        >
+          <div className={cn(column, 'pt-6 pb-8')}>
+            <ol className="flex flex-col gap-6 empty:hidden pb-6">
+              {chat?.more && !props.run && (
+                <li className="self-center">
+                  <Button variant="ghost" size="sm" disabled={loadingOlder} onClick={readOlder}>
+                    {loadingOlder ? 'Reading older messages' : 'Older messages'}
+                  </Button>
+                </li>
+              )}
+              {shared && chat && !chat.more && (
+                <SharedPart
+                  sessionId={props.sessionId}
+                  terminal={props.terminal}
+                  onOpenDiff={props.onOpenDiff}
+                  onDrawn={keepBottom}
+                />
+              )}
+            </ol>
+            <ChatMessages
+              sessionId={props.sessionId}
+              chat={chat}
+              transcript={transcript}
+              reveal={reveal}
+              scroll={scroll}
+              divider={settings.divider ? divider : undefined}
+              run={props.run}
+              terminal={props.terminal}
+              onCopyCode={copy}
+              onOpenDiff={props.onOpenDiff}
+              onFocusComposer={focusComposer}
+            />
+            <ol className="flex flex-col gap-6 empty:hidden">
+              {!props.run && (
+                <PendingMessages
+                  sessionId={props.sessionId}
+                  row={props.row}
+                  sent={props.sent}
+                  sending={sending}
+                />
+              )}
+            </ol>
+          </div>
+          {chat && !shared && !messages.length && !sending && !chat.activity?.length && (
+            <Muted className="p-6 text-center">
+              {/* An agent that runs writes its transcript with its first prompt: none is no fault. */}
+              {props.row && !exited(props.row)
+                ? 'No messages yet. Write the first one below.'
+                : (chat.unavailable ?? 'No messages yet.')}
+            </Muted>
+          )}
+          {error && !chat && <Muted className="p-6 text-center">{error.message}</Muted>}
+        </section>
+      </div>
+      <div className={cn(column, 'relative grid gap-2 pb-4')}>
         {fresh && (
           <Button
             size="sm"
@@ -215,13 +249,24 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         {props.refused && <ErrorLine className="px-2 text-xs">{props.refused}</ErrorLine>}
         <AdvisorWait row={props.row} />
         <CrewStrip />
+        {!props.run && <PlanProgress messages={messages} />}
+        <MessageTools />
+        {!props.run && chat ? (
+          <QueueStack
+            session={props.sessionId}
+            chat={chat}
+            working={interrupt.working}
+            blocked={blocked}
+          />
+        ) : null}
         <ChatComposer
+          chat={chat}
           fieldRef={composer}
           fillRef={props.fillRef}
           sessionId={props.sessionId}
           bot={props.row?.managed && props.row.home ? props.row.bot : undefined}
           acting={props.acting}
-          answerAbove={read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt)}
+          answerAbove={blocked}
           suggestion={chat?.suggestion}
           files={
             props.row?.project
@@ -264,6 +309,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
       </div>
     </section>
   );
+  return <MessageContext value={actions}>{panel}</MessageContext>;
 }
 
 /** The prompt card's place above the composer. */

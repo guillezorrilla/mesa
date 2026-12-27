@@ -334,7 +334,7 @@ fn unarchive(call: &Call) -> Option<ExitCode> {
 }
 
 /// `mesa rename <session> <name>` (inspect.ts `rename`, edits.ts `renameSession`): the name
-/// trimmed onto the record; its spec has no kind, so no receipt. --auto names it with Claude Haiku
+/// trimmed onto the record; its spec has no kind, so no receipt. --auto names it with its agent
 /// (sessions/native/auto_name.rs).
 pub fn rename(call: &Call) -> Option<ExitCode> {
     let id = call.arg("session");

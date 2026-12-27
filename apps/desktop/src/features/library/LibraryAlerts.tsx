@@ -2,6 +2,7 @@ import type { JoinedLibrary } from '@mesa/core';
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
+import { Notice } from '@/components/status/Notice';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { PlaceText } from '@/lib/place/PlaceText';
 
@@ -25,6 +26,7 @@ export function LibraryAlerts({ library }: { library: JoinedLibrary }) {
   const { refused, problem, version } = library;
   return (
     <>
+      {library.missing && <Notice tone="warning" title={library.missing} />}
       {library.waiting && (
         <Warning testId="library-waiting" title="This profile is not in your company's library yet">
           <p className="break-words">{library.waiting}</p>

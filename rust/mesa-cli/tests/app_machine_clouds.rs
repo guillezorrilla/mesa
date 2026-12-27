@@ -214,40 +214,56 @@ fn what_is_refused_stops_there_and_goes_on_after_a_fix() {
     }
 }
 
+fn resumes_once(cloud: &'static str, calls: &[&str]) {
+    let make = ["machines", "create", cloud, "--name", "harbor-box", "--yes"];
+    for call in calls {
+        let there = At::new(cloud);
+        assert!(there.cut(call, &make), "{call} did not run");
+        assert_eq!(at(&there.all(&[])).0, "done", "{call}");
+        assert!(!there.made().contains(&"second".to_owned()), "{call}");
+    }
+}
+
 #[test]
-fn a_run_cut_at_any_command_goes_on_and_makes_nothing_twice() {
-    let calls: [(&str, &[&str]); 2] = [
-        (
-            "aws",
-            &[
-                "ec2 create-security-group",
-                "ec2 authorize-security-group-ingress",
-                "ec2 run-instances",
-                "ec2 wait",
-                "ec2 get-console-output",
-            ],
-        ),
-        (
-            "azure",
-            &[
-                "group create",
-                "network nsg create",
-                "network nsg rule create",
-                "vm create",
-                "vm run-command",
-            ],
-        ),
-    ];
-    let make = ["machines", "create", "", "--name", "harbor-box", "--yes"];
-    for (cloud, calls) in calls {
-        let make = make.map(|word| if word.is_empty() { cloud } else { word });
-        for call in calls {
-            let there = At::new(cloud);
-            assert!(there.cut(call, &make), "{call} did not run");
-            assert_eq!(at(&there.all(&[])).0, "done", "{call}");
-            assert!(!there.made().contains(&"second".to_owned()), "{call}");
-        }
-        // Deleted instead of gone on with.
+fn aws_resumes_network_setup_without_duplicates() {
+    resumes_once(
+        "aws",
+        &[
+            "ec2 create-security-group",
+            "ec2 authorize-security-group-ingress",
+        ],
+    );
+}
+
+#[test]
+fn aws_resumes_instance_setup_without_duplicates() {
+    resumes_once(
+        "aws",
+        &["ec2 run-instances", "ec2 wait", "ec2 get-console-output"],
+    );
+}
+
+#[test]
+fn azure_resumes_network_setup_without_duplicates() {
+    resumes_once(
+        "azure",
+        &[
+            "group create",
+            "network nsg create",
+            "network nsg rule create",
+        ],
+    );
+}
+
+#[test]
+fn azure_resumes_vm_setup_without_duplicates() {
+    resumes_once("azure", &["vm create", "vm run-command"]);
+}
+
+#[test]
+fn an_interrupted_creation_can_be_deleted_even_after_a_second_cut() {
+    for cloud in BOTH {
+        let make = ["machines", "create", cloud, "--name", "harbor-box", "--yes"];
         let there = At::new(cloud);
         assert!(there.cut(makes(cloud), &make));
         let ends: &[&str] = match cloud {

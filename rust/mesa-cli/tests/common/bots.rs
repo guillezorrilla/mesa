@@ -1,5 +1,4 @@
 //! The bot `scout` and a claude its sessions run, for the app cases of bots and of their rules.
-#![allow(dead_code)]
 
 use serde_json::Value;
 

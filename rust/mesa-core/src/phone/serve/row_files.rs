@@ -26,7 +26,7 @@ fn record_file(name: &str) -> bool {
 }
 
 /// The watchers; dropping them stops the watch.
-pub struct Watching(#[allow(dead_code)] Vec<notify::RecommendedWatcher>);
+pub type Watching = Vec<notify::RecommendedWatcher>;
 
 /// `watchRowFiles(paths, changed)`.
 pub fn watch(
@@ -67,7 +67,10 @@ pub fn watch(
         ),
         (
             queue.parent().map(Path::to_path_buf).unwrap_or_default(),
-            Box::new(move |name| (name == queue_name).then(Change::default)),
+            Box::new(move |name| {
+                (name == queue_name || name == crate::sessions::input::queue::TERMINAL)
+                    .then(Change::default)
+            }),
         ),
     ];
     let mut watchers = vec![];
@@ -107,5 +110,5 @@ pub fn watch(
             watchers.push(watcher);
         }
     }
-    Watching(watchers)
+    watchers
 }

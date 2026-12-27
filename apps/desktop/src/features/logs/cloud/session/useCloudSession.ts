@@ -5,6 +5,7 @@ import { useToast } from '@/components/status/Toast';
 import { guardrailOf } from '@/features/sessions/dialogs/GuardrailDialog';
 import { useCall } from '@/lib/calls/useCommand';
 import { useCloudLogsConfig } from '../useCloudLogsConfig';
+import { useLogAgent } from '../useLogAgent';
 
 /** What a session from Cloud Logs carries on: an error group to fix, or an Ask conversation. */
 export type CloudSessionGoal = { group: CloudErrorGroup } | { conversation: string };
@@ -27,13 +28,14 @@ type Asking = { projects?: string[]; check?: GuardrailCheck; retry: () => Promis
 export type CloudSession = ReturnType<typeof useCloudSession>;
 
 export function useCloudSession(env: string | undefined, onSession: (id: string) => void) {
+  const { agent } = useLogAgent();
   const { fixProjects, rememberFix } = useCloudLogsConfig();
   const call = useCall();
   const toast = useToast();
   const [picking, setPicking] = useState<CloudSessionGoal>();
   const [asking, setAsking] = useState<Asking>();
   const start = async (goal: CloudSessionGoal, project: string, answers: Answers = {}) => {
-    const opened = await call('logs.session', { ...goal, project, env, ...answers });
+    const opened = await call('logs.session', { ...goal, agent, project, env, ...answers });
     if (opened.ok) return onSession(opened.data.session.id);
     const details = opened.error.details as { reason?: string; projects?: string[] } | undefined;
     const check = guardrailOf(opened.error);

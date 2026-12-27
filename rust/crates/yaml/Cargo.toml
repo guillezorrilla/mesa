@@ -8,7 +8,6 @@ description = "Rust port of the parts of the `yaml` npm package (2.9.1) core use
 
 [dependencies]
 js-json = { path = "../js-json" }
-serde = "=1.0.230"
 serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
 
 [lints.clippy]

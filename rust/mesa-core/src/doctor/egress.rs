@@ -230,9 +230,17 @@ fn services(config: &Value) -> Vec<Row<'static>> {
         ),
         row(
             "Names for sessions",
-            unless("sessions.autoName", "Anthropic, through Claude Code")
+            unless("sessions.autoName", provider)
                 .filter(|_| rules::on("headless.enabled").is_ok())
-                .filter(|_| crate::profile::managed::agents::starts("claude").is_ok())
+                .filter(|_| {
+                    managed::current().is_ok_and(|m| {
+                        m.is_none_or(|m| {
+                            crate::profile::config::AGENTS
+                                .iter()
+                                .any(|a| crate::profile::managed::agents::allowed(&m, a))
+                        })
+                    })
+                })
                 .filter(|_| config["sessions"]["autoName"] != false),
             &["sessions.autoName", "headless.enabled", "agents.allowed"],
         ),

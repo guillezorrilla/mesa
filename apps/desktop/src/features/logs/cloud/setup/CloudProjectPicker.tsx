@@ -4,11 +4,13 @@ import { Search } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { FilterChip } from '@/components/controls/FilterChip';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
-import { RetryAlert } from '@/components/status/RetryAlert';
+import { CenteredState } from '@/components/status/CenteredState';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import type { CommandError } from '@/lib/calls/useCommand';
 import type { ProjectTab } from '../types';
 import { CloudProjectRow } from './CloudProjectRow';
+import { CloudReadAlert } from './CloudReadAlert';
 
 /** A row's height and how many show: the list draws only the rows in view, as there can be thousands. */
 const ROW_HEIGHT = 36;
@@ -29,7 +31,7 @@ export function CloudProjectPicker(props: {
   current: string | null | undefined;
   picked: string[];
   onPicked: (picked: string[]) => void;
-  error?: { message: string; fix?: string };
+  error?: CommandError;
   onRetry: () => void;
   /** Recent and Starred, when the picker offers them. */
   recent?: string[];
@@ -178,17 +180,15 @@ export function CloudProjectPicker(props: {
           onScroll={(event) => setTop(event.currentTarget.scrollTop)}
         >
           {props.error ? (
-            <RetryAlert
-              className="m-3 w-auto"
-              title="gcloud could not list your projects"
-              message={props.error.message}
-              fix={props.error.fix}
+            <CloudReadAlert
+              error={props.error}
+              title="Google Cloud projects could not be listed"
               onRetry={props.onRetry}
             />
           ) : !projects ? (
             <div role="status" aria-label="Loading projects" className="grid gap-px p-1">
               <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                Asking gcloud for every project you can see
+                Loading projects from Google Cloud. Choose a project when the list appears.
               </p>
               {Array.from({ length: SHOWN - 3 }, (_, i) => (
                 <div
@@ -204,7 +204,7 @@ export function CloudProjectPicker(props: {
               ))}
             </div>
           ) : rows.length ? (
-            <ul aria-label="GCP projects" style={{ height: rows.length * ROW_HEIGHT }}>
+            <ul aria-label="Google Cloud projects" style={{ height: rows.length * ROW_HEIGHT }}>
               {drawn.map((row, i) => (
                 <li
                   key={row.key}
@@ -235,15 +235,19 @@ export function CloudProjectPicker(props: {
               ))}
             </ul>
           ) : (
-            <p className="px-3 py-3 text-xs text-muted-foreground">
-              {text.trim()
-                ? `No project matches ${text.trim()}.`
-                : tab === 'recent'
-                  ? 'No recent projects yet.'
-                  : tab === 'starred'
-                    ? 'No starred projects: star one under All.'
-                    : 'This account sees no projects.'}
-            </p>
+            <CenteredState
+              message={
+                text.trim()
+                  ? `No project matches ${text.trim()}. Clear the search or try a project ID.`
+                  : tab === 'recent'
+                    ? 'No recent projects yet. Choose All to find a project.'
+                    : tab === 'starred'
+                      ? 'No starred projects: star one under All.'
+                      : org && projects.length
+                        ? 'No projects in this organization. Choose All organizations to see other projects.'
+                        : 'No projects are visible. Check your Google Cloud account or ask for project access.'
+              }
+            />
           )}
         </div>
       </div>

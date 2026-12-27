@@ -68,7 +68,6 @@ function SwitchDialog(props: { gcp: GcpLogs; onClose: () => void; onSwitched: ()
       if (saved) props.onSwitched();
       return undefined;
     });
-  const fix = (found.error?.details as { fix?: string } | undefined)?.fix;
   const unchanged =
     picked.length === props.gcp.projects.length &&
     picked.every((p) => props.gcp.projects.includes(p));
@@ -82,7 +81,8 @@ function SwitchDialog(props: { gcp: GcpLogs; onClose: () => void; onSwitched: ()
         <DialogHeader>
           <DialogTitle>Select projects</DialogTitle>
           <DialogDescription>
-            The GCP projects Cloud Logs reads together. A name alone switches to just that project.
+            Select several projects to read them together, or choose a project name to read only
+            that project.
           </DialogDescription>
         </DialogHeader>
         <CloudProjectPicker
@@ -91,7 +91,7 @@ function SwitchDialog(props: { gcp: GcpLogs; onClose: () => void; onSwitched: ()
           current={found.data?.current}
           picked={picked}
           onPicked={setPicked}
-          error={found.error && !found.busy ? { message: found.error.message, fix } : undefined}
+          error={found.busy ? undefined : found.error}
           onRetry={() => void found.refresh()}
           recent={recentProjects}
           starred={starredProjects}
