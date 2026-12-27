@@ -17,13 +17,14 @@ export function phoneLine(
     wait: (ms: number) => Promise<void>;
     newId: () => string;
   },
-  end: MailboxEnd,
+  end: MailboxEnd & { directUrl?: string },
   on: {
     message?: (message: PhoneMessage) => void;
     path?: (path: MacPath, timedOut: boolean) => void;
     /** The broker's socket closed without this side asking. */
     closed?: () => void;
     taken?: (seq: number) => void;
+    remember?: (url: string | undefined) => void;
   },
 ) {
   const box = mailbox(deps, end, {
@@ -33,7 +34,7 @@ export function phoneLine(
       on.message?.(message);
     },
     lost: (id) => calls.lost(id),
-    direct: (url) => paths.moved(url),
+    direct: (url, verified) => paths.moved(url, verified),
     ...(on.closed ? { closed: on.closed } : {}),
     ...(on.taken ? { taken: on.taken } : {}),
   });
@@ -43,9 +44,12 @@ export function phoneLine(
     wait: deps.wait,
   });
   let timedOut = false;
-  const paths = directPath({ wait: deps.wait, now: () => deps.now().getTime() }, box, {
-    path: (path) => on.path?.(path, timedOut),
-  });
+  const paths = directPath(
+    { wait: deps.wait, now: () => deps.now().getTime() },
+    box,
+    { path: (path) => on.path?.(path, timedOut), remember: on.remember },
+    end.directUrl,
+  );
   let open = false;
   return {
     /** Asks the Mac; a call the direct path leaves unanswered drops that path for the relay. */
@@ -65,13 +69,14 @@ export function phoneLine(
         }
         throw error;
       }),
-    /** Opens the broker's socket (again after a drop), and the direct path once the Mac says where. */
+    /** Opens the broker's socket (again after a drop) and starts looking for a direct path. */
     connect() {
       box.connect();
       if (open) return;
       open = true;
       paths.start();
     },
+    nudge: paths.nudge,
     /** Lets both paths go. */
     close() {
       open = false;

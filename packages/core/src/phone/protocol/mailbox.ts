@@ -6,7 +6,7 @@
 // (`dial`), which the Mac takes (`accept`); one seq count spans both, so a box is taken once.
 import { fitsOneBox, PART_TIMEOUT_MS, partJoiner, splitParts } from './chunk.js';
 import { openMessage, type PhoneMessage, phoneMessage, sealMessage } from './envelope.js';
-import type { SideKeys } from './seal.js';
+import { newSecret, type SideKeys } from './seal.js';
 import { takenSeqs } from './taken.js';
 
 /** What a side does with a socket's events. */
@@ -53,7 +53,7 @@ export type MailboxEvents = {
   /** A payload whose parts did not all come within PART_TIMEOUT_MS: its id. */
   lost?: (id: string) => void;
   /** The phone's direct path opened (the URL it dialed) or closed (undefined). */
-  direct?: (url: string | undefined) => void;
+  direct?: (url: string | undefined, verified: boolean) => void;
 };
 
 /** A socket the other side opened to this one: the Mac's direct socket, as its server hands it. */
@@ -80,6 +80,7 @@ export function mailbox(
   type Socket = ReturnType<ConnectSocket>;
   let socket: Socket | undefined;
   let ready = false;
+  let asking = false;
   // The direct path, once its sealed hello opened: dialed by the phone, which then always sends
   // on it, or accepted by the Mac, which answers on it while the phone last spoke there.
   let direct: { socket: Socket; dialed: boolean } | undefined;
@@ -155,10 +156,16 @@ export function mailbox(
     const message = take(box, from);
     if (message) on.message(message);
   };
+  // Route discovery must go over the relay even while a remembered dial holds ordinary calls.
+  const askDirect = () => {
+    asking = !ready;
+    if (ready) socket?.send(frame({ t: 'send', box: seal({ kind: 'direct' }) }));
+  };
   const frameIn = (data: string) => {
     const got = parse(data);
     if (got.t === 'ready') {
       ready = true;
+      if (asking) askDirect();
       flush();
       on.ready?.();
     }
@@ -172,11 +179,12 @@ export function mailbox(
     if (direct?.socket !== gone) return;
     const dialed = direct.dialed;
     direct = undefined;
-    if (dialed) on.direct?.(undefined);
+    if (dialed) on.direct?.(undefined, false);
     flush();
   };
 
   return {
+    askDirect,
     /** Opens the socket to the broker and authenticates, unless one is open already. */
     connect() {
       if (socket) return;
@@ -196,6 +204,7 @@ export function mailbox(
     },
     /** Lets the broker's socket go at once (not the direct path); `closed` is for a close this side did not ask for. */
     close() {
+      asking = false;
       const old = socket;
       socket = undefined;
       ready = false;
@@ -206,23 +215,28 @@ export function mailbox(
      * once the Mac answers ready, takes every send. With `hold`, sends wait meanwhile, until
      * `undial`; without, they go by the broker until then.
      */
-    dial(urls: string[], hold: boolean) {
+    dial(urls: string[], hold: boolean, requireProof = false) {
       if (direct || dialing.length) return;
       holding = hold;
+      const proof = newSecret();
       for (const url of urls) {
         const mine: Socket = deps.connect(url, {
           open: () => {
             if (!dialing.includes(mine)) return;
             for (const other of dialing) if (other !== mine) other.close();
             dialing = [mine];
-            mine.send(frame({ t: 'auth', box: seal({ kind: 'direct' }) }));
+            mine.send(frame({ t: 'auth', box: seal({ kind: 'direct', proof }) }));
           },
           message: (data) => {
             const got = parse(data);
             if (got.t === 'ready' && dialing.length === 1 && dialing[0] === mine) {
+              // A remembered address may now belong to someone else. A bare ready proves nothing.
+              const reply = typeof got.box === 'string' ? take(got.box) : undefined;
+              const verified = reply?.kind === 'direct' && reply.proof === proof;
+              if (!verified && (requireProof || got.box !== undefined)) return mine.close();
               dialing = [];
               direct = { socket: mine, dialed: true };
-              on.direct?.(url);
+              on.direct?.(url, verified);
               flush();
             }
             if (got.t === 'msg' && direct?.socket === mine && typeof got.box === 'string')
@@ -265,7 +279,12 @@ export function mailbox(
             const old = direct;
             direct = self;
             old?.socket.close();
-            peer.send(frame({ t: 'ready' }));
+            peer.send(
+              frame({
+                t: 'ready',
+                box: hello.proof ? seal({ kind: 'direct', proof: hello.proof }) : undefined,
+              }),
+            );
             flush();
             on.message(hello);
           } else if (got.t === 'send' && typeof got.box === 'string')

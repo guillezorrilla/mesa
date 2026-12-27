@@ -12,6 +12,7 @@ export const HOSTS_MAX = 8;
 
 export const directMessage = z.object({
   kind: z.literal('direct'),
+  proof: z.string().min(1).max(128).optional(),
   port: z.number().int().min(1).max(65_535).optional(),
   hosts: z.array(z.ipv4()).max(HOSTS_MAX).optional(),
 });
@@ -29,6 +30,18 @@ export const isTailnet = (host: string) => {
 /** The URLs the phone dials for the Mac's answer, or none when the Mac has no socket. */
 export const directUrls = ({ port, hosts }: DirectMessage): string[] =>
   port ? (hosts ?? []).map((host) => `ws://${host}:${port}/`) : [];
+
+/** Only dial a Keychain value that could have come from a Mac's address list. */
+export function storedDirectUrl(value: unknown): string | undefined {
+  const match = typeof value === 'string' && /^ws:\/\/([\d.]+):(\d{1,5})\/$/.exec(value);
+  if (!match) return;
+  const parsed = directMessage.safeParse({
+    kind: 'direct',
+    hosts: [match[1]],
+    port: Number(match[2]),
+  });
+  if (parsed.success) return directUrls(parsed.data)[0];
+}
 
 /** The path a direct URL dialed is on. */
 export const pathOfUrl = (url: string): Exclude<MacPath, 'relay'> =>

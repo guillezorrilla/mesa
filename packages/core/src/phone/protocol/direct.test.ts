@@ -1,5 +1,7 @@
-import { expect, test } from 'vitest';
-import { type PhoneMessage, sealMessage } from './envelope.js';
+import { expect, test, vi } from 'vitest';
+import { directPath } from './direct-path.js';
+import { openMessage, type PhoneMessage, sealMessage } from './envelope.js';
+import { phoneLine } from './line.js';
 import { mailbox, type SocketEvents } from './mailbox.js';
 import { newKeyPair, sideKeys } from './seal.js';
 import { REORDER_US, takenSeqs } from './taken.js';
@@ -63,6 +65,122 @@ const peerSocket = () => {
   };
   return { socket, sent, closed: () => closed };
 };
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const oldUrl = 'ws://192.168.1.5:7000/';
+const currentUrl = 'ws://100.64.0.2:8000/';
+const offer: PhoneMessage = { kind: 'direct', hosts: ['100.64.0.2'], port: 8000 };
+
+test('a remembered dial asks in parallel, rejects a stranger and keeps the verified replacement', async ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers({ now: at });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const sockets: (ReturnType<typeof peerSocket> & { url: string; on: SocketEvents })[] = [];
+  const remembered: (string | undefined)[] = [];
+  const line = phoneLine(
+    {
+      connect: (url, on) => {
+        const peer = peerSocket();
+        sockets.push({ ...peer, url, on });
+        return peer.socket;
+      },
+      now: () => new Date(),
+      wait,
+      newId: () => 'first',
+    },
+    {
+      broker: 'https://broker.test',
+      pairingId,
+      token: 'phone',
+      keys: phoneKeys,
+      sentSeq: 0,
+      takenSeq: 0,
+      directUrl: oldUrl,
+    },
+    { remember: (url) => remembered.push(url) },
+  );
+  const next = () => {
+    const socket = sockets.shift();
+    if (!socket) throw new Error('expected a dial');
+    socket.on.open();
+    return socket;
+  };
+  line.connect();
+  const relay = next();
+  const stranger = next();
+  expect(stranger.url).toBe(oldUrl);
+  relay.on.message(JSON.stringify({ t: 'ready' }));
+  const ask = relay.sent.map((data) => JSON.parse(data)).find((frame) => frame.t === 'send');
+  expect(openMessage(macKeys, ask.box, 0)).toMatchObject({ message: { kind: 'direct' } });
+  relay.on.message(JSON.stringify({ t: 'msg', id: 1, box: sealMessage(macKeys, 1, at, offer) }));
+  stranger.on.message(JSON.stringify({ t: 'ready' }));
+  expect(stranger.closed()).toBe(true);
+  expect(line.path()).toBe('relay');
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(remembered).toEqual([undefined]);
+
+  const mac = macMailbox();
+  const current = next();
+  expect(current.url).toBe(currentUrl);
+  const accept = (peer: typeof current) => {
+    const direct = mac.box.accept({ send: peer.on.message, close: peer.on.close });
+    direct.message(peer.sent[0] ?? '');
+    return direct;
+  };
+  accept(current);
+  expect(remembered).toEqual([undefined, currentUrl]);
+  line.nudge();
+  expect(current.closed()).toBe(true);
+  expect(next().url).toBe(currentUrl);
+  line.close();
+  line.connect();
+  next().on.message(JSON.stringify({ t: 'ready' }));
+  const kept = next();
+  expect(kept.url).toBe(currentUrl);
+  const first = line.call({ method: 'sessions' });
+  const direct = accept(kept);
+  expect(line.path()).toBe('tailscale');
+  direct.message(kept.sent[1] ?? '');
+  expect(mac.got.at(-1)).toMatchObject({ kind: 'request', id: 'first' });
+  mac.box.send({ kind: 'response', id: 'first', result: { rows: [] } });
+  await expect(first).resolves.toEqual({ rows: [] });
+  line.close();
+});
+
+test('relay probes run every 15 seconds for a minute then every minute and support older Macs', async ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers({ now: at });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const asked: number[] = [];
+  const remember = vi.fn();
+  const dial = vi.fn();
+  const paths = directPath(
+    { now: Date.now, wait },
+    { askDirect: () => asked.push(Date.now() - at.getTime()), dial, undial: () => {} },
+    { path: () => {}, remember },
+  );
+  paths.start();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(asked).toEqual([0, 15_000, 30_000, 45_000, 60_000, 120_000]);
+  paths.heard(offer);
+  expect(dial).toHaveBeenCalledWith([currentUrl], false);
+  paths.moved(currentUrl, false);
+  expect(paths.path()).toBe('tailscale');
+  expect(remember).not.toHaveBeenCalled();
+  paths.moved(undefined);
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(asked.at(-1)).toBe(135_000);
+  paths.stop();
+  paths.nudge();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(asked.at(-1)).toBe(135_000);
+});
 
 test('a box both paths deliver is taken once, and one the relay delivers late is still taken', () => {
   const { box, frame, got } = macMailbox();
