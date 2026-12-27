@@ -93,3 +93,13 @@ fn phone_board_change_wakes_watcher() {
     );
     assert_eq!(idle, Duration::from_millis(2500));
 }
+
+#[test]
+fn phone_board_permission_hook_rechecks_placement_once() {
+    let live = Live::default();
+    live.check_dialog.store(now() + GAP_MS, SeqCst);
+    assert!(!live.retry_due());
+    live.check_dialog.store(1, SeqCst);
+    assert!(live.retry_due());
+    assert!(!live.retry_due());
+}

@@ -54,6 +54,7 @@ struct Live {
     /// Row file changes, including any that arrive while the listener reads.
     heard: AtomicU64,
     watch_until: AtomicI64,
+    check_dialog: AtomicI64,
     /// The rows the phone last listed, while it watches.
     listed: Mutex<Option<Vec<Value>>>,
     /// The look and asks every call shares (listen.ts `board`, `keptAsks`).
@@ -71,6 +72,19 @@ impl Live {
         if self.watching_board() {
             wake();
         }
+    }
+
+    // A permission hook can precede the dialog. The first look may still see "working",
+    // so retry placement once even if there is no waiting row to ask about yet.
+    fn retry_due(&self) -> bool {
+        let due = self.check_dialog.load(SeqCst);
+        let dialog = due != 0
+            && now() >= due
+            && self
+                .check_dialog
+                .compare_exchange(due, 0, SeqCst, SeqCst)
+                .is_ok();
+        self.kept.take_retry(Instant::now()) || dialog
     }
 
     /// Push board changes during the wait. Queue delivery and session detail stay on
@@ -94,7 +108,11 @@ impl Live {
                 rest(DEBOUNCE_MS);
                 *seen = self.heard.load(SeqCst);
             }
-            if (changed || fallback || (watching && self.kept.take_retry(Instant::now())))
+            let retry = watching && self.retry_due();
+            if retry {
+                self.kept.stale();
+            }
+            if (changed || fallback || retry)
                 && let Some(update) = self.update(&mut read)
             {
                 send(&update);
@@ -350,6 +368,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
 
     let watching = {
         let listener = std::thread::current();
+        let events = paths.events.clone();
         let (live, watches) = (live.clone(), watches.clone());
         crate::phone::serve::row_files::watch(
             &paths.events,
@@ -361,9 +380,20 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
                 if let Some(id) = &change.logged {
                     return watches.logged(id);
                 }
+                watches.changed(change.hooked.as_deref());
                 if let Some(id) = &change.hooked {
-                    watches.changed(Some(id));
                     live.kept.forget(id);
+                    if live.watching_board()
+                        && crate::hooks::events::read_tail(&events, id, Some(32 * 1024))
+                            .is_some_and(|log| {
+                                log.last().is_some_and(|e| {
+                                    e.get("event").and_then(Value::as_str)
+                                        == Some("PermissionRequest")
+                                })
+                            })
+                    {
+                        live.check_dialog.store(now() + GAP_MS, SeqCst);
+                    }
                 }
                 live.row_changed(|| listener.unpark());
             },
@@ -426,7 +456,15 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
         } else {
             FALLBACK_MS
         };
-        let read = || crate::phone::answer::board_rows(call, &live.kept);
+        // Recheck after the park and read, before advancing the snapshot or sending it.
+        let overslept = || now() - rest_at > longest + DEBOUNCE_MS + WOKE_MS;
+        let read = || {
+            let rows = crate::phone::answer::board_rows(call, &live.kept)?;
+            if overslept() || allowed(&broker).is_err() {
+                return Err("phone connection needs a fresh check".into());
+            }
+            Ok(rows)
+        };
         let send = |update: &Value| {
             let _ = mailbox.send(update);
         };
@@ -448,7 +486,10 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
                 send,
             );
         }
-        slept = now() - rest_at > longest + DEBOUNCE_MS + WOKE_MS;
+        slept = overslept();
+        if slept {
+            live.row_changed(|| {});
+        }
     };
     drop(watching);
     watches.close();
