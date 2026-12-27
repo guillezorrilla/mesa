@@ -26,7 +26,8 @@ fn fields() -> Vec<(&'static str, S)> {
 pub(crate) fn schema() -> S {
     let response = || ("response", Enum(&["report", "investigate", "ticket", "pr"]));
     let mut single = fields();
-    single.push(response());
+    // Keep the serialized order of legacy rules. The scheduler hashes it for file baselines.
+    single.insert(1, response());
     Union(vec![
         obj(single),
         obj(vec![
@@ -52,7 +53,8 @@ pub(crate) fn names(monitor: &Value) -> String {
 }
 
 fn source_name(name: &str) -> bool {
-    name.trim() == name
+    (!name.eq_ignore_ascii_case("Webhook") || name == "Webhook")
+        && name.trim() == name
         && name.chars().count() <= 80
         && name.chars().any(char::is_alphanumeric)
         && name

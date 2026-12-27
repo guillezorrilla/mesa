@@ -30,6 +30,8 @@ type Draft = {
   view?: string;
   watch?: string;
   sources?: MonitorSource[];
+  schedules?: Record<string, string>;
+  updateTickets?: boolean;
 };
 
 /**
@@ -147,7 +149,8 @@ export function useNewBot(props: {
       ? `There is a bot named ${name} already.`
       : undefined;
   return {
-    templates: listed,
+    templates: templates?.templates ?? props.bots.catalog ?? [],
+    checking: !read.data && !read.error,
     broken: templates?.broken ?? [],
     look,
     suggestions,
@@ -177,6 +180,9 @@ export function useNewBot(props: {
     watch: draft.watch ?? '',
     monitor,
     sources,
+    schedules: draft.schedules ?? {},
+    updateTickets: draft.updateTickets ?? false,
+    dirty: Object.keys(drafts).length > 0,
     tickets,
     reading: choice?.kind === 'template' && !read.data,
     failure: read.error,

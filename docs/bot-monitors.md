@@ -13,6 +13,18 @@ The bot checks all sources together on one schedule. Choose an agent that can re
 
 The main check starts on when you create the bot. Each check uses an agent turn, up to 96 a day at 15-minute intervals. The starters use Trust and ask for an investigation in Home. Trust allows commands and edits. The requested response guides the agent. Use scoped read-only provider credentials to enforce access limits.
 
+## Change a schedule
+
+Under **Comes with**, click the time on any scheduled rule. Pick **Interval**, **Daily**, **Weekly**, **Monthly** or **Cron**. For an interval, enter a number and choose minutes or hours. Mesa checks that each interval fits evenly into an hour or a day. Select active days, read the summary and choose **Apply schedule**. The switch beside each schedule controls whether it runs. **Reset to default** restores the starter's timing.
+
+For example, preview an incident check every two hours on weekdays with `mesa bots create triage --template incident-triage --schedules '{"sentry":"0 */2 * * 1-5"}' --dry-run --json`. Use the rule names from `mesa bots templates --json`.
+
+## Ticket views
+
+In Ticket triage or Bug investigation, open **Ticket view**. Search saved views or choose **New view** and a tracker. Save the view to select it in this draft. For a Jira epic, choose **Epic** and enter its key. The saved view includes the epic and its direct children, subject to your filters. A view uses its own tracker even if you change the chat project.
+
+Ticket triage checks for changes at 09:00 by default. The first check records a baseline. Unchanged tickets use no agent turn. **Suggest in chat** is the default. **Update tickets** (`--update-tickets`) asks the agent to update related ticket descriptions and links automatically. The agent needs tracker write access. These instructions guide the agent. Use tracker permissions to enforce limits.
+
 ## Check access
 
 1. For Jenkins, choose the agent that already has Jenkins MCP enabled. Enter the folder or job name. For direct Sentry or Bitrise checks, choose an agent signed in to that service.

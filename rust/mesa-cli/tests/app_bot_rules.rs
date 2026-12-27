@@ -106,6 +106,7 @@ fn monitoring_starters_and_a_scheduled_check_through_the_bots_agent() {
         r#"[{"source":"https://example.com"}]"#,
         r#"[{"source":"Slack","channel":"bad value"}]"#,
         r#"[{"source":"Webhook"}]"#,
+        r#"[{"source":"webhook"}]"#,
     ] {
         refused(
             &live,

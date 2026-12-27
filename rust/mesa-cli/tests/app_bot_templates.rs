@@ -53,6 +53,9 @@ fn the_list_says_what_a_project_is_missing() {
             "infrastructure-watch"
         ]
     );
+    let review = &template(&listed, "pr-review")["rules"];
+    assert_eq!(review.as_array().unwrap().len(), 1);
+    assert_eq!(review[0]["name"], "review-asked");
     let ci = template(&listed, "ci-failures");
     assert_eq!(ci["available"], true);
     assert_eq!(
@@ -65,7 +68,7 @@ fn the_list_says_what_a_project_is_missing() {
             {"name": "failed-check", "says": "When a check fails on a pull request in lantern-cove",
              "note": "Explains it in its chat", "when": "pr", "checkIn": false},
             {"name": "weekly", "says": "Mondays at 09:00",
-             "note": "Looks at its goals and writes to you, weekly", "when": "cron", "checkIn": true},
+             "note": "Looks at its goals and writes to you, weekly", "when": "cron", "checkIn": true, "schedule":"0 9 * * 1"},
         ])
     );
     let triage = template(&listed, "ticket-triage");

@@ -90,7 +90,9 @@ export const botsCommands = {
       advisorMode?: Bot['advisorMode'];
       advises?: string;
       view?: string;
-      monitor?: boolean;
+      defaultsOn?: boolean;
+      schedules?: Record<string, string>;
+      updateTickets?: boolean;
       watch?: string;
       sources?: MonitorSource[];
     },
@@ -100,7 +102,11 @@ export const botsCommands = {
     'create',
     `--template=${args.template}`,
     ...(args.advisorMode ? [`--advisor-mode=${args.advisorMode}`] : []),
-    ...(args.monitor && !args.enable.length ? ['--enable='] : []),
+    ...(args.defaultsOn && !args.enable.length ? ['--enable='] : []),
+    ...(args.schedules && Object.keys(args.schedules).length
+      ? [`--schedules=${JSON.stringify(args.schedules)}`]
+      : []),
+    ...(args.updateTickets ? ['--update-tickets'] : []),
     ...(args.watch ? [`--watch=${args.watch}`] : []),
     ...(args.sources ? [`--sources=${JSON.stringify(args.sources)}`] : []),
     ...(args.advises !== undefined ? [`--advises=${args.advises}`] : []),

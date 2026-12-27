@@ -45,6 +45,7 @@ export function BotDialogFrame(props: {
               event.preventDefault();
           }}
           onSubmit={(event) => {
+            if (event.target !== event.currentTarget) return;
             event.preventDefault();
             props.onSubmit();
           }}

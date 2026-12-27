@@ -30,7 +30,7 @@ export function ruleOf(
   if (when === 'ticket') {
     if (value('view')) rule.view = value('view');
     if (value('savedView')) rule.savedView = value('savedView');
-    if (value('changes') === '0 9 * * *') rule.changes = '0 9 * * *';
+    if (value('changes')) rule.changes = value('changes');
   }
   if (action === 'skill') {
     rule.skill = value('skill');

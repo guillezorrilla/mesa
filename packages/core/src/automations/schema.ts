@@ -53,7 +53,9 @@ const sourceFields = {
   source: z
     .string()
     .regex(MONITOR_NAME)
-    .refine((name) => name === name.trim()),
+    .refine(
+      (name) => name === name.trim() && (name.toLowerCase() !== 'webhook' || name === 'Webhook'),
+    ),
   scope: text.max(500).optional(),
   server: z.string().regex(MONITOR_SERVER).optional(),
   channel: z.string().regex(MONITOR_CHANNEL).optional(),
@@ -83,7 +85,7 @@ export const AutomationRuleSchema = z
     // One followed ticket view by name; none watches every view the project follows.
     view: text.max(60).optional(),
     savedView: text.max(60).optional(),
-    changes: z.literal('0 9 * * *').optional(),
+    changes: text.max(200).optional(),
     run: z.enum(['skill', 'send', 'open', 'refresh', 'ask']),
     // The bot a `run: ask` rule asks, in its Home chat.
     bot: text.max(40).optional(),
@@ -157,13 +159,15 @@ export const AutomationRuleSchema = z
         path: ['monitor'],
         message: 'A webhook needs a local relay file',
       });
-    if (rule.when === 'cron' && rule.cron) {
+    for (const key of ['cron', 'changes'] as const) {
+      const schedule = rule[key];
+      if (!schedule) continue;
       try {
-        cronFields(rule.cron);
+        cronFields(schedule);
       } catch {
         ctx.addIssue({
           code: 'custom',
-          path: ['cron'],
+          path: [key],
           message: 'invalid five-field numeric cron',
         });
       }

@@ -25,6 +25,7 @@ export {
 } from './agents/names.js';
 export { contextSize, offeredModel, offeredName } from './agents/offered-models.js';
 export { AGENT_STATES } from './agents/states.js';
+export { cronFields } from './automations/cron.js';
 export { cronWords, describeAutomation } from './automations/describe.js';
 export {
   MONITOR_CHANNEL,

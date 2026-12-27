@@ -145,6 +145,17 @@ test('it opens on a template that fills the bot in, its work on and its check-in
   expect(asked('bots create')).toEqual([]);
 });
 
+test('the sidebar has the local catalog while a project connection is still being checked', async () => {
+  const { byTestId, create } = await opened({
+    'bots templates': (args) =>
+      args.some((arg) => arg.startsWith('--project='))
+        ? new Promise<never>(() => {})
+        : envelope({ templates: TEMPLATES, broken: [] }),
+  });
+  expect(byTestId('new-bot-start').some((el) => el.dataset.start === 'ci-failures')).toBe(true);
+  expect(create().disabled).toBe(true);
+});
+
 test('a monitoring starter checks the chosen sources together on its default schedule', async () => {
   const triage = template('incident-triage', {
     group: 'Monitoring',
@@ -473,7 +484,7 @@ test('an Advisor keeps its selected projects when its chat moves to General', as
   expect(asked('bots chat')).toHaveLength(1);
 });
 
-test('Ticket triage watches one saved view in General with daily checks opt-in', async () => {
+test('Ticket triage watches a saved view with daily checks on and ticket edits opt-in', async () => {
   const triage = template('ticket-triage', {
     name: 'Ticket triage',
     rules: [
@@ -484,7 +495,7 @@ test('Ticket triage watches one saved view in General with daily checks opt-in',
         says: 'Every day at 09:00',
         note: 'Related',
         checkIn: false,
-        optional: true,
+        schedule: '0 9 * * *',
       },
     ],
     needs: [],
@@ -508,14 +519,21 @@ test('Ticket triage watches one saved view in General with daily checks opt-in',
   await pick(named('Chat: lantern-cove'), 'General');
   await settled();
   const daily = byTestId('bot-rule')[1]?.querySelector<HTMLElement>('[role="switch"]');
-  expect(daily?.getAttribute('aria-checked')).toBe('false');
-  await click(daily ?? undefined);
+  expect(daily?.getAttribute('aria-checked')).toBe('true');
+  expect(button('Suggest in chat')?.getAttribute('aria-checked')).toBe('true');
+  await click(button('Update tickets'));
+  await click(byTestId('change-schedule')[0]);
+  await click(button('Weekly'));
+  await fill(named('Run at') as HTMLInputElement, '11:30');
+  await click(button('Apply schedule'));
   await click(create());
   expect(asked('bots create')[0]).toEqual(
     expect.arrayContaining([
       '--project=',
       '--view=Summer sprint',
       '--enable=new-ticket,related-changes',
+      '--update-tickets',
+      '--schedules={"related-changes":"30 11 * * 1"}',
     ]),
   );
 });

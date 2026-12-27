@@ -59,7 +59,9 @@ export function useMonitor(props: MonitorProps) {
       guardrail,
       prompt: watch.trim(),
       monitor:
-        rows.length === 1 && rows[0] ? { ...rows[0], response } : { sources: rows, response },
+        rows.length === 1 && rows[0] && !(rule?.monitor && 'sources' in rule.monitor)
+          ? { ...rows[0], response }
+          : { sources: rows, response },
       ...(file
         ? { when: 'file', file: String(data.get('file') ?? '') }
         : { when: 'cron', cron: cronOf(data) }),

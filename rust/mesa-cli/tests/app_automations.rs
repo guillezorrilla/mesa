@@ -1234,7 +1234,48 @@ fn ticket_bots_watch_one_saved_view_even_in_general() {
             &[],
         );
         assert!(why.contains("Elsewhere"), "{why}");
+        if id == "ticket-triage" {
+            let auto = done(
+                &live,
+                &[
+                    &args[..],
+                    &[
+                        "--view=Sprint",
+                        "--update-tickets",
+                        r#"--schedules={"related-changes":"0 */2 * * 1-5","weekly":"0 12 * * 3"}"#,
+                        "--dry-run",
+                    ],
+                ]
+                .concat(),
+            );
+            let rules = &auto["rules"];
+            assert_eq!(rules[1]["enabled"], true, "{auto}");
+            assert_eq!(rules[1]["changes"], "0 */2 * * 1-5");
+            assert_eq!(rules[2]["cron"], "0 12 * * 3");
+            assert!(
+                rules[1]["prompt"]
+                    .as_str()
+                    .unwrap()
+                    .contains("update related ticket descriptions and links")
+            );
+            assert!(
+                rules[0]["prompt"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Do not change")
+            );
+        }
         let made = done(&live, &[&args[..], &["--view=Sprint"]].concat());
+        if id == "ticket-triage" {
+            assert_eq!(made["rules"][1]["enabled"], true);
+            assert_eq!(made["rules"][1]["changes"], "0 9 * * *");
+            assert!(
+                made["rules"][1]["prompt"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Do not edit")
+            );
+        }
         for rule in made["rules"].as_array().unwrap() {
             if rule["when"] == "ticket" {
                 assert_eq!(rule["savedView"], "Sprint", "{made}");

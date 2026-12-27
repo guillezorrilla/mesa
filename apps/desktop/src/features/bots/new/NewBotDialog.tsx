@@ -58,6 +58,7 @@ export function NewBotDialog(props: {
     <BotDialogFrame
       testId="new-bot-dialog"
       title="New bot"
+      dirty={bot.dirty}
       panelKey={choice && ('id' in choice ? choice.id : choice.kind)}
       description="Makes a named agent that keeps one chat and its own memory."
       onCancel={cancel}

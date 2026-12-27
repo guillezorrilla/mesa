@@ -1,4 +1,4 @@
-//! One daily batch of changed tickets. Keep only revisions locally, never ticket bodies.
+//! One scheduled batch of changed tickets. Keep only revisions locally, never ticket bodies.
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};

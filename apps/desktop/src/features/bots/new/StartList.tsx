@@ -70,7 +70,7 @@ export function StartList({ bot }: { bot: NewBot }) {
                 { kind: 'template', id: template.id },
                 <BotAvatar avatar={template.avatar ?? DEFAULT_AVATAR} size={24} />,
                 template.name,
-                !template.available && (
+                !bot.checking && !template.available && (
                   <span className="text-xs text-muted-foreground">
                     <span className="sr-only">, </span>Setup
                   </span>
