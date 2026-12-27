@@ -8,6 +8,15 @@ use crate::cli::output::Failure;
 use crate::shared::formats::js_json::number;
 use crate::shared::net::http::{TIMED_OUT, encode_uri_component, request_within};
 
+/// Each provider is pinned to the model used to calibrate its thresholds.
+pub(crate) fn model_id(provider: &str) -> &'static str {
+    if provider == "clef" {
+        "clef"
+    } else {
+        "jev-1.16.0"
+    }
+}
+
 /// One call's result (`SystemOneReply`): Faro's answers, the model id that answered, its input
 /// tokens and list price.
 pub struct Reply {
@@ -230,18 +239,14 @@ pub fn ask(
     }
     let clef = model == "clef";
     let label = if clef { "CLEF" } else { "Jev" };
-    // SYSTEM_ONE_MODELS: pinned, as ACCEPT_AT was fitted on them.
-    let (url, id) = if clef {
+    let id = model_id(model);
+    let url = if clef {
         let account = encode_uri_component(account.unwrap_or_default());
-        let url = format!(
+        format!(
             "https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/cloudflare/clef"
-        );
-        (url, "clef")
-    } else {
-        (
-            "https://api.typesafe.ai/v1/systemone".to_owned(),
-            "jev-1.13.0",
         )
+    } else {
+        "https://api.typesafe.ai/v1/systemone".to_owned()
     };
     let wire: Map<String, Value> = questions
         .iter()

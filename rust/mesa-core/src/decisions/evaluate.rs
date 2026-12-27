@@ -648,7 +648,8 @@ pub fn evaluate_with(
         let experimental =
             how.automatic && crate::decisions::status::site_mode(&model, &site, opted).1;
         let accept_at = crate::decisions::status::accept_at(&model, &site);
-        let keyed = json!([site, model, number(accept_at), revision, text, question]);
+        let model_id = crate::decisions::systemone::model_id(&model);
+        let keyed = json!([site, model_id, number(accept_at), revision, text, question]);
         let key: String =
             Sha256::digest(crate::shared::formats::js_json::compact(&keyed).as_bytes())
                 .iter()

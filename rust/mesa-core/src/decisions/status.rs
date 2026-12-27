@@ -18,7 +18,10 @@ pub const REQUEST_SITES: [&str; 3] = ["relevance", "next-step", "evidence"];
 /// sites.ts ACCEPT_AT: each model's threshold on margin, per site.
 pub fn accept_at(model: &str, site: &str) -> f64 {
     match (model, site) {
-        ("jev", "supervision") => 0.568,
+        ("jev", "supervision") => 0.724,
+        ("jev", "relevance") => 0.813,
+        ("jev", "next-step") => 0.6,
+        ("jev", "evidence") => 0.8,
         ("clef", "supervision") => 0.762,
         ("clef", "next-step") => 0.684,
         ("clef", "evidence") => 0.509,
