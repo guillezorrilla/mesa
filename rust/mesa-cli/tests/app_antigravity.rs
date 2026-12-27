@@ -87,6 +87,14 @@ fn until(live: &Live, args: &[&str], done: impl Fn(&Value) -> bool) -> Value {
     }
 }
 
+/// Launch settings can be read before the host listens. Only the live agent lists its models.
+fn live_controls(live: &Live, id: &str, ready: impl Fn(&Value) -> bool) -> Value {
+    let reported = |c: &Value| c["models"][0] == "gemini-neon" && ready(c);
+    let controls = until(live, &["sessions", "controls", id], reported);
+    assert!(reported(&controls), "{controls}");
+    controls
+}
+
 fn chat_says(live: &Live, id: &str, words: &str) {
     let chat = until(live, &["chat", id], |c| c.to_string().contains(words));
     assert!(chat.to_string().contains(words), "{chat}");
@@ -177,7 +185,7 @@ fn its_controls_have_the_profiles_reading_of_its_limits() {
     let live = home();
     let id = opened(&live, &["--view", "structured"]);
     let controls = ["sessions", "controls", &id];
-    let now = until(&live, &controls, |c| c["models"][0] == "gemini-neon");
+    let now = live_controls(&live, &id, |_| true);
     assert!(now.get("limits").is_none(), "{now}");
     let read = json!({"antigravity": {"at": "2026-12-01T10:00:00.000Z", "source": "agy /usage", "limits": [
         {"label": "Weekly Limit (Tide Models)", "kind": "weekly-model", "model": "Tide Models", "percent": 56,
@@ -287,6 +295,7 @@ fn a_chat_shows_what_mesa_hosted_once_and_its_transcript_before_that() {
     std::thread::sleep(std::time::Duration::from_secs(1));
     let fork = mesa(&live, &["fork", &id], &[]);
     let fork = fork["id"].as_str().unwrap();
+    live_controls(&live, fork, |_| true);
     mesa(&live, &["send", fork, "And the oars"], &[]);
     let chat = until(&live, &["chat", fork], |c| {
         c.to_string().matches("Counted 3 boats").count() == 2
@@ -343,8 +352,7 @@ fn its_mode_and_effort_stay_its_own_when_it_starts_again() {
     let argv = once(&live, &format!("argv-{id}"), "--conversation");
     assert!(argv.contains("request-review"), "{argv}");
     mesa(&live, &["sessions", "view", &id, "structured"], &[]);
-    let controls = ["sessions", "controls", &id];
-    until(&live, &controls, |c| c["models"][0] == "gemini-neon");
+    live_controls(&live, &id, |_| true);
     mesa(&live, &["sessions", "mode", &id, "accept-edits"], &[]);
     mesa(&live, &["sessions", "model", &id, "gemini-argon-low"], &[]);
     let kept = record(&live, &id);
@@ -383,9 +391,7 @@ fn what_the_company_manages_holds_for_a_bot() {
     let id = chat["id"].as_str().unwrap();
     let argv = once(&live, &format!("argv-{id}"), "acp");
     assert!(argv.contains("--sandbox"), "{argv}");
-    let controls = until(&live, &["sessions", "controls", id], |c| {
-        c["models"][0] == "gemini-neon" && c["mode"] == "default"
-    });
+    let controls = live_controls(&live, id, |c| c["mode"] == "default");
     assert_eq!(controls["mode"], "default", "{controls}");
     let (code, message) = refused(&live, &["sessions", "mode", id, "auto"], &[]);
     assert_eq!(code, "managed_blocked", "{message}");
@@ -464,13 +470,11 @@ fn a_bots_modes_are_antigravitys() {
     let chat = mesa(&live, &["bots", "chat", "scout"], &[]);
     let id = chat["id"].as_str().unwrap();
     let controls = |mode: &str| {
-        until(&live, &["sessions", "controls", id], |c| {
-            // The record alone gives the launch mode and model before the host listens.
-            c["models"][0] == "gemini-neon" && c["mode"] == mode && c["model"] == "gemini-argon"
+        live_controls(&live, id, |c| {
+            c["mode"] == mode && c["model"] == "gemini-argon"
         })
     };
     let asks = controls("default");
-    assert_eq!(asks["models"][0], "gemini-neon", "{asks}");
     assert_eq!(
         (&asks["mode"], &asks["model"]),
         (&"default".into(), &"gemini-argon".into()),
@@ -508,9 +512,7 @@ fn chat_switch_preserves_settings_for_an_empty_antigravity_terminal() {
     assert_eq!(switched["agentMode"], "auto", "{switched}");
     let opened = once(&live, &format!("opened-{id}"), "session/new");
     assert!(opened.contains(r#""method":"session/new""#), "{opened}");
-    let controls = until(&live, &["sessions", "controls", &id], |c| {
-        c["mode"] == "auto" && c["models"][0] == "gemini-neon"
-    });
+    let controls = live_controls(&live, &id, |c| c["mode"] == "auto");
     assert_eq!(controls["mode"], "auto", "{controls}");
     assert_eq!(controls["model"], "gemini-argon");
     assert_eq!(controls["effort"], "low");
@@ -553,9 +555,7 @@ fn a_switch_to_chat_does_not_resend_the_goal() {
     once(&live, &format!("argv-{id}"), "--prompt-interactive");
     let switched = mesa(&live, &["sessions", "view", &id, "structured"], &[]);
     assert_eq!(switched["switched"], true, "{switched}");
-    until(&live, &["sessions", "controls", &id], |c| {
-        c["models"][0] == "gemini-neon"
-    });
+    live_controls(&live, &id, |_| true);
     let chat = mesa(&live, &["chat", &id], &[]);
     assert_eq!(chat["messages"], json!([]), "{chat}");
 }
