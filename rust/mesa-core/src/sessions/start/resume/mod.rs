@@ -150,6 +150,7 @@ pub fn resume(
         "backgroundId",
         "additional",
         "agentSessionId",
+        "pinContext",
         "forkOf",
         "forkPoint",
         "forkCut",

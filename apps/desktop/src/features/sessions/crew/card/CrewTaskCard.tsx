@@ -4,6 +4,7 @@ import { WorkerMessageField } from '../WorkerMessageField';
 import { CrewCardActions, type CrewCardActionsProps } from './CrewCardActions';
 import { CrewCardHeading } from './CrewCardHeading';
 import { CrewCardNotes } from './CrewCardNotes';
+import { TaskPins } from './TaskPins';
 
 export type CrewTaskCardProps = CrewCardActionsProps & {
   now: number;
@@ -35,6 +36,7 @@ export function CrewTaskCard(props: CrewTaskCardProps) {
     >
       <CrewCardHeading card={card} now={now} merged={merged} onOpen={props.onOpen} />
       <CrewCardNotes card={card} />
+      {card.task?.coordinator && <TaskPins task={card.task} />}
       <CrewCardActions {...actions} />
       {outcome && (
         <p

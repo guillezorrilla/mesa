@@ -260,6 +260,24 @@ pub(crate) fn plan(
         }
         _ => {}
     }
+    if !call.json
+        && let Some(started) = owner.filter(|r| r.get("task").is_some())
+        && (event == "SessionStart"
+            || (event == "UserPromptSubmit"
+                && (started["pinContext"] == "compacted"
+                    || (agent == "antigravity" && !plan.instruction.is_empty()))))
+        && let Some(pins) = crate::tasks::pins::delivery(
+            call,
+            started,
+            line["payload"]["source"] == "compact",
+            config()?.as_ref(),
+        )
+    {
+        if !plan.instruction.is_empty() {
+            plan.instruction.push_str("\n\n");
+        }
+        plan.instruction.push_str(&pins);
+    }
     // A main-agent turn that ended on a usage limit marks the session `limited` (Claude Code says
     // so in its last message); any other turn end, or a prompt typed since, clears the mark.
     if parent && let Some(r) = after {

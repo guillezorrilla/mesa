@@ -1098,6 +1098,12 @@ Not: session (a worker session may do a task; it is not one), ticket, ClickUp ta
 More work for a Worker after its first task, in whatever state it is in, as a new Task in that task's graph with `follows: <first task>`, running on the worker: `mesa worker --follow <worker> "<text>"`, from its parent or a person outside a Mesa window. The text, with one line asking for another report, is typed to an idle worker (`typed`), woken first for a Sleeping one (`woke`), queued behind a working one's turn (`queued`; with `--interrupt` a Structured worker's turn is stopped first, `interrupted`), or given to the successor of an ended one, resumed in its worktree (`resumed`). Only a report made after the follow-up started settles it, so the first task stays as it was. A worker whose worktree is gone or whose branch was merged and removed is refused, naming `mesa worker --task`. The Crew card's Follow up does the same.
 Not: message (`mesa send` tracks nothing), retry.
 
+## Task pin
+
+A reference to a project decision on a Task. In Crew, open Decisions to choose a source, read exactly what will be included, open the note or unpin it. The person or the task's coordinator can use `mesa tasks pins <id> [--pin <vault-path> | --unpin <vault-path>] --json`. Up to five decisions, each up to 800 characters before its rationale. Only the project, vault path and source digest stay on the task. Edits, supersession or unavailable sources give a warning instead of the old text. Unpinning stops future delivery. It leaves the note and any context already delivered alone.
+
+The active worker on the coordinator's project receives pins through the agent's start hook, once per native conversation. Handoff carries the active task to the successor. Swap keeps the task on a fresh session. A session with a goal still needs Handoff to change agents. Claude Code and Codex use SessionStart, Antigravity its first prompt. A compact SessionStart refreshes pins. In Codex Chat a reported compaction refreshes them at the next prompt hook. Without a working hook there is no delivery, and without a compaction signal there is no automatic refresh. Sessions from a Share receive none. A session that received pins cannot be shared, even after unpinning, since a reply may repeat them.
+
 ## Task graph
 
 A named group of Tasks and what each waits on (`--graph`, default `default`), so a coordinator's plan outlives its context and a person can see it: orca's Run, named apart here because "run" is a Skill run.

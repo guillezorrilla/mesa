@@ -38,7 +38,6 @@ pub fn ready(call: &Call, file: &Path, id: &str) -> Option<Result<String, ExitCo
 pub fn start(
     call: &Call,
     file: &Path,
-    sessions: &Path,
     id: &str,
     reused: Option<&str>,
     open: impl FnOnce() -> Option<Opened>,
@@ -83,10 +82,6 @@ pub fn start(
     match opened {
         Opened::Started(worker, receipt, warning, agent_reads) => {
             let worker_id = worker["id"].as_str().unwrap_or_default().to_owned();
-            crate::sessions::record::store::edit(sessions, &worker_id, |r| {
-                r.insert("task".into(), json!(id));
-                true
-            });
             let task = change(call, file, id, |t| {
                 if !ours(t) {
                     return t.clone();
@@ -98,7 +93,7 @@ pub fn start(
             });
             // The task cannot be gone (tasks are never removed): a change that does not write
             // leaves the task as claimed.
-            let task = task.unwrap_or_else(|| before.clone());
+            let task = task.unwrap_or_else(|| with_gates(&[before], &[]).remove(0));
             let lost = (task["worker"] != worker_id.as_str()).then(|| {
                 format!(
                     "task {id} was given back while its worker opened; {worker_id} runs without it"
@@ -190,6 +185,20 @@ fn written(file: Value) -> Value {
         Some((tasks, gates)) => json!({"tasks": tasks, "gates": gates}),
         None => file,
     }
+}
+
+/// Transfer a running attempt before its old worker stops and settlement marks it failed.
+pub(crate) fn handoff(call: &Call, task: &str, from: &str, to: &str) -> Result<(), Failure> {
+    let file = crate::profile::context::path_of(call, "tasks");
+    super::commands::change(call, Path::new(&file), |mut tasks, gates| {
+        if let Some(active) = tasks
+            .iter_mut()
+            .find(|t| t["id"] == task && t["worker"] == from && t["state"] == "running")
+        {
+            active["worker"] = json!(to);
+        }
+        Ok((tasks, gates, ()))
+    })
 }
 
 /// The claim's check: the task, `ready` as it reads (an open gate makes it `blocked`).

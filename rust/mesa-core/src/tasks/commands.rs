@@ -36,6 +36,7 @@ pub(crate) fn answer(call: &Call) -> Option<ExitCode> {
             crate::cli::checks::refuse(call).or_else(|| crate::tasks::create::gate(call, file))
         }
         "tasks create" => crate::tasks::create::task(call, file),
+        "tasks pins" => super::pins::answer(call, file),
         "tasks show" => done(show_task(call, file)),
         "tasks retry" | "tasks cancel" => crate::tasks::file::unknown(call, file, call.arg("id")),
         "gates" => done(list_gates(call, file)),

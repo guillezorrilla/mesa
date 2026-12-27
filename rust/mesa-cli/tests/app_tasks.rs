@@ -304,3 +304,207 @@ fn tasks_in_a_window_are_the_callers_open_ones_in_short() {
         "Parse the tide tables into JSON\nWith tests."
     );
 }
+
+#[test]
+fn pins_follow_authorized_successors() {
+    use common::bots::{inside, refused};
+    use serde_json::{Value, json};
+
+    let live = common::Live::new();
+    live.tool(
+        "claude",
+        "case \"$1\" in --version) echo '2.1.400 (Claude Code)' ;; *) exec cat ;; esac",
+    );
+    live.tool(
+        "codex",
+        "case \"$1\" in --version) echo 'codex-cli 0.179.0' ;; *) exec cat ;; esac",
+    );
+    let parent = "ab12cd34";
+    live.session(parent, json!({}));
+    let plan = || {
+        live.json(
+            &["tasks", "create", "Chart the bay", "--json"],
+            &inside(parent),
+        )["data"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let start = |id: &str, project: &str| {
+        live.json(
+            &["worker", project, "--task", id, "--json"],
+            &inside(parent),
+        )["data"]["worker"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let record = |id: &str| -> Value {
+        serde_json::from_str(&live.read(&format!(".mesa/default/sessions/{id}.json"))).unwrap()
+    };
+    let hook = |id: &str, source: &str| {
+        let worker = record(id);
+        let event = json!({"hook_event_name":"SessionStart", "source":source,
+            "session_id":worker["agentSessionId"].as_str().unwrap_or(id)});
+        let (status, out, err) = live.run(
+            &["hook", worker["agent"].as_str().unwrap()],
+            &event.to_string(),
+            &inside(id),
+        );
+        assert_eq!(status, Some(0), "{err}");
+        out
+    };
+    live.write("next.md", "Finish the chart.");
+    let handoff = |id: &str| {
+        let note = live.home.join("next.md");
+        live.json(
+            &[
+                "handoff",
+                id,
+                "--note",
+                note.to_str().unwrap(),
+                "--agent",
+                "codex",
+                "--json",
+            ],
+            &[],
+        )["data"]["to"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let units = "wiki/decisions/units.md";
+    let chart = "wiki/decisions/chart.md";
+    let write = |path: &str, rule: &str, fields: &str| {
+        live.write(
+            &format!("vault/{path}"),
+            &format!(
+                "---\ntype: decision\nproject: lantern-cove\n{fields}---\n# Chart\n\n{rule}\n"
+            ),
+        )
+    };
+    write(units, "Use fathoms", "");
+    write(chart, "Plot reefs", "");
+
+    let baseline = start(&plan(), "lantern-cove");
+    for words in [
+        hook(&baseline, "startup"),
+        hook(&handoff(&baseline), "startup"),
+    ] {
+        assert!(!words.contains("Use fathoms") && !words.contains("Plot reefs"));
+    }
+
+    let task = plan();
+    let pins = |flags: &[&str]| {
+        live.json(
+            &[&["tasks", "pins", &task, "--json"][..], flags].concat(),
+            &inside(parent),
+        )["data"]
+            .clone()
+    };
+    pins(&["--pin", units]);
+    pins(&["--pin", units]);
+    let pinned = pins(&["--pin", chart]);
+    assert_eq!(pinned["pins"].as_array().unwrap().len(), 2);
+    assert_eq!(pinned["pins"][0]["text"], "Use fathoms");
+    assert!(
+        !live
+            .read(".mesa/default/tasks.json")
+            .contains("Use fathoms")
+    );
+    let worker = start(&task, "lantern-cove");
+    let words = hook(&worker, "startup");
+    for rule in ["Use fathoms", "Plot reefs"] {
+        assert_eq!(words.matches(rule).count(), 1, "{words}");
+    }
+    assert!(words.contains(units));
+    assert!(!hook(&worker, "startup").contains("Use fathoms"));
+    assert!(!record(&worker).to_string().contains("Use fathoms"));
+    assert!(
+        refused(&live, &["share", &worker, "--out", "copy"], &[])
+            .1
+            .contains("private")
+    );
+    refused(&live, &["tasks", "pins", &task], &inside(&baseline));
+    let listed = live.json(&["tasks", "--full", "--json"], &inside(&worker));
+    assert!(!listed.to_string().contains(units));
+    let opened = live.json(&["vault", "read", units, "--json"], &inside(&worker));
+    assert!(
+        opened["data"]["body"]
+            .as_str()
+            .unwrap()
+            .contains("Use fathoms")
+    );
+
+    write("wiki/decisions/metric.md", "Use metres", "");
+    write(
+        units,
+        "Use fathoms",
+        "superseded_by: '[[wiki/decisions/metric]]'\n",
+    );
+    let successor = handoff(&worker);
+    let words = hook(&successor, "startup");
+    assert!(
+        words.contains("superseded") && !words.contains("Use fathoms"),
+        "{words}"
+    );
+    assert_eq!(words.matches("Plot reefs").count(), 1);
+    assert!(pins(&[])["pins"][0]["warning"].is_string());
+    pins(&["--unpin", chart]);
+    let words = hook(&successor, "compact");
+    assert!(!words.contains("Plot reefs") && !words.contains("Use fathoms"));
+    std::fs::remove_file(live.home.join("vault").join(units)).unwrap();
+    assert!(pins(&[])["pins"][0]["warning"].is_string());
+    assert!(!hook(&successor, "compact").contains("Use fathoms"));
+
+    let retry = |id: &str, project: &str| {
+        live.json(&["report", "failed", "Try again", "--json"], &inside(id));
+        live.json(&["tasks", "retry", &task, "--json"], &[]);
+        start(&task, project)
+    };
+    pins(&["--pin", "wiki/decisions/metric.md"]);
+    let second = retry(&successor, "lantern-cove");
+    let mut shared = record(&second);
+    shared["permissionMode"] = json!("shared");
+    let file = format!(".mesa/default/sessions/{second}.json");
+    let private = live.read(&file);
+    live.write(&file, &shared.to_string());
+    assert!(!hook(&second, "startup").contains("Use metres"));
+    live.write(&file, &private);
+    let words = hook(&second, "startup");
+    assert!(
+        words.contains("Use metres") && !words.contains("Plot reefs"),
+        "{words}"
+    );
+    write("wiki/decisions/metric.md", "Use feet", "");
+    let words = hook(&second, "compact");
+    assert!(
+        words.contains("Decision changed")
+            && !words.contains("Use metres")
+            && !words.contains("Use feet"),
+        "{words}"
+    );
+    write("wiki/decisions/metric.md", "Use metres", "");
+    // Only a fresh session can swap. Model an assigned worker before its first prompt.
+    let mut fresh = record(&second);
+    fresh.as_object_mut().unwrap().remove("goal");
+    fresh["lastState"]["state"] = json!("idle");
+    live.write(&file, &fresh.to_string());
+    live.json(&["swap", &second, "codex", "--json"], &[]);
+    assert_eq!(hook(&second, "startup").matches("Use metres").count(), 1);
+    let outside = retry(&second, "my-app");
+    let words = hook(&outside, "startup");
+    assert!(!words.contains("Use metres") && !words.contains("wiki/decisions/"));
+    live.json(
+        &["report", "done", "Chart ready", "--json"],
+        &inside(&outside),
+    );
+    assert_eq!(
+        live.json(&["tasks", "show", &task, "--json"], &[])["data"]["state"],
+        "succeeded"
+    );
+    assert!(
+        live.read("vault/wiki/decisions/metric.md")
+            .contains("Use metres")
+    );
+}

@@ -242,6 +242,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if let Some(reads) = from.get("reads") {
         fields.insert("reads".into(), reads.clone());
     }
+    if let Some(task) = text("task") {
+        fields.insert("task".into(), json!(task));
+    }
     fields.extend(carried);
     fields.insert("parent".into(), json!(id));
     if let Some(w) = from.get("worktree") {
@@ -318,6 +321,12 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             let why = format!("session {id} not marked handed off: {why}");
             crate::sessions::start::launch::join_warnings(warning, Some(why))
         }
+    };
+    let warning = if let Some(task) = text("task") {
+        let moved = crate::tasks::start::handoff(call, task, id, &to_id);
+        crate::sessions::start::launch::join_warnings(warning, moved.err().map(|e| e.message))
+    } else {
+        warning
     };
     let (stop, stopped) = stop_handed_off(call, &ctx, id, keep, itself);
     let warning = crate::sessions::start::launch::join_warnings(warning, stopped);

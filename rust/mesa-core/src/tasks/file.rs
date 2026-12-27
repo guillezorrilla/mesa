@@ -331,6 +331,8 @@ pub fn with_states(tasks: Vec<Value>) -> Vec<Value> {
 
 /// `withGates`: a live task with an open gate reads `blocked`.
 pub fn with_gates(tasks: &[Value], gates: &[Value]) -> Vec<Value> {
+    // The generic task views are profile-wide. Only the pin command authorizes an agent.
+    let agent = crate::profile::context::agent().is_some();
     let gated: Vec<&Value> = gates
         .iter()
         .filter(|g| g.get("resolvedAt").is_none())
@@ -340,6 +342,9 @@ pub fn with_gates(tasks: &[Value], gates: &[Value]) -> Vec<Value> {
         .iter()
         .map(|t| {
             let mut t = t.clone();
+            if agent && let Some(fields) = t.as_object_mut() {
+                fields.shift_remove("pins");
+            }
             if gated.contains(&&t["id"]) && is_live(&t) {
                 t["state"] = json!("blocked");
             }
@@ -440,6 +445,14 @@ fn schema() -> S {
         ),
         ("activity", opt(activity::schema())),
         ("seen", opt(int(0.0, 9_007_199_254_740_991.0))),
+        (
+            "pins",
+            opt(list(obj(vec![
+                ("path", text()),
+                ("project", text()),
+                ("digest", text()),
+            ]))),
+        ),
     ]);
     let gate = obj(vec![
         ("id", text()),

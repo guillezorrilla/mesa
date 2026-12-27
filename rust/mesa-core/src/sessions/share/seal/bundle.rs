@@ -44,6 +44,11 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
     let record =
         crate::sessions::record::store::record(Path::new(&sessions), id).map_err(refuse)?;
     let text = |k: &str| record.get(k).and_then(Value::as_str);
+    if record.contains_key("pinContext") {
+        return usage(format!(
+            "session {id} received private task decisions and cannot be shared"
+        ));
+    }
     if text("kind") == Some("run") {
         return usage(format!(
             "session {id} is a skill's run, not a conversation: it cannot be shared"
