@@ -165,6 +165,15 @@ const CALLS: &[(&str, Fields)] = &[
         ],
     ),
     ("file", &[("id", ANY, false), ("path", ANY, false)]),
+    (
+        "write",
+        &[
+            ("id", ANY, false),
+            ("path", ANY, false),
+            ("text", F::Str(0, 200 * 1024), false),
+            ("revision", ANY, false),
+        ],
+    ),
     ("prs", NONE),
     ("pr", PR),
     ("prChanges", PR),

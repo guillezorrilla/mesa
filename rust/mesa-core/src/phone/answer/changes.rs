@@ -18,6 +18,8 @@ const DIFF_KEPT_MS: i64 = 60_000;
 const PHONE_HITS: usize = 100;
 /// The largest image the phone is sent.
 const IMAGE_BYTES: usize = 400 * 1024;
+/// The largest text the phone opens, and saves.
+const TEXT_BYTES: usize = 200 * 1024;
 /// patch-files.ts: lines and bytes a page holds at most, and a line's longest.
 const PAGE_LINES: usize = 400;
 const PAGE_BYTES: usize = 48 * 1024;
@@ -98,6 +100,7 @@ pub fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
             hits.map(|hits| json!({"hits": hits}))
         }
         "file" => preview_file(call, id, text("path")),
+        "write" => write(call, id, text("path"), text("text"), text("revision")),
         _ => return None,
     })
 }
@@ -310,18 +313,16 @@ fn quote(call: &Call, id: &str, asked: &Value) -> Result<Value, String> {
 /// changes.ts `previewFile`: a file's text, or else its image under IMAGE_BYTES.
 fn preview_file(call: &Call, id: &str, path: &str) -> Result<Value, String> {
     let not_text = match git(call, id, &["files", "read"], &[path]) {
-        Ok(file) if file["text"].as_str().is_some_and(|t| t.len() > 64 << 10) => {
-            return Err(format!("{path} is over 64 KB, too large for the phone"));
+        Ok(file) if file["text"].as_str().is_some_and(|t| t.len() > TEXT_BYTES) => {
+            return Err(format!("{path} is over 200 KB, too large for the phone"));
         }
-        Ok(file) => return Ok(json!({"kind": "text", "text": file["text"]})),
+        Ok(file) => {
+            let revision = &file["revision"];
+            return Ok(json!({"kind": "text", "text": file["text"], "revision": revision}));
+        }
         Err(message) => message,
     };
-    let (project, folder) = place(call, id)?;
-    let registry = crate::profile::context::path(call, "registry").ok_or("no profile")?;
-    let registry = crate::projects::registry::registry(std::path::Path::new(&registry))
-        .ok_or(not_text.clone())?;
-    let root = crate::git::command::resolve_checkout(&registry, &project, folder.as_deref())
-        .map_err(|_| not_text.clone())?;
+    let (_, root) = checkout(call, id).map_err(|_| not_text.clone())?;
     let Some(Ok(file)) = crate::projects::files::checked_file(&root, path) else {
         return Err(not_text);
     };
@@ -336,10 +337,90 @@ fn preview_file(call: &Call, id: &str, path: &str) -> Result<Value, String> {
     )
 }
 
+/// The session's project, and the checkout it works in.
+fn checkout(call: &Call, id: &str) -> Result<(String, String), String> {
+    let (project, folder) = place(call, id)?;
+    let registry = crate::profile::context::path(call, "registry").ok_or("no profile")?;
+    let registry = crate::projects::registry::registry(std::path::Path::new(&registry))
+        .ok_or("the projects do not read")?;
+    let root = crate::git::command::resolve_checkout(&registry, &project, folder.as_deref())
+        .map_err(|failed| failed.message)?;
+    Ok((project, root))
+}
+
+/// The phone's edit of a text file of the session's checkout, with a receipt when it was saved.
+fn write(call: &Call, id: &str, path: &str, text: &str, revision: &str) -> Result<Value, String> {
+    let (project, root) = checkout(call, id)?;
+    let saved = save(&root, path, text, revision)?;
+    if saved["status"] == "saved" {
+        let action = crate::receipts::write::Action {
+            kind_type: "action",
+            kind: "phone",
+            summary: format!("Edited {path} in session {id}'s checkout from the phone"),
+            project: Some(project),
+            session: Some(id.to_owned()),
+            inputs: json!({"via": "phone", "session": id, "path": path}),
+            outputs: json!({"path": path, "revision": saved["revision"]}),
+            ..Default::default()
+        };
+        // The file is saved either way.
+        let _ = crate::receipts::write::record(call, action);
+    }
+    Ok(saved)
+}
+
+/// `text` written over file `path` under `root`, as `mesa files write` does, or `stale` when it is no
+/// longer the `revision` the phone read.
+fn save(root: &str, path: &str, text: &str, revision: &str) -> Result<Value, String> {
+    use crate::projects::files::{Changed, change};
+    if text.len() > TEXT_BYTES {
+        return Err(format!("{path} is over 200 KB, too large for the phone"));
+    }
+    let folder = json!({"path": root});
+    match change("write", folder, path, "", text, Some(revision)) {
+        Ok(saved) => Ok(json!({"status": "saved", "revision": saved["revision"]})),
+        // This very text, by an earlier send of this save whose answer was lost.
+        Err(Changed::Stale(_, now)) if now == crate::shared::hash::sha256(text.as_bytes()) => {
+            Ok(json!({"status": "saved", "revision": now}))
+        }
+        Err(Changed::Stale(..)) => Ok(json!({"status": "stale"})),
+        Err(Changed::Refused((_, message))) => Err(message),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::git::patch_files::PATCH;
+
+    #[test]
+    fn an_edit_stays_in_the_checkout_and_on_the_revision_read() {
+        let dir = std::env::temp_dir().join(format!("mesa-phone-write-{}", std::process::id()));
+        let root = dir.join("lantern-cove");
+        std::fs::create_dir_all(&root).unwrap();
+        let out = dir.join("harbor.txt");
+        std::fs::write(&out, "harbor\n").unwrap();
+        std::fs::write(root.join("README.md"), "one\n").unwrap();
+        std::os::unix::fs::symlink(&out, root.join("link.txt")).unwrap();
+        std::os::unix::fs::symlink(&dir, root.join("up")).unwrap();
+        let at = root.to_str().unwrap();
+        let of = |text: &str| crate::shared::hash::sha256(text.as_bytes());
+
+        for path in ["../harbor.txt", "link.txt", "up/harbor.txt"] {
+            assert!(save(at, path, "gone\n", &of("harbor\n")).is_err(), "{path}");
+        }
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "harbor\n");
+
+        let saved = save(at, "README.md", "two\n", &of("one\n")).unwrap();
+        assert_eq!(saved, json!({"status": "saved", "revision": of("two\n")}));
+        assert_eq!(save(at, "README.md", "two\n", &of("one\n")).unwrap(), saved);
+        let stale = save(at, "README.md", "three\n", &of("one\n")).unwrap();
+        assert_eq!(stale["status"], "stale");
+        assert!(save(at, "README.md", &"a".repeat(TEXT_BYTES + 1), &of("two\n")).is_err());
+        let kept = std::fs::read_to_string(root.join("README.md")).unwrap();
+        assert_eq!(kept, "two\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn pages_start_where_the_last_ended() {

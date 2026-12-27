@@ -11,7 +11,8 @@ export const RECORD_KINDS = [
   // A worker's branch merged into its parent's checkout (`mesa merge`), or stopped on conflicts;
   // or a pull request merged on GitHub or Bitbucket (`mesa prs merge`).
   'merge',
-  // A phone paired with the profile or unpaired from it (`mesa phone pair|unpair`, CONTEXT.md, Pairing).
+  // A phone paired with the profile or unpaired from it (`mesa phone pair|unpair`, CONTEXT.md, Pairing),
+  // or a text file of a session's checkout edited on it.
   'phone',
   // A person's answer to a session's permission or question prompt (`mesa answer`, CONTEXT.md, Pending prompt).
   'answer',

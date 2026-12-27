@@ -26,6 +26,9 @@ export type StatusFile = z.infer<typeof statusFile>;
 const noteDelivery = z.object({ status: z.string(), reason: z.string().optional() });
 export type NoteDelivery = z.infer<typeof noteDelivery>;
 
+/** The largest text file the phone opens and saves, in bytes. */
+const FILE_TEXT_MAX = 200 * 1024;
+
 export const changesCalls = [
   /** The session's changed files against its base. */
   z.object({ method: z.literal('changes'), ...session }),
@@ -71,6 +74,14 @@ export const changesCalls = [
     mode: z.enum(['name', 'content']),
   }),
   z.object({ method: z.literal('file'), ...session, path: z.string() }),
+  /** `text` saved over a text file, if it is still the `revision` the phone read. */
+  z.object({
+    method: z.literal('write'),
+    ...session,
+    path: z.string(),
+    text: z.string().max(FILE_TEXT_MAX),
+    revision: z.string(),
+  }),
 ] as const;
 
 export const changesResults = {
@@ -106,7 +117,13 @@ export const changesResults = {
     hits: z.array(z.object({ path: z.string(), line: z.number(), preview: z.string() })),
   }),
   file: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('text'), text: z.string() }),
+    /** `revision` names what was read, for `write`; an older Mac, which takes none, sends none. */
+    z.object({ kind: z.literal('text'), text: z.string(), revision: z.string().optional() }),
     z.object({ kind: z.literal('image'), mime: z.string(), data: z.string() }),
+  ]),
+  /** Saved, with its new revision, or stale: the file changed since the phone read it. */
+  write: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('saved'), revision: z.string() }),
+    z.object({ status: z.literal('stale') }),
   ]),
 };
