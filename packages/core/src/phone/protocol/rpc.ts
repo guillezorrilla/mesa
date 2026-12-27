@@ -70,6 +70,7 @@ export const phoneDetail = z.object({
       id: z.string(),
       at: z.string().nullable(),
       segments: z.array(replySegment),
+      sendId: z.string().optional(),
       streaming: z.boolean().optional(),
       commandOutput: z.string().optional(),
       footer: z

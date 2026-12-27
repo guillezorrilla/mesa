@@ -354,7 +354,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         let reply = if kind == "send" {
             let delivery = text("delivery");
             if delivery == Some("next") && s.busy {
-                return json!({"ok":false,"error":"Another turn started"});
+                return json!({"ok":false,"busy":true,"error":"Another turn started"});
             }
             if delivery == Some("steer") && asked_of == "codex" {
                 let prompt = text("text").unwrap_or_default();

@@ -36,10 +36,13 @@ test('an oversized session retries just one reply, then keeps the right board ro
   expect(limited.row).toBe(row);
   expect(limited.detail).toBeUndefined();
   expect(limited.error).not.toContain('600 KB');
-  read.mockRejectedValueOnce(oversized);
+  read.mockRejectedValueOnce(oversized).mockRejectedValueOnce(oversized);
   const saved = await readDetail(link, row.id, 20, Promise.resolve({ detail, keptAt: 42 }));
   expect(saved).toMatchObject({ detail, keptAt: 42 });
-  expect(read).toHaveBeenCalledTimes(6);
+  const fresh = { ...detail, goal: 'New reply' };
+  read.mockRejectedValueOnce(oversized).mockResolvedValueOnce(fresh);
+  expect(await readDetail(link, row.id, 10, Promise.resolve(saved))).toEqual({ detail: fresh });
+  expect(read).toHaveBeenCalledTimes(9);
 });
 
 test('a different Mac error never retries or reads the board', async () => {

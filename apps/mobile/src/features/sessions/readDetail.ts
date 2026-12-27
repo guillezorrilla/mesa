@@ -20,12 +20,12 @@ export async function readDetail(
   let next = await ask(replies);
   if (tooLarge(next.error)) {
     const before = await last;
-    if (before?.detail)
+    if (replies > 1) next = await ask(1);
+    if (tooLarge(next.error) && before?.detail)
       return {
         ...before,
         error: 'This chat is too large for this Mac version. Showing the last copy.',
       };
-    if (replies > 1) next = await ask(1);
     if (tooLarge(next.error)) {
       const board = await tryCall(link, () => link.read({ method: 'sessions' }));
       const row = board.result?.rows.find((entry) => entry.id === id);

@@ -3,10 +3,11 @@ use crate::shared::formats::js_json::compact;
 use serde_json::{Value, json};
 
 // The 600 KiB mailbox carries a watched detail and a terminal's separate output
-// together. Leave room for their envelope, including on a phone that needs both tails.
+// together. Even with both tails, keep 24 KiB for ids, row metadata and the envelope.
 const OUTPUT: usize = 64 << 10;
-const DETAIL: usize = 420 << 10;
-const REPLIES: usize = 256 << 10;
+const CONVERSATION: usize = 384 << 10;
+const STEPS: usize = 48 << 10;
+const STEP_FIELD: usize = 210 << 10;
 const OMITTED: &str = "[Earlier text on the Mac]";
 
 /// Shorten display text only, never an id or an editable queued message. One input byte
@@ -27,21 +28,21 @@ fn excerpt(text: &str, limit: usize) -> Value {
 
 /// A Structured tool's input and output travel separately from the chat on tap.
 pub(super) fn opened_step(mut step: Value) -> Value {
-    shorten(&mut step["text"], DETAIL / 2);
+    shorten(&mut step["text"], STEP_FIELD);
     if let Some(input) = step.get_mut("input") {
-        shorten(input, DETAIL / 2);
+        shorten(input, STEP_FIELD);
     }
     step
 }
 
 /// Keep a contiguous window so a step's counts of newer messages remain valid.
-fn keep_first(items: &mut Vec<Value>, mut bytes: usize) -> bool {
+fn keep_first(items: &mut Vec<Value>, bytes: &mut usize) -> bool {
     for (i, item) in items.iter().enumerate() {
         let Some(left) = bytes.checked_sub(compact(item).len() + 1) else {
             items.truncate(i);
             return true;
         };
-        bytes = left;
+        *bytes = left;
     }
     false
 }
@@ -69,40 +70,46 @@ pub(super) fn lines(mut lines: Value) -> Value {
 
 /// A single turn can exceed the whole window. Keep its identity and show the last
 /// text as prose, so a partial code block is never presented as a copyable command.
-fn fit_newest(reply: &mut Value) {
+fn fit_newest(reply: &mut Value, bytes: usize) {
+    if compact(reply).len() <= bytes {
+        return;
+    }
     if let Some(footer) = reply.get("footer")
         && compact(footer).len() > 4 << 10
     {
         reply.as_object_mut().unwrap().remove("footer");
     }
-    if compact(reply).len() > REPLIES
+    if compact(reply).len() > bytes
         && let Some(last) = reply["segments"].as_array().and_then(|s| s.last())
     {
-        let text = excerpt(last["text"].as_str().unwrap_or_default(), REPLIES / 2);
+        let text = excerpt(last["text"].as_str().unwrap_or_default(), bytes / 2);
         reply["segments"] = json!([{"text":text,"code":false}]);
     }
 }
 
 pub(super) fn detail(mut detail: Value) -> Value {
-    if compact(&detail).len() <= DETAIL {
-        return detail;
-    }
-
-    // Leave the normal case untouched. On overflow budget each variable-sized list
-    // separately, keeping newest replies and steps, and the queue in delivery order.
+    // The same queue and newest replies get the same space at every page size.
+    // Editable messages take priority, leaving space for one live reply preview.
     shorten(&mut detail["goal"], 8 << 10);
     shorten(&mut detail["row"]["title"], 8 << 10);
+    let preview = if detail["replies"][0].is_null() {
+        0
+    } else {
+        32 << 10
+    };
+    let mut bytes = CONVERSATION - preview;
     if let Some(queued) = detail["queued"].as_array_mut() {
         let count = queued.len();
-        if keep_first(queued, 64 << 10) {
+        if keep_first(queued, &mut bytes) {
             detail["row"]["queued"] = json!(count);
         }
     }
+    bytes += preview;
     if let Some(replies) = detail["replies"].as_array_mut() {
         if let Some(newest) = replies.first_mut() {
-            fit_newest(newest);
+            fit_newest(newest, bytes);
         }
-        if keep_first(replies, REPLIES) {
+        if keep_first(replies, &mut bytes) {
             detail["more"] = json!(true);
         }
     }
@@ -121,7 +128,8 @@ pub(super) fn detail(mut detail: Value) -> Value {
                 }
             }
         }
-        keep_first(steps, 64 << 10);
+        let mut step_bytes = STEPS;
+        keep_first(steps, &mut step_bytes);
         if !steps.iter().any(|step| step["id"] == current) {
             detail.as_object_mut().unwrap().remove("current");
         }
@@ -166,7 +174,7 @@ mod tests {
             "current":"work",
         });
         let mut session = super::super::session_response(
-            &json!({"id":"s","agent":"codex","kind":"interactive"}),
+            &json!({"id":"s","agent":"codex","kind":"interactive","alive":true}),
             read,
             5,
             true,
@@ -197,5 +205,43 @@ mod tests {
         assert_eq!(detail["current"], "work");
         let step = opened_step(json!({"input":huge,"text":huge}));
         split_parts("s", &compact(&step)).unwrap();
+
+        // Asking for ten more replies cannot shrink the first ten already visible.
+        let rows: Vec<_> = (0..20)
+            .map(|i| json!({"revision":i.to_string(),"text":"a".repeat(35 << 10)}))
+            .collect();
+        let page = |count, drafts: usize| {
+            let mut session = super::super::session_response(
+                &json!({"id":"s","agent":"codex"}),
+                json!({"rows":rows}),
+                count,
+                true,
+            );
+            session["tail"] = json!([]);
+            session["queued"] = Value::Array((0..drafts).map(|i| json!({
+                "id":i.to_string(),"text":"q".repeat(17 << 10),"at":"2026-01-01T00:00:00.000Z"
+            })).collect());
+            super::detail(session)
+        };
+        let first = page(10, 0);
+        let next = page(20, 0);
+        assert_eq!(first["replies"].as_array().unwrap().len(), 10);
+        assert!(
+            next["replies"]
+                .as_array()
+                .unwrap()
+                .starts_with(first["replies"].as_array().unwrap())
+        );
+        let queued = page(20, 6);
+        assert_eq!(queued["queued"].as_array().unwrap().len(), 6);
+        assert_eq!(
+            queued["queued"][5]["text"].as_str().unwrap().len(),
+            17 << 10
+        );
+        let overflow = page(20, 30);
+        assert_eq!(overflow["row"]["queued"], 30);
+        assert!(overflow["queued"].as_array().unwrap().len() < 30);
+        assert_eq!(overflow["replies"][0]["id"], "0");
+        split_parts("q", &compact(&overflow)).unwrap();
     }
 }

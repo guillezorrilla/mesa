@@ -259,6 +259,9 @@ fn to_replies(messages: &[Value]) -> Vec<Value> {
             {
                 reply["commandOutput"] = json!(crate::vault::map::clip(output, 600));
             }
+            if let Some(send_id) = m["sendId"].as_str() {
+                reply["sendId"] = json!(send_id);
+            }
             for key in ["footer", "streaming"] {
                 if let Some(value) = m.get(key) {
                     reply[key] = value.clone();
@@ -334,7 +337,7 @@ pub(crate) mod tests {
     pub(crate) const JOURNAL: [&str; 7] = [
         r#"{"sent":{"type":"user","text":"Start"}}"#,
         r#"{"event":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"ls"}}]}}}"#,
-        r#"{"sent":{"type":"user","text":"Check too"}}"#,
+        r#"{"sent":{"type":"user","text":"Check too","sendId":"photo1"}}"#,
         r#"{"event":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"pwd"}}]}}}"#,
         r#"{"event":{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"garden"}]}}}"#,
         r#"{"event":{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Checking"}]}}}"#,
@@ -371,6 +374,7 @@ pub(crate) mod tests {
 
         let detail = response(journal.len(), true);
         assert!(detail.get("current").is_none());
+        assert_eq!(detail["replies"][1]["sendId"], "photo1");
         assert_eq!(detail["replies"][1]["segments"][0]["text"], "Check too");
         let steps = detail["steps"].as_array().unwrap();
         assert!(steps.iter().all(|step| step["newer"] == 1));

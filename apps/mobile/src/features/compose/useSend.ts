@@ -9,7 +9,13 @@ import { photoFields } from './pickPhoto';
 import { useDraft } from './useDraft';
 
 /** A reply this screen sent: shown at once while it travels, kept once the Mac typed it. */
-export type Outgoing = { key: string; text: string; photo: boolean; sending: boolean };
+export type Outgoing = {
+  key: string;
+  sendId?: string;
+  text: string;
+  photo: boolean;
+  sending: boolean;
+};
 
 /** What the last send came to: the Mac's answer, or why it failed. */
 type Outcome = { result?: SendResult; error?: string };
@@ -47,7 +53,9 @@ export function useSend(
         });
         // After an await, a state update joins the action's transition only inside startTransition.
         if (result.status === 'sent')
-          startTransition(() => setSent((list) => [...list, { ...item, sending: false }]));
+          startTransition(() =>
+            setSent((list) => [...list, { ...item, sendId: result.sendId, sending: false }]),
+          );
         haptic(outcomeFeel(result));
         if (result.status === 'sent' || result.status === 'queued' || result.status === 'uncertain')
           onSent();

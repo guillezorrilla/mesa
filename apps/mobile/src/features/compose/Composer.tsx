@@ -20,15 +20,11 @@ type Props = {
   id: string;
   reply: Reply;
   needsPhotoUpdate?: boolean;
-  settings?: ReturnType<typeof useModelSettings>;
+  turn?: string;
 };
 
-export function ChatComposer(props: Props) {
-  const settings = useModelSettings(props.id);
-  return <Composer {...props} settings={settings} />;
-}
-
-export function Composer({ id, reply, needsPhotoUpdate, settings }: Props) {
+export function Composer({ id, reply, needsPhotoUpdate, turn }: Props) {
+  const settings = useModelSettings(id, turn);
   const { photos, setPhotos, picking, attach, send } = reply;
   const prompts = usePrompts();
   const empty = !send.draft.trim() && !photos.length;
@@ -38,14 +34,14 @@ export function Composer({ id, reply, needsPhotoUpdate, settings }: Props) {
       'This version of Mesa on your Mac only accepts photos in Claude Code. You can still send text.',
     );
   const submit = (yes = false) => {
-    if (settings?.pending && settings.result) return;
+    if (settings.changing) return;
     if (needsPhotoUpdate && photos.length) return explainPhotos();
     send.submit(photos, yes);
     setPhotos([]);
   };
   return (
     <View className="gap-2.5 bg-background px-3 pt-1.5 pb-2">
-      {settings ? <ModelBar settings={settings} /> : null}
+      {turn !== undefined ? <ModelBar settings={settings} /> : null}
       <SendNote outcome={send.outcome} onSendAnyway={() => submit(true)} />
       <View className="rounded-2xl border border-border bg-card">
         {photos.length ? (
@@ -89,7 +85,7 @@ export function Composer({ id, reply, needsPhotoUpdate, settings }: Props) {
             icon={ArrowUp}
             label="Send"
             bright={!empty}
-            disabled={empty || picking || send.pending || (settings?.pending && !!settings.result)}
+            disabled={empty || picking || send.pending || settings.changing}
             onPress={() => submit()}
           />
         </View>

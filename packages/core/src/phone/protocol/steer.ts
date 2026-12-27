@@ -70,6 +70,7 @@ export const steerCalls = [
 export const sendResult = z.object({
   status: z.enum(['sent', 'queued', 'uncertain', 'ask', 'blocked']),
   reason: z.string().optional(),
+  sendId: z.string().optional(),
   photos: z.number().int().min(1).max(4).optional(),
 });
 export type SendResult = z.infer<typeof sendResult>;

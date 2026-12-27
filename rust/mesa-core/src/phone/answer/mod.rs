@@ -13,7 +13,7 @@ mod chat_search;
 pub mod crew;
 pub mod detail;
 pub mod history;
-mod photos;
+pub(crate) mod photos;
 pub mod prs;
 mod settings;
 pub mod start;
@@ -162,7 +162,7 @@ pub(super) fn supports_photos(row: &Value) -> bool {
     row["kind"] == "interactive"
         && row["endedAt"].is_null()
         && row["archivedAt"].is_null()
-        && (row["alive"] == true || row["sleeping"] == true)
+        && (row["alive"] == true || crate::phone::serve::rows::asleep(row))
         && row["agent"]
             .as_str()
             .and_then(crate::agents::command::binary)
@@ -202,8 +202,24 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
     let (text, images) = photos::prepare(call, row, asked)?;
     let text = text.as_str();
     let yes = asked["yes"] == true;
-    // A Structured host can queue its own attachments. The phone queue is text only.
-    if images.is_empty() && !terminal && busy(&row["lastState"]["state"]) {
+    use crate::sessions::input::queue;
+    let file = queue_file(call)?;
+    let send_id = if images.is_empty() {
+        None
+    } else {
+        Some(crate::shared::state::uuid().ok_or("no id")?)
+    };
+    let hold = |send_id: &str| -> Result<Value, String> {
+        queue::hold_photos(&file, id, send_id, text, yes, &images)?;
+        Ok(json!({"status":"queued","sendId":send_id}))
+    };
+    // A previous reply can still be waiting between the hook and the next drain.
+    if !terminal
+        && (busy(&row["lastState"]["state"])
+            || queue::all(&file)?
+                .iter()
+                .any(|m| m["session"] == id && m["uncertain"] != true))
+    {
         let dir = crate::profile::context::path(call, "sessions").ok_or("no profile")?;
         let record = crate::sessions::record::store::get(std::path::Path::new(&dir), id)
             .ok_or_else(|| format!("mesa phone serve does not read session {id} in Rust yet"))?;
@@ -213,21 +229,20 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         let check = crate::decisions::guardrail::check(call, &typed, scope)
             .ok_or("mesa phone serve does not check this reply in Rust yet")?;
         if check.verdict == "allow" || (check.verdict == "ask" && yes) {
-            crate::sessions::input::queue::add(
-                call,
-                &queue_file(call)?,
-                id,
-                text,
-                yes,
-                None,
-                None,
-            )?;
+            if let Some(send_id) = &send_id {
+                return hold(send_id);
+            }
+            queue::add(call, &file, id, text, yes, None, None)?;
             return Ok(json!({"status": "queued"}));
         }
         // The normal send gate records the refusal and its decision in the receipt.
     }
-    let sent = if !images.is_empty() {
-        photos::send(call, id, text, yes, &images)
+    let sent = if let Some(send_id) = &send_id {
+        match photos::send(call, row, text, yes, &images, send_id) {
+            Ok(_) => return Ok(json!({"status":"sent", "sendId":send_id})),
+            Err(e) if e["busy"] == true => return hold(send_id),
+            Err(e) => Err(e),
+        }
     } else if terminal {
         let words: &[&str] = if yes { &["type", "--yes"] } else { &["type"] };
         run(call, words, &[id, text], &[("via", "phone")])
@@ -240,10 +255,6 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         }
         Ok(result) if result["waiting"] == "hook" => {
             Ok(json!({"status": "queued", "reason": "Waiting for the next eligible agent hook."}))
-        }
-        // An idle Codex thread accepts text through its native queue immediately.
-        Ok(result) if row["view"] == "structured" && result["queued"] == true => {
-            Ok(json!({"status": "queued"}))
         }
         Ok(_) => Ok(json!({"status": "sent"})),
         Err(e) if e["code"] == "guardrail_blocked" => {

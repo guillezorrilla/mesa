@@ -87,12 +87,13 @@ esac"#,
         let (sent, request) = std::thread::scope(|scope| {
             let pending = scope.spawn(|| phone.call(turn));
             let (mut stream, request) = common::phone::request(&host);
-            stream
-                .write_all(b"{\"ok\":true,\"queued\":true}\n")
-                .unwrap();
+            stream.write_all(b"{\"ok\":true}\n").unwrap();
             (pending.join().unwrap(), request)
         });
-        assert_eq!(sent["status"], "queued", "{sent}");
+        assert_eq!(sent["status"], "sent", "{sent}");
+        assert!(sent["sendId"].is_string());
+        assert_eq!(sent["sendId"], request["sendId"]);
+        assert_eq!(request["delivery"], "next");
         assert_eq!(sent["photos"], 2);
         assert_eq!(request["type"], "send", "{request}");
         let text = request["text"].as_str().unwrap();
@@ -112,4 +113,66 @@ esac"#,
             }
         }
     }
+}
+
+#[test]
+fn busy_codex_photos_wait_behind_text_and_keep_their_id() {
+    use std::io::Write;
+    let live = common::Live::new();
+    let id = "tide1234";
+    live.tool("claude", "echo '[]'");
+    live.tool(
+        "tmux",
+        r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@tide1234\t123\tmesa\t/\t1\t0\t\t\tlatest\n' ;;
+esac"#,
+    );
+    live.session(id, json!({"agent":"codex","view":"structured"}));
+    let host = common::phone::host(&live, id);
+    let event = json!({"at":"2026-01-01T10:00:01.000Z","event":"UserPromptSubmit"});
+    live.write(
+        &format!(".mesa/default/sessions/events/{id}.jsonl"),
+        &format!("{event}\n"),
+    );
+    let mut phone = Phone::connect(&live);
+    let first = phone.call(json!({"method":"send","id":id,"text":"First"}));
+    assert_eq!(first["status"], "queued");
+    let turn = json!({"method":"send","id":id,"text":"Then","image":"/9j/AQ==","extraImages":["/9j/Ag=="]});
+    let queued = phone.call(turn);
+    assert_eq!(queued["status"], "queued");
+    assert!(queued["sendId"].is_string());
+    let listed = || live.json(&["queue", "list", id, "--json"], &[])["data"].clone();
+    let waiting = listed();
+    assert_eq!(waiting[0]["text"], "First");
+    assert_eq!(waiting[1]["id"], queued["sendId"]);
+    assert_eq!(
+        waiting[1]["text"]
+            .as_str()
+            .unwrap()
+            .matches("phone-images")
+            .count(),
+        2
+    );
+    assert!(host.accept().is_err(), "no steering while a turn is active");
+    phone.call(json!({"method":"unqueue","id":id,"message":waiting[0]["id"]}));
+    assert_eq!(listed().as_array().unwrap().len(), 1);
+    idle(&live, id);
+    // A new turn can start after the listener reads the board. This is
+    // an explicit no-send from the host, so the same turn may wait again.
+    let (mut raced, attempt) = common::phone::request(&host);
+    assert_eq!(attempt["delivery"], "next");
+    writeln!(
+        raced,
+        "{}",
+        json!({"ok":false,"busy":true,"error":"A new turn"})
+    )
+    .unwrap();
+    let (mut stream, request) = common::phone::request(&host);
+    writeln!(stream, "{}", json!({"ok":true})).unwrap();
+    assert_eq!(request, attempt);
+    assert_eq!(request["delivery"], "next");
+    assert_eq!(request["text"], "Then");
+    assert_eq!(request["sendId"], queued["sendId"]);
+    assert_eq!(request["images"].as_array().unwrap().len(), 2);
+    common::until("the queued photo transfer", || listed() == json!([]));
 }

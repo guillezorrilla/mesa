@@ -1,6 +1,6 @@
 import { use } from 'react';
 import { KeyboardScreen } from '@/components/KeyboardScreen';
-import { ChatComposer, Composer } from '../compose/Composer';
+import { Composer } from '../compose/Composer';
 import type { Reply } from '../compose/useReply';
 import { PromptDock } from '../prompt/PromptDock';
 import { TerminalBar } from '../terminal/TerminalBar';
@@ -33,7 +33,10 @@ export function SessionView({
       </KeyboardScreen>
     );
   const row = detail?.row ?? fallback;
-  const ReplyBar = detail?.settings ? ChatComposer : Composer;
+  // Re-read settings after a queued effort takes effect, without polling streamed tokens.
+  const turn = detail?.settings
+    ? [id, detail.row.state, detail.row.since, detail.replies[0]?.at].join('/')
+    : undefined;
   const needsPhotoUpdate =
     !detail?.photos && (row?.agent === 'codex' || row?.agent === 'antigravity');
   return (
@@ -45,7 +48,7 @@ export function SessionView({
           waiting={row !== undefined && needsYou(row.state)}
           since={row?.since ?? ''}
         >
-          <ReplyBar id={id} reply={reply} needsPhotoUpdate={needsPhotoUpdate} />
+          <Composer turn={turn} id={id} reply={reply} needsPhotoUpdate={needsPhotoUpdate} />
         </PromptDock>
       }
     >
