@@ -400,29 +400,6 @@ fn continuation(agent: &str, words: &str) -> Value {
 /// agents/hooks.ts `STOP_CONTINUED`.
 const STOP_CONTINUED: &str = "StopContinued";
 
-/// agents/claude/explore-model.ts `exploreOnHaiku`: an Explore subagent with no model runs on Haiku.
-pub(crate) fn explore_on_haiku(payload: &str) -> Option<String> {
-    let call = crate::shared::formats::js_json::parse(payload)??;
-    let input = call.get("tool_input")?.as_object()?;
-    let falsy = |v: &Value| match v {
-        Value::Null | Value::Bool(false) => true,
-        Value::String(s) => s.is_empty(),
-        Value::Number(n) => n.as_f64() == Some(0.0),
-        _ => false,
-    };
-    if call["tool_name"] != "Agent"
-        || input.get("subagent_type") != Some(&json!("Explore"))
-        || input.get("model").is_some_and(|m| !falsy(m))
-    {
-        return None;
-    }
-    let mut updated = crate::shared::formats::js_json::object_order(input.clone());
-    updated.insert("model".into(), json!("haiku"));
-    let out =
-        json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": updated}});
-    Some(crate::shared::formats::js_json::compact(&out))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,25 +421,6 @@ mod tests {
         assert_eq!(
             continuation("codex", "Run the check."),
             json!({"decision": "block", "reason": "Run the check."})
-        );
-    }
-
-    #[test]
-    fn explore_runs_on_haiku() {
-        let out = explore_on_haiku(
-            r#"{"tool_name":"Agent","tool_input":{"subagent_type":"Explore","model":""}}"#,
-        );
-        assert_eq!(
-            out.as_deref(),
-            Some(
-                r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"subagent_type":"Explore","model":"haiku"}}}"#
-            )
-        );
-        assert!(
-            explore_on_haiku(
-                r#"{"tool_name":"Agent","tool_input":{"subagent_type":"Explore","model":"opus"}}"#
-            )
-            .is_none()
         );
     }
 }
