@@ -10,7 +10,7 @@ import type { LogsActions } from '@/features/logs/local/useSessionLogs';
 import { useBranchPr } from '@/features/prs/checks/useBranchPr';
 import { useShortcutKeys } from '@/lib/keyboard/useShortcutKeys';
 import { usePaneFocus } from './keyboard/usePaneFocus';
-import type { SidePanelId } from './panelTypes';
+import type { PanelTarget, SidePanelId } from './panelTypes';
 import { branchOf, checkoutOf, panelOf, projectOf, SIDE_PANELS } from './sidePanels';
 import { useCoordinates } from './useCoordinates';
 import { usePaneLayout } from './usePaneLayout';
@@ -41,12 +41,10 @@ export function useSidePane(props: {
   const bot = useBotsContext()?.ofSession(row?.id);
   const project = row && projectOf(row);
   const checked = useCheckoutBranch(project, row && checkoutOf(row), side.open);
-  const branch = checked?.branch ?? (row && branchOf(row));
+  const branch = checked ? checked.branch : row && branchOf(row);
   const pr = useBranchPr(project, branch, side.open === 'checks');
   const facts = row && { row, coordinates, bot, logs, branch, pr, work: checked?.work };
-  // A chat has the shared conversation in it: the panel waits for the terminal.
-  const inChat = (panel?: SidePanelId) => Boolean(props.chat) && panel === 'shared';
-  const column = row && !inChat(side.open) ? side.open : undefined;
+  const column = row ? side.open : undefined;
   const area = Boolean(row) && side.area;
   const layout = usePaneLayout(project, {
     area,
@@ -55,9 +53,7 @@ export function useSidePane(props: {
   });
   // A slim window shows one of the two: what is read, until it is put away.
   const open = layout.slim && area ? undefined : column;
-  const available = SIDE_PANELS.filter(
-    (panel) => facts && !inChat(panel.id) && panel.available(facts),
-  );
+  const available = SIDE_PANELS.filter((panel) => facts && panel.available(facts));
   /** What shows, in the column and in the file area. */
   const shown = [open, area ? side.tool : undefined].filter((id) => id !== undefined);
   /** The column's icons; an open one stays listed while what it needs is read again. */
@@ -77,18 +73,15 @@ export function useSidePane(props: {
   useSelfOpening({ row, bot, side, chat: Boolean(props.chat), narrow: layout.narrow });
 
   /** Shows a panel; a slim window has no room for the column beside the file area. */
-  const pick = (panel: SidePanelId) => {
-    side.show(panel);
+  const pick = (panel: SidePanelId, target?: PanelTarget) => {
+    side.show(panel, target);
     if (layout.slim && area && panelOf(panel).place === 'column') side.files.hide();
   };
-  const show = (panel: SidePanelId) => {
-    pick(panel);
+  const show = (panel: SidePanelId, target?: PanelTarget) => {
+    pick(panel, target);
     ask({ to: panelOf(panel).place });
   };
-  const search = (asked: FileAsked) => {
-    side.search(asked);
-    if (layout.slim && area) side.files.hide();
-  };
+  const search = (asked: FileAsked) => pick('search', { searchTarget: asked });
   const hasFiles = available.some(({ id }) => id === 'files');
   const quickOpen = useQuickOpen({
     has: hasFiles,
@@ -149,6 +142,10 @@ export function useSidePane(props: {
     covers,
     /** Shows a panel from the switch or the menu: the keyboard stays where it is. */
     pick,
+    showItem: (item: string) => pick('bot', { botTarget: { item } }),
+    showGoals: available.some(({ id }) => id === 'bot')
+      ? () => show('bot', { botTarget: { tab: 'goals' } })
+      : undefined,
     toSession,
     close,
     closeArea,

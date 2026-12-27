@@ -104,8 +104,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             };
             (Value::Array(rules), text)
         }
-        // No scheduler installed, or no enabled rule: the tick is inert once the rules and the
-        // ledger read (its text is the data as YAML).
         "automations tick" => {
             // A proposals file that does not read stops no rule: mesa bots proposals says why.
             let _ = crate::bots::proposals::store::expire(call);
@@ -118,21 +116,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(rules) => rules,
                 Err(failure) => return Some(failure.answer(call.json)),
             };
-            let enabled = rules.iter().any(|r| r["enabled"] == true);
-            let installed = match crate::automations::scheduler::installed(call) {
-                Ok(installed) => installed,
-                Err(failure) => return Some(failure.answer(call.json)),
-            };
-            if installed {
-                crate::audit::sending::sink::tick(call);
-            }
-            if installed && enabled {
-                return crate::automations::tick::answer(call, &rules);
-            }
-            (
-                json!({"inert": true, "runs": []}),
-                "inert: true\nruns: []".into(),
-            )
+            return crate::automations::tick::answer(call, &rules);
         }
         // prs/voice.ts `reviewVoice`: no file is no voice.
         "prs voice" => {
@@ -206,6 +190,7 @@ pub(crate) fn when_words(rule: &Value) -> String {
     match s("when") {
         "cron" => cron_words(s("cron")),
         "file" => format!("When {} changes", s("file")),
+        "asked" => format!("When someone asks {}", s("bot")),
         "pr" => pr_words(s("pr"), s("project")),
         "ticket" => ticket_words(rule["view"].as_str(), s("project")),
         _ => format!("When a session becomes {}", s("state")),

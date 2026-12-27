@@ -15,9 +15,13 @@ use crate::bots::{items, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
-/// How many open proposals of `bot` and questions left by it as an advisor wait on the person. Of a
+/// Open proposals of `bot` and questions left by it as an advisor that wait on the person. Of a
 /// pull request reviewed again only the last review waits.
-fn to_settle(bot: &Value, proposals: &[Value], advice: &[Value]) -> usize {
+pub(crate) fn to_settle<'a>(
+    bot: &'a Value,
+    proposals: &'a [Value],
+    advice: &'a [Value],
+) -> impl Iterator<Item = &'a Value> {
     let open = proposals.iter().filter(|p| p["bot"] == bot["id"]);
     let left = advice.iter().enumerate().filter(|(at, entry)| {
         let same = |e: &Value| e["pr"] == entry["pr"] && e["project"] == entry["project"];
@@ -25,7 +29,7 @@ fn to_settle(bot: &Value, proposals: &[Value], advice: &[Value]) -> usize {
             && advice::needs_person(entry)
             && !(entry["pr"].is_number() && advice[at + 1..].iter().any(same))
     });
-    open.count() + left.count()
+    open.chain(left.map(|(_, entry)| entry))
 }
 
 /// What `item_view::glance` says of each of `bots`; None when the items do not read, which leaves
@@ -33,7 +37,7 @@ fn to_settle(bot: &Value, proposals: &[Value], advice: &[Value]) -> usize {
 fn glances(call: &Call, bots: &[Value]) -> Option<Vec<(Value, Vec<Value>)>> {
     let view = View::still(call).ok()?;
     let (proposals, advice) = (proposals::open(call).ok()?, advice::list_all(call).ok()?);
-    let of = |bot| items::view::glance(&view, bot, to_settle(bot, &proposals, &advice));
+    let of = |bot| items::view::glance(&view, bot, to_settle(bot, &proposals, &advice).count());
     Some(bots.iter().map(of).collect())
 }
 

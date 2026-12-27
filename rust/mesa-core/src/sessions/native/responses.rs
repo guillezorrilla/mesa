@@ -161,7 +161,7 @@ pub fn read_last(
     else {
         return none("Native transcript is not available");
     };
-    let turns = crate::agents::reading::turns::read_last(&file, agent, bytes)?;
+    let turns = super::transcript::turns(&file, agent, bytes)?;
     let (messages, placed) = (&turns.messages, &turns.steps);
     let mut rows = Vec::new();
     let mut said = Vec::new();

@@ -389,16 +389,20 @@ pub(crate) fn chat_of(
     let mut read =
         read_page(record, id, size, json, bytes, None).ok_or_else(|| unread("transcript"))??;
     let structured = record.get("view") == Some(&json!("structured"));
+    let agent = record
+        .get("agent")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let journal = if structured {
         let file = crate::sessions::host::session::journal_file(call, id);
-        crate::sessions::host::session::read_journal(&file).ok_or_else(|| unread("journal"))?
+        let folder = crate::sessions::host::live_chat::folder(call, record)
+            .ok_or_else(|| unread("journal"))??;
+        super::transcript::journal(|reader| reader.read(&file, &folder, agent))
+            .ok_or_else(|| unread("journal"))?
     } else {
-        String::new()
+        Default::default()
     };
-    let lines = crate::sessions::host::session::journal_lines(&journal);
-    let agent = record.get("agent").and_then(Value::as_str);
-    let hosted = crate::sessions::host::live_chat::hosted(&lines, agent.unwrap_or_default())
-        .ok_or_else(|| unread("journal"))?;
+    let hosted = &journal.hosted;
     read.steps
         .retain(|(step, _)| !hosted.covers(step.at.as_deref()));
     let (mut messages, more) =
@@ -431,9 +435,9 @@ pub(crate) fn chat_of(
     };
     let mut suggestion = None;
     if structured {
-        (messages, suggestion) =
-            crate::sessions::host::live_chat::fold(call, record, &lines, &history)
-                .ok_or_else(|| unread("journal"))??;
+        (messages, suggestion) = journal
+            .fold(agent, &history)
+            .ok_or_else(|| unread("journal"))?;
     }
     if !structured {
         identify(&mut messages);

@@ -33,7 +33,7 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
   if (!detail)
     return (
       <>
-        <SessionBar />
+        <SessionBar readFailed={!!error} />
         <Screen>{error ? <ErrorNote text={error} /> : null}</Screen>
       </>
     );
@@ -43,6 +43,7 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
     <>
       <SessionBar
         row={detail.row}
+        readFailed={!!error}
         leading={
           <RoundButton
             icon={Search}

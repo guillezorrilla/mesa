@@ -15,7 +15,10 @@ function Summary({ run }: { run: ChatRun }) {
   return (
     <details className="group" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md hover:text-foreground [&::-webkit-details-marker]:hidden">
-        <ChevronRight aria-hidden className="size-3.5 group-open:rotate-90" />
+        <ChevronRight
+          aria-hidden
+          className="size-3.5 motion-safe:transition-transform group-open:rotate-90"
+        />
         {run.text}
       </summary>
       <ol className="mt-1.5 ml-5 grid gap-1 font-mono text-xs">
@@ -66,7 +69,13 @@ export function StepRun({ run }: { run: ChatRun }) {
               aria-expanded={open}
               onClick={() => setOpen(!open)}
             >
-              <ChevronRight aria-hidden className={open ? 'rotate-90' : ''} />
+              <ChevronRight
+                aria-hidden
+                className={cn(
+                  'motion-safe:transition-transform motion-safe:duration-200',
+                  open && 'rotate-90',
+                )}
+              />
               <span className="truncate">{run.text}</span>
             </Button>
           )}

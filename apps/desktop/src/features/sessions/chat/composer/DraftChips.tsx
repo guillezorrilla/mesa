@@ -1,4 +1,4 @@
-import { Archive, ChevronDown, FileText, Quote, X } from 'lucide-react';
+import { Archive, ChevronDown, FileText, Quote, Trash2, X } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import type { useDraft } from './useDraft';
@@ -51,11 +51,45 @@ export function DraftChips({ state }: { state: ReturnType<typeof useDraft> }) {
           Expand {token}
         </Button>
       ))}
-      {state.hasStash && (
-        <Button variant="ghost" size="sm" type="button" onClick={state.swap}>
-          <Archive aria-hidden />
-          {state.occupied ? 'Swap with stash' : 'Restore stash'}
-        </Button>
+    </div>
+  );
+}
+
+export function SavedDraft({ state }: { state: ReturnType<typeof useDraft> }) {
+  const { stash, undo } = state;
+  if (!stash && !undo) return null;
+  return (
+    <div className="flex min-w-0 items-center gap-2 rounded-xl border bg-panel px-3 py-1 text-muted-foreground text-xs">
+      <Archive className="size-3.5 shrink-0" aria-hidden />
+      {stash ? (
+        <>
+          <span className="shrink-0 font-medium text-foreground">Saved draft</span>
+          <span className="min-w-0 flex-1 truncate">
+            {stash.text || stash.quote?.text || stash.files.map((f) => f.name).join(', ')}
+          </span>
+          <Button
+            variant="ghost"
+            size="xs"
+            type="button"
+            aria-label={state.occupied ? 'Swap with stash' : 'Restore stash'}
+            onClick={state.swap}
+          >
+            {state.occupied ? 'Swap' : 'Restore'}
+          </Button>
+          <IconButton
+            label="Discard saved draft"
+            icon={Trash2}
+            size="icon-xs"
+            onClick={state.discard}
+          />
+        </>
+      ) : (
+        <>
+          <span className="flex-1">Draft discarded</span>
+          <Button type="button" size="xs" variant="ghost" onClick={undo}>
+            Undo
+          </Button>
+        </>
       )}
     </div>
   );
@@ -64,7 +98,7 @@ export function DraftChips({ state }: { state: ReturnType<typeof useDraft> }) {
 export function DraftButtons({ state }: { state: ReturnType<typeof useDraft> }) {
   return (
     <>
-      {state.occupied && !state.hasStash && (
+      {state.occupied && !state.stash && (
         <IconButton icon={Archive} label="Stash prompt (Cmd+S)" onClick={state.swap} />
       )}
       <IconButton

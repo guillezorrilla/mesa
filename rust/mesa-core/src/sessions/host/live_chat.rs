@@ -22,7 +22,11 @@ use crate::shared::formats::schema::js_trim;
 
 /// StreamChat: finished items, the run in progress, the reply streaming, the command waiting on
 /// its output, the fold's count and the folder steps name files against.
+#[derive(Clone, Default)]
 struct Stream {
+    hosted: Hosted,
+    suggestion: Option<String>,
+    last_uuid: Option<String>,
     items: Vec<Value>,
     run: Vec<Step>,
     /// The runs closed with a call still going, each with its item and time: its result comes later,
@@ -362,7 +366,7 @@ impl Stream {
     }
 
     /// streamChatItems: finished items, the run in progress and the reply streaming.
-    fn into_items(self) -> Vec<Value> {
+    fn into_snapshot(self) -> Snapshot {
         let mut items = self.items;
         let steps: Vec<&Step> = self.run.iter().collect();
         items.extend(crate::sessions::native::chat::chat_run(&steps, None, true));
@@ -370,7 +374,11 @@ impl Stream {
             let id = format!("stream:{}", self.seq);
             items.push(json!({"id": id, "at": null, "text": self.live, "from": "agent", "streaming": true}));
         }
-        items
+        Snapshot {
+            items,
+            hosted: self.hosted,
+            suggestion: self.suggestion,
+        }
     }
 }
 
@@ -494,25 +502,14 @@ fn said(sent: &Value) -> String {
         .join("\n\n")
 }
 
-/// journalItems: the journal folded into chat items, oldest first.
-fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
-    let mut s = Stream {
-        items: Vec::new(),
-        run: Vec::new(),
-        going: Vec::new(),
-        begun: HashSet::new(),
-        live: String::new(),
-        thought: None,
-        command: None,
-        seq: 0,
-        cwd: cwd.to_owned(),
-        stats: Default::default(),
-        turn_start: 0,
-    };
-    let mut last_uuid: Option<String> = None;
+/// Continue the same fold across writes, including open steps and a streaming reply.
+fn append(s: &mut Stream, lines: &[&str], agent: &str) -> Option<()> {
     for (at, sent, event) in entries(lines)? {
         let kind = sent.as_ref().and_then(|s| s["type"].as_str());
         if let Some(sent) = &sent {
+            if kind == Some("user") {
+                s.suggestion = None;
+            }
             let said = said(sent);
             if kind == Some("user") && !said.is_empty() {
                 s.sent(&said, &at);
@@ -532,7 +529,20 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
                 }
             }
         } else if let Some(event) = event {
-            let mut e = parse_event(agent, &crate::shared::formats::js_json::compact(&event))?;
+            let raw = crate::shared::formats::js_json::compact(&event);
+            let mut e = parse_event(agent, &raw)?;
+            if agent != "claude" {
+                s.hosted.push(&at, &raw);
+            } else {
+                match e["type"].as_str() {
+                    Some("init") => s.suggestion = None,
+                    Some("suggestion") => {
+                        let text = js_trim(e["text"].as_str()?);
+                        s.suggestion = (!text.is_empty()).then(|| text.to_owned());
+                    }
+                    _ => {}
+                }
+            }
             s.facts(&event, &e, &at);
             if e["item"]["kind"] == "mcpToolCall" {
                 let call = &event["params"]["item"];
@@ -550,7 +560,7 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
             if matches!(e["type"].as_str(), Some("turn_completed" | "result")) {
                 let point = match agent {
                     "codex" => event["params"]["turn"]["id"].as_str(),
-                    "claude" => last_uuid.as_deref(),
+                    "claude" => s.last_uuid.as_deref(),
                     _ => None,
                 };
                 if let Some(point) = point.filter(|p| !p.is_empty())
@@ -561,35 +571,14 @@ fn journal_items(lines: &[&str], cwd: &str, agent: &str) -> Option<Vec<Value>> {
                 {
                     reply["forkPoint"] = json!(point);
                 }
-                last_uuid = None;
+                s.last_uuid = None;
                 s.settle(&at);
             } else if agent == "claude" && e["type"] == "assistant" && e["sidechain"] != true {
-                last_uuid = event["uuid"].as_str().map(str::to_owned);
+                s.last_uuid = event["uuid"].as_str().map(str::to_owned);
             }
         }
     }
-    Some(s.into_items())
-}
-
-/// journalSuggestion: Claude's newest suggestion since the last message sent and turn start.
-fn suggestion(lines: &[&str]) -> Option<Option<String>> {
-    let mut found = None;
-    for (_, sent, event) in entries(lines)? {
-        if sent.as_ref().is_some_and(|s| s["type"] == "user") {
-            found = None;
-        } else if let Some(event) = event {
-            let e = parse_event("claude", &crate::shared::formats::js_json::compact(&event))?;
-            match e["type"].as_str() {
-                Some("init") => found = None,
-                Some("suggestion") => {
-                    let text = js_trim(e["text"].as_str()?);
-                    found = (!text.is_empty()).then(|| text.to_owned());
-                }
-                _ => {}
-            }
-        }
-    }
-    Some(found)
+    Some(())
 }
 
 /// LiveChatDeps.folder of record `r`: the folder its steps name files against; `Err` when
@@ -617,54 +606,87 @@ pub fn folder(call: &Call, r: &Map<String, Value>) -> Option<Result<String, Exit
     }
 }
 
-/// When a host ran the conversation of `agent`, from its journal; never for Claude, whose
-/// transcript names what the journal does.
-pub fn hosted(lines: &[&str], agent: &str) -> Option<Hosted> {
-    if agent == "claude" {
-        return Some(Hosted::default());
+#[derive(Default)]
+pub(crate) struct Journal {
+    pub tail: crate::agents::reading::tail::Tail,
+    stream: Stream,
+}
+
+#[derive(Default)]
+pub(crate) struct Snapshot {
+    pub hosted: Hosted,
+    items: Vec<Value>,
+    suggestion: Option<String>,
+}
+
+impl Journal {
+    pub fn read(&mut self, file: &Path, folder: &str, agent: &str) -> Option<Snapshot> {
+        if self.stream.cwd != folder {
+            *self = Self::default();
+        }
+        let update = match self.tail.update(file, agent, u64::MAX) {
+            Ok(update) => update,
+            Err(error) => {
+                *self = Self::default();
+                return (error.kind() == std::io::ErrorKind::NotFound).then(Snapshot::default);
+            }
+        };
+        if update.reset {
+            self.stream = Stream {
+                cwd: folder.to_owned(),
+                ..Default::default()
+            };
+        }
+        let text = String::from_utf8_lossy(&update.bytes);
+        let lines = super::session::journal_lines(&text);
+        if append(&mut self.stream, &lines, agent).is_none() {
+            *self = Self::default();
+            return None;
+        }
+        // A valid last entry without a newline is visible, but may still change.
+        let mut preview = self.stream.clone();
+        let partial = self.tail.partial();
+        if !partial.is_empty() {
+            append(&mut preview, &[&partial], agent)?;
+        }
+        Some(preview.into_snapshot())
     }
-    let entries = entries(lines)?;
-    let events = entries.iter().filter_map(|(at, _, event)| {
-        Some((
-            at.as_str(),
-            crate::shared::formats::js_json::compact(event.as_ref()?),
-        ))
-    });
-    let events: Vec<_> = events.collect();
-    Some(Hosted::of(events.iter().map(|(at, e)| (*at, e.as_str()))))
+}
+
+impl Snapshot {
+    pub fn fold(self, agent: &str, history: &History) -> Option<Folded> {
+        let mut items = if agent == "claude" {
+            merge(history.items.clone(), self.items)?
+        } else {
+            beside(history, self.items)
+        };
+        crate::sessions::native::chat::identify(&mut items);
+        Some((items, self.suggestion))
+    }
 }
 
 /// `history` with journal `lines` of `agent`'s session merged in, and the suggestion.
 pub fn folded(lines: &[&str], folder: &str, agent: &str, history: &History) -> Option<Folded> {
-    let items = journal_items(lines, folder, agent)?;
-    let (mut items, suggestion) = if agent == "claude" {
-        (merge(history.items.clone(), items)?, suggestion(lines)?)
-    } else {
-        (beside(history, items), None)
+    let mut stream = Stream {
+        cwd: folder.to_owned(),
+        ..Default::default()
     };
-    crate::sessions::native::chat::identify(&mut items);
-    Some((items, suggestion))
-}
-
-/// liveChat for Structured record `r`: `history` with its journal's `lines` merged in, and the
-/// suggestion; `Err` when its folder is refused (as `folder`).
-pub fn fold(
-    call: &Call,
-    r: &Map<String, Value>,
-    lines: &[&str],
-    history: &History,
-) -> Option<Result<Folded, ExitCode>> {
-    let folder = match folder(call, r)? {
-        Ok(folder) => folder,
-        Err(code) => return Some(Err(code)),
-    };
-    let agent = r.get("agent").and_then(Value::as_str).unwrap_or_default();
-    Some(Ok(folded(lines, &folder, agent, history)?))
+    append(&mut stream, lines, agent)?;
+    stream.into_snapshot().fold(agent, history)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn journal_items(lines: &[&str], folder: &str, agent: &str) -> Option<Vec<Value>> {
+        let mut stream = Stream {
+            cwd: folder.to_owned(),
+            ..Default::default()
+        };
+        append(&mut stream, lines, agent)?;
+        Some(stream.into_snapshot().items)
+    }
 
     fn lines(entries: &[String]) -> Vec<&str> {
         entries.iter().map(String::as_str).collect()

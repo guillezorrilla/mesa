@@ -3,15 +3,14 @@
 
 use crate::common;
 
-use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 use common::bots::{self, CLAUDE};
+use common::phone::{PHONE, paired, serve};
 use common::slack::Slack;
 use common::{Live, http, until};
 use serde_json::{Value, json};
 
-const PHONE: &str = "keychain/mesa.default.phone.pairing";
 const RELEASE: (&str, &str) = ("MESA_TEST_RELEASE", "1");
 
 /// `args` refused by the company: the key that does it.
@@ -194,43 +193,13 @@ fn only_an_allowed_source_is_asked() {
     assert!(sent(&live).starts_with("curl"));
 }
 
-/// A phone paired at `broker`: its own key stands for the phone's.
-fn paired(live: &Live, broker: &str) {
-    let key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
-    let pairing = json!({"broker": broker, "pairingId": "P1", "macToken": "tide", "privateKey": key,
-        "publicKey": key, "phoneKey": key, "createdAt": "2026-01-01T10:00:00.000Z",
-        "expiresAt": "2026-01-01T10:10:00.000Z", "pairedAt": "2026-01-01T10:01:00.000Z",
-        "sentSeq": 0, "takenSeq": 0});
-    live.write(PHONE, &pairing.to_string());
-}
-
-/// `mesa phone serve`, killed when the case ends.
-struct Serves(Child);
-
-impl Drop for Serves {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
 #[test]
 fn the_phones_listener_ends_and_is_not_started_again() {
     let live = Live::new();
     let (base, heard) = listening(&live);
     // A pairing the broker still holds, by an answer that is no refusal.
     paired(&live, &base);
-    let child = Command::new(env!("CARGO_BIN_EXE_mesa"))
-        .args(["phone", "serve"])
-        .current_dir(&live.cwd)
-        .env_clear()
-        .envs(live.env())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let mut serves = Serves(child);
+    let mut serves = serve(&live);
     until("the listener", || {
         live.home.join(".mesa/default/phone-listener.json").exists()
     });

@@ -4,9 +4,8 @@
 //! unsure: a line JSON.parse and serde_json might read apart, a cut that would split a surrogate
 //! pair, a path Node resolves against its own cwd.
 
-use std::collections::HashMap;
-use std::fs;
-use std::io::{Read, Seek, SeekFrom};
+use super::tail::Tail;
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -23,6 +22,7 @@ pub const HUNK_LINES: usize = 2000;
 
 /// One message: who wrote it, its text, when, the line that holds it, and whether it is only
 /// tool results.
+#[derive(Clone)]
 pub struct Message {
     pub role: String,
     pub text: String,
@@ -116,120 +116,222 @@ pub fn read(file: &Path, agent: &str) -> Option<Turns> {
 
 /// `read` over the last `bytes` of the file.
 pub fn read_last(file: &Path, agent: &str, bytes: u64) -> Option<Turns> {
-    let (lines, truncated) = last_lines(file, bytes).ok()?;
-    let (messages, steps) = turns(&lines, agent, true)?;
-    Some(Turns {
-        messages,
-        steps,
-        truncated,
-    })
+    Reader::default().read(file, agent, bytes)
+}
+
+/// A watch keeps parsed lines by their original byte positions. Re-fold the exact window
+/// since its leading prompt, turn_context or tool call can slide out on any append.
+#[derive(Default)]
+pub(crate) struct Reader {
+    pub tail: Tail,
+    lines: VecDeque<(u64, Line)>,
+}
+
+impl Reader {
+    pub fn read(&mut self, file: &Path, agent: &str, bytes: u64) -> Option<Turns> {
+        let update = self.tail.update(file, agent, bytes).ok()?;
+        if update.reset {
+            self.lines.clear();
+        }
+        let floor = self.tail.floor();
+        while floor > 0 && self.lines.front().is_some_and(|(at, _)| *at <= floor) {
+            self.lines.pop_front();
+        }
+        let mut at = update.start;
+        for raw in update.bytes.split_inclusive(|b| *b == b'\n') {
+            let line = String::from_utf8_lossy(&raw[..raw.len() - 1]);
+            let Some(parsed) = parse_line(&line, agent, true) else {
+                *self = Self::default();
+                return None;
+            };
+            if parsed.message.is_some()
+                || !parsed.events.is_empty()
+                || parsed.context
+                || parsed.facts.is_some()
+            {
+                self.lines.push_back((at, parsed));
+            }
+            at += raw.len() as u64;
+        }
+        let floor = update.size.saturating_sub(bytes);
+        let visible = |start: u64| floor == 0 || start > floor;
+        let lines = self
+            .lines
+            .iter()
+            .filter(|(at, _)| visible(*at))
+            .map(|(_, line)| line);
+        let last = self.tail.partial();
+        let partial = if visible(at) && !last.is_empty() {
+            Some(parse_line(&last, agent, true)?)
+        } else {
+            None
+        };
+        let (messages, steps) = fold(lines.chain(partial.iter()), agent, true)?;
+        Some(Turns {
+            messages,
+            steps,
+            truncated: floor > 0,
+        })
+    }
+}
+
+#[derive(Default)]
+struct Line {
+    at: Option<String>,
+    facts: Option<Facts>,
+    message: Option<Message>,
+    events: Vec<Event>,
+    context: bool,
+}
+
+/// Keep only the statistics the fold can use, never a second copy of a tool payload.
+#[derive(Default)]
+struct Facts {
+    model: Value,
+    usage: Value,
+    error: Option<String>,
+    duration: Value,
+}
+
+fn parse_line(line: &str, agent: &str, with_steps: bool) -> Option<Line> {
+    let mut entry = parsed(line)?;
+    if agent == "antigravity" {
+        entry = entry.and_then(|e| crate::agents::antigravity::lines::as_claude(&e));
+    }
+    let Some(entry) = entry else {
+        return Some(Line::default());
+    };
+    let mut events = match agent {
+        _ if !with_steps => Vec::new(),
+        "codex" => codex_events(&entry)?,
+        _ => claude_events(&entry)?,
+    };
+    let at = entry
+        .get("timestamp")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    for event in &mut events {
+        if let Event::Start(step) = event {
+            // A rollout can omit an item id, and a Claude block can lack its parent uuid.
+            if step.id.is_empty()
+                || (step.id.starts_with(':') && matches!(step.kind, StepKind::Thought { .. }))
+            {
+                step.id
+                    .insert_str(0, &crate::shared::hash::sha256(line.as_bytes()));
+            }
+            step.at = at.clone();
+        }
+    }
+    let message = if agent == "codex" {
+        codex_message(&entry, line)
+    } else {
+        claude_message(&entry, line)
+    };
+    let kind = text(entry.get("type"));
+    let mut parsed = Line {
+        at,
+        context: kind == "turn_context" && line.contains("turn_context"),
+        message,
+        events,
+        facts: None,
+    };
+    if !with_steps {
+        return Some(parsed);
+    }
+    if agent == "codex" {
+        let payload = entry.get("payload").unwrap_or(&Value::Null);
+        if kind == "turn_context" {
+            parsed.facts.get_or_insert_default().model = payload["model"].clone();
+        }
+        if payload["type"] == "token_count" {
+            parsed.facts.get_or_insert_default().usage =
+                payload["info"]["total_token_usage"].clone();
+        }
+        if payload["type"] == "error" {
+            parsed.facts.get_or_insert_default().error =
+                payload["message"].as_str().map(str::to_owned);
+        }
+    } else if kind == "assistant" && entry.get("isSidechain") != Some(&Value::Bool(true)) {
+        if let Some(raw) = entry.get("message") {
+            parsed.facts = Some(Facts {
+                model: raw["model"].clone(),
+                usage: raw["usage"].clone(),
+                error: parsed
+                    .message
+                    .as_ref()
+                    .filter(|_| entry.get("isApiErrorMessage") == Some(&Value::Bool(true)))
+                    .map(|m| m.text.clone()),
+                ..Default::default()
+            });
+        }
+    } else if text(entry.get("subtype")) == "turn_duration" {
+        parsed.facts = Some(Facts {
+            duration: entry.get("durationMs").cloned().unwrap_or_default(),
+            ..Default::default()
+        });
+    }
+    Some(parsed)
 }
 
 /// The messages and placed steps of `lines` (readTurns), Codex's startup user messages before its
 /// first turn_context left out; without `with_steps`, the messages only.
 pub fn turns(lines: &[String], agent: &str, with_steps: bool) -> Option<(Vec<Message>, Placed)> {
-    let mut entries = Vec::with_capacity(lines.len());
-    let mut first_turn = None;
-    for (index, line) in lines.iter().enumerate() {
-        let mut entry = parsed(line)?;
-        if agent == "antigravity" {
-            entry = entry.and_then(|e| crate::agents::antigravity::lines::as_claude(&e));
-        }
-        if agent == "codex"
-            && first_turn.is_none()
-            && line.contains("turn_context")
-            && entry.as_ref().and_then(|e| e.get("type")) == Some(&json!("turn_context"))
-        {
-            first_turn = Some(index);
-        }
-        entries.push(entry);
-    }
+    let lines = lines
+        .iter()
+        .map(|line| parse_line(line, agent, with_steps))
+        .collect::<Option<Vec<_>>>()?;
+    fold(&lines, agent, with_steps)
+}
+
+fn fold<'a>(
+    lines: impl IntoIterator<Item = &'a Line>,
+    agent: &str,
+    with_steps: bool,
+) -> Option<(Vec<Message>, Placed)> {
+    let mut started = false;
     let mut messages: Vec<Message> = Vec::new();
     let mut steps: Vec<(Step, usize)> = Vec::new();
     let mut stats = super::turn_stats::TurnStats::default();
     let mut reply: Option<usize> = None;
     // byId: the newest step of each id, as a Map set again keeps.
     let mut by_id: HashMap<String, usize> = HashMap::new();
-    for (index, (entry, line)) in entries.iter().zip(lines).enumerate() {
-        let events = match entry {
-            Some(e) if with_steps && agent == "codex" => codex_events(e)?,
-            Some(e) if with_steps => claude_events(e)?,
-            _ => Vec::new(),
-        };
-        for event in events {
+    for line in lines {
+        for event in &line.events {
             match event {
-                Event::Start(mut step) => {
-                    // A rollout can omit an item id, and a Claude block can lack its parent uuid.
-                    if step.id.is_empty()
-                        || (step.id.starts_with(':')
-                            && matches!(step.kind, StepKind::Thought { .. }))
-                    {
-                        step.id
-                            .insert_str(0, &crate::shared::hash::sha256(line.as_bytes()));
-                    }
-                    let at = entry.as_ref().and_then(|e| e.get("timestamp"));
-                    step.at = at.and_then(Value::as_str).map(str::to_owned);
+                Event::Start(step) => {
                     by_id.insert(step.id.clone(), steps.len());
-                    steps.push((step, messages.len()));
+                    steps.push((step.clone(), messages.len()));
                 }
                 Event::Result { id, failed, output } => {
                     for &at in by_id.values() {
-                        let stamp = entry
-                            .as_ref()
-                            .and_then(|e| e.get("timestamp"))
-                            .and_then(Value::as_str);
-                        finish(&mut steps[at].0, &id, failed, &output, stamp)?;
+                        finish(&mut steps[at].0, id, *failed, output, line.at.as_deref())?;
                     }
                 }
             }
         }
-        let Some(entry) = entry else { continue };
-        let message = if agent == "codex" {
-            codex_message(entry, line)
-                .filter(|m| !(m.role == "user" && first_turn.is_none_or(|t| index < t)))
-        } else {
-            claude_message(entry, line)
-        };
+        started |= line.context;
+        let message = line
+            .message
+            .as_ref()
+            .filter(|m| agent != "codex" || started || m.role != "user");
         if with_steps {
-            let at = text(entry.get("timestamp"));
-            let payload = entry.get("payload").unwrap_or(&Value::Null);
-            if message
-                .as_ref()
-                .is_some_and(|m| m.role == "user" && !m.tool && !m.mid_turn)
-            {
-                stats.start(at);
+            if message.is_some_and(|m| m.role == "user" && !m.tool && !m.mid_turn) {
+                stats.start(line.at.as_deref().unwrap_or_default());
                 reply = None;
             }
-            if agent == "codex" {
-                if text(entry.get("type")) == "turn_context" {
-                    stats.model(&payload["model"]);
+            if let Some(facts) = &line.facts {
+                stats.model(&facts.model);
+                stats.usage(&facts.usage, agent == "codex");
+                if let Some(error) = &facts.error {
+                    stats.error(error);
                 }
-                if payload["type"] == "token_count" {
-                    stats.usage(&payload["info"]["total_token_usage"], true);
-                }
-                if payload["type"] == "error" {
-                    stats.error(text(payload.get("message")));
-                }
-            } else if text(entry.get("type")) == "assistant"
-                && entry.get("isSidechain") != Some(&Value::Bool(true))
-            {
-                if let Some(raw) = entry.get("message") {
-                    stats.model(&raw["model"]);
-                    stats.usage(&raw["usage"], false);
-                    if entry.get("isApiErrorMessage") == Some(&Value::Bool(true))
-                        && let Some(m) = &message
-                    {
-                        stats.error(&m.text);
-                    }
-                }
-            } else if text(entry.get("subtype")) == "turn_duration" {
-                stats.duration(entry.get("durationMs").unwrap_or(&Value::Null));
+                stats.duration(&facts.duration);
             }
-            if message.as_ref().is_some_and(|m| m.role == "assistant") {
+            if message.is_some_and(|m| m.role == "assistant") {
                 reply = Some(messages.len());
             }
         }
-        messages.extend(message);
+        messages.extend(message.cloned());
         if let Some(i) = reply {
             messages[i].footer = stats.footer(messages[i].at.as_deref().unwrap_or_default());
         }
@@ -237,33 +339,20 @@ pub fn turns(lines: &[String], agent: &str, with_steps: bool) -> Option<(Vec<Mes
     Some((messages, steps))
 }
 
-/// liveTail's first read: the lines in the last MESSAGE_TAIL bytes, the one cut there left out,
-/// a last line with no newline kept; and whether the file is longer.
+/// The same tail boundary for callers that need the original lines.
 pub fn tail_lines(file: &Path) -> std::io::Result<(Vec<String>, bool)> {
-    last_lines(file, TAIL)
-}
-
-fn last_lines(file: &Path, tail: u64) -> std::io::Result<(Vec<String>, bool)> {
-    let mut f = fs::File::open(file)?;
-    let size = f.metadata()?.len();
-    let floor = size.saturating_sub(tail);
-    f.seek(SeekFrom::Start(floor))?;
-    let mut bytes = Vec::new();
-    f.by_ref().take(size - floor).read_to_end(&mut bytes)?;
-    let mut parts: Vec<&[u8]> = bytes.split(|b| *b == b'\n').collect();
-    // The part after the last newline: a line still being written, or nothing.
-    let last = parts.pop().unwrap_or_default();
-    let whole = parts.len();
-    let mut lines: Vec<String> = parts
-        .into_iter()
-        .enumerate()
-        .filter(|(i, _)| floor == 0 || *i > 0)
-        .map(|(_, l)| String::from_utf8_lossy(l).into_owned())
+    let mut tail = Tail::default();
+    let update = tail.update(file, "", TAIL)?;
+    let mut lines: Vec<_> = update
+        .bytes
+        .split_inclusive(|b| *b == b'\n')
+        .map(|raw| String::from_utf8_lossy(&raw[..raw.len() - 1]).into_owned())
         .collect();
-    if !last.is_empty() && (floor == 0 || whole > 0) {
-        lines.push(String::from_utf8_lossy(last).into_owned());
+    let last = tail.partial();
+    if !last.is_empty() {
+        lines.push(last.into_owned());
     }
-    Ok((lines, floor > 0))
+    Ok((lines, update.size > TAIL))
 }
 
 /// messageOf: a user or assistant message's text, its string content or its blocks' texts and

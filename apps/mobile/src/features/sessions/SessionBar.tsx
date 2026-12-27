@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RoundButton } from '@/components/RoundButton';
 import { StateDot } from '@/components/StateDot';
 import { Text } from '@/components/ui/text';
+import { useMac } from '../mac/useMac';
+import { OfflineNote } from './OfflineNote';
 import { rowTitle } from './rowTitle';
 import { stateColor, stateWords } from './sessionState';
 
@@ -21,12 +23,16 @@ export function SessionBar({
   row,
   children,
   leading,
+  readFailed,
 }: {
   row?: PhoneRow;
   leading?: ReactNode;
   children?: ReactNode;
+  /** A failed read already shows its own error in the body. */
+  readFailed?: boolean;
 }) {
   const { top } = useSafeAreaInsets();
+  const link = useMac();
   return (
     <View style={{ paddingTop: top }} className="border-b border-border bg-card">
       <View className="h-13 flex-row items-center gap-2 px-3">
@@ -49,6 +55,7 @@ export function SessionBar({
         ) : null}
         <View className="flex-row justify-end gap-2">{children}</View>
       </View>
+      {readFailed ? null : <OfflineNote link={link} />}
     </View>
   );
 }

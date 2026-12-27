@@ -14,11 +14,12 @@ export function ComposerMenu<T>(props: {
   children: (item: T) => ReactNode;
 }) {
   const { keyOf } = props;
+  if (!props.groups.length) return null;
   return (
     <Command
       shouldFilter={false}
       value={props.active ? keyOf(props.active) : ''}
-      className="max-h-64 rounded-md border shadow-md"
+      className="absolute bottom-full left-0 z-20 mb-2 h-auto max-h-[min(16rem,40vh)] w-full max-w-lg rounded-xl border shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1"
       aria-label={props.label}
     >
       <CommandList>

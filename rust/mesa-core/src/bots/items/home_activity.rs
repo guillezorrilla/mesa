@@ -113,6 +113,7 @@ fn header(run: &Value) -> Value {
 fn source_and_event(rule: &Value, trigger: &Value) -> (&'static str, Option<String>) {
     let text = |key: &str| trigger[key].as_str().unwrap_or_default();
     match text("kind") {
+        "manual" => ("Manual", None),
         "pr" => {
             let bitbucket = text("prUrl").starts_with("https://bitbucket.org/");
             let source = if bitbucket { "Bitbucket" } else { "GitHub" };

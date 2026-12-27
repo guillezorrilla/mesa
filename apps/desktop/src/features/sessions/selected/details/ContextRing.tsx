@@ -1,5 +1,6 @@
 import type { SessionRecord } from '@mesa/core';
 import { contextPercent, contextTokens, modelLabel, timeAgo } from '@mesa/core/browser';
+import { useEffect, useRef, useState } from 'react';
 import { ToneProgress } from '@/components/figures/ToneProgress';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useNow } from '@/lib/time/useNow';
@@ -17,30 +18,79 @@ const RING = {
  * How full the selected session's context is, as a ring beside its name; clicking it opens its
  * context use: percent and tokens, model, effort, and when it was read.
  */
-export function ContextRing(props: { context?: SessionRecord['context'] }) {
+export function ContextRing(props: { context?: SessionRecord['context']; showPercent?: boolean }) {
   const now = useNow();
   const { context } = props;
   const shown = context ? contextPercent(context.used) : 0;
   const tone = context ? contextTone(context.used) : 'normal';
+  const [display, setDisplay] = useState<'closed' | 'peek' | 'pinned'>('closed');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const enter = () => {
+    clearTimeout(timer.current);
+    setDisplay((current) => (current === 'closed' ? 'peek' : current));
+  };
+  const leave = () => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(
+      () => setDisplay((current) => (current === 'peek' ? 'closed' : current)),
+      160,
+    );
+  };
   return (
-    <Popover>
+    <Popover
+      open={display !== 'closed'}
+      onOpenChange={(open) => setDisplay(open ? 'pinned' : 'closed')}
+    >
       <PopoverTrigger
+        type="button"
         data-testid="context-ring"
         data-tone={tone}
         aria-label={context ? `Context window: ${shown}%` : 'Context window: unknown'}
+        onPointerEnter={(e) => {
+          if (e.pointerType === 'mouse') enter();
+        }}
+        onPointerLeave={leave}
+        onClick={(event) => {
+          if (display === 'peek') {
+            event.preventDefault();
+            setDisplay('pinned');
+          }
+        }}
         className={cn(
-          'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full p-0.5 focus-visible:outline-2 focus-visible:outline-ring',
-          !context && 'border border-muted-foreground/50',
+          'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-ring',
+          props.showPercent && 'h-7 px-2 hover:bg-accent hover:text-foreground',
         )}
-        style={
-          context
-            ? { background: `conic-gradient(${RING[tone]} ${shown}%, var(--border) 0)` }
-            : undefined
-        }
       >
-        {context && <span className="size-full rounded-full bg-card" />}
+        <span
+          aria-hidden
+          className={cn(
+            'size-4 rounded-full p-0.5',
+            !context && 'border border-muted-foreground/50',
+          )}
+          style={
+            context
+              ? { background: `conic-gradient(${RING[tone]} ${shown}%, var(--border) 0)` }
+              : undefined
+          }
+        >
+          {context && <span className="block size-full rounded-full bg-card" />}
+        </span>
+        {props.showPercent && context && `${shown}%`}
       </PopoverTrigger>
-      <PopoverContent data-testid="context-panel" align="start" className="w-64 text-xs">
+      <PopoverContent
+        data-testid="context-panel"
+        align="start"
+        side={props.showPercent ? 'top' : 'bottom'}
+        sideOffset={8}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => {
+          if (display !== 'pinned') event.preventDefault();
+        }}
+        onPointerEnter={enter}
+        onPointerLeave={leave}
+        className="w-80 max-w-[calc(100vw-1rem)] rounded-xl text-xs shadow-lg"
+      >
         {context ? (
           <div className="grid gap-2">
             <div className="flex items-baseline justify-between">

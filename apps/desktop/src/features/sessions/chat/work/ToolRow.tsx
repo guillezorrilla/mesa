@@ -52,7 +52,15 @@ export function ToolRow({ steps }: { steps: ChatStepLine[] }) {
       {step.showElapsed && step.elapsedMs !== undefined && (
         <span>{Math.floor(step.elapsedMs / 1000)}s</span>
       )}
-      {inspectable && <ChevronRight aria-hidden className={open ? 'rotate-90' : ''} />}
+      {inspectable && (
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            'motion-safe:transition-transform motion-safe:duration-200',
+            open && 'rotate-90',
+          )}
+        />
+      )}
     </>
   );
   return (
