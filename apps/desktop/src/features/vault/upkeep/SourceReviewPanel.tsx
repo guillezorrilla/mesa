@@ -30,14 +30,16 @@ const headings = {
 
 export function SourceReviewPanel({
   review,
+  pin,
   onSelect,
   done,
 }: {
   review: SourceReview;
+  pin: (review?: SourceReview) => void;
   onSelect: (path: string) => void;
   done: (receipt?: string) => Promise<void>;
 }) {
-  const { choice, choose, submit, error, busy } = useSourceReview(review, done);
+  const { choice, choose, submit, error, busy } = useSourceReview(review, pin, done);
   const labels = {
     confirm: review.other ? 'Keep both' : 'Confirm decision',
     dismiss: 'Dismiss',

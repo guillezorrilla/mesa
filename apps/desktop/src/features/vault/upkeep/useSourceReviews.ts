@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import type { SourceReview } from '@mesa/core';
+import { useEffect, useState } from 'react';
 import { useCommandWhen } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
 import { useVaultRefresh } from '../useVaultLook';
@@ -17,5 +18,11 @@ export function useSourceReviews(project: string, revision: number, enabled = tr
     window.addEventListener('focus', read);
     return () => window.removeEventListener('focus', read);
   }, [enabled, refresh]);
-  return { reviews: enabled ? (data?.reviews ?? []) : [], refresh };
+  // An automatic check must not unmount a draft. Submission revalidates the preview in core.
+  const [preview, setPreview] = useState<{ project: string; review: SourceReview }>();
+  const pin = (review?: SourceReview) => setPreview(review && { project, review });
+  const pending = enabled ? (data?.reviews ?? []) : [];
+  const held = preview?.project === project ? preview.review : undefined;
+  const reviews = held ? [held, ...pending.filter((r) => r.id !== held.id)] : pending;
+  return { reviews, refresh, pin };
 }

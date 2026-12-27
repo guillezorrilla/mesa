@@ -681,6 +681,8 @@ fn conflicting_sources_need_an_explicit_choice() {
         &["import", "refresh", "--project", "lantern-cove", "pier"],
         &[],
     );
+    let goal = run(&["import", "goal", "--project", "lantern-cove", &first]);
+    assert_eq!(goal["selector"], first);
     // Identical text under a different heading cannot stand in for the cited occurrence.
     let repeated = "raw/confluence/point/2026-01-01T1200.md";
     let revised = "raw/confluence/point/2026-01-01T1201.md";
@@ -751,6 +753,41 @@ fn conflicting_sources_need_an_explicit_choice() {
     assert_eq!(reviews()[0]["before"]["paragraph"], 4);
     assert_eq!(reviews()[0]["after"]["paragraph"], 2);
     put(&live, revised, 2, &moved);
+    let adjacent = rule.replace("West\n\n", "");
+    let repeated_path = "raw/confluence/point/2026-01-01T1202.md";
+    put(&live, repeated_path, 3, &adjacent.replace("12:00", "12:02"));
+    let adjacent_note = "wiki/decisions/adjacent.md";
+    put(
+        &live,
+        adjacent_note,
+        1,
+        &note("decision", "", "# Adjacent rules\n\nBoth sections.\n"),
+    );
+    for n in ["2", "3"] {
+        run(&["vault", "cite", adjacent_note, repeated_path, n]);
+    }
+    let latest = "raw/confluence/point/2026-01-01T1203.md";
+    put(
+        &live,
+        latest,
+        4,
+        &adjacent
+            .replace("12:00", "12:03")
+            .replacen("12 hours", "6 hours", 1),
+    );
+    let changed: Vec<_> = reviews()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["path"] == adjacent_note)
+        .cloned()
+        .collect();
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0]["before"]["paragraph"], 2);
+    assert_eq!(changed[0]["after"]["paragraph"], 2);
+    std::fs::remove_file(at(&live, adjacent_note)).unwrap();
+    std::fs::remove_file(at(&live, latest)).unwrap();
+    std::fs::remove_file(at(&live, repeated_path)).unwrap();
     let second = cite(DAILY, "dock", 6);
     let pair = reviews();
     assert_eq!(pair.as_array().unwrap().len(), 1);
@@ -770,6 +807,8 @@ fn conflicting_sources_need_an_explicit_choice() {
     put(&live, HOURLY, 1, &before);
     let kept = run(&["vault", "review", id, "confirm"]);
     assert!(kept["receipt"]["path"].is_string());
+    assert_eq!(kept["beforeParagraph"], 1);
+    assert_eq!(kept["afterParagraph"], 1);
     assert_eq!(get(&live, HOURLY), before);
     assert_eq!(reviews(), json!([]));
     let third = cite(NEW, "bay", 4);

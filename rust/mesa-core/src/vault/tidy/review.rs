@@ -140,7 +140,9 @@ fn apply(call: &Call, vault: &Path, review: &Value) -> Result<ExitCode, Failure>
             json!({
                 "review": review["id"], "action": action, "decision": path, "other": review["other"],
                 "by": by, "reason": review["reason"], "before": review["before"]["snapshot"],
-                "after": review["after"]["snapshot"]
+                "after": review["after"]["snapshot"],
+                "beforeParagraph": review["before"]["paragraph"],
+                "afterParagraph": review["after"]["paragraph"]
             }),
         )
     };

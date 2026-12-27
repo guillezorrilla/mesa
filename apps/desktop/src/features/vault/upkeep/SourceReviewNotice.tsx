@@ -15,7 +15,7 @@ export function SourceReviewNotice({
   project?: string;
   revision?: number;
 }) {
-  const { reviews, refresh } = useSourceReviews(project, revision);
+  const { reviews, refresh, pin } = useSourceReviews(project, revision);
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const toast = useToast();
@@ -43,6 +43,7 @@ export function SourceReviewNotice({
         <SourceReviewPanel
           key={review.id}
           review={review}
+          pin={pin}
           onSelect={select}
           done={async (receipt) => {
             toast(

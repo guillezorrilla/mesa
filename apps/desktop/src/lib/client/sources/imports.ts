@@ -27,7 +27,7 @@ export const importsCommands = {
   // `kind`: a ticket's goal is that Ticket start's prompt, the project's Saved prompt its rules.
   'imports.goal': commandWith<
     { project: string; from: string; kind?: TicketStart },
-    { source: ItemSource; id: string; title: string; goal: string }
+    { source: ItemSource; id: string; selector?: string; title: string; goal: string }
   >(({ project, from, kind }) => [
     'import',
     'goal',

@@ -27,7 +27,7 @@ export function VaultTidyPanel(props: {
   const { list, picked, toggle, chosen, archived, said, busy, look, reviewed, archive, undo } =
     useVaultTidy(props.project, props.onMoved);
   const automatic = useSourceReviews(props.project, 0, props.cited);
-  const reviews = props.cited ? automatic.reviews : (list?.reviews ?? []);
+  const reviews = automatic.reviews;
   const sync = async (action: () => Promise<void>) => {
     await action();
     if (props.cited) await automatic.refresh();
@@ -97,6 +97,7 @@ export function VaultTidyPanel(props: {
         <SourceReviewPanel
           key={review.id}
           review={review}
+          pin={automatic.pin}
           onSelect={props.onSelect}
           done={(receipt) => sync(() => reviewed(receipt))}
         />

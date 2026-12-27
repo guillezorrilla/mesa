@@ -12,9 +12,8 @@ pub(super) fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
         return now.contains(&text);
     }
     let range = section(was, at, now, &remaining(was, now));
-    if range.start != 0 || range.end != now.len() {
-        let copies = was[..at].iter().rev().take_while(|p| **p == text).count();
-        return now[range].iter().filter(|p| **p == text).count() > copies;
+    if range.start != 0 || range.end != now.len() || range.len() == 1 {
+        return now[range].contains(&text);
     }
     now.get(at) == Some(&text)
         && was.iter().filter(|p| **p == text).count() == now.iter().filter(|p| **p == text).count()
@@ -41,18 +40,23 @@ fn section(
     let text = was[at];
     let mut start = 0;
     let mut end = now.len();
-    for offset in [-1, 1] {
-        let Some(anchor) = at.checked_add_signed(offset).and_then(|i| was.get(i)) else {
+    let left = was[..at].iter().rev().take_while(|p| **p == text).count();
+    let right = was[at + 1..].iter().take_while(|p| **p == text).count();
+    for (before, anchor) in [
+        (true, at.checked_sub(left + 1).and_then(|i| was.get(i))),
+        (false, was.get(at + right + 1)),
+    ] {
+        let Some(anchor) = anchor else {
             continue;
         };
-        if *anchor == text || was.iter().filter(|p| *p == anchor).count() != 1 {
+        if was.iter().filter(|p| *p == anchor).count() != 1 {
             continue;
         }
         let mut hits = now.iter().enumerate().filter(|(_, p)| *p == anchor);
         if let Some((i, _)) = hits.next()
             && hits.next().is_none()
         {
-            if offset < 0 {
+            if before {
                 start = i + 1;
             } else if i >= start {
                 end = i;
@@ -65,6 +69,10 @@ fn section(
             .position(|p| *p != text && old[p] >= 0)
     {
         end = start + n;
+    }
+    // Adjacent copies have no anchor between them. Align by position within the run.
+    if left + right > 0 && end - start == left + right + 1 {
+        return start + left..start + left + 1;
     }
     start..end
 }

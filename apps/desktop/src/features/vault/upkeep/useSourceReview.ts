@@ -4,13 +4,18 @@ import { useCall } from '@/lib/calls/useCommand';
 
 type Choice = 'confirm' | 'dismiss' | 'supersede';
 
-export function useSourceReview(review: SourceReview, done: (receipt?: string) => Promise<void>) {
+export function useSourceReview(
+  review: SourceReview,
+  pin: (review?: SourceReview) => void,
+  done: (receipt?: string) => Promise<void>,
+) {
   const call = useCall();
   const [choice, setChoice] = useState<Choice>();
   const [error, setError] = useState<string>();
   const [busy, start] = useTransition();
   const choose = (value?: Choice) => {
     setError(undefined);
+    pin(value ? review : undefined);
     setChoice(value);
   };
   const submit = (form: HTMLFormElement) => {

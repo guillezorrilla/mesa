@@ -240,6 +240,13 @@ fn prepare(vault: &Path, path: &str, p: &Planned) -> Option<Result<Kept, Failure
         Ok(body) => body,
         Err(failure) => return Some(Err(failure)),
     };
+    // A new statement needs its own evidence. Keep the cited decision and use a fresh path.
+    if let Some((fields, original)) = previous
+        && fields.contains_key("citations")
+        && original.trim() != body.trim()
+    {
+        return Some(Err(Failure::usage("Keep the cited decision intact")));
+    }
     Some(Ok((path.to_string(), body)))
 }
 

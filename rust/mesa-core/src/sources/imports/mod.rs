@@ -89,7 +89,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 call.values.value("prompt").map(Some)
             };
             let goal = or_code!(goal_for(call, project, &found, None, prompt, kind));
-            let data = json!({"source": found["source"], "id": found["id"], "title": found["title"], "goal": goal});
+            let mut data = json!({"source": found["source"], "id": found["id"], "title": found["title"], "goal": goal});
+            if let Some(selector) = found.get("selector") {
+                data["selector"] = selector.clone();
+            }
             Some(say_data(json, &data, &goal))
         }
     }
@@ -355,9 +358,10 @@ pub fn from_item(
                 warning = Some(format!("notes not written for {} ({reason})", item.id));
             }
             let listed = crate::sources::imports::snapshots::list(&vault, project)?;
+            let key = snapshots::identity(&snapshots::reference(&item))?;
             let found = listed
                 .into_iter()
-                .find(|r| r["source"] == item.source && r["id"] == item.id.as_str());
+                .find(|r| snapshots::identity(r).as_ref() == Some(&key));
             match found {
                 Some(row) => row,
                 None => {
