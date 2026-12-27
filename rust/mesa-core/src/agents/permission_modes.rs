@@ -11,18 +11,33 @@ pub(crate) const CLAUDE_PERMISSION_MODES: [&str; 6] = [
     "dontAsk",
     "plan",
 ];
-/// Codex's presets: id, approval policy, sandbox as its app-server names it.
-pub(crate) const CODEX_PRESETS: [(&str, &str, &str); 3] = [
-    ("read-only", "on-request", "readOnly"),
-    ("auto", "on-request", "workspaceWrite"),
-    ("full-access", "never", "dangerFullAccess"),
+/// Codex's presets: id, approval policy, sandbox in app-server and command-line spelling.
+pub(crate) const CODEX_PRESETS: [(&str, &str, &str, &str); 3] = [
+    ("read-only", "on-request", "readOnly", "read-only"),
+    ("auto", "on-request", "workspaceWrite", "workspace-write"),
+    (
+        "full-access",
+        "never",
+        "dangerFullAccess",
+        "danger-full-access",
+    ),
 ];
+
+/// The exact preset a terminal launch names. Leave custom combinations alone.
+pub(crate) fn codex_preset(codex: &Value) -> Option<&'static str> {
+    if codex["bypass"] == true {
+        return Some("full-access");
+    }
+    CODEX_PRESETS
+        .iter()
+        .find(|p| codex["approvalPolicy"] == p.1 && codex["sandbox"] == p.3)
+        .map(|p| p.0)
+}
 
 /// Antigravity's modes, as its ACP server names them (agents/antigravity/acp.rs); `default` asks each time.
 pub(crate) const ANTIGRAVITY_MODES: [&str; 4] = ["auto", "default", "accept-edits", "plan"];
 
-/// What a session's record may keep as the mode it starts in again: Antigravity's, and Claude
-/// Code's in its hooks' words. None skips the agent's checks.
+/// A mode kept across starts, checked against the agent and managed policy again at launch.
 pub(crate) const KEPT_MODES: &[&str] = &[
     "auto",
     "default",
@@ -30,6 +45,8 @@ pub(crate) const KEPT_MODES: &[&str] = &[
     "plan",
     "acceptEdits",
     "dontAsk",
+    "read-only",
+    "full-access",
 ];
 
 /// The modes `agent` can be given while it runs, in its own words.
@@ -152,11 +169,25 @@ pub(crate) fn record_defaults(agents: &Value, record: &Map<String, Value>) -> Va
 
 fn defaults(agents: &Value, permission: Option<&str>, own: Option<(&str, &str)>) -> Value {
     use crate::profile::managed::agents::launched;
+    let preset = own
+        .filter(|(agent, _)| *agent == "codex" && permission.is_none())
+        .and_then(|(_, mode)| CODEX_PRESETS.iter().find(|p| p.0 == mode))
+        .filter(|p| crate::profile::managed::agents::mode("codex", p.0).is_ok());
     let had = |mut agents: Value| {
+        if let Some((_, policy, _, sandbox)) = preset {
+            // An explicit preset also holds over bypass and the extra folders' workspace-write.
+            agents["codex"] =
+                json!({"approvalPolicy": policy, "sandbox": sandbox, "managed": true});
+        }
         match own {
-            Some(("antigravity", mode)) => agents["antigravity"]["mode"] = json!(mode),
+            Some(("antigravity", mode)) if ANTIGRAVITY_MODES.contains(&mode) => {
+                agents["antigravity"]["mode"] = json!(mode)
+            }
             Some(("claude", mode))
-                if permission.is_none() && agents["claude"]["skipPermissions"] != true =>
+                if permission.is_none()
+                    && agents["claude"]["skipPermissions"] != true
+                    && KEPT_MODES.contains(&mode)
+                    && (mode == "default" || CLAUDE_PERMISSION_MODES.contains(&mode)) =>
             {
                 agents["claude"]["permissionMode"] = json!(mode);
             }
@@ -165,7 +196,7 @@ fn defaults(agents: &Value, permission: Option<&str>, own: Option<(&str, &str)>)
         agents
     };
     let Some(mode) = permission.and_then(session_mode) else {
-        return launched(had(agents.clone()), false);
+        return launched(had(agents.clone()), preset.is_some());
     };
     let mut agents = json!({
         // What it may run unasked follows its mode (agents/claude_rules.rs `claude_allow`).

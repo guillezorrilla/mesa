@@ -686,6 +686,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault save decision" => crate::vault::save::answer(call),
         "vault save summary" => crate::vault::summary::answer(call),
         "logs star" => crate::logs::cloud::star::answer(call),
+        "logs queries" => crate::logs::cloud::queries::answer(call),
         "logs asks" | "logs asking" => crate::logs::cloud::ask::kept::answer(call),
         "logs ask" => crate::logs::cloud::ask::ask(call),
         "logs session" => crate::logs::cloud::session::answer(call),

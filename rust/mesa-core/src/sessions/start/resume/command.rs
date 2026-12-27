@@ -127,7 +127,10 @@ fn exited(s: &Value) -> bool {
 
 /// lifecycle.ts `resumable`: a Mesa session whose agent exited, with a conversation, not resumed.
 fn resumable(s: &Value) -> bool {
-    s["managed"] == true && exited(s) && truthy(&s["agentSessionId"]) && !truthy(&s["resumedBy"])
+    s["managed"] == true
+        && exited(s)
+        && (truthy(&s["agentSessionId"]) || s["resumeEmpty"] == true)
+        && !truthy(&s["resumedBy"])
 }
 
 /// lifecycle.ts `recoverable`: exited with no terminal, not ended, archived, resumed or queued.

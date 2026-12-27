@@ -5,7 +5,7 @@ import type { Bridge } from '../client';
  * Runs one chat action over its session's open follow; the envelope it printed. Throws when the
  * follow cannot take it (nothing was sent).
  */
-export type FollowRoute = (args: string[]) => Promise<unknown>;
+export type FollowRoute = (args: string[], stdin?: string) => Promise<unknown>;
 
 /** The open follows' routes by session: useFollowedChat adds its own while its follow runs. */
 export type FollowRoutes = Map<string, FollowRoute>;
@@ -18,11 +18,12 @@ export type FollowRoutes = Map<string, FollowRoute>;
 export const routedBridge =
   (bridge: Bridge, routes: FollowRoutes): Bridge =>
   async (args, stdin, limitMs) => {
-    const session = stdin === undefined ? followedSession(args) : undefined;
+    const session =
+      stdin === undefined || args.includes('--action') ? followedSession(args) : undefined;
     const route = session === undefined ? undefined : routes.get(session);
     if (!route) return bridge(args, stdin, limitMs);
     try {
-      return await route(args);
+      return await route(args, stdin);
     } catch {
       return bridge(args, stdin, limitMs);
     }
@@ -54,7 +55,7 @@ export function followRoute(write: (line: string) => Promise<void>) {
     clearTimeout(request.timer);
     if (reply !== undefined) request.resolve(reply);
   };
-  const route: FollowRoute = async (args) => {
+  const route: FollowRoute = async (args, stdin) => {
     next += 1;
     const id = `r${next}`;
     const reply = new Promise<unknown>((resolve) => {
@@ -66,7 +67,7 @@ export function followRoute(write: (line: string) => Promise<void>) {
     });
     const argv = args[0] === '--json' ? args.slice(1) : args;
     try {
-      await write(JSON.stringify({ type: 'run', id, argv }));
+      await write(JSON.stringify({ type: 'run', id, argv, stdin }));
     } catch (failed) {
       settle(id);
       throw failed;

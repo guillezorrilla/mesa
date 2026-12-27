@@ -345,7 +345,18 @@ pub(crate) fn prompts(file: &Path, agent: &str, count: usize) -> Vec<String> {
             let Some(line) = crate::shared::formats::js_json::parse_lossy(raw) else {
                 continue;
             };
-            for text in user_texts(&line, agent).unwrap_or_default() {
+            let (line, kind) = if agent == "antigravity" {
+                let Some(obj) = line.as_object() else {
+                    continue;
+                };
+                let Some(converted) = crate::agents::antigravity::lines::as_claude(obj) else {
+                    continue;
+                };
+                (Value::Object(converted), "claude")
+            } else {
+                (line, agent)
+            };
+            for text in user_texts(&line, kind).unwrap_or_default() {
                 let prompt = text
                     .as_str()
                     .map(crate::shared::formats::schema::js_trim)

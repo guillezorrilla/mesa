@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bots and Slack | Mesa</title>
+<meta name="description" content="Scout investigates a missing forecast, checks the fix and brings a pull request back to the team. Its memory, work list and weekly budget stay in Mesa.">
+<link rel="canonical" href="https://mesaai.dev/bots">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/bots">
+<meta property="og:title" content="Bots and Slack | Mesa">
+<meta property="og:description" content="Scout investigates a missing forecast, checks the fix and brings a pull request back to the team. Its memory, work list and weekly budget stay in Mesa.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a aria-current="page" href="/bots">Bots</a><a href="/features">Features</a><a href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="repo" href="https://github.com/guillezorrilla/mesa">GitHub <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right" aria-hidden="true"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg></a>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><section class="wrap lead"><div><h1>Give Scout a job in Slack.</h1><p>Ask a question in a channel. Your bot works in a project on your machine and brings the answer back to the thread.</p><div class="actions"><a class="button" href="/docs/bots">Create a bot</a><a href="/docs/slack">Connect Slack</a></div></div><div class="thread"><b># incidents</b><div><span class="maya">M</span><p><strong>Maya</strong><br><mark>@Mesa</mark> scout Why did forecasts disappear after the deploy?</p></div>
+<div><img src="/img/scout.svg" width="38" height="38" alt=""><p><strong>Scout</strong><br>The importer saved LC-04 as LC-4. I kept the public ID and tested both formats. All 24 tests pass. Open a pull request?</p></div></div></section>
+ <div class="wrap"><h2>Inside Scout's workspace</h2><p class="lede">Expand the commands behind the answer. Check the goal it serves, the next scheduled run and how much of the weekly budget remains.</p><figure class="walkthrough" id="watch"><div class="loop">
+  <a class="screen" href="/img/bots.webp" aria-label="Enlarge still image. Inspect the commands behind a reply, check the bot's goals and schedule, then find a forecast in Chat."><picture>
+  <source media="(prefers-reduced-motion: no-preference)" srcset="/demo/scout.gif">
+  <img loading="lazy" src="/img/bots.webp" alt="Inspect the commands behind a reply, check the bot's goals and schedule, then find a forecast in Chat.">
+  </picture></a>
+  <button type="button" hidden>Show still</button></div><figcaption>Inspect the commands behind a reply, check the bot's goals and schedule, then find a forecast in Chat.</figcaption></figure>
+ <section class="story"><div><h2>A goal that lasts beyond one conversation</h2><p>Give Scout a milestone, such as two weeks of clean imports. Each new reading updates the chart. Open a report to see what changed between runs.</p><a href="/docs/goals">Set a goal</a></div><a class="screen" href="/img/goals.webp" aria-label="Enlarge screenshot. Scout tracks days without missing forecasts, with milestones and reports."><img loading="lazy" src="/img/goals.webp" alt="Scout tracks days without missing forecasts, with milestones and reports."></a></section>
+ <section class="story reverse"><div><h2>Decide when it wakes up</h2><p>Use a heartbeat to advance a goal, a check-in to take a reading or an automation to react to a ticket. Pause a bot when its work needs a second look.</p><a href="/docs/goals#schedule-a-check-in">Schedule a check-in</a></div><a class="screen" href="/img/schedule.webp" aria-label="Enlarge screenshot. Heartbeat and daily, weekly and monthly check-ins on the Schedule tab."><img loading="lazy" src="/img/schedule.webp" alt="Heartbeat and daily, weekly and monthly check-ins on the Schedule tab."></a></section>
+ <section class="story"><div><h2>Choose who can ask</h2><p>Connect your own Slack app. Start with just yourself and allow specific teammates by member ID. A request runs with the access of the signed-in agent.</p><a href="/docs/slack">Set up a Slack app</a></div><a class="screen" href="/img/slack.webp" aria-label="Enlarge screenshot. Connect Slack walks through creating a Slack app and inviting it to a channel."><img loading="lazy" src="/img/slack.webp" alt="Connect Slack walks through creating a Slack app and inviting it to a channel."></a></section>
+ <section class="faq"><h2>Questions</h2><div><details><summary>Do I need Slack?</summary><p>No. Ask in Home chat, schedule a run, or use a ticket or pull request.</p></details><details><summary>Does Scout read the whole channel?</summary><p>It receives the mention. Put the details in that message so the bot has the context it needs.</p></details><details><summary>What happens when I close the lid?</summary><p>A bot on your Mac needs the Mac awake. You can run bots on a separate Linux host. Check the machine that runs your Slack connection too.</p></details></div></section>
+ <div class="close"><h2>Try a first request.</h2><a href="/docs/bots" class="button">Create a bot</a></div></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>

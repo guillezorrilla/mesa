@@ -14,6 +14,7 @@ export {
   type Agent,
   ANTIGRAVITY_MODES,
   agentCapabilityReport,
+  agentLabel,
   CLAUDE_PERMISSION_MODES,
   CODEX_APPROVAL_POLICIES,
   CODEX_SANDBOXES,
@@ -47,6 +48,7 @@ export {
   cloudGroupSummary,
   consoleUrl,
   entryConsoleUrl,
+  entryQuery,
   groupQuery,
 } from './logs/cloud-copy.js';
 export {
@@ -70,7 +72,7 @@ export {
 } from './logs/filter-text.js';
 export { entryGroup } from './logs/fix-goal.js';
 export { LOGIN_COMMAND } from './logs/gcloud-actions.js';
-export { ALL_ENVS } from './logs/gcp-config.js';
+export { ALL_ENVS, CLOUD_SEVERITIES } from './logs/gcp-config.js';
 export { errorGroups, isMuted, muteKey } from './logs/groups.js';
 export { incidentReasons, linkReason } from './logs/incidents.js';
 export { jsonObject } from './logs/json-message.js';

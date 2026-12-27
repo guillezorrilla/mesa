@@ -464,10 +464,7 @@ fn start_session(
     if text("agent").is_some_and(|a| {
         crate::agents::command::sandbox_override(
             a,
-            &crate::agents::permission_modes::session_defaults(
-                &ctx.config["agents"],
-                text("permissionMode"),
-            ),
+            &crate::agents::permission_modes::record_defaults(&ctx.config["agents"], &record),
             &dirs,
         )
     }) {

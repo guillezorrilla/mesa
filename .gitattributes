@@ -1,0 +1,12 @@
+# Cloudflare Pages publishes the static files built by pnpm site.
+site/index.html linguist-generated=true
+site/bots.html linguist-generated=true
+site/enterprise.html linguist-generated=true
+site/download.html linguist-generated=true
+site/features.html linguist-generated=true
+site/features/** linguist-generated=true
+site/changelog.html linguist-generated=true
+site/changelog/** linguist-generated=true
+site/docs.html linguist-generated=true
+site/docs/** linguist-generated=true
+site/img/scout.svg linguist-generated=true

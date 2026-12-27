@@ -1,7 +1,7 @@
 import type { Feel } from './hapticPlayer';
 
 /** What held a call back: the guardrail's ask or block, or a prompt answered after it changed. */
-const HELD = new Set(['ask', 'blocked', 'stale']);
+const HELD = new Set(['ask', 'blocked', 'stale', 'uncertain']);
 
 /**
  * How a Mac call's answer feels: a warning when it was held back (HELD, or a merge that conflicts

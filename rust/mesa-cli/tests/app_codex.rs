@@ -223,7 +223,7 @@ fn what_no_codex_hook_says_it_waits_on_needs_you_until_answered() {
 }
 
 #[test]
-fn an_approval_still_waits_when_a_question_beside_it_is_answered() {
+fn chat_switch_preserves_settings_and_the_active_codex_request() {
     let live = home();
     let id = opened(&live, "structured");
     mesa(&live, &["send", &id, "a clash of two"], &[]);
@@ -232,13 +232,10 @@ fn an_approval_still_waits_when_a_question_beside_it_is_answered() {
     mesa(&live, &["answer", &id, "1"], &[]);
     once(&live, &format!("sent-{id}"), "\"Left\"");
     asked(&live, &id, "rm oars.txt");
-    // Long enough for what the host would log.
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    let shown = mesa(&live, &["show", &id], &[]);
-    let state = shown["lastState"]["state"].as_str().unwrap();
-    assert!(state.starts_with("waiting-"), "{state}");
+    reads(&live, &id, "waiting-permission");
     mesa(&live, &["answer", &id, "allow"], &[]);
     reads(&live, &id, "working");
+    refused(&live, &["answer", &id, "allow"], &[]);
 }
 
 #[test]
@@ -434,4 +431,177 @@ fn its_shell_knows_the_session_in_either_view() {
             assert!(why.contains("in Chat only"), "{why}");
         }
     }
+}
+
+#[test]
+fn chat_switch_preserves_settings_and_the_empty_codex_thread_id_until_terminal() {
+    let live = home();
+    let id = opened(&live, "terminal");
+    assert!(record(&live, &id)["agentSessionId"].is_null());
+    let switched = mesa(&live, &["sessions", "view", &id, "structured"], &[]);
+    assert_eq!(switched["switched"], true, "{switched}");
+    assert_eq!(switched["view"], "structured", "{switched}");
+    let lines = sent(&live, &id, "thread/start");
+    assert!(lines.iter().any(|l| l["method"] == "thread/start"));
+    let controls = until(&live, &["sessions", "controls", &id], |c| {
+        c["model"] == "gpt-9-tern"
+    });
+    assert_eq!(controls["model"], "gpt-9-tern", "{controls}");
+    assert_eq!(
+        record(&live, &id)["agentSessionId"],
+        "01a27c19-5f92-7100-adb6-05484cabc3f9"
+    );
+
+    // No rollout was written yet: switching back to Terminal drops the unpersisted id and starts fresh.
+    let back = mesa(&live, &["sessions", "view", &id, "terminal"], &[]);
+    assert_eq!(back["switched"], true, "{back}");
+    assert_eq!(back["view"], "terminal", "{back}");
+    assert!(record(&live, &id)["agentSessionId"].is_null());
+    let argv = once(&live, &format!("argv-{id}"), "--no-daemon");
+    assert!(!argv.contains("\nresume\n"), "{argv}");
+}
+
+#[test]
+fn chat_switch_preserves_settings_from_an_unpolled_codex_rollout() {
+    let live = home();
+    let id = opened(&live, "terminal");
+    once(&live, &format!("argv-{id}"), "--no-daemon");
+    let thread = "01a27c19-5f92-7100-adb6-05484cabc3f9";
+    let cwd = live.home.join("code/lantern-cove").display().to_string();
+    let started = record(&live, &id)["startedAt"].as_str().unwrap().to_owned();
+    let meta = json!({
+        "type": "session_meta",
+        "payload": {"id": thread, "timestamp": started, "originator": "codex-tui", "cwd": cwd}
+    });
+    let turn = json!({"timestamp": started, "type": "turn_context", "payload": {
+        "model": "gpt-9-gull", "effort": "high", "approval_policy": "on-request",
+        "sandbox_policy": {"type": "read-only"}
+    }});
+    live.write(
+        &format!(".codex/sessions/2026/01/01/rollout-2026-01-01T10-00-00-{thread}.jsonl"),
+        &format!("{meta}\n{turn}\n"),
+    );
+    let switched = mesa(&live, &["sessions", "view", &id, "structured"], &[]);
+    assert_eq!(switched["switched"], true, "{switched}");
+    assert_eq!(record(&live, &id)["agentSessionId"], thread);
+    let lines = sent(&live, &id, "thread/resume");
+    let resumed = lines.iter().find(|l| l["method"] == "thread/resume");
+    assert_eq!(resumed.unwrap()["params"]["threadId"], thread);
+    let controls = until(&live, &["sessions", "controls", &id], |c| {
+        c["models"][0] == "gpt-9-tern"
+    });
+    assert_eq!(controls["mode"], "read-only", "{controls}");
+    assert_eq!(controls["model"], "gpt-9-gull");
+    assert_eq!(controls["effort"], "high");
+}
+
+#[test]
+fn chat_switch_preserves_settings() {
+    let live = home();
+    let opened = mesa(
+        &live,
+        &[
+            "open",
+            "lantern-cove",
+            "--agent",
+            "codex",
+            "--view",
+            "terminal",
+        ],
+        &[],
+    );
+    let id = opened["id"].as_str().unwrap();
+    mesa(&live, &["sessions", "view", id, "structured"], &[]);
+    until(&live, &["sessions", "controls", id], |c| {
+        c["models"][0] == "gpt-9-tern"
+    });
+    mesa(
+        &live,
+        &["sessions", "model", id, "gpt-9-gull", "--effort", "high"],
+        &[],
+    );
+    mesa(&live, &["sessions", "mode", id, "full-access"], &[]);
+    let back = mesa(&live, &["sessions", "view", id, "terminal"], &[]);
+    assert_eq!(back["agentMode"], "full-access", "{back}");
+    assert!(back["agentSessionId"].is_null());
+    let terminal = |id: &str| {
+        let argv = once(&live, &format!("argv-{id}"), "--no-daemon");
+        for flag in [
+            "--sandbox=danger-full-access",
+            "--ask-for-approval=never",
+            "gpt-9-gull",
+            "model_reasoning_effort=high",
+        ] {
+            assert!(argv.contains(flag), "{argv}");
+        }
+        assert!(!argv.contains("\nresume\n"), "{argv}");
+    };
+    terminal(id);
+    mesa(&live, &["stop", id], &[]);
+    let resumed = mesa(&live, &["resume", id], &[]);
+    let id = resumed["id"].as_str().unwrap();
+    terminal(id);
+    mesa(&live, &["sessions", "view", id, "structured"], &[]);
+    let check = |id: &str| {
+        let c = until(&live, &["sessions", "controls", id], |c| {
+            c["models"][0] == "gpt-9-tern"
+        });
+        assert_eq!(c["mode"], "full-access", "{c}");
+        assert_eq!(c["model"], "gpt-9-gull", "{c}");
+        assert_eq!(c["effort"], "high", "{c}");
+        mesa(&live, &["send", id, "Count them"], &[]);
+        let turn = last_turn(&live, id, "Count them");
+        assert_eq!(turn["sandboxPolicy"]["type"], "dangerFullAccess", "{turn}");
+        assert_eq!(turn["approvalPolicy"], "never");
+        assert_eq!(turn["model"], "gpt-9-gull");
+        assert_eq!(turn["effort"], "high");
+    };
+    check(id);
+    rollout(&live);
+    mesa(&live, &["stop", id], &[]);
+    let resumed = mesa(&live, &["resume", id], &[]);
+    let id = resumed["id"].as_str().unwrap();
+    check(id);
+    // Let the host finish writing the turn before the fixture marks the session asleep.
+    reads(&live, id, "idle");
+    let mut sleeping = record(&live, id);
+    sleeping["sleeping"] = json!({"at": "2026-01-01T11:00:00.000Z"});
+    live.session(id, sleeping);
+    let woke = mesa(&live, &["wake", id], &[]);
+    assert_eq!(woke["agentMode"], "full-access");
+    until(&live, &["sessions", "controls", id], |c| {
+        c["models"][0] == "gpt-9-tern"
+    });
+    mesa(&live, &["send", id, "After waking"], &[]);
+    let turn = last_turn(&live, id, "After waking");
+    assert_eq!(turn["sandboxPolicy"]["type"], "dangerFullAccess", "{turn}");
+    assert_eq!(turn["effort"], "high");
+    assert_eq!(turn["model"], "gpt-9-gull");
+}
+
+#[test]
+fn chat_switch_preserves_settings_under_managed_restrictions() {
+    let live = home();
+    live.window("sleep 60");
+    let id = "c0deca11";
+    live.session(
+        id,
+        json!({
+            "agent": "codex", "view": "structured", "agentMode": "full-access",
+            "agentSessionId": "01a27c19-5f92-7100-adb6-05484cabc3f9",
+            "tmux": {"socket": "mesa", "session": "mesa", "window": format!("codex-{id}")},
+            "sleeping": {"at": "2026-01-01T11:00:00.000Z"}
+        }),
+    );
+    live.managed(json!({"agents":{"codex":{"sandbox":"read-only","approvalPolicy":"on-request","bypass":false}}}));
+    mesa(&live, &["wake", id], &[]);
+    let argv = once(&live, &format!("argv-{id}"), "app-server");
+    assert!(argv.contains("sandbox_mode=\"read-only\""), "{argv}");
+    assert!(!argv.contains("danger"), "{argv}");
+    mesa(&live, &["send", id, "Count them"], &[]);
+    let turn = last_turn(&live, id, "Count them");
+    assert!(
+        turn["sandboxPolicy"].is_null() || turn["sandboxPolicy"]["type"] == "readOnly",
+        "{turn}"
+    );
 }

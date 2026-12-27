@@ -223,6 +223,12 @@ test('the Overview lists a session where the project is additional, marked from 
   );
   expect(byTestId('project-active-session')).toHaveLength(1);
   expect(byTestId('project-recent-session')).toHaveLength(1);
+  expect(
+    byTestId('project-active-session')[0]?.querySelector('[data-logo="claude"]'),
+  ).not.toBeNull();
+  expect(
+    byTestId('project-recent-session')[0]?.querySelector('[data-logo="claude"]'),
+  ).not.toBeNull();
   expect(byTestId('session-from-lantern-cove').map((badge) => badge.textContent)).toEqual([
     'from lantern-cove',
     'from lantern-cove',

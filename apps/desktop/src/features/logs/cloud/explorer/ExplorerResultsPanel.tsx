@@ -3,6 +3,7 @@ import { occurrenceRuns } from '@mesa/core/browser';
 import { History } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
+import { WorkingState } from '@/components/status/WorkingState';
 import { Button } from '@/components/ui/button';
 import type { CloudFilters } from '@/lib/client/projects/logs';
 import { cn } from '@/lib/utils';
@@ -53,7 +54,7 @@ export function ExplorerResultsPanel(props: {
     />
   );
   return (
-    <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-2">
+    <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-2">
       <ExplorerChart
         entries={older.entries}
         filters={props.filters}
@@ -61,6 +62,15 @@ export function ExplorerResultsPanel(props: {
         olderBusy={older.busy}
         volume={props.volume}
       />
+      <header className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <h3 className="text-sm font-semibold">
+          {older.entries.length.toLocaleString()}{' '}
+          {older.entries.length === 1 ? 'log entry' : 'log entries'}
+        </h3>
+        <span className="text-xs text-muted-foreground">
+          Select entries to ask about them or start a fix
+        </span>
+      </header>
       <div
         ref={list}
         className={cn(
@@ -69,9 +79,11 @@ export function ExplorerResultsPanel(props: {
         )}
       >
         {!props.read ? (
-          <CenteredState message={props.busy ? 'Reading' : 'Run a query to read entries.'} />
+          props.busy && (
+            <WorkingState>Reading log entries. You can still edit the search.</WorkingState>
+          )
         ) : !older.entries.length ? (
-          <CenteredState message="No entries match this query." />
+          <CenteredState message="No entries match. Try a different time range, service or search." />
         ) : (
           <>
             <ol aria-label="Log entries" aria-busy={props.busy}>

@@ -2,6 +2,7 @@ import { asleep } from '@mesa/core/browser';
 import { Moon } from 'lucide-react';
 import { Stat } from '@/components/figures/Stat';
 import { cn } from '@/lib/utils';
+import { SessionAgentIcon } from '../../state/SessionAgentIcon';
 import { StateIcon } from '../../state/StateIcon';
 import { stateTone } from '../../state/stateTone';
 import { type CrewCard, PHASE_STATE, phaseWords } from '../crewPlan';
@@ -26,11 +27,12 @@ export function CrewCardHeading(props: {
         {worker ? (
           <button
             type="button"
-            className="truncate text-left text-[13px] font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            className="flex min-w-0 items-center gap-1.5 text-left text-[13px] font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
             title={`Open ${card.title}`}
             onClick={() => props.onOpen(worker.id)}
           >
-            {card.title}
+            <SessionAgentIcon agent={worker.agent} />
+            <span className="truncate">{card.title}</span>
           </button>
         ) : (
           <span className="truncate text-[13px] font-medium">{card.title}</span>

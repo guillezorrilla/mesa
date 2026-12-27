@@ -3,7 +3,7 @@ Usage: mesa rename <session> [name] [flags]
 Give a session a name; sessions and the Board show it in place of the id
 
 Flags:
-  --auto  Name it from what you asked it, with Claude Haiku, when no one has named it
+  --auto  Name it from what you asked it, with its agent (or another available agent), when no one has named it
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

@@ -57,6 +57,9 @@ pub struct State {
     /// Why the last look could not reach the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+    /// Pull requests left out of the last look, which do not stop a version being taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<String>,
 }
 
 impl State {

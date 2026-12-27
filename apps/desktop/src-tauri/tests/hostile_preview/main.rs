@@ -2,17 +2,7 @@
 //! tries to reach the network, Mesa's commands and files it was not given. Core's own rules for a file are
 //! in `rust/mesa-cli/tests/app_files_preview.rs`; here a stand-in gives the page's folder and no more.
 
-#![allow(dead_code, unused_imports)]
-
-#[path = "../../src/browser.rs"]
-mod browser;
-#[path = "../../src/main_only.rs"]
-mod main_only;
-#[path = "../../src/offline.rs"]
-mod offline;
-#[path = "../../src/preview.rs"]
-mod preview;
-
+use mesa_desktop_lib::{main_only, preview};
 use std::net::{TcpListener, UdpSocket};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -45,13 +35,7 @@ const REFUSED: [&str; 14] = [
 ];
 
 /// Core, as `preview.rs` calls it.
-pub fn mesa_on<R: tauri::Runtime>(
-    _: &tauri::AppHandle<R>,
-    _: Option<String>,
-    args: &[String],
-    _: Option<&str>,
-    _: Option<u64>,
-) -> Result<Value, String> {
+fn read_asset(_: &tauri::AppHandle, _: Option<String>, args: &[String]) -> Result<Value, String> {
     let asset = args.iter().find_map(|a| a.strip_prefix("--asset="));
     let (mime, text) = match asset.ok_or("no asset")? {
         "docs/page.html" => ("text/html", PAGE.get().unwrap().as_str()),
@@ -132,8 +116,11 @@ fn main() {
     context.config_mut().identifier = "com.example.hostile-preview".into();
     tauri::Builder::default()
         .manage(preview::Previews::default())
-        .register_asynchronous_uri_scheme_protocol(preview::SCHEME, preview::serve)
-        .invoke_handler(main_only::main_only(tauri::generate_handler![run_mesa]))
+        .register_asynchronous_uri_scheme_protocol(
+            preview::SCHEME,
+            |context, request, responder| preview::serve(context, request, responder, read_asset),
+        )
+        .invoke_handler(main_only(tauri::generate_handler![run_mesa]))
         .setup(|app| {
             app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
             let blank = tauri::WebviewUrl::External("about:blank".parse()?);

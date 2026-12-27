@@ -7,7 +7,6 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::agents::reading::turns::{Step, StepKind};
 use crate::cli::dispatch::Call;
@@ -21,6 +20,7 @@ const MAX_COMMENT: usize = 4 << 10;
 
 /// A reply of the agent (NativeResponse).
 pub struct Reply {
+    pub footer: Value,
     pub source: String,
     pub revision: String,
     pub text: String,
@@ -31,6 +31,7 @@ pub struct Reply {
 
 /// A prompt or a slash command the person wrote among the replies, with how many are newer.
 pub struct Said {
+    pub source: String,
     pub revision: String,
     pub text: String,
     pub at: Option<String>,
@@ -55,10 +56,7 @@ pub struct Responses {
 }
 
 fn sha(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::shared::hash::sha256(text.as_bytes())
 }
 
 /// `text.slice(0, MAX_TEXT)`.
@@ -181,6 +179,7 @@ pub fn read_last(
         let person = message.role == "user" && !message.tool;
         if person && let Some(prompt) = prompt_of(&message.text) {
             said.push(Said {
+                source: sha(&message.line),
                 revision: sha(prompt),
                 text: capped(prompt),
                 at: message.at.clone(),
@@ -201,6 +200,7 @@ pub fn read_last(
                 _ => (None, false),
             };
             said.push(Said {
+                source: sha(&message.line),
                 revision: sha(&message.line),
                 text: command,
                 at: message.at.clone(),
@@ -216,6 +216,7 @@ pub fn read_last(
         let text = capped(&message.text);
         let cut = text.len() < message.text.len();
         rows.push(Reply {
+            footer: message.footer.clone(),
             source: sha(&message.line),
             revision: sha(&message.text),
             blocks: reply_blocks(&text, cut),

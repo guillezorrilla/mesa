@@ -1,2 +1,15 @@
 # A share's page (ADR-0041): its id stays in the address.
 /s/* /s 200
+
+# Keep old bucket, share and invitation origins intact (docs/shares.md).
+https://mesa-hq.pages.dev/ https://mesaai.dev/ 301
+https://mesa-hq.pages.dev/bots https://mesaai.dev/bots 301
+https://mesa-hq.pages.dev/features https://mesaai.dev/features 301
+https://mesa-hq.pages.dev/features/* https://mesaai.dev/features/:splat 301
+https://mesa-hq.pages.dev/docs https://mesaai.dev/docs 301
+https://mesa-hq.pages.dev/docs/* https://mesaai.dev/docs/:splat 301
+https://mesa-hq.pages.dev/changelog https://mesaai.dev/changelog 301
+https://mesa-hq.pages.dev/changelog/* https://mesaai.dev/changelog/:splat 301
+https://mesa-hq.pages.dev/enterprise https://mesaai.dev/enterprise 301
+https://mesa-hq.pages.dev/download https://mesaai.dev/download 301
+https://mesa-hq.pages.dev/privacy https://mesaai.dev/privacy 301

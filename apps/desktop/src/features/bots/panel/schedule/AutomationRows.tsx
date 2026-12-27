@@ -6,10 +6,10 @@ import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { AutomationRuleDialog } from '@/features/automations/rules/AutomationRuleDialog';
+import { startWords } from '@/features/automations/rules/ruleWords';
 import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
-import { startWords } from './ruleWords';
 import { WakeRow } from './WakeRow';
 
 /** The bot's own rules, each a sentence with its switch; Add makes one that asks this bot. */
@@ -31,6 +31,7 @@ export function AutomationRows({
       name="Automations"
       action={
         <Button
+          type="button"
           size="xs"
           variant="ghost"
           className="-mr-1.5 text-muted-foreground"

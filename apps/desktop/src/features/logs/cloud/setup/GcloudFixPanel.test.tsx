@@ -106,3 +106,22 @@ test('Enable turns on Error Reporting only after a confirmation that names the p
   ]);
   expect(retried).toBe(1);
 });
+
+test('no access identifies the account problem and offers sign-in without starting it', async () => {
+  const { bridge, calls } = fakeBridge({});
+  await renderWithMesa(
+    <CloudReadAlert
+      error={{
+        ...SIGNED_OUT,
+        message: 'Use an account with Logs Viewer on tide-tables-123.',
+        details: { ...SIGNED_OUT.details, reason: 'permission_denied' },
+      }}
+      onRetry={() => {}}
+    />,
+    bridge,
+  );
+  expect(document.body.textContent).toContain('This Google Cloud account needs access');
+  expect(document.body.textContent).toContain('Logs Viewer');
+  expect(button('Sign in to Google Cloud')).toBeDefined();
+  expect(calls.some((argv) => argv[2] === 'login')).toBe(false);
+});

@@ -14,6 +14,10 @@ use sha2::{Digest, Sha256};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, say_data, usage_error};
 
+pub(super) fn revision(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
 const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -71,10 +75,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let name = Path::new(&path)
         .file_name()
         .map_or(String::new(), |n| n.to_string_lossy().into_owned());
-    let revision: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let revision = revision(&bytes);
     if send {
         if call.values.value("revision").unwrap_or_default() != revision {
             let message = "the selected image changed; preview it again";

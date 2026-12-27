@@ -1,4 +1,4 @@
-import { Copy } from 'lucide-react';
+import { Copy, WrapText } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { IconButton } from '../../controls/IconButton';
 import { ColouredCode } from './ColouredCode';
@@ -11,14 +11,30 @@ export function CodeBlock(props: ComponentProps<'pre'> & { node?: unknown }) {
   const names = node.children?.[0]?.properties?.className;
   const className = Array.isArray(names) ? names.join(' ') : undefined;
   const language = /language-(\S+)/.exec(className ?? '')?.[1];
-  const { onCopyCode, block } = useMarkdownParts();
+  const { onCopyCode, block, math, wrap, onWrap } = useMarkdownParts();
+  if (math && className?.includes('math-display')) return math(code, true);
   const drawn = language && block?.(code, language);
   return (
     <div className="group/code relative">
       {drawn ? (
         <div {...placeOf(props)}>{drawn}</div>
       ) : (
-        <ColouredCode {...placeOf(props)} code={code} language={language} codeClass={className} />
+        <ColouredCode
+          {...placeOf(props)}
+          code={code}
+          language={language}
+          codeClass={className}
+          className={wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : undefined}
+        />
+      )}
+      {onWrap && !drawn && (
+        <IconButton
+          label="Wrap lines"
+          icon={WrapText}
+          active={wrap}
+          onClick={onWrap}
+          className="absolute top-1 right-10 bg-muted opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100"
+        />
       )}
       {onCopyCode && (
         <IconButton

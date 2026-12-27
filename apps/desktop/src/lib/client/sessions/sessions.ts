@@ -2,6 +2,8 @@ import type {
   AdvertisedUrl,
   Agent,
   Answered,
+  ChatAttachment,
+  ChatQueued,
   ConversationSearch,
   CrewRow,
   DecisionDeliveryStatus,
@@ -93,7 +95,7 @@ export const sessionsCommands = {
   ]),
   'sessions.send': commandWith<
     { id: string; prompt: string; yes?: boolean },
-    Recorded<Omit<Sent, 'project'>> & { waiting?: string /** Held for a paused bot, not typed. */ }
+    Recorded<Omit<Sent, 'project'>>
   >(
     // `--no-from`: a person typing here is not a session sending, even when the app itself was
     // started inside a Mesa window. `--yes` answers a guardrail's ask; the app never passes
@@ -133,13 +135,35 @@ export const sessionsCommands = {
     Recorded<{ session: string; interrupted: true }>
   >(({ id }) => ['interrupt', '--', id]),
   /** A session's chat, its newest `count` replies and the prompts among them (sessionChat). */
-  'sessions.chat': commandWith<{ id: string; count: number }, SessionChat>(({ id, count }) => [
-    'chat',
-    '--count',
-    String(count),
-    '--',
-    id,
-  ]),
+  'sessions.chat': commandWith<{ id: string; count: number | 'all' }, SessionChat>(
+    ({ id, count }) => ['chat', '--count', String(count), '--', id],
+  ),
+  'chat.submit': commandWithStdin<
+    {
+      session: string;
+      message: ChatQueued;
+      action: 'send' | 'queue' | 'steer' | 'cancel' | 'edit' | 'deliver' | 'convert';
+      yes?: boolean;
+    },
+    Recorded<{ id: string; queue: ChatQueued[]; waiting?: 'paused' }>
+  >(
+    ({ session }) => ['chat', '--action', '--', session],
+    ({ action, message, yes }) => JSON.stringify({ ...message, action, yes }),
+  ),
+  'chat.attach': commandWithStdin<
+    { session: string; name: string; image: boolean; data: string },
+    ChatAttachment
+  >(
+    ({ session }) => ['chat', '--action', '--', session],
+    ({ name, image, data }) => JSON.stringify({ action: 'attach', name, image, data }),
+  ),
+  'chat.fork': commandWithStdin<
+    { session: string; id: string; count: number },
+    Recorded<SessionRecord>
+  >(
+    ({ session, count }) => ['chat', '--action', '--count', String(count), '--', session],
+    ({ id }) => JSON.stringify({ action: 'fork', id }),
+  ),
   /** The permission or question a waiting session asks (CONTEXT.md, Pending prompt). */
   'sessions.prompt': commandWith<{ id: string }, PendingPrompt>(({ id }) => ['prompt', '--', id]),
   // `--via app` names the app in the receipt; `--prompt` refuses the answer once another waits.

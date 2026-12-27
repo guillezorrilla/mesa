@@ -277,9 +277,12 @@ export type { ReviewDelivery, SavedReview } from './sessions/input/reviews.js';
 export type { Sent } from './sessions/input/send.js';
 export type {
   ChatActivity,
+  ChatAttachment,
   ChatItem,
   ChatMessage,
+  ChatQueued,
   ChatRun,
+  ChatStepLine,
   ChildReport,
   SessionChat,
 } from './sessions/native/chat.js';

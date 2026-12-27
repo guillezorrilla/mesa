@@ -140,12 +140,14 @@ fn structured_agent(r: &Map<String, Value>) -> Result<&'static str, Failure> {
     Ok(agent)
 }
 
-/// The mode session `r`'s Claude Code or Antigravity is launched in (as host_args words it), which it reports only once
-/// its first turn starts; none when Mesa leaves it to Claude's own settings.
+/// The launch mode until the agent confirms its settings.
 fn launch_mode(agents: &Value, r: &Map<String, Value>) -> Option<String> {
     let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
-    let agent = text("agent").filter(|a| *a != "codex")?;
+    let agent = text("agent")?;
     let defaults = record_defaults(agents, r);
+    if agent == "codex" {
+        return crate::agents::permission_modes::codex_preset(&defaults[agent]).map(str::to_owned);
+    }
     if agent == "antigravity" && defaults[agent]["skipPermissions"] == true {
         return Some(SKIPS.into());
     }
@@ -211,17 +213,19 @@ pub fn read_controls(
         set_mode(&mut c, mode);
     }
     // A mode from before its last start in place is not what this one was launched in.
-    let since = if codex {
-        ""
-    } else {
-        super::mode_kept::started_at(r)
-    };
+    let since = super::mode_kept::started_at(r);
     let earlier = lines.partition_point(|line| said_at(line).as_str() < since);
     let (before, now) = lines.split_at(earlier);
     let all = entries(before).into_iter().map(|e| (false, e));
     let all = all.chain(entries(now).into_iter().map(|e| (true, e)));
     let mut asked: Option<String> = None;
     for (fresh, entry) in all {
+        if !fresh && codex {
+            if let Entry::Event(e) = entry {
+                codex_limits(&mut c, &e);
+            }
+            continue;
+        }
         let e = match entry {
             Entry::Sent(sent) => {
                 asked = (sent["type"] == "user")
@@ -255,7 +259,7 @@ pub fn read_controls(
         }
         match (e["type"].as_str(), e["subtype"].as_str()) {
             (Some("system"), Some("init")) => {
-                if let Some(model) = e["model"].as_str().filter(|m| !m.is_empty()) {
+                if let Some(model) = e["model"].as_str().filter(|m| fresh && !m.is_empty()) {
                     c.insert("model".into(), json!(model));
                 }
                 if let Some(mode) = e["permissionMode"]
@@ -270,17 +274,20 @@ pub fn read_controls(
                     set_mode(&mut c, mode);
                 }
             }
-            (Some("control_response"), _) if e["response"]["subtype"] == "success" => {
+            (Some("control_response"), _) if fresh && e["response"]["subtype"] == "success" => {
                 let response = &e["response"]["response"];
                 if let Some(model) = response["model"].as_str() {
                     c.insert("model".into(), json!(model));
                 }
-                if let Some(mode) = response["mode"].as_str().filter(|_| fresh) {
+                if let Some(mode) = response["mode"].as_str() {
                     set_mode(&mut c, mode);
                 }
                 // Antigravity's alone: Claude Code says an effort in its reply to `/effort`.
                 if let Some(effort) = response["effort"].as_str() {
                     c.insert("effort".into(), json!(effort));
+                }
+                if agent == "antigravity" && response.get("effort") == Some(&Value::Null) {
+                    c.remove("effort");
                 }
                 antigravity_models(&mut c, response);
             }
@@ -289,7 +296,7 @@ pub fn read_controls(
         let Some(text) = synthetic_text(&e) else {
             continue;
         };
-        if let Some(effort) = effort_set(&text) {
+        if let Some(effort) = effort_set(&text).filter(|_| fresh) {
             c.insert("effort".into(), json!(effort));
         }
         let asked = asked.take();
@@ -320,10 +327,13 @@ pub fn read_controls(
         .get("defaultMode")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    c.insert(
-        "modes".into(),
-        json!(agent_modes(agent, started.as_deref())),
-    );
+    let active_full_access = codex && c.get("mode").is_some_and(|m| m == "full-access");
+    let offered = if active_full_access {
+        Some("full-access")
+    } else {
+        started.as_deref()
+    };
+    c.insert("modes".into(), json!(agent_modes(agent, offered)));
     // What its model takes, by its own list.
     let own = c.get("model").and_then(Value::as_str).map(str::to_owned);
     let own = own.and_then(|m| Some(c.get("modelEfforts")?.get(&m)?.clone()));
@@ -850,7 +860,9 @@ fn apply(
     };
     let kept = effort.filter(|e| !e.is_empty());
     let kept = kept.or(now.get("effort").and_then(Value::as_str));
-    let mode = mode.filter(|m| antigravity && !m.is_empty());
+    let mode = mode.filter(|m| {
+        antigravity || agent == "codex" && *m != "plan" && !record.contains_key("permissionMode")
+    });
     if model.is_some() || kept.is_some() || mode.is_some() {
         let dir = crate::profile::context::path_of(call, "sessions");
         let written = crate::sessions::record::store::edit(Path::new(&dir), id, |r| {

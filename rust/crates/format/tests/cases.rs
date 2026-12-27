@@ -30,7 +30,7 @@ fn call(name: &str, args: &[Value]) -> Result<Value, String> {
 fn counted(args: &[Value]) -> Result<String, String> {
     let n = recorded_cases::json(args, 0);
     let noun = recorded_cases::string(args, 1)?;
-    let n = format::js::from_json(&n)?;
+    let n = recorded_cases::from_json(&n)?;
     let out = format::port::counted(n, noun)?;
     Ok(out)
 }
@@ -53,7 +53,7 @@ fn usd(args: &[Value]) -> Result<String, String> {
 /// `money`.
 fn money(args: &[Value]) -> Result<String, String> {
     let value = recorded_cases::json(args, 0);
-    let value = format::js::from_json(&value)?;
+    let value = recorded_cases::from_json(&value)?;
     let out = format::port::money(value)?;
     Ok(out)
 }
@@ -68,7 +68,7 @@ fn excluded_note(args: &[Value]) -> Result<String, String> {
 /// `unreadNote`.
 fn unread_note(args: &[Value]) -> Result<String, String> {
     let unread = recorded_cases::json(args, 0);
-    let unread = format::js::from_json(&unread)?;
+    let unread = recorded_cases::from_json(&unread)?;
     let out = format::port::unread_note(unread)?;
     Ok(out)
 }

@@ -1,6 +1,6 @@
 import type { ControlChoice } from '@mesa/core/browser';
 import { Check } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 import { Spinner } from '@/components/status/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,7 @@ export function ControlMenu(props: {
   children: ReactNode;
 }) {
   // Its own open state unless the caller holds it (`/model` opens the model menu).
+  const description = useId();
   const [own, setOwn] = useState(false);
   const open = props.open ?? own;
   const setOpen = (next: boolean) => {
@@ -54,10 +55,13 @@ export function ControlMenu(props: {
           variant="ghost"
           size="sm"
           aria-label={props.label}
+          aria-describedby={description}
           aria-busy={props.busy}
           className="h-7 gap-1.5 px-2 text-xs"
         >
-          {props.trigger}
+          <span id={description} className="contents">
+            {props.trigger}
+          </span>
           {props.busy && <Spinner className="size-3" />}
         </Button>
       </DropdownMenuTrigger>

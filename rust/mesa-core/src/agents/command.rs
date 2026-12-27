@@ -12,6 +12,10 @@ use crate::agents::permission_modes::AUTO_REVIEW;
 use crate::shared::process::shell_word;
 use crate::shared::programs::install::how;
 
+pub(crate) fn skill_prefix(agent: &str) -> &'static str {
+    if agent == "codex" { "$" } else { "/" }
+}
+
 /// `AGENT_LABELS`.
 pub fn label(agent: &str) -> &str {
     match agent {
