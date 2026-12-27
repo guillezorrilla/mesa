@@ -168,13 +168,9 @@ pub(super) fn script_steps(id: &str, code: &str) -> Option<Vec<Step>> {
         {
             steps.extend(patch_edits(id, patch)?);
         } else if let Some(command) = command {
-            steps.push(tool(
-                id,
-                "command",
-                "shell",
-                first_line_of(command),
-                "running",
-            ));
+            let mut step = tool(id, "command", "shell", first_line_of(command), "running");
+            step.inspect.single_command = calls.len() == 1 && !command.contains(['\n', '\r']);
+            steps.push(step);
         } else {
             steps.push(tool(id, codex_kind(name), name, String::new(), "running"));
         }

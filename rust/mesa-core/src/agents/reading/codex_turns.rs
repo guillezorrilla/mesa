@@ -133,14 +133,14 @@ fn given<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
     map.get(key).filter(|v| !v.is_null())
 }
 
-/// `commandLine`: an argv's command, out of the shell it runs in, or the string itself, on one line.
+/// The command before it is shortened for display.
 fn command_line(command: Option<&Value>) -> String {
     match command {
         Some(Value::Array(words)) => {
             let words: Vec<&str> = words.iter().map(|w| w.as_str().unwrap_or("")).collect();
-            first_line_of(&codex_command::of_words(&words))
+            codex_command::of_words(&words)
         }
-        other => first_line(other),
+        other => text(other).to_owned(),
     }
 }
 
@@ -173,7 +173,7 @@ fn codex_call(payload: &Value) -> Option<Vec<Step>> {
         return codex_command::script_steps(id, input);
     }
     let kind = codex_kind(name);
-    let target = if payload.get("type") == Some(&json!("local_shell_call")) {
+    let full = if payload.get("type") == Some(&json!("local_shell_call")) {
         command_line(payload.get("action").and_then(|a| a.get("command")))
     } else if kind == "command" {
         let input = Value::String(input.to_owned());
@@ -195,8 +195,9 @@ fn codex_call(payload: &Value) -> Option<Vec<Step>> {
         .get("arguments")
         .or(payload.get("action"))
         .or(payload.get("input"));
-    let mut step = tool(id, kind, name, target, "running");
+    let mut step = tool(id, kind, name, first_line_of(&full), "running");
     step.inspect = Inspection::input(raw.unwrap_or(&Value::Null));
+    step.inspect.single_command = kind == "command" && !full.contains(['\n', '\r']);
     Some(vec![step])
 }
 

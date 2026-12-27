@@ -153,6 +153,14 @@ fn feedback_respects_scope_and_undo() {
             json!({"type":"user","message":{"role":"user","content":"untrusted-slack-text"}})
         ),
     );
+    live.session(
+        "aa11cc44",
+        json!({"agentSessionId":"orphan","handoffFrom":"ae11aa22"}),
+    );
+    live.write(
+        ".claude/projects/fixture/orphan.jsonl",
+        &transcript.replace("pnpm build", "cargo test"),
+    );
     let grouped = report();
     assert_eq!(
         grouped["failures"].as_array().unwrap().len(),
@@ -277,7 +285,19 @@ fn feedback_respects_scope_and_undo() {
         &inside(session),
     );
     let log = ".mesa/default/decision-log/impact.jsonl";
-    live.write(log, &format!("{}{{", live.read(log)));
+    let future = live
+        .read(log)
+        .lines()
+        .map(|line| {
+            let mut entry: serde_json::Value = serde_json::from_str(line).unwrap();
+            if entry["moment"] == source {
+                entry["at"] = json!("2099-01-01T00:00:00.000Z");
+            }
+            entry.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    live.write(log, &format!("{future}\n{{"));
     run(&["impact", "mark", source, "--undo"]);
     assert!(!prompt("ff33aa11", "lantern-cove", "build mobile/app").contains(lesson));
     let saved = run(&approve);
@@ -309,9 +329,16 @@ fn feedback_respects_scope_and_undo() {
     let journal = live.home.join(".mesa/default/decision-log/impact.jsonl");
     let mode =
         |bits| std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(bits)).unwrap();
+    let decisions = || {
+        std::fs::read_dir(live.home.join("vault/wiki/decisions"))
+            .unwrap()
+            .count()
+    };
+    let before = decisions();
     mode(0o400);
     refused(&live, &replace, &[]);
     mode(0o600);
+    assert_eq!(decisions(), before);
     assert_eq!(report()["failures"][0]["fix"], older);
     let newer = run(&replace);
     assert_eq!(
@@ -371,4 +398,20 @@ fn feedback_respects_scope_and_undo() {
     for private in ["private-input", "PRIVATE_OUTPUT", "xoxb-"] {
         assert!(!live.read(&format!("vault/{older}")).contains(private));
     }
+
+    // Native argv and a single tool call in a script represent the same operation.
+    let native = "01a27c19-5f92-7100-adb6-05484cabc3f9";
+    live.session("dd11cc22", json!({"agent":"codex","agentSessionId":native}));
+    let rollout=[
+        json!({"type":"local_shell_call","call_id":"a","action":{"command":["/bin/zsh","-lc","cargo build"]}}),
+        json!({"type":"function_call_output","call_id":"a","output":r#"{"exit_code":1,"output":"timeout"}"#}),
+        json!({"type":"custom_tool_call","call_id":"b","name":"exec","input":"await tools.exec_command({cmd:'cargo build'})"}),
+        json!({"type":"custom_tool_call_output","call_id":"b","output":"Script failed\nOutput:\ntimeout"})
+    ].map(|payload|json!({"type":"response_item","timestamp":at,"payload":payload}).to_string()).join("\n");
+    live.write(
+        &format!(".codex/sessions/2026/01/01/rollout-2026-01-01T10-00-00-{native}.jsonl"),
+        &rollout,
+    );
+    let native_report = run(&["impact", "--session", "dd11cc22", "--days", "3650"]);
+    assert_eq!(native_report["failures"][0]["count"], 2, "{native_report}");
 }

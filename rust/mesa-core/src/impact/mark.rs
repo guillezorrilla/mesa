@@ -31,6 +31,7 @@ fn source(
     call: &Call,
     entries: &[log::Entry],
     prior: Option<&log::Entry>,
+    history: &[log::Entry],
 ) -> Result<Source, ExitCode> {
     let json = call.json;
     let broken = |what: String| Failure::internal(format!("{what} does not read")).answer(json);
@@ -70,7 +71,7 @@ fn source(
                     session: None,
                     project: None,
                 },
-                entries,
+                history,
                 Some(moment),
             );
             let group = groups
@@ -144,7 +145,9 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
     let entries = log::read(Path::new(&dir), &none)
         .ok_or_else(|| broken(format!("the Decision log in {dir}")))?;
 
-    let prior = lessons::latest(&entries)
+    let history = log::marks(Path::new(&dir), None)
+        .ok_or_else(|| broken(format!("the Decision log in {dir}")))?;
+    let prior = lessons::latest(&history)
         .find(|(id, _)| *id == moment)
         .map(|(_, mark)| mark);
 
@@ -154,7 +157,7 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         session,
         project,
         notes,
-    } = source(call, &entries, prior)?;
+    } = source(call, &entries, prior, &history)?;
     let invalid = |why: &str| crate::cli::output::usage_error(json, why);
     let lesson = call.values.given("lesson");
     let reason = call.values.value("reason");
@@ -219,7 +222,7 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         row["failure"] = json!(moment);
     }
     if let Some(older) = call.values.value("supersedes") {
-        let previous = lessons::latest(&entries).map(|(_, m)| m).find(|m| {
+        let previous = lessons::latest(&history).map(|(_, m)| m).find(|m| {
             m.text("lesson") == Some(older)
                 && m.text("project") == Some(project.as_str())
                 && lessons::current(vault, m).is_some()
@@ -254,6 +257,9 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         scope("path"),
         scope("tool")
     );
+    if !log::can_append_impact(Path::new(&dir)) {
+        return Err(Failure::internal("Could not record Impact feedback").answer(json));
+    }
     let saved = save::lesson(call, &project, &title, &rationale, |path| {
         let (text, digest) = decision(vault, &project, path, false).map_err(Failure::usage)?;
         if draft["lesson"] != text {

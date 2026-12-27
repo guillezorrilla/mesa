@@ -58,6 +58,8 @@ pub enum StepKind {
 #[derive(Clone, Default)]
 pub struct Inspection {
     pub input: Option<String>,
+    /// The command target contains the entire invocation, not a multiline preview.
+    pub single_command: bool,
     pub edit_name: Option<String>,
     pub result: Option<String>,
     pub output_at: Option<String>,
@@ -760,6 +762,7 @@ fn claude_tool(block: &Value, cwd: &str) -> Option<Option<Step>> {
         }));
     }
     let (kind, key) = claude_kind(name);
+    inspect.single_command = kind == "command" && !field(key).contains(['\n', '\r']);
     let target = match key {
         "file_path" => in_folder(cwd, field(key))?,
         "" => String::new(),

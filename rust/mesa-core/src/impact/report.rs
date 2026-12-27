@@ -453,7 +453,8 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     let mut summary = [0usize; 6];
     let history = log::marks(Path::new(&dir), project)?;
     let marks: HashMap<_, _> = super::lessons::latest(&history).collect();
-    let apply = |moment: &mut Map<String, Value>, id: &str| {
+    let mut eligible = HashMap::new();
+    let mut apply = |moment: &mut Map<String, Value>, id: &str| {
         if let Some(mark) = marks.get(id)
             && let Some(reason) = mark.text("mark")
         {
@@ -464,7 +465,10 @@ pub fn report(call: &Call) -> Option<ExitCode> {
             if reason != "helpful"
                 && mark.text("lesson").is_none()
                 && mark.text("project").is_some_and(|p| {
-                    super::lessons::can_remember(Path::new(&sessions), mark.text("session"), p)
+                    let session = mark.text("session");
+                    *eligible.entry((session, p)).or_insert_with(|| {
+                        super::lessons::can_remember(Path::new(&sessions), session, p)
+                    })
                 })
             {
                 moment.insert("canRemember".into(), json!(true));

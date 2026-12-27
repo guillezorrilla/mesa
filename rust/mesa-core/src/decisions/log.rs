@@ -109,6 +109,16 @@ pub(crate) fn try_append(dir: &Path, entry: Map<String, Value>) -> Option<()> {
 // Keep new feedback and lesson deliveries together so prompt hooks never scan model history.
 const IMPACT: &str = "impact.jsonl";
 
+pub(crate) fn can_append_impact(dir: &Path) -> bool {
+    let path = dir.join(IMPACT);
+    matches!(path.try_exists(), Ok(false))
+        || std::fs::OpenOptions::new()
+            .read(true)
+            .append(true)
+            .open(path)
+            .is_ok()
+}
+
 fn write_entry(dir: &Path, entry: Map<String, Value>, impact: bool) -> Option<()> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -279,7 +289,10 @@ fn read_matching(
     }
     // Later lines first, so entries of the same instant read newest first too.
     entries.reverse();
-    entries.sort_by(|a, b| b.at().cmp(a.at()));
+    // Authorization follows append order, even across a wall clock correction.
+    if !marks_only && deadline.is_none() {
+        entries.sort_by(|a, b| b.at().cmp(a.at()));
+    }
     Ok(entries)
 }
 

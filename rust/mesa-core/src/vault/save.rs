@@ -725,16 +725,22 @@ fn keep(
         }
         let recorded =
             record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
-        if let (Some(old), Some(path)) = (older, save.supersedes) {
+        let replaced = if let (Some(old), Some(path)) = (older, save.supersedes) {
             let path = vault.join(path);
             let original = fs::read(&path).map_err(|e| Failure::internal(e.to_string()))?;
             retire(old)?;
-            if let Err(error) = activate(&save.path) {
-                crate::shared::state::written(&path, &original, 0o600)?;
-                return Err(error);
-            }
+            Some((path, original))
         } else {
-            activate(&save.path)?;
+            None
+        };
+        if let Err(error) = activate(&save.path) {
+            if let Some((path, original)) = replaced {
+                crate::shared::state::written(&path, &original, 0o600)?;
+            }
+            if previous.is_none() {
+                fs::remove_file(&file).map_err(|e| Failure::internal(e.to_string()))?;
+            }
+            return Err(error);
         }
         Ok(done(recorded, true))
     });

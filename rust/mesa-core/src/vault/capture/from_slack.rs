@@ -26,6 +26,7 @@ pub(crate) fn asked_before(
     // Impact must establish exclusion over the whole conversation, even if only the tail is displayed.
     let mut remaining = 16_u64 << 20;
     let mut seen: Vec<String> = Vec::new();
+    let mut native = std::collections::HashSet::new();
     let mut at = Some(s.clone());
     while let Some(r) = at {
         if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
@@ -34,12 +35,38 @@ pub(crate) fn asked_before(
         let text = |key: &str| r.get(key).and_then(Value::as_str);
         let id = text("id")?.to_owned();
         if seen.contains(&id) {
-            break;
+            return if deadline.is_some() {
+                None
+            } else {
+                Some(false)
+            };
         }
-        if let (Some(agent), Some(conversation)) = (text("agent"), text("agentSessionId"))
-            && let Some(file) =
-                crate::sessions::native::conversation_search::transcript(home, agent, conversation)?
-        {
+        let predecessor = !seen.is_empty();
+        let file = match (text("agent"), text("agentSessionId")) {
+            (Some(agent), Some(conversation)) => {
+                if native.insert((agent.to_owned(), conversation.to_owned())) {
+                    let path = crate::sessions::native::conversation_search::transcript(
+                        home,
+                        agent,
+                        conversation,
+                    )?;
+                    if deadline.is_some()
+                        && path.is_none()
+                        && (predecessor
+                            || text("resumedFrom").is_some()
+                            || text("handoffFrom").is_some())
+                    {
+                        return None;
+                    }
+                    path
+                } else {
+                    None
+                }
+            }
+            _ if deadline.is_some() && predecessor => return None,
+            _ => None,
+        };
+        if let Some(file) = file {
             let file = std::fs::File::open(file).ok()?;
             if deadline.is_some() {
                 remaining = remaining.checked_sub(file.metadata().ok()?.len())?;
@@ -61,7 +88,13 @@ pub(crate) fn asked_before(
         }
         seen.push(id);
         at = match text("handoffFrom").or(text("resumedFrom")) {
-            Some(from) => crate::sessions::record::store::find(dir, from)?.ok()?,
+            Some(from) => {
+                let previous = crate::sessions::record::store::find(dir, from)?.ok()?;
+                if deadline.is_some() && previous.is_none() {
+                    return None;
+                }
+                previous
+            }
             None => None,
         };
     }

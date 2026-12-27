@@ -13,21 +13,14 @@ use crate::sessions::{native::conversation_search, record::store};
 use crate::vault::reading::{decision::matching_fix, list};
 use std::time::{Duration, Instant};
 
-fn classify(input: &str, output: &str) -> Option<(&'static str, &'static str)> {
-    // The displayed command target may contain just the first line.
-    let args: Value = serde_json::from_str(input).ok()?;
-    let command = args
-        .get("command")
-        .or_else(|| args.get("cmd"))
-        .or_else(|| args.get("input"))?
-        .as_str()?;
+fn classify(command: &str, output: &str) -> Option<(&'static str, &'static str)> {
     if command.contains(['&', '|', ';', '\n', '`', '$', '<', '>', '(', ')']) {
         return None;
     }
     let mut args = command.split_whitespace();
     let tool = args.next()?;
     let action = args.next()?;
-    let action = if action == "run" {
+    let action = if tool == "pnpm" && action == "run" {
         args.next()?
     } else {
         action
@@ -39,7 +32,7 @@ fn classify(input: &str, output: &str) -> Option<(&'static str, &'static str)> {
         ("cargo", "test") => "cargo test",
         ("pnpm", "install") => "pnpm install",
         ("gradle" | "./gradlew", "build" | "assembleDebug") => "gradle build",
-        ("xcodebuild", _) => "xcodebuild build",
+        ("xcodebuild", "build") => "xcodebuild build",
         _ => return None,
     };
     let lower = output.to_ascii_lowercase();
@@ -142,11 +135,12 @@ pub(super) fn groups(
                     .is_none_or(|since| step.at.as_deref().is_some_and(|at| at >= since))
                 && let StepKind::Tool {
                     kind: "command",
+                    target,
                     output,
                     ..
                 } = step.kind
-                && let Some(input)=step.inspect.input
-                && let Some((operation, reason)) = classify(&input, &output)
+                && step.inspect.single_command
+                && let Some((operation, reason)) = classify(&target, &output)
                 // A fork can inherit its parent's tool calls under a different native ID.
                 && attempts.insert((project,agent,step.id,step.at))
             {
