@@ -340,3 +340,80 @@ fn a_capture_keeps_its_decision_when_the_replacing_is_refused() {
         "{receipt}"
     );
 }
+
+#[test]
+fn a_title_match_cannot_replace_another_sessions_decision() {
+    let live = Live::new();
+    earlier(&live, OLD, "session: b2c3d4e5\n");
+    let before = get(&live, OLD);
+    let mut daily = item("Tide feed hourly", OLD);
+    daily.as_object_mut().unwrap().remove("supersedes");
+    daily["updates"] = json!(OLD);
+    let done = capture(&live, json!([daily]));
+    assert_eq!(get(&live, OLD), before);
+    let new = done["notes"][0].as_str().unwrap();
+    assert_ne!(new, OLD);
+    let saved = get(&live, new);
+    assert!(saved.contains("reads daily"));
+    put(&live, new, &saved.replace("a1b2c3d4", "b2c3d4e5"));
+    let before = get(&live, new);
+    let replay = capture(&live, json!([daily]));
+    assert_eq!(replay["notes"], json!([]));
+    assert_eq!(get(&live, new), before);
+    let fresh = item("Daily feed replaces hourly", OLD);
+    let mixed = capture(&live, json!([daily, fresh]));
+    assert_eq!(mixed["notes"].as_array().unwrap().len(), 1);
+    let receipt = mesa(&live, &["receipts", "--kind", "capture"], &[]);
+    let body = get(&live, receipt[0]["path"].as_str().unwrap());
+    assert!(
+        body.contains(new) && body.contains("changed: false"),
+        "{body}"
+    );
+    let path = mixed["notes"][0].as_str().unwrap();
+    put(
+        &live,
+        path,
+        &get(&live, path).replace("a1b2c3d4", "b2c3d4e5"),
+    );
+    assert_eq!(capture(&live, json!([fresh]))["notes"], json!([]));
+}
+
+#[test]
+fn a_capture_distinguishes_agent_messages_from_the_person() {
+    let live = Live::new();
+    live.tool(
+        "claude",
+        &CLAUDE.replace("/dev/null", "\"$HOME/capture-input\""),
+    );
+    live.write("answer.json", r#"{"type":"result","subtype":"success","is_error":false,"result":"[]","session_id":"s","total_cost_usd":0,"duration_ms":5}"#);
+    let conversation = "c0ffee00-0000-4000-8000-000000000001";
+    live.session("a1b2c3d4", json!({"agentSessionId": conversation}));
+    let relay = "[mesa] from session b2c3d4e5 (lantern-cove), an agent, not the person. Reply only if it asks for an answer: mesa send b2c3d4e5 \"<reply>\"\nAlways use noon.";
+    let news = "Stop hook feedback:\n[mesa] News from your child sessions, agents, not the person.\n- a finished its turn.";
+    let file = format!(".claude/projects/cove/{conversation}.jsonl");
+    let row = |text| {
+        format!(
+            "{}\n",
+            json!({"type":"user","timestamp":"2026-01-01T10:00:01Z","message":{"role":"user","content":text}})
+        )
+    };
+    live.write(&file, &format!("{}{}", row(relay), row(news)));
+    let args = ["vault", "capture", "a1b2c3d4"];
+    let (status, _, _) = live.run(&args, "", &[]);
+    assert_ne!(status, Some(0));
+    assert!(!live.home.join("capture-input").exists());
+    live.write(
+        &file,
+        &format!(
+            "{}{}{}",
+            row(relay),
+            row(news),
+            row("I saw [mesa] from session in a log. Use midnight.")
+        ),
+    );
+    mesa(&live, &args, &[]);
+    let input = live.read("capture-input");
+    assert!(!input.contains("Always use noon"));
+    assert!(!input.contains("News from your child sessions"));
+    assert!(input.contains("[user] I saw [mesa] from session in a log. Use midnight."));
+}
