@@ -50,6 +50,10 @@ export const decisionsCommands = {
     '--session',
     session,
   ]),
+  'decisions.recall': commandWith<
+    { session: string; query: string },
+    Omit<ScopedContext, 'evaluation'>
+  >(({ session, query }) => ['decisions', 'context', '--local', '--session', session, '--', query]),
   'decisions.setOff': commandWith<
     { session: string; off: boolean },
     { session: string; off: boolean; changed: boolean }

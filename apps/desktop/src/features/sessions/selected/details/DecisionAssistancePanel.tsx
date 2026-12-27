@@ -5,6 +5,7 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { useNow } from '@/lib/time/useNow';
@@ -96,51 +97,76 @@ export function DecisionAssistancePanel(props: { session: string }) {
       ) : (
         <Muted size="xs">No decision use yet.</Muted>
       )}
-      {!noModel && !status.off && (
-        <div className="grid gap-1">
-          <Button size="sm" variant="outline" disabled={acting} onClick={showPreview}>
+      <div className="grid gap-1">
+        {!noModel && !status.off && (
+          <Button size="sm" variant="outline" disabled={acting} onClick={() => showPreview()}>
             Preview context
           </Button>
-          {preview?.error && <ErrorLine>{preview.error}</ErrorLine>}
-          {preview?.context && (
-            <div data-testid="session-context-preview" className="grid gap-1">
-              <p className="wrap-anywhere">{preview.context.advice}</p>
-              <ol className="grid gap-2">
-                {preview.context.sources.map((s) => {
-                  const path = s.id.slice('note:'.length);
-                  if (!s.line || !s.bodyLine || !s.modified || !s.shared) {
-                    return (
-                      <li key={s.id} className="wrap-anywhere">
-                        <code>{s.id}</code>
-                        <p>{s.excerpt}</p>
-                      </li>
-                    );
-                  }
-                  const citation = `${path}:${s.line}`;
-                  const open = source?.item === s;
-                  const bodyLine = s.bodyLine;
+        )}
+        <form
+          className="flex gap-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const query = String(new FormData(event.currentTarget).get('query') ?? '').trim();
+            if (query && !acting) showPreview(query);
+          }}
+        >
+          <Input
+            size="sm"
+            aria-label="Test local recall"
+            name="query"
+            placeholder="Try a question or phrase"
+            maxLength={300}
+            required
+            disabled={acting}
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={acting}>
+            Test recall
+          </Button>
+        </form>
+        <Muted size="xs">
+          Tests local passages without calling a model or changing the session.
+        </Muted>
+        {preview?.error && <ErrorLine>{preview.error}</ErrorLine>}
+        {preview?.context && (
+          <div data-testid="session-context-preview" className="grid gap-1">
+            <p className="wrap-anywhere font-medium">{preview.context.query}</p>
+            <p className="wrap-anywhere">{preview.context.advice}</p>
+            <ol className="grid gap-2">
+              {preview.context.sources.map((s) => {
+                const path = s.id.slice('note:'.length);
+                if (!s.line || !s.bodyLine || !s.modified || !s.shared) {
                   return (
-                    <li key={s.id} className="grid gap-1 wrap-anywhere border-l-2 pl-2">
-                      <TextLink
-                        href={citation}
-                        aria-expanded={open}
-                        disabled={acting}
-                        onOpen={() => toggleSource(s, path, bodyLine)}
-                      >
-                        <span className="font-mono">{citation}</span>
-                      </TextLink>
-                      <Muted size="xs">
-                        Updated {s.modified.slice(0, 10)} · Matches {s.shared.join(', ')}
-                      </Muted>
-                      {open ? <CitedLine lines={source.lines} /> : <p>{s.excerpt}</p>}
+                    <li key={s.id} className="wrap-anywhere">
+                      <code>{s.id}</code>
+                      <p>{s.excerpt}</p>
                     </li>
                   );
-                })}
-              </ol>
-            </div>
-          )}
-        </div>
-      )}
+                }
+                const citation = `${path}:${s.line}`;
+                const open = source?.item === s;
+                const bodyLine = s.bodyLine;
+                return (
+                  <li key={s.id} className="grid gap-1 wrap-anywhere border-l-2 pl-2">
+                    <TextLink
+                      href={citation}
+                      aria-expanded={open}
+                      disabled={acting}
+                      onOpen={() => toggleSource(s, path, bodyLine)}
+                    >
+                      <span className="font-mono">{citation}</span>
+                    </TextLink>
+                    <Muted size="xs">
+                      Updated {s.modified.slice(0, 10)} · Matches {s.shared.join(', ')}
+                    </Muted>
+                    {open ? <CitedLine lines={source.lines} /> : <p>{s.excerpt}</p>}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

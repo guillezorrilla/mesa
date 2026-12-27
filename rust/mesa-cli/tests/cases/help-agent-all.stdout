@@ -1195,11 +1195,12 @@ Ask the Decision model about a Mesa session: a request on stdin ({"site": "relev
 
 Example: `echo '{"site":"evidence","claim":"the tests pass","evidence":"Tests 12 passed (12)"}' | mesa decisions evaluate`
 
-### `mesa decisions context [query] [--session <string>]`
+### `mesa decisions context [query] [--session <string>] [--local]`
 
 A Mesa session's scoped context: its project's vault sources for the query (default: its goal), ranked when the Decision model is sure
 
 - `--session <string>`: The Mesa session, from outside its window; inside one, only its own
+- `--local`: Test a query against local passages without a model call or feedback
 
 Example: `mesa decisions context "retry policy for the feed"`
 

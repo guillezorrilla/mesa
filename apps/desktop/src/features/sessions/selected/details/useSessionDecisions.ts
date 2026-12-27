@@ -12,7 +12,11 @@ export function useSessionDecisions(session: string) {
   const call = useCall();
   const [status, setStatus] = useState<DecisionStatus>();
   const [error, setError] = useState<string>();
-  const [preview, setPreview] = useState<{ context?: ScopedContext; error?: string }>();
+  const [preview, setPreview] = useState<{
+    context?: Omit<ScopedContext, 'evaluation'>;
+    local?: boolean;
+    error?: string;
+  }>();
   const [source, setSource] = useState<{ item: Source; lines: string[] }>();
   const [reading, startReading] = useTransition();
   const [acting, setActing] = useState(false);
@@ -40,12 +44,17 @@ export function useSessionDecisions(session: string) {
       .then((result) => (result.ok ? read() : setError(result.error.message)))
       .finally(() => setActing(false));
   };
-  const showPreview = () => {
+  const showPreview = (query?: string) => {
     begin();
-    void call('decisions.context', { session })
+    const request = query
+      ? call('decisions.recall', { session, query })
+      : call('decisions.context', { session });
+    void request
       .then((result) => {
-        setPreview(result.ok ? { context: result.data } : { error: result.error.message });
-        return read();
+        setPreview(
+          result.ok ? { context: result.data, local: !!query } : { error: result.error.message },
+        );
+        if (!query) return read();
       })
       .finally(() => setActing(false));
   };
@@ -62,7 +71,11 @@ export function useSessionDecisions(session: string) {
       const lines = note.preview === 'markdown' ? note.body.split('\n') : [];
       const at = bodyLine - 1;
       if (note.modified !== item.modified || note.supersededBy || !lines[at]) {
-        setPreview({ error: 'The source changed. Preview context again.' });
+        setPreview({
+          error: preview?.local
+            ? 'The source changed. Run Test recall again.'
+            : 'The source changed. Preview context again.',
+        });
         return;
       }
       setSource({ item, lines: [lines[at - 1] ?? '', lines[at] ?? '', lines[at + 1] ?? ''] });

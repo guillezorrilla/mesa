@@ -550,3 +550,57 @@ fn relevance_uses_the_matching_passage() {
     assert_eq!(exit, Some(0), "{err}");
     assert!(!out.contains("Mesa decision advice"), "{out}");
 }
+
+#[test]
+fn local_recall_checks_a_question_without_feedback() {
+    let live = common::Live::new();
+    let id = "abcd1806";
+    live.session(id, serde_json::json!({"goal":"Leave this goal alone"}));
+    live.write(
+        "vault/wiki/decisions/tides.md",
+        "---\nproject: lantern-cove\n---\n# Tides\nHarbour release needs a pilot.\n",
+    );
+    live.write(
+        "vault/wiki/decisions/elsewhere.md",
+        "---\nproject: my-app\n---\n# Other\nHarbour release is automatic.\n",
+    );
+    let test = |q| {
+        live.json(
+            &[
+                "decisions",
+                "context",
+                "--session",
+                id,
+                "--local",
+                "--json",
+                "--",
+                q,
+            ],
+            &[],
+        )["data"]
+            .clone()
+    };
+    let before = common::bots::record(&live, id);
+    let goal = live.json(
+        &["decisions", "context", "--session", id, "--local", "--json"],
+        &[],
+    );
+    assert_eq!(goal["data"]["query"], "Leave this goal alone");
+    let found = test("harbour release");
+    assert_eq!(found["sources"].as_array().unwrap().len(), 1, "{found}");
+    assert_eq!(found["sources"][0]["line"], 5);
+    assert_eq!(
+        found["sources"][0]["excerpt"],
+        "Harbour release needs a pilot."
+    );
+    assert_eq!(found["query"], "harbour release");
+    assert!(found.get("evaluation").is_none());
+    assert_eq!(test("unrelated planets")["sources"], serde_json::json!([]));
+    assert_eq!(common::bots::record(&live, id), before);
+    assert!(
+        !live
+            .home
+            .join(".mesa/default/decisions/abcd1806.json")
+            .exists()
+    );
+}

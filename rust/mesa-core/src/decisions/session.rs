@@ -129,6 +129,44 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let data = json!({"session": id, "prepared": prepared, "evaluation": evaluation});
             say_data(json, &data, &text)
         }
+        "decisions context" if call.values.given("local") => {
+            let goal = session
+                .get("goal")
+                .and_then(Value::as_str)
+                .map(crate::sessions::start::open::without_brief)
+                .unwrap_or_default();
+            let query = call.one("query").unwrap_or(goal).trim();
+            if query.is_empty()
+                || (call.one("query").is_some() && query.encode_utf16().count() > 300)
+            {
+                return Some(fail(json, "usage", "Enter a query of 1 to 300 characters"));
+            }
+            let config = match crate::profile::config::loaded(call) {
+                Ok(config) => config,
+                Err(code) => return Some(code),
+            };
+            let vault = config["vault"].as_str()?;
+            let found = match crate::decisions::context::sources_of(
+                call, vault, &session, query, true, None,
+            )? {
+                Ok(found) => found,
+                Err(failure) => return Some(failure.answer(json)),
+            };
+            let (_, _, sent) = crate::decisions::context::packet(query, &found.sources);
+            let (mut data, lines) =
+                crate::decisions::context::context(&session, query, found.hub, &sent, &Value::Null);
+            let advice = if sent.is_empty() {
+                "No matching passage. Try two specific words from a decision."
+            } else {
+                "Local matches before model ranking. No feedback saved."
+            };
+            data.insert("advice".into(), json!(advice));
+            say_data(
+                json,
+                &Value::Object(data),
+                &format!("{advice}\n{}", lines.join("\n")),
+            )
+        }
         "decisions context" => {
             let mut request = json!({"site": "relevance"});
             if let Some(query) = call.one("query").filter(|q| !q.is_empty()) {

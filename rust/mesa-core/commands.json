@@ -2146,6 +2146,10 @@
         "session": {
           "type": "string",
           "description": "The Mesa session, from outside its window; inside one, only its own"
+        },
+        "local": {
+          "type": "boolean",
+          "description": "Test a query against local passages without a model call or feedback"
         }
       },
       "example": "mesa decisions context \"retry policy for the feed\""

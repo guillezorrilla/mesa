@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { DecisionStatus, ScopedContext } from '@mesa/core';
 import { expect, test } from 'vitest';
-import { click, envelope, failure, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { click, envelope, failure, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { DecisionAssistancePanel } from './DecisionAssistancePanel';
 
 const STATUS: DecisionStatus = {
@@ -171,4 +171,40 @@ test('with no Decision model the switch still controls Impact lessons; a refused
   });
   await renderWithMesa(<DecisionAssistancePanel session="aaaaaaaa" />, refused.bridge);
   expect(document.body.textContent).toContain('session aaaaaaaa ended at 2026-09-24T13:00:00.000Z');
+});
+
+test('tests recall locally without a model and leaves the goal unchanged', async () => {
+  const { bridge, calls } = fakeBridge({
+    'vault read': () =>
+      envelope({ preview: 'markdown', modified: 'changed', body: 'A replacement' }),
+    'decisions context': () =>
+      envelope({
+        ...CONTEXT,
+        query: 'harbour release',
+        advice: 'Local matches before model ranking.',
+      }),
+  });
+  const byTestId = await renderWithMesa(<DecisionAssistancePanel session="aaaaaaaa" />, bridge);
+  await fill(
+    document.querySelector<HTMLInputElement>('[aria-label="Test local recall"]'),
+    'harbour release',
+  );
+  await click(
+    [...document.querySelectorAll('button')].find((b) => b.textContent === 'Test recall'),
+  );
+  expect(calls).toContainEqual([
+    '--json',
+    'decisions',
+    'context',
+    '--local',
+    '--session',
+    'aaaaaaaa',
+    '--',
+    'harbour release',
+  ]);
+  expect(text(byTestId, 'session-context-preview')).toContain('harbour release');
+  expect(text(byTestId, 'session-context-preview')).toContain(excerpt);
+  await click(byTestId('session-context-preview')[0]?.querySelector('button') ?? undefined);
+  expect(text(byTestId, 'session-decisions')).toContain('Run Test recall again');
+  expect(calls.filter((argv) => argv[2] === 'context')).toHaveLength(1);
 });

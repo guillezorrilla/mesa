@@ -52,7 +52,8 @@ const placedText = ({
 /** Native facts for the selected session, read by id only when its details are opened. */
 export function SelectedSessionDetails(props: { row: ManagedRow; projectPath?: string }) {
   const { row } = props;
-  const { record, error, loading, opened, open, needsUpdate } = useSessionDetails(row.id);
+  const { record, error, loading, opened, open, needsUpdate, retrying, retryCapture, retryError } =
+    useSessionDetails(row.id);
   const agent = row.agent !== 'terminal';
   // The newer reading: a board look reads one after every turn, the details only when opened.
   const read = [row.context, record?.context].filter((c) => c !== undefined);
@@ -185,7 +186,12 @@ export function SelectedSessionDetails(props: { row: ManagedRow; projectPath?: s
               {!agent ? (
                 'None: a plain terminal runs no agent'
               ) : record ? (
-                <VaultCaptureField capture={record.capture} />
+                <VaultCaptureField
+                  capture={record.capture}
+                  retry={retryCapture}
+                  retrying={retrying || loading}
+                  error={retryError}
+                />
               ) : (
                 'Open details to check'
               )}
