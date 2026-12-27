@@ -26,15 +26,19 @@ pub(crate) fn schema() -> S {
 }
 
 fn server(name: &str) -> bool {
+    identifier(name, b"._-:")
+}
+
+fn identifier(name: &str, punctuation: &[u8]) -> bool {
     !name.is_empty()
         && name.len() <= 100
         && name
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            .all(|b| b.is_ascii_alphanumeric() || punctuation.contains(&b))
 }
 
 fn channel(name: &str) -> bool {
-    server(name.strip_prefix('#').unwrap_or(name))
+    identifier(name.strip_prefix('#').unwrap_or(name), b"._-")
 }
 
 /// External text never supplies the instructions or the action. A relay file only wakes the bot.

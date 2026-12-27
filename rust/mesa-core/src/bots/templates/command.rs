@@ -144,7 +144,13 @@ pub(crate) fn create(call: &Call, config: &Value, id: &str) -> Result<ExitCode, 
             ));
         }
         if let Some(channel) = call.values.value("channel") {
-            rule["monitor"]["channel"] = json!(channel);
+            if channel.is_empty() {
+                if let Some(monitor) = rule["monitor"].as_object_mut() {
+                    monitor.shift_remove("channel");
+                }
+            } else {
+                rule["monitor"]["channel"] = json!(channel);
+            }
         }
     }
     finish(call, config, &template, given, |_| Ok(()))

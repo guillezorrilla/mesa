@@ -101,7 +101,7 @@ export const botsCommands = {
     ...(args.advisorMode ? [`--advisor-mode=${args.advisorMode}`] : []),
     ...(args.monitor && !args.enable.length ? ['--enable='] : []),
     ...(args.watch ? [`--watch=${args.watch}`] : []),
-    ...(args.channel ? [`--channel=${args.channel}`] : []),
+    ...(args.channel !== undefined ? [`--channel=${args.channel}`] : []),
     ...(args.advises !== undefined ? [`--advises=${args.advises}`] : []),
     ...(args.view ? [`--view=${args.view}`] : []),
     ...start(args),

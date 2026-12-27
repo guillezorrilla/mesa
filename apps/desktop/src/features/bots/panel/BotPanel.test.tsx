@@ -289,7 +289,7 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
     monitor: {
       source: 'Jenkins' as const,
       response: 'investigate' as const,
-      server: 'jenkins-mcp',
+      server: 'plugin:jenkins:jenkins',
     },
     ...NO_RUNS,
   };
@@ -299,7 +299,13 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
       projects: () => envelope(PROJECTS),
       chat: () =>
         envelope([
-          { name: 'jenkins-mcp', source: 'Session', status: 'Connected', disabled: false },
+          {
+            name: 'plugin:jenkins:jenkins',
+            source: 'Session',
+            status: 'Connected',
+            disabled: false,
+          },
+          { name: 'invalid/server', source: 'Session', status: 'Connected', disabled: false },
         ]),
       'automations add': () => envelope(start),
       'automations edit': () => envelope(start),
@@ -311,7 +317,13 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   await choose(document.getElementById('monitor-source') ?? undefined, 'GCP');
   await fill('monitor-watch', 'Check new incidents');
   await fill('monitor-channel', '#ops');
+  expect(document.getElementById('monitor-server')?.textContent).not.toContain('invalid/server');
   await next();
+  await next();
+  await choose(document.getElementById('automation-repeat') ?? undefined, 'custom');
+  await fill('automation-cron', '');
+  await click(button('Back'));
+  expect(document.getElementById('automation-cron')?.hasAttribute('required')).toBe(false);
   await next();
   await choose(document.getElementById('automation-repeat') ?? undefined, 'weekdays');
   await fill('automation-time', '06:00');

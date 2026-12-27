@@ -26,6 +26,7 @@ export {
 export { contextSize, offeredModel, offeredName } from './agents/offered-models.js';
 export { AGENT_STATES } from './agents/states.js';
 export { cronWords, describeAutomation } from './automations/describe.js';
+export { MONITOR_SERVER } from './automations/monitor.js';
 export { checkText } from './checks/check-text.js';
 export { invocation } from './commands/invocation.js';
 export { measuredText, siteMeasure } from './decisions/measured.js';

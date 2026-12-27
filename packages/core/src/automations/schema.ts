@@ -5,6 +5,7 @@ import { relativeFilePath } from '../git/path.js';
 import { GENERAL_PROJECT } from '../sessions/record/general.js';
 import { SESSION_ID_PATTERN } from '../sessions/record/id.js';
 import { cronFields } from './cron.js';
+import { MONITOR_SERVER } from './monitor.js';
 
 const text = z.string().trim().min(1);
 const TRIGGER_FIELDS = {
@@ -83,10 +84,7 @@ export const AutomationRuleSchema = z
       .strictObject({
         source: z.enum(['Bitrise', 'Jenkins', 'Sentry', 'GCP', 'Slack', 'Webhook', 'Other']),
         response: z.enum(['report', 'investigate', 'ticket', 'pr']),
-        server: z
-          .string()
-          .regex(/^[A-Za-z0-9_.-]{1,100}$/)
-          .optional(),
+        server: z.string().regex(MONITOR_SERVER).optional(),
         channel: z
           .string()
           .regex(/^#?[A-Za-z0-9_.-]{1,100}$/)

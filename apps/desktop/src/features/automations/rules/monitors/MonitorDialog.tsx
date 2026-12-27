@@ -1,4 +1,4 @@
-import { GENERAL_PROJECT } from '@mesa/core/browser';
+import { GENERAL_PROJECT, MONITOR_SERVER } from '@mesa/core/browser';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { StepStack } from '@/components/steps/StepStack';
@@ -30,10 +30,17 @@ export function MonitorDialog(props: MonitorProps) {
     scheduler,
   } = state;
   const { rule } = props;
-  const configured = new Map(servers.data?.map((row) => [row.name, row]));
+  const configured = new Map(
+    servers.data?.filter((row) => MONITOR_SERVER.test(row.name)).map((row) => [row.name, row]),
+  );
   const target = channel ? 'Slack' : source;
   const match = [...configured.values()].find(
-    (row) => !row.disabled && row.name.toLowerCase().split(/[-_.]/).includes(target.toLowerCase()),
+    (row) =>
+      !row.disabled &&
+      row.name
+        .toLowerCase()
+        .split(/[-_.:]/)
+        .includes(target.toLowerCase()),
   );
   const selected = configured.get(state.server) || (!state.server && match);
   const needsProject = state.file || state.response === 'pr';
@@ -231,6 +238,7 @@ export function MonitorDialog(props: MonitorProps) {
                   </div>
                 ) : (
                   <ScheduleField
+                    required={step === 2}
                     cron={rule?.cron ?? (source === 'Bitrise' ? '0 6 * * 1-5' : '*/15 * * * *')}
                   />
                 )}

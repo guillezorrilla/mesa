@@ -13,6 +13,8 @@ import { INTERVALS, REPEATS, scheduleOf, WEEKDAYS } from './schedule';
 export function ScheduleField(props: {
   /** The saved rule's cron, which the fields start on. */
   cron?: string;
+  /** Skip validation when a setup step is hidden. */
+  required?: boolean;
 }) {
   const start = scheduleOf(props.cron);
   const [repeat, setRepeat] = useState(start.repeat);
@@ -83,7 +85,7 @@ export function ScheduleField(props: {
           id="automation-time"
           name="time"
           type="time"
-          required={timed}
+          required={timed && props.required !== false}
           defaultValue={start.time}
         />,
       )}
@@ -94,7 +96,7 @@ export function ScheduleField(props: {
         <Input
           id="automation-cron"
           name="cron"
-          required={repeat === 'custom'}
+          required={repeat === 'custom' && props.required !== false}
           placeholder="0 9 * * 1-5"
           defaultValue={start.cron}
         />,

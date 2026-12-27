@@ -175,8 +175,15 @@ pub(crate) fn replaced(call: &Call, was: &Value, rule: &Value) -> Result<(), Fai
     })
 }
 
-/// What a bot's rule takes from its bot: its name as the bot spells it, its project when none is
-/// given, and no question before a run, as bots start trusted.
+/// Checks that can write to a provider need approval unless the person explicitly opts in.
+pub(crate) fn bot_guardrail(rule: &Value) -> &'static str {
+    match rule["monitor"]["response"].as_str() {
+        Some("ticket" | "pr") => "ask",
+        _ => "allow",
+    }
+}
+
+/// Use the bot's spelling, project and default permission for a new rule.
 fn for_bot(call: &Call, rule: &mut Value) -> Result<(), Failure> {
     let Some(name) = rule["bot"].as_str().map(str::to_owned) else {
         return Ok(());
@@ -192,7 +199,7 @@ fn for_bot(call: &Call, rule: &mut Value) -> Result<(), Failure> {
         rule["project"] = bot["project"].as_str().unwrap_or(GENERAL_PROJECT).into();
     }
     if rule.get("guardrail").is_none() {
-        rule["guardrail"] = "allow".into();
+        rule["guardrail"] = bot_guardrail(rule).into();
     }
     Ok(())
 }

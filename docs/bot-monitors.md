@@ -35,7 +35,7 @@ mesa bots templates --json
 mesa bots create build-watch --template ci-guardian --project lantern-cove --watch "Check the nightly build" --dry-run --json
 ```
 
-Remove `--dry-run` to create it. Use `--channel '#alerts'` to read notifications through Slack, or `--enable=` to leave the monitor off. Run `mesa automations status --json` to check the scheduler. Installing it with `mesa automations install` is a separate action.
+Remove `--dry-run` to create it. Use `--channel '#alerts'` to read notifications through Slack, `--channel=` to clear a saved channel, or `--enable=` to leave the monitor off. Run `mesa automations status --json` to check the scheduler. Installing it with `mesa automations install` is a separate action.
 
 To add a monitor to an existing bot, use the usual Automation commands.
 

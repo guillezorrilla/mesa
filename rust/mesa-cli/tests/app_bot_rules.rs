@@ -101,6 +101,33 @@ fn monitoring_starters_and_a_scheduled_check_through_the_bots_agent() {
     assert_eq!(off["enabled"], false, "{off}");
     assert_eq!(off["monitor"]["channel"], "#ops");
     assert!(off["prompt"].as_str().unwrap().contains("orders"));
+    live.write(".mesa/default/templates/bots/watch-job.yaml", r#"id: watch-job
+group: Mine
+name: Watch job
+pitch: Watch builds.
+purpose: Diagnose failed builds.
+does: [Checks builds]
+goals: [{text: Fix failures}]
+rules: [{name: ci, note: Check builds, when: cron, cron: '0 9 * * *', prompt: Check builds, monitor: {source: Jenkins, response: pr, channel: dev}}]
+"#);
+    let direct = live.json(
+        &[
+            "bots",
+            "create",
+            "watch",
+            "--template",
+            "watch-job",
+            "--project",
+            "lantern-cove",
+            "--channel=",
+            "--dry-run",
+            "--json",
+        ],
+        &[],
+    );
+    let direct = &direct["data"]["rules"][0];
+    assert_eq!(direct["guardrail"], "ask", "{direct}");
+    assert!(direct["monitor"].get("channel").is_none());
     let relay = Live::new();
     scout(&relay);
     scheduled(&relay);
@@ -115,10 +142,14 @@ fn monitoring_starters_and_a_scheduled_check_through_the_bots_agent() {
     let history = runs(&relay);
     assert_eq!(history.as_array().unwrap().len(), 2, "{history}");
     assert!(!history.to_string().contains("build-a"));
+    let ticket = "{name: ticket, bot: scout, run: ask, when: cron, cron: '0 9 * * *', prompt: Check failures, monitor: {source: Jenkins, response: ticket}}";
+    assert_eq!(add(&relay, ticket)["guardrail"], "ask");
+    let allowed = ticket.replace("name: ticket", "name: allowed, guardrail: allow");
+    assert_eq!(add(&relay, &allowed)["guardrail"], "allow");
     scheduled(&live);
-    let rule = RULE.replace("prompt: 'Read the tides'", "prompt: 'Check the tide job', monitor: {source: Jenkins, server: ci-east, response: investigate}");
+    let rule = RULE.replace("prompt: 'Read the tides'", "prompt: 'Check the tide job', monitor: {source: Jenkins, server: plugin:jenkins:jenkins, response: investigate}");
     for bad in [
-        rule.replace("ci-east", "https://user@server"),
+        rule.replace("plugin:jenkins:jenkins", "https://user@server"),
         rule.replace("investigate", "deploy"),
         rule.replace("when: cron, cron: '* * * * *'", "when: state, state: idle"),
     ] {
@@ -127,11 +158,14 @@ fn monitoring_starters_and_a_scheduled_check_through_the_bots_agent() {
             "invalid_config"
         );
     }
-    assert_eq!(add(&live, &rule)["monitor"]["server"], "ci-east");
+    assert_eq!(
+        add(&live, &rule)["monitor"]["server"],
+        "plugin:jenkins:jenkins"
+    );
     let run = tick(&live)[0].clone();
     assert_eq!(run["status"], "done", "{run}");
     let typed = format!("typed-{}", run["result"]["session"].as_str().unwrap());
-    let prompt = once(&live, &typed, "ci-east");
+    let prompt = once(&live, &typed, "plugin:jenkins:jenkins");
     assert!(
         prompt.contains("Monitor Jenkins for lantern-cove. Check the tide job"),
         "{prompt}"

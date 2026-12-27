@@ -46,7 +46,10 @@ export function useCreateBot(bots: Bots, bot: NewBot, runsWith: RunsWith) {
                 advisorMode: bot.advisorMode,
                 monitor: template.rules.some((rule) => rule.monitor),
                 watch: bot.watch.trim() || undefined,
-                channel: bot.channel || undefined,
+                channel:
+                  bot.monitor && bot.channel !== (bot.monitor.channel ?? '')
+                    ? bot.channel
+                    : undefined,
                 view: bot.view || undefined,
                 advises:
                   bot.advisor && bot.advises !== 'this' ? (bot.advises ?? undefined) : undefined,

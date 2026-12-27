@@ -33,9 +33,8 @@ export function TemplatePanel(props: {
   projects: readonly string[];
 }) {
   const { bot, start } = props;
+  const { monitor } = bot;
   const { template, suggestion } = start;
-  const monitors = template.rules.filter((rule) => rule.monitor);
-  const monitor = monitors.length === 1 ? monitors[0]?.monitor : undefined;
   const pickView = bot.tickets && !bot.view && bot.project === GENERAL_PROJECT;
   const missing = template.needs.filter((need) => !need.ready && !pickView);
   const timed = template.rules.some(({ checkIn, when }) => !checkIn && when === 'cron');

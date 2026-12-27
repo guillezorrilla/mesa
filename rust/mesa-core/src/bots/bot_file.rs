@@ -41,6 +41,7 @@ pub(crate) fn rule(bot: &Value, given: &Value) -> Value {
         }
         rule.extend(given);
     }
+    rule["guardrail"] = rules::bot_guardrail(&rule).into();
     rule
 }
 
