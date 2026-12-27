@@ -3,13 +3,13 @@ import { router } from 'expo-router';
 import { type ReactNode, use, useState } from 'react';
 import { RefreshControl, SectionList, View } from 'react-native';
 import { CardSlice } from '@/components/CardSlice';
-import { CountChips } from '@/components/CountChips';
 import { ErrorNote } from '@/components/ErrorNote';
 import { GroupHeader } from '@/components/GroupHeader';
 import { Text } from '@/components/ui/text';
 import { keptChoice } from '@/lib/keptChoice';
 import { useKept } from '@/lib/useKept';
 import type { MacRead } from '../mac/tryCall';
+import { type Selection, WorkFilters } from '../work/WorkFilters';
 import { StatusIcon } from './StatusIcon';
 import { TicketRow } from './TicketRow';
 import { noTicketsText } from './ticketText';
@@ -17,26 +17,24 @@ import { inView, viewChoices } from './ticketViews';
 
 const capitalized = (status: string) => status.charAt(0).toUpperCase() + status.slice(1);
 
-/**
- * The tickets of the views a project follows: the views as chips (the
- * picked one kept per project), then the tickets grouped by status, done groups folded at first,
- * under `header` and any view that failed; a tap opens one.
- */
+/** View counts stay stable as the search narrows the status groups. */
 export function TicketList({
   project,
+  query,
   tickets,
   header,
   refreshing,
   onRefresh,
 }: {
-  project: string;
+  project: Selection;
+  query: string;
   tickets: Promise<MacRead<CallResult<'tickets'>>>;
   header: ReactNode;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
   const { result, error } = use(tickets);
-  const [view, setView] = useKept(`tickets.view.${project}`);
+  const [view, setView] = useKept(`tickets.view.${project.value}`);
   // The groups the person opened or closed; the rest are open unless done.
   const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const views = result?.views ?? [];
@@ -44,29 +42,36 @@ export function TicketList({
   const choices = viewChoices(views, all);
   const current = keptChoice(choices, view);
   // A view that lists nothing may say why (a board with no active sprint).
-  const empty = views.find((v) => v.name === current)?.note ?? noTicketsText(views.length);
+  const empty =
+    query && all.length
+      ? 'No matching tickets.'
+      : (views.find((v) => v.name === current)?.note ?? noTicketsText(views.length));
   const problems = [
     ...(error ? [error] : []),
     ...views.flatMap((v) => (v.error ? [`${v.name}: ${v.error}`] : [])),
   ];
-  const groups = groupByStatus(inView(all, current)).map((group) => {
-    const open = picked.get(group.id) ?? group.category !== 'done';
-    return { ...group, open, data: open ? group.rows : [] };
+  const groups = groupByStatus(inView(all, current, query)).map((group) => {
+    const key = query ? `search:${group.id}` : `list:${group.id}`;
+    const open = picked.get(key) ?? (!!query || group.category !== 'done');
+    return { ...group, key, open, data: open ? group.rows : [] };
   });
   return (
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
       className="flex-1 bg-background"
       contentContainerClassName="pb-4"
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       sections={groups}
       keyExtractor={(t) => t.id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       ListHeaderComponent={
         <>
           {header}
-          {choices.length ? (
-            <CountChips label="View" choices={choices} value={current} onChange={setView} />
-          ) : null}
+          <WorkFilters
+            project={project}
+            filter={{ label: 'View', choices, value: current, onChange: setView }}
+          />
           {problems.length ? (
             <View className="gap-2 px-4 pb-2">
               {problems.map((p) => (
@@ -87,7 +92,7 @@ export function TicketList({
           title={capitalized(section.status)}
           count={section.rows.length}
           open={section.open}
-          onToggle={() => setPicked(new Map(picked).set(section.id, !section.open))}
+          onToggle={() => setPicked(new Map(picked).set(section.key, !section.open))}
         />
       )}
       renderItem={({ item, index, section }) => (
@@ -97,7 +102,11 @@ export function TicketList({
             onPress={() =>
               router.push({
                 pathname: '/work/ticket',
-                params: { id: item.id, project, ...(item.site ? { site: item.site } : {}) },
+                params: {
+                  id: item.id,
+                  project: project.value,
+                  ...(item.site ? { site: item.site } : {}),
+                },
               })
             }
           />

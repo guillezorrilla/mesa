@@ -27,8 +27,10 @@ export function AgentFilters({
       <SheetPicker
         label="Project"
         icon={Folder}
-        all={{ label: 'All projects', count: count(filter.mac) }}
-        choices={projectChoices(rows, filter.mac)}
+        choices={[
+          { value: undefined, label: 'All projects', count: count(filter.mac) },
+          ...projectChoices(rows, filter.mac),
+        ]}
         value={filter.project}
         onChange={(project) => onChange({ ...filter, project })}
       />
@@ -36,12 +38,14 @@ export function AgentFilters({
         <SheetPicker
           label="Mac"
           icon={Monitor}
-          all={{ label: 'All Macs', count: count(undefined, filter.project) }}
-          choices={macs.map((mac) => ({
-            value: mac.id,
-            label: mac.name,
-            count: count(mac.id, filter.project),
-          }))}
+          choices={[
+            { value: undefined, label: 'All Macs', count: count(undefined, filter.project) },
+            ...macs.map((mac) => ({
+              value: mac.id,
+              label: mac.name,
+              count: count(mac.id, filter.project),
+            })),
+          ]}
           value={filter.mac}
           onChange={(mac) => onChange({ ...filter, mac })}
         />

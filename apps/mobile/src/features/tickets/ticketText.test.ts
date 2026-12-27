@@ -18,7 +18,7 @@ test("a ticket's line says whose it is, and its live sessions", () => {
     'Ada · 1 live session',
   );
   expect(ticketDetail({ ...ticket, mine: true, assignee: 'Grace', sessions: ['a1', 'b2'] })).toBe(
-    'Yours · 2 live sessions',
+    'You · 2 live sessions',
   );
 });
 

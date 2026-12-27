@@ -1,27 +1,25 @@
-import { type PhonePr, shortAgo } from '@mesa/core/phone';
-import { Pressable, View } from 'react-native';
-import { StateDot } from '@/components/StateDot';
+import { type PhonePr, projectLabel, shortAgo } from '@mesa/core/phone';
+import { ListRow } from '@/components/ListRow';
 import { Text } from '@/components/ui/text';
-import { bucketColor, prMeta } from './prText';
+import { WorkMetadata } from '../work/WorkMetadata';
+import { prMeta } from './prText';
 
-/** One PR in the queue: its bucket's dot, title, project, number and author, and its age. */
+/** The group already identifies the status. Keep the PR number visible even with long names. */
 export function PrRow({ pr, now, onPress }: { pr: PhonePr; now: number; onPress: () => void }) {
-  const meta = prMeta(pr);
+  const age = shortAgo(pr.updatedAt, now);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${pr.title}, ${meta}`}
+    <ListRow
+      title={pr.title}
+      accessibilityLabel={`${pr.title}, ${prMeta(pr)}, ${age}`}
       onPress={onPress}
-      className="min-h-16 flex-row items-center gap-3 bg-card px-4 py-3 active:bg-accent"
     >
-      <StateDot color={bucketColor(pr.bucket)} />
-      <View className="flex-1 gap-0.5">
-        <Text numberOfLines={2}>{pr.title}</Text>
-        <Text numberOfLines={1} className="font-mono text-xs text-muted-foreground">
-          {meta}
-        </Text>
-      </View>
-      <Text variant="muted">{shortAgo(pr.updatedAt, now)}</Text>
-    </Pressable>
+      <WorkMetadata
+        reference={`#${pr.number}`}
+        project={projectLabel(pr.project)}
+        person={pr.author}
+      >
+        <Text className="ml-auto text-xs text-muted-foreground">{age}</Text>
+      </WorkMetadata>
+    </ListRow>
   );
 }

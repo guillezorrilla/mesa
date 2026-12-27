@@ -2,10 +2,11 @@ import type { PhoneTicket, PhoneTicketDetail } from '@mesa/core/phone';
 
 const live = (n: number) => (n ? `${n} live session${n === 1 ? '' : 's'}` : undefined);
 
-/** A ticket row's second line, under its status's heading: whose it is, and its live sessions. */
+export const ticketOwner = (t: PhoneTicket) => (t.mine ? 'You' : t.assignee || 'Unassigned');
+
+/** Spoken detail includes the full live session count. */
 export function ticketDetail(t: PhoneTicket) {
-  const whose = t.mine ? 'Yours' : (t.assignee ?? 'Unassigned');
-  return [whose, live(t.sessions.length)].filter(Boolean).join(' · ');
+  return [ticketOwner(t), live(t.sessions.length)].filter(Boolean).join(' · ');
 }
 
 /** Who a ticket's panel says it is with. */

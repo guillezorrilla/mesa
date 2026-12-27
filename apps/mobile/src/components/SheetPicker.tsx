@@ -4,79 +4,143 @@ import ChevronDown from 'lucide-react-native/icons/chevron-down';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { BottomSheet } from '@/components/BottomSheet';
+import { SearchInput } from '@/components/SearchInput';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { haptic } from '@/lib/haptics';
+import { matchesText } from '@/lib/matchesText';
+import { cn } from '@/lib/utils';
 
-/**
- * One choice of a list too long for chips: a button that names the picked one, or `all` when none
- * is, over a sheet with every choice and how many it holds.
- */
-export function SheetPicker({
+export type PickerChoice<T = string> = {
+  value: T;
+  label: string;
+  count?: number;
+  heading?: string;
+};
+
+/** A single selection, with the current choice on the trigger and optional search in the sheet. */
+export function SheetPicker<T extends string | undefined>({
   label,
   icon,
-  all,
   choices,
   value,
   onChange,
+  searchLabel,
+  variant = 'chip',
 }: {
-  /** What is being chosen: the sheet's title. */
   label: string;
   icon: LucideIcon;
-  all: { label: string; count: number };
-  choices: readonly { value: string; label: string; count: number }[];
-  value: string | undefined;
-  onChange: (value: string | undefined) => void;
+  choices: readonly PickerChoice<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  searchLabel?: string;
+  variant?: 'chip' | 'primary' | 'filter';
 }) {
   const [open, setOpen] = useState(false);
-  const picked = choices.find((choice) => choice.value === value);
-  const pick = (next: string | undefined) => {
+  const [query, setQuery] = useState('');
+  const picked = choices.find((choice) => choice.value === value) ?? choices[0];
+  if (!picked) return null;
+  const close = () => {
+    setOpen(false);
+    setQuery('');
+  };
+  const pick = (next: T) => {
     if (next !== value) haptic('selection');
     onChange(next);
-    setOpen(false);
+    close();
   };
+  const filtered = query
+    ? choices.filter((choice) => matchesText(query, choice.label, choice.value))
+    : choices;
+  const trigger = {
+    accessibilityLabel: `${label}: ${picked.label}`,
+    accessibilityHint: 'Opens the list to pick from',
+    onPress: () => setOpen(true),
+  };
+  const primary = variant === 'primary';
+  const tone = primary || picked !== choices[0] ? 'text-state-working' : 'text-muted-foreground';
   return (
     <>
-      <Button
-        size="sm"
-        variant="secondary"
-        className="shrink"
-        accessibilityLabel={`${label}: ${(picked ?? all).label}`}
-        accessibilityHint="Opens the list to pick from"
-        onPress={() => setOpen(true)}
+      {variant === 'chip' ? (
+        <Button size="sm" variant="secondary" className="shrink" {...trigger}>
+          <Icon as={icon} className="size-4" />
+          <Text numberOfLines={1} className="shrink">
+            {picked.label}
+          </Text>
+          <Icon as={ChevronDown} className="size-4" />
+        </Button>
+      ) : (
+        <Pressable
+          {...trigger}
+          accessibilityRole="button"
+          className={cn(
+            'min-h-11 flex-row items-center gap-2 active:opacity-60',
+            primary ? 'flex-1' : 'max-w-[44%]',
+          )}
+        >
+          <Icon as={icon} className={cn(primary ? 'size-5' : 'size-4', tone)} />
+          <Text
+            numberOfLines={1}
+            className={cn('shrink', primary ? 'text-lg font-semibold' : ['text-sm', tone])}
+          >
+            {picked.label}
+          </Text>
+          {primary ? <Icon as={ChevronDown} className="size-4 text-muted-foreground" /> : null}
+        </Pressable>
+      )}
+      <BottomSheet
+        title={label}
+        open={open}
+        onClose={close}
+        header={
+          searchLabel ? (
+            <View className="px-4 pb-2">
+              <SearchInput label={searchLabel} value={query} onChange={setQuery} />
+            </View>
+          ) : null
+        }
       >
-        <Icon as={icon} className="size-4" />
-        <Text numberOfLines={1} className="shrink">
-          {(picked ?? all).label}
-        </Text>
-        <Icon as={ChevronDown} className="size-4" />
-      </Button>
-      <BottomSheet title={label} open={open} onClose={() => setOpen(false)}>
-        {[{ value: undefined, ...all }, ...choices].map((choice) => {
-          const selected = choice.value === picked?.value;
-          return (
-            <Pressable
-              key={choice.value ?? ''}
-              accessibilityRole="button"
-              accessibilityLabel={`${choice.label}, ${choice.count}`}
-              accessibilityState={{ selected }}
-              onPress={() => pick(choice.value)}
-              className="min-h-12 flex-row items-center gap-3 px-4 active:bg-accent"
-            >
-              <Icon as={icon} className="size-4 text-muted-foreground" />
-              <Text numberOfLines={1} className="flex-1">
-                {choice.label}
-              </Text>
-              <Text variant="muted" className="tabular-nums">
-                {choice.count}
-              </Text>
-              <View className="size-4">
-                {selected ? <Icon as={Check} className="size-4" /> : null}
+        {!filtered.length ? (
+          <Text variant="muted" className="p-4 text-center">
+            No matches.
+          </Text>
+        ) : null}
+        {open &&
+          filtered.map((choice) => {
+            const selected = choice.value === picked.value;
+            return (
+              <View key={choice.value ?? ''}>
+                {choice.heading && !query.trim() ? (
+                  <Text
+                    accessibilityRole="header"
+                    variant="muted"
+                    className="px-4 pt-3 font-semibold"
+                  >
+                    {choice.heading}
+                  </Text>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    choice.count === undefined ? choice.label : `${choice.label}, ${choice.count}`
+                  }
+                  accessibilityState={{ selected }}
+                  onPress={() => pick(choice.value)}
+                  className="min-h-12 flex-row items-center gap-3 px-4 py-2 active:bg-accent"
+                >
+                  <Icon as={icon} className="size-4 text-muted-foreground" />
+                  <Text className="flex-1">{choice.label}</Text>
+                  {choice.count !== undefined ? (
+                    <Text variant="muted" className="tabular-nums">
+                      {choice.count}
+                    </Text>
+                  ) : null}
+                  {selected ? <Icon as={Check} className="size-4 text-state-working" /> : null}
+                </Pressable>
               </View>
-            </Pressable>
-          );
-        })}
+            );
+          })}
       </BottomSheet>
     </>
   );
