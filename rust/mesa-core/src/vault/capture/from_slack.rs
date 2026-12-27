@@ -90,8 +90,19 @@ pub(crate) fn asked_before(
             }
         }
         seen.push(id);
-        if deadline.is_some() && (r.contains_key("forkOf") || r.contains_key("parent")) {
-            // Terminal forks retain only a parent ID. Without a native ID the lineage is unverifiable.
+        // A terminal fork has no native parent ID. A worker has its own brief or Task,
+        // and handoffs and resumes have explicit history below.
+        if deadline.is_some()
+            && r.contains_key("parent")
+            && !r.contains_key("forkOf")
+            && !r.contains_key("handoffFrom")
+            && !r.contains_key("resumedFrom")
+            && !r.contains_key("task")
+            && r.get("brief") != Some(&Value::Bool(true))
+        {
+            return None;
+        }
+        if deadline.is_some() && r.contains_key("forkOf") {
             // The inherited part of a fork may only exist in its parent's transcript.
             let parent = crate::sessions::native::chat::fork_parent(dir, &r)?;
             if parent.get("agent") != r.get("agent")

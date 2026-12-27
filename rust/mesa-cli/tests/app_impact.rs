@@ -189,6 +189,7 @@ fn feedback_respects_scope_and_undo() {
         assert!(!grouped.to_string().contains(private));
     }
     let source = failure["id"].as_str().unwrap();
+    assert!(!source.ends_with("ac12cd34"));
     let lesson = "Run pnpm install before building.";
     let draft = [
         "impact", "mark", source, "--lesson", lesson, "--when", "build", "--path", "mobile",
@@ -232,6 +233,18 @@ fn feedback_respects_scope_and_undo() {
             live.write(
                 &format!(".claude/projects/fixture/{id}.jsonl"),
                 &format!("{event}\n"),
+            );
+        }
+        if id == "ff33aa32" {
+            live.session(
+                id,
+                json!({"agentSessionId":id,"parent":session,"handoffFrom":session}),
+            );
+        }
+        if id == "ff33aa33" {
+            live.session(
+                id,
+                json!({"agentSessionId":id,"parent":session,"brief":true}),
             );
         }
         if id == "ff33aa30" {
@@ -391,6 +404,13 @@ fn feedback_respects_scope_and_undo() {
     journal.lock().unwrap();
     assert!(!prompt("ff33aa31", "lantern-cove", "build mobile/app").contains(lesson));
     drop(journal);
+    assert!(
+        !live
+            .read(".mesa/default/sessions/ff33aa31.json")
+            .contains("pinContext")
+    );
+    assert!(prompt("ff33aa32", "lantern-cove", "build mobile/app").contains(lesson));
+    assert!(prompt("ff33aa33", "lantern-cove", "build mobile/app").contains(lesson));
     assert!(!prompt("ff33aa23", "lantern-cove", "build mobile/app").contains(lesson));
     assert!(!prompt("ff33aa24", "lantern-cove", "build mobile/app").contains(lesson));
     for id in [

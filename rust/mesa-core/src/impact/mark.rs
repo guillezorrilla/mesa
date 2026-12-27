@@ -150,6 +150,8 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         project: None,
     };
     let undo = call.values.given("undo");
+    let version = log::impact_version(Path::new(&dir))
+        .ok_or_else(|| broken(format!("Impact journal in {dir}")))?;
     let history = log::marks(Path::new(&dir), None)
         .ok_or_else(|| broken(format!("the Decision log in {dir}")))?;
     let saved = history.iter().find(|e| e.text("moment") == Some(moment));
@@ -202,8 +204,13 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
     let mut row =
         json!({"session":session,"project":project,"status":"marked","moment":moment,"mark":mark});
     let append = |row: Value| {
-        log::try_append(Path::new(&dir), row.as_object().unwrap().clone(), None)
-            .ok_or_else(|| Failure::internal("Could not record Impact feedback"))
+        log::try_append(
+            Path::new(&dir),
+            row.as_object().unwrap().clone(),
+            Some(version),
+            || Some(()),
+        )
+        .ok_or_else(|| Failure::internal("Could not record Impact feedback"))
     };
     if context::agent().is_some() && (lesson || prior.is_some_and(|m| m.text("lesson").is_some())) {
         return Err(invalid("Only a person can remember or clear a lesson"));

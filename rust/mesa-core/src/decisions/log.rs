@@ -99,19 +99,28 @@ pub struct Filter<'a> {
 /// file (the folder made 0700, a new file 0600). Best effort: a log that cannot be written never
 /// fails the decision.
 pub fn append(dir: &Path, entry: Map<String, Value>) {
-    let _ = write_entry(dir, entry, false, None);
+    let _ = write_entry(dir, entry, false, None, || Some(()));
 }
 
 pub(crate) fn try_append(
     dir: &Path,
     entry: Map<String, Value>,
     expected_len: Option<u64>,
+    before_write: impl FnOnce() -> Option<()>,
 ) -> Option<()> {
-    write_entry(dir, entry, true, expected_len)
+    write_entry(dir, entry, true, expected_len, before_write)
 }
 
 // Keep new feedback and lesson deliveries together so prompt hooks never scan model history.
 const IMPACT: &str = "impact.jsonl";
+
+pub(crate) fn impact_version(dir: &Path) -> Option<u64> {
+    match dir.join(IMPACT).metadata() {
+        Ok(file) => Some(file.len()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
+        Err(_) => None,
+    }
+}
 
 pub(crate) fn can_append_impact(dir: &Path) -> bool {
     let path = dir.join(IMPACT);
@@ -128,6 +137,7 @@ fn write_entry(
     entry: Map<String, Value>,
     impact: bool,
     expected_len: Option<u64>,
+    before_write: impl FnOnce() -> Option<()>,
 ) -> Option<()> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -177,6 +187,7 @@ fn write_entry(
                     text.insert_str(0, "!\n");
                 }
             }
+            before_write().ok_or(std::io::ErrorKind::WouldBlock)?;
             file.write_all(text.as_bytes())
         })
         .ok()
@@ -211,7 +222,7 @@ pub(crate) fn prompt_history(
     project: &str,
     deadline: std::time::Instant,
 ) -> Option<(Vec<Entry>, u64)> {
-    let len = dir.join(IMPACT).metadata().ok()?.len();
+    let len = impact_version(dir).filter(|len| *len > 0)?;
     let entries = read_matching(
         dir,
         &Filter {

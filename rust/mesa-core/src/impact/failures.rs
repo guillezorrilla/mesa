@@ -119,7 +119,6 @@ pub(super) fn groups(
     // store::readable is oldest first. Bound the number of transcript tails per report.
     let mut paths = conversation_search::Transcripts::default();
     let mut counts = BTreeMap::new();
-    let mut seen = HashSet::new();
     let mut attempts = HashSet::new();
     // Approval can come from a project or a single older session. Recheck just that
     // project until the two matching steps are found, independent of the report window.
@@ -142,7 +141,7 @@ pub(super) fn groups(
         ) else {
             continue;
         };
-        if !seen.insert((agent, native)) || !lessons::eligible(dir, r, Some(deadline), &mut paths) {
+        if !lessons::eligible(dir, r, Some(deadline), &mut paths) {
             continue;
         }
         let Some(turns) = paths
@@ -156,13 +155,11 @@ pub(super) fn groups(
         let conversation = (agent != "claude").then_some(native);
         for (step, _) in turns.steps {
             if step.status == "failed"
-                && filter.session.is_none_or(|_| {
-                    step.at.as_deref().is_some_and(|at| {
-                        r["startedAt"].as_str().is_some_and(|start| at >= start)
-                            && r.get("endedAt")
-                                .and_then(Value::as_str)
-                                .is_none_or(|end| at <= end)
-                    })
+                && step.at.as_deref().is_some_and(|at| {
+                    r["startedAt"].as_str().is_some_and(|start| at >= start)
+                        && r.get("endedAt")
+                            .and_then(Value::as_str)
+                            .is_none_or(|end| at <= end)
                 })
                 && filter
                     .since
