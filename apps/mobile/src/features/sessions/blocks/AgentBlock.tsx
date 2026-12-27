@@ -4,13 +4,13 @@ import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { HeaderButton } from '@/components/HeaderButton';
 import { SessionRow } from '@/components/SessionRow';
 import { SwipeRow } from '@/components/SwipeRow';
+import type { OnMac } from '../agentRows';
+import { rowActions } from '../rowActions';
+import { rowTitle } from '../rowTitle';
+import { type Group, needsYou, rowLook } from '../sessionState';
 import type { Block } from './agentBlocks';
-import type { OnMac } from './agentRows';
 import { CrewSummary } from './CrewSummary';
 import { workersText } from './crewWords';
-import { rowActions } from './rowActions';
-import { rowTitle } from './rowTitle';
-import { groupOf, rowLook } from './sessionState';
 import { WorkerAsk } from './WorkerAsk';
 import { WorkerLine } from './WorkerLine';
 
@@ -23,6 +23,7 @@ type Row = OnMac<PhoneRow>;
  */
 export function AgentBlock({
   block: { row, workers },
+  group,
   place,
   now,
   open,
@@ -32,6 +33,8 @@ export function AgentBlock({
   onArchive,
 }: {
   block: Block<Row>;
+  /** The group it is listed in, its most urgent member's. */
+  group: Group;
   /** Where it runs, as its row says it (placeOf). */
   place: string[];
   now: number;
@@ -54,7 +57,7 @@ export function AgentBlock({
           row={row}
           title={rowTitle(row.title)}
           details={crewed ? [...place, workersText(workers.length)] : place}
-          look={rowLook(row)}
+          look={rowLook(row, group)}
           now={now}
           onPress={() => onOpen(row)}
           actions={actionsOf(row)}
@@ -84,7 +87,7 @@ export function AgentBlock({
           ))
         : null}
       {workers
-        .filter((worker) => groupOf(worker.state) === 'needs-you')
+        .filter((worker) => needsYou(worker.state))
         .map((worker) => (
           <WorkerAsk key={worker.id} row={worker} onPress={() => onOpen(worker)} />
         ))}

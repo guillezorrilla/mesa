@@ -51,7 +51,7 @@ fn listed(s: &Value) -> bool {
 
 /// A session's title in words: its task's (labels.ts `crewTitle`), else, for one named with a
 /// slug, the title of the item it came from, else its own.
-pub fn crew_title(row: &Value, id: &str) -> String {
+pub fn phone_title(row: &Value, id: &str) -> String {
     let text = |v: &Value| v.as_str().filter(|t| !t.is_empty()).map(str::to_owned);
     // Mesa names a session with a slug (auto_name.rs); the item it came from has a title in words.
     let slug = |n: &str| {
@@ -73,7 +73,7 @@ pub fn to_phone_row(row: &Value) -> Value {
     };
     let mut out = json!({
         "id": id,
-        "title": crew_title(row, id),
+        "title": phone_title(row, id),
         "project": row.get("project").cloned().unwrap_or(Value::Null),
         "state": row["lastState"]["state"],
         "since": row["lastState"]["at"],
@@ -291,9 +291,9 @@ mod tests {
         let mut imported = row.clone();
         imported["name"] = json!("tide-legend");
         imported["from"] = json!({"title": "Legend for the tide map"});
-        assert_eq!(crew_title(&imported, "x"), "Legend for the tide map");
+        assert_eq!(phone_title(&imported, "x"), "Legend for the tide map");
         imported["name"] = json!("My legend");
-        assert_eq!(crew_title(&imported, "x"), "My legend");
+        assert_eq!(phone_title(&imported, "x"), "My legend");
         let mut plain = row.clone();
         plain["agent"] = json!("terminal");
         let plain = to_phone_row(&plain);

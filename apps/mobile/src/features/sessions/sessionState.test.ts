@@ -10,11 +10,11 @@ test('a state groups, reads and colours as Mesa shows it', () => {
   expect(stateColor('idle', true)).toBe('bg-state-unread');
   expect(stateColor('idle')).toBe('bg-state-done');
   expect(stateColor('queued')).toBe('border-2 border-state-working');
-  expect(stateColor('failed')).toBe('bg-state-failed');
+  expect(stateColor('failed', true)).toBe('bg-state-failed');
 });
 
 test("a row's words add to its group's heading: Done rows never say Idle, a failed one says so", () => {
-  const words = (state: string, unread = false) => rowLook({ state, unread }).words;
+  const words = (state: string, unread = false) => rowLook({ state, unread }, groupOf(state)).words;
   expect(words('idle')).toBeUndefined();
   expect(words('done')).toBeUndefined();
   expect(words('working', true)).toBeUndefined();
@@ -22,4 +22,7 @@ test("a row's words add to its group's heading: Done rows never say Idle, a fail
   expect(words('failed', true)).toBe('Failed');
   expect(words('queued')).toBe('Queued');
   expect(words('waiting-question')).toBe('Asks a question');
+  // A coordinator that its worker put under another heading says its own state.
+  expect(rowLook({ state: 'idle', unread: false }, 'working').words).toBe('Done');
+  expect(rowLook({ state: 'working', unread: false }, 'needs-you').words).toBe('Working');
 });

@@ -81,10 +81,12 @@ export function matchesFilter(row: PhoneRow & { mac?: string }, filter: RowFilte
   );
 }
 
-/** The projects the rows name, by their label, each with how many rows it has, for the picker. */
-export function projectChoices(rows: readonly PhoneRow[]) {
+/** The projects the rows name, by their label, each with how many rows it has on `mac`, or on all. */
+export function projectChoices(rows: readonly (PhoneRow & { mac?: string })[], mac?: string) {
   const counts = new Map<string, number>();
-  for (const { project } of rows) if (project) counts.set(project, (counts.get(project) ?? 0) + 1);
+  for (const row of rows)
+    if (row.project)
+      counts.set(row.project, (counts.get(row.project) ?? 0) + (!mac || row.mac === mac ? 1 : 0));
   return [...counts]
     .map(([value, count]) => ({ value, label: projectLabel(value), count }))
     .sort((a, b) => a.label.localeCompare(b.label));

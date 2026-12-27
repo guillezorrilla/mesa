@@ -25,6 +25,13 @@ test("a worker's new state or the coordinator's pushed detail moves the crew", (
   expect(crewMoved('c1', crew, pushed('c1'))).toBe(true);
 });
 
+test('a new worker moves the crew, the first one too', () => {
+  const update = { rows: [{ ...row('w2', 'working'), parent: 'c1' }] };
+  expect(crewMoved('c1', crew, update)).toBe(true);
+  expect(crewMoved('c1', undefined, update)).toBe(true);
+  expect(crewMoved('other', undefined, update)).toBe(false);
+});
+
 test("a worker's same state, another session, or no crew does not", () => {
   expect(crewMoved('c1', crew, { rows: [row('w1', 'working')] })).toBe(false);
   expect(crewMoved('c1', crew, { rows: [row('other', 'idle')] })).toBe(false);

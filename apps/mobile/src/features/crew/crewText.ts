@@ -6,7 +6,7 @@ import {
   WAITING_STATES,
 } from '@mesa/core/phone';
 import { workersText } from '../sessions/crewWords';
-import { groupOf } from '../sessions/sessionState';
+import { needsYou } from '../sessions/sessionState';
 
 // How the phone reads a crew (CONTEXT.md, Crew): a worker's report, the task graph's order and
 // each task's words and colour, and a merge's outcome.
@@ -76,7 +76,7 @@ export function taskWords(task: PhoneTask, crew: Pick<PhoneCrew, 'tasks'>) {
  * waits on a decision, else that none waits.
  */
 export function crewLine({ workers, tasks }: PhoneCrew) {
-  const needs = workers.filter((worker) => groupOf(worker.state) === 'needs-you').length;
+  const needs = workers.filter((worker) => needsYou(worker.state)).length;
   if (needs)
     return {
       words: `${needs} of ${workers.length} ${needs === 1 ? 'needs' : 'need'} you`,

@@ -19,13 +19,16 @@ export function AgentFilters({
   filter: RowFilter;
   onChange: (filter: RowFilter) => void;
 }) {
+  // Each picker counts what the other one leaves.
+  const count = (mac?: string, project?: string) =>
+    rows.filter((row) => (!mac || row.mac === mac) && (!project || row.project === project)).length;
   return (
     <View className="flex-row flex-wrap items-center gap-2 px-4 py-2">
       <SheetPicker
         label="Project"
         icon={Folder}
-        all={{ label: 'All projects', count: rows.length }}
-        choices={projectChoices(rows)}
+        all={{ label: 'All projects', count: count(filter.mac) }}
+        choices={projectChoices(rows, filter.mac)}
         value={filter.project}
         onChange={(project) => onChange({ ...filter, project })}
       />
@@ -33,11 +36,11 @@ export function AgentFilters({
         <SheetPicker
           label="Mac"
           icon={Monitor}
-          all={{ label: 'All Macs', count: rows.length }}
+          all={{ label: 'All Macs', count: count(undefined, filter.project) }}
           choices={macs.map((mac) => ({
             value: mac.id,
             label: mac.name,
-            count: rows.filter((row) => row.mac === mac.id).length,
+            count: count(mac.id, filter.project),
           }))}
           value={filter.mac}
           onChange={(mac) => onChange({ ...filter, mac })}

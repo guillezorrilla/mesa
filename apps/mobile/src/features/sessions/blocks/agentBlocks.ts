@@ -1,6 +1,6 @@
 import type { PhoneGate, PhoneRow } from '@mesa/core/phone';
-import { matchesFilter, type RowFilter } from './agentRows';
-import { GROUP_TITLES, type Group, groupOf } from './sessionState';
+import { matchesFilter, type RowFilter } from '../agentRows';
+import { GROUP_TITLES, type Group, groupOf, needsYou } from '../sessionState';
 
 // The Agents tab's rows as blocks: a coordinator with the workers that report to it reads as one
 // (CONTEXT.md, Crew), placed by its most urgent member; any other session is a block of its own.
@@ -59,8 +59,7 @@ export const filterBlocks = <R extends Row>(blocks: readonly Block<R>[], filter:
 const members = <R extends Row>(block: Block<R>) => [block.row, ...block.workers];
 
 /** How many of the rows wait on the person. */
-const waiting = (rows: readonly PhoneRow[]) =>
-  rows.filter((row) => groupOf(row.state) === 'needs-you').length;
+const waiting = (rows: readonly PhoneRow[]) => rows.filter((row) => needsYou(row.state)).length;
 
 /** The group of a block's most urgent member, and when the latest of those entered its state. */
 function placeIn(block: Block) {

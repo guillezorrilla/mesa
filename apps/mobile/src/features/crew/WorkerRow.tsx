@@ -1,11 +1,11 @@
-import type { PhoneWorker } from '@mesa/core/phone';
+import { agentLabel, type PhoneWorker } from '@mesa/core/phone';
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { AgentMark } from '@/components/AgentMark';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { rowTitle } from '../sessions/rowTitle';
-import { groupOf, stateColor, stateWords } from '../sessions/sessionState';
+import { needsYou, stateColor, stateWords } from '../sessions/sessionState';
 import { inTurn, reportColor, reportWord } from './crewText';
 import { MergeButton } from './MergeButton';
 
@@ -15,7 +15,7 @@ import { MergeButton } from './MergeButton';
  */
 export function WorkerRow({ worker }: { worker: PhoneWorker }) {
   const title = rowTitle(worker.title);
-  const asks = groupOf(worker.state) === 'needs-you';
+  const asks = needsYou(worker.state);
   const open = () => router.push(`/agents/${worker.id}`);
   return (
     <View className="flex-row gap-3 px-4 py-3">
@@ -23,7 +23,15 @@ export function WorkerRow({ worker }: { worker: PhoneWorker }) {
       <View className="flex-1 gap-2">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${title}, ${stateWords(worker.state)}`}
+          accessibilityLabel={[
+            title,
+            worker.agent && agentLabel(worker.agent),
+            stateWords(worker.state),
+            worker.report && `${reportWord(worker.report)}: ${worker.report.message}`,
+            worker.branch && `branch ${worker.branch}`,
+          ]
+            .filter(Boolean)
+            .join(', ')}
           onPress={open}
           className="gap-0.5 active:opacity-70"
         >

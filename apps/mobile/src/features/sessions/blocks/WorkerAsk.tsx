@@ -3,8 +3,8 @@ import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { Pressable, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { rowTitle } from './rowTitle';
-import { stateWords } from './sessionState';
+import { rowTitle } from '../rowTitle';
+import { stateWords } from '../sessionState';
 
 /** What a worker of a crew asks, on its parent's block in the waiting tone; it opens that worker. */
 export function WorkerAsk({ row, onPress }: { row: PhoneRow; onPress: () => void }) {

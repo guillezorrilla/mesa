@@ -1,11 +1,10 @@
 import type { PhoneRow } from '@mesa/core/phone';
-import { groupOf, stateWords } from './sessionState';
+import { needsYou, stateWords } from '../sessionState';
 
 type Stated = Pick<PhoneRow, 'state'>;
 
 /** A worker's state in one word on its parent's block: "Asks", "Working"; a newer Mac's as it is. */
-export const workerWord = ({ state }: Stated) =>
-  groupOf(state) === 'needs-you' ? 'Asks' : stateWords(state);
+export const workerWord = ({ state }: Stated) => (needsYou(state) ? 'Asks' : stateWords(state));
 
 /** The words a crew's counts are said in, the most urgent first; any other word comes last. */
 const ORDER = ['asks', 'failed', 'working', 'queued', 'done'];

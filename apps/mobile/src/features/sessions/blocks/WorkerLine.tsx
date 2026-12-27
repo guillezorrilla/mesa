@@ -1,13 +1,13 @@
-import type { PhoneRow } from '@mesa/core/phone';
+import { agentLabel, type PhoneRow } from '@mesa/core/phone';
 import { Pressable, View } from 'react-native';
 import { AgentLogo } from '@/components/AgentLogo';
 import { StateDot } from '@/components/StateDot';
 import type { RowAction } from '@/components/SwipeRow';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
+import { rowTitle } from '../rowTitle';
+import { needsYou, stateColor } from '../sessionState';
 import { workerWord } from './crewWords';
-import { rowTitle } from './rowTitle';
-import { groupOf, stateColor } from './sessionState';
 
 /**
  * One worker of an open crew on one line, hung on the line from its parent's mark: its state, its
@@ -30,7 +30,9 @@ export function WorkerLine({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[title, word, row.unread && 'unread'].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, row.agent && agentLabel(row.agent), word, row.unread && 'unread']
+        .filter(Boolean)
+        .join(', ')}
       accessibilityActions={actions.map(({ name, label }) => ({ name, label }))}
       onAccessibilityAction={(event) =>
         actions.find((a) => a.name === event.nativeEvent.actionName)?.run()
@@ -51,7 +53,7 @@ export function WorkerLine({
       <Text
         variant="muted"
         className={cn(
-          groupOf(row.state) === 'needs-you' && 'text-state-waiting',
+          needsYou(row.state) && 'text-state-waiting',
           row.state === 'failed' && 'text-state-failed',
         )}
       >

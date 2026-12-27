@@ -2,8 +2,8 @@ import type { PhoneRow } from '@mesa/core/phone';
 import { Pressable } from 'react-native';
 import { StateMarks } from '@/components/StateMarks';
 import { Text } from '@/components/ui/text';
+import { stateColor } from '../sessionState';
 import { byUrgency, crewCounts } from './crewWords';
-import { stateColor } from './sessionState';
 
 /** A folded crew on one line: each worker's state as a mark, and the counts in words; a tap opens it. */
 export function CrewSummary({ workers, onPress }: { workers: PhoneRow[]; onPress: () => void }) {

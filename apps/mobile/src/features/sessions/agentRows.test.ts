@@ -122,7 +122,7 @@ test('a row names its Mac only among several', () => {
   expect(placeOf('__mesa_general__')).toEqual(['General']);
 });
 
-test('a filter keeps only the chips still offered: a known project, a Mac among several', () => {
+test('a filter keeps only the choices still offered: a known project, a Mac among several', () => {
   const filter = { query: 'x', unreadOnly: true, project: 'tide-pool', mac: 'm1' };
   const macs = [{ id: 'm1' }, { id: 'm2' }];
   expect(offeredFilter(filter, ['tide-pool'], macs)).toEqual(filter);

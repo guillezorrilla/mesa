@@ -66,8 +66,9 @@ export function AgentList({
   const now = Date.now();
   // The crews the person opened or folded; the rest are folded.
   const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const isOpen = (block: Block<OnMac<PhoneRow>>) =>
-    picked.get(blockKey(block)) ?? block.found ?? false;
+  // A crew a filter opened is folded on its own, so one folded before still opens for a search.
+  const pickKey = (block: Block) => `${blockKey(block)}${block.found ? ' found' : ''}`;
+  const isOpen = (block: Block) => picked.get(pickKey(block)) ?? block.found ?? false;
   return (
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
@@ -109,10 +110,11 @@ export function AgentList({
           ) : (
             <AgentBlock
               block={item}
+              group={section.key}
               place={placeOf(item.row.project, several ? nameOf(item.row.mac) : undefined)}
               now={now}
               open={isOpen(item)}
-              onToggle={() => setPicked(new Map(picked).set(blockKey(item), !isOpen(item)))}
+              onToggle={() => setPicked(new Map(picked).set(pickKey(item), !isOpen(item)))}
               onOpen={({ id, mac }) =>
                 router.push({ pathname: '/agents/[id]', params: { id, mac } })
               }

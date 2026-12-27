@@ -15,7 +15,7 @@ export { CHECK_STATES } from '../../prs/check-list.js';
 export { REVIEW_WAYS } from '../../prs/defaults.js';
 export { MERGE_LABELS, MERGE_METHODS, type MergeMethod } from '../../prs/merge-methods.js';
 export { promptTitle, typedAnswerHint } from '../../sessions/answer/title.js';
-export { GENERAL_PROJECT, projectLabel } from '../../sessions/record/general.js';
+export { projectLabel } from '../../sessions/record/general.js';
 export { BUSY_STATES, FINAL_STATES, WAITING_STATES } from '../../sessions/record/states.js';
 export { withoutChrome } from '../../sessions/window/screen-chrome.js';
 export { groupByStatus } from '../../tickets/status-groups.js';

@@ -113,7 +113,7 @@ fn internal(row: &Value) -> bool {
 /// `toPhoneWorker` of a crew row: its task's title or its own, its state, branch and newest report.
 fn worker(row: &Value) -> Value {
     let id = row["id"].as_str().unwrap_or_default();
-    let title = crate::phone::serve::rows::crew_title(row, id);
+    let title = crate::phone::serve::rows::phone_title(row, id);
     let mut out = json!({"id": id, "title": title, "state": row["lastState"]["state"],
         "branch": row["branch"]});
     if crate::shared::formats::js_json::truthy(&row["agent"]) {

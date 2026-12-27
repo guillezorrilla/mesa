@@ -1,4 +1,4 @@
-import { type PhoneRow, shortAgo } from '@mesa/core/phone';
+import { agentLabel, type PhoneRow, shortAgo } from '@mesa/core/phone';
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/ui/text';
@@ -27,7 +27,7 @@ export function SessionRow({
 }: {
   row: PhoneRow;
   title: string;
-  /** Short facts under the title, such as its project. */
+  /** Short facts under the title, such as its project; only the first is cut when they do not fit. */
   details: string[];
   look: StateLook;
   now: number;
@@ -42,7 +42,14 @@ export function SessionRow({
       <View className={cn('flex-row items-center', row.unread && 'bg-state-unread/15')}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={[title, ...details, look.words, row.unread && 'unread', row.ask]
+          accessibilityLabel={[
+            title,
+            row.agent && agentLabel(row.agent),
+            ...details,
+            look.words,
+            row.unread && 'unread',
+            row.ask,
+          ]
             .filter(Boolean)
             .join(', ')}
           accessibilityActions={actions.map(({ name, label }) => ({ name, label }))}
@@ -58,8 +65,13 @@ export function SessionRow({
               {title}
             </Text>
             <View className="flex-row gap-2.5">
-              {details.map((detail) => (
-                <Text key={detail} numberOfLines={1} variant="muted" className="shrink">
+              {details.map((detail, index) => (
+                <Text
+                  key={detail}
+                  numberOfLines={1}
+                  variant="muted"
+                  className={index ? undefined : 'shrink'}
+                >
                   {detail}
                 </Text>
               ))}
