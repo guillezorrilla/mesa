@@ -6,12 +6,18 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
+struct Check {
+    receipt: String,
+    identity: Option<String>,
+}
+
+#[derive(Default)]
 pub(super) struct Scan {
     latest: HashMap<String, Latest>,
     decisions: Vec<Value>,
     imported: HashMap<(String, String), (String, String)>,
     reviewed: HashSet<String>,
-    checks: HashMap<(String, String), (String, bool)>,
+    checks: HashMap<(String, String), Check>,
 }
 
 impl Scan {
@@ -31,7 +37,7 @@ impl Scan {
         if self
             .checks
             .get(&(project.into(), url.into()))
-            .is_some_and(|(_, ok)| !ok)
+            .is_some_and(|check| check.identity.as_ref() != Some(&key))
         {
             return None;
         }
@@ -55,10 +61,13 @@ impl Scan {
         if let Some(review) = out["review"].as_str() {
             self.reviewed.insert(review.to_owned());
         }
-        let mut check = |url: &str, ok: bool| {
+        let mut check = |url: &str, checked: Option<String>| {
             let last = self.checks.entry((project.into(), url.into())).or_default();
-            if id > last.0.as_str() {
-                *last = (id.to_owned(), ok);
+            if id > last.receipt.as_str() {
+                *last = Check {
+                    receipt: id.to_owned(),
+                    identity: checked,
+                };
             }
         };
         for item in out["items"].as_array().into_iter().flatten() {
@@ -67,22 +76,25 @@ impl Scan {
                 identity(item),
                 item["snapshot"].as_str(),
             ) {
-                check(url, true);
+                check(url, Some(key.clone()));
                 let last = self.imported.entry((project.into(), key)).or_default();
                 if id > last.0.as_str() {
                     *last = (id.into(), path.into());
                 }
             }
         }
-        for key in ["checkedUrls", "unavailable"] {
-            for url in out[key]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                check(url, key == "checkedUrls");
+        for item in out["checkedItems"].as_array().into_iter().flatten() {
+            if let Some(url) = item["url"].as_str() {
+                check(url, identity(item));
             }
+        }
+        for url in out["unavailable"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            check(url, None);
         }
     }
 
@@ -187,7 +199,8 @@ fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
     if was.iter().filter(|p| **p == text).count() == 1 {
         return now.contains(&text);
     }
-    // Prefer a distinct preceding section heading to an unchanged offset.
+    let mut start = 0;
+    let mut end = now.len();
     for offset in [-1, 1] {
         let Some(anchor) = at.checked_add_signed(offset).and_then(|i| was.get(i)) else {
             continue;
@@ -199,8 +212,15 @@ fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
         if let Some((i, _)) = hits.next()
             && hits.next().is_none()
         {
-            return i.checked_add_signed(-offset).and_then(|n| now.get(n)) == Some(&text);
+            if offset < 0 {
+                start = i + 1;
+            } else if i >= start {
+                end = i;
+            }
         }
+    }
+    if start != 0 || end != now.len() {
+        return now[start..end].contains(&text);
     }
     now.get(at) == Some(&text)
         && was.iter().filter(|p| **p == text).count() == now.iter().filter(|p| **p == text).count()
@@ -208,15 +228,23 @@ fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
 
 /// Never present a surviving neighbour as the replacement for a deleted paragraph.
 fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize> {
-    let previous: HashSet<_> = was.iter().copied().collect();
+    let mut previous = HashMap::new();
+    for p in was {
+        *previous.entry(*p).or_insert(0usize) += 1;
+    }
+    // An edited requirement can become identical to one in another section.
+    if was.len() == now.len()
+        && now[at] != was[at]
+        && now.iter().filter(|p| **p == now[at]).count()
+            > previous.get(now[at]).copied().unwrap_or(0)
+    {
+        return Some(at + 1);
+    }
     let candidates: Vec<_> = now
         .iter()
         .enumerate()
-        .filter(|(_, p)| !previous.contains(*p))
+        .filter(|(_, p)| !previous.contains_key(*p))
         .collect();
-    if candidates.len() == 1 && was.len() == now.len() && candidates[0].0 == at {
-        return Some(at + 1);
-    }
     let words = |s: &str| {
         crate::vault::reading::search::content_words(s)
             .into_iter()

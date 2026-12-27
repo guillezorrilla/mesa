@@ -99,8 +99,13 @@ fn apply(call: &Call, vault: &Path, review: &Value) -> Result<ExitCode, Failure>
     let now = crate::shared::state::now_ms();
     let (summary, project, outputs) = if call.name == "vault cite" {
         let path = call.arg("note");
-        let (project, out) =
-            citation::attach(root, path, call.arg("snapshot"), call.arg("paragraph"))?;
+        let (project, out) = citation::attach(
+            root,
+            path,
+            call.arg("snapshot"),
+            call.arg("paragraph"),
+            call.values.value("fingerprint"),
+        )?;
         (format!("Cited an imported passage in {path}"), project, out)
     } else {
         let path = review["path"].as_str().unwrap_or_default();

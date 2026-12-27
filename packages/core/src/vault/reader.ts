@@ -19,6 +19,7 @@ export type VaultRead = VaultItem & {
   uri: string;
   /** Every other Markdown item with a link that resolves to this one, by path. */
   backlinks: string[];
+  fingerprint?: string;
   passages?: string[];
   evidence?: { canCite: boolean; sources: (SourcePassage | null)[] };
 } & VaultPreview;

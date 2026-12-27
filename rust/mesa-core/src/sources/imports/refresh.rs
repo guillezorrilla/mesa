@@ -130,9 +130,10 @@ pub fn run(
         Err(f) => return refuse(f),
     };
     let rows = crate::sources::imports::snapshots::list(&vault, project)?;
+    use super::snapshots::selected;
     let unknown: Vec<&str> = ids
         .iter()
-        .filter(|id| !rows.iter().any(|r| r["id"] == id.as_str()))
+        .filter(|id| !rows.iter().any(|r| selected(r, id)))
         .map(String::as_str)
         .collect();
     if !unknown.is_empty() {
@@ -144,7 +145,7 @@ pub fn run(
     }
     let urls: Vec<String> = rows
         .iter()
-        .filter(|r| ids.is_empty() || ids.iter().any(|id| r["id"] == id.as_str()))
+        .filter(|r| ids.is_empty() || ids.iter().any(|id| selected(r, id)))
         .map(|r| r["url"].as_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     if urls.is_empty() {
@@ -208,9 +209,11 @@ fn import(
         for row in crate::sources::imports::snapshots::list(vault, project)? {
             let fields =
                 crate::sources::imports::snapshots::frontmatter(vault, row["snapshot"].as_str()?)?;
-            if let (Some(url), Some(revision)) = (row["url"].as_str(), fields["revision"].as_str())
-            {
-                revisions.push((url.to_owned(), revision.to_owned()));
+            if let (Some(key), Some(revision)) = (
+                super::snapshots::identity(&row),
+                fields["revision"].as_str(),
+            ) {
+                revisions.push((key, revision.to_owned()));
             }
         }
     }
@@ -257,9 +260,10 @@ fn import(
     let mut items: Vec<(&ItemRef, Item)> = Vec::new();
     let mut skipped: Vec<&str> = Vec::new();
     for (at, r) in refs.iter().enumerate() {
+        let key = super::snapshots::identity(&super::snapshots::reference(r))?;
         let previous = revisions
             .iter()
-            .find(|(u, _)| *u == r.url)
+            .find(|(u, _)| *u == key)
             .map(|(_, v)| v.as_str());
         match fetch(&src, r, previous.filter(|_| changed))? {
             Err(f) => return unavailable(std::slice::from_ref(&r.url), f),
@@ -410,7 +414,11 @@ fn import(
         inputs["changedOnly"] = json!(true);
         inputs["agent"] = json!(o.agent.as_deref().unwrap_or("claude"));
         outputs["checked"] = json!(checked);
-        outputs["checkedUrls"] = json!(refs.iter().map(|r| &r.url).collect::<Vec<_>>());
+        outputs["checkedItems"] = json!(
+            refs.iter()
+                .map(super::snapshots::reference)
+                .collect::<Vec<_>>()
+        );
         outputs["skipped"] = json!(skipped);
         outputs["refreshed"] = json!(refreshed);
         format!(

@@ -514,7 +514,18 @@ fn source_changes_flag_dependent_decisions() {
     std::fs::remove_file(at(&live, moved)).unwrap();
     let cite = ["vault", "cite", HOURLY, snapshot, "1"];
     refused(&live, &cite, &[("MESA_SESSION_ID", "a1b2c3d4")]);
-    assert!(run(&cite)["receipt"]["path"].is_string());
+    let preview = read(snapshot);
+    refused(
+        &live,
+        &[&cite[..], &["--fingerprint", "changed"]].concat(),
+        &[],
+    );
+    let pinned = [
+        &cite[..],
+        &["--fingerprint", preview["fingerprint"].as_str().unwrap()],
+    ]
+    .concat();
+    assert!(run(&pinned)["receipt"]["path"].is_string());
     let source = read(HOURLY)["evidence"]["sources"][0].clone();
     assert_eq!(source["passage"], "Check every 12 hours.");
     assert_eq!(source["snapshot"], snapshot);
@@ -649,6 +660,15 @@ fn conflicting_sources_need_an_explicit_choice() {
             .replace("12 hours", "7 hours"),
     );
     assert_eq!(reviews(), json!([]));
+    let items = run(&["import", "list", "--project", "lantern-cove"]);
+    assert_eq!(items["items"].as_array().unwrap().len(), 2);
+    assert!(
+        items["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["selector"] == i["snapshot"])
+    );
     // Identical text under a different heading cannot stand in for the cited occurrence.
     let repeated = "raw/confluence/point/2026-01-01T1200.md";
     let revised = "raw/confluence/point/2026-01-01T1201.md";
@@ -688,6 +708,13 @@ fn conflicting_sources_need_an_explicit_choice() {
         .replace("example/point", "example/new-name");
     put(&live, revised, 2, &moved.replacen("12 hours", "6 hours", 1));
     assert_eq!(reviews()[0]["after"]["passage"], "Check every 6 hours.");
+    put(
+        &live,
+        revised,
+        2,
+        &moved.replace("East\n", "East\n\nNew signs.\n"),
+    );
+    assert_eq!(reviews(), json!([]));
     let swapped = moved.replace(
         "East\n\nCheck every 12 hours.\n\nWest\n\nCheck every 12 hours.",
         "West\n\nCheck every 12 hours.\n\nEast\n\nCheck every 6 hours.",

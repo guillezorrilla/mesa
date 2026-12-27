@@ -22,8 +22,10 @@ export function useCitation(project: string, path: string, refresh: () => Promis
     choose('');
   }
   function save() {
+    const fingerprint = read.data?.fingerprint;
+    if (!fingerprint || !passages?.[paragraph - 1]) return;
     start(async () => {
-      const result = await call('vault.cite', { path, snapshot, paragraph });
+      const result = await call('vault.cite', { path, snapshot, paragraph, fingerprint });
       if (!result.ok) {
         setError(result.error.message);
         return;

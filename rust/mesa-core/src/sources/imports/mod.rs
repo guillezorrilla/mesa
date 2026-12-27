@@ -141,7 +141,7 @@ fn find(call: &Call, project: &str, from: &str) -> Option<Result<Found, ExitCode
         Err(code) => return Some(Err(code)),
     };
     let id = crate::shared::formats::schema::js_trim(from);
-    if let Some(row) = rows.iter().find(|r| r["id"] == id) {
+    if let Some(row) = rows.iter().find(|r| snapshots::selected(r, id)) {
         return Some(Ok(Found::Item(row.clone())));
     }
     let src = Sources::of(call)?;
@@ -153,10 +153,11 @@ fn find(call: &Call, project: &str, from: &str) -> Option<Result<Found, ExitCode
         Ok(item) => item,
         Err(f) => return Some(Err(f.answer(call.json))),
     };
+    let key = snapshots::identity(&snapshots::reference(&item))?;
     Some(Ok(
         match rows
             .into_iter()
-            .find(|r| r["source"] == item.source && r["id"] == item.id.as_str())
+            .find(|r| snapshots::identity(r).as_ref() == Some(&key))
         {
             Some(row) => Found::Item(row),
             None => Found::Import(item),

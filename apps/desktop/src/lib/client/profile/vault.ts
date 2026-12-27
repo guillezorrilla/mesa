@@ -56,9 +56,18 @@ export const vaultCommands = {
     ...(project ? ['--project', project] : []),
   ]),
   'vault.cite': commandWith<
-    { path: string; snapshot: string; paragraph: number },
+    { path: string; snapshot: string; paragraph: number; fingerprint: string },
     Recorded<{ target: string }>
-  >(({ path, snapshot, paragraph }) => ['vault', 'cite', '--', path, snapshot, String(paragraph)]),
+  >(({ path, snapshot, paragraph, fingerprint }) => [
+    'vault',
+    'cite',
+    '--fingerprint',
+    fingerprint,
+    '--',
+    path,
+    snapshot,
+    String(paragraph),
+  ]),
   'vault.review': commandWith<
     { id: string; action: 'confirm' | 'dismiss' | 'supersede'; by?: string },
     Recorded<{ target: string }>

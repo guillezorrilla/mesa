@@ -8678,6 +8678,12 @@
         "snapshot",
         "paragraph"
       ],
+      "flags": {
+        "fingerprint": {
+          "type": "string",
+          "description": "Require the same snapshot preview returned by vault read"
+        }
+      },
       "example": "mesa vault cite wiki/decisions/gate.md raw/web/rules/2026-01-01T1200.md 1"
     },
     {

@@ -123,6 +123,7 @@ pub(crate) fn enrich(vault: &str, path: &str, read: &mut Map<String, Value>) {
     }
     if path.starts_with("raw/") {
         if let Some(snap) = Snapshot::load(vault, project, path) {
+            read.insert("fingerprint".into(), json!(snap.fingerprint()));
             read.insert("passages".into(), json!(snap.passages()));
         }
         return;
@@ -156,6 +157,7 @@ pub(super) fn attach(
     path: &str,
     snapshot: &str,
     number: &str,
+    expected: Option<&str>,
 ) -> Result<(String, Value), Failure> {
     let (mut fields, body) = decision(vault, path)?;
     let project = fields["project"].as_str().unwrap_or_default().to_owned();
@@ -166,7 +168,14 @@ pub(super) fn attach(
         .ok()
         .filter(|n| snap.passage(*n).is_some())
         .ok_or_else(|| Failure::usage("Choose a passage number from vault read, starting at 1"))?;
-    let cite = json!({"snapshot":snapshot,"paragraph":n,"fingerprint":snap.fingerprint()});
+    let fingerprint = snap.fingerprint();
+    if expected.is_some_and(|preview| preview != fingerprint) {
+        return Err(Failure::new(
+            "conflict",
+            "The snapshot changed. Select the passage again.",
+        ));
+    }
+    let cite = json!({"snapshot":snapshot,"paragraph":n,"fingerprint":fingerprint});
     let previous = fields.clone();
     let citations = fields
         .entry("citations")

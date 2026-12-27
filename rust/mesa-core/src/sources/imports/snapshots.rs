@@ -82,6 +82,14 @@ fn title_text(title: &Value, id: &str) -> Option<String> {
     })
 }
 
+pub(super) fn reference(r: &crate::sources::items::links::ItemRef) -> Value {
+    json!({"source":r.source,"id":r.id,"url":r.url})
+}
+
+pub(super) fn selected(row: &Value, id: &str) -> bool {
+    row["id"] == id || row["snapshot"] == id
+}
+
 pub(crate) fn item_path(fields: &Value) -> Option<String> {
     let source = fields["source"].as_str()?;
     let id = fields["id"].as_str()?;
@@ -95,8 +103,13 @@ pub(crate) fn item_path(fields: &Value) -> Option<String> {
 pub(crate) fn identity(fields: &Value) -> Option<String> {
     let item = item_path(fields)?;
     let url = fields["url"].as_str()?;
+    use crate::sources::items::links::{Clickup, clickup_link};
     let site = match fields["source"].as_str()? {
         "web" => url,
+        "clickup" => match clickup_link(url) {
+            Some(Clickup::Task(_, Some(w)) | Clickup::Page(w, _, _)) => w,
+            _ => "",
+        },
         "jira" | "confluence" => url.split('/').nth(2)?,
         "linear" => url.split('/').nth(3)?,
         _ => "",
@@ -151,7 +164,16 @@ pub fn rows(vault: &str, project: &str) -> Option<Vec<Value>> {
 pub fn list(vault: &str, project: &str) -> Option<Vec<Value>> {
     let notes = import_notes(vault, project)?;
     let mut rows = rows(vault, project)?;
+    let mut counts = HashMap::new();
+    for row in &rows {
+        *counts
+            .entry(row["id"].as_str()?.to_owned())
+            .or_insert(0usize) += 1;
+    }
     for row in &mut rows {
+        if counts[row["id"].as_str()?] > 1 {
+            row["selector"] = row["snapshot"].clone();
+        }
         if let Some((_, path)) = notes.iter().find(|(u, _)| row["url"] == u.as_str()) {
             row["note"] = json!(path);
         }

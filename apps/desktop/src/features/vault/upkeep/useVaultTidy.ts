@@ -14,7 +14,8 @@ export function useVaultTidy(project: string, onMoved: () => Promise<void>) {
   const [found, setList] = useState<{ project: string; list: VaultTidy }>();
   const list = found?.project === project ? found.list : undefined;
   const [picked, toggle, setPicked] = useToggleSet();
-  const [archived, setArchived] = useState<VaultMoved['notes']>([]);
+  const [last, setArchived] = useState<{ project: string; notes: VaultMoved['notes'] }>();
+  const archived = last?.project === project ? last.notes : [];
   const [message, setSaid] = useState<{
     project: string;
     text: string;
@@ -51,7 +52,7 @@ export function useVaultTidy(project: string, onMoved: () => Promise<void>) {
         return;
       }
       const moved = result.data.notes;
-      setArchived(back ? [] : moved);
+      setArchived(back ? undefined : { project, notes: moved });
       setSaid({
         project,
         text: `${back ? 'Put back' : 'Archived'} ${counted(moved.length, 'note')}.`,

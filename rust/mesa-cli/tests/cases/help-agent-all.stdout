@@ -4767,9 +4767,11 @@ Find the vault's current knowledge with every word in it, or half the content wo
 
 Example: `mesa vault search harbour lights --project tide`
 
-### `mesa vault cite <note> <snapshot> <paragraph>`
+### `mesa vault cite <note> <snapshot> <paragraph> [--fingerprint <string>]`
 
 Attach an imported snapshot and its passage number (vault read --json, starting at 1) to a decision in its project
+
+- `--fingerprint <string>`: Require the same snapshot preview returned by vault read
 
 Example: `mesa vault cite wiki/decisions/gate.md raw/web/rules/2026-01-01T1200.md 1`
 
