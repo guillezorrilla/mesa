@@ -41,6 +41,8 @@ export function PickerField(
     onSearch?: (query: string) => void;
     /** Under the list: that it is still being read, why it is not, or that there is more. */
     note?: ReactNode;
+    /** Actions that stay visible when search has no matches. */
+    footer?: ReactNode;
     onPick: (value: string) => void;
   },
 ) {
@@ -105,6 +107,7 @@ export function PickerField(
             setOpen(false);
           }}
         />
+        {props.footer}
       </PopoverContent>
     </Popover>
   );

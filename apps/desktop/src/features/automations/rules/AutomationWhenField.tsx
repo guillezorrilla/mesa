@@ -2,6 +2,7 @@ import type { AutomationRule } from '@mesa/core';
 import { AGENT_STATES } from '@mesa/core/browser';
 import { GitFork } from 'lucide-react';
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
+import type { ComponentProps } from 'react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
@@ -10,7 +11,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
-import { ScheduleField } from './ScheduleField';
+import { SchedulePicker } from './SchedulePicker';
 import { PR_EVENTS, type PrEvent, TRIGGERS, type When } from './triggers';
 
 /**
@@ -22,6 +23,7 @@ export function AutomationWhenField(props: {
   /** The project chosen in the form, whose followed views a ticket rule picks from. */
   project?: string;
   when: When;
+  schedule: ComponentProps<typeof SchedulePicker>;
   onWhen: (when: When) => void;
   pr: PrEvent;
   onPr: (pr: PrEvent) => void;
@@ -30,7 +32,7 @@ export function AutomationWhenField(props: {
 }) {
   const { rule } = props;
   const detail = {
-    cron: <ScheduleField cron={rule?.cron} />,
+    cron: <SchedulePicker {...props.schedule} />,
     file: (
       <div className="space-y-1">
         <Label htmlFor="automation-file" className="text-xs text-muted-foreground">
@@ -94,7 +96,7 @@ export function AutomationWhenField(props: {
       <TicketViewField
         key={rule?.savedView ? 'saved' : props.project}
         global={!!rule?.savedView}
-        changes={rule?.changes}
+        changes={rule?.changes ? props.schedule : undefined}
         project={props.project}
         saved={
           rule?.savedView ??
@@ -132,7 +134,7 @@ export function AutomationWhenField(props: {
               <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">
-                  {ticket && rule?.changes ? 'Ticket changes at 09:00 daily' : label}
+                  {ticket && rule?.changes ? 'Ticket changes' : label}
                 </span>
                 {detailHint && chosen && (
                   <span className="block text-xs text-muted-foreground">{detailHint}</span>
@@ -154,7 +156,7 @@ function TicketViewField(props: {
   /** The view the rule has, an option before the views are read. */
   saved?: string;
   global: boolean;
-  changes?: string;
+  changes?: ComponentProps<typeof SchedulePicker>;
 }) {
   const views = useCommand('tickets.views');
   const followed = (views.data ?? []).filter(
@@ -168,7 +170,7 @@ function TicketViewField(props: {
       <Label htmlFor="automation-view" className="text-xs text-muted-foreground">
         View
       </Label>
-      {props.changes && <input type="hidden" name="changes" value={props.changes} />}
+
       <NativeSelect
         id="automation-view"
         name={props.global ? 'savedView' : 'view'}
@@ -181,6 +183,7 @@ function TicketViewField(props: {
           </option>
         ))}
       </NativeSelect>
+      {props.changes && <SchedulePicker {...props.changes} />}
       {!props.global && views.data && followed.length === 0 && (
         <p className="text-xs text-muted-foreground">
           {props.project ?? 'This project'} follows no ticket view yet: follow one in its Tickets

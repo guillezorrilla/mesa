@@ -156,8 +156,27 @@ pub(crate) fn plan(
         call,
         "automations",
     )))?;
+    let mut schedules: std::collections::BTreeMap<String, String> = call
+        .values
+        .value("schedules")
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|_| {
+            Failure::usage("--schedules needs a JSON object of rule names and cron expressions")
+        })?
+        .unwrap_or_default();
     let mut made = Vec::new();
     for (mut rule, short) in catalog::rules_of(template, &bot).into_iter().zip(names) {
+        if let Some(schedule) = schedules.remove(short) {
+            let field = if rule.get("changes").is_some() {
+                "changes"
+            } else if rule["when"] == "cron" {
+                "cron"
+            } else {
+                return Err(Failure::usage(format!("{short} has no schedule")));
+            };
+            rule[field] = json!(schedule);
+        }
         rule["enabled"] = json!(enable.contains(&short));
         let name = rule["name"].as_str().unwrap_or_default();
         if rules::position(&here, name).is_some() {
@@ -166,6 +185,9 @@ pub(crate) fn plan(
             )));
         }
         made.push(rules::valid(call, &rule)?);
+    }
+    if let Some(name) = schedules.keys().next() {
+        return Err(Failure::usage(format!("Unknown scheduled rule {name}")));
     }
     Ok(Plan {
         bot,

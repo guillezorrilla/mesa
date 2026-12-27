@@ -12,6 +12,7 @@ export type BotTemplateRule = {
   when: 'cron' | 'file' | 'state' | 'pr' | 'ticket';
   /** A look at its goals, not the work it is for. */
   checkIn: boolean;
+  schedule?: string;
   optional?: boolean;
   monitor?: AutomationRule['monitor'];
 };

@@ -11,11 +11,12 @@ import { FollowDialogFrame } from '../FollowDialogFrame';
 import { useFollowView } from '../useFollowView';
 import { type Pick, ViewPicker } from './ViewPicker';
 
-type Kind = 'current' | 'next' | 'filter' | 'jql';
+type Kind = 'current' | 'next' | 'filter' | 'epic' | 'jql';
 const KINDS: readonly [Kind, string, string][] = [
   ['current', 'Current sprint', "A board's active sprint"],
   ['next', 'Next sprint', "What's planned next"],
   ['filter', 'Saved filter', 'A filter you keep in Jira'],
+  ['epic', 'Epic', 'An epic and its child tickets'],
   ['jql', 'JQL query', 'Anything else'],
 ];
 
@@ -30,19 +31,27 @@ export function FollowViewDialog(props: FollowDialogProps) {
   const [jql, setJql] = useState('');
   const [typedName, setTypedName] = useState('');
   const [checkedJql, setCheckedJql] = useState('');
+  const [key, setKey] = useState('');
+  const epic = key.trim().toUpperCase();
   const filter = kind === 'filter';
   const query: ViewQuery | undefined =
-    kind === 'jql'
-      ? checkedJql.trim()
-        ? { jql: checkedJql.trim() }
+    kind === 'epic'
+      ? /^[A-Z][A-Z0-9_]*-[1-9]\d*$/.test(epic)
+        ? { jql: `(key = ${epic} OR parent = ${epic})` }
         : undefined
-      : picked && (filter ? { filter: picked.id } : { board: Number(picked.id), sprint: kind });
+      : kind === 'jql'
+        ? checkedJql.trim()
+          ? { jql: checkedJql.trim() }
+          : undefined
+        : picked && (filter ? { filter: picked.id } : { board: Number(picked.id), sprint: kind });
   const base =
-    kind === 'jql'
-      ? 'JQL view'
-      : filter
-        ? (picked?.name ?? 'Saved filter')
-        : `${picked?.name ?? 'Board'} ${kind === 'next' ? 'next sprint' : 'sprint'}`;
+    kind === 'epic'
+      ? `Epic ${epic}`
+      : kind === 'jql'
+        ? 'JQL view'
+        : filter
+          ? (picked?.name ?? 'Saved filter')
+          : `${picked?.name ?? 'Board'} ${kind === 'next' ? 'next sprint' : 'sprint'}`;
   const { views, view, name, suggested, acting, follow, toggles } = useFollowView(
     props.onFollowed,
     query,
@@ -58,9 +67,11 @@ export function FollowViewDialog(props: FollowDialogProps) {
       name={name}
       words={{ query: 'the JQL Mesa sends' }}
       waiting={
-        kind === 'jql'
-          ? 'Type a query, then click outside it to count its tickets.'
-          : 'Pick a board or filter.'
+        kind === 'epic'
+          ? 'Enter an epic key, such as APP-142.'
+          : kind === 'jql'
+            ? 'Type a query, then click outside it to count its tickets.'
+            : 'Pick a board or filter.'
       }
       labels={{ mine: 'Only my tickets', hideDone: 'Hide done tickets' }}
       {...toggles}
@@ -90,7 +101,14 @@ export function FollowViewDialog(props: FollowDialogProps) {
           </button>
         ))}
       </fieldset>
-      {kind === 'jql' ? (
+      {kind === 'epic' ? (
+        <Input
+          aria-label="Epic key"
+          placeholder="Epic key, e.g. APP-142"
+          value={key}
+          onChange={(event) => setKey(event.target.value)}
+        />
+      ) : kind === 'jql' ? (
         <Textarea
           aria-label="JQL"
           placeholder="project = HB AND labels = backend"

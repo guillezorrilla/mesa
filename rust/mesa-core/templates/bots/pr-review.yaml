@@ -26,8 +26,6 @@ rules:
       the change misses, and what a reader would get wrong. Draft each as a comment on its line with
       mesa prs draft; never post, approve or merge. Then tell me in three lines whether it is ready
       for me and where to look first.
-checkIns:
-  weekly: 0 9 * * 5
 permissionMode: trust
 needs: [forge]
 avatar: fox-purple

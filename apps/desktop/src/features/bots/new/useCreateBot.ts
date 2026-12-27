@@ -44,12 +44,12 @@ export function useCreateBot(bots: Bots, bot: NewBot, runsWith: RunsWith) {
                 ...start,
                 template: template.id,
                 advisorMode: bot.advisorMode,
-                monitor: template.rules.some((rule) => rule.monitor),
+                defaultsOn:
+                  template.rules.some((rule) => rule.monitor) || template.id === 'ticket-triage',
+                schedules: bot.schedules,
+                updateTickets: bot.updateTickets,
                 watch: bot.watch.trim() || undefined,
-                channel:
-                  bot.monitor && bot.channel !== (bot.monitor.channel ?? '')
-                    ? bot.channel
-                    : undefined,
+                sources: bot.monitor ? bot.sources : undefined,
                 view: bot.view || undefined,
                 advises:
                   bot.advisor && bot.advises !== 'this' ? (bot.advises ?? undefined) : undefined,

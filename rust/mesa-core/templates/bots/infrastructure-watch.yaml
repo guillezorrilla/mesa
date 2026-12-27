@@ -1,11 +1,11 @@
 id: infrastructure-watch
 group: Monitoring
 name: Infrastructure Watch
-pitch: Connects Google Cloud alerts to affected services and recent deployments.
+pitch: Connects infrastructure alerts to affected services and recent deployments.
 purpose: >-
-  Triage Google Cloud Monitoring incidents. Use only authorized read access. Explain which observations support the suspected cause.
+  Triage infrastructure incidents. Use only authorized read access. Explain which observations support the suspected cause.
 does:
-  - Checks new and escalating Google Cloud alerts
+  - Checks new and escalating infrastructure alerts
   - Correlates affected services with errors and recent deployments
   - Reports impact, uncertainty and the next safe check
 goals:
@@ -16,13 +16,13 @@ goals:
         target: "0"
 rules:
   - name: gcp
-    note: Check GCP using the selected agent's connection
+    note: Check for new or worsening incidents
     when: cron
     cron: '*/15 * * * *'
     monitor:
       source: GCP
       response: investigate
     prompt: >-
-      Check new, reopened or worsening Cloud Monitoring incidents for this project. Correlate services with recent deployments and error spikes where access permits. Report recoveries. Do not change infrastructure, alert policies or IAM.
+      Check new, reopened or worsening infrastructure incidents for this project. Correlate services with recent deployments and error spikes where access permits. Report recoveries. Do not change infrastructure, alert policies or IAM.
 permissionMode: trust
 avatar: panda-teal

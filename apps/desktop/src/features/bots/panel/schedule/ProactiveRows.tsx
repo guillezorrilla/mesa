@@ -4,6 +4,7 @@ import { CalendarCheck, CalendarDays, CalendarRange, HeartPulse } from 'lucide-r
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { describeTiming, timingOf } from '@/features/automations/rules/timing';
 import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
@@ -39,6 +40,22 @@ export function ProactiveRows({
       if (await run(command, ...args)) await onChanged();
       return undefined;
     });
+  const checkIn = (preset: 'daily' | 'weekly' | 'monthly', fallback: string) => {
+    const rule = bot.rules.find((r) => r.preset === preset);
+    return {
+      when: rule?.cron ? describeTiming(timingOf(rule.cron)).summary : fallback,
+      onSwitch: (on: boolean) => {
+        if (rule) change(on ? 'automations.enable' : 'automations.disable', { name: rule.name });
+        else
+          change('bots.checkin', {
+            name,
+            preset,
+            value: on ? (preset === 'weekly' ? 'monday' : 'on') : 'off',
+          });
+      },
+    };
+  };
+  const weeklyRule = bot.rules.find((rule) => rule.preset === 'weekly');
   return (
     <FoldGroup name="Works on its own">
       <Muted size="xs" className="pb-1">
@@ -79,32 +96,23 @@ export function ProactiveRows({
         <WakeRow
           icon={CalendarCheck}
           name="Daily check-in"
-          when="Every day"
+          {...checkIn('daily', 'Every day')}
           scheduler={scheduler}
           runs={proactive.daily}
           on={wakes(proactive.daily)}
           disabled={disabled}
-          onSwitch={(on) =>
-            change('bots.checkin', { name, preset: 'daily', value: on ? 'on' : 'off' })
-          }
         />
         <WakeRow
           icon={CalendarDays}
           name="Weekly check-in"
-          when={`${upperFirst(weekly.weekday ?? 'monday')}s`}
+          {...checkIn('weekly', 'Mondays')}
           scheduler={scheduler}
           runs={weekly}
           on={wakes(weekly)}
           disabled={disabled}
-          onSwitch={(on) =>
-            change('bots.checkin', {
-              name,
-              preset: 'weekly',
-              value: on ? (weekly.weekday ?? 'monday') : 'off',
-            })
-          }
           control={
-            wakes(weekly) && (
+            wakes(weekly) &&
+            (!weeklyRule || /^0 9 \* \* [0-6]$/.test(weeklyRule.cron ?? '')) && (
               <NativeSelect
                 size="sm"
                 aria-label="Weekly check-in day"
@@ -127,14 +135,11 @@ export function ProactiveRows({
         <WakeRow
           icon={CalendarRange}
           name="Monthly check-in"
-          when="Every month"
+          {...checkIn('monthly', 'Every month')}
           scheduler={scheduler}
           runs={proactive.monthly}
           on={wakes(proactive.monthly)}
           disabled={disabled}
-          onSwitch={(on) =>
-            change('bots.checkin', { name, preset: 'monthly', value: on ? 'on' : 'off' })
-          }
         />
       </ul>
       {aimless && (

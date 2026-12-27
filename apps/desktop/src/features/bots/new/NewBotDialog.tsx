@@ -58,6 +58,8 @@ export function NewBotDialog(props: {
     <BotDialogFrame
       testId="new-bot-dialog"
       title="New bot"
+      dirty={bot.dirty}
+      panelKey={choice && ('id' in choice ? choice.id : choice.kind)}
       description="Makes a named agent that keeps one chat and its own memory."
       onCancel={cancel}
       onSubmit={create}
@@ -72,8 +74,9 @@ export function NewBotDialog(props: {
                   ? 'Choose where to chat with this bot. A saved view works in General too.'
                   : 'Its chat runs in this project. Its workers can start in any project.'}
             </Muted>
-            <div className="-mx-2 w-[calc(100%+1rem)]">
+            <div className="-mx-2 grid w-[calc(100%+1rem)] min-w-0 gap-x-4 @lg:grid-cols-2">
               <ProjectField
+                compact
                 label={bot.advisor || bot.tickets ? 'Chat' : 'Project'}
                 projects={props.projects}
                 general
@@ -82,6 +85,7 @@ export function NewBotDialog(props: {
               />
               {!company && (
                 <ModelField
+                  compact
                   label="Agent"
                   agents="bot"
                   // An advisor gets another agent than its authors'.
@@ -136,7 +140,7 @@ export function NewBotDialog(props: {
           onRetry={bot.retry}
         />
       ) : bot.reading ? (
-        <Muted>Checking the template...</Muted>
+        <Muted>Checking the template…</Muted>
       ) : template ? (
         <TemplatePanel
           bot={bot}
@@ -155,7 +159,7 @@ export function NewBotDialog(props: {
       ) : looks ? (
         <SessionsPanel bot={bot} />
       ) : (
-        <Muted>Reading the templates...</Muted>
+        <Muted>Reading the templates…</Muted>
       )}
     </BotDialogFrame>
   );

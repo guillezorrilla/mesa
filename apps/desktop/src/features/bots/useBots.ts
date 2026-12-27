@@ -43,6 +43,8 @@ export function useBots(props: {
   // Optional: before a profile exists there is no bot to list, and that is no failure.
   const { data, error, refresh } = useOptional('bots.list');
   useSessionEvents(() => void refresh());
+  // Load the local catalog once. Project-specific connection checks can take seconds.
+  const catalog = useOptional('bots.templates', {}).data?.templates;
   const off = botsOff(useCommand('config.get').data);
   const [dialog, setDialog] = useState<BotDialogView>();
   const [starting, setStarting] = useState<readonly string[]>([]);
@@ -53,6 +55,7 @@ export function useBots(props: {
     const owner = new Map(sessions.map((row) => [row.id, row.managed ? row.bot : undefined]));
     return {
       bots,
+      catalog,
       /** Why there is no new bot and nothing of one starts: the company turned them off. */
       off,
       sessions,
@@ -104,7 +107,7 @@ export function useBots(props: {
       openView: navigateLatest,
       refresh,
     };
-  }, [bots, off, sessions, starting, dialog, navigateLatest, run, toast, refresh]);
+  }, [bots, catalog, off, sessions, starting, dialog, navigateLatest, run, toast, refresh]);
 }
 
 export type Bots = ReturnType<typeof useBots>;

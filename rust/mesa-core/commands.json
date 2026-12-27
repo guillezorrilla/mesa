@@ -843,11 +843,23 @@
         },
         "enable": {
           "type": "string",
-          "description": "Rules to switch on, such as failed-check,weekly. Defaults to shipped monitors only. Use --enable= for none."
+          "description": "Rules to switch on, such as failed-check,weekly. Defaults to shipped monitors and Ticket triage change checks. Use --enable= for none."
         },
         "watch": {
           "type": "string",
           "description": "What to watch with a monitor template, such as a job, workflow or service"
+        },
+        "schedules": {
+          "type": "string",
+          "description": "JSON object mapping timed template rule names to five-field cron schedules"
+        },
+        "update-tickets": {
+          "type": "boolean",
+          "description": "With Ticket triage, ask the agent to update related descriptions and links instead of drafting in chat"
+        },
+        "sources": {
+          "type": "string",
+          "description": "Replace the monitor sources with a JSON array of objects, each with source and optional scope, server or channel"
         },
         "channel": {
           "type": "string",

@@ -482,7 +482,7 @@ Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tm
 
 ## bots
 
-### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--watch <string>] [--channel <string>] [--advisor-mode <string>] [--advises <string>] [--view <string>] [--connect-later] [--dry-run]`
+### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--watch <string>] [--schedules <string>] [--update-tickets] [--sources <string>] [--channel <string>] [--advisor-mode <string>] [--advises <string>] [--view <string>] [--connect-later] [--dry-run]`
 
 Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
 
@@ -494,8 +494,11 @@ Make a bot: a named agent with goals, a purpose and a memory of its own, kept in
 - `--model <string>`: The model of its Home session; default: the agent's own
 - `--effort <string>`: The effort of its Home session; default: the agent's own
 - `--template <string>`: Start from a template (mesa bots templates) with its goal, purpose and rules
-- `--enable <string>`: Rules to switch on, such as failed-check,weekly. Defaults to shipped monitors only. Use --enable= for none.
+- `--enable <string>`: Rules to switch on, such as failed-check,weekly. Defaults to shipped monitors and Ticket triage change checks. Use --enable= for none.
 - `--watch <string>`: What to watch with a monitor template, such as a job, workflow or service
+- `--schedules <string>`: JSON object mapping timed template rule names to five-field cron schedules
+- `--update-tickets`: With Ticket triage, ask the agent to update related descriptions and links instead of drafting in chat
+- `--sources <string>`: Replace the monitor sources with a JSON array of objects, each with source and optional scope, server or channel
 - `--channel <string>`: Read a monitor template's alerts from this Slack channel through the agent
 - `--advisor-mode <string>`: With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)
 - `--advises <string>`: With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project

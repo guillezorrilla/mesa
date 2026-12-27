@@ -162,8 +162,12 @@ fn listed(rule: &Value) -> String {
         "skill" => format!("run skill {}", s("skill")),
         "send" => format!("message session {}", s("session")),
         "open" => "open a session".to_owned(),
-        "ask" => match rule["monitor"]["source"].as_str() {
-            Some(source) => format!("ask {} to check {source}", s("bot")),
+        "ask" => match rule.get("monitor") {
+            Some(monitor) => format!(
+                "ask {} to check {}",
+                s("bot"),
+                crate::automations::monitor::names(monitor)
+            ),
             None => format!("ask {}", s("bot")),
         },
         _ => "refresh sources".to_owned(),

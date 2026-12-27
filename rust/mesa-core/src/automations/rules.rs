@@ -441,7 +441,7 @@ pub(crate) fn rule_schema() -> S {
         ("pr", opt(Enum(PR_EVENTS))),
         ("view", opt(trimmed(60))),
         ("savedView", opt(trimmed(60))),
-        ("changes", opt(Enum(&["0 9 * * *"]))),
+        ("changes", opt(trimmed(200))),
         ("run", Enum(&["skill", "send", "open", "refresh", "ask"])),
         ("bot", opt(trimmed(40))),
         ("skill", opt(trimmed(usize::MAX))),
@@ -530,17 +530,22 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
             "A monitor needs a schedule or event file and something to watch".into(),
         ));
     }
-    if rule["monitor"]["source"] == "Webhook" && when != "file" {
+    if when != "file"
+        && super::monitor::sources(&rule["monitor"])
+            .iter()
+            .any(|row| row["source"] == "Webhook")
+    {
         issues.push(("monitor", "A webhook needs a local relay file".into()));
     }
     if rule["monitor"]["response"] == "pr" && rule["project"] == GENERAL_PROJECT {
         issues.push(("project", "Choose a project for a draft PR".into()));
     }
-    if when == "cron"
-        && let Some(cron) = rule["cron"].as_str().filter(|c| !c.is_empty())
-        && crate::automations::cron::fields(cron).is_none()
-    {
-        issues.push(("cron", "invalid five-field numeric cron".to_owned()));
+    for key in ["cron", "changes"] {
+        if let Some(cron) = rule[key].as_str().filter(|c| !c.is_empty())
+            && crate::automations::cron::fields(cron).is_none()
+        {
+            issues.push((key, "invalid five-field numeric cron".to_owned()));
+        }
     }
     issues
 }

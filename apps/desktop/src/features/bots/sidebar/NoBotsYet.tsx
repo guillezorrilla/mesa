@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { Muted } from '@/components/text/Muted';
 import { SchedulerStep } from '@/features/automations/scheduler/SchedulerStep';
 import { useScheduler } from '@/features/automations/scheduler/useScheduler';
-import { useCommand, useOptional } from '@/lib/calls/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import { useKept } from '@/lib/keptValue';
 import { LiveActions } from '@/lib/place/LiveActions';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
@@ -21,7 +21,7 @@ export function NoBotsYet({ bots }: { bots: Bots }) {
   const [closed, setClosed] = useKept('mesa.schedulerReminder');
   // Before the profile is made, its setup comes first.
   const setUp = !!useCommand('config.get').data;
-  const templates = useOptional('bots.templates', {}).data?.templates ?? [];
+  const templates = bots.catalog ?? [];
   const shown = SHOWN.flatMap((id) => templates.find((each) => each.id === id) ?? []);
   // Only a reminder here: New bot, a bot's panel and Automations ask for it where it is needed.
   const reminder = setUp && !closed && (

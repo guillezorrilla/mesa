@@ -118,10 +118,13 @@ pub(crate) fn rules_of(template: &Value, bot: &Value) -> Vec<Value> {
         {
             rule["project"] = json!(crate::bots::advisor::advises::PROJECTS);
         }
-        rule["name"] = json!(rules::preset_name(
-            name,
+        // Keep the original short name for --enable, even when the selected tools change.
+        let suffix = if template["source"] == "shipped" && given["monitor"]["sources"].is_array() {
+            "monitor"
+        } else {
             given["name"].as_str().unwrap_or_default()
-        ));
+        };
+        rule["name"] = json!(rules::preset_name(name, suffix));
         rule
     });
     let (checkins, _) = bot_file::checkins(template);
@@ -234,7 +237,11 @@ mod tests {
         for (from, to, why) in [
             ("id: pr-review", "id: PR review", "slug"),
             ("pr: review-asked", "pr: merged", "pr"),
-            ("weekly:", "yearly:", "check-in yearly"),
+            (
+                "group: Code",
+                "group: Code\ncheckIns:\n  yearly: 0 9 * * 1",
+                "check-in yearly",
+            ),
             ("needs: [forge]", "needs: [fax]", "needs"),
             ("avatar: fox-purple", "avatar: newt-plum", "newt-plum"),
             ("group: Code", "colour: Code", "group"),

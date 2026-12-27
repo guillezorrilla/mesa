@@ -131,9 +131,10 @@ test('the tour makes the first bot, gives it a routine, and shows Slack and pull
   expect(tab()).toBe('Schedule');
 
   await click(button('Set up a morning question'));
-  const field = (id: string) => document.querySelector<HTMLInputElement>(`#automation-${id}`);
-  expect(field('name')?.value).toBe('ci-failures morning');
-  expect(field('repeat')?.value).toBe('weekdays');
+  expect(document.querySelector<HTMLInputElement>('#automation-name')?.value).toBe(
+    'ci-failures morning',
+  );
+  expect(button('Weekdays at 09:00')).toBeDefined();
   await click(button('Add rule'));
   const rule = JSON.parse(String(ran('automations add')[0]?.at(-1)));
   expect(rule).toMatchObject({ bot: 'ci-failures', cron: '0 9 * * 1-5', run: 'ask' });

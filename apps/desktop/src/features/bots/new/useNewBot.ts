@@ -1,6 +1,7 @@
 import type { BotSuggestion, BotTemplate, ProjectRow } from '@mesa/core';
-import { GENERAL_PROJECT } from '@mesa/core/browser';
+import { GENERAL_PROJECT, type MonitorSource, monitorSources } from '@mesa/core/browser';
 import { useState } from 'react';
+import { sourcesReady } from '@/features/automations/rules/monitors/sources';
 import { useCommand, useCommandWhen, useOptional, useRun } from '@/lib/calls/useCommand';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { botLabel, botName, freeTitle, nameFromGoal } from '../botName';
@@ -28,7 +29,9 @@ type Draft = {
   advisorMode?: BotTemplate['advisorMode'];
   view?: string;
   watch?: string;
-  channel?: string;
+  sources?: MonitorSource[];
+  schedules?: Record<string, string>;
+  updateTickets?: boolean;
 };
 
 /**
@@ -113,6 +116,7 @@ export function useNewBot(props: {
   const monitors = template?.rules.filter((rule) => rule.monitor);
   const monitor = monitors?.length === 1 ? monitors[0]?.monitor : undefined;
   const draft = (choice && drafts[keyOf(choice)]) ?? {};
+  const sources = draft.sources ?? (monitor ? monitorSources(monitor) : []);
   const advisor = choice?.kind === 'template' && template?.id === ADVISOR;
   const general = project === GENERAL_PROJECT;
   const advises =
@@ -145,7 +149,8 @@ export function useNewBot(props: {
       ? `There is a bot named ${name} already.`
       : undefined;
   return {
-    templates: listed,
+    templates: templates?.templates ?? props.bots.catalog ?? [],
+    checking: !read.data && !read.error,
     broken: templates?.broken ?? [],
     look,
     suggestions,
@@ -174,7 +179,10 @@ export function useNewBot(props: {
     view,
     watch: draft.watch ?? '',
     monitor,
-    channel: draft.channel ?? monitor?.channel ?? '',
+    sources,
+    schedules: draft.schedules ?? {},
+    updateTickets: draft.updateTickets ?? false,
+    dirty: Object.keys(drafts).length > 0,
     tickets,
     reading: choice?.kind === 'template' && !read.data,
     failure: read.error,
@@ -193,6 +201,7 @@ export function useNewBot(props: {
             (!!template &&
               (template.available || later) &&
               (choice?.kind !== 'template' || (!!read.data && !read.error)) &&
+              (!monitor || sourcesReady(sources)) &&
               (!advisor || advises !== null) &&
               (!tickets || !general || !!view) &&
               (!view || views.data?.some((v) => v.name === view)))) &&

@@ -1,4 +1,5 @@
 import { AGENT_LABELS } from '../agents/names.js';
+import { monitorSources } from './monitor.js';
 import type { AutomationRule } from './schema.js';
 
 const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -54,14 +55,18 @@ function ticketWords({ view, project, savedView, changes }: AutomationRule) {
 }
 
 function monitorWords(monitor: NonNullable<AutomationRule['monitor']>) {
-  const via = monitor.channel ? ` in Slack ${monitor.channel}` : '';
+  const sources = monitorSources(monitor)
+    .map((row) =>
+      [row.source, row.scope, row.channel && `in Slack ${row.channel}`].filter(Boolean).join(' '),
+    )
+    .join(', ');
   const response = {
     report: 'report changes',
     investigate: 'investigate',
     ticket: 'file a ticket',
     pr: 'propose a draft PR',
   };
-  return `check ${monitor.source}${via} and ${response[monitor.response]}`;
+  return `check ${sources} and ${response[monitor.response]}`;
 }
 
 /** A rule as one sentence: when it fires, what it does, and whether it asks first. */

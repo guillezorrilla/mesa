@@ -1,7 +1,7 @@
 id: ticket-triage
 group: Planning
 name: Ticket triage
-pitch: Finds missing details in new tickets. Optionally checks for changes that affect related tickets.
+pitch: Finds missing details in new tickets. Checks for changes that affect related tickets.
 purpose: >-
   Make tickets in the selected view ready to pick up. Suggest changes in chat, never edit tickets.
 does:
@@ -26,7 +26,7 @@ rules:
   - name: related-changes
     when: ticket
     changes: 0 9 * * *
-    note: Checks up to 10 changed tickets, including Jira epics, and drafts updates in chat. No changes, no agent run.
+    note: Checks up to 10 changed tickets. Skips the run if nothing changed.
     prompt: >-
       Review the changed tickets below together. Group by epic. Check whether changes to scope,
       dependencies or acceptance criteria affect the epic or its other tickets. Use mesa tickets show

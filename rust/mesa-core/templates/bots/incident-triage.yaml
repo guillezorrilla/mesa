@@ -1,22 +1,22 @@
 id: incident-triage
 group: Monitoring
 name: Incident Triage
-pitch: Groups new Sentry errors and regressions by impact and likely cause.
+pitch: Groups new errors and regressions by impact and likely cause.
 purpose: >-
-  Investigate Sentry issues with stack traces, affected releases and event frequency. Identify the likely owner and next action.
+  Investigate errors with stack traces, affected releases and event frequency. Identify the likely owner and next action.
 does:
   - Checks new and regressed issues
   - Groups related errors and estimates affected users
   - Ranks incidents by impact and links supporting evidence
 goals:
-  - text: New Sentry incidents are prioritized by user impact
+  - text: New incidents are prioritized by user impact
     milestones:
       - text: Each high-impact incident has a next step
         measure: untriaged high-impact incidents
         target: "0"
 rules:
   - name: sentry
-    note: Check Sentry using the selected agent's connection
+    note: Check for new and recurring errors
     when: cron
     cron: '*/15 * * * *'
     monitor:
