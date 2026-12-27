@@ -313,13 +313,7 @@ fn quote(call: &Call, id: &str, asked: &Value) -> Result<Value, String> {
 /// changes.ts `previewFile`: a file's text, or else its image under IMAGE_BYTES.
 fn preview_file(call: &Call, id: &str, path: &str) -> Result<Value, String> {
     let not_text = match git(call, id, &["files", "read"], &[path]) {
-        Ok(file) if file["text"].as_str().is_some_and(|t| t.len() > TEXT_BYTES) => {
-            return Err(format!("{path} is over 200 KB, too large for the phone"));
-        }
-        Ok(file) => {
-            let revision = &file["revision"];
-            return Ok(json!({"kind": "text", "text": file["text"], "revision": revision}));
-        }
+        Ok(file) => return text_preview(&file, path),
         Err(message) => message,
     };
     let (_, root) = checkout(call, id).map_err(|_| not_text.clone())?;
@@ -348,11 +342,28 @@ fn checkout(call: &Call, id: &str) -> Result<(String, String), String> {
     Ok((project, root))
 }
 
-/// The phone's edit of a text file of the session's checkout, with a receipt when it was saved.
+fn text_preview(file: &Value, path: &str) -> Result<Value, String> {
+    if file["text"].as_str().is_some_and(|t| t.len() > TEXT_BYTES) {
+        return Err(format!("{path} is over 200 KB, too large for the phone"));
+    }
+    let root = file["checkout"]["path"]
+        .as_str()
+        .ok_or("missing checkout")?;
+    let digest = file["revision"].as_str().ok_or("missing file revision")?;
+    let revision = format!("{}{digest}", file_prefix(root, path));
+    Ok(json!({"kind": "text", "text": file["text"], "revision": revision}))
+}
+
+/// Bind the opaque phone revision to the canonical checkout and file the read actually used.
+fn file_prefix(root: &str, path: &str) -> String {
+    let key = crate::shared::hash::sha256(format!("{root}\0{path}").as_bytes());
+    format!("{key}:")
+}
+
+/// The phone's edit of a text file of the session's checkout, with a receipt for an actual write.
 fn write(call: &Call, id: &str, path: &str, text: &str, revision: &str) -> Result<Value, String> {
     let (project, root) = checkout(call, id)?;
-    let saved = save(&root, path, text, revision)?;
-    if saved["status"] == "saved" {
+    save(&root, path, text, revision, |digest| {
         let action = crate::receipts::write::Action {
             kind_type: "action",
             kind: "phone",
@@ -360,32 +371,48 @@ fn write(call: &Call, id: &str, path: &str, text: &str, revision: &str) -> Resul
             project: Some(project),
             session: Some(id.to_owned()),
             inputs: json!({"via": "phone", "session": id, "path": path}),
-            outputs: json!({"path": path, "revision": saved["revision"]}),
+            outputs: json!({"path": path, "revision": digest}),
             ..Default::default()
         };
         // The file is saved either way.
         let _ = crate::receipts::write::record(call, action);
-    }
-    Ok(saved)
+    })
 }
 
 /// `text` written over file `path` under `root`, as `mesa files write` does, or `stale` when it is no
 /// longer the `revision` the phone read.
-fn save(root: &str, path: &str, text: &str, revision: &str) -> Result<Value, String> {
+fn save(
+    root: &str,
+    path: &str,
+    text: &str,
+    revision: &str,
+    record: impl FnOnce(&str),
+) -> Result<Value, String> {
     use crate::projects::files::{Changed, change};
     if text.len() > TEXT_BYTES {
         return Err(format!("{path} is over 200 KB, too large for the phone"));
     }
+    let prefix = file_prefix(root, path);
+    let Some(expected) = revision.strip_prefix(&prefix) else {
+        return Ok(json!({"status": "stale"}));
+    };
     let folder = json!({"path": root});
-    match change("write", folder, path, "", text, Some(revision)) {
-        Ok(saved) => Ok(json!({"status": "saved", "revision": saved["revision"]})),
-        // This very text, by an earlier send of this save whose answer was lost.
-        Err(Changed::Stale(_, now)) if now == crate::shared::hash::sha256(text.as_bytes()) => {
-            Ok(json!({"status": "saved", "revision": now}))
+    let digest = match change("write", folder, path, "", text, Some(expected)) {
+        Ok(saved) => {
+            let digest = saved["revision"].as_str().ok_or("missing file revision")?;
+            record(digest);
+            digest.to_owned()
         }
-        Err(Changed::Stale(..)) => Ok(json!({"status": "stale"})),
-        Err(Changed::Refused((_, message))) => Err(message),
-    }
+        // This very text, by an earlier send of this save whose answer was lost.
+        Err(Changed::Stale {
+            revision,
+            same_text: true,
+            ..
+        }) => revision,
+        Err(Changed::Stale { .. }) => return Ok(json!({"status": "stale"})),
+        Err(Changed::Refused((_, message))) => return Err(message),
+    };
+    Ok(json!({"status": "saved", "revision": format!("{prefix}{digest}")}))
 }
 
 #[cfg(test)]
@@ -400,25 +427,60 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let out = dir.join("harbor.txt");
         std::fs::write(&out, "harbor\n").unwrap();
-        std::fs::write(root.join("README.md"), "one\n").unwrap();
         std::os::unix::fs::symlink(&out, root.join("link.txt")).unwrap();
         std::os::unix::fs::symlink(&dir, root.join("up")).unwrap();
         let at = root.to_str().unwrap();
         let of = |text: &str| crate::shared::hash::sha256(text.as_bytes());
+        let no_receipt = |_: &str| panic!("no edit was made");
 
         for path in ["../harbor.txt", "link.txt", "up/harbor.txt"] {
-            assert!(save(at, path, "gone\n", &of("harbor\n")).is_err(), "{path}");
+            let revision = format!("{}{}", file_prefix(at, path), of("harbor\n"));
+            assert!(
+                save(at, path, "gone\n", &revision, no_receipt).is_err(),
+                "{path}"
+            );
         }
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "harbor\n");
 
-        let saved = save(at, "README.md", "two\n", &of("one\n")).unwrap();
-        assert_eq!(saved, json!({"status": "saved", "revision": of("two\n")}));
-        assert_eq!(save(at, "README.md", "two\n", &of("one\n")).unwrap(), saved);
-        let stale = save(at, "README.md", "three\n", &of("one\n")).unwrap();
-        assert_eq!(stale["status"], "stale");
-        assert!(save(at, "README.md", &"a".repeat(TEXT_BYTES + 1), &of("two\n")).is_err());
-        let kept = std::fs::read_to_string(root.join("README.md")).unwrap();
-        assert_eq!(kept, "two\n");
+        let path = "README.md";
+        let other = dir.join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        for mark in ["", "\u{feff}"] {
+            let before = format!("{mark}one\n");
+            let after = format!("{mark}two\n");
+            std::fs::write(root.join(path), &before).unwrap();
+            std::fs::write(other.join(path), &before).unwrap();
+            let read = crate::projects::files::read_whole(json!({"path": at}), path)
+                .unwrap()
+                .unwrap();
+            let preview = text_preview(&read, path).unwrap();
+            assert_eq!(preview["text"], "one\n");
+            let rev = preview["revision"].as_str().unwrap();
+            let moved = save(other.to_str().unwrap(), path, "two\n", rev, no_receipt).unwrap();
+            assert_eq!(moved["status"], "stale");
+            assert_eq!(std::fs::read_to_string(other.join(path)).unwrap(), before);
+
+            let mut receipts = Vec::new();
+            let mut send =
+                || save(at, path, "two\n", rev, |r| receipts.push(r.to_owned())).unwrap();
+            let saved = send();
+            assert_eq!(saved["status"], "saved");
+            assert_eq!(send(), saved);
+            assert_eq!(receipts, [of(&after)]);
+            assert_eq!(std::fs::read_to_string(root.join(path)).unwrap(), after);
+            let stale = save(at, path, "three\n", rev, no_receipt).unwrap();
+            assert_eq!(stale["status"], "stale");
+            let next = saved["revision"].as_str().unwrap();
+            assert!(save(at, path, &"a".repeat(TEXT_BYTES + 1), next, no_receipt).is_err());
+            assert_eq!(
+                save(at, path, "three\n", next, |_| {}).unwrap()["status"],
+                "saved"
+            );
+            assert_eq!(
+                std::fs::read_to_string(root.join(path)).unwrap(),
+                format!("{mark}three\n")
+            );
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -31,10 +31,10 @@ export function StaleFileDialog({
     <Dialog open={open} onOpenChange={(to) => !to && onKeep()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>This file changed on your Mac</DialogTitle>
+          <DialogTitle>This file or its checkout changed</DialogTitle>
           <DialogDescription>
-            The session edited it after you opened it. Nothing was saved, and your text is still
-            here.
+            Nothing was saved. Opening the latest version from the session's current checkout
+            replaces your draft once the file loads.
           </DialogDescription>
         </DialogHeader>
         <Button onPress={copy}>

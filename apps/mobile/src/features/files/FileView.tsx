@@ -1,13 +1,12 @@
-import type { CallResult } from '@mesa/core/phone';
 import Pencil from 'lucide-react-native/icons/pencil';
 import { use, useState } from 'react';
 import { Screen } from '@/components/Screen';
 import { Text } from '@/components/ui/text';
-import type { MacRead } from '../mac/tryCall';
 import { BarButton } from './BarButton';
 import { FileBody } from './FileBody';
 import { FileEditor } from './FileEditor';
 import { FileTitle } from './FileTitle';
+import { afterReload, type Editing, type FileRead } from './fileReload';
 import type { TextFile } from './useFileEdit';
 
 /** A file once read: shown, with Edit for a text the Mac can save, or open in its editor. */
@@ -19,14 +18,18 @@ export function FileView({
 }: {
   id: string;
   path: string;
-  file: Promise<MacRead<CallResult<'file'>>>;
+  file: Promise<FileRead>;
   onReload: () => void;
 }) {
   const read = use(file);
   // What this screen saved, which is newer than what it read.
-  const [saved, setSaved] = useState<TextFile & { over: typeof file }>();
-  const [editing, setEditing] = useState<TextFile>();
-  const own = saved?.over === file ? saved : undefined;
+  const [saved, setSaved] = useState<TextFile & { over: typeof read.result }>();
+  const [editing, setEditing] = useState<Editing>();
+  if (editing) {
+    const next = afterReload(editing, file, read);
+    if (next !== editing) setEditing(next);
+  }
+  const own = saved?.over === read.result ? saved : undefined;
   const result = own ? { kind: 'text' as const, ...own } : read.result;
   // An older Mac names no revision, and saves nothing.
   const editable =
@@ -38,14 +41,16 @@ export function FileView({
       <FileEditor
         id={id}
         path={path}
-        file={editing}
+        file={editing.file}
+        reloading={editing.reloadFrom !== undefined}
+        reloadError={editing.error}
         onClose={() => setEditing(undefined)}
         onSaved={(now) => {
-          setSaved({ ...now, over: file });
+          setSaved({ ...now, over: read.result });
           setEditing(undefined);
         }}
         onReload={() => {
-          setEditing(undefined);
+          setEditing({ file: editing.file, reloadFrom: file });
           onReload();
         }}
       />
@@ -56,7 +61,13 @@ export function FileView({
         path={path}
         right={
           editable
-            ? () => <BarButton icon={Pencil} label="Edit" onPress={() => setEditing(editable)} />
+            ? () => (
+                <BarButton
+                  icon={Pencil}
+                  label="Edit"
+                  onPress={() => setEditing({ file: editable })}
+                />
+              )
             : undefined
         }
       />
