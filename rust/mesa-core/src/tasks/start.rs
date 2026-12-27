@@ -44,7 +44,8 @@ pub fn start(
 ) -> Option<ExitCode> {
     let json = call.json;
     let started_at = now_iso();
-    let claim = || {
+    let mut contention = std::time::Duration::ZERO;
+    let claimed = loop {
         let (verified, checked) = super::verification::before_change(call, file);
         let take = |current: Option<&Value>| {
             let (tasks, gates) = match checked(current) {
@@ -67,19 +68,23 @@ pub fn start(
                 .collect();
             Change::Next(written(next_file(tasks, gates)), task)
         };
-        if verified {
-            crate::shared::state::change_json_now(file, take)
-        } else {
-            change_json(file, take)
+        if !verified {
+            break change_json(file, take);
         }
-    };
-    // A snapshot taken before waiting for the lock cannot authorize a later start.
-    let claimed = claim()
-        .or_else(|| {
-            drop(crate::shared::state::Lock::take_file(file)?);
-            claim()
-        })
-        .unwrap_or_else(|| Err(crate::profile::fresh::unchanged(file)));
+        let since = std::time::Instant::now();
+        match crate::shared::state::change_json_now(file, take) {
+            Some(Err(failure)) if failure.code == "locked" => {}
+            Some(result) => break Some(result),
+            None if crate::shared::state::Lock::take_file(file).is_none() => break None,
+            None => {}
+        }
+        // Refresh after a collision. Git and file reads do not spend the lock wait budget.
+        contention += since.elapsed();
+        if contention >= std::time::Duration::from_secs(2) {
+            break None;
+        }
+    }
+    .unwrap_or_else(|| Err(crate::profile::fresh::unchanged(file)));
     let before = match claimed {
         Ok(task) => task,
         Err(failure) => return Some(failure.answer(json)),

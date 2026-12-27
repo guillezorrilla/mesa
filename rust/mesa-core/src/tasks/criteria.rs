@@ -206,7 +206,10 @@ pub(crate) fn before_replacing(
     previous: &Value,
     report: &Value,
 ) -> Result<(), Failure> {
-    if previous.get("evidence").is_none() && report.get("evidence").is_none() {
+    if previous.get("evidence").is_none()
+        && previous.get("heldTask").is_none()
+        && report.get("evidence").is_none()
+    {
         return Ok(());
     }
     let path = crate::profile::context::path_of(call, "tasks");

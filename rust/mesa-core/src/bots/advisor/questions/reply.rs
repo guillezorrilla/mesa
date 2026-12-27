@@ -82,7 +82,7 @@ pub(super) fn deliver(
     match typed(call, asker, prompt, flags) {
         Ok(sent) => {
             if all {
-                hold::unmark(call, asker)?;
+                hold::unmark(call, asker, None)?;
             }
             Ok(sent.warning)
         }

@@ -167,10 +167,20 @@ pub(super) fn before_change<'a>(
             let mut checked = HashMap::new();
             for mut t in tasks {
                 let id = t["id"].as_str().unwrap_or_default().to_owned();
-                if needed.contains(&id) && t.get("criteria").is_some() {
-                    let original = t["criteria"].clone();
+                if !needed.contains(&id) {
+                    continue;
+                }
+                let required: Vec<_> = t["criteria"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .filter(|(_, row)| row["required"] == true)
+                    .map(|(i, row)| (i, row.clone()))
+                    .collect();
+                if !required.is_empty() {
                     snapshot.refresh(&mut t, true);
-                    checked.insert(id, (t["worker"].clone(), original, t["criteria"].clone()));
+                    checked.insert(id, (t, required));
                 }
             }
             checked
@@ -183,15 +193,18 @@ pub(super) fn before_change<'a>(
             return Ok((tasks, gates));
         }
         for t in &mut tasks {
-            if let Some((worker, original, rows)) =
-                checked.get(t["id"].as_str().unwrap_or_default())
-            {
-                if worker != &t["worker"] || original != &t["criteria"] {
-                    return Err(crate::cli::output::Failure::usage(
+            let Some((verified, required)) = checked.get(t["id"].as_str().unwrap_or_default())
+            else {
+                continue;
+            };
+            for (i, row) in required {
+                if verified["worker"] != t["worker"] || row != &t["criteria"][*i] {
+                    return Err(crate::cli::output::Failure::new(
+                        "locked",
                         "prerequisite checks changed, try again",
                     ));
                 }
-                t["criteria"] = rows.clone();
+                t["criteria"][*i]["status"] = verified["criteria"][*i]["status"].clone();
             }
         }
         Ok((file::with_states(tasks), gates))

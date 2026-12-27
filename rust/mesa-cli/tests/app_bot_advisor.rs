@@ -445,6 +445,11 @@ fn an_advisors_claude_refuses_to_push_or_merge() {
 
 /// The criteria app case uses this family's fake forge and real advisor route.
 pub(super) fn held_evidence_survives_a_follow_up() {
+    held_evidence("signed-off");
+    held_evidence("changes");
+}
+
+fn held_evidence(verdict: &str) {
     let live = advised();
     let project = live.home.join("code/lantern-cove");
     let tree = live.home.join("trees/tide");
@@ -454,6 +459,10 @@ pub(super) fn held_evidence_survives_a_follow_up() {
     );
     let head = common::machine_moves::git(&tree, &["rev-parse", "HEAD"]);
     let mut worker = common::bots::record(&live, "work0001");
+    if verdict == "changes" {
+        worker["tmux"] =
+            json!({"socket":"mesa-default","session":"mesa","window":live.window("cat")});
+    }
     worker["task"] = json!("t-tide");
     live.session("work0001", worker.clone());
     let task = json!({"id":"t-tide","graph":"bay","spec":"Tide alarm","deps":[],
@@ -481,6 +490,11 @@ pub(super) fn held_evidence_survives_a_follow_up() {
         "t-tide",
         "{reported}"
     );
+    let show = |id: &str| live.json(&["tasks", "show", id, "--json"], &[])["data"].clone();
+    let repeat = live.json(&["report", "done", URL, "--json"], &inside_worker);
+    assert!(repeat["data"]["waits"].is_string(), "{repeat}");
+    assert_eq!(show("t-tide")["state"], "running");
+    assert_eq!(show("t-tide")["criteria"][0]["status"], "unchecked");
     let mut tasks: Value = serde_json::from_str(&live.read(file)).unwrap();
     tasks["tasks"].as_array_mut().unwrap().push(json!({"id":"t-after","graph":"bay","spec":"Follow up","deps":[],"follows":"t-tide","createdAt":"2026-01-01T11:01:00.000Z","state":"running","worker":"work0001"}));
     live.write(file, &tasks.to_string());
@@ -490,11 +504,19 @@ pub(super) fn held_evidence_survives_a_follow_up() {
         &["report", "failed", "Follow-up failed", "--json"],
         &inside_worker,
     );
-    let show = |id: &str| live.json(&["tasks", "show", id, "--json"], &[])["data"].clone();
+    if verdict == "changes" {
+        record(&live, &home_of(&live, "advisor"), verdict);
+        assert!(ledger(&live)["explicit"].get("work0001").is_none());
+        assert_eq!(show("t-after")["state"], "failed");
+        assert_eq!(show("t-tide")["state"], "running");
+        return;
+    }
     assert_eq!(show("t-after")["state"], "failed");
     assert_eq!(show("t-tide")["state"], "running");
-    // Another completion on the same PR replaces the advisor entry, not the original check.
-    live.json(&["report", "done", URL, "--json"], &inside_worker);
+    // A new completion on the same PR cannot force the original check through.
+    let follow = live.said(&["report", "done", URL, "--json"], "", &inside_worker);
+    assert_eq!(follow["error"]["code"], "usage");
+    assert_eq!(show("t-tide")["state"], "running");
     record(&live, &home_of(&live, "advisor"), "signed-off");
     let task = show("t-tide");
     assert_eq!(task["state"], "succeeded");
