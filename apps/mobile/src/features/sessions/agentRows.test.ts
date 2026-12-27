@@ -1,12 +1,12 @@
 import type { PhoneRow } from '@mesa/core/phone';
 import { expect, test } from 'vitest';
+import { projectChoices } from '../../lib/projectChoices';
 import {
   applyUpdates,
   matchesFilter,
   mergeListings,
   offeredFilter,
   placeOf,
-  projectChoices,
   type RowFilter,
 } from './agentRows';
 

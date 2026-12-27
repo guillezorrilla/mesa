@@ -83,17 +83,6 @@ export function matchesFilter(row: PhoneRow & { mac?: string }, filter: RowFilte
   );
 }
 
-/** The projects the rows name, by their label, each with how many rows it has on `mac`, or on all. */
-export function projectChoices(rows: readonly (PhoneRow & { mac?: string })[], mac?: string) {
-  const counts = new Map<string, number>();
-  for (const row of rows)
-    if (row.project)
-      counts.set(row.project, (counts.get(row.project) ?? 0) + (!mac || row.mac === mac ? 1 : 0));
-  return [...counts]
-    .map(([value, count]) => ({ value, label: projectLabel(value), count }))
-    .sort((a, b) => a.label.localeCompare(b.label));
-}
-
 /** Where a row's session runs, as its row says it: its project in words, and its Mac among several. */
 export const placeOf = (project: string | null, mac?: string) => {
   const name = project && projectLabel(project);

@@ -1,28 +1,26 @@
 import type { PhoneTicket } from '@mesa/core/phone';
-import { Pressable, View } from 'react-native';
+import Activity from 'lucide-react-native/icons/activity';
+import { ListRow } from '@/components/ListRow';
+import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { ticketDetail } from './ticketText';
+import { WorkMetadata } from '../work/WorkMetadata';
+import { ticketDetail, ticketOwner } from './ticketText';
 
-/** One ticket under its status's heading: its key, summary, whose it is and its live sessions. */
 export function TicketRow({ ticket, onPress }: { ticket: PhoneTicket; onPress: () => void }) {
-  const detail = ticketDetail(ticket);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${ticket.key}, ${ticket.summary}, ${ticket.status}, ${detail}`}
+    <ListRow
+      title={ticket.summary}
+      accessibilityLabel={`${ticket.key}, ${ticket.summary}, ${ticket.status}, ${ticketDetail(ticket)}`}
       onPress={onPress}
-      className="min-h-14 gap-0.5 bg-card px-4 py-2.5 active:bg-accent"
     >
-      <Text numberOfLines={2}>{ticket.summary}</Text>
-      <View className="flex-row items-center gap-2">
-        <Text className="font-mono text-xs text-muted-foreground">{ticket.key}</Text>
+      <WorkMetadata reference={ticket.key} person={ticketOwner(ticket)} mine={ticket.mine}>
         {ticket.sessions.length ? (
-          <View className="size-1.5 rounded-full bg-state-working" />
+          <>
+            <Icon as={Activity} className="ml-1 size-3.5 text-state-working" />
+            <Text className="text-sm text-state-working">{ticket.sessions.length} live</Text>
+          </>
         ) : null}
-        <Text numberOfLines={1} className="flex-1 text-xs text-muted-foreground">
-          {detail}
-        </Text>
-      </View>
-    </Pressable>
+      </WorkMetadata>
+    </ListRow>
   );
 }

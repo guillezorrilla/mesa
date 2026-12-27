@@ -1,9 +1,11 @@
-import { BUCKET_LABELS, type PhonePr } from '@mesa/core/phone';
-import { ALL } from '../../lib/keptChoice';
+import { BUCKET_LABELS, type PhonePr, projectLabel } from '@mesa/core/phone';
+import { ALL, keptChoice } from '../../lib/keptChoice';
+import { matchesText } from '../../lib/matchesText';
+import { projectChoices } from '../../lib/projectChoices';
 
 export type PrSection = { key: string; title: string; short: string; data: PhonePr[] };
 
-/** A bucket's name on its chip, where its heading does not fit. */
+/** A bucket's name on the picker, where its heading does not fit. */
 const SHORT: Record<keyof typeof BUCKET_LABELS, string> = {
   need: 'To review',
   updated: 'Updated',
@@ -26,7 +28,7 @@ export function groupPrs(prs: readonly PhonePr[]): PrSection[] {
 }
 
 /**
- * The bucket chips over the queue: All, then each bucket listed with how many PRs it holds; none
+ * The status options over the queue: All, then each bucket listed with how many PRs it holds; none
  * while a single bucket is listed.
  */
 export function bucketChoices(sections: readonly PrSection[]) {
@@ -34,9 +36,34 @@ export function bucketChoices(sections: readonly PrSection[]) {
   return [
     {
       value: ALL,
-      label: 'All',
+      label: 'All statuses',
       count: sections.reduce((n, section) => n + section.data.length, 0),
     },
     ...sections.map((s) => ({ value: s.key, label: s.short, count: s.data.length })),
   ];
+}
+
+/** Build both pickers before searching so a miss never hides the selected filters. */
+export function prQueue(
+  prs: readonly PhonePr[],
+  keptProject: string | undefined,
+  keptBucket: string | undefined,
+  query: string,
+) {
+  const projects = projectChoices(prs);
+  projects.unshift({ value: ALL, label: 'All projects', count: prs.length });
+  const project = keptChoice(projects, keptProject);
+  const groups = groupPrs(project === ALL ? prs : prs.filter((pr) => pr.project === project));
+  const buckets = bucketChoices(groups);
+  const bucket = keptChoice(buckets, keptBucket);
+  const sections = groups
+    .filter((group) => bucket === ALL || group.key === bucket)
+    .map((group) => ({
+      ...group,
+      data: group.data.filter((pr) =>
+        matchesText(query, pr.title, projectLabel(pr.project), `#${pr.number}`, pr.author),
+      ),
+    }))
+    .filter((group) => group.data.length);
+  return { projects, project, buckets, bucket, sections };
 }
