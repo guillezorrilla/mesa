@@ -65,7 +65,7 @@ export function useMacRead<M extends PhoneCall['method']>(
     const request = read();
     if (pull) setPulling(request);
     // Waiting inside a transition would delay unrelated actions until this Mac answers.
-    void refresh(request).then((next) => {
+    return refresh(request).then((next) => {
       if (pull) setPulling((current) => (current === request ? undefined : current));
       if (!next) return;
       startTransition(() =>

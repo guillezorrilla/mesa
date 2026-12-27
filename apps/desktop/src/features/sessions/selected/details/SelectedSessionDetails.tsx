@@ -75,7 +75,7 @@ export function SelectedSessionDetails(props: { row: ManagedRow; projectPath?: s
         </summary>
         <div
           data-testid="selected-session-details"
-          className="absolute left-0 top-full mt-2 w-96 max-w-[calc(100vw-18rem)] rounded-lg border bg-popover p-3 shadow-lg"
+          className="absolute left-0 top-full mt-2 max-h-[75vh] w-96 max-w-[calc(100vw-18rem)] overflow-y-auto rounded-lg border bg-popover p-3 shadow-lg"
         >
           <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
             <dt className="text-muted-foreground">Session ID</dt>
@@ -193,7 +193,7 @@ export function SelectedSessionDetails(props: { row: ManagedRow; projectPath?: s
               ) : opened ? (
                 <div className="grid gap-2">
                   {record?.decisions && <DecisionDeliveryField status={record.decisions} />}
-                  <DecisionAssistancePanel session={row.id} />
+                  <DecisionAssistancePanel key={row.id} session={row.id} />
                 </div>
               ) : (
                 'Open details to check'

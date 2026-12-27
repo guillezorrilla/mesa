@@ -10,11 +10,11 @@ fn with_jev() -> Live {
     live.json(&["decisions", "use", "jev", "--json"], &[]);
     live.session(
         "tidesess",
-        json!({"agentSessionId": NATIVE, "goal": "lighthouse"}),
+        json!({"agentSessionId": NATIVE, "goal": "harbour lighthouse"}),
     );
     live.write(
         "vault/projects/lantern-cove/light.md",
-        "# Lighthouse\n\nUse the lighthouse.\n",
+        "# Lighthouse\n\nUse the harbour lighthouse.\n",
     );
     live
 }
@@ -22,7 +22,7 @@ fn with_jev() -> Live {
 const NATIVE: &str = "c0ffee00-0000-4000-8000-000000000001";
 
 fn prompt(live: &Live) -> String {
-    let payload = json!({"session_id": NATIVE, "hook_event_name": "UserPromptSubmit", "prompt": "lighthouse"});
+    let payload = json!({"session_id": NATIVE, "hook_event_name": "UserPromptSubmit", "prompt": "harbour lighthouse"});
     let env = [("MESA_SESSION_ID", "tidesess")];
     let (code, out, err) = live.run(&["hook", "claude"], &payload.to_string(), &env);
     assert_eq!(code, Some(0), "{out}{err}");
@@ -102,6 +102,10 @@ fn jev_advice_is_experimental_only_when_automatic_even_for_a_ready_answer() {
     assert!(answer.get("experimental").is_none(), "{context}");
     let words = prompt(&live);
     assert!(words.contains("automatic, experimental"), "{words}");
+    assert!(
+        words.contains("light.md:") && words.contains("(modified "),
+        "{words}"
+    );
 }
 
 #[test]

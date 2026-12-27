@@ -1,12 +1,12 @@
 import { MacCallError } from '@mesa/core/phone';
-import { offlineText } from '../sessions/offlineText';
+import { heardRecently, offlineText } from '../sessions/offlineText';
 import type { MacLink } from './macLink';
 
 /**
  * A call's answer, or why there is none in words; a read that failed keeps the last answer. One
  * kept from before this run of the app says when it was given (`keptAt`).
  */
-export type MacRead<T> = { result?: T; error?: string; keptAt?: number };
+export type MacRead<T> = { result?: T; error?: string; unanswered?: boolean; keptAt?: number };
 
 /**
  * Runs `run` against the Mac and says why it failed: a Mac that does not answer is offline, as
@@ -16,16 +16,20 @@ export async function tryCall<T>(link: MacLink, run: () => Promise<T>): Promise<
   try {
     return { result: await run() };
   } catch (error) {
-    const offline = error instanceof MacCallError && error.reason !== 'failed';
+    if (!(error instanceof MacCallError) || error.reason === 'failed')
+      return { error: (error as Error).message, unanswered: false };
+    const heard = await link.lastHeard();
+    const now = Date.now();
     return {
-      error: offline ? offlineText(await link.lastHeard(), Date.now()) : (error as Error).message,
+      unanswered: error.reason === 'timeout' && heardRecently(heard, now),
+      error: offlineText(heard, now),
     };
   }
 }
 
 /** `next`, or when it failed, the last answer with `next`'s error: a screen keeps what it showed. */
 export const keepLast = async <T extends { error?: string }>(next: T, last?: Promise<T>) =>
-  next.error && last ? { ...(await last), error: next.error } : next;
+  next.error && last ? { ...(await last), ...next } : next;
 
 /** One read at a time, with one more if a change arrived after the Mac took its snapshot. */
 export function readQueue<T>() {

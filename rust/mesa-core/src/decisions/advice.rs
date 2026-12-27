@@ -72,31 +72,35 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
         automatic: true,
         seconds,
     };
-    let request = json!({"site": "relevance", "query": clip(asked, 500)});
+    let request =
+        json!({"site": "relevance", "query": crate::sessions::start::open::without_brief(asked)});
     let Done::Answer(context, _) = evaluate_with(call, session, &request, false, None, &how)?
     else {
         return None;
     };
     let evaluation = &context["evaluation"];
     let sources = context["sources"].as_array()?;
-    let top = sources.first();
+    let top = sources.iter().find(|s| s["id"] == evaluation["answer"]);
     // turnAdvice: the source the model was sure of, with its excerpt, in Mesa's fixed words.
     let advice = top
         .filter(|_| evaluation["status"] == "accepted" && evaluation["answer"] != "none")
-        .map(|top| {
+        .and_then(|top| {
             let mode = if evaluation["experimental"] == true {
                 "automatic, experimental"
             } else {
                 "automatic"
             };
             let words = format!(
-                "Mesa decision advice for this prompt ({mode}; advice only, it never acts): {}\n{} \"{}\": {}",
+                "Mesa decision advice for this prompt ({mode}; advice only, it never acts): {}\n{}:{} (modified {}) \"{}\": {}",
                 context["advice"].as_str().unwrap_or_default(),
                 top["id"].as_str().unwrap_or_default(),
+                top["line"],
+                top["modified"].as_str().unwrap_or_default(),
                 top["title"].as_str().unwrap_or_default(),
                 top["excerpt"].as_str().unwrap_or_default()
             );
-            clip(&words, ADVICE_CHARS)
+            // Never mark a truncated rule as delivered.
+            (words.chars().count() <= ADVICE_CHARS).then_some(words)
         });
     let id = session["id"].as_str()?;
     let log = crate::profile::context::path_of(call, "decisionLog");

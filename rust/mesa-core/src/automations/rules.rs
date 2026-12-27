@@ -279,6 +279,11 @@ fn followed_view(call: &Call, project: &str, view: &str) -> Result<(), Failure> 
     Err(Failure::new("usage", message))
 }
 
+/// The complete normalized definition, including the current switch position.
+pub(crate) fn revision(rule: &Value) -> String {
+    crate::shared::hash::sha256(rule.to_string().as_bytes())
+}
+
 /// `automations remove`, `enable` and `disable` (rules.ts `remove`, `setEnabled`): the rule
 /// named, case and outer spaces aside, taken out or switched under the file's lock.
 pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
@@ -293,6 +298,11 @@ pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
         Ok(match call.name.as_str() {
             "automations remove" => rules.remove(at),
             enable => {
+                if let Some(expected) = call.values.value("revision")
+                    && revision(&rules[at]) != expected
+                {
+                    return Err(Failure::usage("The rule changed. Refresh and try again."));
+                }
                 let on = enable == "automations enable";
                 let bot = bots.iter().find(|b| b["name"] == rules[at]["bot"]);
                 if on
