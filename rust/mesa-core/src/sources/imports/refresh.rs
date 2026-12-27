@@ -219,32 +219,34 @@ fn import(
     }
     let src = Sources::of(call)?;
     // Keep the last failed check separate from the last successful snapshot.
-    let unavailable = |urls: &[String], failure: Failure| {
+    let publish = |action| {
+        crate::vault::lock::with_vault_lock(Path::new(vault), || {
+            crate::receipts::write::record(call, action)
+        })
+    };
+    let unavailable = |urls: &[String], checked: &[Value], failure: Failure| {
         if call.name == "import refresh" || o.automation.is_some() {
-            let _ = crate::receipts::write::record(
-                call,
-                Action {
-                    kind_type: "action",
-                    kind: "refresh",
-                    status: "failed",
-                    summary: format!("Could not check imported sources in {project}"),
-                    project: Some(project.to_owned()),
-                    inputs: json!({}),
-                    outputs: json!({"unavailable":urls}),
-                    ..Default::default()
-                },
-            );
+            let _ = publish(Action {
+                kind_type: "action",
+                kind: "refresh",
+                status: "failed",
+                summary: format!("Could not check imported sources in {project}"),
+                project: Some(project.to_owned()),
+                inputs: json!({}),
+                outputs: json!({"unavailable":urls,"checkedItems":checked}),
+                ..Default::default()
+            });
         }
         Some(Err(failure))
     };
     let sites = match crate::sources::items::links::reached(&src)? {
         Ok(sites) => sites,
-        Err(f) => return unavailable(urls, f),
+        Err(f) => return unavailable(urls, &[], f),
     };
     let mut refs: Vec<ItemRef> = Vec::new();
     for url in urls {
         match crate::sources::items::links::resolve(url, &sites)? {
-            Err(f) => return unavailable(std::slice::from_ref(url), f),
+            Err(f) => return unavailable(std::slice::from_ref(url), &[], f),
             Ok(r) if !refs.iter().any(|seen| seen.url == r.url) => refs.push(r),
             Ok(_) => {}
         }
@@ -259,6 +261,7 @@ fn import(
     step("fetching", 0, refs.len())?;
     let mut items: Vec<(&ItemRef, Item)> = Vec::new();
     let mut skipped: Vec<&str> = Vec::new();
+    let mut unchanged = Vec::new();
     for (at, r) in refs.iter().enumerate() {
         let key = super::snapshots::identity(&super::snapshots::reference(r))?;
         let previous = revisions
@@ -266,9 +269,18 @@ fn import(
             .find(|(u, _)| *u == key)
             .map(|(_, v)| v.as_str());
         match fetch(&src, r, previous.filter(|_| changed))? {
-            Err(f) => return unavailable(std::slice::from_ref(&r.url), f),
+            Err(f) => {
+                // No new snapshots have been published. Only unchanged checks are conclusive.
+                let mut unresolved: Vec<_> =
+                    items.iter().map(|(item, _)| item.url.clone()).collect();
+                unresolved.push(r.url.clone());
+                return unavailable(&unresolved, &unchanged, f);
+            }
             Ok(Some(item)) => items.push((r, item)),
-            Ok(None) => skipped.push(&r.id),
+            Ok(None) => {
+                skipped.push(&r.id);
+                unchanged.push(super::snapshots::reference(r));
+            }
         }
         step("fetching", at + 1, refs.len())?;
     }
@@ -291,23 +303,30 @@ fn import(
             return Some(Err(f));
         }
     }
-    let mut snaps: Vec<Snap> = Vec::new();
-    for (r, item) in &items {
-        let snapshot = crate::sources::imports::snapshots::write(
-            vault,
-            project,
-            r,
-            item,
-            crate::shared::state::now_ms(),
-        )?;
-        snaps.push(Snap {
-            source: r.source.to_owned(),
-            id: r.id.clone(),
-            title: item.title.clone(),
-            url: r.url.clone(),
-            snapshot,
-        });
-    }
+    // Publish under the review lock, outside network fetches and agent calls.
+    let mut snaps = match crate::vault::lock::with_vault_lock(Path::new(vault), || {
+        let mut snaps: Vec<Snap> = Vec::new();
+        for (r, item) in &items {
+            let snapshot = crate::sources::imports::snapshots::write(
+                vault,
+                project,
+                r,
+                item,
+                crate::shared::state::now_ms(),
+            )?;
+            snaps.push(Snap {
+                source: r.source.to_owned(),
+                id: r.id.clone(),
+                title: item.title.clone(),
+                url: r.url.clone(),
+                snapshot,
+            });
+        }
+        Some(snaps)
+    }) {
+        Ok(rows) => rows?,
+        Err(f) => return Some(Err(f)),
+    };
     let fetched = snaps.len();
     let mut retried: Vec<String> = Vec::new();
     if owed {
@@ -414,11 +433,7 @@ fn import(
         inputs["changedOnly"] = json!(true);
         inputs["agent"] = json!(o.agent.as_deref().unwrap_or("claude"));
         outputs["checked"] = json!(checked);
-        outputs["checkedItems"] = json!(
-            refs.iter()
-                .map(super::snapshots::reference)
-                .collect::<Vec<_>>()
-        );
+        outputs["checkedItems"] = json!(unchanged);
         outputs["skipped"] = json!(skipped);
         outputs["refreshed"] = json!(refreshed);
         format!(
@@ -443,7 +458,10 @@ fn import(
         outputs,
         ..Default::default()
     };
-    let recorded = crate::receipts::write::record(call, action)?;
+    let recorded = match publish(action) {
+        Ok(result) => result?,
+        Err(f) => return Some(Err(f)),
+    };
     // `imported`: a line per item, then how Write notes went.
     let cells: Vec<Vec<&str>> = imported
         .iter()

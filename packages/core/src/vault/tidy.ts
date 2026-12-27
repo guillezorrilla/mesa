@@ -25,6 +25,7 @@ export type SourcePassage =
   | {
       unavailable?: false;
       snapshot: string;
+      title: string | null;
       source: string;
       item: string;
       url: string;
@@ -38,6 +39,8 @@ export type SourceReview = {
   id: string;
   project: string;
   path: string;
+  title: string;
+  otherTitle?: string;
   statement: string;
   reason: 'changed' | 'missing' | 'unknown' | 'contradiction';
   before: SourcePassage | null;

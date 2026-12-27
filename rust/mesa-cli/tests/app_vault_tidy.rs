@@ -726,6 +726,16 @@ fn conflicting_sources_need_an_explicit_choice() {
     assert_eq!(reviews()[0]["reason"], "missing");
     put(&live, revised, 2, &moved);
     assert_eq!(reviews(), json!([]));
+    run(&["vault", "cite", OLD, repeated, "4"]);
+    let west = swapped.replace("12 hours", "6 hours").replacen(
+        "East\n\nCheck every 6 hours.",
+        "East\n\nCheck every 12 hours.",
+        1,
+    );
+    put(&live, revised, 2, &west);
+    assert_eq!(reviews()[0]["before"]["paragraph"], 4);
+    assert_eq!(reviews()[0]["after"]["paragraph"], 2);
+    put(&live, revised, 2, &moved);
     let second = cite(DAILY, "dock", 6);
     let pair = reviews();
     assert_eq!(pair.as_array().unwrap().len(), 1);

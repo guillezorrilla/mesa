@@ -104,6 +104,7 @@ pub(crate) fn identity(fields: &Value) -> Option<String> {
     let item = item_path(fields)?;
     let url = fields["url"].as_str()?;
     use crate::sources::items::links::{Clickup, clickup_link};
+    let workspace;
     let site = match fields["source"].as_str()? {
         "web" => url,
         "clickup" => match clickup_link(url) {
@@ -111,7 +112,10 @@ pub(crate) fn identity(fields: &Value) -> Option<String> {
             _ => "",
         },
         "jira" | "confluence" => url.split('/').nth(2)?,
-        "linear" => url.split('/').nth(3)?,
+        "linear" => {
+            workspace = url.split('/').nth(3)?.to_lowercase();
+            &workspace
+        }
         _ => "",
     };
     Some(format!("{item}\n{site}"))

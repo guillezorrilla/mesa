@@ -81,7 +81,11 @@ export function useProjectPage(props: {
     void act(async () => {
       const built = await run('imports.goal', { project: project.name, from });
       if (!built) return undefined;
-      overview.setDraft({ from: built.id, title: built.title, goal: built.goal });
+      overview.setDraft({
+        from: from.startsWith('raw/') ? from : built.id,
+        title: built.title,
+        goal: built.goal,
+      });
       setTab('overview');
       return undefined;
     });

@@ -163,7 +163,7 @@ impl Scan {
                 );
                 if !self.reviewed.contains(&id) {
                     reviews.push(json!({
-                        "id": id, "project": project, "path": decision["path"], "statement": decision["statement"],
+                        "id": id, "project": project, "path": decision["path"], "title":decision["title"], "statement": decision["statement"],
                         "reason": reason, "before": before, "after": after
                     }));
                 }
@@ -181,7 +181,7 @@ impl Scan {
                 if !self.reviewed.contains(&id) {
                     reviews.push(json!({
                         "id": id, "project": project, "reason": "contradiction",
-                        "path": other["path"], "statement": other["statement"], "before": other["sources"][0],
+                        "title":other["title"], "otherTitle":decision["title"], "path": other["path"], "statement": other["statement"], "before": other["sources"][0],
                         "other": decision["path"], "otherStatement": decision["statement"], "after": decision["sources"][0]
                     }));
                 }
@@ -220,7 +220,10 @@ fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
         }
     }
     if start != 0 || end != now.len() {
-        return now[start..end].contains(&text);
+        // A moved section ends at the next surviving neighbour, even when
+        // the cited paragraph used to be the very last one.
+        let old: HashSet<_> = was.iter().copied().collect();
+        return now[start..end].iter().find(|p| old.contains(**p)) == Some(&text);
     }
     now.get(at) == Some(&text)
         && was.iter().filter(|p| **p == text).count() == now.iter().filter(|p| **p == text).count()
@@ -232,19 +235,20 @@ fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize> {
     for p in was {
         *previous.entry(*p).or_insert(0usize) += 1;
     }
-    // An edited requirement can become identical to one in another section.
-    if was.len() == now.len()
-        && now[at] != was[at]
-        && now.iter().filter(|p| **p == now[at]).count()
-            > previous.get(now[at]).copied().unwrap_or(0)
-    {
-        return Some(at + 1);
+    let mut counts = HashMap::new();
+    for p in now {
+        *counts.entry(*p).or_insert(0usize) += 1;
     }
+    // A replacement can repeat wording that another section already used.
     let candidates: Vec<_> = now
         .iter()
         .enumerate()
-        .filter(|(_, p)| !previous.contains_key(*p))
+        .filter(|(_, p)| counts[**p] > previous.get(**p).copied().unwrap_or(0))
         .collect();
+    let fallback = (was.len() == now.len()
+        && candidates.iter().any(|(i, _)| *i == at)
+        && (candidates.len() == 1 || previous.contains_key(now[at])))
+    .then_some(at + 1);
     let words = |s: &str| {
         crate::vault::reading::search::content_words(s)
             .into_iter()
@@ -255,8 +259,12 @@ fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize> {
         .into_iter()
         .map(|(i, p)| (i + 1, super::alike(&old, &words(p))))
         .filter(|(_, score)| *score >= super::BODY)
-        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .max_by(|a, b| {
+            a.1.total_cmp(&b.1)
+                .then_with(|| b.0.abs_diff(at + 1).cmp(&a.0.abs_diff(at + 1)))
+        })
         .map(|(n, _)| n)
+        .or(fallback)
 }
 
 /// Same subject and wording with different quantities or negation. Rationale is not a claim.
@@ -266,12 +274,13 @@ fn opposed(a: &Value, b: &Value) -> bool {
     }
     let parts = |v: &Value| {
         let statement = v["statement"].as_str().unwrap_or_default().to_lowercase();
-        let exact = super::exact(&statement);
         statement
             .split(|c: char| !c.is_alphanumeric() && c != '_')
             .filter(|w| !w.is_empty() && *w != "do")
             .map(str::to_owned)
-            .partition::<Vec<_>, _>(|w| exact.contains(w))
+            .partition::<Vec<_>, _>(|w| {
+                matches!(w.as_str(), "no" | "not" | "never") || w.chars().all(char::is_numeric)
+            })
     };
     let (x, left) = parts(a);
     let (y, right) = parts(b);

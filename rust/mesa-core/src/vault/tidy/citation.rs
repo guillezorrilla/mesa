@@ -90,7 +90,7 @@ impl Snapshot {
     pub fn evidence(&self, n: Option<usize>) -> Value {
         let f = &self.fields;
         json!({
-            "snapshot": self.path, "source": f["source"], "item": f["id"],
+            "snapshot": self.path, "title": f["title"].as_str(), "source": f["source"], "item": f["id"],
             "url": f["url"], "revision": f["revision"].as_str(), "fetched": f["fetched"],
             "paragraph": n, "passage": n.and_then(|n| self.passage(n))
         })
