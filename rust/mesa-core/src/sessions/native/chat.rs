@@ -171,9 +171,11 @@ pub fn chat_run(steps: &[&Step], at: Option<&str>, live: bool) -> Option<Value> 
 }
 
 fn worker_ids<'a>(steps: impl Iterator<Item = &'a Step>) -> Vec<Vec<String>> {
-    let tools: Vec<Option<(&str, &str)>> = steps
+    let tools: Vec<_> = steps
         .map(|s| match &s.kind {
-            StepKind::Tool { target, output, .. } => Some((target.as_str(), output.as_str())),
+            StepKind::Tool { target, output, .. } => {
+                Some((target.as_str(), output.as_str(), s.status))
+            }
             _ => None,
         })
         .collect();
