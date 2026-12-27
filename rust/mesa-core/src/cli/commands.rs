@@ -420,6 +420,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "browser annotate-send" => crate::sessions::input::browser::answer(call),
         "review responses" => crate::sessions::record::lookups::session(call, call.arg("session"))
             .or_else(|| crate::sessions::native::responses::list(call)),
+        "merge preview" => Some(crate::sessions::preview::answer(call)),
         "merge" => crate::sessions::record::lookups::session(call, call.arg("child"))
             .or_else(|| crate::sessions::merge::answer(call)),
         // openDeps() runs ctx.open() first: the config loads before the record is read.

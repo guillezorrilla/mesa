@@ -13,7 +13,7 @@ unsafe extern "C" {
 }
 
 extern "C" fn pressed_now(_: i32) {
-    PRESSED.store(true, Ordering::Relaxed);
+    mark_pressed(SIGINT);
     // SAFETY: signal is async-signal-safe. A second Ctrl-C ends the process at once.
     unsafe { signal(SIGINT, DEFAULT) };
 }
@@ -23,6 +23,20 @@ pub(crate) fn watch() {
     let handler = pressed_now as extern "C" fn(i32);
     // SAFETY: the handler does only what is async-signal-safe.
     unsafe { signal(SIGINT, handler as usize) };
+}
+
+/// Disposable checkouts also need time to clean up on termination.
+pub(crate) fn watch_termination() {
+    let handler = mark_pressed as extern "C" fn(i32);
+    // SAFETY: even repeated signals only set the flag during cleanup.
+    unsafe {
+        signal(SIGINT, handler as usize);
+        signal(libc::SIGTERM, handler as usize);
+    }
+}
+
+extern "C" fn mark_pressed(_: i32) {
+    PRESSED.store(true, Ordering::Relaxed);
 }
 
 pub(crate) fn pressed() -> bool {

@@ -14,6 +14,7 @@ import type {
   GridGroup,
   InstructionStatus,
   ManagedRow,
+  MergePreview,
   NativeDiscovery,
   NativeHistory,
   PendingPrompt,
@@ -335,6 +336,29 @@ export const sessionsCommands = {
     '--',
     id,
   ]),
+  'sessions.preview': commandWith<
+    {
+      parent: string;
+      project: string;
+      workers: string[];
+      run?: { id: string; expect: string; check: boolean };
+    },
+    MergePreview
+  >(({ parent, project, workers, run }) => [
+    'merge',
+    'preview',
+    ...(run
+      ? ['--id', run.id, '--expect', run.expect, ...(run.check ? ['--check'] : [])]
+      : ['--inspect']),
+    '--',
+    parent,
+    project,
+    ...workers,
+  ]),
+  'sessions.cancelPreview': commandWith<
+    { parent: string; project: string; id: string },
+    { cancelled: boolean }
+  >(({ parent, project, id }) => ['merge', 'preview', '--cancel', id, '--', parent, project]),
   // A worker's branch into the checkout of the session it reports to; a conflict is aborted.
   'sessions.merge': commandWith<{ id: string }, Recorded<SessionMerge>>(({ id }) => [
     'merge',

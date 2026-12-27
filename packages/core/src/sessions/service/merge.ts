@@ -8,3 +8,16 @@ export type SessionMerge = BranchMerge & {
   /** The checkout it merged into. */
   checkout: string;
 };
+
+/** A Crew selection in merge order, starting with the target checkout. */
+export type MergePreview = {
+  project: string;
+  heads: { id: string; branch: string; path: string; oid: string; skipped: string[] }[];
+  notice: string;
+  revisions: string;
+  overlaps: { path: string; workers: string[] }[] | null;
+  stale: boolean;
+  clean?: boolean;
+  conflict?: { worker: string; against: string[]; paths: string[] };
+  check?: import('../../checks/check-text.js').CheckResult;
+};

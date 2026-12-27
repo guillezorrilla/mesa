@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::agents::ask::Named;
+use crate::agents::ask::{Named, Scope};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::git::recipes::data_fence;
@@ -50,7 +50,7 @@ fn cancel(call: &Call, name: &str) -> Result<ExitCode, Failure> {
     if call.values.given("summary") || given.iter().any(|key| call.values.value(key).is_some()) {
         return Err(Failure::usage("--cancel ends a question: pass it alone"));
     }
-    let cancelled = crate::agents::ask::cancel(call, name)?;
+    let cancelled = crate::agents::ask::cancel(call, Scope::Question, name)?;
     let text = match cancelled {
         true => "The question was cancelled",
         false => "No such question runs",
@@ -77,7 +77,9 @@ fn asked(call: &Call) -> Result<Value, Failure> {
     }
     // Before anything is read, so that a cancel finds it from its start.
     let name = call.values.value("id");
-    let name = name.map(|name| Named::begin(call, name)).transpose()?;
+    let name = name
+        .map(|name| Named::begin(call, Scope::Question, name))
+        .transpose()?;
     let number = crate::prs::reach::number(call.arg("number"));
     let at = crate::prs::reach::reached(call, call.arg("project"))?;
     let agent = at.agent.as_deref().unwrap_or("claude");
