@@ -2,7 +2,7 @@
 //! a project boundary, even when resolving provenance for the reader.
 use super::hash;
 use crate::cli::output::Failure;
-use crate::sources::imports::snapshots::ITEM_SOURCES;
+use crate::sources::imports::snapshots::identity;
 use crate::vault::save::{existing, refuse_foreign, scope, write_note};
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -58,11 +58,10 @@ impl Snapshot {
         }
         let (fields, body) = existing(Path::new(vault), path).flatten()?;
         let fields = Value::Object(fields);
-        let source = fields["source"].as_str()?;
-        let id = fields["id"].as_str()?;
+        let key = identity(&fields)?;
         if fields["project"] != project
-            || !ITEM_SOURCES.contains(&source)
-            || !path.starts_with(&format!("raw/{source}/{id}/"))
+            || !path.starts_with(&format!("raw/{key}/"))
+            || !body.starts_with("# ")
             || !fields["url"].is_string()
             || !fields["fetched"].is_string()
         {
@@ -104,6 +103,12 @@ impl Snapshot {
     }
 }
 
+/// A broken reference still identifies which citation needs attention. Only the stored
+/// coordinates can be shown, never text fetched from an unverified path.
+pub(super) fn unavailable(cite: &Value) -> Value {
+    json!({"snapshot":cite["snapshot"].as_str().unwrap_or_default(), "paragraph":cite["paragraph"].as_u64(),"unavailable":true})
+}
+
 pub(crate) fn enrich(vault: &str, path: &str, read: &mut Map<String, Value>) {
     let Some(project) = read.get("project").and_then(Value::as_str) else {
         return;
@@ -125,7 +130,10 @@ pub(crate) fn enrich(vault: &str, path: &str, read: &mut Map<String, Value>) {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|c| Snapshot::cited(vault, project, c).map(|(s, n)| s.evidence(Some(n))))
+        .map(|c| {
+            Snapshot::cited(vault, project, c)
+                .map_or_else(|| unavailable(c), |(s, n)| s.evidence(Some(n)))
+        })
         .collect();
     let can_cite = !read.contains_key("supersededBy")
         && (path.starts_with("wiki/") || path.starts_with("projects/"))

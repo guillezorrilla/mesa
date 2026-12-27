@@ -1,13 +1,13 @@
 //! Compare only cited paragraphs. Neither the snapshot filename nor a whole-page revision
 //! belongs in the acknowledgement key: either can change without changing the requirement.
 use super::{citation::Snapshot, hash};
-use crate::sources::imports::snapshots::order;
+use crate::sources::imports::snapshots::{Latest, identity};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Scan {
-    latest: HashMap<(String, String), Value>,
+    latest: HashMap<String, Latest>,
     decisions: Vec<Value>,
     imported: HashMap<(String, String), (String, String)>,
     reviewed: HashSet<String>,
@@ -16,17 +16,35 @@ pub(super) struct Scan {
 
 impl Scan {
     pub fn raw(&mut self, path: &str, f: &Value) {
-        let (Some(project), Some(url)) = (f["project"].as_str(), f["url"].as_str()) else {
-            return;
-        };
-        if !f["fetched"].is_string() {
-            return;
+        if let Some(project) = f["project"].as_str() {
+            self.latest
+                .entry(project.to_owned())
+                .or_default()
+                .consider(path, f);
         }
-        let row = json!({"snapshot":path,"fetched":f["fetched"]});
-        let latest = self.latest.entry((project.into(), url.into())).or_default();
-        if latest.is_null() || order(&row) > order(latest) {
-            *latest = row;
+    }
+
+    fn refreshed(&self, vault: &str, project: &str, old: &Snapshot) -> Option<Snapshot> {
+        let key = identity(&old.fields)?;
+        let row = self.latest.get(project)?.get(&key)?;
+        let url = row["url"].as_str()?;
+        if self
+            .checks
+            .get(&(project.into(), url.into()))
+            .is_some_and(|(_, ok)| !ok)
+        {
+            return None;
         }
+        let path = row["snapshot"].as_str()?;
+        // Don't silently fall back when the file named by the last import is damaged.
+        if let Some((_, recorded)) = self.imported.get(&(project.into(), key.clone()))
+            && recorded != path
+            && identity(&Snapshot::load(vault, project, recorded)?.fields)? != key
+        {
+            return None;
+        }
+        let next = Snapshot::load(vault, project, path)?;
+        (identity(&next.fields)? == key).then_some(next)
     }
 
     pub fn receipt(&mut self, f: &Value) {
@@ -44,20 +62,15 @@ impl Scan {
             }
         };
         for item in out["items"].as_array().into_iter().flatten() {
-            if let Some(url) = item["url"]
-                .as_str()
-                .filter(|_| item["snapshot"].is_string())
-            {
+            if let (Some(url), Some(key), Some(path)) = (
+                item["url"].as_str(),
+                identity(item),
+                item["snapshot"].as_str(),
+            ) {
                 check(url, true);
-                let last = self
-                    .imported
-                    .entry((project.into(), url.into()))
-                    .or_default();
+                let last = self.imported.entry((project.into(), key)).or_default();
                 if id > last.0.as_str() {
-                    *last = (
-                        id.into(),
-                        item["snapshot"].as_str().unwrap_or_default().into(),
-                    );
+                    *last = (id.into(), path.into());
                 }
             }
         }
@@ -90,38 +103,27 @@ impl Scan {
         }));
     }
 
-    pub fn pending(self, vault: &str) -> Vec<Value> {
+    pub fn pending(mut self, vault: &str) -> Vec<Value> {
         let mut reviews = Vec::new();
         let mut supported: Vec<Value> = Vec::new();
-        for mut decision in self.decisions {
+        for mut decision in std::mem::take(&mut self.decisions) {
             let project = decision["project"].as_str().unwrap_or_default();
             let mut sources = Vec::new();
             let mut current = true;
             for cite in decision["citations"].as_array().into_iter().flatten() {
                 let cited = Snapshot::cited(vault, project, cite);
-                let before = cited.as_ref().map(|(s, n)| s.evidence(Some(*n)));
-                let latest = cited.as_ref().and_then(|(s, _)| {
-                    let key = (project.to_owned(), s.fields["url"].as_str()?.to_owned());
-                    if self.checks.get(&key).is_some_and(|(_, ok)| !ok) {
-                        return None;
-                    }
-                    // A lost latest file must not silently roll the comparison back.
-                    if let Some((_, path)) = self.imported.get(&key)
-                        && crate::vault::save::scope(vault, path) != Some(Ok(true))
-                    {
-                        return None;
-                    }
-                    let path = self.latest.get(&key)?["snapshot"].as_str()?;
-                    let next = Snapshot::load(vault, project, path)?;
-                    (next.fields["id"] == s.fields["id"]
-                        && next.fields["source"] == s.fields["source"])
-                        .then_some(next)
-                });
+                let before = cited.as_ref().map_or_else(
+                    || super::citation::unavailable(cite),
+                    |(s, n)| s.evidence(Some(*n)),
+                );
+                let latest = cited
+                    .as_ref()
+                    .and_then(|(s, _)| self.refreshed(vault, project, s));
                 let (reason, after) = match (cited, latest) {
                     (Some((old, n)), Some(new)) => {
                         let was = old.passages();
                         let now = new.passages();
-                        if now.contains(&was[n - 1]) {
+                        if unchanged(&was, n - 1, &now) {
                             sources.push(before);
                             continue;
                         }
@@ -177,6 +179,32 @@ impl Scan {
     }
 }
 
+/// A unique paragraph may move. If identical text occurs twice, check the selected
+/// occurrence against its neighbours instead of accepting the other occurrence.
+fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
+    let text = was[at];
+    let count = |items: &[&str]| items.iter().filter(|p| **p == text).count();
+    if count(was) == 1 {
+        return now.contains(&text);
+    }
+    if was.len() == now.len() {
+        return now[at] == text;
+    }
+    if count(was) == count(now) {
+        return true;
+    }
+    let anchored = |items: &[&str], i: usize| {
+        (i > 0 && at > 0 && items[i - 1] == was[at - 1] && was[at - 1] != text)
+            || (i + 1 < items.len()
+                && at + 1 < was.len()
+                && items[i + 1] == was[at + 1]
+                && was[at + 1] != text)
+    };
+    now.iter()
+        .enumerate()
+        .any(|(i, p)| *p == text && anchored(now, i))
+}
+
 /// Never present a surviving neighbour as the replacement for a deleted paragraph.
 fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize> {
     let previous: HashSet<_> = was.iter().copied().collect();
@@ -185,8 +213,8 @@ fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize> {
         .enumerate()
         .filter(|(_, p)| !previous.contains(*p))
         .collect();
-    if candidates.len() == 1 && was.len() == now.len() {
-        return Some(candidates[0].0 + 1);
+    if candidates.len() == 1 && was.len() == now.len() && candidates[0].0 == at {
+        return Some(at + 1);
     }
     let words = |s: &str| {
         crate::vault::reading::search::content_words(s)
@@ -204,20 +232,19 @@ fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize> {
 
 /// Same subject and wording with different quantities or negation. Rationale is not a claim.
 fn opposed(a: &Value, b: &Value) -> bool {
+    if a["title"].as_str().map(str::to_lowercase) != b["title"].as_str().map(str::to_lowercase) {
+        return false;
+    }
     let parts = |v: &Value| {
         let statement = v["statement"].as_str().unwrap_or_default().to_lowercase();
         let exact = super::exact(&statement);
-        let subject = statement
+        statement
             .split(|c: char| !c.is_alphanumeric() && c != '_')
-            .filter(|w| !w.is_empty() && !exact.contains(*w) && *w != "do")
-            .collect::<Vec<_>>()
-            .join(" ");
-        (subject, exact)
+            .filter(|w| !w.is_empty() && *w != "do")
+            .map(str::to_owned)
+            .partition::<Vec<_>, _>(|w| exact.contains(w))
     };
-    let (left, x) = parts(a);
-    let (right, y) = parts(b);
-    !left.is_empty()
-        && left == right
-        && x != y
-        && a["title"].as_str().map(str::to_lowercase) == b["title"].as_str().map(str::to_lowercase)
+    let (x, left) = parts(a);
+    let (y, right) = parts(b);
+    !left.is_empty() && left == right && x != y
 }

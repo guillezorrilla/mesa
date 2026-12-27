@@ -11,6 +11,12 @@ export function SourceExcerpt({
   onSelect: (path: string) => void;
 }) {
   if (!source) return <Muted size="xs">Source unavailable. The requirement is unknown.</Muted>;
+  if (source.unavailable)
+    return (
+      <Muted size="xs" className="break-all">
+        {source.snapshot} #{source.paragraph} is unavailable.
+      </Muted>
+    );
   return (
     <div className="min-w-0 space-y-1 text-sm [overflow-wrap:anywhere]">
       <blockquote className="whitespace-pre-wrap border-l-2 pl-3">

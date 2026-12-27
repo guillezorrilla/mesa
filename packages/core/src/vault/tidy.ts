@@ -20,16 +20,19 @@ export type VaultTidy = {
 /** What `mesa vault archive` or `mesa vault restore` moved. */
 export type VaultMoved = { changed: boolean; notes: { from: string; to: string }[] };
 
-export type SourcePassage = {
-  snapshot: string;
-  source: string;
-  item: string;
-  url: string;
-  revision: string | null;
-  fetched: string;
-  paragraph: number | null;
-  passage: string | null;
-};
+export type SourcePassage =
+  | { unavailable: true; snapshot: string; paragraph: number | null }
+  | {
+      unavailable?: false;
+      snapshot: string;
+      source: string;
+      item: string;
+      url: string;
+      revision: string | null;
+      fetched: string;
+      paragraph: number | null;
+      passage: string | null;
+    };
 
 export type SourceReview = {
   id: string;

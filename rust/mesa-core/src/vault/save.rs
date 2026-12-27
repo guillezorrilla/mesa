@@ -662,20 +662,34 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
             add_to_index(vault, &link, &save.title).ok_or_else(index)?;
             return Ok(saved(json, &save.path, recorded, true));
         }
-        let before = previous.as_ref().map(|(f, _)| f);
-        write_note(vault, &save.path, before, fields, &body, now)
-            .ok_or_else(|| unwritten(file.display().to_string()))?;
-        if let Some(older) = older {
-            older
-                .retire(vault, &save.path, now)
-                .ok_or_else(|| unwritten("the decision it supersedes".into()))?;
+        let apply = || {
+            let before = previous.as_ref().map(|(f, _)| f);
+            write_note(vault, &save.path, before, fields, &body, now)
+                .ok_or_else(|| unwritten(file.display().to_string()))?;
+            if let Some(older) = older {
+                older
+                    .retire(vault, &save.path, now)
+                    .ok_or_else(|| unwritten("the decision it supersedes".into()))?;
+            }
+            if previous.is_none() {
+                add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+            }
+            let recorded =
+                record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
+            Ok(saved(json, &save.path, recorded, true))
+        };
+        if call.values.given("review") {
+            let mut paths = vec![
+                save.path.as_str(),
+                save.supersedes.as_deref().unwrap_or_default(),
+            ];
+            if previous.is_none() {
+                paths.push("index.md");
+            }
+            crate::vault::tidy::review::with_receipt(vault, &paths, apply)
+        } else {
+            apply()
         }
-        if previous.is_none() {
-            add_to_index(vault, &link, &save.title).ok_or_else(index)?;
-        }
-        let recorded =
-            record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
-        Ok(saved(json, &save.path, recorded, true))
     });
     kept.and_then(|k| k).map_err(|failure| failure.answer(json))
 }

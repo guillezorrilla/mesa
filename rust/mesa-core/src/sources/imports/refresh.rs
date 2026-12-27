@@ -217,7 +217,7 @@ fn import(
     let src = Sources::of(call)?;
     // Keep the last failed check separate from the last successful snapshot.
     let unavailable = |urls: &[String], failure: Failure| {
-        if call.name != "import" {
+        if call.name == "import refresh" || o.automation.is_some() {
             let _ = crate::receipts::write::record(
                 call,
                 Action {
