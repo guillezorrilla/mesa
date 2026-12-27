@@ -199,6 +199,12 @@ pub(in crate::profile::moves) fn sort(look: &Look, sorted: &mut Sorted) -> Resul
 /// `record` as the target keeps it: its window would be on that profile's server.
 fn arrives(look: &Look, record: &Record) -> Vec<u8> {
     let mut next = Value::Object(record.clone());
+    // A resumed alias can share the private transcript without having received a pin itself.
+    if crate::sessions::record::privacy::private(&look.from.path("sessions"), record)
+        && !record.contains_key("pinContext")
+    {
+        next["pinContext"] = json!("private");
+    }
     next["tmux"]["socket"] = json!(format!("mesa-{}", look.profile));
     format!("{}\n", crate::shared::formats::js_json::pretty(&next)).into_bytes()
 }

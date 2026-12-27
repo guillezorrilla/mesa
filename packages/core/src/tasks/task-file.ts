@@ -93,6 +93,9 @@ const TaskSchema = z.strictObject({
   activity: z.array(ItemActivitySchema).optional(),
   /** How many entries of `activity` the person has seen. */
   seen: z.number().int().nonnegative().optional(),
+  pins: z
+    .array(z.strictObject({ path: z.string(), project: z.string(), digest: z.string() }))
+    .optional(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 

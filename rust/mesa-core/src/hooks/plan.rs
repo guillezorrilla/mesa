@@ -74,6 +74,7 @@ pub(crate) struct Plan {
     pub(crate) readings: crate::sessions::record::store::Patch,
     /// The words the hook's stdout gives its agent.
     pub(crate) instruction: String,
+    pub(crate) pins: bool,
     /// reportsAtTurnEnd, run once the event is written: the parent, its family as it reports now,
     /// the hold, and whether the turn goes on with its reports.
     pub(crate) reports: Option<TurnReports>,
@@ -115,6 +116,7 @@ pub(crate) fn plan(
     let mut plan = Plan {
         readings: Vec::new(),
         instruction: String::new(),
+        pins: false,
         reports: None,
         messages: false,
         capture: None,
@@ -257,6 +259,14 @@ pub(crate) fn plan(
         }
         _ => {}
     }
+    plan.pins = !call.json
+        && owner.is_some_and(|r| {
+            r.get("task").is_some()
+                && (event == "SessionStart"
+                    || (event == "UserPromptSubmit"
+                        && (r["pinRefresh"] == true
+                            || (agent == "antigravity" && !plan.instruction.is_empty()))))
+        });
     // A main-agent turn that ended on a usage limit marks the session `limited` (Claude Code says
     // so in its last message); any other turn end, or a prompt typed since, clears the mark.
     if parent && let Some(r) = after {

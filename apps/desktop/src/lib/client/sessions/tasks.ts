@@ -3,6 +3,22 @@ import { commandWith, type Recorded } from '../spec';
 
 /** Task commands (CONTEXT.md, Task): a coordinator's tasks, and starting a ready one. */
 export const tasksCommands = {
+  'tasks.pins': commandWith<
+    { id: string; pin?: string; unpin?: string },
+    {
+      project: string;
+      choices?: string[];
+      warning?: string;
+      pins: { path: string; text?: string; warning?: string }[];
+    }
+  >(({ id, pin, unpin }) => [
+    'tasks',
+    'pins',
+    ...(pin ? ['--pin', pin] : []),
+    ...(unpin ? ['--unpin', unpin] : []),
+    '--',
+    id,
+  ]),
   'tasks.list': commandWith<{ coordinator: string }, { tasks: Task[] }>(({ coordinator }) => [
     'tasks',
     '--full',

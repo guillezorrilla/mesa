@@ -273,7 +273,23 @@ fn agent_hook(
     let advice = plan.advise.and_then(|(asking, prompt)| {
         crate::decisions::advice::advise(call, asking.as_object()?, prompt.as_deref())
     });
-    let instruction = plan.instruction;
+    let mut instruction = plan.instruction;
+    if plan.pins
+        && let Some(worker) = after.as_ref()
+    {
+        let refresh = worker["pinRefresh"] == true;
+        if let Some(pins) = crate::tasks::pins::delivery(
+            call,
+            worker,
+            refresh || payload["source"] == "compact",
+            config_if_any(call).flatten().as_ref(),
+        ) {
+            if !instruction.is_empty() {
+                instruction.push_str("\n\n");
+            }
+            instruction.push_str(&pins);
+        }
+    }
     let prefix = [instruction.as_str(), advice.as_deref().unwrap_or_default()]
         .into_iter()
         .filter(|s| !s.is_empty())
@@ -355,6 +371,13 @@ fn agent_hook(
     if advice.is_some() {
         let data = json!({"recorded": true, "event": event, "advised": true});
         return Ok(say_data(call.json, &data, &context(agent, &event, &prefix)));
+    }
+    if event == "UserPromptSubmit" && agent == "codex" && !instruction.is_empty() {
+        return Ok(said(
+            call,
+            Some(&event),
+            &context(agent, &event, &instruction),
+        ));
     }
     Ok(said(call, Some(&event), &instruction))
 }

@@ -223,6 +223,9 @@ pub(crate) fn forked(
             json!(crate::sessions::start::open::without_brief(goal)),
         );
     }
+    if crate::sessions::record::privacy::private(std::path::Path::new(&ctx.sessions), &source) {
+        fields.insert("pinContext".into(), json!("private"));
+    }
     fields.insert("parent".into(), json!(id));
     if branch.is_none() {
         fields.insert("cwd".into(), json!(folder));

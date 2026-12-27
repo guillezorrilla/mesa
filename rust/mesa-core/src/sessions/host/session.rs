@@ -301,6 +301,19 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         {
             s.recorded = Some(sid.to_owned());
         }
+        // Codex Chat reports compaction here. Its next prompt hook can supply fresh context.
+        if watched == "codex"
+            && raw["method"] == "item/completed"
+            && raw["params"]["item"]["type"] == "contextCompaction"
+        {
+            crate::sessions::record::store::edit(&on_session.sessions, &on_session.id, |r| {
+                if !r.contains_key("task") || r["agent"] != "codex" {
+                    return false;
+                }
+                r.insert("pinRefresh".into(), json!(true));
+                true
+            });
+        }
         on_session.journal("event", raw.clone());
         if let Some(log) = &mut s.unhooked {
             log.saw(&raw);

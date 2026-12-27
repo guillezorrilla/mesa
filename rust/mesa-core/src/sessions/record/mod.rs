@@ -3,4 +3,5 @@
 pub mod holders;
 pub mod lookups;
 pub mod opened;
+pub(crate) mod privacy;
 pub mod store;

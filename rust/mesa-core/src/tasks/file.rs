@@ -225,14 +225,23 @@ fn settle_at(
             report
         };
         let mut next = task;
-        activity::heard(&mut next, ledger.as_ref().unwrap_or(&Value::Null));
+        // The task history and retry goals are visible beyond the private report recipient.
+        let private = crate::sessions::record::privacy::protected(sessions, &worker);
+        let message = if private {
+            &json!("Private worker report")
+        } else {
+            &report["message"]
+        };
+        if !private {
+            activity::heard(&mut next, ledger.as_ref().unwrap_or(&Value::Null));
+        }
         if report["kind"] == "done" {
             next["state"] = json!("succeeded");
-            activity::finished(&mut next, &report["at"], "succeeded", &report["message"]);
+            activity::finished(&mut next, &report["at"], "succeeded", message);
         } else if report["kind"] == "failed" {
             next["state"] = json!("failed");
-            next["reason"] = json!(report["message"].as_str().unwrap_or_default());
-            activity::finished(&mut next, &report["at"], "failed", &report["message"]);
+            next["reason"] = json!(message.as_str().unwrap_or_default());
+            activity::finished(&mut next, &report["at"], "failed", message);
         } else if report.get("advisor").is_none() {
             let ended = match crate::sessions::record::store::find(sessions, &worker) {
                 Some(Ok(Some(record))) => record
@@ -331,6 +340,8 @@ pub fn with_states(tasks: Vec<Value>) -> Vec<Value> {
 
 /// `withGates`: a live task with an open gate reads `blocked`.
 pub fn with_gates(tasks: &[Value], gates: &[Value]) -> Vec<Value> {
+    // The generic task views are profile-wide. Only the pin command authorizes an agent.
+    let agent = crate::profile::context::agent().is_some();
     let gated: Vec<&Value> = gates
         .iter()
         .filter(|g| g.get("resolvedAt").is_none())
@@ -340,6 +351,9 @@ pub fn with_gates(tasks: &[Value], gates: &[Value]) -> Vec<Value> {
         .iter()
         .map(|t| {
             let mut t = t.clone();
+            if agent && let Some(fields) = t.as_object_mut() {
+                fields.shift_remove("pins");
+            }
             if gated.contains(&&t["id"]) && is_live(&t) {
                 t["state"] = json!("blocked");
             }
@@ -440,6 +454,14 @@ fn schema() -> S {
         ),
         ("activity", opt(activity::schema())),
         ("seen", opt(int(0.0, 9_007_199_254_740_991.0))),
+        (
+            "pins",
+            opt(list(obj(vec![
+                ("path", text()),
+                ("project", text()),
+                ("digest", text()),
+            ]))),
+        ),
     ]);
     let gate = obj(vec![
         ("id", text()),

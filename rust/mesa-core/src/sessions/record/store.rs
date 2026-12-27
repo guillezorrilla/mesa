@@ -97,6 +97,8 @@ fn fields() -> Vec<(&'static str, S)> {
             ])),
         ),
         ("task", o(text())),
+        ("pinContext", o(text())),
+        ("pinRefresh", only(true.into())),
         // The advisor it was started with, by id; none when it was started with none.
         (
             "advisor",
@@ -724,6 +726,12 @@ fn changed(
                 written.insert(k.clone(), v.clone());
             }
         }
+        if (current.get("pinContext") != written.get("pinContext")
+            || current.get("agentSessionId") != written.get("agentSessionId"))
+            && super::privacy::remember(dir, &written).is_none()
+        {
+            return Change::Fail("cannot protect private conversation".to_owned());
+        }
         read = Some(written.clone());
         Change::Next(Value::Object(written), ())
     })?;
@@ -734,8 +742,13 @@ fn changed(
 pub fn remove(dir: &Path, id: &str) -> Option<()> {
     let file = dir.join(format!("{id}.json"));
     crate::shared::state::locked(&file, || {
+        // Profile moves can bring a private record here before its first local update.
+        if let Some(record) = get(dir, id) {
+            super::privacy::remember(dir, &record)?;
+        }
         let _ = std::fs::remove_file(&file);
-    })
+        Some(())
+    })?
 }
 
 /// labels.ts `sessionLabel`: its name, a review's `Review #12`, its agent's name, else its id.
@@ -824,6 +837,7 @@ pub fn create(
 
 /// The store's `write`: `JSON.stringify(record, null, 2)` and a newline, atomically.
 pub fn write(dir: &Path, record: &Map<String, Value>) -> Option<()> {
+    super::privacy::remember(dir, record)?;
     let id = record.get("id")?.as_str()?;
     let text = format!(
         "{}\n",

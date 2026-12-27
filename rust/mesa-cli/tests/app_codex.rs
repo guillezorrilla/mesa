@@ -30,6 +30,7 @@ while IFS= read -r line; do
     turn/start*)
       echo '{"method":"turn/started","params":{"turn":{"id":"t1"}}}'
       case "$line" in
+        *compact-now*) item '{"type":"contextCompaction","id":"cmp"}'; end ;;
         *touch*) ask 0 item/commandExecution/requestApproval '{"itemId":"c1","command":"touch tide.txt","availableDecisions":["accept",{"acceptWithExecpolicyAmendment":{"execpolicy_amendment":["touch","tide.txt"]}},"cancel"]}' ;;
         *plain*) ask 1 item/commandExecution/requestApproval '{"itemId":"c2","command":"rm tide.txt","availableDecisions":["accept","decline"]}' ;;
         *boat*) ask 2 item/tool/requestUserInput '{"itemId":"q1","questions":[{"id":"boat","header":"Boat","question":"Which boat?","options":[{"label":"Tern","description":"Small"},{"label":"Plover","description":"Fast"}]}]}' ;;
@@ -604,4 +605,69 @@ fn chat_switch_preserves_settings_under_managed_restrictions() {
         turn["sandboxPolicy"].is_null() || turn["sandboxPolicy"]["type"] == "readOnly",
         "{turn}"
     );
+}
+
+#[test]
+fn compaction_refreshes_decisions_pinned_after_start() {
+    use common::bots::inside;
+    let live = home();
+    let parent = "ab12cd34";
+    live.session(parent, json!({}));
+    let task = mesa(
+        &live,
+        &["tasks", "create", "Count the fleet"],
+        &inside(parent),
+    );
+    let id = task["id"].as_str().unwrap();
+    let worker = mesa(
+        &live,
+        &[
+            "worker",
+            "lantern-cove",
+            "--task",
+            id,
+            "--agent",
+            "codex",
+            "--view",
+            "structured",
+        ],
+        &inside(parent),
+    );
+    let sid = worker["worker"].as_str().unwrap();
+    until(&live, &["chat", sid], |c| {
+        c.to_string().contains("Counted 3")
+    });
+    let prompt = || {
+        let event = json!({"hook_event_name":"UserPromptSubmit","session_id":record(&live,sid)["agentSessionId"],"prompt":"Count again"});
+        let (status, out, err) = live.run(&["hook", "codex"], &event.to_string(), &inside(sid));
+        assert_eq!(status, Some(0), "{err}");
+        out
+    };
+    assert!(!prompt().contains("Include dinghies"));
+    let path = "wiki/decisions/count.md";
+    live.write(
+        &format!("vault/{path}"),
+        "---\ntype: decision\nproject: lantern-cove\n---\nInclude dinghies",
+    );
+    mesa(&live, &["tasks", "pins", id, "--pin", path], &[]);
+    mesa(&live, &["send", sid, "compact-now"], &[]);
+    let file = format!(".mesa/default/sessions/{sid}.json");
+    assert!(once(&live, &file, "pinRefresh").contains("pinRefresh"));
+    assert!(record(&live, sid)["pinContext"].is_null());
+    let tasks = ".mesa/default/tasks.json";
+    let kept = live.read(tasks);
+    live.write(tasks, "{");
+    assert!(!prompt().contains("Include dinghies"));
+    assert_eq!(record(&live, sid)["pinRefresh"], true);
+    live.write(tasks, &kept);
+    let reply: Value = serde_json::from_str(&prompt()).unwrap();
+    assert_eq!(
+        reply["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .matches("Include dinghies")
+            .count(),
+        1
+    );
+    assert!(!prompt().contains("Include dinghies"));
 }
