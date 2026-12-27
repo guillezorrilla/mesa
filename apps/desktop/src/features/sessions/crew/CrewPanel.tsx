@@ -12,6 +12,7 @@ import { CrewSetups } from './CrewSetups';
 import { CrewTaskCard } from './card/CrewTaskCard';
 import { useCrewCardActions } from './card/useCrewCardActions';
 import type { CrewCard } from './crewPlan';
+import { MergePreviewPanel } from './preview/MergePreviewPanel';
 import { useCrew } from './useCrew';
 import type { ComposerKind } from './WorkerMessageField';
 
@@ -49,6 +50,7 @@ export function CrewPanel(props: {
   const [gateRefused, setGateRefused] = useState<string>();
   useRefreshOnStamp(props.stamp, refresh);
   const rows = crew.data;
+  const workers = (rows ?? []).filter((row) => cards.some((card) => card.worker?.id === row.id));
   /** Opens a card's composer, a Message or a Follow up, or closes it when it is the open one. */
   const toggleComposer = (card: CrewCard, kind: ComposerKind) =>
     setComposing(
@@ -76,6 +78,7 @@ export function CrewPanel(props: {
           onAnswered={answered}
         />
         {gateRefused && <ErrorLine className="mx-3 text-xs">{gateRefused}</ErrorLine>}
+        <MergePreviewPanel parent={props.sessionId} workers={workers} />
         {!rows ? (
           <Muted className="px-3 py-2">{crew.error ? 'Could not read the crew' : 'Reading'}</Muted>
         ) : !cards.length ? (
@@ -115,7 +118,7 @@ export function CrewPanel(props: {
           </section>
         )}
         <CrewSetups
-          workers={(rows ?? []).filter((row) => cards.some((card) => card.worker?.id === row.id))}
+          workers={workers}
           setupsOf={props.actions.setupsOf}
           onOpen={props.actions.select}
         />

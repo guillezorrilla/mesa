@@ -80,7 +80,7 @@ fn merge_branch(into: &str, from: &str, branch: &str) -> Result<Map<String, Valu
             "the worker's checkout has uncommitted changes: commit them first ({from})"
         )));
     }
-    let merged = command(into, &["merge", "--no-ff", "--no-edit", branch], 120)?;
+    let merged = merge_head(into, branch, &[])?;
     let detail = merged.detail().unwrap_or_default().to_owned();
     let mut out = Map::new();
     if merged.ok {
@@ -96,16 +96,7 @@ fn merge_branch(into: &str, from: &str, branch: &str) -> Result<Map<String, Valu
     if crate::git::command::operation_in(into)?.is_none() {
         return Err(usage(format!("cannot merge {branch}: {detail}")));
     }
-    let unmerged = command(into, &["diff", "--name-only", "-z", "--diff-filter=U"], 5)?;
-    let conflicts: Vec<&str> = if unmerged.ok {
-        unmerged
-            .stdout
-            .split('\0')
-            .filter(|f| !f.is_empty())
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let conflicts = conflict_paths(into)?;
     let why = format!("cannot abort the merge of {branch} in {into}");
     must(into, &["merge", "--abort"], &why, 60)?;
     if conflicts.is_empty() {
@@ -116,6 +107,28 @@ fn merge_branch(into: &str, from: &str, branch: &str) -> Result<Map<String, Valu
     out.insert("merged".into(), json!(false));
     out.insert("conflicts".into(), json!(conflicts));
     Ok(out)
+}
+
+pub(super) fn merge_head(
+    into: &str,
+    head: &str,
+    config: &[&str],
+) -> Result<crate::shared::process::Ran, Failed> {
+    let args = [config, &["merge", "--no-ff", "--no-edit", head]].concat();
+    command(into, &args, 120)
+}
+
+pub(super) fn conflict_paths(into: &str) -> Result<Vec<String>, Failed> {
+    let unmerged = command(into, &["diff", "--name-only", "-z", "--diff-filter=U"], 5)?;
+    Ok(if unmerged.ok {
+        unmerged
+            .stdout
+            .split_terminator('\0')
+            .map(str::to_owned)
+            .collect()
+    } else {
+        Vec::new()
+    })
 }
 
 /// The merge itself, past the receipt's settled parts: its result, or the error to print.

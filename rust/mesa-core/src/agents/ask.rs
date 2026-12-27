@@ -123,7 +123,7 @@ impl Named {
         }
     }
 
-    fn cancelled(&self) -> bool {
+    pub(crate) fn cancelled(&self) -> bool {
         !self.0.exists()
     }
 }

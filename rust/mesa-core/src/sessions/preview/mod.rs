@@ -1,0 +1,143 @@
+//! `mesa merge preview`: inspect the selection, then combine only the commits examined.
+mod checkout;
+mod heads;
+
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use crate::agents::ask::{self, Named};
+use crate::cli::{
+    dispatch::Call,
+    output::{Failure, say_data},
+};
+use crate::projects::check;
+use crate::shared::interrupt;
+
+pub(crate) fn answer(call: &Call) -> ExitCode {
+    if let Err(code) = crate::profile::config::loaded(call) {
+        return code;
+    }
+    match preview(call) {
+        Err(f) => f.answer(call.json),
+        Ok(data) => {
+            let code = say_data(
+                call.json,
+                &data,
+                &serde_json::to_string_pretty(&data).unwrap_or_default(),
+            );
+            if data["clean"] == false || data["stale"] == true || data["check"]["ok"] == false {
+                ExitCode::FAILURE
+            } else {
+                code
+            }
+        }
+    }
+}
+
+fn preview(call: &Call) -> Result<Value, Failure> {
+    if let Some(id) = call.values.value("cancel") {
+        return Ok(json!({"cancelled":ask::cancel(call,&format!("preview-{id}"))?}));
+    }
+    let inspect = call.values.given("inspect");
+    let check = call.values.given("check");
+    if call.rest("workers").is_empty() || (inspect && check) {
+        return Err(Failure::usage(
+            "select workers and use --inspect or --check separately",
+        ));
+    }
+    for key in [
+        "GIT_DIR",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_WORK_TREE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_QUARANTINE_PATH",
+    ] {
+        if std::env::var_os(key).is_some() {
+            return Err(Failure::usage(format!("unset {key} before previewing")));
+        }
+    }
+    interrupt::watch_termination();
+    let named = call
+        .values
+        .value("id")
+        .map(|id| Named::begin(call, &format!("preview-{id}")))
+        .transpose()?;
+    let cancelled = || interrupt::pressed() || named.as_ref().is_some_and(Named::cancelled);
+    let running = || {
+        if cancelled() {
+            Err(Failure::usage("Preview cancelled"))
+        } else {
+            Ok(())
+        }
+    };
+    let project = call.arg("project");
+    let registry = crate::receipts::record_scope::registry(call)?;
+    let heads = heads::selected(call, &registry)?;
+    let revisions = heads
+        .iter()
+        .map(|h| h.oid.as_str())
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut data = json!({
+        "project": project,
+        "heads": heads,
+        "overlaps": heads::overlaps(&heads)?,
+        "revisions": revisions,
+    });
+    let moved = || heads.iter().any(heads::Head::moved);
+    data["stale"] = json!(
+        call.values
+            .value("expect")
+            .is_some_and(|expected| expected != revisions)
+            || moved()
+    );
+    if inspect || data["stale"] == true {
+        return Ok(data);
+    }
+    running()?;
+    let root = crate::profile::context::path_of(call, "root");
+    let mut data = checkout::disposable(&root, &heads[0], |path| {
+        for (i, head) in heads.iter().enumerate().skip(1) {
+            running()?;
+            let conflicts = checkout::combine(path, head)?;
+            running()?;
+            if !conflicts.is_empty() {
+                data["clean"] = json!(false);
+                data["conflict"] = json!({
+                    "worker": head.id,
+                    "against": heads[..i].iter().map(|h| &h.branch).collect::<Vec<_>>(),
+                    "paths": conflicts,
+                });
+                return Ok(data);
+            }
+        }
+        data["clean"] = json!(true);
+        if check {
+            let latest = crate::receipts::record_scope::registry(call)?;
+            let (dir, command) = check::approved(&latest, project)?;
+            if !registry
+                .iter()
+                .any(|e| e["name"] == project && e["path"] == dir)
+                || moved()
+            {
+                data["stale"] = json!(true);
+                return Ok(data);
+            }
+            running()?;
+            data["check"] = Value::Object(check::execute(
+                call,
+                project,
+                &command,
+                path,
+                check::CHECK_TIMEOUT_SECONDS,
+                Some(&cancelled),
+            )?);
+        }
+        Ok(data)
+    })?;
+    running()?;
+    data["stale"] = json!(data["stale"] == true || moved());
+    Ok(data)
+}

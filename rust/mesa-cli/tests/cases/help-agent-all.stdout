@@ -2554,6 +2554,18 @@ Merge a worker's branch into its parent's checkout with git merge --no-ff; on a 
 
 Example: `mesa merge b2c3d4e5`
 
+### `mesa merge preview <parent> <project> [workers...] [--inspect] [--check] [--expect <string>] [--id <string>] [--cancel <string>]`
+
+Combine selected workers' committed heads in a disposable checkout of the parent's project
+
+- `--inspect`: Only list revisions, skipped edits and possible overlaps
+- `--check`: Run the approved project check after a clean preview
+- `--expect <string>`: Require these comma-separated commit IDs, parent first
+- `--id <string>`: Name this preview so it can be cancelled
+- `--cancel <string>`: Cancel the named preview
+
+Example: `mesa merge preview a1b2c3d4 lantern-cove b2c3d4e5 c3d4e5f6`
+
 ## wait
 
 ### `mesa wait [ids...] [--any] [--timeout <string>]`

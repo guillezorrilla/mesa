@@ -299,7 +299,7 @@ export type { ConversationSearch } from './sessions/native/search.js';
 export type { EachResult } from './sessions/record/each.js';
 export type { SessionRecord, SessionReview, View } from './sessions/record/record.js';
 export type { SessionState } from './sessions/record/states.js';
-export type { SessionMerge } from './sessions/service/merge.js';
+export type { MergePreview, SessionMerge } from './sessions/service/merge.js';
 export type { SharedConversation, SharedMessage, SharedSummary } from './sessions/share/link.js';
 export type {
   ShareAudience,

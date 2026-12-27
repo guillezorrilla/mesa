@@ -10,10 +10,10 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, fail, say_data, usage_error};
+use crate::cli::output::{Failure, say_data, usage_error};
 
 /// `CHECK_TIMEOUT_SECONDS`: 20 minutes.
-const CHECK_TIMEOUT_SECONDS: u64 = 1_200;
+pub(crate) const CHECK_TIMEOUT_SECONDS: u64 = 1_200;
 /// The marker the check's shell prints last, with the command's exit status.
 const EXIT_MARK: &str = "__mesa_check_exit=";
 const MAX_LINES: usize = 40;
@@ -43,25 +43,7 @@ fn run(call: &Call) -> Result<ExitCode, ExitCode> {
         &crate::profile::context::path_of(call, "registry"),
     ))
     .map_err(|f| f.answer(json))?;
-    let entry = registry.iter().find(|e| e["name"] == name).ok_or_else(|| {
-        fail(
-            json,
-            "not_found",
-            &format!("no project named {name}; see mesa projects"),
-        )
-    })?;
-    let dir = entry["path"].as_str().unwrap_or_default();
-    let file = crate::projects::registry::project_full(dir).map_err(|f| f.answer(json))?;
-    let Some(command) = file["check"].as_str().filter(|c| !c.is_empty()) else {
-        let message = format!(
-            "project {name} has no check: set one with mesa projects set {name} check \"<command>\""
-        );
-        return Err(usage_error(json, &message));
-    };
-    // A check from the repository runs on this machine, so only once a person approved it (ADR-0013).
-    if let Some(failure) = crate::projects::trust::unapproved(&file, entry, "check") {
-        return Err(failure.answer(json));
-    }
+    let (dir, command) = approved(&registry, name).map_err(|f| f.answer(json))?;
     let folder = match call.values.value("checkout").filter(|c| !c.is_empty()) {
         Some(checkout) => {
             let at = crate::sessions::record::opened::absolute(checkout)
@@ -84,11 +66,60 @@ fn run(call: &Call) -> Result<ExitCode, ExitCode> {
                 .unwrap_or_else(|| dir.to_owned())
         }
     };
+    let data = execute(call, name, &command, &folder, seconds, None).map_err(|f| f.answer(json))?;
+    let ok = data["ok"] == true;
+    let text = check_text(&data);
+    let code = say_data(json, &Value::Object(data), &text);
+    Ok(if ok { code } else { ExitCode::from(1) })
+}
+
+pub(crate) fn approved<'a>(
+    registry: &'a [Value],
+    name: &str,
+) -> Result<(&'a str, String), Failure> {
+    let entry = registry.iter().find(|e| e["name"] == name).ok_or_else(|| {
+        Failure::new(
+            "not_found",
+            format!("no project named {name}; see mesa projects"),
+        )
+    })?;
+    let dir = entry["path"].as_str().unwrap_or_default();
+    let file = crate::projects::registry::project_full(dir)?;
+    let Some(command) = file["check"].as_str().filter(|c| !c.is_empty()) else {
+        let message = format!(
+            "project {name} has no check: set one with mesa projects set {name} check \"<command>\""
+        );
+        return Err(Failure::usage(message));
+    };
+    // A check from the repository runs on this machine, so only once a person approved it (ADR-0013).
+    if let Some(failure) = crate::projects::trust::unapproved(&file, entry, "check") {
+        return Err(failure);
+    }
+    Ok((dir, command.to_owned()))
+}
+
+pub(crate) fn execute(
+    call: &Call,
+    name: &str,
+    command: &str,
+    folder: &str,
+    seconds: u64,
+    cancelled: Option<&dyn Fn() -> bool>,
+) -> Result<Map<String, Value>, Failure> {
     let started = crate::shared::state::now_ms();
     // On lines of its own, so a trailing `# comment` in the command cannot swallow the `)`.
     let line = format!("(\n{command}\n) 2>&1; echo \"{EXIT_MARK}$?\"");
-    let args = ["-c".to_owned(), line];
-    let ran = crate::shared::process::run_in("/bin/sh", &args, seconds, &folder, &[], &[]);
+    let ran = match cancelled {
+        Some(stop) => crate::shared::process::check_in(&line, seconds, folder, stop),
+        None => crate::shared::process::run_in(
+            "/bin/sh",
+            &["-c".to_owned(), line],
+            seconds,
+            folder,
+            &[],
+            &[],
+        ),
+    };
     let duration_ms = crate::shared::state::now_ms() - started;
     let printed = ran.as_ref().map_or(String::new(), |r| {
         if r.ok {
@@ -126,13 +157,13 @@ fn run(call: &Call) -> Result<ExitCode, ExitCode> {
         .mode(0o700)
         .create(&checks)
     {
-        return Err(
-            Failure::internal(crate::shared::state::node_error(&e, "mkdir", &checks)).answer(json),
-        );
+        return Err(Failure::internal(crate::shared::state::node_error(
+            &e, "mkdir", &checks,
+        )));
     }
     let log = format!("{checks}/{}.log", crate::tasks::create::short_id());
     if crate::shared::state::write_atomic(Path::new(&log), output.as_bytes(), 0o600).is_none() {
-        return Err(Failure::internal(format!("could not write {log}")).answer(json));
+        return Err(Failure::internal(format!("could not write {log}")));
     }
     let ok = exit_code == Some(0.0);
     let (errors, more) = if ok {
@@ -161,9 +192,7 @@ fn run(call: &Call) -> Result<ExitCode, ExitCode> {
     data.insert("log".into(), json!(log));
     data.insert("errors".into(), json!(errors));
     data.insert("more".into(), json!(more));
-    let text = check_text(&data);
-    let code = say_data(json, &Value::Object(data), &text);
-    Ok(if ok { code } else { ExitCode::from(1) })
+    Ok(data)
 }
 
 /// check-text.ts `checkText`: one line, then the errors when it failed.

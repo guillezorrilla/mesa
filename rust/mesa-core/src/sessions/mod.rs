@@ -7,6 +7,7 @@ pub mod end;
 pub mod host;
 pub mod input;
 pub mod merge;
+pub(crate) mod preview;
 pub mod native;
 pub mod ops;
 pub mod record;

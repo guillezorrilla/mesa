@@ -1,0 +1,137 @@
+//! One repository at a time, including a session's additional worktrees.
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::cli::{dispatch::Call, output::Failure};
+use crate::git::command::{Look, commit, current_branch, must, resolve_checkout};
+use crate::sessions::{
+    board::successors,
+    record::{holders, store},
+};
+
+#[derive(Serialize)]
+pub(super) struct Head {
+    pub id: String,
+    pub path: String,
+    pub branch: String,
+    pub oid: String,
+    skipped: Vec<String>,
+}
+
+impl Head {
+    pub fn moved(&self) -> bool {
+        current_branch(&self.path).ok().flatten().as_ref() != Some(&self.branch)
+            || commit(&self.path, "HEAD").ok().as_ref() != Some(&self.oid)
+    }
+}
+
+fn read(registry: &[Value], project: &str, record: &Value, parent: bool) -> Result<Head, Failure> {
+    let id = record["id"].as_str().unwrap_or_default();
+    let held = holders::held(record);
+    let tree = held
+        .iter()
+        .find(|(name, _)| name == project)
+        .map(|(_, tree)| tree);
+    let cwd = if record["project"] == project {
+        record["cwd"].as_str()
+    } else if tree.is_none() && !parent {
+        return Err(Failure::usage(format!("{id} does not work in {project}")));
+    } else {
+        None
+    };
+    // For a coordinator outside this repository the target is its registered checkout.
+    let path = resolve_checkout(registry, project, cwd.or_else(|| tree?["path"].as_str()))?;
+    let branch =
+        current_branch(&path)?.ok_or_else(|| Failure::usage(format!("{path} is on no branch")))?;
+    let oid = commit(&path, "HEAD")?;
+    let status = must(
+        &path,
+        &[
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--no-renames",
+            "--untracked-files=all",
+        ],
+        "cannot list excluded edits",
+        15,
+    )?;
+    let skipped = status
+        .split_terminator('\0')
+        .filter_map(|line| line.get(3..))
+        .map(str::to_owned)
+        .collect();
+    Ok(Head {
+        id: id.to_owned(),
+        path,
+        branch,
+        oid,
+        skipped,
+    })
+}
+
+pub(super) fn selected(call: &Call, registry: &[Value]) -> Result<Vec<Head>, Failure> {
+    let parent = call.arg("parent");
+    let project = call.arg("project");
+    let dir = crate::profile::context::path_of(call, "sessions");
+    let records: Vec<_> = store::readable(Path::new(&dir))
+        .ok_or_else(|| Failure::internal("cannot list sessions"))?
+        .into_iter()
+        .map(Value::Object)
+        .collect();
+    let parents = successors::parents_now(&records);
+    let mut heads = Vec::new();
+    for id in std::iter::once(parent).chain(call.rest("workers").iter().map(String::as_str)) {
+        let target = heads.is_empty();
+        if !target
+            && !parents
+                .iter()
+                .any(|(child, p)| child == id && p.as_deref() == Some(parent))
+        {
+            return Err(Failure::usage(format!("{id} is not a worker of {parent}")));
+        }
+        let record = records
+            .iter()
+            .find(|r| r["id"] == id)
+            .ok_or_else(|| Failure::new("not_found", format!("no session {id}")))?;
+        let head = read(registry, project, record, target)?;
+        if heads.iter().any(|h: &Head| h.path == head.path) {
+            return Err(Failure::usage(format!("{id} shares a selected checkout")));
+        }
+        heads.push(head);
+    }
+    Ok(heads)
+}
+
+/// A path in two diffs is only a warning. Keep both sides of renames and dirty files.
+pub(super) fn overlaps(heads: &[Head]) -> Result<Vec<Value>, Failure> {
+    let mut by_path: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for head in &heads[1..] {
+        let look = Look::default();
+        let args = look.args(&[
+            "--name-only",
+            "-z",
+            "--no-renames",
+            "--merge-base",
+            &heads[0].oid,
+            &head.oid,
+        ]);
+        let diff = must(&head.path, &args, "cannot compare worker to parent", 30)?;
+        let paths: BTreeSet<_> = diff
+            .split_terminator('\0')
+            .chain(head.skipped.iter().map(String::as_str))
+            .collect();
+        for path in paths {
+            by_path.entry(path.to_owned()).or_default().push(&head.id);
+        }
+    }
+    Ok(by_path
+        .into_iter()
+        .filter(|(_, ids)| ids.len() > 1)
+        .map(|(path, workers)| json!({"path":path,"workers":workers}))
+        .collect())
+}

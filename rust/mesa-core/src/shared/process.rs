@@ -82,7 +82,7 @@ fn launch(
     input: Option<&[u8]>,
     signal: i32,
 ) -> Option<Launched> {
-    launch_reading(command, seconds, input, signal, u64::MAX, &|| false)
+    launch_reading(command, seconds, input, signal, u64::MAX, &|| false, false)
 }
 
 /// `launch` that keeps at most `most` bytes of its output: past them its pipe closes, which ends it.
@@ -94,9 +94,14 @@ fn launch_reading(
     signal: i32,
     most: u64,
     stopped: &dyn Fn() -> bool,
+    group: bool,
 ) -> Option<Launched> {
     if let Err(refused) = allowed(command) {
         return Some(Launched::NoStart(refused));
+    }
+    if group {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
     }
     let spawned = command
         .stdin(if input.is_some() {
@@ -140,7 +145,12 @@ fn launch_reading(
             if signal == SIGKILL {
                 // Nothing reads a killed run's output: not waiting on its pipes, which a
                 // descendant may still hold open.
-                let _ = child.kill();
+                if group {
+                    // SAFETY: the unreaped child leads this private process group.
+                    unsafe { kill(-(child.id() as i32), SIGKILL) };
+                } else {
+                    let _ = child.kill();
+                }
                 let _ = child.wait();
                 return Some(Launched::TimedOut(Vec::new()));
             }
@@ -224,6 +234,22 @@ pub fn run_in(
     )
 }
 
+/// A project check and its subprocesses share cancellation and timeout.
+pub(crate) fn check_in(
+    line: &str,
+    seconds: u64,
+    cwd: &str,
+    stopped: &dyn Fn() -> bool,
+) -> Option<Ran> {
+    let args = ["-c", line];
+    let mut cmd = Command::new(program("/bin/sh"));
+    cmd.args(args).current_dir(cwd);
+    ran(
+        launch_reading(&mut cmd, seconds, None, SIGKILL, u64::MAX, stopped, true)?,
+        command_failed("/bin/sh", &args),
+    )
+}
+
 /// A run that exited, its output decoded as execFile decodes it; anything else is `None`.
 fn ran(launched: Launched, failed: String) -> Option<Ran> {
     match launched {
@@ -279,7 +305,7 @@ pub(crate) fn bytes_of(
     most: u64,
 ) -> Option<Option<(bool, Vec<u8>)>> {
     let input = input.map(str::as_bytes);
-    match launch_reading(command, seconds, input, SIGKILL, most, &|| false)? {
+    match launch_reading(command, seconds, input, SIGKILL, most, &|| false, false)? {
         Launched::Done(status, out, _) => Some(Some((status.success(), out))),
         Launched::TimedOut(_) => Some(None),
         Launched::NoStart(_) => None,
@@ -476,6 +502,7 @@ pub fn exec_with(
             SIGTERM,
             u64::MAX,
             stopped,
+            false,
         )? {
             Launched::NoStart(e) if e.raw_os_error().is_none() => Outcome::Failed(e.to_string()),
             Launched::NoStart(e) => {
