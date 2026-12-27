@@ -16,7 +16,7 @@ const GUARD = `[ -z "$${SESSION_ID_VAR}" ] || `;
 /**
  * The events whose stdout reaches the agent's context: SessionStart's pointer (ADR-0010),
  * UserPromptSubmit's decision advice as `additionalContext` (ADR-0019, #463), Stop's child
- * reports, which continue Claude Code's turn (#888), and PreToolUse's Explore model (exploreOnHaiku).
+ * reports, which continue Claude Code's turn (#888), and the existing PreToolUse hook channel.
  */
 export const SPEAKING_EVENTS: readonly string[] = [
   'SessionStart',

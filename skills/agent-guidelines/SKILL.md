@@ -12,6 +12,7 @@ description: Use before live tests, config writes outside the repo, work beside 
 - Word each option from the person's side ("The agent reads the key" / "I run it myself") and name exactly what is read or changed. If an answer could mean either, ask again before doing the riskier one.
 - Secrets never pass through the chat: open a file for the person to fill in, or give them the command to run in their own terminal.
 - Respect the chosen tool and version. Report unsupported combinations before proposing a change.
+- When delegating, choose a supported model for the work within the user's and project's constraints. A model name in an example applies only to that example.
 
 ## 2. Simplicity first
 

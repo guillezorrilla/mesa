@@ -5,8 +5,6 @@ use serde_json::{Value, json};
 use crate::hooks::command::Record;
 use crate::sessions::record::store::GENERAL_PROJECT;
 
-pub(crate) const EXPLORE_LINE: &str =
-    "Many-file questions: ask an Explore agent with model haiku; keep its answer, not the files.";
 pub(crate) const GUIDELINES_LINE: &str = "Guidelines: before live tests, config writes outside the repo, or asking the person for access or a decision, read the agent-guidelines skill.";
 pub(crate) const DECISIONS_LINE: &str = "Decisions: mesa decisions evaluate --json, the request on stdin (the mesa skill), gives advice only. Before presenting options with a recommendation, ask next-step and show its probabilities beside it and in mesa vault save decision; preference questions are the person's. Before claiming a task done, ask evidence. Prompts may carry Mesa advice; weigh it, it never acts.";
 
@@ -115,15 +113,13 @@ pub fn pointer(r: &Record, profile: &str, cwd: &str, decisions: bool, guidelines
         },
         format!("Help: mesa help --agent (an index), mesa help --agent <command> (one). Skills: {skills}, invoked here as {prefix}skill-name."),
         "Coordinate: mesa sessions --json, mesa open [--after], send, handoff; check state before sending. Only a human answers permission or question prompts.".to_owned(),
+        "When delegating, choose a supported model for the task within user and project constraints.".to_owned(),
         "Guardrails check sent prompts; never bypass a block without the user.".to_owned(),
         format!("Vault (the mesa-vault skill): when past work bears on it, {vault}; mesa vault search <words> --json, read <path>, goals. After a design decision or a correction: search, then mesa vault save decision; save summary, save note only for lasting knowledge."),
     ];
     if let Some(additional) = r["additional"].as_array() {
         let used = lines.join("\n").len();
         lines.insert(1, also_in(additional, used));
-    }
-    if r["agent"] == "claude" {
-        lines.push(EXPLORE_LINE.to_owned());
     }
     if r["agent"] == "antigravity" {
         lines.push(crate::agents::permission_modes::ANTIGRAVITY_SANDBOX_NOTE.to_owned());

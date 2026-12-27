@@ -130,3 +130,35 @@ fn the_event_log_keeps_no_word_of_a_slack_ask_however_short_its_opening() {
         assert!(logged.ends_with(kept), "{logged}");
     }
 }
+
+#[test]
+fn the_active_agent_chooses_its_subagent_model() {
+    use serde_json::json;
+
+    let live = common::Live::new();
+    let id = "c0ffee00-0000-4000-8000-000000000001";
+    live.session(
+        "ab12cd34",
+        json!({"agentSessionId": id, "cwd": "/work/lantern-cove"}),
+    );
+    let hook = |event: serde_json::Value| {
+        let (code, out, err) = live.run(
+            &["hook", "claude"],
+            &event.to_string(),
+            &[("MESA_SESSION_ID", "ab12cd34")],
+        );
+        assert_eq!(code, Some(0), "{err}");
+        out
+    };
+    let start =
+        hook(json!({"hook_event_name": "SessionStart", "source": "startup", "session_id": id}));
+    assert!(start.contains("choose a supported model"), "{start}");
+    for input in [
+        json!({"subagent_type": "Explore"}),
+        json!({"subagent_type": "Explore", "model": "chosen"}),
+    ] {
+        let out = hook(json!({"hook_event_name": "PreToolUse", "session_id": id,
+            "tool_name": "Agent", "tool_input": input}));
+        assert!(out.trim().is_empty(), "{out}");
+    }
+}
