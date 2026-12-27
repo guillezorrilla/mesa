@@ -20,6 +20,7 @@ enum F {
     Pushes,
     /// rpc.ts `answers`: 1 to 20 answers to a prompt's questions.
     Answers,
+    ExtraImages,
 }
 
 const ANY: F = F::Str(0, usize::MAX);
@@ -82,6 +83,7 @@ const CALLS: &[(&str, Fields)] = &[
             ("text", F::Str(0, TEXT_MAX), false),
             ("yes", F::Bool, true),
             ("image", F::Str(0, 560_000), true),
+            ("extraImages", F::ExtraImages, true),
         ],
     ),
     ("unqueue", &[("id", ANY, false), ("message", ANY, false)]),
@@ -299,6 +301,14 @@ fn checks(value: &Value, schema: F) -> Option<Value> {
                 });
             fine.then(|| value.clone())
         }
+        F::ExtraImages => {
+            let items = value.as_array()?;
+            ((1..=3).contains(&items.len())
+                && items
+                    .iter()
+                    .all(|v| checks(v, F::Str(1, 560_000)).is_some()))
+            .then(|| value.clone())
+        }
         F::Answers => {
             let answers = value.as_array()?;
             let one: Fields = &[("option", ANY, true), ("text", F::Str(0, 4000), true)];
@@ -348,6 +358,14 @@ pub fn call(value: &Value) -> Option<Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn four_photos_keep_the_first_for_older_macs() {
+        let mut turn = json!({"method":"send","id":"a","text":"compare","image":"a","extraImages":["b","c","d"]});
+        assert_eq!(call(&turn).unwrap(), turn);
+        turn["extraImages"] = json!(["b", "c", "d", "e"]);
+        assert!(call(&turn).is_none());
+    }
 
     #[test]
     fn calls_check_as_zod_checks_them() {

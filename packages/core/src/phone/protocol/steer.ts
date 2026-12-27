@@ -44,6 +44,7 @@ export const steerCalls = [
     text: z.string().max(TEXT_MAX),
     yes: z.boolean().optional(),
     image: z.string().max(IMAGE_MAX).optional(),
+    extraImages: z.array(z.string().min(1).max(IMAGE_MAX)).min(1).max(3).optional(),
   }),
   /** Takes a queued message back before it is typed: the phone removes it, or edits and sends it again. */
   z.object({ method: z.literal('unqueue'), id: z.string(), message: z.string() }),
@@ -64,6 +65,7 @@ export const steerCalls = [
 export const sendResult = z.object({
   status: z.enum(['sent', 'queued', 'uncertain', 'ask', 'blocked']),
   reason: z.string().optional(),
+  photos: z.number().int().min(1).max(4).optional(),
 });
 export type SendResult = z.infer<typeof sendResult>;
 

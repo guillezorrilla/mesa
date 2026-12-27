@@ -33,7 +33,13 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "inbox" => inbox(call),
         "prompt" => prompt(call, text("id"), asked["questions"] == true),
         "prompts" => prompts(call),
-        "send" => reply(call, asked),
+        "send" => {
+            let mut result = reply(call, asked)?;
+            if let Some(extra) = asked["extraImages"].as_array() {
+                result["photos"] = json!(extra.len() + 1);
+            }
+            Ok(result)
+        }
         "answer" => answer_prompt(call, asked),
         "act" => act(call, asked),
         "unqueue" => {
@@ -161,11 +167,18 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         .ok_or_else(|| format!("no session {id}"))?;
     let terminal = row["terminal"] == true;
     let mut text = asked["text"].as_str().unwrap_or_default().to_owned();
+    if !asked["extraImages"].is_null() && asked["image"].as_str().unwrap_or_default().is_empty() {
+        return Err("the first photo is missing".into());
+    }
     if let Some(image) = asked["image"].as_str().filter(|i| !i.is_empty()) {
         if terminal {
             return Err(format!("session {id} is a terminal; it takes no photo"));
         }
+        // Prepare the whole turn before handing it to either delivery path.
         text = photo(call, id, image, &text)?;
+        for extra in asked["extraImages"].as_array().into_iter().flatten() {
+            text = photo(call, id, extra.as_str().ok_or("invalid photo")?, &text)?;
+        }
     }
     let text = text.as_str();
     let yes = asked["yes"] == true;
@@ -190,6 +203,12 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
             )?;
             return Ok(json!({"status": "queued"}));
         }
+        let status = if check.verdict == "block" {
+            "blocked"
+        } else {
+            "ask"
+        };
+        return Ok(json!({"status": status, "reason": check.reason}));
     }
     let sent = if terminal {
         let words: &[&str] = if yes { &["type", "--yes"] } else { &["type"] };
