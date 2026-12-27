@@ -2,7 +2,8 @@
 // sessions in a throwaway profile, and a tap between its Phone listener (the one `mesa phone status`
 // installs once the phone joined) and the Broker that notes when each box passed, so a call's time
 // can be split per hop. Needs MESA_PROFILE (never default) and MEASURE_DIR, a folder that stays
-// until the last run:
+// until the last run. Build core first (pnpm --filter @mesa/core build). For all Mac-side Mesa
+// commands after seed (pair, status, unpair), use HOME="$MEASURE_DIR/home" with the same profile.
 //
 //   node scripts/phone/mac-side.mjs seed     a project, 30 sessions, a short and a 7 MB transcript
 //   node scripts/phone/mac-side.mjs tap      the tap, until Ctrl-C, from before `mesa phone pair` on
@@ -26,14 +27,16 @@ import {
 import { createServer, request as http } from 'node:http';
 import { request as https } from 'node:https';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const profile = process.env.MESA_PROFILE;
-const dir = process.env.MEASURE_DIR;
+const dir = process.env.MEASURE_DIR && resolve(process.env.MEASURE_DIR);
 const port = Number(process.env.TAP_PORT ?? 4817);
 const file = (name) => join(dir, name);
-const sessions = profile && join(homedir(), '.mesa', profile, 'sessions');
+const home = dir && file('home');
+const sessionsIn = (root) => join(root, '.mesa', profile, 'sessions');
+const sessions = profile && home && sessionsIn(home);
 const now = () => performance.timeOrigin + performance.now();
 const note = (fields) =>
   appendFileSync(file('mac.jsonl'), `${JSON.stringify({ t: now(), ...fields })}\n`);
@@ -43,6 +46,9 @@ const env = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !/^(MESA_|TMUX|CLAUDE)/.test(name)),
 );
 env.MESA_PROFILE = profile;
+// The LaunchAgent installed by phone status forwards HOME, but drops CLAUDE_CONFIG_DIR.
+env.HOME = home;
+env.CLAUDE_CONFIG_DIR = home && join(home, '.claude');
 const mesa = (...args) =>
   JSON.parse(execFileSync('mesa', [...args, '--json'], { env, encoding: 'utf8' })).data;
 
@@ -77,14 +83,17 @@ function transcript(id, cwd, bytes) {
   return `${lines.join('\n')}\n`;
 }
 
-function seed() {
+async function seed() {
+  // Only seed needs core. The copy running in the windows must work without the checkout.
+  const { plantTranscript } = await import('../../packages/core/dist/testing/agents.js');
   const cwd = file('proj');
   mkdirSync(cwd, { recursive: true });
+  mkdirSync(home, { mode: 0o700 });
   const git = (...args) =>
     execFileSync(
       'git',
       ['-c', 'user.name=Pebble', '-c', 'user.email=pebble@example.invalid', ...args],
-      { cwd },
+      { cwd, env },
     );
   git('init', '-qb', 'main');
   writeFileSync(join(cwd, 'mesa.yaml'), 'name: tide\n');
@@ -99,6 +108,7 @@ function seed() {
   git('commit', '-qm', 'Tide tables');
   git('checkout', '-qb', 'tides');
   for (let n = 0; n < 12; n++) appendFileSync(join(cwd, `harbour-${n}.md`), `\n${words}\n`);
+  mesa('init', '--vault', join(home, 'vault'), '--agent', 'claude');
   mesa('register', cwd);
   // The windows and a later run use this copy, so they outlive the checkout.
   copyFileSync(process.argv[1], file('mac-side.mjs'));
@@ -108,14 +118,17 @@ function seed() {
     ['long', 7e6],
   ]) {
     const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
-    const vars = `MESA_PROFILE=${profile} MEASURE_DIR=${quote(dir)}`;
+    const vars = `HOME=${quote(home)} MESA_PROFILE=${profile} MEASURE_DIR=${quote(dir)}`;
     const run = `exec env ${vars} node ${quote(file('mac-side.mjs'))} agent ${name}`;
     const { id } = mesa('open', 'tide', '--terminal', '--run', run);
     const agentSessionId = randomUUID();
-    const folder = join(homedir(), '.claude', 'projects', cwd.replaceAll(/[^A-Za-z0-9]/g, '-'));
-    mkdirSync(folder, { recursive: true });
-    const log = join(folder, `${agentSessionId}.jsonl`);
-    writeFileSync(log, transcript(agentSessionId, cwd, bytes));
+    const log = plantTranscript(
+      home,
+      agentSessionId,
+      cwd,
+      transcript(agentSessionId, cwd, bytes),
+      env,
+    );
     // The window is a plain terminal's; the record says Claude Code, so the phone reads a chat.
     const at = join(sessions, `${id}.json`);
     const record = {
@@ -138,6 +151,7 @@ function seed() {
     writeFileSync(join(sessions, `${id}.json`), JSON.stringify(record));
   }
   writeFileSync(file('seed.json'), JSON.stringify(seeded));
+  console.log('Use HOME="$MEASURE_DIR/home" for mesa phone pair, status and unpair.');
 }
 
 const PROMPT = `Bash command
@@ -367,9 +381,15 @@ if (import.meta.main) {
   }
   const [mode, name] = process.argv.slice(2);
   if (mode === 'seed') {
-    if (existsSync(file('seed.json')) || existsSync(file('proj')) || existsSync(sessions))
+    // The tmux socket is named by profile even across homes.
+    if (
+      existsSync(file('seed.json')) ||
+      existsSync(file('proj')) ||
+      existsSync(home) ||
+      existsSync(sessionsIn(homedir()))
+    )
       throw new Error('seed needs a fresh measurement folder and a new profile');
-    seed();
+    await seed();
   } else if (mode === 'agent') agent(name);
   else if (mode === 'tap') {
     await tap();

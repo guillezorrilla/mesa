@@ -1,7 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { globalAgent } from 'node:https';
+import { join } from 'node:path';
 import { Duplex, PassThrough, Readable } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
+import { tempDir, testEnv } from '@mesa/core/testing';
 import { afterEach, expect, test, vi } from 'vitest';
 import { tapServer } from './mac-side.mjs';
 
@@ -32,6 +36,59 @@ function socket() {
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+test('seed keeps both transcripts in the home the Phone listener gets from launchd', () => {
+  const home = tempDir();
+  const dir = tempDir();
+  const inherited = join(home, 'other-claude');
+  // Stand in for Mesa without starting tmux or running the window commands.
+  writeFileSync(
+    join(home, 'mesa'),
+    `#!/bin/sh
+set -eu
+test "$CLAUDE_CONFIG_DIR" = "$HOME/.claude"
+sessions="$HOME/.mesa/$MESA_PROFILE/sessions"
+case "$1" in
+  init) mkdir -p "$sessions" ;;
+  register) test -d "$sessions" ;;
+  open)
+    case "$5" in *short) id=short001 ;; *long) id=long0001 ;; *) exit 1 ;; esac
+    echo '{}' > "$sessions/$id.json"
+    printf '{"data":{"id":"%s"}}' "$id"
+    exit 0 ;;
+  *) exit 1 ;;
+esac
+echo '{"data":{}}'
+`,
+    { mode: 0o700 },
+  );
+  const script = join(import.meta.dirname, 'mac-side.mjs');
+  const output = execFileSync(process.execPath, [script, 'seed'], {
+    encoding: 'utf8',
+    env: {
+      ...testEnv,
+      PATH: `${home}:${testEnv.PATH}`,
+      HOME: home,
+      CLAUDE_CONFIG_DIR: inherited,
+      MESA_PROFILE: 'measure',
+      MEASURE_DIR: dir,
+    },
+  });
+  const listenerHome = join(dir, 'home');
+  expect(existsSync(join(home, '.claude'))).toBe(false);
+  expect(existsSync(inherited)).toBe(false);
+  expect(output).toContain('HOME="$MEASURE_DIR/home"');
+  const seed = JSON.parse(readFileSync(join(dir, 'seed.json'), 'utf8'));
+  const projects = join(listenerHome, '.claude', 'projects');
+  const [folder] = readdirSync(projects);
+  for (const { id, agentSessionId, log } of [seed.short, seed.long]) {
+    const record = join(listenerHome, '.mesa', 'measure', 'sessions', `${id}.json`);
+    expect(JSON.parse(readFileSync(record, 'utf8')).agentSessionId).toBe(agentSessionId);
+    expect(log).toBe(join(projects, folder, `${agentSessionId}.jsonl`));
+  }
+  expect(statSync(seed.short.log).size).toBeGreaterThan(0);
+  expect(statSync(seed.long.log).size).toBeGreaterThanOrEqual(7e6);
+});
 
 test('only pairing methods and timing probes reach the configured Broker, without redirects', async () => {
   const far = socket();
