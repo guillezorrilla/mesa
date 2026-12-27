@@ -60,8 +60,7 @@ fn new_messages(home: &str, about: &Value, through: Option<&str>) -> Option<Vec<
     messages.retain(|m| {
         let text = m.text.trim_start();
         m.role != "user"
-            || !(text.starts_with(crate::reports::prompt::NEWS)
-                || crate::sessions::input::send::relayed(text))
+            || !(crate::reports::prompt::news(text) || crate::sessions::input::send::relayed(text))
     });
     let Some(mark) = mark else {
         return Some(messages);

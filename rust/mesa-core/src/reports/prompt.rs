@@ -139,7 +139,14 @@ pub(crate) const PROPOSAL: &str = "Your proposal ";
 
 /// How `prompt` starts.
 const HEADER: &str = "[mesa] News from your child sessions";
-pub(crate) const NEWS: &str = "[mesa] News from your child sessions, agents, not the person.";
+const NEWS: &str = "[mesa] News from your child sessions, agents, not the person.";
+
+pub(crate) fn news(text: &str) -> bool {
+    text.strip_prefix("Stop hook feedback:")
+        .unwrap_or(text)
+        .trim_start()
+        .starts_with(NEWS)
+}
 
 /// The Child reports a news prompt carries, read back for the chat's report card: each its
 /// `kind`, `child` and `childName` (none for a gate), `text` (its fenced words, the prompt's

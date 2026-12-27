@@ -295,6 +295,13 @@ fn batch(
         .iter()
         .filter(|m| m["session"] == session && m["uncertain"] != true)
     {
+        // One native user turn must not mix a person's input with a session relay.
+        if messages
+            .first()
+            .is_some_and(|first: &Value| first.get("sender") != message.get("sender"))
+        {
+            break;
+        }
         let body = message["text"].as_str().unwrap();
         let separator = if messages.is_empty() { "" } else { "\n\n" };
         let size = body.encode_utf16().count() + separator.len();
@@ -386,4 +393,23 @@ fn interrupted_phone_transfer_is_not_forwarded_twice() {
     assert!(remove(&file, "one").unwrap());
     forward(&file, "one", |_| panic!("cancelled send")).unwrap();
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_relay_and_a_person_get_separate_turns() {
+    let file = std::env::temp_dir().join(crate::shared::state::new_uuid().unwrap());
+    let mut held = vec![
+        json!({"session":"a1b2c3d4","id":"a","sender":"b2c3d4e5","text":"report"}),
+        json!({"session":"a1b2c3d4","id":"b","text":"instruction"}),
+        json!({"session":"a1b2c3d4","id":"c","sender":"b2c3d4e5","text":"reply"}),
+    ];
+    for expected in ["report", "instruction", "reply"] {
+        let (_, sent) = batch(&file, &mut held, "a1b2c3d4", 1024, |text| {
+            assert_eq!(text, expected);
+            Outcome::Accepted
+        });
+        assert_eq!(sent.len(), 1);
+    }
+    assert!(held.is_empty());
+    std::fs::remove_file(file).unwrap();
 }

@@ -27,7 +27,7 @@ struct Planned {
     title: String,
     fields: Map<String, Value>,
     body: String,
-    covering: Option<String>,
+    covering: Coverage,
     name: String,
 }
 
@@ -95,7 +95,7 @@ fn truthy(v: &Value) -> bool {
 }
 
 enum Coverage {
-    Duplicate,
+    Duplicate(String),
     Save(Option<String>),
 }
 
@@ -159,12 +159,21 @@ fn covering(
             continue;
         }
         if f.get("session").and_then(Value::as_str) != Some(session) {
-            if item.supersedes.is_none()
-                && body == incoming
+            if body == incoming
                 && f.get("probabilities").and_then(Value::as_object) == item.probabilities.as_ref()
                 && f.get("confidence") == item.confidence.as_ref()
+                && item.supersedes.as_deref().is_none_or(|older| {
+                    crate::vault::tidy::supersede::linked(
+                        vault,
+                        path,
+                        Some(&f),
+                        f.clone(),
+                        Some(older),
+                    )
+                    .is_ok_and(|(_, retire)| retire.is_none())
+                })
             {
-                return Some(Coverage::Duplicate);
+                return Some(Coverage::Duplicate(path.to_owned()));
             }
             continue;
         }
@@ -218,10 +227,7 @@ fn plan(
         } else {
             format!("# {title}\n\n{}\n", item.text)
         };
-        let Coverage::Save(covering) = covering(vault, project, &item, &title, session, &body)?
-        else {
-            continue;
-        };
+        let covering = covering(vault, project, &item, &title, session, &body)?;
         let slug = crate::shared::text::slug::word_slug(&title, 80)?;
         if slug.is_empty() {
             let message = format!("the title {title} has no letter or digit to name its note");
@@ -283,14 +289,13 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
         .map(crate::vault::tidy::supersede::note_path)
         .collect();
     for p in planned {
-        let mut found = None;
-        if let Some(c) = p
-            .covering
-            .as_ref()
-            .filter(|c| !taken.contains(c) && !replaced.contains(c))
-        {
-            found = prepare(vault, c, p)?.ok();
-        }
+        let mut found = match &p.covering {
+            Coverage::Duplicate(path) => Some((path.clone(), p.body.clone())),
+            Coverage::Save(Some(c)) if !taken.contains(c) && !replaced.contains(c) => {
+                prepare(vault, c, p)?.ok()
+            }
+            _ => None,
+        };
         let mut n = 1;
         while found.is_none() {
             let path = if n > 1 {
@@ -327,10 +332,11 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
                 linked(None).ok()?
             }
         };
-        let same = older.is_none()
-            && previous
-                .as_ref()
-                .is_some_and(|(f, b)| b == body && crate::vault::save::own_fields(f) == fields);
+        let same = matches!(p.covering, Coverage::Duplicate(_))
+            || older.is_none()
+                && previous
+                    .as_ref()
+                    .is_some_and(|(f, b)| b == body && crate::vault::save::own_fields(f) == fields);
         if !same {
             crate::vault::save::write_note(vault, path, before, fields, body, ms)?;
             if let Some(older) = older {
