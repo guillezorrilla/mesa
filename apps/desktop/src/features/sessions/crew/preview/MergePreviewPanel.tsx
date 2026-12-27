@@ -18,6 +18,7 @@ export function MergePreviewPanel({ parent, workers }: { parent: string; workers
     if (worker.agent === 'terminal' || worker.pending || worker.project === GENERAL_PROJECT)
       continue;
     for (const project of sessionProjects(worker)) {
+      if (worker.takenOver?.some((taken) => taken.project === project)) continue;
       const group = groups.get(project) ?? [];
       group.push(worker);
       groups.set(project, group);
@@ -31,7 +32,7 @@ export function MergePreviewPanel({ parent, workers }: { parent: string; workers
       </Muted>
       {[...groups].map(([project, rows]) => (
         <Repository
-          key={JSON.stringify([parent, project, rows.map((r) => r.id)])}
+          key={JSON.stringify([parent, project])}
           parent={parent}
           project={project}
           rows={rows}
@@ -108,6 +109,7 @@ function Repository({
           )}
           {current.stale && <ErrorLine>Heads moved. Refresh revisions.</ErrorLine>}
           <Revisions data={current} />
+          <Muted size="xs">{current.notice}</Muted>
         </>
       )}
       <div className="flex flex-wrap items-center gap-2">

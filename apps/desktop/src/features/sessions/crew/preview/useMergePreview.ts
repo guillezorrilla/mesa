@@ -6,8 +6,8 @@ import { useEvery } from '@/lib/time/useEvery';
 
 /** Only a click builds a checkout. Later reads compare the selection to the examined heads. */
 export function useMergePreview(parent: string, project: string, ids: string[]) {
-  const [excluded, setExcluded] = useState<string[]>([]);
-  const workers = ids.filter((id) => !excluded.includes(id));
+  const [selected, setSelected] = useState(ids);
+  const workers = ids.filter((id) => selected.includes(id));
   const selection = { parent, project, workers };
   const read = useCommandWhen(workers.length > 0, 'sessions.preview', selection);
   const call = useCall();
@@ -26,8 +26,8 @@ export function useMergePreview(parent: string, project: string, ids: string[]) 
   function toggle(id: string) {
     setResult(undefined);
     setError(undefined);
-    setExcluded(
-      excluded.includes(id) ? excluded.filter((other) => other !== id) : [...excluded, id],
+    setSelected(
+      selected.includes(id) ? selected.filter((other) => other !== id) : [...selected, id],
     );
   }
   function preview(check: boolean) {

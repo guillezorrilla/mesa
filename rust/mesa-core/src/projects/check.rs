@@ -110,7 +110,9 @@ pub(crate) fn execute(
     // On lines of its own, so a trailing `# comment` in the command cannot swallow the `)`.
     let line = format!("(\n{command}\n) 2>&1; echo \"{EXIT_MARK}$?\"");
     let ran = match cancelled {
-        Some(stop) => crate::shared::process::check_in(&line, seconds, folder, stop),
+        Some(stop) => {
+            crate::shared::process::run_group("/bin/sh", &["-c", &line], seconds, folder, stop)
+        }
         None => crate::shared::process::run_in(
             "/bin/sh",
             &["-c".to_owned(), line],

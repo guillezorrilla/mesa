@@ -80,7 +80,7 @@ fn merge_branch(into: &str, from: &str, branch: &str) -> Result<Map<String, Valu
             "the worker's checkout has uncommitted changes: commit them first ({from})"
         )));
     }
-    let merged = merge_head(into, branch, &[])?;
+    let merged = command(into, &merge_args(branch), 120)?;
     let detail = merged.detail().unwrap_or_default().to_owned();
     let mut out = Map::new();
     if merged.ok {
@@ -109,13 +109,8 @@ fn merge_branch(into: &str, from: &str, branch: &str) -> Result<Map<String, Valu
     Ok(out)
 }
 
-pub(super) fn merge_head(
-    into: &str,
-    head: &str,
-    config: &[&str],
-) -> Result<crate::shared::process::Ran, Failed> {
-    let args = [config, &["merge", "--no-ff", "--no-edit", head]].concat();
-    command(into, &args, 120)
+pub(super) fn merge_args(head: &str) -> [&str; 4] {
+    ["merge", "--no-ff", "--no-edit", head]
 }
 
 pub(super) fn conflict_paths(into: &str) -> Result<Vec<String>, Failed> {

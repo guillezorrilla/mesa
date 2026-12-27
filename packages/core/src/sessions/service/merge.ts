@@ -13,6 +13,7 @@ export type SessionMerge = BranchMerge & {
 export type MergePreview = {
   project: string;
   heads: { id: string; branch: string; path: string; oid: string; skipped: string[] }[];
+  notice: string;
   revisions: string;
   overlaps: { path: string; workers: string[] }[];
   stale: boolean;

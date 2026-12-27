@@ -221,4 +221,12 @@ fn preview_keeps_parent_and_workers_intact() {
         "{error}"
     );
     assert_eq!(before, snapshot());
+
+    live.session("dddddddd", json!({"startedAt":"2099-01-01T00:00:00.000Z","worktree":{"path":a,"branch":"north","base":"main"}}));
+    let taken = live.said(&args, "", &[]);
+    assert!(
+        common::message(&taken).contains("dddddddd took over"),
+        "{taken}"
+    );
+    assert_eq!(before, snapshot());
 }

@@ -8,12 +8,24 @@ use serde_json::Value;
 
 use super::heads::Head;
 use crate::cli::output::Failure;
-use crate::git::command::must;
-use crate::sessions::merge::{conflict_paths, merge_head};
+use crate::sessions::merge::{conflict_paths, merge_args};
+use crate::shared::process::{Ran, run_group};
+
+fn git(path: &str, args: &[&str], cancelled: &dyn Fn() -> bool) -> Result<Ran, Failure> {
+    let args = [&["-c", "core.hooksPath=/dev/null"], args].concat();
+    run_group("git", &args, 120, path, cancelled).ok_or_else(|| {
+        if cancelled() {
+            Failure::usage("Preview cancelled")
+        } else {
+            Failure::internal("preview git did not answer within 120 s")
+        }
+    })
+}
 
 pub(super) fn disposable(
     root: &str,
     parent: &Head,
+    cancelled: &dyn Fn() -> bool,
     run: impl FnOnce(&str) -> Result<Value, Failure>,
 ) -> Result<Value, Failure> {
     let path = format!("{root}/preview-{}", crate::tasks::create::short_id());
@@ -30,47 +42,30 @@ pub(super) fn disposable(
         Failure::internal(format!("cannot open preview at {path}: {e}{cleanup}"))
     })?;
     let result = (|| {
-        must(
-            &path,
+        for args in [
             &[
-                "-c",
-                "core.hooksPath=/dev/null",
                 "clone",
                 "--local",
                 "--shared",
+                "--origin",
+                "origin",
                 "--no-checkout",
                 "--template=",
                 "--",
                 &parent.path,
                 ".",
-            ],
-            "cannot create preview",
-            120,
-        )?;
-        must(
-            &path,
-            &[
-                "-c",
-                "core.hooksPath=/dev/null",
-                "remote",
-                "remove",
-                "origin",
-            ],
-            "cannot disconnect preview",
-            30,
-        )?;
-        must(
-            &path,
-            &[
-                "-c",
-                "core.hooksPath=/dev/null",
-                "checkout",
-                "--detach",
-                &parent.oid,
-            ],
-            "cannot check out parent",
-            120,
-        )?;
+            ][..],
+            &["remote", "remove", "origin"],
+            &["checkout", "--detach", &parent.oid],
+        ] {
+            let ran = git(&path, args, cancelled)?;
+            if !ran.ok {
+                return Err(Failure::internal(format!(
+                    "cannot prepare preview: {}",
+                    ran.detail().unwrap_or_default()
+                )));
+            }
+        }
         run(&path)
     })();
     // A check can rename or replace its folder. Never remove the replacement.
@@ -126,20 +121,23 @@ fn location(file: &fs::File) -> Option<String> {
         .ok()
 }
 
-pub(super) fn combine(path: &str, head: &Head) -> Result<Vec<String>, Failure> {
-    let merged = merge_head(
+pub(super) fn combine(
+    path: &str,
+    head: &Head,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<String>, Failure> {
+    let config = [
+        "-c",
+        "user.name=Mesa",
+        "-c",
+        "user.email=preview@example.invalid",
+        "-c",
+        "commit.gpgSign=false",
+    ];
+    let merged = git(
         path,
-        &head.oid,
-        &[
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "user.name=Mesa",
-            "-c",
-            "user.email=preview@example.invalid",
-            "-c",
-            "commit.gpgSign=false",
-        ],
+        &[&config[..], &merge_args(&head.oid)].concat(),
+        cancelled,
     )?;
     if merged.ok {
         return Ok(Vec::new());

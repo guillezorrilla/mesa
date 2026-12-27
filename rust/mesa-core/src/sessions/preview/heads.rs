@@ -21,11 +21,13 @@ pub(super) struct Head {
     skipped: Vec<String>,
 }
 
-impl Head {
-    pub fn moved(&self) -> bool {
-        current_branch(&self.path).ok().flatten().as_ref() != Some(&self.branch)
-            || commit(&self.path, "HEAD").ok().as_ref() != Some(&self.oid)
-    }
+pub(super) fn revisions(project: &str, heads: &[Head]) -> String {
+    // A branch switch or another checkout at the same commit also changes the selection.
+    let selection: Vec<_> = heads
+        .iter()
+        .map(|h| (&h.id, &h.path, &h.branch, &h.oid))
+        .collect();
+    crate::shared::hash::sha256(json!([project, selection]).to_string().as_bytes())
 }
 
 fn read(
@@ -54,31 +56,37 @@ fn read(
     let branch =
         current_branch(&path)?.ok_or_else(|| Failure::usage(format!("{path} is on no branch")))?;
     let oid = commit(&path, "HEAD")?;
-    let status = must(
-        &path,
-        &[
-            "--no-optional-locks",
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--no-renames",
-            "--untracked-files=all",
-        ],
-        "cannot list excluded edits",
-        15,
-    )?;
-    let skipped = status
-        .split_terminator('\0')
-        .filter_map(|line| line.get(3..))
-        .map(str::to_owned)
-        .collect();
     Ok(Head {
         id: id.to_owned(),
         path,
         branch,
         oid,
-        skipped,
+        skipped: Vec::new(),
     })
+}
+
+pub(super) fn inspect(heads: &mut [Head]) -> Result<(), Failure> {
+    for head in heads {
+        let status = must(
+            &head.path,
+            &[
+                "--no-optional-locks",
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--no-renames",
+                "--untracked-files=all",
+            ],
+            "cannot list excluded edits",
+            15,
+        )?;
+        head.skipped = status
+            .split_terminator('\0')
+            .filter_map(|line| line.get(3..))
+            .map(str::to_owned)
+            .collect();
+    }
+    Ok(())
 }
 
 pub(super) fn selected(call: &Call, registry: &[Value]) -> Result<Vec<Head>, Failure> {
@@ -91,6 +99,7 @@ pub(super) fn selected(call: &Call, registry: &[Value]) -> Result<Vec<Head>, Fai
         .map(Value::Object)
         .collect();
     let parents = successors::parents_now(&records);
+    let holders = holders::worktree_holders(&records);
     let mut heads = Vec::new();
     for id in std::iter::once(parent).chain(call.rest("workers").iter().map(String::as_str)) {
         let target = heads.is_empty();
@@ -105,6 +114,15 @@ pub(super) fn selected(call: &Call, registry: &[Value]) -> Result<Vec<Head>, Fai
             .iter()
             .find(|r| r["id"] == id)
             .ok_or_else(|| Failure::new("not_found", format!("no session {id}")))?;
+        if let Some(taken) = holders::taken_over(record, &holders)
+            .iter()
+            .find(|t| t["project"] == project)
+        {
+            return Err(Failure::usage(format!(
+                "{} took over the {project} worktree of {id}",
+                taken["holder"].as_str().unwrap_or_default()
+            )));
+        }
         let head = read(Path::new(&dir), registry, project, record, target)?;
         if heads.iter().any(|h: &Head| h.path == head.path) {
             return Err(Failure::usage(format!("{id} shares a selected checkout")));

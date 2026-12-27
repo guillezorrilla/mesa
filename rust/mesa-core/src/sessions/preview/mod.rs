@@ -74,35 +74,34 @@ fn preview(call: &Call) -> Result<Value, Failure> {
     };
     let project = call.arg("project");
     let registry = crate::receipts::record_scope::registry(call)?;
-    let heads = heads::selected(call, &registry)?;
-    // A branch switch or another checkout at the same commit also changes the selection.
-    let selection: Vec<_> = heads
-        .iter()
-        .map(|h| (&h.id, &h.path, &h.branch, &h.oid))
-        .collect();
-    let revisions = crate::shared::hash::sha256(json!([project, selection]).to_string().as_bytes());
+    let mut heads = heads::selected(call, &registry)?;
+    let revisions = heads::revisions(project, &heads);
+    heads::inspect(&mut heads)?;
     let mut data = json!({
         "project": project,
+        "notice": "The preview clone omits repository-local merge settings and .git/info/attributes. A merge with custom settings may differ.",
         "heads": heads,
         "overlaps": heads::overlaps(&heads)?,
         "revisions": revisions,
     });
-    let moved = || heads.iter().any(heads::Head::moved);
+    let moved = |registry: &[Value]| {
+        !heads::selected(call, registry)
+            .is_ok_and(|now| heads::revisions(project, &now) == revisions)
+    };
     data["stale"] = json!(
         call.values
             .value("expect")
             .is_some_and(|expected| expected != revisions)
-            || moved()
     );
     if inspect || data["stale"] == true {
         return Ok(data);
     }
     running()?;
     let root = crate::profile::context::path_of(call, "root");
-    let mut data = checkout::disposable(&root, &heads[0], |path| {
+    let mut data = checkout::disposable(&root, &heads[0], &cancelled, |path| {
         for (i, head) in heads.iter().enumerate().skip(1) {
             running()?;
-            let conflicts = checkout::combine(path, head)?;
+            let conflicts = checkout::combine(path, head, &cancelled)?;
             running()?;
             if !conflicts.is_empty() {
                 data["clean"] = json!(false);
@@ -121,7 +120,7 @@ fn preview(call: &Call) -> Result<Value, Failure> {
             if !registry
                 .iter()
                 .any(|e| e["name"] == project && e["path"] == dir)
-                || moved()
+                || moved(&latest)
             {
                 data["stale"] = json!(true);
                 return Ok(data);
@@ -139,6 +138,9 @@ fn preview(call: &Call) -> Result<Value, Failure> {
         Ok(data)
     })?;
     running()?;
-    data["stale"] = json!(data["stale"] == true || moved());
+    data["stale"] = json!(
+        data["stale"] == true
+            || crate::receipts::record_scope::registry(call).map_or(true, |latest| moved(&latest))
+    );
     Ok(data)
 }

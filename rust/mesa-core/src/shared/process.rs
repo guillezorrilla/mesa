@@ -237,20 +237,33 @@ pub fn run_in(
     )
 }
 
-/// A project check and its subprocesses share cancellation and timeout.
-pub(crate) fn check_in(
-    line: &str,
+/// A preview command and its subprocesses share cancellation and timeout.
+pub(crate) fn run_group(
+    name: &str,
+    args: &[&str],
     seconds: u64,
     cwd: &str,
     stopped: &dyn Fn() -> bool,
 ) -> Option<Ran> {
-    let args = ["-c", line];
-    let mut cmd = Command::new(program("/bin/sh"));
+    if stopped() {
+        return None;
+    }
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    let mut cmd = Command::new(program(name));
     cmd.args(args).current_dir(cwd);
-    ran(
-        launch_reading(&mut cmd, seconds, None, SIGKILL, u64::MAX, stopped, true)?,
-        command_failed("/bin/sh", &args),
-    )
+    let launched = launch_reading(&mut cmd, seconds, None, SIGKILL, LIMIT + 1, stopped, true)?;
+    if let Launched::Done(_, out, err) = &launched
+        && (out.len() + err.len()) as u64 > LIMIT
+    {
+        return Some(Ran {
+            ok: false,
+            code: None,
+            stdout: String::new(),
+            stderr: "output exceeded 64 MB".into(),
+            failed: command_failed(name, args),
+        });
+    }
+    ran(launched, command_failed(name, args))
 }
 
 /// A run that exited, its output decoded as execFile decodes it; anything else is `None`.

@@ -23,6 +23,13 @@ test('Crew only checks an explicit preview and retires the result when the targe
     branch: 'main',
     project: 'harbor',
   });
+  workers.push({
+    ...managedRow('previous', {
+      takenOver: [{ project: 'harbor', worktree: '/north', holder: 'north' }],
+    }),
+    branch: 'north',
+    project: 'harbor',
+  });
   const waiting = deferred();
   let hold = false;
   let revisions = 'a,b,c';
