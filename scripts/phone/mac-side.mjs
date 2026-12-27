@@ -33,7 +33,7 @@ const profile = process.env.MESA_PROFILE;
 const dir = process.env.MEASURE_DIR;
 const broker = new URL(process.env.MEASURE_BROKER ?? 'https://broker.mesaai.dev');
 const port = Number(process.env.TAP_PORT ?? 4817);
-if (!profile || profile === 'default' || !dir) {
+if (!profile || !/^[a-z0-9-]+$/.test(profile) || profile === 'default' || !dir) {
   console.error('set MESA_PROFILE (a throwaway profile, not default) and MEASURE_DIR');
   process.exit(2);
 }
@@ -86,12 +86,19 @@ function seed() {
   const cwd = file('proj');
   mkdirSync(cwd, { recursive: true });
   const git = (...args) =>
-    execFileSync('git', ['-c', 'user.name=Pebble', '-c', 'user.email=pebble@example.invalid', ...args], { cwd });
+    execFileSync(
+      'git',
+      ['-c', 'user.name=Pebble', '-c', 'user.email=pebble@example.invalid', ...args],
+      { cwd },
+    );
   git('init', '-qb', 'main');
   writeFileSync(join(cwd, 'mesa.yaml'), 'name: tide\n');
   for (let n = 0; n < 12; n++) writeFileSync(join(cwd, `harbour-${n}.md`), words.repeat(20));
   // The largest picture the phone is sent (changes.rs IMAGE_BYTES), its bytes past the header noise.
-  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), randomBytes(400 * 1024 - 8)]);
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    randomBytes(400 * 1024 - 8),
+  ]);
   writeFileSync(join(cwd, 'chart.png'), png);
   git('add', '.');
   git('commit', '-qm', 'Tide tables');
@@ -101,9 +108,13 @@ function seed() {
   // The windows and a later run use this copy, so they outlive the checkout.
   copyFileSync(process.argv[1], file('mac-side.mjs'));
   const seeded = { cwd };
-  for (const [name, bytes] of [['short', 1], ['long', 7e6]]) {
-    const vars = `MESA_PROFILE=${profile} MEASURE_DIR=${JSON.stringify(dir)}`;
-    const run = `exec env ${vars} node ${JSON.stringify(file('mac-side.mjs'))} agent ${name}`;
+  for (const [name, bytes] of [
+    ['short', 1],
+    ['long', 7e6],
+  ]) {
+    const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
+    const vars = `MESA_PROFILE=${profile} MEASURE_DIR=${quote(dir)}`;
+    const run = `exec env ${vars} node ${quote(file('mac-side.mjs'))} agent ${name}`;
     const { id } = mesa('open', 'tide', '--terminal', '--run', run);
     const agentSessionId = randomUUID();
     const folder = join(homedir(), '.claude', 'projects', cwd.replaceAll(/[^A-Za-z0-9]/g, '-'));
@@ -112,9 +123,16 @@ function seed() {
     writeFileSync(log, transcript(agentSessionId, cwd, bytes));
     // The window is a plain terminal's; the record says Claude Code, so the phone reads a chat.
     const at = join(sessions, `${id}.json`);
-    const record = { ...JSON.parse(readFileSync(at, 'utf8')), kind: 'interactive', agent: 'claude' };
+    const record = {
+      ...JSON.parse(readFileSync(at, 'utf8')),
+      kind: 'interactive',
+      agent: 'claude',
+    };
     const state = { state: 'idle', confidence: 0.95, at: new Date().toISOString(), source: 'mesa' };
-    writeFileSync(at, JSON.stringify({ ...record, name: `Tide docs, ${name}`, agentSessionId, lastState: state }));
+    writeFileSync(
+      at,
+      JSON.stringify({ ...record, name: `Tide docs, ${name}`, agentSessionId, lastState: state }),
+    );
     seeded[name] = { id, agentSessionId, log };
   }
   const like = JSON.parse(readFileSync(join(sessions, `${seeded.short.id}.json`), 'utf8'));
@@ -218,9 +236,17 @@ function tap() {
     for await (const chunk of request) chunks.push(chunk);
     const { host: _, connection: __, ...headers } = request.headers;
     const body = chunks.length ? Buffer.concat(chunks) : undefined;
-    const answer = await fetch(new URL(request.url, broker), { method: request.method, headers, body }).catch(
-      () => undefined,
-    );
+    const url = new URL(request.url, broker);
+    if (url.origin !== broker.origin) {
+      response.writeHead(400).end();
+      return;
+    }
+    const answer = await fetch(url, {
+      method: request.method,
+      headers,
+      body,
+      redirect: 'error',
+    }).catch(() => undefined);
     note({ kind: 'http', method: request.method, status: answer?.status });
     response.writeHead(answer?.status ?? 502, { 'content-type': 'application/json' });
     response.end(answer && Buffer.from(await answer.arrayBuffer()));
@@ -231,7 +257,9 @@ function tap() {
     pairs.add(pair);
     note({ kind: 'dial' });
     const lines = Object.entries({ ...request.headers, host: broker.host });
-    far.write(`GET ${request.url} HTTP/1.1\r\n${lines.map((l) => l.join(': ')).join('\r\n')}\r\n\r\n`);
+    far.write(
+      `GET ${request.url} HTTP/1.1\r\n${lines.map((l) => l.join(': ')).join('\r\n')}\r\n\r\n`,
+    );
     const [up, down] = [frames(seen('out')), frames(seen('in'))];
     if (head.length) far.write(head);
     mac.setNoDelay(true);
@@ -276,8 +304,11 @@ function tap() {
 }
 
 const [mode, name] = process.argv.slice(2);
-if (mode === 'seed') seed();
-else if (mode === 'agent') agent(name);
+if (mode === 'seed') {
+  if (existsSync(file('seed.json')) || existsSync(file('proj')) || existsSync(sessions))
+    throw new Error('seed needs a fresh measurement folder and a new profile');
+  seed();
+} else if (mode === 'agent') agent(name);
 else if (mode === 'tap') {
   await tap();
   console.log(`the tap is at http://127.0.0.1:${port}; leave it open, Ctrl-C stops it`);

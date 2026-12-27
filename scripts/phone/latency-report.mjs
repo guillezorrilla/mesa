@@ -16,7 +16,10 @@ if (!dir || !names.length) {
   console.error('usage: MEASURE_DIR=<folder> latency-report.mjs phone-<path>-<label>.json...');
   process.exit(2);
 }
-const mac = readFileSync(join(dir, 'mac.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+const mac = readFileSync(join(dir, 'mac.jsonl'), 'utf8')
+  .trim()
+  .split('\n')
+  .map((l) => JSON.parse(l));
 const landed = new Map(mac.filter((f) => f.mark).map((f) => [f.mark, f.t]));
 const taken = mac.filter((f) => f.way === 'in' && f.frame === 'msg');
 const sent = mac.filter((f) => f.way === 'out' && f.frame === 'send');
@@ -69,11 +72,15 @@ for (const name of names) {
     // With no relay call to set the clocks by, both sides are held to be one computer.
     const took = pushed.map((each) => each.to - phoneAhead - (landed.get(each.mark) - macAhead));
     const [mid, max] = [median(took), Math.max(...took)].map(Math.round);
-    console.log(`${what}, from the change on the Mac: n ${took.length}, median ${mid} ms, max ${max} ms`);
+    console.log(
+      `${what}, from the change on the Mac: n ${took.length}, median ${mid} ms, max ${max} ms`,
+    );
   }
   if (!all.length) continue;
   console.log();
-  console.log('| Call | n | Phone to Broker | Broker to Mac | The Mac | Mac to Broker | Broker to phone | Later parts | Parts |');
+  console.log(
+    '| Call | n | Phone to Broker | Broker to Mac | The Mac | Mac to Broker | Broker to phone | Later parts | Parts |',
+  );
   console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const [call, trips] of calls) {
     if (!trips.length) continue;

@@ -28,8 +28,8 @@ const p = await import(core);
 
 const dir = process.env.MEASURE_DIR;
 const [first, ...rest] = process.argv.slice(2);
-if (process.env.MESA_PROFILE === 'default' || !dir || !first) {
-  console.error('set MEASURE_DIR, and MESA_PROFILE to no default; usage: join <link> | <mode>...');
+if (!process.env.MESA_PROFILE || process.env.MESA_PROFILE === 'default' || !dir || !first) {
+  console.error('set MEASURE_DIR and a throwaway MESA_PROFILE; usage: join <link> | <mode>...');
   process.exit(2);
 }
 const setting = (name, fallback) => Number(process.env[name] ?? fallback);
@@ -185,7 +185,9 @@ const modes = {
         const mark = `mark-${randomUUID()}`;
         // In a reply: the window's tail shows the mark as soon as it is typed.
         const hit = heard((message) =>
-          message.watched?.some((each) => JSON.stringify(each.detail?.replies ?? '').includes(mark)),
+          message.watched?.some((each) =>
+            JSON.stringify(each.detail?.replies ?? '').includes(mark),
+          ),
         );
         hit.catch(() => undefined);
         await tell('land', mark, which);
@@ -275,6 +277,14 @@ for (const mode of [first, ...rest]) {
 }
 const path = line?.path() ?? 'relay';
 for (const [name, times] of Object.entries(results)) {
+  if (name === 'watch') {
+    const { from, to } = times[0];
+    const sent = frames.filter((f) => f.relay && f.way === 'out' && f.t >= from && f.t < to).length;
+    console.log(
+      JSON.stringify({ name, path, sent, sentPerHour: Math.round((sent * 3600000) / (to - from)) }),
+    );
+    continue;
+  }
   const got = times.filter((each) => !each.error && each.ms !== undefined).map((each) => each.ms);
   got.sort((a, b) => a - b);
   const [median, max] = [got[Math.floor(got.length / 2)], got.at(-1)];
