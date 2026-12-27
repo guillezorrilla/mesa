@@ -17,6 +17,21 @@ export const automationsCommands = {
     '--',
     id,
   ]),
+  'automations.plan': commandWith<
+    { name: string },
+    { reason: string } | { revision: string; ask: boolean; target: string | null }
+  >(({ name }) => ['automations', 'plan', '--', name]),
+  'automations.run': commandWith<{ name: string; revision: string; yes: boolean }, { id: string }>(
+    ({ name, revision, yes }) => [
+      'automations',
+      'run',
+      '--revision',
+      revision,
+      ...(yes ? ['--yes'] : []),
+      '--',
+      name,
+    ],
+  ),
   'automations.list': command<AutomationRule[]>('automations', 'list'),
   'automations.add': commandWith<{ rule: AutomationRule }, AutomationRule>(({ rule }) => [
     'automations',

@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { AutomationRunsPanel } from '../runs/AutomationRunsPanel';
 import { attentionRun } from '../runs/runWords';
 import { RuleList } from './RuleList';
+import { RunAutomationButton } from './RunAutomationButton';
 import { ruleRows } from './ruleRows';
 
 type Props = Pick<ComponentProps<typeof RuleList>, 'acting' | 'onToggle' | 'offer'> & {
@@ -127,6 +128,14 @@ export function RuleWorkspace(props: Props) {
             </Button>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="mr-auto font-semibold text-lg">{rule.name}</h3>
+              {!active.archived && (
+                <RunAutomationButton
+                  key={rule.name}
+                  name={rule.name}
+                  disabled={props.acting}
+                  onChanged={props.onChanged}
+                />
+              )}
               {!active.archived && !rule.preset && (
                 <>
                   <Button

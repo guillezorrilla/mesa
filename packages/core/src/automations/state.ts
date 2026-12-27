@@ -38,7 +38,7 @@ const RunSchema = z.strictObject({
   trigger: TriggerSchema,
   status: z.enum(['pending', 'queued', 'running', 'done', 'failed', 'cancelled', 'skipped']),
   approved: z.boolean().default(false),
-  via: z.literal('phone').optional(),
+  via: z.enum(['phone', 'cli']).optional(),
   startedAt: z.iso.datetime().optional(),
   endedAt: z.iso.datetime().optional(),
   result: z.record(z.string(), z.unknown()).optional(),

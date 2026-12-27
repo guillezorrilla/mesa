@@ -32,12 +32,14 @@ export function AutomationRow({ rule, now, again }: Props) {
           </Text>
         </View>
       </Pressable>
-      <Switch
-        accessibilityLabel={rule.name}
-        value={enabled}
-        disabled={busy}
-        onValueChange={toggle}
-      />
+      <View className="min-h-12 justify-center">
+        <Switch
+          accessibilityLabel={rule.name}
+          value={enabled}
+          disabled={busy}
+          onValueChange={toggle}
+        />
+      </View>
     </View>
   );
 }

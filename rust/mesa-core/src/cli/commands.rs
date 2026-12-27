@@ -527,6 +527,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault goals" => crate::vault::reading::session_goals::answer(call),
         "vault context" => crate::vault::reading::project_context::answer(call),
         "vault mcp" => crate::vault::mcp::answer(call),
+        "automations plan" | "automations run" => Some(crate::automations::manual::answer(call)),
         "automations add" => crate::automations::rules::answer(call),
         "automations edit" => {
             let done = crate::automations::rules::edit(call);

@@ -48,12 +48,12 @@ export function runMark(run: AutomationRun, bots: Bots | undefined) {
 }
 
 /** What started a run, in words: who did what, and `on`, the pull request or ticket it is about. */
-export function startedBy({ rule, trigger }: AutomationRun): { what: string; on?: string } {
+export function startedBy({ rule, trigger, via }: AutomationRun): { what: string; on?: string } {
   const { author, event } = trigger;
   const on = trigger.pr ? `pull request #${trigger.pr}` : trigger.ticket;
   switch (trigger.kind) {
     case 'manual':
-      return { what: 'Run from the phone' };
+      return { what: via === 'phone' ? 'Run from the phone' : 'Run manually' };
     case 'cron':
       return { what: 'On its schedule' };
     case 'file':

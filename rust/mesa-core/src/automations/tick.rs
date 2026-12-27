@@ -249,7 +249,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn busy(ledger: &Map<String, Value>) -> bool {
+pub(super) fn busy(ledger: &Map<String, Value>) -> bool {
     ledger
         .get("worker")
         .and_then(|w| w["pid"].as_f64())
@@ -341,7 +341,7 @@ fn settle(ledger: &mut Map<String, Value>, rules: &[Value]) -> Option<bool> {
 
 /// The sessions of the `interrupted` runs that are not over, which the tick stops (with force)
 /// before it fails their runs; `None` when a stop is the original's, before anything is written.
-fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
+pub(super) fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
     if interrupted.is_empty() {
         return Some(Vec::new());
     }
@@ -359,6 +359,33 @@ fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
         }
     }
     Some(stops)
+}
+
+/// Stop sessions owned by the interrupted runs. An interrupted action is never replayed.
+pub(super) fn recover(
+    call: &Call,
+    file: &Path,
+    interrupted: &[Value],
+    stops: &[Value],
+) -> Result<(), crate::cli::output::Failure> {
+    if interrupted.is_empty() {
+        return Ok(());
+    }
+    let dir = crate::profile::context::path_of(call, "sessions");
+    for r in stops {
+        crate::sessions::end::stop::stop_live(call, Path::new(&dir), r, true)?;
+    }
+    crate::automations::scheduler::update(file, |ledger| {
+        let at = crate::shared::state::now_iso();
+        let runs = ledger.get_mut("runs").and_then(Value::as_array_mut);
+        for run in runs.into_iter().flatten() {
+            if interrupted.contains(&run["id"]) && run["status"] == "running" {
+                run["status"] = json!("failed");
+                run["reason"] = json!("scheduler interrupted; action was not replayed");
+                run["endedAt"] = json!(at);
+            }
+        }
+    })
 }
 
 /// Record the action outcome for both scheduled and manual runs.
@@ -539,32 +566,9 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     };
     // A worker that came up meanwhile: busy, with the notices already sent.
     let data = if claimed.is_some() {
-        let dir = crate::profile::context::path_of(call, "sessions");
-        for r in &stops {
-            if let Err(failed) =
-                crate::sessions::end::stop::stop_live(call, Path::new(&dir), r, true)
-            {
-                release()?;
-                return Ok(Some(failed.print(json)));
-            }
-        }
-        if !interrupted.is_empty() {
-            crate::automations::scheduler::update_runs(file, |ledger| {
-                let at = crate::shared::state::now_iso();
-                let runs = ledger.get_mut("runs").and_then(Value::as_array_mut);
-                for run in runs.into_iter().flatten() {
-                    if interrupted.contains(&run["id"])
-                        && run["status"] == "running"
-                        && let Some(run) = run.as_object_mut()
-                    {
-                        run.insert("status".into(), json!("failed"));
-                        let reason = "scheduler interrupted; action was not replayed";
-                        run.insert("reason".into(), json!(reason));
-                        run.insert("endedAt".into(), json!(at));
-                    }
-                }
-            })
-            .ok_or_else(lost)?;
+        if let Err(failure) = recover(call, file, &interrupted, &stops) {
+            release()?;
+            return Ok(Some(failure.answer(json)));
         }
         let mut completed = Vec::new();
         // Runs put back to wait this tick (a busy session on their branch): tried next tick.

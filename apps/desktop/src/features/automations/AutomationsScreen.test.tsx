@@ -46,6 +46,8 @@ test('empty rules, form defaults, adding, toggling and confirmed removal use rea
       rules = [rule];
       return envelope(rule);
     },
+    'automations plan': () => envelope({ revision: 'rev', ask: true, target: 'pull request #7' }),
+    'automations run': () => envelope({ id: 'test-run' }),
     'automations disable': () => {
       rules = rules.map((r) => ({ ...r, enabled: false }));
       return envelope(rules[0]);
@@ -81,6 +83,20 @@ test('empty rules, form defaults, adding, toggling and confirmed removal use rea
     agent: 'claude',
   });
   expect(byTestId('automation-rule-dialog')).toHaveLength(0);
+  await click(button('Run now'));
+  expect(calls.some((c) => c[2] === 'run')).toBe(false);
+  expect(document.body.textContent).toContain('pull request #7');
+  await click(byTestId('confirm-automation-run')[0]);
+  expect(calls).toContainEqual([
+    '--json',
+    'automations',
+    'run',
+    '--revision',
+    'rev',
+    '--yes',
+    '--',
+    'Refresh docs',
+  ]);
   await click(button('Disable Refresh docs'));
   expect(rules[0]?.enabled).toBe(false);
   await click(button('Enable Refresh docs'));

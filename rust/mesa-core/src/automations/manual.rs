@@ -1,19 +1,20 @@
 //! Run one rule now, without observing other rules or advancing the scheduler's clock.
 
 use std::path::Path;
+use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
 use super::{action, rules, scheduler, tick};
 use crate::cli::dispatch::Call;
-use crate::cli::output::Failure;
+use crate::cli::output::{Failure, say_data};
 use crate::profile::context::path_of;
 use crate::shared::state;
 
-pub(crate) struct Plan {
-    pub revision: String,
-    pub ask: bool,
-    pub target: Option<String>,
+struct Plan {
+    revision: String,
+    ask: bool,
+    target: Option<String>,
     waiting: Option<usize>,
 }
 
@@ -40,7 +41,7 @@ fn matches(rule: &Value, trigger: &Value) -> bool {
 
 /// Only a waiting event for this exact definition can be dispatched. Never replay
 /// completed work, or let a phone supply a trigger or the text to run.
-pub(crate) fn plan(rule: &Value, runs: &[Value]) -> Result<Plan, &'static str> {
+fn plan(rule: &Value, runs: &[Value]) -> Result<Plan, &'static str> {
     let waiting = runs.iter().rposition(|run| {
         matches!(run["status"].as_str(), Some("pending" | "queued"))
             && run["rule"] == *rule
@@ -83,7 +84,8 @@ fn start(
     rule: &Value,
     revision: &str,
     yes: bool,
-) -> Result<Value, Failure> {
+    via: &str,
+) -> Result<(Value, Vec<Value>), Failure> {
     let runs = ledger["runs"]
         .as_array()
         .ok_or_else(|| Failure::internal("Missing runs"))?;
@@ -103,15 +105,11 @@ fn start(
         None => crate::receipts::write::ulid(now),
     }
     .ok_or_else(|| Failure::internal("Missing automation run ID"))?;
-    if ledger.get("stopping") == Some(&json!(true))
-        || ledger.contains_key("operation")
-        || !matches!(tick::take_worker(ledger, &id), Some(Some(interrupted)) if interrupted.is_empty())
-    {
-        return Err(Failure::new(
-            "locked",
-            "The scheduler is busy. Try again shortly.",
-        ));
+    let busy = || Failure::new("locked", "The scheduler is busy. Try again shortly.");
+    if ledger.get("stopping") == Some(&json!(true)) || scheduler::operating(ledger) {
+        return Err(busy());
     }
+    let interrupted = tick::take_worker(ledger, &id).flatten().ok_or_else(busy)?;
     let runs = ledger["runs"]
         .as_array_mut()
         .ok_or_else(|| Failure::internal("Missing runs"))?;
@@ -123,31 +121,95 @@ fn start(
         }
     };
     let run = &mut runs[index];
-    run["via"] = json!("phone");
+    run["via"] = json!(via);
     run["approved"] = json!(plan.ask || run["approved"] == true);
     run["status"] = json!("running");
     run["startedAt"] = json!(at);
-    Ok(run.clone())
+    Ok((run.clone(), interrupted))
 }
 
-/// Hold the ledger lock only to claim and finish. The action uses the tick's
-/// project guardrail, receipt and normal session owners.
-pub(crate) fn run(call: &Call, name: &str, revision: &str, yes: bool) -> Result<(), Failure> {
+pub(crate) fn preview(rule: &Value, runs: &[Value]) -> Value {
+    match plan(rule, runs) {
+        Ok(plan) => json!({"revision": plan.revision, "ask": plan.ask, "target": plan.target}),
+        Err(reason) => json!({"reason": reason}),
+    }
+}
+
+fn rule(call: &Call) -> Result<Value, Failure> {
+    let mut rules = rules::rules(Path::new(&path_of(call, "automations")))?;
+    let name = call.arg("name");
+    let i = rules::position(&rules, name)
+        .ok_or_else(|| Failure::new("not_found", format!("no automation {name}")))?;
+    Ok(rules.swap_remove(i))
+}
+
+fn planned(call: &Call) -> Result<Value, Failure> {
+    crate::profile::config::opened(call)?;
+    let rule = rule(call)?;
+    let ledger = scheduler::ledger(Path::new(&path_of(call, "automationState")))?;
+    let runs = ledger["runs"]
+        .as_array()
+        .ok_or_else(|| Failure::internal("Missing runs"))?;
+    Ok(preview(&rule, runs))
+}
+
+pub fn answer(call: &Call) -> ExitCode {
+    if call.name == "automations plan" {
+        return match planned(call) {
+            Ok(plan) => {
+                let text = match plan["reason"].as_str() {
+                    Some(reason) => reason.to_owned(),
+                    None => {
+                        let target = plan["target"]
+                            .as_str()
+                            .map(|s| format!(" for {s}"))
+                            .unwrap_or_default();
+                        let confirm = if plan["ask"] == true {
+                            " with --yes to confirm"
+                        } else {
+                            ""
+                        };
+                        format!(
+                            "Ready{target}{confirm}. Revision: {}",
+                            plan["revision"].as_str().unwrap_or_default()
+                        )
+                    }
+                };
+                say_data(call.json, &plan, &text)
+            }
+            Err(failure) => failure.answer(call.json),
+        };
+    }
+    super::dispatch::run(call)
+}
+
+/// Only the action's process ever owns the saved PID, including on a failed final write.
+pub(super) fn work(call: &Call, via: &str, claimed: impl FnOnce(&Value)) -> Result<(), Failure> {
     crate::signin::may_work()?;
     crate::profile::config::opened(call)?;
     let file = path_of(call, "automationState");
     let file = Path::new(&file);
-    let run = crate::shared::locked::with_file_lock(file, || {
-        let rules = rules::rules(Path::new(&path_of(call, "automations")))?;
-        let i = rules::position(&rules, name)
-            .ok_or_else(|| Failure::new("not_found", format!("no automation {name}")))?;
+    let (run, interrupted) = crate::shared::locked::with_file_lock(file, || {
         let mut ledger = scheduler::ledger(file)?;
-        let run = start(&mut ledger, &rules[i], revision, yes)?;
+        let claim = start(
+            &mut ledger,
+            &rule(call)?,
+            call.flag("revision"),
+            call.values.given("yes"),
+            via,
+        )?;
         scheduler::saved(file, &ledger)?;
-        Ok::<_, Failure>(run)
+        Ok::<_, Failure>(claim)
     })??;
-    let outcome = crate::cli::output::quietly(|| action::automation(call, &run))
-        .unwrap_or_else(|| Err(("failed", "Mesa could not run this rule.".into())));
+    claimed(&run["id"]);
+    let outcome = tick::to_stop(call, &interrupted)
+        .ok_or_else(|| Failure::internal("Could not inspect interrupted automation sessions."))
+        .and_then(|stops| tick::recover(call, file, &interrupted, &stops));
+    let outcome = match outcome {
+        Ok(()) => crate::cli::output::quietly(|| action::automation(call, &run))
+            .unwrap_or_else(|| Err(("failed", "Mesa could not run this rule.".into()))),
+        Err(failure) => Err(("failed", failure.message)),
+    };
     scheduler::update(file, |ledger| {
         if !ledger
             .get("worker")
@@ -176,7 +238,9 @@ mod tests {
             .clone();
         let empty = ledger.clone();
         assert_eq!(
-            start(&mut ledger, &rule, "", true).unwrap_err().message,
+            start(&mut ledger, &rule, "", true, "phone")
+                .unwrap_err()
+                .message,
             "This rule needs a pull request."
         );
         assert_eq!(ledger, empty);
@@ -189,17 +253,17 @@ mod tests {
         assert_eq!(ready.target.as_deref(), Some("pull request #7"));
         let revision = ready.revision;
         let pending = ledger.clone();
-        assert!(start(&mut ledger, &rule, &revision, false).is_err());
-        assert!(start(&mut ledger, &rule, "stale", true).is_err());
+        assert!(start(&mut ledger, &rule, &revision, false, "phone").is_err());
+        assert!(start(&mut ledger, &rule, "stale", true, "phone").is_err());
         assert_eq!(ledger, pending);
-        let run = start(&mut ledger, &rule, &revision, true).unwrap();
+        let (run, _) = start(&mut ledger, &rule, &revision, true, "phone").unwrap();
         assert_eq!(run["trigger"], trigger);
         assert_eq!(run["approved"], true);
         assert_eq!(run["via"], "phone");
         assert_eq!(run["id"], id);
         tick::finish(&mut ledger, &run["id"], Ok(json!({}))).unwrap();
         ledger.shift_remove("worker");
-        assert!(start(&mut ledger, &rule, &revision, true).is_err());
+        assert!(start(&mut ledger, &rule, &revision, true, "phone").is_err());
         assert_eq!(ledger["runs"].as_array().unwrap().len(), 1);
     }
 }

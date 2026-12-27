@@ -246,6 +246,58 @@ fn automations_status_text() {
 }
 
 #[test]
+fn a_manual_run_recovers_an_abandoned_worker_without_a_scheduler() {
+    let live = Live::new();
+    let file = ".mesa/default/automation-state.yaml";
+    let rule = "{name: tides, project: lantern-cove, when: cron, cron: '0 9 * * *', run: send, session: abcdefgh, prompt: 'DROP TABLE tides', guardrail: ask}";
+    live.json(&["automations", "add", rule, "--json"], &[]);
+    let list = live.json(&["automations", "list", "--json"], &[]);
+    let rule = &list["data"][0];
+    let id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    let at = "2026-01-02T09:00:00.000Z";
+    let state = json!({"installed":false,"observations":{},
+        "worker":{"token":id,"pid":2147483647},
+        "runs":[{"id":id,"rule":rule,"status":"running","via":"phone","startedAt":at,
+        "trigger":{"kind":"manual","at":at,"value":at}}]});
+    live.write(file, &state.to_string());
+    let plan = live.json(&["automations", "plan", "tides", "--json"], &[]);
+    assert_eq!(plan["data"]["ask"], true);
+    let revision = plan["data"]["revision"].as_str().unwrap();
+    let mut command = vec![
+        "automations",
+        "run",
+        "tides",
+        "--revision",
+        revision,
+        "--json",
+    ];
+    let refused = live.said(&command, "", &[]);
+    assert_eq!(
+        refused["error"]["message"],
+        "Confirm before running this rule."
+    );
+    command.push("--yes");
+    let started = live.json(&command, &[]);
+    let next = started["data"]["id"].as_str().unwrap();
+    assert_ne!(next, id);
+    assert!(live.read(file).contains(next));
+    common::until("the manual worker to release its claim", || {
+        !live.read(file).contains("worker:")
+    });
+    let ledger = status(&live);
+    assert_eq!(ledger["installed"], false);
+    assert_eq!(ledger["runs"].as_array().unwrap().len(), 2);
+    assert_eq!(ledger["runs"][0]["status"], "failed");
+    assert_eq!(
+        ledger["runs"][0]["reason"],
+        "scheduler interrupted; action was not replayed"
+    );
+    assert_eq!(ledger["runs"][1]["via"], "cli");
+    assert_eq!(ledger["runs"][1]["id"], next);
+    assert_eq!(ledger["runs"][1]["status"], "failed");
+}
+
+#[test]
 fn automations_tick_help() {
     case(
         "automations-tick-help",

@@ -23,6 +23,7 @@ import { SchedulerOffer, SchedulerStep } from '../scheduler/SchedulerStep';
 import type { Automations } from '../useAutomations';
 import { AutomationRuleDialog } from './AutomationRuleDialog';
 import { RuleWorkspace } from './RuleWorkspace';
+import { RunAutomationButton } from './RunAutomationButton';
 
 /** Share rule actions and dialogs between Project Settings and the filterable workspace. */
 export function AutomationRulesPanel(props: {
@@ -188,6 +189,7 @@ export function AutomationRulesPanel(props: {
                 </div>
                 {!rule.preset && (
                   <div className="relative flex gap-2">
+                    <RunAutomationButton name={rule.name} disabled={acting} onChanged={refresh} />
                     <Button
                       size="sm"
                       variant="outline"

@@ -31,7 +31,7 @@ const rule = z.object({
 export type PhoneAutomation = z.infer<typeof rule>;
 
 export const automationResults = {
-  automations: z.object({ rules: z.array(rule) }),
+  automations: z.object({ installed: z.boolean(), rules: z.array(rule) }),
   'automation-set': z.object({}),
   'automation-run': z.object({}),
 };

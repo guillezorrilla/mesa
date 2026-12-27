@@ -2,6 +2,7 @@
 
 pub mod action;
 pub mod cron;
+mod dispatch;
 pub mod holder;
 pub(crate) mod manual;
 pub mod rules;

@@ -23,7 +23,7 @@ pub(crate) fn list(call: &Call, bots: &[Value], board: Vec<Value>) -> Result<Vec
     let improvements = crate::library::bots::accept::improvements(call).ok();
     let mut homes = Vec::new();
     for bot in bots {
-        let body = note::body(&config, bot["name"].as_str().unwrap_or_default())?;
+        let body = note::body(&config, bot["name"].as_str().unwrap_or_default());
         let mut other = to_settle(bot, &proposals, &advice)
             .map(settlement_row)
             .collect::<Vec<_>>();
@@ -35,7 +35,11 @@ pub(crate) fn list(call: &Call, bots: &[Value], board: Vec<Value>) -> Result<Vec
             other
                 .push(json!({"id": "improvements", "title": "Review company changes on your Mac"}));
         }
-        homes.push(home(&view, bot, &body, other));
+        let mut row = home(&view, bot, body.as_deref().unwrap_or_default(), other);
+        if body.is_err() {
+            row["purpose"] = json!("Could not read this bot's note on the Mac.");
+        }
+        homes.push(row);
     }
     Ok(homes)
 }

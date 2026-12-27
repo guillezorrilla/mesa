@@ -20,12 +20,14 @@ export function AutomationDetail({ rule, now, again }: Props) {
             <Text className="font-medium">{enabled ? 'On' : 'Off'}</Text>
             <Text variant="muted">{rule.when}</Text>
           </View>
-          <Switch
-            accessibilityLabel={rule.name}
-            value={enabled}
-            disabled={busy}
-            onValueChange={toggle}
-          />
+          <View className="min-h-12 justify-center">
+            <Switch
+              accessibilityLabel={rule.name}
+              value={enabled}
+              disabled={busy}
+              onValueChange={toggle}
+            />
+          </View>
         </View>
       </CardGroup>
       <View className="gap-2">

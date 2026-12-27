@@ -64,6 +64,12 @@ function Body({
           </Button>
         </>
       ) : null}
+      {result && !result.installed && rules.length ? (
+        <Text variant="muted">
+          Scheduled runs are off on this Mac. Turn on the scheduler in Mesa to run enabled rules
+          automatically.
+        </Text>
+      ) : null}
       {name ? (
         rule ? (
           <AutomationDetail rule={rule} now={now} again={again} />

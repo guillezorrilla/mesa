@@ -214,6 +214,7 @@ const WORKS: &[&str] = &[
     "tasks create",
     "tasks retry",
     "automations approve",
+    "automations run",
     "bots chat",
     "bots ask",
     "bots resume",

@@ -128,7 +128,7 @@ fn run_schema() -> S {
             ]),
         ),
         ("approved", def(Bool, json!(false))),
-        ("via", opt(Enum(&["phone"]))),
+        ("via", opt(Enum(&["phone", "cli"]))),
         ("startedAt", opt(Time)),
         ("endedAt", opt(Time)),
         ("reason", opt(text())),
@@ -377,6 +377,13 @@ fn locked(message: &str) -> Failure {
     Failure::new("locked", message)
 }
 
+pub(super) fn operating(ledger: &Map<String, Value>) -> bool {
+    ledger
+        .get("operation")
+        .and_then(|op| op["pid"].as_f64())
+        .is_some_and(crate::shared::process::alive)
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let file = PathBuf::from(crate::profile::context::path_of(call, "automationState"));
@@ -408,11 +415,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let token = crate::receipts::write::ulid(crate::shared::state::now_ms()).expect("a ULID");
     let pid = std::process::id();
     let marked = update(&file, |before| {
-        let alive = before
-            .get("operation")
-            .and_then(|op| op["pid"].as_f64())
-            .is_some_and(crate::shared::process::alive);
-        if alive {
+        if operating(before) {
             return Err(locked(
                 "another scheduler install or uninstall is still running",
             ));
@@ -496,7 +499,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "scheduler plist already exists and is not owned by this profile",
             )));
         }
-        if now.contains_key("worker") {
+        // A dead manual worker must not prevent installation. The first tick
+        // recovers its running action exactly as it does an interrupted tick.
+        if super::tick::busy(&now) {
             return Some(Err(locked(
                 "uninstall the existing scheduler before reinstalling",
             )));

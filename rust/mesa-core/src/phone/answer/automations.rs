@@ -20,14 +20,16 @@ pub(super) fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>
             };
             command(call, &["automations", verb], &[name]).map(|_| json!({}))
         }
-        "automation-run" => manual::run(
-            call,
-            name,
-            asked["revision"].as_str().unwrap_or_default(),
-            asked["yes"] == true,
-        )
-        .map(|_| json!({}))
-        .map_err(|e| e.message),
+        "automation-run" => {
+            let revision = asked["revision"].as_str().unwrap_or_default();
+            let mut words = vec!["automations", "run", "--revision", revision];
+            if asked["yes"] == true {
+                words.push("--yes");
+            }
+            super::run(call, &words, &[name], &[("via", "phone")])
+                .map(|_| json!({}))
+                .map_err(|e| crate::sessions::host::client::js_string(&e["message"]))
+        }
         _ => return None,
     })
 }
@@ -43,7 +45,7 @@ fn list(call: &Call) -> Result<Value, String> {
         .iter()
         .map(|rule| row(rule, runs))
         .collect();
-    Ok(json!({"rules": rows}))
+    Ok(json!({"rules": rows, "installed": ledger["installed"]}))
 }
 
 fn at(run: &Value) -> &str {
@@ -68,10 +70,7 @@ fn row(rule: &Value, runs: &[Value]) -> Value {
             "at": at(r), "phone": r["via"] == "phone"})
         })
         .collect();
-    let run = match manual::plan(rule, runs) {
-        Ok(plan) => json!({"revision": plan.revision, "ask": plan.ask, "target": plan.target}),
-        Err(reason) => json!({"reason": reason}),
-    };
+    let run = manual::preview(rule, runs);
     json!({"name": rule["name"], "enabled": rule["enabled"], "agent": rule["agent"],
         "when": crate::profile::fresh::when_words(rule), "runs": history, "run": run})
 }
@@ -79,7 +78,7 @@ fn row(rule: &Value, runs: &[Value]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{env, fs, process::Command};
+    use std::{env, fs, os::unix::process::CommandExt, process::Command};
 
     #[test]
     fn phone_run_of_an_off_schedule_keeps_the_project_block_and_phone_receipt() {
@@ -88,6 +87,8 @@ mod tests {
             let dir = env::temp_dir().join(crate::shared::state::uuid().unwrap());
             fs::create_dir(&dir).unwrap();
             let status = Command::new(env::current_exe().unwrap())
+                // Use the real worker entry point inside this isolated test binary.
+                .arg0("mesa-automation-phone")
                 .env_clear()
                 .env("HOME", &dir)
                 .env("MESA_PHONE_TEST_HOME", &dir)
@@ -138,6 +139,10 @@ mod tests {
             crate::phone::answer::answer(&call, &Default::default(), &request)
         };
         let read = || ask(json!({"method":"automations"})).unwrap()["rules"][0].clone();
+        assert_eq!(
+            ask(json!({"method":"automations"})).unwrap()["installed"],
+            false
+        );
         assert_eq!(read()["enabled"], true);
         ask(json!({"method":"automation-set","name":"Tide","enabled":false})).unwrap();
         let row = read();
