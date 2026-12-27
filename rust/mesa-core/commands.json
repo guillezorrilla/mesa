@@ -154,6 +154,33 @@
       "example": "mesa automations tick"
     },
     {
+      "name": "automations plan",
+      "summary": "Show the event and confirmation needed to run a rule now, or why it cannot run",
+      "args": [
+        "name"
+      ],
+      "example": "mesa automations plan refresh-docs"
+    },
+    {
+      "name": "automations run",
+      "summary": "Start one rule now and return its run id; follow the run in automations status",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "revision": {
+          "type": "string",
+          "required": true,
+          "description": "The current rule and event revision from automations plan"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Confirm an ask for this revision; never overrides a block"
+        }
+      },
+      "example": "mesa automations run refresh-docs --revision <revision> --yes"
+    },
+    {
       "name": "automations approve",
       "summary": "Approve one saved pending run; never overrides a block",
       "args": [

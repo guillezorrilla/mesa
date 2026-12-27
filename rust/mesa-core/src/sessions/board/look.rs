@@ -37,6 +37,7 @@ enum Write {
 enum View {
     Cards,
     States,
+    Phone,
     Delivery,
 }
 
@@ -49,6 +50,11 @@ pub fn rows(call: &Call, scope: &str) -> Option<Result<Vec<Value>, Failed>> {
 /// All sessions for callers that need their current state but never display a PR.
 pub(crate) fn states(call: &Call) -> Option<Result<Vec<Value>, Failed>> {
     look(call, "all", true, View::States)
+}
+
+/// Phone rows need the same placements and crew, but never show foreign rows, diffs or PRs.
+pub(crate) fn phone(call: &Call) -> Option<Result<Vec<Value>, Failed>> {
+    look(call, "board", true, View::Phone)
 }
 
 /// Delivery must never read pane contents or save a placement based on incomplete signals.
@@ -238,9 +244,17 @@ fn look(
             listed
         }
     };
-    let elsewhere: HashSet<String> = crate::sessions::native::history::elsewhere(call)?
-        .into_iter()
-        .collect();
+    let foreign_rows = scope != "archived" && !matches!(view, View::Phone);
+    // Cross-profile history protects id assignment and filters foreign rows. Neither
+    // needs a scan when a phone lists sessions whose conversation ids are already known.
+    let elsewhere: HashSet<String> =
+        if !matches!(view, View::Phone) || in_scope.iter().any(needs_id) {
+            crate::sessions::native::history::elsewhere(call)?
+                .into_iter()
+                .collect()
+        } else {
+            HashSet::new()
+        };
     let mut held: HashSet<String> = every
         .iter()
         .filter_map(|r| r["agentSessionId"].as_str().map(str::to_owned))
@@ -421,7 +435,7 @@ fn look(
         }
     }
     // The listed sessions none of this profile's runs, as foreign rows; an archived look lists none.
-    if scope != "archived" {
+    if foreign_rows {
         let mut foreign: Vec<&Value> = listed
             .iter()
             .zip(&runs)
@@ -455,7 +469,11 @@ fn look(
                 .then_with(|| a["startedAt"].as_str().cmp(&b["startedAt"].as_str()))
         });
     }
-    let (rows, counted) = line_counts(call, &root, &registry, config.is_some(), managed)?;
+    let (rows, counted) = if matches!(view, View::Phone) {
+        (managed, Map::new())
+    } else {
+        line_counts(call, &root, &registry, config.is_some(), managed)?
+    };
     let rows = if matches!(view, View::Cards) {
         pull_requests(&root, &registry, rows, now_ms)
     } else {
@@ -849,6 +867,12 @@ fn match_listed(
     (runs, listed_as)
 }
 
+fn needs_id(r: &Value) -> bool {
+    (r["agent"] == "codex" || r["agent"] == "antigravity")
+        && r.get("agentSessionId").is_none()
+        && faro::AGENT_STATES.contains(&r["lastState"]["state"].as_str().unwrap_or_default())
+}
+
 /// agent-ids.ts `ownSessionIds`, for the agents that pick their own id: each session that ran and
 /// has none yet gets, newest session first and each taking one no session holds, Codex's newest
 /// interactive thread started in its folder between its window opening and its stop, or the first
@@ -860,15 +884,7 @@ fn own_session_ids(
     records: &[Value],
     mut held: HashSet<String>,
 ) -> Option<HashMap<String, String>> {
-    let mut unread: Vec<&Value> = records
-        .iter()
-        .filter(|r| {
-            (r["agent"] == "codex" || r["agent"] == "antigravity")
-                && r.get("agentSessionId").is_none()
-                && faro::AGENT_STATES
-                    .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
-        })
-        .collect();
+    let mut unread: Vec<&Value> = records.iter().filter(|r| needs_id(r)).collect();
     let mut read = HashMap::new();
     if unread.is_empty() {
         return Some(read);

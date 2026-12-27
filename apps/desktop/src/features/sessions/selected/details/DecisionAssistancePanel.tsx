@@ -1,5 +1,6 @@
 import type { SiteMode } from '@mesa/core';
 import { measuredText, shortAgo } from '@mesa/core/browser';
+import { TextLink } from '@/components/controls/TextLink';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
@@ -26,7 +27,8 @@ const seconds = (ms: number) => `${ms / 1000} s`;
  */
 export function DecisionAssistancePanel(props: { session: string }) {
   const now = useNow();
-  const { status, error, preview, acting, setOn, showPreview } = useSessionDecisions(props.session);
+  const { status, error, preview, acting, setOn, showPreview, source, toggleSource } =
+    useSessionDecisions(props.session);
   const openSettings = useOpenSettings();
 
   if (error) return <ErrorLine className="text-xs">{error}</ErrorLine>;
@@ -98,18 +100,61 @@ export function DecisionAssistancePanel(props: { session: string }) {
           {preview?.error && <ErrorLine>{preview.error}</ErrorLine>}
           {preview?.context && (
             <div data-testid="session-context-preview" className="grid gap-1">
-              <p>{preview.context.advice}</p>
-              <ol className="list-decimal pl-4">
-                {preview.context.sources.map((s) => (
-                  <li key={s.id} className="break-all font-mono" title={s.excerpt}>
-                    {s.id}
-                  </li>
-                ))}
+              <p className="wrap-anywhere">{preview.context.advice}</p>
+              <ol className="grid gap-2">
+                {preview.context.sources.map((s) => {
+                  const path = s.id.slice('note:'.length);
+                  if (!s.line || !s.bodyLine || !s.modified || !s.shared) {
+                    return (
+                      <li key={s.id} className="wrap-anywhere">
+                        <code>{s.id}</code>
+                        <p>{s.excerpt}</p>
+                      </li>
+                    );
+                  }
+                  const citation = `${path}:${s.line}`;
+                  const open = source?.item === s;
+                  const bodyLine = s.bodyLine;
+                  return (
+                    <li key={s.id} className="grid gap-1 wrap-anywhere border-l-2 pl-2">
+                      <TextLink
+                        href={citation}
+                        aria-expanded={open}
+                        disabled={acting}
+                        onOpen={() => toggleSource(s, path, bodyLine)}
+                      >
+                        <span className="font-mono">{citation}</span>
+                      </TextLink>
+                      <Muted size="xs">
+                        Updated {s.modified.slice(0, 10)} · Matches {s.shared.join(', ')}
+                      </Muted>
+                      {open ? <CitedLine lines={source.lines} /> : <p>{s.excerpt}</p>}
+                    </li>
+                  );
+                })}
               </ol>
             </div>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+function CitedLine({ lines: [before, line, after] }: { lines: string[] }) {
+  return (
+    <blockquote className="whitespace-pre-wrap">
+      {before && (
+        <Muted size="xs">
+          <span>{before}</span>
+        </Muted>
+      )}
+      <mark className="bg-accent text-accent-foreground">{line}</mark>
+      {after && (
+        <Muted size="xs">
+          <span>{after}</span>
+        </Muted>
+      )}
+    </blockquote>
   );
 }

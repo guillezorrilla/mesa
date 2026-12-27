@@ -31,6 +31,7 @@ export function AgentsScreen() {
         macs={agents.macs}
         listing={agents.listing}
         updates={agents.updates}
+        bots={agents.bots.rows}
         gates={agents.gates}
         filter={filter}
         onFilter={setFilter}

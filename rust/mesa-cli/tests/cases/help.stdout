@@ -18,6 +18,8 @@ Commands:
   automations uninstall                           Unload this profile's scheduler and stop its owned work
   automations status                              Show installation, waiting approvals and run history
   automations tick                                Observe rules and dispatch queued work serially
+  automations plan <name>                         Show the event and confirmation needed to run a rule now, or why it cannot run
+  automations run <name>                          Start one rule now and return its run id; follow the run in automations status
   automations approve <id>                        Approve one saved pending run; never overrides a block
   automations cancel <id>                         Cancel one pending or queued run
   automations add <definition>                    Add one rule supplied as YAML or JSON; rule management does not install the scheduler

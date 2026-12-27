@@ -23,16 +23,15 @@ const PARTIAL_HELD: usize = 2;
 /// lib/shared-words.ts: common words of four letters or more.
 const STOPWORDS: &str = "about above after again also always another back been before being below between both cannot could does doing done down during each either else even ever every from further have having here into just keep know like make many more most much must need never only other over please same should since some still such than that their them then there these they thing things this those through under until upon very want were what when where whether which while will with within without would your yours";
 
+fn word(c: char) -> bool {
+    use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
+    let g = icu_properties::CodePointMapData::<GeneralCategory>::new().get(c);
+    GeneralCategoryGroup::Letter.contains(g) || GeneralCategoryGroup::Number.contains(g)
+}
+
 /// `contentWords`: lowercased runs of letters and digits, 4 or more long, no stopword, once each
 /// in their order.
 pub fn content_words(text: &str) -> Vec<String> {
-    use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
-    let categories = icu_properties::CodePointMapData::<GeneralCategory>::new();
-    // `[\p{L}\p{N}]`.
-    let word = |c: char| {
-        let g = categories.get(c);
-        GeneralCategoryGroup::Letter.contains(g) || GeneralCategoryGroup::Number.contains(g)
-    };
     let lower = text.to_lowercase();
     let mut words: Vec<String> = Vec::new();
     let mut run = String::new();
@@ -127,47 +126,127 @@ pub fn canvas_texts(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// `indexOf` in UTF-16 units.
-fn index_of(hay: &str, needle: &str) -> Option<usize> {
-    hay.find(needle).map(|at| hay[..at].encode_utf16().count())
+/// Byte offsets in the original line. Lowercasing can change a character's length.
+fn matches<'a>(line: &'a str, words: &'a [String]) -> impl Iterator<Item = usize> + 'a {
+    let lower = line.to_lowercase();
+    let mut offset = 0;
+    line.char_indices().filter_map(move |(at, c)| {
+        let rest = lower.get(offset..)?;
+        offset += c.to_lowercase().map(char::len_utf8).sum::<usize>();
+        words
+            .iter()
+            .any(|word| rest.starts_with(word))
+            .then_some(at)
+    })
 }
 
-/// The line in at most 200 characters: a long one from a little before the word it found.
-fn snippet(line: &str, at: usize) -> String {
-    let chars: Vec<char> = line.chars().collect();
-    if chars.len() <= SNIPPET_LENGTH {
-        return line.to_owned();
-    }
-    let (mut matched, mut lower) = (0usize, 0usize);
-    for c in &chars {
-        let length = c.to_lowercase().map(char::len_utf16).sum::<usize>();
-        if lower + length > at {
-            break;
-        }
-        lower += length;
-        matched += 1;
-    }
-    let start = matched.saturating_sub(LEAD);
-    let rest: String = chars[start..].iter().collect();
+fn lead(line: &str, at: usize) -> usize {
+    line[..at]
+        .char_indices()
+        .rev()
+        .nth(LEAD - 1)
+        .map_or(0, |(i, _)| i)
+}
+
+/// The displayed snippet and the unbroken words within it. A clipped
+/// "releases..." must never contribute "release" to automatic advice.
+pub(crate) fn snippet(line: &str, start: usize, limit: usize) -> (String, &str, bool) {
     let dots = if start > 0 { "..." } else { "" };
-    crate::vault::map::clip(&format!("{dots}{rest}"), SNIPPET_LENGTH)
-}
-
-/// The first lines with any of the words in them, each as a snippet.
-fn matches_in(lines: &[String], words: &[String]) -> Vec<Value> {
-    let mut matches = Vec::new();
-    for (index, raw) in lines.iter().enumerate() {
-        let line = crate::shared::formats::schema::js_trim(raw);
-        let lower = line.to_lowercase();
-        let Some(at) = words.iter().filter_map(|w| index_of(&lower, w)).min() else {
-            continue;
-        };
-        matches.push(json!({"line": index + 1, "text": snippet(line, at)}));
-        if matches.len() == SNIPPETS {
-            break;
+    let tail = &line[start..];
+    let room = limit - dots.len();
+    let mut visible = tail;
+    let complete = tail.char_indices().nth(room).is_none();
+    if !complete {
+        let end = tail.char_indices().nth(room - 3).unwrap().0;
+        visible = &tail[..end];
+        if tail[end..].starts_with(word) {
+            visible = visible.trim_end_matches(word);
         }
     }
-    matches
+    if line[..start].ends_with(word) {
+        visible = visible.trim_start_matches(word);
+    }
+    let text: String = dots.chars().chain(tail.chars()).take(limit + 1).collect();
+    (crate::vault::map::clip(&text, limit), visible, complete)
+}
+
+pub(crate) struct Passage {
+    pub line: usize,
+    pub text: String,
+    pub shared: Vec<String>,
+}
+
+/// Prefer distinct words across title and passage, then in the passage itself.
+/// Drop the lead-in only to fit another match. Losing "do not" can reverse a rule.
+pub(crate) fn passage(body: &str, title: &str, words: &[String]) -> Option<Passage> {
+    let title = content_words(title);
+    let wanted: std::collections::HashSet<_> = words.iter().map(String::as_str).collect();
+    let mut best = None;
+    let mut score = None;
+    for (index, raw) in body.lines().enumerate() {
+        let line = crate::shared::formats::schema::js_trim(raw);
+        if line.is_empty() || super::project_context::heading(raw).is_some() {
+            continue;
+        }
+        // The opening line is also the fallback for a title-only hit.
+        let opening = best.is_none().then_some((0, true));
+        let long = line.char_indices().nth(SNIPPET_LENGTH).is_some();
+        let mut offset = 0;
+        let windows = line
+            .split_inclusive(|c| !word(c))
+            .filter_map(|part| {
+                let at = offset;
+                offset += part.len();
+                let token = part.trim_end_matches(|c| !word(c));
+                (!token.is_empty() && wanted.contains(token.to_lowercase().as_str())).then_some(at)
+            })
+            .flat_map(|at| [(lead(line, at), true), (at, false)]);
+        for (start, with_lead) in opening.into_iter().chain(windows) {
+            let start = if long { start } else { 0 };
+            let (text, whole, complete) = snippet(line, start, SNIPPET_LENGTH);
+            let held = content_words(whole);
+            let shared: Vec<_> = words
+                .iter()
+                .filter(|w| title.contains(w) || held.contains(w))
+                .cloned()
+                .collect();
+            let count = shared.iter().filter(|w| held.contains(w)).count();
+            let rank = (shared.len(), count, with_lead, count > 0 && complete);
+            if score.is_none_or(|top| rank > top) {
+                best = Some(Passage {
+                    line: index + 1,
+                    text,
+                    shared,
+                });
+                score = Some(rank);
+                if count == words.len() && with_lead && complete {
+                    return best;
+                }
+            }
+            if !long {
+                break;
+            }
+        }
+    }
+    best
+}
+
+fn matches_in(lines: &[String], words: &[String]) -> Vec<Value> {
+    lines
+        .iter()
+        .enumerate()
+        .filter_map(|(index, raw)| {
+            let line = crate::shared::formats::schema::js_trim(raw);
+            let at = matches(line, words).next()?;
+            let start = if line.chars().count() <= SNIPPET_LENGTH {
+                0
+            } else {
+                lead(line, at)
+            };
+            Some(json!({"line": index + 1, "text": snippet(line, start, SNIPPET_LENGTH).0}))
+        })
+        .take(SNIPPETS)
+        .collect()
 }
 
 /// Whether the item records what happened, or was put away, and is no current knowledge.
@@ -177,46 +256,47 @@ fn is_history(item: &Map<String, Value>) -> bool {
         || crate::vault::tidy::archived(path.strip_prefix(PREFIX).unwrap_or(path))
 }
 
-/// The current knowledge `text` finds, 2 content words of a longer one enough: a whole goal is
-/// searched for here, and its caller weighs what is found.
-pub fn search(
-    vault: &str,
-    items: &[Map<String, Value>],
-    text: &str,
-    limit: usize,
-) -> Option<Value> {
-    let out = |item: &Map<String, Value>, _| is_history(item) || item.contains_key("supersededBy");
-    Some(hits(vault, items, None, text, limit, &out))
+struct Found<'a> {
+    item: &'a Map<String, Value>,
+    /// Its path in the vault it is in.
+    path: &'a str,
+    company: Option<&'a str>,
+    lines: Vec<String>,
+    every: bool,
+    named: bool,
+    held: usize,
 }
 
-/// `searchVault(vault, text, {limit})` over `items` (listVault's, filtered); `limit` positive
-/// and `text` holding a word, both checked by the caller. The notes of `company` are ranked in the same
-/// list, and where one is equal to the person's own, the person's own comes first. A match that `out`
-/// says, given whether it is weak (under half the content words), is only counted, as `leftOut`.
-fn hits(
+/// All ranked paths, since a hit may fail the overlap check once clipped.
+/// The caller re-reads each candidate in scope and stops at the source cap.
+pub(crate) fn paths<'a>(vault: &str, items: &'a [Map<String, Value>], text: &str) -> Vec<&'a str> {
+    let out = |item: &Map<String, Value>, _| is_history(item) || item.contains_key("supersededBy");
+    let (found, _) = ranked(
+        vault,
+        items,
+        None,
+        &words_of(text),
+        &content_words(text),
+        &out,
+    );
+    found.into_iter().map(|f| f.path).collect()
+}
+
+/// The company's notes follow a person's own on ties. Count weak or excluded
+/// matches in leftOut when the caller's filter rejects them.
+fn ranked<'a>(
     vault: &str,
-    items: &[Map<String, Value>],
-    company: Option<(&str, &[&Note])>,
-    text: &str,
-    limit: usize,
+    items: &'a [Map<String, Value>],
+    company: Option<(&'a str, &[&'a Note])>,
+    words: &[String],
+    content: &[String],
     out: &dyn Fn(&Map<String, Value>, bool) -> bool,
-) -> Value {
-    let words = words_of(text);
+) -> (Vec<Found<'a>>, usize) {
     let content = if words.len() >= PARTIAL_WORDS {
-        content_words(text)
+        content
     } else {
-        Vec::new()
+        &[]
     };
-    struct Found<'a> {
-        item: &'a Map<String, Value>,
-        /// Its path in the vault it is in.
-        path: &'a str,
-        company: Option<&'a str>,
-        lines: Vec<String>,
-        every: bool,
-        named: bool,
-        held: usize,
-    }
     let mut found = Vec::new();
     let mut left_out = 0;
     let own = items.iter().map(|item| (item, None));
@@ -261,6 +341,20 @@ fn hits(
             .then(a.company.is_some().cmp(&b.company.is_some()))
             .then_with(|| crate::shared::text::collate::locale_cmp(&modified(b), &modified(a)))
     });
+    (found, left_out)
+}
+
+fn hits(
+    vault: &str,
+    items: &[Map<String, Value>],
+    company: Option<(&str, &[&Note])>,
+    text: &str,
+    limit: usize,
+    out: &dyn Fn(&Map<String, Value>, bool) -> bool,
+) -> Value {
+    let words = words_of(text);
+    let content = content_words(text);
+    let (found, left_out) = ranked(vault, items, company, &words, &content, out);
     let total = found.len();
     let hits: Vec<Value> = found
         .iter()
@@ -407,8 +501,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     // What the Decision model weighs is found by a whole goal, which few notes hold half of.
     #[test]
     fn two_words_of_a_goal_find_knowledge_and_no_history() {
@@ -421,9 +513,8 @@ mod tests {
         let vault = dir.to_string_lossy();
         let items = crate::vault::reading::list::inventory(&vault).unwrap();
         let goal = "Paint the harbour lantern before every winter ferry timetable changes";
-        let found = search(&vault, &items, goal, 10).unwrap();
+        let found = super::paths(&vault, &items, goal);
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(found["total"], 1);
-        assert_eq!(found["items"][0]["path"], "wiki/tides.md");
+        assert_eq!(found, ["wiki/tides.md"]);
     }
 }

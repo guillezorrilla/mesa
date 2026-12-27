@@ -1,19 +1,26 @@
 import type { ChatQueued, SessionChat } from '@mesa/core';
 import { Pencil, X } from 'lucide-react';
+import { use } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { GuardrailDialog } from '../../dialogs/GuardrailDialog';
-import { midTurn } from './delivery';
+import { ChatReading } from '../reading/reading';
+import { midTurn, submitsPrompt } from './delivery';
 import { useQueuedMessage } from './useQueuedMessage';
 
 type Props = { session: string; chat: SessionChat; working: boolean; blocked: boolean };
 function Pending({ session, chat, working, blocked, message }: Props & { message: ChatQueued }) {
   const { edit, setEdit, acting, change, error, ask, confirm } = useQueuedMessage(session, message);
+  const { settings } = use(ChatReading);
+  const canSave = !acting && Boolean(edit?.trim() || message.files.length);
+  const save = () => {
+    if (canSave) change('edit');
+  };
   const sendNow = working ? midTurn[chat.delivery ?? 'midTurn'] : undefined;
   return (
-    <li className="flex flex-wrap items-center gap-1 border-border/60 border-b py-1 text-xs last:border-0">
+    <li className="flex flex-wrap items-center justify-end gap-1 border-border/60 border-b py-1 text-[13px] last:border-0">
       {edit === undefined ? (
         <span className="min-w-0 flex-1 truncate">
           {message.text} {message.files.map((f) => f.name).join(', ')}
@@ -23,7 +30,15 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
           aria-label="Queued prompt"
           rows={1}
           autoFocus
-          className="min-w-0 flex-1"
+          className="max-h-[15vh] min-h-11 basis-full resize-none bg-background focus-visible:ring-1"
+          onKeyDown={(event) => {
+            if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+            if (event.key !== 'Escape' && !submitsPrompt(event, settings.shortcut)) return;
+            event.stopPropagation();
+            event.preventDefault();
+            if (event.key === 'Escape') change('back');
+            else save();
+          }}
           value={edit}
           disabled={acting}
           onChange={(e) => setEdit(e.target.value)}
@@ -57,13 +72,9 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
       ) : (
         <>
           <Button size="sm" variant="ghost" disabled={acting} onClick={() => change('back')}>
-            Back
+            Cancel
           </Button>
-          <Button
-            size="sm"
-            disabled={acting || (!edit.trim() && !message.files.length)}
-            onClick={() => change('edit')}
-          >
+          <Button size="sm" disabled={!canSave} onClick={save}>
             Save
           </Button>
         </>
@@ -89,7 +100,7 @@ export function QueueStack(props: Props) {
   return (
     <section
       aria-label="Queued messages"
-      className="max-h-44 overflow-auto rounded-xl border px-3 py-1"
+      className="max-h-[30vh] overflow-auto rounded-xl border bg-panel px-3 pt-2 pb-1"
     >
       <p role="status" className="text-muted-foreground text-xs">
         {props.chat.queue.length} queued

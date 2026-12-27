@@ -134,6 +134,21 @@ Observe rules and dispatch queued work serially
 
 Example: `mesa automations tick`
 
+### `mesa automations plan <name>`
+
+Show the event and confirmation needed to run a rule now, or why it cannot run
+
+Example: `mesa automations plan refresh-docs`
+
+### `mesa automations run <name> --revision <string> [--yes]`
+
+Start one rule now and return its run id; follow the run in automations status
+
+- `--revision <string>` (required): The current rule and event revision from automations plan
+- `--yes`: Confirm an ask for this revision; never overrides a block
+
+Example: `mesa automations run refresh-docs --revision <revision> --yes`
+
 ### `mesa automations approve <id>`
 
 Approve one saved pending run; never overrides a block

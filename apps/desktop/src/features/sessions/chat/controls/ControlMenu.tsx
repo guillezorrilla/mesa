@@ -1,5 +1,5 @@
 import type { ControlChoice } from '@mesa/core/browser';
-import { Check } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 import { Spinner } from '@/components/status/Spinner';
 import { Badge } from '@/components/ui/badge';
@@ -52,24 +52,32 @@ export function ControlMenu(props: {
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild disabled={props.busy}>
         <Button
+          type="button"
           variant="ghost"
           size="sm"
           aria-label={props.label}
           aria-describedby={description}
           aria-busy={props.busy}
-          className="h-7 gap-1.5 px-2 text-xs"
+          className="h-7 min-w-0 max-w-full gap-1.5 px-2 font-normal text-xs has-[>svg]:px-2"
         >
           <span id={description} className="contents">
             {props.trigger}
           </span>
-          {props.busy && <Spinner className="size-3" />}
+          {props.busy ? (
+            <Spinner className="size-3" />
+          ) : (
+            <ChevronDown aria-hidden className="size-3" />
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side="top"
         align="end"
         sideOffset={8}
-        className={cn('rounded-xl p-1.5', props.className)}
+        className={cn(
+          'max-w-[calc(100vw-1rem)] rounded-xl p-1.5 shadow-lg motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in motion-safe:data-[state=open]:slide-in-from-bottom-1',
+          props.className,
+        )}
         onKeyDown={byNumber}
         onCloseAutoFocus={(event) => {
           if (!props.onReturnFocus) return;

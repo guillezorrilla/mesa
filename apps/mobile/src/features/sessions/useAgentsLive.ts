@@ -2,6 +2,7 @@ import type { PhoneRow } from '@mesa/core/phone';
 import { startTransition, useEffect, useState, useTransition } from 'react';
 import { settled } from '@/lib/settled';
 import { useRepeatWhileActive } from '@/lib/useRepeatWhileActive';
+import { useBots } from '../bots/useBots';
 import { useGates } from '../gates/useGates';
 import { useAskKept } from '../mac/kept/useAskKept';
 import type { Mac } from '../mac/macsContext';
@@ -78,6 +79,7 @@ export function useAgentsLive() {
   const [updates, setUpdates] = useState<MacUpdate[]>([]);
   const [refreshing, startRefresh] = useTransition();
   const open = useGates();
+  const bots = useBots(macs);
 
   useEffect(() => {
     const stops = macs.map((mac) =>
@@ -97,8 +99,12 @@ export function useAgentsLive() {
   const refresh = () => {
     relist(startRefresh);
     open.refresh();
+    bots.refresh();
   };
-  useRepeatWhileActive(RENEW_MS, () => relist(startTransition));
+  useRepeatWhileActive(RENEW_MS, () => {
+    relist(startTransition);
+    bots.refresh();
+  });
   useAskKept(kept.length > 0, () => relist(startTransition));
 
   /** Shows `update` to the row's list at once, then asks its Mac; a refusal relists. */
@@ -127,6 +133,7 @@ export function useAgentsLive() {
     macs,
     listing,
     updates,
+    bots,
     gates: open.gates,
     refreshGates: open.refresh,
     refreshing,

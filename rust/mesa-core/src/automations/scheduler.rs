@@ -61,12 +61,13 @@ fn iso(v: &Value) -> bool {
 }
 
 /// RunSchema's keys, in the order its parse writes them.
-const RUN_KEYS: [&str; 9] = [
+const RUN_KEYS: [&str; 10] = [
     "id",
     "rule",
     "trigger",
     "status",
     "approved",
+    "via",
     "startedAt",
     "endedAt",
     "result",
@@ -84,7 +85,7 @@ fn run_schema() -> S {
             obj(vec![
                 (
                     "kind",
-                    Enum(&["cron", "file", "state", "pr", "ticket", "asked"]),
+                    Enum(&["cron", "file", "state", "pr", "ticket", "asked", "manual"]),
                 ),
                 ("at", Time),
                 ("session", opt(text())),
@@ -127,6 +128,7 @@ fn run_schema() -> S {
             ]),
         ),
         ("approved", def(Bool, json!(false))),
+        ("via", opt(Enum(&["phone", "cli"]))),
         ("startedAt", opt(Time)),
         ("endedAt", opt(Time)),
         ("reason", opt(text())),
@@ -321,7 +323,10 @@ pub fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
 }
 
 /// `save`, or what parseWith or writeFileAtomic throws.
-fn saved(file: &Path, ledger: &Map<String, Value>) -> Result<(), crate::cli::output::Failure> {
+pub(super) fn saved(
+    file: &Path,
+    ledger: &Map<String, Value>,
+) -> Result<(), crate::cli::output::Failure> {
     let mut ordered: Map<String, Value> = KEYS
         .iter()
         .filter_map(|k| Some((k.to_string(), ledger.get(*k)?.clone())))
@@ -333,7 +338,7 @@ fn saved(file: &Path, ledger: &Map<String, Value>) -> Result<(), crate::cli::out
 }
 
 /// `state.update`: the ledger changed under its lock (withFileLock), or core's error.
-fn update<R>(
+pub(super) fn update<R>(
     file: &Path,
     change: impl FnOnce(&mut Map<String, Value>) -> R,
 ) -> Result<R, crate::cli::output::Failure> {
@@ -346,7 +351,7 @@ fn update<R>(
 }
 
 /// As `update`, over a ledger with runs; `None` when it fails.
-pub fn update_runs<R>(file: &Path, change: impl FnMut(&mut Map<String, Value>) -> R) -> Option<R> {
+pub fn update_runs<R>(file: &Path, change: impl FnOnce(&mut Map<String, Value>) -> R) -> Option<R> {
     update(file, change).ok()
 }
 
@@ -370,6 +375,13 @@ fn under_lock<R>(file: &Path, f: impl FnOnce() -> R) -> Result<R, crate::cli::ou
 
 fn locked(message: &str) -> Failure {
     Failure::new("locked", message)
+}
+
+pub(super) fn operating(ledger: &Map<String, Value>) -> bool {
+    ledger
+        .get("operation")
+        .and_then(|op| op["pid"].as_f64())
+        .is_some_and(crate::shared::process::alive)
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -403,11 +415,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let token = crate::receipts::write::ulid(crate::shared::state::now_ms()).expect("a ULID");
     let pid = std::process::id();
     let marked = update(&file, |before| {
-        let alive = before
-            .get("operation")
-            .and_then(|op| op["pid"].as_f64())
-            .is_some_and(crate::shared::process::alive);
-        if alive {
+        if operating(before) {
             return Err(locked(
                 "another scheduler install or uninstall is still running",
             ));
@@ -491,7 +499,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "scheduler plist already exists and is not owned by this profile",
             )));
         }
-        if now.contains_key("worker") {
+        // A dead manual worker must not prevent installation. The first tick
+        // recovers its running action exactly as it does an interrupted tick.
+        if super::tick::busy(&now) {
             return Some(Err(locked(
                 "uninstall the existing scheduler before reinstalling",
             )));

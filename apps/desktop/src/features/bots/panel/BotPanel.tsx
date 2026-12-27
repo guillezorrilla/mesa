@@ -4,6 +4,7 @@ import { Tabs } from 'radix-ui';
 import { useState } from 'react';
 import { CountPill } from '@/components/figures/CountPill';
 import { ABOVE_TOAST } from '@/components/status/Toast';
+import { PanelBody } from '@/features/sessions/pane/PanelBody';
 import { cn } from '@/lib/utils';
 import { OpenItemContext } from '../activity/openItem';
 import { botLabel } from '../botName';
@@ -21,10 +22,12 @@ import { PausedBanner } from './PausedBanner';
 import { ScheduleTab } from './schedule/ScheduleTab';
 import { useBotWork } from './useBotWork';
 
+export type BotTarget = { item: string; tab?: never } | { tab: 'goals'; item?: never };
+
 type BotPanelProps = {
   row: BotSession;
-  /** The item to open, asked for outside the panel. */
-  asked?: { item: string };
+  /** The item or tab opened from the conversation. */
+  asked?: BotTarget;
   suggest?: Suggest;
   onRun?: OpenRun;
   shownRun?: string;
@@ -58,11 +61,14 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   const touring = useBotsTourContext()?.stepOf(bot.name);
   // A step of the tour shows its tab, over an item asked for.
   const [item, setItem] = useState(touring ? undefined : asked?.item);
-  const [tab, setTab] = useState<TabId>((touring && TOUR_TABS[touring]) ?? 'home');
+  const [tab, setTab] = useState<TabId>((touring && TOUR_TABS[touring]) ?? asked?.tab ?? 'home');
   const [last, setLast] = useState({ asked, touring });
   if (last.asked !== asked || last.touring !== touring) {
     setLast({ asked, touring });
-    if (asked && last.asked !== asked) setItem(asked.item);
+    if (asked && last.asked !== asked) {
+      setItem(asked.item);
+      if (asked.tab) setTab(asked.tab);
+    }
     if (touring && last.touring !== touring) {
       setItem(undefined);
       setTab(TOUR_TABS[touring] ?? 'home');
@@ -72,10 +78,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   const work = useBotWork(bot, row, sessions);
   const [only, setOnly] = useState<readonly ItemGroup[]>([]);
   return (
-    <section
-      aria-label={`${botLabel(bot.name)}'s panel`}
-      className="@container flex min-h-0 flex-1 flex-col"
-    >
+    <PanelBody label={`${botLabel(bot.name)}'s panel`} className="@container">
       {bot.paused && (
         <PausedBanner
           bots={bots}
@@ -146,6 +149,6 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
           </Tabs.Root>
         </OpenItemContext>
       )}
-    </section>
+    </PanelBody>
   );
 }

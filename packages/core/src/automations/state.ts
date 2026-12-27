@@ -4,7 +4,7 @@ import { ULID } from '../lib/ids.js';
 import { AutomationRuleSchema, PR_EVENTS } from './schema.js';
 
 const TriggerSchema = z.strictObject({
-  kind: z.enum(['cron', 'file', 'state', 'pr', 'ticket', 'asked']),
+  kind: z.enum(['cron', 'file', 'state', 'pr', 'ticket', 'asked', 'manual']),
   at: z.iso.datetime(),
   session: z.string().optional(),
   previous: z.string().optional(),
@@ -38,6 +38,7 @@ const RunSchema = z.strictObject({
   trigger: TriggerSchema,
   status: z.enum(['pending', 'queued', 'running', 'done', 'failed', 'cancelled', 'skipped']),
   approved: z.boolean().default(false),
+  via: z.enum(['phone', 'cli']).optional(),
   startedAt: z.iso.datetime().optional(),
   endedAt: z.iso.datetime().optional(),
   result: z.record(z.string(), z.unknown()).optional(),

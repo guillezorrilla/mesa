@@ -1,4 +1,5 @@
 import type { SessionChat } from '@mesa/core';
+import type { KeyboardEvent } from 'react';
 import type { ChatSubmission } from '../../selected/prompt/useSessionPrompt';
 
 /** Both the composer and queued messages offer the delivery the host supports. */
@@ -14,3 +15,13 @@ export const midTurn = {
   NonNullable<SessionChat['delivery']>,
   { action: ChatSubmission['action']; label: string; hint?: string }
 >;
+
+/** Both editors leave Shift+Enter and IME confirmation to the text field. */
+export function submitsPrompt(event: KeyboardEvent, shortcut: 'enter' | 'command') {
+  return (
+    event.key === 'Enter' &&
+    !event.shiftKey &&
+    !event.nativeEvent.isComposing &&
+    (shortcut === 'enter' || event.metaKey || event.ctrlKey)
+  );
+}
