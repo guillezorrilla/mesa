@@ -341,6 +341,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     });
     let (on_status, on_session, on_runner) = (status.clone(), session.clone(), runner.clone());
     let asked_of = agent.clone();
+    let live_catalog = std::sync::Once::new();
     crate::sessions::host::client::answer_each(listener, move |request| {
         let kind = request["type"].as_str().unwrap_or_default();
         if kind == "ping" {
@@ -351,6 +352,10 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             let commands = event
                 .as_ref()
                 .and_then(|e| crate::agents::commands::offered(&asked_of, e, None));
+            // After disconnect, an older startup list could restore removed commands.
+            if commands.is_some() {
+                live_catalog.call_once(|| on_session.journal("catalog", json!("live")));
+            }
             return json!({"ok":true,"agent":asked_of,"commands":commands});
         }
         let mut s = lock(&on_status);

@@ -34,6 +34,9 @@ pub(super) fn current(
         if entry["at"].as_str().is_some_and(|at| at < started) {
             break;
         }
+        if entry["catalog"] == "live" {
+            break;
+        }
         if entry.get("sent").is_some() {
             continue;
         }
@@ -173,15 +176,19 @@ pub(super) fn merge(
     mut local: Map<String, Value>,
     live: Option<Vec<Value>>,
 ) -> Vec<Value> {
-    // Chat handles the model picker locally. Other Codex slash commands need a host request.
-    if agent == "codex" {
-        for (name, c) in &mut local {
-            if c["source"] != "skill"
-                && name != super::MODEL
-                && !HOSTED_COMMANDS.contains(&name.as_str())
-            {
-                c["terminalOnly"] = json!(true);
-            }
+    // SessionControlsPanel handles model and usage without sending a command.
+    for (name, c) in &mut local {
+        let name = name.as_str();
+        if matches!(name, super::MODEL | super::USAGE) || c["source"] == "skill" {
+            continue;
+        }
+        let terminal = match agent {
+            "codex" => !HOSTED_COMMANDS.contains(&name),
+            "claude" => c["source"] == "builtin" && (live.is_some() || name == super::PERMISSIONS),
+            _ => false,
+        };
+        if terminal {
+            c["terminalOnly"] = json!(true);
         }
     }
     let Some(live) = live else {
@@ -210,16 +217,13 @@ pub(super) fn merge(
         }
         rows.insert(name, c);
     }
-    for (name, mut c) in local {
+    for (name, c) in local {
         if rows.contains_key(&name) {
             continue;
         }
         // An installed plugin or skill can be disabled for this session.
         if c["source"] == "skill" || c["source"] == "plugin" {
             continue;
-        }
-        if agent == "claude" && c["source"] == "builtin" {
-            c["terminalOnly"] = json!(true);
         }
         rows.insert(name, c);
     }

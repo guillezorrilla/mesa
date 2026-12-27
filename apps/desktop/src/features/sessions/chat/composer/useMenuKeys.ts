@@ -32,7 +32,11 @@ export function useMenuKeys<T>(menu: {
   };
   const onKeyDown = (e: KeyboardEvent): boolean => {
     if (!open || (active && menu.completed?.(active) && e.key !== 'Escape')) return false;
-    if (!active && e.key !== 'Escape') return false;
+    if (!active && e.key !== 'Escape') {
+      if (e.shiftKey || (e.key !== 'Enter' && e.key !== 'Tab')) return false;
+      e.preventDefault();
+      return true;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const step = e.key === 'ArrowDown' ? 1 : items.length - 1;
       setIndex((i) => (Math.min(i, items.length - 1) + step) % items.length);

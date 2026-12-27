@@ -18,6 +18,9 @@ const SCAN_LIMIT: usize = 1000;
 
 // SessionControlsPanel opens the model picker in Chat.
 const MODEL: &str = "model";
+const USAGE: &str = "usage";
+// ADR-0029 measured this restriction even before Claude reports its catalog.
+const PERMISSIONS: &str = "permissions";
 
 /// Local fallback for agents without a live catalog.
 const CLAUDE: [(&str, &str, Option<&str>); 20] = [
@@ -40,7 +43,7 @@ const CLAUDE: [(&str, &str, Option<&str>); 20] = [
     ("mcp", "Manage MCP servers", None),
     ("memory", "Edit memory files", None),
     (MODEL, "Choose the model", Some("[model]")),
-    ("permissions", "Manage tool permissions", None),
+    (PERMISSIONS, "Manage tool permissions", None),
     (
         "resume",
         "Resume an earlier conversation",
@@ -48,7 +51,7 @@ const CLAUDE: [(&str, &str, Option<&str>); 20] = [
     ),
     ("review", "Review a pull request", Some("[pr]")),
     ("status", "Show version, model and account status", None),
-    ("usage", "Show plan usage and limits", None),
+    (USAGE, "Show plan usage and limits", None),
 ];
 const CODEX: [(&str, &str, Option<&str>); 11] = [
     ("approvals", "Choose what Codex may do without asking", None),

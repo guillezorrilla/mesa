@@ -62,6 +62,9 @@ fn session_command_discovery() {
     let first = init(json!(["/shoal", "shoal", "harbor:lights", "bay:map"]));
     live.write(&journal, &first);
     let rows = list();
+    for name in ["model", "usage"] {
+        assert_ne!(named(&rows, name)["terminalOnly"], true);
+    }
     assert_eq!(named(&rows, "shoal")["source"], "builtin");
     assert!(named(&rows, "/shoal").is_null());
     assert_eq!(named(&rows, "harbor:lights")["source"], "plugin");
@@ -73,7 +76,9 @@ fn session_command_discovery() {
     assert_eq!(named(&rows, "bay:map")["description"], "Local chart");
     session("claude", "my-app");
     live.write(&journal, "incomplete");
-    assert_eq!(named(&list(), "bay:map")["description"], "User chart");
+    let fallback = list();
+    assert_eq!(named(&fallback, "permissions")["terminalOnly"], true);
+    assert_eq!(named(&fallback, "bay:map")["description"], "User chart");
 
     session("antigravity", "my-app");
     let acp =
@@ -137,7 +142,10 @@ done
     };
     live.write(
         &format!(".mesa/default/sessions/journals/{id}.jsonl"),
-        r#"{"event":{"type":"system","subtype":"init","slash_commands":["stale"]}}"#,
+        concat!(
+            r#"{"event":{"type":"system","subtype":"init","slash_commands":["stale"]}}"#,
+            "\n"
+        ),
     );
     let first = ask(
         r#"[{"name":"wake","argumentHint":"[hours]","aliases":["rise","port:chart"]},{"name":"port:chart","source":"plugin"}]"#,
@@ -146,6 +154,8 @@ done
     let missing = ask("null");
     let _ = host.kill();
     let _ = host.wait();
+    let disconnected = live.json(&["commands", id, "--json"], &[]);
+    assert!(!disconnected.to_string().contains("stale"));
     assert!(ready.contains("ready"));
     assert!(!missing.to_string().contains("stale"));
     assert!(!live.home.join("unexpected").exists());

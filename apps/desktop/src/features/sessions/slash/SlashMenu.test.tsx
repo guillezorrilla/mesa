@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import type { SlashCommand } from '@mesa/core';
 import { act, useState } from 'react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { deferred, envelope, fakeBridge, fill, press, renderWithMesa } from '@/lib/testing';
+import { ChatComposer } from '../chat/composer/ChatComposer';
 import { SlashMenu } from './SlashMenu';
 import { completion, slashGroups, slashQuery } from './slashMatches';
 import { useSlashMenu } from './useSlashMenu';
@@ -147,4 +148,22 @@ test('the active agent owns completions across a late reply, a refresh and a rem
   await press(box(), 'Tab');
   expect(box()?.value).toBe('$dock-check');
   expect(calls.some((args) => args.includes('send'))).toBe(false);
+});
+
+test('the active agent never receives a partial Terminal-only match from the composer', async () => {
+  const { bridge } = fakeBridge({
+    commands: () =>
+      envelope([{ name: 'deck', source: 'builtin', description: '', terminalOnly: true }]),
+  });
+  const send = vi.fn();
+  await renderWithMesa(<ChatComposer sessionId="cccccccc" acting={false} onSend={send} />, bridge);
+  const field = document.querySelector('textarea');
+  await fill(field, '/dec');
+  expect(names()).toEqual(['/deck']);
+  await press(field, 'Tab');
+  await press(field, 'Enter');
+  expect(send).not.toHaveBeenCalled();
+  expect(field?.value).toBe('/dec');
+  await press(field, 'Escape');
+  expect(names()).toEqual([]);
 });
