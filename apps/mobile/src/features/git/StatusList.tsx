@@ -1,6 +1,7 @@
 import type { CallResult } from '@mesa/core/phone';
 import { use } from 'react';
 import { View } from 'react-native';
+import { CardGroup } from '@/components/CardGroup';
 import { ErrorNote } from '@/components/ErrorNote';
 import { PathText } from '@/components/PathText';
 import { Button } from '@/components/ui/button';
@@ -20,37 +21,39 @@ export function StatusList({
 }) {
   const { result, error } = use(status);
   return (
-    <View className="gap-1">
+    <View className="gap-2">
       {error ? <ErrorNote text={error} /> : null}
       {result && !result.files.length ? <Text variant="muted">Nothing to commit.</Text> : null}
-      {result?.files.map((file) => (
-        <View key={file.path} className="min-h-11 flex-row items-center gap-2">
-          <View className="flex-1">
-            <PathText path={file.path} />
-            <Text variant="muted">{statusWords(file)}</Text>
+      <CardGroup>
+        {result?.files.map((file) => (
+          <View key={file.path} className="min-h-14 flex-row items-center gap-2 px-4 py-2">
+            <View className="flex-1">
+              <PathText path={file.path} />
+              <Text variant="muted">{statusWords(file)}</Text>
+            </View>
+            {canStage(file) ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={pending}
+                onPress={() => onStage(file.path, true)}
+              >
+                <Text>Stage</Text>
+              </Button>
+            ) : null}
+            {canUnstage(file) ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onPress={() => onStage(file.path, false)}
+              >
+                <Text>Unstage</Text>
+              </Button>
+            ) : null}
           </View>
-          {canStage(file) ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={pending}
-              onPress={() => onStage(file.path, true)}
-            >
-              <Text>Stage</Text>
-            </Button>
-          ) : null}
-          {canUnstage(file) ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={pending}
-              onPress={() => onStage(file.path, false)}
-            >
-              <Text>Unstage</Text>
-            </Button>
-          ) : null}
-        </View>
-      ))}
+        ))}
+      </CardGroup>
     </View>
   );
 }

@@ -11,7 +11,7 @@ export function TicketRow({ ticket, onPress }: { ticket: PhoneTicket; onPress: (
       accessibilityRole="button"
       accessibilityLabel={`${ticket.key}, ${ticket.summary}, ${ticket.status}, ${detail}`}
       onPress={onPress}
-      className="min-h-14 gap-0.5 bg-background py-2.5 pr-4 pl-10 active:bg-accent"
+      className="min-h-14 gap-0.5 bg-card px-4 py-2.5 active:bg-accent"
     >
       <Text numberOfLines={2}>{ticket.summary}</Text>
       <View className="flex-row items-center gap-2">

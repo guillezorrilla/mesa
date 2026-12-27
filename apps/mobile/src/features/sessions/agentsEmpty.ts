@@ -1,5 +1,5 @@
 /**
- * What the Agents tab says with no row to show: none matching the search (named) or the chips,
+ * What the Agents tab says with no row to show: none matching the search (named) or the pickers,
  * or no session on the Mac (or Macs) at all.
  */
 export function agentsEmpty(listed: number, query: string, several: boolean) {
@@ -14,6 +14,6 @@ export function agentsEmpty(listed: number, query: string, several: boolean) {
     title: asked ? `No session matches "${asked}"` : 'No session matches',
     line: asked
       ? 'Search reads titles, projects and what a session asks.'
-      : 'Clear a chip to see more.',
+      : 'Pick another project, or turn Unread off.',
   };
 }

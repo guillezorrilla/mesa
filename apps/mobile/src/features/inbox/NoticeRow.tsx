@@ -29,7 +29,7 @@ export function NoticeRow({
       onPress={onOpen}
       accessibilityActions={onMarkRead ? [{ name: 'markRead', label: 'Mark read' }] : []}
       onAccessibilityAction={onMarkRead}
-      className="min-h-16 flex-row items-start gap-3 bg-background px-4 py-3 active:bg-accent"
+      className="min-h-16 flex-row items-start gap-3 bg-card px-4 py-3 active:bg-accent"
     >
       <NoticeIcon kind={notice.kind} />
       <View className="flex-1 gap-0.5">

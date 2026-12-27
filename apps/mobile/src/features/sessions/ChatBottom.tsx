@@ -4,7 +4,7 @@ import { PromptCard } from '../prompt/PromptCard';
 import { LiveLine } from '../steps/LiveLine';
 import type { Live } from '../steps/liveOf';
 import { QueuedList } from './QueuedList';
-import { groupOf } from './sessionState';
+import { needsYou } from './sessionState';
 
 /**
  * The bottom of a session's conversation, just above the reply bar: while it works, its live line
@@ -26,7 +26,7 @@ export function ChatBottom({
       {detail.queued.length ? (
         <QueuedList id={row.id} queued={detail.queued} onChange={onChange} />
       ) : null}
-      <PromptCard id={row.id} waiting={groupOf(row.state) === 'needs-you'} since={row.since} />
+      <PromptCard id={row.id} waiting={needsYou(row.state)} since={row.since} />
     </View>
   );
 }

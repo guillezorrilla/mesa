@@ -3,7 +3,9 @@ import { use, useState } from 'react';
 import { ErrorNote } from '@/components/ErrorNote';
 import { RoundButton } from '@/components/RoundButton';
 import { Screen } from '@/components/Screen';
+import { useNow } from '@/lib/useNow';
 import type { Outgoing } from '../compose/useSend';
+import { CrewBar } from '../crew/CrewBar';
 import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import { liveOf } from '../steps/liveOf';
 import { OutputPane } from '../terminal/OutputPane';
@@ -16,15 +18,16 @@ import { SessionMenu } from './SessionMenu';
 import type { SessionDetail } from './useSessionDetail';
 
 /**
- * What a session said and is doing, as a conversation read bottom up: its state, links, goal and
- * crew at the top, the replies and the person's messages (`echoes`, this screen's sends) in time
+ * What a session said and is doing, as a conversation read bottom up: its state, links and
+ * goal at the top, the replies and the person's messages (`echoes`, this screen's sends) in time
  * order, then what it is doing now, what waits on its turn and its pending prompt by the reply
- * bar. Its bar holds its menu and a button that shows its output in place of the conversation, as
- * orca's terminal tab.
+ * bar. A coordinator's crew is a line under its bar, which opens in place. Its bar holds its menu
+ * and a button that shows its output in place of the conversation, as orca's terminal tab.
  */
 export function SessionBody({ session, echoes }: { session: SessionDetail; echoes: Outgoing[] }) {
   const { detail, error, keptAt } = use(session.read);
   const [output, setOutput] = useState(false);
+  const now = useNow();
   if (!detail)
     return (
       <>
@@ -32,7 +35,6 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
         <Screen>{error ? <ErrorNote text={error} /> : null}</Screen>
       </>
     );
-  const now = Date.now();
   // While it works, the step it is on shows as the live line at the bottom, not yet as a row.
   const live = liveOf(detail);
   return (
@@ -46,6 +48,7 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
         />
         <SessionMenu row={detail.row} archived={detail.archived} onDone={session.again} />
       </SessionBar>
+      <CrewBar id={detail.row.id} />
       {error ? (
         <ErrorNote text={error} />
       ) : (

@@ -2,10 +2,11 @@ import type { CallResult, PhoneNotice } from '@mesa/core/phone';
 import Inbox from 'lucide-react-native/icons/inbox';
 import { type ReactNode, use } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
+import { CardSlice } from '@/components/CardSlice';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorNote } from '@/components/ErrorNote';
 import { SwipeRow } from '@/components/SwipeRow';
-import { Separator } from '@/components/ui/separator';
+import { useNow } from '@/lib/useNow';
 import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import type { MacRead } from '../mac/tryCall';
 import { NoticeRow } from './NoticeRow';
@@ -31,15 +32,16 @@ export function InboxList({
   onMarkRead: (notice: PhoneNotice) => void;
 }) {
   const { result, error, keptAt } = use(answer);
-  const now = Date.now();
+  const now = useNow();
+  const notices = newestFirst(result?.notices ?? []);
   return (
     <FlatList
       contentInsetAdjustmentBehavior="automatic"
       className="flex-1 bg-background"
-      data={newestFirst(result?.notices ?? [])}
+      contentContainerClassName="pb-4"
+      data={notices}
       keyExtractor={(notice) => notice.id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      ItemSeparatorComponent={() => <Separator className="ml-16" />}
       ListHeaderComponent={
         <>
           {header}
@@ -61,19 +63,22 @@ export function InboxList({
           />
         ) : undefined
       }
-      renderItem={({ item }) => {
-        if (item.read) return <NoticeRow notice={item} now={now} onOpen={() => onOpen(item)} />;
-        return (
-          <SwipeRow actions={[{ label: 'Mark read', run: () => onMarkRead(item) }]}>
-            <NoticeRow
-              notice={item}
-              now={now}
-              onOpen={() => onOpen(item)}
-              onMarkRead={() => onMarkRead(item)}
-            />
-          </SwipeRow>
-        );
-      }}
+      renderItem={({ item, index }) => (
+        <CardSlice first={index === 0} last={index === notices.length - 1} className="mx-3">
+          {item.read ? (
+            <NoticeRow notice={item} now={now} onOpen={() => onOpen(item)} />
+          ) : (
+            <SwipeRow actions={[{ label: 'Mark read', run: () => onMarkRead(item) }]}>
+              <NoticeRow
+                notice={item}
+                now={now}
+                onOpen={() => onOpen(item)}
+                onMarkRead={() => onMarkRead(item)}
+              />
+            </SwipeRow>
+          )}
+        </CardSlice>
+      )}
     />
   );
 }

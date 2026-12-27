@@ -23,7 +23,7 @@ export function ConversationRow({
       accessibilityHint={conversation.elsewhere ? 'Held by another profile' : action}
       disabled={conversation.elsewhere}
       onPress={onPress}
-      className="min-h-16 flex-row items-center gap-3 bg-background px-4 py-3 active:bg-accent"
+      className="min-h-16 flex-row items-center gap-3 bg-card px-4 py-3 active:bg-accent"
     >
       <View className="flex-1 gap-0.5">
         <Text numberOfLines={2}>{conversation.title}</Text>

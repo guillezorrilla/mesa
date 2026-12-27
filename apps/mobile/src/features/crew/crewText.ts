@@ -5,6 +5,8 @@ import {
   type PhoneWorker,
   WAITING_STATES,
 } from '@mesa/core/phone';
+import { workerState, workersText } from '../sessions/blocks/crewWords';
+import { needsYou } from '../sessions/sessionState';
 
 // How the phone reads a crew (CONTEXT.md, Crew): a worker's report, the task graph's order and
 // each task's words and colour, and a merge's outcome.
@@ -67,6 +69,29 @@ export function taskWords(task: PhoneTask, crew: Pick<PhoneCrew, 'tasks'>) {
     return dep?.state === 'succeeded' ? [] : [dep?.title ?? 'an earlier task'];
   });
   return waits.length ? `Waits for ${waits.join(', ')}` : 'Waiting';
+}
+
+/**
+ * The crew in one line under its coordinator's title: how many workers need the person, else what
+ * waits on a decision, else that none waits.
+ */
+export function crewLine({ workers, tasks }: PhoneCrew) {
+  const needs = workers.filter((worker) => needsYou(workerState(worker))).length;
+  if (needs)
+    return {
+      words: `${needs} of ${workers.length} ${needs === 1 ? 'needs' : 'need'} you`,
+      needsYou: true,
+    };
+  // Each task names only its newest open gate.
+  const waiting = tasks.filter((task) => task.gate).length;
+  if (waiting)
+    return {
+      words: waiting === 1 ? '1 task needs a decision' : `${waiting} tasks need decisions`,
+      needsYou: true,
+    };
+  if (!workers.length)
+    return { words: `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`, needsYou: false };
+  return { words: `${workersText(workers.length)}, none waiting`, needsYou: false };
 }
 
 /** A merge's outcome in words; the conflicting files are listed beside it. */

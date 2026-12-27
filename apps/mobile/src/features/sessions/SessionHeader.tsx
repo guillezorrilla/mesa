@@ -1,4 +1,4 @@
-import { type PhoneRow, relativeAgo } from '@mesa/core/phone';
+import { type PhoneRow, projectLabel, relativeAgo } from '@mesa/core/phone';
 import { View } from 'react-native';
 import { ContextRing } from '@/components/ContextRing';
 import { StateDot } from '@/components/StateDot';
@@ -15,9 +15,14 @@ export function SessionHeader({ row, now }: { row: PhoneRow; now: number }) {
           <Text className="font-medium">{stateWords(row.state)}</Text>
           <Text variant="muted">{relativeAgo(row.since, now)}</Text>
         </View>
-        {row.project ? <Text variant="muted">{row.project}</Text> : null}
+        {row.project ? <Text variant="muted">{projectLabel(row.project)}</Text> : null}
       </View>
-      {row.context !== null ? <ContextRing percent={row.context} /> : null}
+      {row.context !== null ? (
+        <View className="items-center gap-0.5">
+          <ContextRing percent={row.context} />
+          <Text className="text-xs text-muted-foreground">Context used</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
