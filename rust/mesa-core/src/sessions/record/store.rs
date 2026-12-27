@@ -726,6 +726,12 @@ fn changed(
                 written.insert(k.clone(), v.clone());
             }
         }
+        if (current.get("pinContext") != written.get("pinContext")
+            || current.get("agentSessionId") != written.get("agentSessionId"))
+            && super::privacy::remember(dir, &written).is_none()
+        {
+            return Change::Fail("cannot protect private conversation".to_owned());
+        }
         read = Some(written.clone());
         Change::Next(Value::Object(written), ())
     })?;
@@ -826,6 +832,7 @@ pub fn create(
 
 /// The store's `write`: `JSON.stringify(record, null, 2)` and a newline, atomically.
 pub fn write(dir: &Path, record: &Map<String, Value>) -> Option<()> {
+    super::privacy::remember(dir, record)?;
     let id = record.get("id")?.as_str()?;
     let text = format!(
         "{}\n",

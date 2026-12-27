@@ -533,7 +533,14 @@ fn pins_follow_authorized_successors() {
     assert!(!hook(&successor, "compact").contains("Use fathoms"));
 
     let retry = |id: &str, project: &str| {
-        live.json(&["report", "failed", "Try again", "--json"], &inside(id));
+        live.json(
+            &["report", "failed", "Private reef detail", "--json"],
+            &inside(id),
+        );
+        let view = live.json(&["tasks", "show", &task, "--json"], &inside(&baseline));
+        assert!(!view.to_string().contains("Private reef detail"));
+        let reports = live.json(&["reports", "--json"], &inside(&baseline));
+        assert!(!reports.to_string().contains("Private reef detail"));
         assert!(!hook(id, "compact").contains("Private task decisions"));
         live.json(&["tasks", "retry", &task, "--json"], &[]);
         start(&task, project)
@@ -622,6 +629,11 @@ fn pins_follow_authorized_successors() {
     // A private report follows the coordinator even when the person pinned the rule.
     let current = "cd34ef56";
     assert!(record(current)["pinContext"].is_null());
+    assert!(
+        !live
+            .read(".mesa/default/tasks.json")
+            .contains("Private reef detail")
+    );
     let payload = json!({"hook_event_name":"Stop","session_id":"parent-turn","last_assistant_message":"Working."});
     let (status, out, err) = live.run(
         &["hook", "claude", "--continues"],

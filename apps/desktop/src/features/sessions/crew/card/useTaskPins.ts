@@ -27,7 +27,7 @@ export function useTaskPins(id: string) {
     choices: data?.choices,
     openNote,
     busy,
-    error: reply && !reply.ok ? reply.error.message : undefined,
+    error: reply && !reply.ok ? reply.error.message : data?.warning,
     update: (change: Change) => {
       startTransition(() => run(change));
     },

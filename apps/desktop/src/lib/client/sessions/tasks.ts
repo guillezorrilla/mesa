@@ -8,6 +8,7 @@ export const tasksCommands = {
     {
       project: string;
       choices?: string[];
+      warning?: string;
       pins: { path: string; text?: string; warning?: string }[];
     }
   >(({ id, pin, unpin }) => [

@@ -176,8 +176,11 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
             let text = format!("{project} decisions for {id}\n{}", lines(&pins));
             let mut data = json!({"project":project,"pins":pins});
             if call.json && !agent {
-                let choices: Vec<_> = crate::vault::reading::list::inventory_all(vault)
-                    .unwrap_or_default()
+                let Some(items) = crate::vault::reading::list::decisions(vault) else {
+                    data["warning"] = json!("Could not list project decisions");
+                    return Some(say_data(true, &data, &text));
+                };
+                let choices: Vec<_> = items
                     .into_iter()
                     .filter_map(|item| {
                         let path = item["path"].as_str()?;

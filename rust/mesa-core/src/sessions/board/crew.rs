@@ -114,6 +114,8 @@ pub fn latest_reports(call: &Call) -> Option<Result<Map<String, Value>, String>>
     for (child, report) in state["latest"].as_object().into_iter().flatten() {
         latest.insert(child.clone(), report.clone());
     }
+    let dir = crate::profile::context::path(call, "sessions")?;
+    latest.retain(|_, report| crate::reports::delivery::visible(Path::new(&dir), report));
     Some(Ok(latest))
 }
 

@@ -44,7 +44,7 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
     let record =
         crate::sessions::record::store::record(Path::new(&sessions), id).map_err(refuse)?;
     let text = |k: &str| record.get(k).and_then(Value::as_str);
-    if crate::sessions::record::privacy::private(Path::new(&sessions), &record).map_err(refuse)? {
+    if crate::sessions::record::privacy::private(Path::new(&sessions), &record) {
         return usage(format!(
             "session {id} received private task decisions and cannot be shared"
         ));

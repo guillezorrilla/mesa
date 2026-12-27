@@ -225,14 +225,23 @@ fn settle_at(
             report
         };
         let mut next = task;
-        activity::heard(&mut next, ledger.as_ref().unwrap_or(&Value::Null));
+        // The task history and retry goals are visible beyond the private report recipient.
+        let private = crate::sessions::record::privacy::protected(sessions, &worker);
+        let message = if private {
+            &json!("Private worker report")
+        } else {
+            &report["message"]
+        };
+        if !private {
+            activity::heard(&mut next, ledger.as_ref().unwrap_or(&Value::Null));
+        }
         if report["kind"] == "done" {
             next["state"] = json!("succeeded");
-            activity::finished(&mut next, &report["at"], "succeeded", &report["message"]);
+            activity::finished(&mut next, &report["at"], "succeeded", message);
         } else if report["kind"] == "failed" {
             next["state"] = json!("failed");
-            next["reason"] = json!(report["message"].as_str().unwrap_or_default());
-            activity::finished(&mut next, &report["at"], "failed", &report["message"]);
+            next["reason"] = json!(message.as_str().unwrap_or_default());
+            activity::finished(&mut next, &report["at"], "failed", message);
         } else if report.get("advisor").is_none() {
             let ended = match crate::sessions::record::store::find(sessions, &worker) {
                 Some(Ok(Some(record))) => record

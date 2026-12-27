@@ -209,6 +209,9 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
     fields.insert("project".into(), json!(project));
     fields.insert("agent".into(), json!(agent));
     fields.insert("agentSessionId".into(), json!(id));
+    if crate::sessions::record::privacy::private(Path::new(&ctx.sessions), &fields) {
+        fields.insert("pinContext".into(), json!("private"));
+    }
     fields.insert("adopted".into(), json!(true));
     if cwd != dir {
         fields.insert("cwd".into(), json!(cwd));

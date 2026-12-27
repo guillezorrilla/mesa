@@ -187,13 +187,6 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                 }));
                 continue;
             }
-            if super::delivery::protect_parent(dir, &records, parent, &pending).is_none() {
-                return Some(fail(
-                    json,
-                    "internal",
-                    "cannot protect private worker reports",
-                ));
-            }
             let claimed = match ledger::change(&file, |state| ledger::claim(state, &ids)) {
                 Some(Ok(claimed)) => claimed,
                 Some(Err(message)) => return Some(fail(json, "invalid_config", &message)),
@@ -227,6 +220,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
             };
             // A send refused as it said so itself (a view that could not open) typed nothing.
             let delivered = crate::cli::output::quietly(|| {
+                super::delivery::protect_parent(dir, parent, &claimed)?;
                 crate::sessions::input::idle_delivery::deliver_idle(call, row, &placement, what)
             });
             let mut delivery = delivered.unwrap_or_else(|| {
@@ -377,7 +371,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(read) => read,
         Err(failure) => return Some(failure.answer(call.json)),
     };
-    let mine = |r: &&Value| parent.is_none_or(|p| r["parent"] == p);
+    let mine =
+        |r: &&Value| parent.is_none_or(|p| r["parent"] == p) && super::delivery::visible(&dir, r);
     let reports: Vec<Value> = reports.iter().filter(mine).cloned().collect();
     let mut questions: Vec<Value> = crate::reports::ledger::open_questions(&state)
         .filter(mine)

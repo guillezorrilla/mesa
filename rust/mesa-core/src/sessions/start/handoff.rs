@@ -216,6 +216,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     // A follow-up replaces the active spec, even when the first goal was untracked.
     let goal = active
         .as_ref()
+        .filter(|t| t["startedAt"].as_str() > text("startedAt"))
         .and_then(|t| t["spec"].as_str())
         .unwrap_or(&goal);
     let brief = task

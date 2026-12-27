@@ -1,54 +1,61 @@
-//! A reply can quote private context. All records of the same transcript must stay private.
+//! A provider can keep a conversation after its Mesa record is removed. Empty markers
+//! keep that conversation and its reports private without storing any decision text.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
 use super::store;
-use crate::cli::output::Failure;
 
-fn aliases(dir: &Path, record: &Map<String, Value>) -> Result<Vec<Map<String, Value>>, Failure> {
-    let Some(native) = record
-        .get("agentSessionId")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-    else {
-        return Ok(Vec::new());
-    };
-    Ok(store::listed(dir)?
-        .into_iter()
-        .filter(|r| {
-            r["id"] != record["id"]
-                && r["agent"] == record["agent"]
-                && r.get("agentSessionId").is_some_and(|id| id == native)
-        })
-        .collect())
+fn marker(dir: &Path, kind: &str, id: &str) -> PathBuf {
+    let key = crate::shared::hash::sha256(format!("{kind}:{id}").as_bytes());
+    dir.join("private").join(key)
 }
 
-pub(crate) fn private(dir: &Path, record: &Map<String, Value>) -> Result<bool, Failure> {
-    Ok(record.contains_key("pinContext")
-        || aliases(dir, record)?
-            .iter()
-            .any(|r| r.contains_key("pinContext")))
+pub(crate) fn protected(dir: &Path, id: &str) -> bool {
+    marker(dir, "session", id).try_exists().unwrap_or(true)
 }
 
-/// Mark each alias before disclosure, so removing a later resume cannot make an earlier one shareable.
-pub(crate) fn protect(dir: &Path, id: &str) -> Option<()> {
-    let record = store::get(dir, id)?;
-    if record.contains_key("fromShare")
-        || record
-            .get("permissionMode")
-            .is_some_and(|m| m == crate::agents::permission_modes::SHARED)
-    {
-        return None;
-    }
-    for r in aliases(dir, &record).ok()?.iter().chain([&record]) {
-        if !r.contains_key("pinContext") {
-            store::edit(dir, r["id"].as_str()?, |current| {
-                current.entry("pinContext").or_insert(json!("private"));
-                true
-            })?;
+pub(crate) fn private(dir: &Path, record: &Map<String, Value>) -> bool {
+    record.contains_key("pinContext")
+        || native(dir, record).is_some_and(|path| path.try_exists().unwrap_or(true))
+}
+
+fn native(dir: &Path, record: &Map<String, Value>) -> Option<PathBuf> {
+    let id = record
+        .get("agentSessionId")?
+        .as_str()
+        .filter(|s| !s.is_empty())?;
+    Some(marker(dir, record.get("agent")?.as_str()?, id))
+}
+
+/// The native identity can arrive after a private fork or handoff starts.
+pub(super) fn remember(dir: &Path, record: &Map<String, Value>) -> Option<()> {
+    if record.contains_key("pinContext") {
+        std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+            .create(dir.join("private"))
+            .ok()?;
+        let session = marker(dir, "session", record["id"].as_str()?);
+        for path in native(dir, record).into_iter().chain([session]) {
+            if !path.exists() {
+                crate::shared::state::create_atomic(&path, b"", 0o600)?;
+            }
         }
     }
+    Some(())
+}
+
+pub(crate) fn protect(dir: &Path, id: &str) -> Option<()> {
+    store::edit(dir, id, |record| {
+        if record.contains_key("fromShare")
+            || record
+                .get("permissionMode")
+                .is_some_and(|m| m == crate::agents::permission_modes::SHARED)
+        {
+            return false;
+        }
+        record.entry("pinContext").or_insert(json!("private"));
+        true
+    })?;
     Some(())
 }

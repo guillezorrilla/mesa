@@ -128,6 +128,28 @@ pub(crate) fn inventory_all(vault: &str) -> Option<Vec<Map<String, Value>>> {
     Some(items)
 }
 
+/// The task picker needs only the decision subtree, never the rest of a large vault.
+pub(crate) fn decisions(vault: &str) -> Option<Vec<Map<String, Value>>> {
+    let path = "wiki/decisions";
+    if crate::vault::scope::out_of_scope(vault, path)?.0.is_some() {
+        return None;
+    }
+    let folder = Path::new(vault).join(path);
+    if !folder.try_exists().ok()? {
+        return Some(Vec::new());
+    }
+    let mut items = Vec::new();
+    walk(vault, path, &mut items)?;
+    if items
+        .iter()
+        .any(|item| item["path"] == path && item.contains_key("unavailable"))
+    {
+        return None;
+    }
+    items.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
+    Some(items)
+}
+
 /// Every item under `folder`, its internals aside; a folder that does not open is one unreadable
 /// item, the vault's own root an error (`None`).
 fn walk(vault: &str, folder: &str, items: &mut Vec<Map<String, Value>>) -> Option<()> {
