@@ -579,16 +579,23 @@ fn capture_keeps_the_correction_after_large_tool_results() {
     let log = json!({"type":"user","timestamp":"2026-01-01T10:00:01Z",
         "message":{"role":"user","content":[output]}});
     let mixed = json!({"type":"user","timestamp":"2026-01-01T10:00:02Z",
-        "message":{"role":"user","content":[{"type":"tool_result","content":"RAW_LOG"},
+        "message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"cmd","content":"RAW_LOG"},
             {"type":"text","text":"Use the daily tide feed."}]}});
+    let ask = json!({"type":"assistant","timestamp":"2026-01-01T10:00:02Z",
+        "message":{"role":"assistant","content":[{"type":"tool_use","name":"AskUserQuestion",
+            "id":"q","input":{"questions":[{"question":"Which timezone?"}]}}]}});
+    let answer = json!({"type":"user","timestamp":"2026-01-01T10:00:02.500Z",
+        "message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"q",
+            "content":"Which timezone? Use Pacific time."}]}});
     let reply = json!({"type":"assistant","timestamp":"2026-01-01T10:00:03Z",
         "message":{"role":"assistant","content":"Daily it is."}});
-    let live = claude_conversation(&format!("{log}\n{mixed}\n{reply}\n"));
+    let live = claude_conversation(&format!("{log}\n{ask}\n{mixed}\n{answer}\n{reply}\n"));
     let done = mesa(&live, &["vault", "capture", "a1b2c3d4"], &[]);
     assert_eq!(done["ok"], true, "{done}");
     let input = live.read("capture-input");
     assert!(!input.contains("RAW_LOG"));
-    assert!(input.contains("oldest 2 of 2 messages"));
+    assert!(input.contains("[user] Which timezone? Use Pacific time."));
+    assert!(input.contains("oldest 3 of 3 messages"));
     assert!(input.contains("[user] Use the daily tide feed."));
     assert!(input.contains("[assistant] Daily it is."));
     assert_eq!(
