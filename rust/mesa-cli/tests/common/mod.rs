@@ -25,6 +25,7 @@ pub mod identity;
 pub mod machine_moves;
 pub mod machines;
 pub mod moves;
+pub mod phone;
 pub mod prs;
 pub mod share;
 pub mod slack;
