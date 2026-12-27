@@ -4,7 +4,7 @@
 // cut into parts when it does not fit one box (chunk.ts).
 import { z } from 'zod';
 import { changesCalls, changesResults } from './changes.js';
-import { crewCalls, crewResults } from './crew.js';
+import { crewCalls, crewResults, phoneReport } from './crew.js';
 import { inboxCalls, inboxResults } from './inbox.js';
 import { prsCalls, prsResults } from './prs.js';
 import { pushesCalls, pushesResults } from './pushes.js';
@@ -36,6 +36,9 @@ export const phoneRow = z.object({
   agent: z.string().optional(),
   /** The session it reports to now, so a crew lists as one block; none for one that has none. */
   parent: z.string().optional(),
+  /** A worker's newest report kind and open question, separate from its live state. */
+  report: phoneReport.pick({ kind: true }).optional(),
+  asking: z.boolean().optional(),
 });
 export type PhoneRow = z.infer<typeof phoneRow>;
 

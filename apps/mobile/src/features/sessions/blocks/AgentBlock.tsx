@@ -10,7 +10,7 @@ import { rowTitle } from '../rowTitle';
 import { type Group, needsYou, rowLook } from '../sessionState';
 import type { Block } from './agentBlocks';
 import { CrewSummary } from './CrewSummary';
-import { workersText } from './crewWords';
+import { workerState, workersText } from './crewWords';
 import { WorkerAsk } from './WorkerAsk';
 import { WorkerLine } from './WorkerLine';
 
@@ -57,7 +57,7 @@ export function AgentBlock({
           row={row}
           title={rowTitle(row.title)}
           details={crewed ? [...place, workersText(workers.length)] : place}
-          look={rowLook(row, group)}
+          look={rowLook({ state: workerState(row), unread: row.unread }, group)}
           now={now}
           onPress={() => onOpen(row)}
           actions={actionsOf(row)}
@@ -79,6 +79,7 @@ export function AgentBlock({
             <SwipeRow key={worker.id} actions={actionsOf(worker)}>
               <WorkerLine
                 row={worker}
+                parentProject={row.project}
                 last={index === workers.length - 1}
                 onPress={() => onOpen(worker)}
                 actions={actionsOf(worker)}

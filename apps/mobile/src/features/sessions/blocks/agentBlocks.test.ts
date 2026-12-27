@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import {
   type Block,
   blocksOf,
+  crewPicks,
   filterBlocks,
   groupBlocks,
   isGate,
@@ -80,7 +81,7 @@ test('Needs you counts each open gate and each waiting session once, gates first
   const rows = [
     row('c', 'working'),
     row('w1', 'waiting-question', { parent: 'c' }),
-    row('w2', 'waiting-permission', { parent: 'c' }),
+    row('w2', 'waiting-permission', { parent: 'c', report: { kind: 'failed' } }),
     row('w3', 'done', { parent: 'c', unread: true }),
     row('d', 'done'),
   ];
@@ -105,4 +106,19 @@ test('a filter that matches only a worker shows it under its parent, the crew op
   expect(filterBlocks(blocks, { query: '', unreadOnly: true })).toMatchObject(found);
   expect(filterBlocks(blocks, { query: 'session c', unreadOnly: false })[0]?.found).toBeUndefined();
   expect(shape(filterBlocks(blocks, { query: '', unreadOnly: false }))).toEqual(shape(blocks));
+});
+
+test('folding a search hit lasts for that filter only and keeps the normal choice', () => {
+  const search = { query: 'harbour', unreadOnly: false };
+  const folded = {
+    ...crewPicks(search),
+    normal: new Map([[':c', true]]),
+    found: new Map([[':c', false]]),
+  };
+  expect(crewPicks({ ...search }, folded).found.get(':c')).toBe(false);
+  const cleared = crewPicks({ query: '', unreadOnly: false }, folded);
+  expect(cleared.normal.get(':c')).toBe(true);
+  expect(crewPicks(search, cleared).found.size).toBe(0);
+  expect(crewPicks({ ...search, query: 'buoy' }, folded).found.size).toBe(0);
+  expect(crewPicks({ ...search, unreadOnly: true }, folded).found.size).toBe(0);
 });

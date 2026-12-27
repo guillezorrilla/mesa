@@ -66,7 +66,10 @@ test('the line under a coordinator says who needs you, then what waits on a deci
     words: '1 of 3 needs you',
     needsYou: true,
   });
-  expect(crewLine({ workers: calm, tasks: gated }).words).toBe('1 decision waits for you');
+  expect(crewLine({ workers: calm, tasks: gated }).words).toBe('1 task needs a decision');
+  expect(
+    crewLine({ workers: calm, tasks: [...gated, task('y', 'blocked', { gate: 'g-2' })] }).words,
+  ).toBe('2 tasks need decisions');
   expect(crewLine({ workers: calm, tasks: [] })).toEqual({
     words: '2 workers, none waiting',
     needsYou: false,
