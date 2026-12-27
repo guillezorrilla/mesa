@@ -1,4 +1,4 @@
-import { use, useState } from 'react';
+import { Fragment, use, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
@@ -80,17 +80,18 @@ export function StepText({
 function EditPreview({ text }: { text: string }) {
   if (!text) return 'No recorded lines.';
   return text.split('\n').map((line, index) => (
-    <Text
-      // biome-ignore lint/suspicious/noArrayIndexKey: recorded patches can repeat lines.
-      key={index}
-      className={cn(
-        'font-mono text-xs leading-[17px]',
-        line.startsWith('+') && 'bg-state-done/10 text-state-done',
-        line.startsWith('-') && 'bg-state-failed/10 text-state-failed',
-      )}
-    >
+    // biome-ignore lint/suspicious/noArrayIndexKey: recorded patches can repeat lines.
+    <Fragment key={index}>
       {index ? '\n' : ''}
-      {line}
-    </Text>
+      <Text
+        className={cn(
+          'font-mono text-xs leading-[17px]',
+          line.startsWith('+') && 'bg-state-done/10 text-state-done',
+          line.startsWith('-') && 'bg-state-failed/10 text-state-failed',
+        )}
+      >
+        {line}
+      </Text>
+    </Fragment>
   ));
 }

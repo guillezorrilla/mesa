@@ -128,6 +128,10 @@ export const phonePrompt = z.discriminatedUnion('status', [
 ]);
 export type PhonePrompt = z.infer<typeof phonePrompt>;
 
+/** An offset only resumes a matching passage in the message named by before. */
+const validSearchCursor = ({ before, offset }: { before?: number; offset?: number }) =>
+  offset === undefined || before !== undefined;
+
 /**
  * The calls the Mac answers: the board, one session, marking one read or unread, its pending
  * prompt, answering that prompt (`prompt` is its id, so an answer to an older one is stale), a
@@ -136,12 +140,15 @@ export type PhonePrompt = z.infer<typeof phonePrompt>;
  */
 export const phoneCall = z.discriminatedUnion('method', [
   z.object({ method: z.literal('sessions') }),
-  z.object({
-    method: z.literal('chat-search'),
-    id: z.string(),
-    query: z.string().min(1).max(200),
-    before: z.number().int().positive().optional(),
-  }),
+  z
+    .object({
+      method: z.literal('chat-search'),
+      id: z.string(),
+      query: z.string().min(1).max(200),
+      before: z.number().int().positive().optional(),
+      offset: z.number().int().positive().optional(),
+    })
+    .refine(validSearchCursor),
   z.object({
     method: z.literal('session'),
     id: z.string(),
@@ -200,17 +207,20 @@ export type PhoneCall = z.infer<typeof phoneCall>;
 export const callResults = {
   sessions: z.object({ rows: z.array(phoneRow) }),
   session: phoneDetail,
-  'chat-search': z.object({
-    hits: z.array(
-      z.object({
-        from: z.enum(['you', 'agent', 'steps', 'command']),
-        at: z.string().nullable(),
-        text: z.string(),
-        clipped: z.boolean(),
-      }),
-    ),
-    before: z.number().int().positive().optional(),
-  }),
+  'chat-search': z
+    .object({
+      hits: z.array(
+        z.object({
+          from: z.enum(['you', 'agent', 'steps', 'command']),
+          at: z.string().nullable(),
+          text: z.string(),
+          clipped: z.boolean(),
+        }),
+      ),
+      before: z.number().int().positive().optional(),
+      offset: z.number().int().positive().optional(),
+    })
+    .refine(validSearchCursor),
   watch: z.object({}),
   unwatch: z.object({}),
   mark: z.object({}),

@@ -58,7 +58,7 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
         leading={
           <RoundButton
             icon={Search}
-            label="Find in chat"
+            label={finding ? 'Close search' : 'Find in chat'}
             selected={finding}
             onPress={() => {
               setPanel(finding ? undefined : 'find');

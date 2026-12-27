@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import { detailsPieces } from './detailsPieces';
 import { htmlToMarkdown } from './htmlToMarkdown';
-import { inlines } from './markdownInlines';
+import { inlines, plain } from './markdownInlines';
 import type { Block, Inline, Item } from './markdownNodes';
 
 // GitHub-flavoured Markdown read by markdown-it, as orca's mobile app reads it
@@ -96,6 +96,8 @@ function tree(source: string, nested: boolean): Block[] {
   closeTo(stack, (stack[1] as Open | undefined)?.close ?? '');
   return root.children as Block[];
 }
+
+export const inlineText = (text: string) => plain(inlineMarkdown(text));
 
 /** A PR's, comment's or ticket's text, GitHub-flavoured Markdown with the HTML GitHub allows, as the
  *  blocks the Markdown component draws. */

@@ -39,14 +39,17 @@ export function ChatList({
   onTop: () => void;
 }) {
   const { pinned } = usePins(id);
-  const [target, setTarget] = useState<string>();
+  const [selection, setSelection] = useState<{ key: string; finding: boolean }>();
+  if (selection && selection.finding !== finding) setSelection(undefined);
+  const target = selection?.key;
 
   const tail = useTailFollow<ChatItem>(
     items.map((item) => item.key),
     onTop,
   );
   const visit = (index?: number) => {
-    setTarget(index === undefined ? undefined : items[index]?.key);
+    const key = index === undefined ? undefined : items[index]?.key;
+    setSelection(key ? { key, finding } : undefined);
     if (index !== undefined) tail.visit(index);
   };
   return (
@@ -90,7 +93,7 @@ export function ChatList({
         keyboardDismissMode="interactive"
         {...tail.props}
         onScrollBeginDrag={() => {
-          if (!finding) setTarget(undefined);
+          if (!finding) setSelection(undefined);
           tail.props.onScrollBeginDrag();
         }}
       />
@@ -98,7 +101,7 @@ export function ChatList({
         <JumpButton
           fresh={tail.fresh}
           onPress={() => {
-            setTarget(undefined);
+            setSelection(undefined);
             tail.jump();
           }}
         />

@@ -12,7 +12,7 @@ const asToken = (t: Token): InlineToken =>
     ? inlineTag(t.content)
     : { type: t.type, content: t.content, href: t.attrGet('href') ?? '' };
 
-const plain = (nodes: Inline[]): string =>
+export const plain = (nodes: Inline[]): string =>
   nodes.map((n) => ('value' in n ? n.value : plain(n.children))).join('');
 
 /** markdown-it's inline tokens as runs of text; inline HTML reads as the span it stands for. */

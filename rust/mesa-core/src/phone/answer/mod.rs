@@ -37,6 +37,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
             text("id"),
             text("query"),
             asked["before"].as_f64().map(|n| n as usize),
+            asked["offset"].as_f64().map(|n| n as usize),
         ),
         "step" => crate::phone::answer::detail::step(call, kept, text("id"), text("step")),
         "worktrees" => worktrees(call, text("project")),

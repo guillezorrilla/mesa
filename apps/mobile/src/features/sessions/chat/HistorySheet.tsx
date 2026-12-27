@@ -12,6 +12,7 @@ import type { MacRead } from '../../mac/tryCall';
 import { useMacRead } from '../../mac/useMacRead';
 
 type Page = CallResult<'chat-search'>;
+type Cursor = Pick<Page, 'before' | 'offset'>;
 const authors = { you: 'You', agent: 'Agent', steps: 'Work', command: 'Command' };
 
 /** Only an explicit search reads the full history. Remount per page so it opens at the top. */
@@ -24,24 +25,24 @@ export function HistorySheet({
   query: string;
   close: () => void;
 }) {
-  const [pages, setPages] = useState<number[]>([]);
-  const before = pages.at(-1);
+  const [pages, setPages] = useState<Cursor[]>([]);
+  const cursor = pages.at(-1);
   return (
     <BottomSheet title="Full chat" open onClose={close}>
       <View className="gap-3 px-3">
         <Text variant="muted" numberOfLines={2}>
           Matches for "{query}", newest first
         </Text>
-        {before !== undefined ? (
+        {cursor ? (
           <Button variant="secondary" onPress={() => setPages(pages.slice(0, -1))}>
             <Text>Newer matches</Text>
           </Button>
         ) : null}
         <HistoryPage
-          key={before ?? 'latest'}
+          key={pages.length}
           id={id}
           query={query}
-          before={before}
+          cursor={cursor}
           older={(cursor) => setPages([...pages, cursor])}
         />
       </View>
@@ -52,33 +53,35 @@ export function HistorySheet({
 function HistoryPage({
   id,
   query,
-  before,
+  cursor,
   older,
 }: {
   id: string;
   query: string;
-  before?: number;
-  older: (cursor: number) => void;
+  cursor?: Cursor;
+  older: (cursor: Cursor) => void;
 }) {
   const { answer, again } = useMacRead(
-    { method: 'chat-search', id, query, before },
+    { method: 'chat-search', id, query, ...cursor },
     { timeoutMs: SLOW_MS },
   );
   return (
     <Suspense fallback={<BusyLine label="Searching on your Mac..." />}>
-      <Results answer={answer} retry={again} older={older} />
+      <Results query={query} answer={answer} retry={again} older={older} />
     </Suspense>
   );
 }
 
 function Results({
+  query,
   answer,
   retry,
   older,
 }: {
+  query: string;
   answer: Promise<MacRead<Page>>;
   retry: () => void;
-  older: (cursor: number) => void;
+  older: (cursor: Cursor) => void;
 }) {
   const { result, error } = use(answer);
   if (!result)
@@ -92,7 +95,7 @@ function Results({
     );
   if (!result.hits.length)
     return <Text className="py-5 text-center">No matches in this chat.</Text>;
-  const { before } = result;
+  const { before, offset } = result;
   return (
     <>
       <CardGroup>
@@ -113,16 +116,30 @@ function Results({
               ) : null}
             </View>
             <Text selectable className="leading-6">
-              {hit.text}
+              <Passage text={hit.text} query={query} />
             </Text>
           </View>
         ))}
       </CardGroup>
       {before !== undefined ? (
-        <Button variant="secondary" onPress={() => older(before)}>
+        <Button variant="secondary" onPress={() => older({ before, offset })}>
           <Text>Older matches</Text>
         </Button>
       ) : null}
+    </>
+  );
+}
+
+function Passage({ text, query }: { text: string; query: string }) {
+  const needle = query.toLowerCase();
+  const at = text.toLowerCase().indexOf(needle);
+  const match = text.slice(at, at + query.length);
+  if (at < 0 || match.toLowerCase() !== needle) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <Text className="bg-state-working/20 font-semibold">{match}</Text>
+      {text.slice(at + match.length)}
     </>
   );
 }

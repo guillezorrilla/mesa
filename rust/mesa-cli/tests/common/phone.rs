@@ -80,11 +80,11 @@ fn aad() -> Aad<String> {
 pub struct Phone {
     _serves: Serves,
     socket: WebSocket<TcpStream>,
+    seq: u64,
 }
 
 impl Phone {
-    /// Start the listener and deliver one sealed request through the broker.
-    pub fn sessions(live: &Live) -> Phone {
+    pub fn connect(live: &Live) -> Phone {
         live.local_network();
         let broker = TcpListener::bind("127.0.0.1:0").unwrap();
         paired(live, &format!("http://{}", broker.local_addr().unwrap()));
@@ -107,25 +107,37 @@ impl Phone {
         let mut phone = Phone {
             _serves: serves,
             socket: tungstenite::accept(tcp).unwrap(),
+            seq: 0,
         };
         assert_eq!(
             phone.frame(),
             json!({"t": "auth", "token": "tide", "ping": true})
         );
         phone.send(json!({"t": "ready"}));
+        phone
+    }
 
-        let request = json!({"v": 1, "seq": 1, "at": "2026-01-01T10:01:00.000Z",
-            "kind": "request", "id": "list", "call": {"method": "sessions"}});
+    /// One request and its single-box reply through the loopback broker.
+    pub fn call(&mut self, call: Value) -> Value {
+        self.seq += 1;
+        let id = self.seq.to_string();
+        let request = json!({"v": 1, "seq": self.seq, "at": "2026-01-01T10:01:00.000Z",
+            "kind": "request", "id": id, "call": call});
         let mut body = serde_json::to_vec(&request).unwrap();
         let mut sealed = decode(&VECTORS["nonce"]);
+        sealed[..8].copy_from_slice(&self.seq.to_be_bytes());
         let nonce = Nonce::try_assume_unique_for_key(&sealed).unwrap();
         key("phoneToMacKey")
             .seal_in_place_append_tag(nonce, aad(), &mut body)
             .unwrap();
         sealed.extend(body);
-        phone.send(json!({"t": "msg", "id": 1, "box": encode(&sealed)}));
-        assert_eq!(phone.frame(), json!({"t": "ack", "upTo": 1}));
-        phone
+        self.send(json!({"t": "msg", "id": self.seq, "box": encode(&sealed)}));
+        assert_eq!(self.frame(), json!({"t": "ack", "upTo": self.seq}));
+        let mut reply = self.read();
+        assert_eq!(reply["kind"], "response", "{reply}");
+        assert_eq!(reply["id"], id, "{reply}");
+        assert!(reply["error"].is_null(), "{reply}");
+        reply["result"].take()
     }
 
     fn send(&mut self, frame: Value) {

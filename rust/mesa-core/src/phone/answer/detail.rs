@@ -101,6 +101,12 @@ fn session_response(row: &Value, mut read: Value, count: usize, newer: bool) -> 
         };
         messages.reverse();
         if newer {
+            // Commands start their own turns and count toward step placement like prompts.
+            for message in &mut messages {
+                if message["from"] == "command" {
+                    message["from"] = json!("you");
+                }
+            }
             let steps = super::chat::work(&messages, MAX_STEPS);
             // As in native::responses, only the last step can be current, until someone speaks.
             if messages.first().is_some_and(|m| m["from"] == "steps")
@@ -188,21 +194,20 @@ pub fn queued(call: &Call, id: &str) -> Result<Vec<Value>, String> {
         .collect())
 }
 
-/// chat.ts `chatMessages` over the replies and prompts alone: the newest `count` replies, newest
+/// chat.ts `chatMessages` over replies, prompts and commands: the newest `count` replies, newest
 /// first, the person's prompts among them when `with_prompts`, and whether older ones exist.
 fn chat_messages(read: &Value, count: usize, with_prompts: bool) -> (Vec<Value>, bool) {
     let message = |m: &Value, from: &str| {
         json!({"id": m["revision"], "at": m.get("at").cloned().unwrap_or(Value::Null),
-            "text": m["text"], "from": from})
+            "text": m.get("command").unwrap_or(&m["text"]), "from": from})
     };
     let prompts_before = |newer: usize| -> Vec<Value> {
         if !with_prompts {
             return Vec::new();
         }
-        let mut said: Vec<&Value> = read["prompts"]
-            .as_array()
+        let mut said: Vec<&Value> = ["prompts", "commands"]
             .into_iter()
-            .flatten()
+            .flat_map(|field| read[field].as_array().into_iter().flatten())
             .filter(|p| p["newer"].as_u64() == Some(newer as u64))
             .collect();
         let at = |p: &Value| p["at"].as_str().unwrap_or_default().to_owned();
@@ -349,6 +354,22 @@ pub(crate) mod tests {
         assert_eq!(steps[1]["newerMessages"], 1);
         assert_eq!(steps[2]["id"], "a");
         assert_eq!(steps[2]["newerMessages"], 2);
+        let commands = json!({"messages":[
+            {"id":"a","from":"steps","steps":[{"id":"s","kind":"command","status":"done"}]},
+            {"id":"b","from":"command","text":"/review"},
+            {"id":"c","from":"agent","text":"Looks good"}
+        ]});
+        let row = json!({"view":"structured"});
+        let turns = session_response(&row, commands.clone(), 5, true);
+        assert_eq!(turns["replies"][1]["from"], "you");
+        assert_eq!(turns["steps"][0]["newerMessages"], 2);
+        assert_eq!(
+            session_response(&row, commands, 5, false)["replies"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
         let old = response(journal.len(), false);
         assert_eq!(old["replies"].as_array().unwrap().len(), 1);
         assert!(old.get("steps").is_none());
@@ -373,10 +394,13 @@ pub(crate) mod tests {
         let read = json!({
             "rows": [{"revision": "r2", "text": "two", "at": "2"}, {"revision": "r1", "text": "one"}],
             "prompts": [{"revision": "p1", "text": "go", "at": "1", "newer": 1}],
+            "commands": [{"revision": "c1", "command": "/compact", "at": "1.5", "newer": 1}],
         });
         let (messages, more) = chat_messages(&read, 1, true);
         let ids: Vec<&str> = messages.iter().filter_map(|m| m["id"].as_str()).collect();
-        assert_eq!(ids, ["r2", "p1"]);
+        assert_eq!(ids, ["r2", "c1", "p1"]);
+        assert_eq!(messages[1]["from"], "you");
+        assert_eq!(messages[1]["text"], "/compact");
         assert!(more);
         assert_eq!(chat_messages(&read, 5, false).0.len(), 2);
     }

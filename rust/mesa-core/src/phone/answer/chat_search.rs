@@ -15,6 +15,7 @@ pub(super) fn search(
     id: &str,
     query: &str,
     before: Option<usize>,
+    offset: Option<usize>,
 ) -> Result<Value, String> {
     let query = query.trim();
     if query.is_empty() {
@@ -28,32 +29,41 @@ pub(super) fn search(
         return Err(reason.into());
     }
     let messages = chat["messages"].as_array().ok_or("Could not read chat.")?;
-    Ok(page(messages, query, before))
+    Ok(page(messages, query, before, offset))
 }
 
 /// Keep the cursor in the Mac's oldest-first order so newly appended turns do not shift it.
-fn page(messages: &[Value], query: &str, before: Option<usize>) -> Value {
+fn page(messages: &[Value], query: &str, before: Option<usize>, offset: Option<usize>) -> Value {
     let needle = query.to_lowercase();
     let end = before.unwrap_or(messages.len()).min(messages.len());
     let mut hits = Vec::new();
     let mut cursor = None;
     let mut result = json!({});
-    for (index, message) in messages[..end].iter().enumerate().rev() {
+    'messages: for (index, message) in messages[..end].iter().enumerate().rev() {
         let Some(from @ ("agent" | "you" | "steps" | "command")) = message["from"].as_str() else {
             continue;
         };
         let text = words(message);
-        let Some(at) = text.to_lowercase().find(&needle) else {
-            continue;
+        let start = if before == Some(index + 1) {
+            offset.unwrap_or(0)
+        } else {
+            0
         };
-        if hits.len() == PAGE {
-            result["before"] = json!(cursor);
-            break;
-        }
         let at_time = message["at"].as_str().filter(|s| s.len() <= 64);
-        let (text, clipped) = excerpt(&text, at);
-        hits.push(json!({"from":from,"at":at_time,"text":text,"clipped":clipped}));
-        cursor = Some(index);
+        for (position, text, clipped) in passages(&text, &text.to_lowercase(), &needle, start) {
+            if hits.len() == PAGE {
+                if cursor == Some(index) {
+                    // Resume this message at the first match outside the last excerpt.
+                    result["before"] = json!(index + 1);
+                    result["offset"] = json!(position);
+                } else {
+                    result["before"] = json!(cursor);
+                }
+                break 'messages;
+            }
+            hits.push(json!({"from":from,"at":at_time,"text":text,"clipped":clipped}));
+            cursor = Some(index);
+        }
     }
     result["hits"] = Value::Array(hits);
     result
@@ -75,24 +85,53 @@ fn words(message: &Value) -> String {
     parts.join("\n")
 }
 
-fn excerpt(text: &str, at: usize) -> (String, bool) {
-    if text.chars().nth(CHARS).is_none() {
-        return (text.to_owned(), false);
-    }
-    // The lowercase byte offset may not even be a character boundary in the original.
-    let mut bytes = 0;
-    let position = text
-        .chars()
-        .take_while(|c| {
-            bytes += c.to_lowercase().map(char::len_utf8).sum::<usize>();
-            bytes <= at
-        })
-        .count();
-    let skip = position
-        .saturating_sub(CHARS / 2)
-        .min(text.chars().count() - (CHARS - 3));
-    let start = text.char_indices().nth(skip).unwrap().0;
-    (snippet(text, start, CHARS).0, true)
+/// Map lowercase matches back to the original characters in one pass, even when a
+/// character expands in lowercase. A match crossing a clipped edge needs its own excerpt.
+fn passages(
+    text: &str,
+    lower: &str,
+    needle: &str,
+    offset: usize,
+) -> impl Iterator<Item = (usize, String, bool)> {
+    let mut chars = text.char_indices().enumerate();
+    let mut folded_end = 0;
+    let mut covered = 0;
+    let lower_len = |c: char| c.to_lowercase().map(char::len_utf8).sum::<usize>();
+    lower.match_indices(needle).filter_map(move |(at, _)| {
+        if at + needle.len() <= covered {
+            return None;
+        }
+        let (position, (byte, c)) = chars.find(|(_, (_, c))| {
+            folded_end += lower_len(*c);
+            folded_end > at
+        })?;
+        if position < offset {
+            return None;
+        }
+        if text.chars().nth(CHARS).is_none() {
+            covered = lower.len();
+            return Some((position, text.to_owned(), false));
+        }
+        let start = text[..byte]
+            .char_indices()
+            .rev()
+            .nth(CHARS / 2 - 1)
+            .map_or(0, |(i, _)| i);
+        let (excerpt, _, complete) = snippet(text, start, CHARS);
+        if complete {
+            covered = lower.len();
+        } else {
+            let room = CHARS - 3 - if start > 0 { 3 } else { 0 };
+            let past = position.min(CHARS / 2);
+            covered = folded_end - lower_len(c)
+                + text[byte..]
+                    .chars()
+                    .take(room - past)
+                    .map(lower_len)
+                    .sum::<usize>();
+        }
+        Some((position, excerpt, start > 0 || !complete))
+    })
 }
 
 #[cfg(test)]
@@ -108,14 +147,14 @@ mod tests {
         for n in 0..32 {
             messages.push(json!({"from":"agent","text":format!("harbor {n}")}));
         }
-        let first = page(&messages, "Harbor", None);
+        let first = page(&messages, "Harbor", None, None);
         assert_eq!(first["hits"][0]["text"], "harbor 31");
         assert_eq!(first["before"], 19);
         messages.push(json!({"from":"you","text":"Harbor"}));
-        let next = page(&messages, "Harbor", Some(19));
+        let next = page(&messages, "Harbor", Some(19), None);
         assert_eq!(next["hits"][0]["text"], "harbor 16");
         assert_eq!(next["before"], 4);
-        let last = page(&messages, "Harbor", Some(4));
+        let last = page(&messages, "Harbor", Some(4), None);
         assert!(last.get("before").is_none());
         let hit = &last["hits"][2];
         assert_eq!(hit["clipped"], true);
@@ -125,5 +164,24 @@ mod tests {
             last["hits"][3],
             json!({"from":"steps","at":null,"text":"+Harbor","clipped":false})
         );
+
+        let work: String = (0..=PAGE)
+            .map(|i| format!("Harbor {i} Harbor {}", "İ🚢".repeat(CHARS)))
+            .collect();
+        let mut messages = vec![json!({"from":"steps","steps":[{"output":work}]})];
+        let first = page(&messages, "harbor", None, None);
+        assert_eq!(first["hits"].as_array().unwrap().len(), PAGE);
+        assert_eq!(first["before"], 1);
+        let offset = first["offset"].as_u64().unwrap() as usize;
+        messages.push(json!({"from":"you","text":"Harbor"}));
+        let last = page(&messages, "harbor", Some(1), Some(offset));
+        assert_eq!(last["hits"].as_array().unwrap().len(), 1);
+        assert!(
+            last["hits"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("Harbor 15")
+        );
+        assert!(last.get("before").is_none());
     }
 }

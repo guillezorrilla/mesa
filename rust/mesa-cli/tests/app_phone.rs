@@ -87,11 +87,9 @@ esac"#,
     live.write(log, &format!("{start}\n"));
 
     let started = std::time::Instant::now();
-    let mut phone = Phone::sessions(&live);
-    let reply = phone.read();
-    assert_eq!(reply["kind"], "response", "{reply}");
-    assert_eq!(reply["id"], "list");
-    let rows = reply["result"]["rows"].as_array().unwrap();
+    let mut phone = Phone::connect(&live);
+    let reply = phone.call(json!({"method":"sessions"}));
+    let rows = reply["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 2, "{reply}");
     assert!(rows.iter().any(|row| row["id"] == "crew1234"));
     let worker = rows.iter().find(|row| row["id"] == "tide1234").unwrap();
@@ -135,4 +133,43 @@ esac"#,
     assert_eq!(changed["state"], "waiting-question", "{changed}");
     assert_eq!(changed["since"], ask["at"]);
     assert!(listings() > before, "a wait needs a fresh process list");
+}
+
+#[test]
+fn phone_serve_searches_beyond_the_live_chat_window() {
+    use common::phone::Phone;
+    use serde_json::json;
+
+    let live = common::Live::new();
+    let id = "tide1234";
+    let native = "aabbaabb-0000-4000-a000-aabbccddeeff";
+    live.tool("claude", "echo '[]'");
+    live.tool(
+        "tmux",
+        r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@tide1234\t123\tclaude\t/\t1\t0\t\t\tlatest\n' ;;
+esac"#,
+    );
+    live.session(id, json!({"agentSessionId":native}));
+    let mut transcript = String::new();
+    for n in 0..=20 {
+        let line = json!({"type":"assistant","message":{"role":"assistant","content":format!("Route {n}")}});
+        transcript += &format!("{line}\n");
+    }
+    live.write(
+        &format!(".claude/projects/fixture/{native}.jsonl"),
+        &transcript,
+    );
+
+    let mut phone = Phone::connect(&live);
+    let detail = phone.call(json!({"method":"session","id":id,"replies":20}));
+    assert_eq!(detail["chatSearch"], true, "{detail}");
+    assert_eq!(detail["more"], true, "{detail}");
+    assert_eq!(detail["replies"].as_array().unwrap().len(), 20);
+    assert_eq!(detail["replies"][19]["segments"][0]["text"], "Route 1");
+
+    let found = phone.call(json!({"method":"chat-search","id":id,"query":"route 0"}));
+    assert_eq!(found["hits"].as_array().unwrap().len(), 1, "{found}");
+    assert_eq!(found["hits"][0]["from"], "agent");
+    assert_eq!(found["hits"][0]["text"], "Route 0");
 }

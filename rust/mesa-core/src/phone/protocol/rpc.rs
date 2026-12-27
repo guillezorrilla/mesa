@@ -48,6 +48,7 @@ const CALLS: &[(&str, Fields)] = &[
             ("id", ANY, false),
             ("query", F::Str(1, 200), false),
             ("before", NUMBER, true),
+            ("offset", NUMBER, true),
         ],
     ),
     (
@@ -376,6 +377,9 @@ pub fn call(value: &Value) -> Option<Value> {
     let (_, fields) = CALLS.iter().find(|(name, _)| *name == method)?;
     let mut checked = object(value, fields)?;
     let map = checked.as_object_mut()?;
+    if method == "chat-search" && map.contains_key("offset") && !map.contains_key("before") {
+        return None;
+    }
     map.shift_insert(0, "method".into(), Value::from(method));
     Some(checked)
 }
@@ -389,11 +393,17 @@ mod tests {
     fn chat_search_checks_utf16_query_and_exclusive_cursor() {
         let mut ask = json!({"method":"chat-search","id":"a","query":"🚢".repeat(100)});
         assert_eq!(call(&ask).unwrap(), ask);
+        ask["offset"] = json!(17);
+        assert!(call(&ask).is_none());
         ask["before"] = json!(1);
         assert_eq!(call(&ask).unwrap(), ask);
         ask["before"] = json!(0);
         assert!(call(&ask).is_none());
         ask["before"] = json!(1);
+        ask["offset"] = json!(0);
+        assert!(call(&ask).is_none());
+        ask["offset"] = json!(17);
+        assert_eq!(call(&ask).unwrap(), ask);
         for query in [String::new(), "🚢".repeat(101)] {
             ask["query"] = json!(query);
             assert!(call(&ask).is_none());
