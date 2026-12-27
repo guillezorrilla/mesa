@@ -14,7 +14,7 @@ use notify::{RecursiveMode, Watcher};
 use serde_json::{Value, json};
 
 /// A change comes in a burst of writes: one read for each burst.
-const DEBOUNCE_MS: i64 = 200;
+const DEBOUNCE_MS: i64 = 50;
 /// The least time between two pushes of one session.
 const PUSH_GAP_MS: i64 = 500;
 /// How long a stream gathers what a window prints before it goes out.

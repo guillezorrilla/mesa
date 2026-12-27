@@ -6,6 +6,9 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+// Keep a bounded overlap spanning multiple recent replies, including a long final line.
+const OVERLAP: usize = 16 * 1024;
+
 #[derive(Default)]
 pub(crate) struct Tail {
     path: PathBuf,
@@ -55,7 +58,7 @@ impl Tail {
                     && (old.len() < size || old.modified().ok() == meta.modified().ok())
             })
             .map(|old| old.len());
-        // shortcut: sample the preceding 64 bytes for in-place regrowth. Arbitrary
+        // shortcut: check the recent overlap for in-place regrowth. Arbitrary
         // edits to earlier lines would need a change log from the writer.
         if let Some(at) = resume
             && at < size
@@ -74,8 +77,9 @@ impl Tail {
         self.window = self.window.max(window);
         let from = resume.unwrap_or_else(|| size.saturating_sub(window));
         let append = self.range(&mut file, from, size)?;
-        let n = append.len().min(64);
-        self.guard.drain(..self.guard.len().saturating_sub(64 - n));
+        let n = append.len().min(OVERLAP);
+        self.guard
+            .drain(..self.guard.len().saturating_sub(OVERLAP - n));
         self.guard.extend_from_slice(&append[append.len() - n..]);
         self.last = Some(meta);
         let mut start = from - self.partial.len() as u64;

@@ -103,7 +103,7 @@ fn watched_transcript_slides_and_resets() {
         let turn = reply("Light the lamp");
         append(file, turn.as_bytes());
         let (after, detail) = push(watches);
-        assert_eq!(after - before, turn.len() as u64 + 64);
+        assert_eq!(after - before, turn.len() as u64 + 16 * 1024);
         assert!(after - before < 100_000);
         eprintln!(
             "{} transcript bytes read after one appended reply",
@@ -129,6 +129,13 @@ fn watched_transcript_slides_and_resets() {
         assert_eq!(shown["replies"][0]["segments"][0]["text"], "Café");
         append(file, b"\n");
         assert_eq!(push(watches).1, shown);
+
+        // A truncate and rewrite can keep the inode and final line while replacing earlier text.
+        let suffix = reply(&"same".repeat(200));
+        fs::write(file, format!("{}{suffix}", reply("old"))).unwrap();
+        push(watches);
+        fs::write(file, format!("{}{suffix}{}", reply("new"), reply("extra"))).unwrap();
+        assert_eq!(push(watches).1["replies"][2]["segments"][0]["text"], "new");
 
         fs::write(file, reply("new")).unwrap();
         let (at, detail) = push(watches);
@@ -161,7 +168,7 @@ fn watched_transcript_keeps_journal_steps_in_place() {
         for line in JOURNAL {
             append(file, line.as_bytes());
             let (bytes, detail) = push(watches);
-            assert!(bytes - total <= line.len() as u64 + 64);
+            assert!(bytes - total <= line.len() as u64 + 16 * 1024);
             append(file, b"\n");
             let (bytes, finished) = push(watches);
             assert_eq!(finished, detail);
