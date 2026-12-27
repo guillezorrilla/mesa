@@ -175,8 +175,28 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
   document.body.innerHTML = '';
   const goal = { id: 'g1', text: 'No flaky test', state: 'active' as const, milestones: [] };
   const { asked } = await show(
-    { detail: { goals: [goal], proactive } },
     {
+      detail: {
+        goals: [goal],
+        proactive,
+        rules: [
+          {
+            ...NO_RUNS,
+            name: 'scout monthly',
+            project: 'lantern-cove',
+            enabled: false,
+            when: 'cron',
+            cron: '30 12 1 * *',
+            run: 'ask',
+            bot: 'scout',
+            preset: 'monthly',
+            guardrail: 'allow',
+          },
+        ],
+      },
+    },
+    {
+      'automations enable': () => envelope({}),
       'bots heartbeat': () => envelope({ bot: 'scout', proactive }),
       'bots checkins': () => envelope({ bot: 'scout', proactive }),
     },
@@ -186,6 +206,9 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
   await click(button('Heartbeat'));
   expect(panel()?.textContent).toContain('skipped, busy · $1.20 a week');
   await choose(named('Heartbeat interval'), '2h');
+  expect(button('Monthly check-in')?.textContent).toContain('Day 1 of each month at 12:30');
+  await click(named('Monthly check-in'));
+  expect(asked('automations enable')[0]).toContain('scout monthly');
   await click(named('Weekly check-in'));
   expect(asked('bots heartbeat')).toEqual([
     ['bots', 'heartbeat', '--every=2h', '--', 'scout', 'on'],
@@ -259,7 +282,9 @@ test('its rules read as sentences with a switch, and Add makes one that asks it'
   await click(button('Add'));
   expect(named('Action')).toBeUndefined();
   await fill('automation-name', 'tides');
-  await fill('automation-time', '08:00');
+  await click(byTestId('change-schedule')[0]);
+  await fill(named('Run at') as HTMLInputElement, '08:00');
+  await click(button('Apply schedule'));
   await fill('automation-prompt', 'Read the tides');
   await click(byTestId('automation-add')[0]);
   const added = asked('automations add')[0]?.find((arg) => arg.startsWith('{')) ?? '{}';
@@ -333,13 +358,14 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   expect(document.getElementById('monitor-server')?.textContent).not.toContain('invalid/server');
   await next();
   await next();
-  await choose(document.getElementById('automation-repeat') ?? undefined, 'custom');
-  await fill('automation-cron', '');
+  await click(byTestId('change-schedule')[0]);
+  await click(button('Weekly', named('Schedule type')));
+  await click(button('Weekdays'));
+  await fill(named('Run at') as HTMLInputElement, '06:00');
+  await click(button('Apply schedule'));
   await click(button('Back'));
-  expect(document.getElementById('automation-cron')?.hasAttribute('required')).toBe(false);
   await next();
-  await choose(document.getElementById('automation-repeat') ?? undefined, 'weekdays');
-  await fill('automation-time', '06:00');
+  expect(byTestId('change-schedule')[0]?.textContent).toContain('Weekdays at 06:00');
   await next();
   const sent = (cmd: string) =>
     JSON.parse(asked(cmd)[0]?.find((arg) => arg.startsWith('{')) ?? '{}');

@@ -1,6 +1,5 @@
 import type { AutomationRule } from '@mesa/core';
 import { AGENT_NAMES, AGENT_STATES } from '@mesa/core/browser';
-import { cronOf } from './schedule';
 import type { PrEvent, When } from './triggers';
 
 /** A rule that starts an agent of its own, not one that types to a session there is. */
@@ -12,6 +11,8 @@ export function ruleOf(
   when: When,
   pr: PrEvent,
   action: AutomationRule['run'],
+  schedule: string,
+  changes: boolean,
   bot?: string,
 ): AutomationRule {
   const value = (name: string) => String(data.get(name) ?? '');
@@ -23,14 +24,14 @@ export function ruleOf(
     run: action,
     guardrail: value('guardrail') === 'allow' ? 'allow' : 'ask',
   };
-  if (when === 'cron') rule.cron = cronOf(data);
+  if (when === 'cron') rule.cron = schedule;
   if (when === 'file') rule.file = value('file');
   if (when === 'state') rule.state = AGENT_STATES.find((s) => s === value('state'));
   if (when === 'pr') rule.pr = pr;
   if (when === 'ticket') {
     if (value('view')) rule.view = value('view');
     if (value('savedView')) rule.savedView = value('savedView');
-    if (value('changes')) rule.changes = value('changes');
+    if (changes) rule.changes = schedule;
   }
   if (action === 'skill') {
     rule.skill = value('skill');

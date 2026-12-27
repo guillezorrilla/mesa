@@ -73,6 +73,8 @@ function RuleDialog(props: RuleProps) {
   const was = props.rule;
   const from = was ?? props.start;
   const [when, setWhen] = useState<When>(!from?.when || from.when === 'asked' ? 'cron' : from.when);
+  const initial = from?.changes ?? from?.cron ?? '0 9 * * *';
+  const [schedule, setSchedule] = useState(initial);
   const [pr, setPr] = useState<PrEvent>(from?.pr ?? 'check-failed');
   const [action, setAction] = useState<AutomationRule['run']>(
     from?.run ?? (props.bot ? 'ask' : 'refresh'),
@@ -97,7 +99,9 @@ function RuleDialog(props: RuleProps) {
   useEffect(() => {
     if (project) setFields(fieldsOf(pane.current));
   }, [project]);
-  const sentence = fields && describeAutomation(ruleOf(fields, when, pr, action, props.bot));
+  const draft = (data: FormData) =>
+    ruleOf(data, when, pr, action, schedule, !!from?.changes, props.bot);
+  const sentence = fields && describeAutomation(draft(fields));
   const field = (id: 'prompt' | 'goal' | 'session' | 'skill', label: string, multiline = false) => (
     <div className="space-y-1">
       <Label htmlFor={`automation-${id}`}>{label}</Label>
@@ -150,7 +154,7 @@ function RuleDialog(props: RuleProps) {
       }}
       onCancel={props.onClose}
       onSubmit={(form) => {
-        const rule = ruleOf(new FormData(form), when, pr, action, props.bot);
+        const rule = draft(new FormData(form));
         void act(async () => {
           if (installs && !(await scheduler.install())) return undefined;
           const saved = was
@@ -266,6 +270,7 @@ function RuleDialog(props: RuleProps) {
                 project={fields?.get('project')?.toString()}
                 when={when}
                 onWhen={setWhen}
+                schedule={{ initial, value: schedule, onChange: setSchedule }}
                 pr={pr}
                 onPr={setPr}
                 rule={from}

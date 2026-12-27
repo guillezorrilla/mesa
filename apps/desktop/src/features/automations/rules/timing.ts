@@ -1,5 +1,13 @@
 import { cronFields, cronWords } from '@mesa/core/browser';
-import { WEEKDAYS } from './schedule';
+export const WEEKDAYS = [
+  ['1', 'Monday'],
+  ['2', 'Tuesday'],
+  ['3', 'Wednesday'],
+  ['4', 'Thursday'],
+  ['5', 'Friday'],
+  ['6', 'Saturday'],
+  ['0', 'Sunday'],
+] as const;
 
 export type Timing = {
   mode: 'interval' | 'daily' | 'weekly' | 'monthly' | 'custom';
@@ -28,7 +36,8 @@ export const asDays = (ids: string) =>
   presets.find(([key]) => dayIds(key) === ids)?.[0] ?? ids.split('').join(',');
 
 export function timingOf(cron: string): Timing {
-  const [minute = '', hour = '', date = '', month, days = ''] = cron.trim().split(/\s+/);
+  const [minute = '', hour = '', date = '', month, weekday = ''] = cron.trim().split(/\s+/);
+  const days = weekday === '7' ? '0' : weekday;
   const t: Timing = {
     mode: 'custom',
     unit: 'minutes',

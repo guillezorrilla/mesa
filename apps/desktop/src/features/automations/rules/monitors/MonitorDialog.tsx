@@ -9,15 +9,14 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { InstallFailure } from '../../scheduler/SchedulerStep';
-import { ScheduleField } from '../ScheduleField';
+import { SchedulePicker } from '../SchedulePicker';
 import { MonitorScope } from './MonitorScope';
 import { type Monitor, responses, sourcesReady } from './sources';
 import { type MonitorProps, useMonitor } from './useMonitor';
 
 export function MonitorDialog(props: MonitorProps) {
   const state = useMonitor(props);
-  const { step, go, source, watch, rows, project, detail, servers, acting, installs, scheduler } =
-    state;
+  const { step, go, watch, rows, project, detail, servers, acting, installs, scheduler } = state;
   const { rule } = props;
   const needsProject = state.file || state.response === 'pr';
   const ready =
@@ -180,10 +179,7 @@ export function MonitorDialog(props: MonitorProps) {
                     </Muted>
                   </div>
                 ) : (
-                  <ScheduleField
-                    required={step === 2}
-                    cron={rule?.cron ?? (source === 'Bitrise' ? '0 6 * * 1-5' : '*/15 * * * *')}
-                  />
+                  <SchedulePicker {...state.schedule} />
                 )}
                 <div className="space-y-1">
                   <Label htmlFor="monitor-permission">Permission</Label>

@@ -19,6 +19,15 @@ use crate::bots::asks::look::Look;
 use crate::cli::dispatch::Call;
 
 fn observation_key(rule: &Value) -> String {
+    // The original daily check's identity keeps outstanding revisions across schedule edits.
+    let mut normalized;
+    let rule = if rule.get("changes").is_some() {
+        normalized = rule.clone();
+        normalized["changes"] = json!(changes::ORIGINAL);
+        &normalized
+    } else {
+        rule
+    };
     hex(Sha256::digest(crate::shared::formats::js_json::compact(rule).as_bytes()).as_slice())
 }
 
@@ -156,12 +165,9 @@ fn observe(
                 let listed = project_read::of(trackers, rule)?;
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
                 if let Some(schedule) = rule["changes"].as_str() {
-                    if waits || !changes::due(observations.get(&key).unwrap_or(&Value::Null), now) {
+                    if waits || !changes::advance(observations, &key, schedule, now) {
                         continue;
                     }
-                    // Even when disconnected, avoid a fresh attempt on every scheduler tick.
-                    let next = cron::next(schedule, now)?;
-                    observations.insert(key.clone(), json!(crate::shared::state::iso(next)));
                     if let Some((_, views)) = listed {
                         let batch =
                             changes::batch(observations, &key, views, rule["view"].as_str(), &at);
@@ -521,9 +527,14 @@ fn tick(call: &Call, rules: &[Value], held: &[Value]) -> Result<Option<ExitCode>
     let enabled: Vec<&Value> = enabled
         .filter(|r| bots || r["bot"].is_null())
         .filter(|rule| {
-            rule.get("changes").is_none()
-                || (!waits(&before, rule)
-                    && changes::due(&before["observations"][observation_key(rule)], now))
+            rule["changes"].as_str().is_none_or(|schedule| {
+                !waits(&before, rule)
+                    && changes::due(
+                        &before["observations"][observation_key(rule)],
+                        schedule,
+                        now,
+                    )
+            })
         })
         .collect();
     let internal = |what: &str| crate::cli::output::fail(json, "internal", what);
@@ -717,6 +728,18 @@ fn tick(call: &Call, rules: &[Value], held: &[Value]) -> Result<Option<ExitCode>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ticket_timing_does_not_change_the_revision_key() {
+        let rule = json!({"when":"ticket","changes":"0 9 * * *"});
+        let mut edited = rule.clone();
+        edited["changes"] = json!("0 12 * * 3");
+        assert_eq!(observation_key(&rule), observation_key(&edited));
+        assert_ne!(
+            observation_key(&rule),
+            observation_key(&json!({"when":"ticket"}))
+        );
+    }
 
     #[test]
     fn a_session_turning_to_the_rules_state_triggers_once() {

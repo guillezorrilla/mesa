@@ -8,11 +8,32 @@ use crate::shared::formats::js_json::str_of;
 
 const LIMIT: usize = 10;
 
-/// The first look sets a quiet baseline. Later looks read only at the scheduled time.
-pub(crate) fn due(next: &Value, now: i64) -> bool {
-    next.as_str()
-        .and_then(crate::shared::formats::schema::iso_ms)
-        .is_none_or(|time| now >= time)
+pub(crate) const ORIGINAL: &str = "0 9 * * *";
+
+/// Older ledgers stored just the next timestamp, always for the daily check.
+fn timing(next: &Value) -> (&str, &str) {
+    let text = next.as_str().unwrap_or_default();
+    text.split_once('|').unwrap_or((text, ORIGINAL))
+}
+
+pub(crate) fn due(next: &Value, schedule: &str, now: i64) -> bool {
+    let (at, previous) = timing(next);
+    previous != schedule
+        || crate::shared::formats::schema::iso_ms(at).is_none_or(|time| now >= time)
+}
+
+/// Recalculate a changed schedule without draining queued revisions before its first occurrence.
+pub(crate) fn advance(seen: &mut Map<String, Value>, key: &str, schedule: &str, now: i64) -> bool {
+    let previous = seen.get(key);
+    if previous.is_some_and(|value| !due(value, schedule, now)) {
+        return false;
+    }
+    let check = previous.is_none_or(|value| timing(value).1 == schedule);
+    let next = crate::automations::cron::next(schedule, now);
+    // A leap day may be beyond the one-year search window. Retry tomorrow without running it.
+    let at = crate::shared::state::iso(next.unwrap_or(now + 86_400_000));
+    seen.insert(key.to_owned(), json!(format!("{at}|{schedule}")));
+    check && next.is_some()
 }
 
 pub(crate) fn batch(
@@ -117,6 +138,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rescheduling_keeps_pending_revisions_and_skips_impossible_dates() {
+        let mut seen = Map::new();
+        let now = 1_800_000_000_000;
+        seen.insert("k".into(), json!(crate::shared::state::iso(now + 3600000)));
+        seen.insert("k:LC-1".into(), json!("waiting:earlier"));
+        assert!(!advance(&mut seen, "k", "* * * * *", now));
+        assert!(advance(&mut seen, "k", "* * * * *", now + 60000));
+        assert!(!advance(&mut seen, "k", "0 9 31 2 *", now));
+        assert!(!due(&seen["k"], "0 9 31 2 *", now + 60000));
+        assert_eq!(seen["k:LC-1"], "waiting:earlier");
+    }
+
+    #[test]
     fn one_quiet_baseline_then_a_bounded_daily_review_with_related_tickets() {
         let schedule = "0 9 * * *";
         let now = 1_800_000_000_000;
@@ -138,8 +172,8 @@ mod tests {
         assert!(batch(&mut seen, "k", &views, None, &at).is_empty());
         let next = crate::automations::cron::next(schedule, now).unwrap();
         let until = json!(crate::shared::state::iso(next));
-        assert!(!due(&until, now));
-        assert!(due(&until, next));
+        assert!(!due(&until, schedule, now));
+        assert!(due(&until, schedule, next));
         assert!(batch(&mut seen, "k", &views, None, &at).is_empty());
         views[0].epics.as_mut().unwrap()[0]["status"] = json!("Review");
         for ticket in &mut views[0].tickets {

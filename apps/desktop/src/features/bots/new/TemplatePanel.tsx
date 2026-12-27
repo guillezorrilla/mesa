@@ -1,13 +1,10 @@
 import type { BotSuggestion } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
-import { BookOpen, Check, Clock, History, Pencil, Zap } from 'lucide-react';
-import { type ReactNode, useId } from 'react';
+import { BookOpen, Check, History, Pencil } from 'lucide-react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
 import { MonitorScope } from '@/features/automations/rules/monitors/MonitorScope';
-import { SchedulePicker } from '@/features/automations/rules/SchedulePicker';
 import { AS_TYPED } from '@/lib/text/asTyped';
 import { AdvisesField } from '../advisor/AdvisesField';
 import { modeLabels } from '../advisor/advisors';
@@ -16,6 +13,7 @@ import type { Bots } from '../useBots';
 import { longDay } from '../when';
 import { GoalField } from './GoalField';
 import { ConnectNeed, NeedRow } from './NeedRow';
+import { TemplateRuleRow } from './TemplateRuleRow';
 import { TicketViewField } from './TicketViewField';
 import type { NewBot, Start } from './useNewBot';
 
@@ -175,62 +173,11 @@ export function TemplatePanel(props: {
           </div>
           <ul className="divide-y rounded-md border">
             {template.rules.map((rule) => (
-              <RuleRow
+              <TemplateRuleRow
                 key={rule.name}
-                disabled={bot.blocked(rule)}
-                icon={rule.when === 'cron' || rule.schedule || rule.optional ? <Clock /> : <Zap />}
-                says={
-                  (pickView || bot.view) && rule.when === 'ticket' && !rule.optional
-                    ? 'When a new ticket appears in the selected view'
-                    : rule.says
-                }
-                schedule={
-                  rule.schedule && !suggestion ? (
-                    <SchedulePicker
-                      initial={rule.schedule}
-                      value={bot.schedules[rule.name] ?? rule.schedule}
-                      disabled={bot.blocked(rule)}
-                      suffix={rule.when === 'ticket' ? ' if tickets changed' : undefined}
-                      onChange={(cron) =>
-                        bot.edit({ schedules: { ...bot.schedules, [rule.name]: cron } })
-                      }
-                    />
-                  ) : undefined
-                }
-                note={
-                  rule.checkIn && rule.schedule ? 'Looks at its goals and writes to you' : rule.note
-                }
-                action={
-                  template.id === 'ticket-triage' &&
-                  rule.name === 'related-changes' &&
-                  !suggestion ? (
-                    <div className="mt-2 space-y-1.5">
-                      <SegmentedControl
-                        label="Related ticket updates"
-                        className="w-fit"
-                        options={[
-                          ['suggest', 'Suggest in chat'],
-                          ['update', 'Update tickets'],
-                        ]}
-                        value={bot.updateTickets ? 'update' : 'suggest'}
-                        onChange={(mode) => bot.edit({ updateTickets: mode === 'update' })}
-                      />
-                      <Muted size="xs">
-                        {bot.updateTickets
-                          ? bot.on.includes(rule.name)
-                            ? 'Automatically edits only related ticket descriptions and links.'
-                            : 'Turn on this rule to update related ticket descriptions and links automatically.'
-                          : 'The bot drafts updates in chat and leaves tickets unchanged.'}
-                      </Muted>
-                    </div>
-                  ) : undefined
-                }
-                on={bot.on.includes(rule.name)}
-                onSwitch={(on) =>
-                  bot.edit({
-                    on: on ? [...bot.on, rule.name] : bot.on.filter((name) => name !== rule.name),
-                  })
-                }
+                rule={rule}
+                bot={bot}
+                selectedView={pickView || !!bot.view}
               />
             ))}
             {!pickView &&
@@ -248,49 +195,6 @@ export function TemplatePanel(props: {
         </section>
       )}
     </div>
-  );
-}
-
-function RuleRow(props: {
-  icon: ReactNode;
-  says: string;
-  schedule?: ReactNode;
-  action?: ReactNode;
-  note: string;
-  disabled: boolean;
-  on: boolean;
-  onSwitch: (on: boolean) => void;
-}) {
-  const id = useId();
-  return (
-    <li
-      className={
-        props.action ? 'flex items-start gap-3 px-3 py-2.5' : 'flex items-center gap-3 px-3 py-2.5'
-      }
-      data-testid="bot-rule"
-    >
-      <span aria-hidden className="shrink-0 text-muted-foreground [&>svg]:size-4">
-        {props.icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        {props.schedule ?? (
-          <label htmlFor={id} className="block font-medium text-sm">
-            {props.says}
-          </label>
-        )}
-        <label htmlFor={id} className="block">
-          <Muted size="xs">{props.note}</Muted>
-        </label>
-        {props.action}
-      </div>
-      <Switch
-        id={id}
-        aria-label={props.schedule ? props.note : props.says}
-        disabled={props.disabled}
-        checked={props.on}
-        onCheckedChange={props.onSwitch}
-      />
-    </li>
   );
 }
 

@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useCommandWhen, useRun } from '@/lib/calls/useCommand';
 import { useScheduler } from '../../scheduler/useScheduler';
-import { cronOf } from '../schedule';
 import type { Monitor } from './sources';
 
 export type MonitorProps = {
@@ -22,6 +21,9 @@ export function useMonitor(props: MonitorProps) {
     rule?.monitor ? monitorSources(rule.monitor) : [{ source: 'Bitrise' }],
   );
   const source = rows[0]?.source ?? '';
+  const initial = rule?.cron ?? (source === 'Bitrise' ? '0 6 * * 1-5' : '*/15 * * * *');
+  const [schedule, setSchedule] = useState<string>();
+  const cron = schedule ?? initial;
   const relay = rows.some((row) => row.source === 'Webhook');
   const [project, setProject] = useState(rule?.project ?? props.project ?? GENERAL_PROJECT);
   const [name, setName] = useState(rule?.name);
@@ -62,9 +64,7 @@ export function useMonitor(props: MonitorProps) {
         rows.length === 1 && rows[0] && !(rule?.monitor && 'sources' in rule.monitor)
           ? { ...rows[0], response }
           : { sources: rows, response },
-      ...(file
-        ? { when: 'file', file: String(data.get('file') ?? '') }
-        : { when: 'cron', cron: cronOf(data) }),
+      ...(file ? { when: 'file', file: String(data.get('file') ?? '') } : { when: 'cron', cron }),
     };
     void act(async () => {
       if (installs && !(await scheduler.install())) return undefined;
@@ -81,7 +81,7 @@ export function useMonitor(props: MonitorProps) {
   return {
     step,
     go,
-    source,
+    schedule: { initial, value: cron, onChange: setSchedule },
     rows,
     setRows,
     relay,

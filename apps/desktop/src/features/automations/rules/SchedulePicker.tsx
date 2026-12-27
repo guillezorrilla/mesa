@@ -4,10 +4,9 @@ import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { WEEKDAYS } from './schedule';
-import { asDays, dayIds, describeTiming, presets, type Timing, timingOf } from './timing';
+import { TimingFields } from './TimingFields';
+import { describeTiming, type Timing, timingOf } from './timing';
 
 export function SchedulePicker(props: {
   initial: string;
@@ -69,19 +68,15 @@ function ScheduleEditor({
 }) {
   const [t, set] = useState(() => timingOf(value));
   const edit = (patch: Partial<Timing>) => set({ ...t, ...patch });
-  const { mode, days, unit } = t;
+  const { mode, days } = t;
   const { expression, summary, error } = describeTiming(t);
-  const selected = dayIds(days);
-  const save = () => {
-    if (expression) apply(expression);
-  };
   return (
     <form
       className="text-sm"
       onSubmit={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        save();
+        if (expression) apply(expression);
       }}
     >
       <div className="space-y-4 p-4">
@@ -121,109 +116,7 @@ function ScheduleEditor({
             })
           }
         />
-        {mode === 'custom' ? (
-          <label htmlFor="schedule-expression" className="grid gap-1.5">
-            Cron expression
-            <Input
-              id="schedule-expression"
-              className="font-mono"
-              value={t.cron}
-              onChange={(e) => edit({ cron: e.target.value })}
-            />
-          </label>
-        ) : mode === 'interval' ? (
-          <div className="flex items-center gap-3">
-            <span>Every</span>
-            <Input
-              aria-label="Repeat every"
-              type="number"
-              min={1}
-              max={unit === 'minutes' ? 60 : 24}
-              className="w-20 text-center tabular-nums"
-              value={t.amount}
-              onChange={(e) => edit({ amount: e.target.value })}
-            />
-            <SegmentedControl
-              wide
-              className="flex-1"
-              label="Interval unit"
-              options={[
-                ['minutes', 'Minutes'],
-                ['hours', 'Hours'],
-              ]}
-              value={unit}
-              onChange={(unit) => edit({ unit, amount: unit === 'hours' ? '1' : '15' })}
-            />
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            {mode === 'monthly' && (
-              <>
-                <span>Day</span>
-                <Input
-                  aria-label="Day of month"
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={t.date}
-                  className="w-16"
-                  onChange={(e) => edit({ date: e.target.value })}
-                />
-              </>
-            )}
-            <span>{mode === 'monthly' ? 'at' : 'Run at'}</span>
-            <Input
-              aria-label="Run at"
-              type="time"
-              className="w-auto flex-1 tabular-nums"
-              value={t.time}
-              onChange={(e) => edit({ time: e.target.value })}
-            />
-          </div>
-        )}
-        {(mode === 'interval' || mode === 'weekly') && (
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="font-medium">Run on</span>
-              <div className="flex">
-                {presets.map(([key, name]) => (
-                  <Button
-                    key={key}
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    aria-pressed={days === key}
-                    className="text-muted-foreground aria-pressed:text-state-idle"
-                    onClick={() => edit({ days: key })}
-                  >
-                    {name}
-                  </Button>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-7 gap-1.5">
-              {WEEKDAYS.map(([id, name]) => (
-                <Button
-                  key={id}
-                  type="button"
-                  aria-label={name}
-                  aria-pressed={selected.includes(id)}
-                  size="sm"
-                  variant="outline"
-                  className="px-0 text-xs text-muted-foreground aria-pressed:border-state-idle/45 aria-pressed:bg-state-idle/10 aria-pressed:text-state-idle"
-                  onClick={() => {
-                    const next = WEEKDAYS.filter(([day]) => selected.includes(day) !== (day === id))
-                      .map(([day]) => day)
-                      .join('');
-                    edit({ days: asDays(next) });
-                  }}
-                >
-                  {name.slice(0, 3)}
-                </Button>
-              ))}
-            </div>
-          </div>
-        )}
+        <TimingFields value={t} edit={edit} />
         <div aria-live="polite">
           {error ? (
             <ErrorLine>{error}</ErrorLine>

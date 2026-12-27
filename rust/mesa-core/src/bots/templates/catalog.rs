@@ -237,7 +237,11 @@ mod tests {
         for (from, to, why) in [
             ("id: pr-review", "id: PR review", "slug"),
             ("pr: review-asked", "pr: merged", "pr"),
-            ("weekly:", "yearly:", "check-in yearly"),
+            (
+                "group: Code",
+                "group: Code\ncheckIns:\n  yearly: 0 9 * * 1",
+                "check-in yearly",
+            ),
             ("needs: [forge]", "needs: [fax]", "needs"),
             ("avatar: fox-purple", "avatar: newt-plum", "newt-plum"),
             ("group: Code", "colour: Code", "group"),

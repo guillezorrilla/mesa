@@ -29,13 +29,6 @@ const type = (id: string, value: string) =>
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-const choose = (id: string, value: string) =>
-  act(async () => {
-    const field = document.getElementById(id) as HTMLSelectElement;
-    field.value = value;
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-
 test('empty rules, form defaults, adding, toggling and confirmed removal use real client commands', async () => {
   let rules: AutomationRule[] = [];
   const { bridge, calls } = fakeBridge({
@@ -68,10 +61,14 @@ test('empty rules, form defaults, adding, toggling and confirmed removal use rea
   await click(button('Add automation'));
   await type('automation-name', 'Refresh docs');
   expect(byTestId('automation-sentence')[0]?.textContent).toContain('Every day at 09:00');
-  await choose('automation-repeat', 'every');
-  expect(byTestId('automation-sentence')[0]?.textContent).toContain('Every 5 minutes');
-  await choose('automation-repeat', 'custom');
-  await type('automation-cron', '*/2 * * * *');
+  await click(byTestId('change-schedule')[0]);
+  await click(button('Interval'));
+  await click(button('Apply schedule'));
+  expect(byTestId('automation-sentence')[0]?.textContent).toContain('Every 15 minutes');
+  await click(byTestId('change-schedule')[0]);
+  await click(button('Cron'));
+  await type('schedule-expression', '*/2 * * * *');
+  await click(button('Apply schedule'));
   await click(byTestId('automation-add')[0]);
   expect(rules[0]).toMatchObject({
     name: 'Refresh docs',
@@ -156,7 +153,7 @@ test('trigger/action controls follow choices, and a failed save keeps fields and
   await click(button('Add automation'));
   await type('automation-name', 'New rule');
   await click(byId('automation-when-file'));
-  expect(document.getElementById('automation-cron')).toBeNull();
+  expect(document.getElementById('schedule-expression')).toBeNull();
   await type('automation-file', 'docs/spec.md');
   await click(button('Run a skill'));
   expect(document.getElementById('automation-skill')).not.toBeNull();
