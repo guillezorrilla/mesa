@@ -13,12 +13,12 @@ const STATUS: DecisionStatus = {
     {
       site: 'relevance',
       mode: 'automatic',
-      acceptAt: 0.5,
+      acceptAt: 0.813,
       experimental: true,
-      measured: { quality: { n: 30, accepted: 28, right: 28 } },
+      measured: { quality: { n: 30, accepted: 27, right: 27 } },
     },
-    { site: 'next-step', mode: 'on-demand', acceptAt: 0.5, experimental: true },
-    { site: 'evidence', mode: 'on-demand', acceptAt: 0.5 },
+    { site: 'next-step', mode: 'on-demand', acceptAt: 0.6, experimental: true },
+    { site: 'evidence', mode: 'on-demand', acceptAt: 0.8 },
   ],
   deadlines: { automatic: 1500, 'on-demand': 10000 },
   packetChars: 4096,
@@ -57,7 +57,7 @@ const CONTEXT = {
   ],
   evaluation: { site: 'relevance', mode: 'on-demand', status: 'accepted', latencyMs: 80 },
   advice:
-    'Most relevant: note:projects/lantern-cove/retry.md (margin 0.60, jev-1.13.0). Read it before relying on it.',
+    'Most relevant: note:projects/lantern-cove/retry.md (margin 0.90, jev-1.16.0). Read it before relying on it.',
 } satisfies ScopedContext;
 
 const text = (byTestId: (id: string) => HTMLElement[], id: string) =>
@@ -82,7 +82,7 @@ test("the panel shows each site's mode, the deadlines and recent use, turns the 
   expect(calls).toContainEqual(['--json', 'decisions', 'status', '--session', 'aaaaaaaa']);
   expect(panel).toContain('Model jev');
   expect(panel).toContain(
-    'relevanceAutomatic (experimental)Quality: 100% right where it answered, on 93% of 30 held-out cases. Paired workflows: not measured.',
+    'relevanceAutomatic (experimental)Quality: 100% right where it answered, on 90% of 30 held-out cases. Paired workflows: not measured.',
   );
   expect(panel).toContain('next-stepOn demand (experimental)');
   expect(panel).toContain('evidenceOn demand');

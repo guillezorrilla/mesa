@@ -17,7 +17,11 @@ Jev and CLEF answer the same four kinds of question, called decision sites:
 
 Mesa acts on an answer only when the model is sure enough; otherwise it gives no advice and the rules stand. Advice never runs a command, approves a permission or marks work complete.
 
-A site runs **automatically** only after it has passed both of Mesa's tests: a quality check on invented cases, and paired coding workflows that show agents solve more tasks, or the same tasks faster, with it than without it ([ADR-0019](adr/0019-local-decision-model.md), [evaluation](spikes/decision-assistance-evaluation.md)). Today source relevance runs automatically with both models, and session state with CLEF: on six invented Codex tasks that each stopped once for a person, with Codex's hooks silent, the rules showed every question Codex asked as a finished turn, while with CLEF the Board flagged 5 of 6 as waiting, and Codex solved 8 of 12 tasks against 6 of 12 in 44% less time per solved task ([evaluation](spikes/decision-assistance-evaluation.md#board-placement-2026-10-08)). Jev's session state is not measured yet. Until a site passes, it works **on demand** only, when an agent or you ask (session state, which nobody asks for, stays off). Settings > Smarter decisions lists each site with its mode and what it measured, under **How it performed** on each model. To try automatic decisions before they are proven, turn on **Try unproven automatic decisions** in Settings > Advanced (or `mesa config set decisions.experimental true`); that advice is marked experimental.
+Mesa checks each model on invented cases and on paired coding workflows with and without advice. A site that passes both checks can run automatically. CLEF passed both for [source relevance and session state](spikes/decision-assistance-evaluation.md).
+
+Mesa pins Jev to [`jev-1.16.0`](https://typesafe.ai/blog/jev-1-16), TypeSafe's long-term support release. It passed the [quality checks](spikes/jev-clef-qualification.md#jev-1160-qualification) at all four sites. Its paired workflows are still unmeasured.
+
+**Try unproven automatic decisions** is on by default in Settings > Advanced. It lets a site that passed only the quality check run automatically, marked experimental. Turn it off to use those sites on demand only, with session state off. Settings > Smarter decisions > How it performed shows each site's results.
 
 ## Setup
 

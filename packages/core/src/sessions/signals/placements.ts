@@ -4,7 +4,7 @@ import { SYSTEM_ONE_PROVIDERS, type SystemOneProvider } from '../../decisions/sy
 
 /** What one ask came to, as a row shows it: the model id asked, and how its answer went. */
 const AskSchema = z.strictObject({
-  /** The model id asked (`jev-1.13.0`, `clef`). */
+  /** The model id asked (`jev-1.16.0`, `clef`). */
   model: z.string(),
   margin: z.number().min(0).max(1).optional(),
   latencyMs: z.number().nonnegative().optional(),

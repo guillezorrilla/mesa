@@ -141,15 +141,14 @@ test('one row per model, CLEF first: its status and cost, Connect, and how it pe
   const performed = row('Jev (TypeSafe)')?.querySelector('details');
   expect(performed?.open).toBe(false);
   expect(performed?.querySelector('summary')?.textContent).toBe('How it performed');
-  // Every site passed the held-out check for Jev (#638), only relevance the paired workflows (#465):
-  // with the experimental opt-in on by default the others are automatic too, marked experimental.
+  // Jev 1.16 passed the held-out checks. Its paired workflows have yet to run.
   const notPaired = 'Paired workflows: not measured.';
   expect(document.querySelector('[data-testid="jev-sites"]')?.textContent).toBe(
     [
-      `Session state: automatic (experimental)Quality: 100% right where it answered, on 87% of 30 held-out cases. ${notPaired}`,
-      'Source relevance: automaticQuality: 100% right where it answered, on 93% of 30 held-out cases. Paired workflows: 12 of 12 tasks solved against 0 of 12 without, 18 s against unbounded per solved task (passed).',
+      `Session state: automatic (experimental)Quality: 100% right where it answered, on 100% of 30 held-out cases. ${notPaired}`,
+      `Source relevance: automatic (experimental)Quality: 100% right where it answered, on 90% of 30 held-out cases. ${notPaired}`,
       `Next step: automatic (experimental)Quality: 100% right where it answered, on 97% of 30 held-out cases. ${notPaired}`,
-      `Completion evidence: automatic (experimental)Quality: 100% right where it answered, on 87% of 30 held-out cases. ${notPaired}`,
+      `Completion evidence: automatic (experimental)Quality: 100% right where it answered, on 93% of 30 held-out cases. ${notPaired}`,
     ].join(''),
   );
 });
