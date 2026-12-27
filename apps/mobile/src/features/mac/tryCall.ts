@@ -25,4 +25,32 @@ export async function tryCall<T>(link: MacLink, run: () => Promise<T>): Promise<
 
 /** `next`, or when it failed, the last answer with `next`'s error: a screen keeps what it showed. */
 export const keepLast = async <T extends { error?: string }>(next: T, last?: Promise<T>) =>
-  next.error ? { ...(await last), error: next.error } : next;
+  next.error && last ? { ...(await last), error: next.error } : next;
+
+/** One read at a time, with one more if a change arrived after the Mac took its snapshot. */
+export function readQueue<T>() {
+  type Read = (last: Promise<T>) => Promise<T>;
+  let running = false;
+  let queued: Read | undefined;
+  const ask = (last: Promise<T>, read: Read) => {
+    if (running) {
+      queued = read;
+      return;
+    }
+    running = true;
+    const next = read(last);
+    const finish = () => {
+      running = false;
+      const again = queued;
+      queued = undefined;
+      if (again) ask(next, again);
+    };
+    void next.then(finish, finish);
+  };
+  return {
+    ask,
+    clear: () => {
+      queued = undefined;
+    },
+  };
+}
