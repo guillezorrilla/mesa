@@ -3,7 +3,7 @@
 use crate::common;
 
 use common::bots::{goal, hook, later, refused, scheduled, scout, set, tick, with_claude};
-use common::{Live, case};
+use common::{Live, case, now};
 use serde_json::{Value, json};
 
 const OLD: &str = "2026-01-02T09:00:00.000Z";
@@ -11,14 +11,6 @@ const OLD: &str = "2026-01-02T09:00:00.000Z";
 #[test]
 fn bots_usage_help() {
     case("bots-usage-help", &["bots", "usage", "--help"], 0);
-}
-
-fn now() -> String {
-    let date = std::process::Command::new("date")
-        .args(["-u", "+%Y-%m-%dT%H:%M:%S.000Z"])
-        .output()
-        .unwrap();
-    String::from_utf8(date.stdout).unwrap().trim().to_owned()
 }
 
 /// A usage row of `session` at `at`: a million input tokens of `model`.

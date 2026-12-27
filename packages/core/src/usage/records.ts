@@ -8,7 +8,7 @@ export type UsageRecord = {
   nativeSessionId: string;
   model?: string;
   at: string;
-  source: 'claude-transcript' | 'codex-rollout';
+  source: 'claude-transcript' | 'codex-rollout' | 'antigravity-transcript';
   /** A tier other than the standard one (`fast`, `priority`, `geo-us`), joined by `+`. */
   tier?: string;
   tokens: {

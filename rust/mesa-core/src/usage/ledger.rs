@@ -60,7 +60,12 @@ fn as_js<S: Serializer>(n: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
 impl Row {
     pub(crate) fn valid(&self) -> bool {
         ["claude", "codex", "antigravity"].contains(&self.agent.as_str())
-            && ["claude-transcript", "codex-rollout"].contains(&self.source.as_str())
+            && [
+                "claude-transcript",
+                "codex-rollout",
+                "antigravity-transcript",
+            ]
+            .contains(&self.source.as_str())
             && crate::shared::formats::schema::iso_datetime(&self.at)
             && self.estimated_cost_usd.is_none_or(|n| n >= 0.0)
     }
@@ -205,6 +210,11 @@ fn mark(months: &mut BTreeSet<String>, row: &Row) {
     }
 }
 
+pub(super) fn sort(rows: &mut [Row]) {
+    let cmp = crate::shared::text::collate::locale_cmp;
+    rows.sort_by(|a, b| cmp(&a.at, &b.at).then_with(|| cmp(&a.id, &b.id)));
+}
+
 /// Fresh rows over the ledger's by id, sorted by time then id; sources and hook stamps over the old.
 /// The months in which a row is new, changed or gone are added to `months`.
 pub(super) fn merge(
@@ -232,10 +242,7 @@ pub(super) fn merge(
         mark(months, row);
     }
     ledger.rows.extend(new.into_values());
-    let cmp = crate::shared::text::collate::locale_cmp;
-    ledger
-        .rows
-        .sort_by(|a, b| cmp(&a.at, &b.at).then_with(|| cmp(&a.id, &b.id)));
+    sort(&mut ledger.rows);
     ledger.sources.extend(sources);
     for (id, hook) in hooks {
         let prior = ledger.hooks.get(id);

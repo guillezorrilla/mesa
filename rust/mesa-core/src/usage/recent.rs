@@ -49,6 +49,9 @@ pub(crate) fn rows(file: &Path, since: i64) -> Option<Vec<Row>> {
     // A row may be in two files until a write is done (files.rs).
     let mut ids = HashSet::new();
     rows.retain(|row| ids.insert(row.id.clone()));
+    if rows.iter().any(|row| row.agent == "antigravity") {
+        ledger::sort(&mut rows);
+    }
     Some(rows)
 }
 

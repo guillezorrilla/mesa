@@ -23,12 +23,16 @@ pub fn cost(sessions: &Path, costs: &Path, config: &Path, record: &Value) -> Opt
         return None;
     }
     let id = record["id"].as_str()?;
+    let root = config.parent()?;
     let config = if config.exists() {
         crate::profile::config::load(config)??
     } else {
         Value::Null
     };
-    let pricing = crate::usage::pricing::Pricing::new(config["usage"]["prices"].as_object())?;
+    let pricing = crate::usage::pricing::Pricing::new(
+        super::catalog::read(root),
+        config["usage"]["prices"].as_object(),
+    )?;
     let prices = pricing.version();
     let file = costs.join(format!("{id}.json"));
     let mut tally = read_tally(&file, &prices);

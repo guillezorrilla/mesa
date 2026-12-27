@@ -182,6 +182,11 @@ fn services(config: &Value) -> Vec<Row<'static>> {
             &["decisions.models", "decisions.model"],
         ),
         row(
+            "Model list prices",
+            crate::usage::catalog::url().map(str::to_owned),
+            &["update.check", "sources.allowed"],
+        ),
+        row(
             "Claude's limits",
             polls(&polling["claude"], "https://api.anthropic.com"),
             &["usage.polling.claude"],
