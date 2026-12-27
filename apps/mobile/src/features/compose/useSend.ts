@@ -43,7 +43,7 @@ export function useSend(
           id,
           text: input.text,
           yes: input.yes,
-          ...(await photoFields(input.photos)),
+          ...(await photoFields(input.photos, input.text)),
         });
         // After an await, a state update joins the action's transition only inside startTransition.
         if (result.status === 'sent')
@@ -72,7 +72,9 @@ export function useSend(
         return {
           error: unsure
             ? 'Your Mac did not answer, so this may not have been sent. Check the session before sending again.'
-            : (error as Error).message,
+            : (error as Error).message === 'image delivery requires a live Claude Code session'
+              ? 'This Mac only accepts photos in live Claude Code sessions. Remove the photos to send text.'
+              : (error as Error).message,
         };
       }
     },

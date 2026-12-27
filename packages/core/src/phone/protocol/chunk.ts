@@ -15,6 +15,7 @@ export const BOX_BYTES = 6000;
 const PART_BYTES = 4096;
 /** At most 600 KB in one payload, so its parts fit the 200 boxes the broker keeps for a side. */
 const MAX_PARTS = 150;
+export const MESSAGE_BYTES = MAX_PARTS * PART_BYTES;
 /** Under the phone's 10 s call timeout, so a call whose answer lost a part fails as lost. */
 export const PART_TIMEOUT_MS = 8000;
 

@@ -1,10 +1,12 @@
 import Search from 'lucide-react-native/icons/search';
 import SquareTerminal from 'lucide-react-native/icons/square-terminal';
 import { use, useState } from 'react';
-import { Keyboard } from 'react-native';
+import { Keyboard, View } from 'react-native';
 import { ErrorNote } from '@/components/ErrorNote';
 import { RoundButton } from '@/components/RoundButton';
 import { Screen } from '@/components/Screen';
+import { Button } from '@/components/ui/button';
+import { Text } from '@/components/ui/text';
 import { useNow } from '@/lib/useNow';
 import type { Outgoing } from '../compose/useSend';
 import { CrewBar } from '../crew/CrewBar';
@@ -16,6 +18,7 @@ import { ChatList } from './ChatList';
 import { ChatTop } from './ChatTop';
 import { chatItems } from './chatItems';
 import { SessionBar } from './SessionBar';
+import { SessionHeader } from './SessionHeader';
 import { SessionMenu } from './SessionMenu';
 import type { SessionDetail } from './useSessionDetail';
 
@@ -27,12 +30,47 @@ import type { SessionDetail } from './useSessionDetail';
  * and a button that shows its output in place of the conversation, as orca's terminal tab.
  */
 export function SessionBody({ session, echoes }: { session: SessionDetail; echoes: Outgoing[] }) {
-  const { detail, error, keptAt } = use(session.read);
+  const { detail, error, keptAt, row: fallback } = use(session.read);
   const [panel, setPanel] = useState<'output' | 'find' | 'turns'>();
   const output = panel === 'output';
   const finding = panel === 'find';
   const now = useNow();
 
+  const search = (
+    <RoundButton
+      icon={Search}
+      label={finding ? 'Close search' : 'Find in chat'}
+      selected={finding}
+      onPress={() => setPanel(finding ? undefined : 'find')}
+    />
+  );
+  if (!detail && fallback && !fallback.terminal) {
+    // Macs that identify agents also support searching without reading the output log.
+    return (
+      <>
+        <SessionBar row={fallback} readFailed leading={fallback.agent ? search : undefined} />
+        <ChatList
+          id={fallback.id}
+          agent={fallback.agent}
+          items={chatItems([], echoes)}
+          finding={finding}
+          chatSearch={!!fallback.agent}
+          now={now}
+          onTop={() => {}}
+          top={
+            <View className="gap-4 p-4">
+              <SessionHeader row={fallback} now={now} />
+              <Text variant="muted">{error}</Text>
+              <Button variant="secondary" onPress={session.again}>
+                <Text>Retry chat</Text>
+              </Button>
+            </View>
+          }
+          bottom={<View className="h-3" />}
+        />
+      </>
+    );
+  }
   if (!detail)
     return (
       <>
@@ -55,16 +93,7 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
               }
         }
         readFailed={!!error}
-        leading={
-          <RoundButton
-            icon={Search}
-            label={finding ? 'Close search' : 'Find in chat'}
-            selected={finding}
-            onPress={() => {
-              setPanel(finding ? undefined : 'find');
-            }}
-          />
-        }
+        leading={search}
       >
         <RoundButton
           icon={SquareTerminal}

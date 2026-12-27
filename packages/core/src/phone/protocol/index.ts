@@ -21,6 +21,7 @@ export {
 } from '../../sessions/answer/draft.js';
 export type { PromptQuestion } from '../../sessions/answer/pending.js';
 export { promptTitle, typedAnswerHint } from '../../sessions/answer/title.js';
+export { effortLabel, modelChoiceLabel } from '../../sessions/host/control-choices.js';
 export { projectLabel } from '../../sessions/record/general.js';
 export { botLabel, reportedWorkerState } from '../../sessions/record/labels.js';
 export { BUSY_STATES, FINAL_STATES, WAITING_STATES } from '../../sessions/record/states.js';
@@ -80,6 +81,12 @@ export type {
   StartCall,
   StartResult,
 } from './start.js';
-export { IMAGE_MAX, type QueuedMessage, type SendResult, type SessionAction } from './steer.js';
+export {
+  IMAGE_MAX,
+  photoBudget,
+  type QueuedMessage,
+  type SendResult,
+  type SessionAction,
+} from './steer.js';
 export type { PhoneStep } from './steps.js';
 export type { PhoneDay, PhoneSessionUsage } from './usage.js';

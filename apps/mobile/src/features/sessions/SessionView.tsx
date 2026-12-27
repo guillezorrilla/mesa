@@ -1,6 +1,6 @@
 import { use } from 'react';
 import { KeyboardScreen } from '@/components/KeyboardScreen';
-import { Composer } from '../compose/Composer';
+import { ChatComposer, Composer } from '../compose/Composer';
 import type { Reply } from '../compose/useReply';
 import { PromptDock } from '../prompt/PromptDock';
 import { TerminalBar } from '../terminal/TerminalBar';
@@ -24,7 +24,7 @@ export function SessionView({
   session: SessionDetail;
   reply: Reply;
 }) {
-  const { detail, error, keptAt } = use(session.read);
+  const { detail, error, keptAt, row: fallback } = use(session.read);
   useReadWhileOpen(id, detail?.row.unread === true);
   if (detail?.row.terminal)
     return (
@@ -32,7 +32,10 @@ export function SessionView({
         <TerminalBody detail={detail} error={error} keptAt={keptAt} onChange={session.again} />
       </KeyboardScreen>
     );
-  const row = detail?.row;
+  const row = detail?.row ?? fallback;
+  const ReplyBar = detail?.settings ? ChatComposer : Composer;
+  const needsPhotoUpdate =
+    !detail?.photos && (row?.agent === 'codex' || row?.agent === 'antigravity');
   return (
     <KeyboardScreen
       bar={
@@ -42,7 +45,7 @@ export function SessionView({
           waiting={row !== undefined && needsYou(row.state)}
           since={row?.since ?? ''}
         >
-          <Composer id={id} reply={reply} />
+          <ReplyBar id={id} reply={reply} needsPhotoUpdate={needsPhotoUpdate} />
         </PromptDock>
       }
     >

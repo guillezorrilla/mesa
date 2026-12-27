@@ -12,7 +12,10 @@ export type MacRead<T> = { result?: T; error?: string; unanswered?: boolean; kep
  * Runs `run` against the Mac and says why it failed: a Mac that does not answer is offline, as
  * the Agents tab says, and the Mac's own error is its words.
  */
-export async function tryCall<T>(link: MacLink, run: () => Promise<T>): Promise<MacRead<T>> {
+export async function tryCall<T>(
+  link: Pick<MacLink, 'lastHeard'>,
+  run: () => Promise<T>,
+): Promise<MacRead<T>> {
   try {
     return { result: await run() };
   } catch (error) {

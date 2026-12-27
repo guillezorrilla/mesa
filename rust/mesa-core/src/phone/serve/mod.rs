@@ -593,6 +593,7 @@ fn reply(
     let reads = [
         "sessions",
         "session",
+        "settings",
         "chat-search",
         "bots",
         "usage",

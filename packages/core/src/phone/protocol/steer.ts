@@ -1,6 +1,7 @@
 // What the phone sends to steer a session (#1062): a reply, a queued message taken back, a
 // session action and the saved prompts. rpc.ts joins these to the other calls.
 import { z } from 'zod';
+import { MESSAGE_BYTES } from './chunk.js';
 
 /** A reply the Mac holds for a busy session until its turn ends (CONTEXT.md, Queued message). */
 export const queuedMessage = z.object({
@@ -32,6 +33,10 @@ const TEXT_MAX = 20_000;
  * stays inside the 600 KB a payload may be (chunk.ts).
  */
 export const IMAGE_MAX = 560_000;
+
+/** Photos share a message with the escaped UTF-8 caption. Leave 1 KiB for the envelope and ids. */
+export const photoBudget = (text: string) =>
+  Math.min(IMAGE_MAX, MESSAGE_BYTES - 1024 - new TextEncoder().encode(JSON.stringify(text)).length);
 
 export const steerCalls = [
   /**

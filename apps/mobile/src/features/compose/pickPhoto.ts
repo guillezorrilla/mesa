@@ -1,4 +1,4 @@
-import { IMAGE_MAX } from '@mesa/core/phone';
+import { photoBudget } from '@mesa/core/phone';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 
@@ -28,10 +28,11 @@ async function jpeg(uri: string, budget: number) {
   throw new Error('A photo is too large. Try a smaller one or send fewer photos.');
 }
 
-export async function photoFields(uris: string[]) {
+export async function photoFields(uris: string[], text: string) {
   if (!uris.length) return {};
   const images = [];
-  for (const uri of uris) images.push(await jpeg(uri, IMAGE_MAX / uris.length));
+  const budget = photoBudget(text) / uris.length;
+  for (const uri of uris) images.push(await jpeg(uri, budget));
   // An older Mac reads only image. Never retry the turn to negotiate support.
   const [image, ...extraImages] = images;
   return extraImages.length ? { image, extraImages } : { image };
