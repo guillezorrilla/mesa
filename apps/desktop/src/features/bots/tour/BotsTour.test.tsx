@@ -156,7 +156,7 @@ test('with nothing connected, a template is still filled in, with the way to con
   await click(button('Make my first bot'));
   await settled();
   const missing = () => document.querySelector('[data-testid="new-bot-missing"]');
-  expect(missing()?.textContent).toContain('once this is connected: GitHub or Bitbucket');
+  expect(missing()?.textContent).toContain('once you connect GitHub or Bitbucket');
   await click(button('Connect GitHub or Bitbucket'));
   expect(missing()).toBeNull();
   expect(note()).toContain('Connect it here, then carry on');
