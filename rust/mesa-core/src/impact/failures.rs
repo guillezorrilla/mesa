@@ -229,14 +229,17 @@ pub(super) fn groups(
             }
         } else {
             let words = search::content_words(&query);
-            if let Some(items) = decisions.get_or_init(|| fixes(vault, deadline))
+            if let Some(checked) = decisions.get_or_init(|| fixes(vault, deadline))
                 && Instant::now() < deadline
             {
-                if let Some(fix) = items
+                if let Some(fix) = checked
+                    .items
                     .iter()
                     .find(|f| f.project == project && words.iter().all(|w| f.words.contains(w)))
                 {
                     group["fix"] = json!(fix.path);
+                } else if checked.incomplete.contains(project) {
+                    group["fixUnavailable"] = json!(true);
                 }
             } else {
                 group["fixUnavailable"] = json!(true);

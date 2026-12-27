@@ -260,7 +260,7 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
             if let Some(path) = path.strip_prefix(crate::library::notes::content::PREFIX) {
                 return Some(crate::vault::reading::read::company_note(call, path));
             }
-            match crate::vault::reading::read::read_item(vault, &path) {
+            match crate::vault::reading::read::read_item(vault, &path, true) {
                 None => broken(format!("{path} does not read")),
                 Some(Err(failure)) => Some(failure.answer(true)),
                 Some(Ok(read)) => {

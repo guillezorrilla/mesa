@@ -240,14 +240,22 @@ fn entry(vault: &str, path: String, link: bool, bounded: bool) -> Option<Map<Str
         return item(path, &stat, None, None);
     }
     if bounded && stat.len() > super::decision::IMPACT_LIMIT {
-        return None;
+        use std::io::Read;
+        let mut head = Vec::new();
+        fs::File::open(&file)
+            .ok()?
+            .take(super::decision::IMPACT_LIMIT)
+            .read_to_end(&mut head)
+            .ok()?;
+        let fields = super::note::frontmatter(&String::from_utf8_lossy(&head))?;
+        return item(path, &stat, project_in(&fields), Some("too large"));
     }
     match fs::read(&file) {
         Err(_) => item(path, &stat, None, Some("unreadable")),
         Ok(bytes) => {
             let fields = parse_note(&String::from_utf8_lossy(&bytes))?.0;
             let mut listed = item(path, &stat, project_in(&fields), None)?;
-            if fields.get("impact").is_some() && fields["type"] == "decision" {
+            if fields.get(super::decision::LESSON_SOURCE).is_some() {
                 listed.insert("impactLesson".into(), json!(true));
             }
             if let Some(by) = crate::vault::tidy::supersede::replaced_by(vault, &fields) {

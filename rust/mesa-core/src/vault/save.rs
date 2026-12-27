@@ -507,7 +507,10 @@ fn decision(
         frontmatter.insert("session".into(), json!(session));
     }
     if call.name == "impact mark" {
-        frontmatter.insert("impact".into(), json!(call.arg("moment")));
+        frontmatter.insert(
+            crate::vault::reading::decision::LESSON_SOURCE.into(),
+            json!(call.arg("moment")),
+        );
     }
     frontmatter.extend(odds.clone());
     let mut inputs = Map::new();

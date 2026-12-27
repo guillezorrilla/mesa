@@ -128,7 +128,9 @@ pub fn sources_of(
             _ => crate::vault::save::item_project(path),
         };
         // Only the approved scope in Impact can recall a lesson.
-        if frontmatter.get("impact").is_some()
+        if frontmatter
+            .get(crate::vault::reading::decision::LESSON_SOURCE)
+            .is_some()
             || own.as_deref() != scope
             || crate::vault::tidy::supersede::replaced_by(vault, &frontmatter).is_some()
         {

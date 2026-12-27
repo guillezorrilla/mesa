@@ -209,6 +209,8 @@ pub(crate) fn recall(
     let sessions = context::path_of(call, "sessions");
     let sessions = Path::new(&sessions);
     if query.contains(untrusted::SLACK_FENCE)
+        || query.contains(untrusted::FENCE)
+        || query.contains(untrusted::SHARED_FENCE)
         || !eligible(sessions, session, Some(deadline), &mut Default::default())
         || session_decisions::read(&context::path_of(call, "decisions"), id)?.ok()?["off"] == true
     {

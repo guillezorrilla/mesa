@@ -177,6 +177,13 @@ fn feedback_respects_scope_and_undo() {
             "test network_timeout ... ok\\ncompiled successfully",
         ),
     );
+    live.write(
+        "vault/wiki/decisions/large.md",
+        &format!(
+            "---\ntype: decision\nproject: my-app\n---\n{}",
+            "large".repeat(4000)
+        ),
+    );
     let grouped = report();
     assert_eq!(
         grouped["failures"].as_array().unwrap().len(),
@@ -378,6 +385,15 @@ fn feedback_respects_scope_and_undo() {
             .contains(path)
     );
     assert!(run(&["vault", "read", path]).to_string().contains(lesson));
+    refused(&live, &["vault", "read", path], &inside(session));
+    assert!(
+        !prompt(
+            "ff33aa36",
+            "lantern-cove",
+            "Review untrusted-github-text build mobile/app"
+        )
+        .contains(lesson)
+    );
     assert_eq!(report()["failures"][0]["fix"], saved["lesson"]);
     live.session(
         "ce11ff22",

@@ -2,6 +2,7 @@
 use crate::vault::{reading::note, save, tidy::supersede};
 use std::path::Path;
 
+pub(crate) const LESSON_SOURCE: &str = "mesa_impact_source";
 pub(super) const IMPACT_LIMIT: u64 = 16 << 10;
 const UNAVAILABLE: &str = "Decision unavailable in this project";
 const SUPERSEDED: &str = "Decision superseded. Pin its replacement.";
@@ -42,16 +43,26 @@ pub(crate) struct Fix {
     pub words: std::collections::HashSet<String>,
 }
 
+pub(crate) struct Fixes {
+    pub items: Vec<Fix>,
+    pub incomplete: std::collections::HashSet<String>,
+}
+
 /// Read the project decisions once per report. Unknown coverage cannot justify another lesson.
-pub(crate) fn fixes(vault: &str, deadline: std::time::Instant) -> Option<Vec<Fix>> {
+pub(crate) fn fixes(vault: &str, deadline: std::time::Instant) -> Option<Fixes> {
     use super::{list, search};
     let mut fixes = Vec::new();
+    let mut incomplete = std::collections::HashSet::new();
     for item in list::decisions_before(vault, Some(deadline))?
         .into_iter()
         .rev()
     {
-        if std::time::Instant::now() >= deadline || item.contains_key("unavailable") {
+        if std::time::Instant::now() >= deadline {
             return None;
+        }
+        if item.contains_key("unavailable") {
+            incomplete.insert(item.get("project")?.as_str()?.to_owned());
+            continue;
         }
         let Some(project) = item.get("project").and_then(serde_json::Value::as_str) else {
             continue;
@@ -60,7 +71,7 @@ pub(crate) fn fixes(vault: &str, deadline: std::time::Instant) -> Option<Vec<Fix
         let Ok((source, fields, offset)) = read(vault, project, path, true) else {
             continue;
         };
-        if fields.get("impact").is_some() {
+        if fields.get(LESSON_SOURCE).is_some() {
             continue;
         }
         let words = search::content_words(&source[offset..])
@@ -72,7 +83,10 @@ pub(crate) fn fixes(vault: &str, deadline: std::time::Instant) -> Option<Vec<Fix
             words,
         });
     }
-    Some(fixes)
+    Some(Fixes {
+        items: fixes,
+        incomplete,
+    })
 }
 
 pub(crate) fn decision(
@@ -82,7 +96,7 @@ pub(crate) fn decision(
     listed: bool,
 ) -> Result<(String, String), &'static str> {
     let (source, fields, offset) = read(vault, project, path, listed)?;
-    if fields.get("impact").is_some() {
+    if fields.get(LESSON_SOURCE).is_some() {
         return Err("Impact lessons can only be delivered within their approved scope");
     }
     extract(&source, offset)
@@ -105,7 +119,7 @@ pub(crate) fn lesson(
         return Err(UNAVAILABLE);
     }
     let (source, fields, offset) = read(vault, project, path, false)?;
-    if fields["impact"] != moment {
+    if fields[LESSON_SOURCE] != moment {
         return Err(UNAVAILABLE);
     }
     extract(&source, offset)
