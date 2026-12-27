@@ -795,7 +795,41 @@ pub(crate) fn write_note(
     body: &str,
     now: i64,
 ) -> Option<()> {
+    if previous.is_none() && fields.get("type").and_then(Value::as_str) == Some("decision") {
+        ensure_project_hub(vault, fields.get("project")?.as_str()?, now)?;
+    }
     let file = vault.join(path);
+    let text = note_text(previous, &fields, body, now)?;
+    fs::create_dir_all(file.parent()?).ok()?;
+    crate::shared::state::write_atomic(&file, text.as_bytes(), 0o666)
+}
+
+/// A decision links to its project even when nobody has run a project brief.
+/// Publish only the project name, never private decision text or a stale list.
+fn ensure_project_hub(vault: &Path, project: &str, now: i64) -> Option<()> {
+    if project.is_empty() || project.contains('/') {
+        return None;
+    }
+    let path = format!("projects/{project}.md");
+    if scope(vault.to_str()?, &path)?.ok()? {
+        return Some(());
+    }
+    let fields = Map::from_iter([
+        ("type".into(), json!("project")),
+        ("project".into(), json!(project)),
+    ]);
+    let text = note_text(None, &fields, &format!("# {project}\n"), now)?;
+    fs::create_dir_all(vault.join("projects")).ok()?;
+    crate::shared::state::create_atomic(&vault.join(path), text.as_bytes(), 0o666)?;
+    Some(())
+}
+
+fn note_text(
+    previous: Option<&Map<String, Value>>,
+    fields: &Map<String, Value>,
+    body: &str,
+    now: i64,
+) -> Option<String> {
     let time = crate::receipts::write::note_time(now)?;
     let created = previous
         .and_then(|f| f.get("created").filter(|c| !c.is_null()).cloned())
@@ -804,10 +838,9 @@ pub(crate) fn write_note(
     frontmatter.insert("created".into(), created);
     frontmatter.insert("updated".into(), json!(time));
     frontmatter.insert("source".into(), json!("mesa"));
-    frontmatter.extend(own_fields(&fields));
+    frontmatter.extend(own_fields(fields));
     let yaml = crate::shared::formats::yaml::write(&Value::Object(frontmatter), None);
-    fs::create_dir_all(file.parent()?).ok()?;
-    crate::shared::state::write_atomic(&file, format!("---\n{yaml}---\n{body}").as_bytes(), 0o666)
+    Some(format!("---\n{yaml}---\n{body}"))
 }
 
 /// `existingNote`: the note at `path`, its frontmatter (an object) and body; `Some(None)` when
