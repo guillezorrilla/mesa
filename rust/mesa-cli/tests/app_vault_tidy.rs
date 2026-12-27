@@ -430,3 +430,584 @@ fn what_cannot_be_archived_or_restored_is_refused_and_nothing_moves() {
     );
     assert!(is_there(&live, HOURLY));
 }
+
+#[test]
+fn source_changes_flag_dependent_decisions() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let live = Live::new();
+    let phase = Arc::new(AtomicUsize::new(0));
+    let served = phase.clone();
+    let page = common::http::serve(&live, move |_| {
+        let n = served.load(Ordering::SeqCst);
+        if n == 3 {
+            return Some((403, String::new(), vec![]));
+        }
+        let hours = if n < 2 { 12 } else { 6 };
+        let rule = if n == 4 {
+            String::new()
+        } else {
+            format!("<p>Check every {hours} hours.</p>")
+        };
+        let html = format!(
+            "<html><head><title>Gate rules</title></head><body><article>{rule}<p>Marker number {n} is by the pier.</p></article></body></html>"
+        );
+        Some((200, "Content-Type: text/html\r\n".into(), html.into_bytes()))
+    });
+    let project = "lantern-cove";
+    let env = [("MESA_TEST_BASE_URL", page.as_str())];
+    let run = |args: &[&str]| mesa(&live, args, &env);
+    phase.store(3, Ordering::SeqCst);
+    let log = get(&live, "log.md");
+    let (_, message) = refused(
+        &live,
+        &[
+            "open",
+            project,
+            "--from",
+            "https://harbour.example/rules",
+            "--no-notes",
+        ],
+        &env,
+    );
+    assert!(message.contains("403"), "{message}");
+    assert_eq!(get(&live, "log.md"), log);
+    phase.store(0, Ordering::SeqCst);
+    let imported = run(&[
+        "import",
+        "--project",
+        project,
+        "--no-notes",
+        "https://harbour.example/rules",
+    ]);
+    let snapshot = imported["items"][0]["snapshot"].as_str().unwrap();
+    let read = |path: &str| run(&["vault", "read", path]);
+    let reviews = || run(&["vault", "tidy", "--project", project])["reviews"].clone();
+    let body = "# Gate interval\n\nCheck every 12 hours.\n";
+    put(&live, HOURLY, 1, &note("decision", "", body));
+    for more in ["locked: true\n", "source: person\n"] {
+        let text = if more.starts_with("source") {
+            note("decision", "", body).replace("source: mesa", more)
+        } else {
+            note("decision", more, body)
+        };
+        put(&live, DAILY, 1, &text);
+        assert_eq!(
+            refused(&live, &["vault", "cite", DAILY, snapshot, "1"], &[]).0,
+            "locked"
+        );
+        assert_eq!(get(&live, DAILY), text);
+    }
+    put(
+        &live,
+        DAILY,
+        1,
+        &note("decision", "", body).replace(project, "tern-quarry"),
+    );
+    refused(&live, &["vault", "cite", DAILY, snapshot, "1"], &[]);
+    let moved = "projects/tern-quarry/other.md";
+    put(&live, moved, 1, &note("decision", "", body));
+    refused(&live, &["vault", "cite", moved, snapshot, "1"], &[]);
+    assert_eq!(get(&live, moved), note("decision", "", body));
+    std::fs::remove_file(at(&live, moved)).unwrap();
+    let cite = ["vault", "cite", HOURLY, snapshot, "1"];
+    refused(&live, &cite, &[("MESA_SESSION_ID", "a1b2c3d4")]);
+    let preview = read(snapshot);
+    refused(
+        &live,
+        &[&cite[..], &["--fingerprint", "changed"]].concat(),
+        &[],
+    );
+    let decision = read(HOURLY);
+    refused(
+        &live,
+        &[&cite[..], &["--decision-version", "changed"]].concat(),
+        &[],
+    );
+    let pinned = [
+        &cite[..],
+        &[
+            "--fingerprint",
+            preview["fingerprint"].as_str().unwrap(),
+            "--decision-version",
+            decision["evidence"]["version"].as_str().unwrap(),
+        ],
+    ]
+    .concat();
+    assert!(run(&pinned)["receipt"]["path"].is_string());
+    let cited = get(&live, HOURLY);
+    refused(
+        &live,
+        &[
+            "vault",
+            "save",
+            "note",
+            "--path",
+            HOURLY,
+            "--project",
+            project,
+            "--title",
+            "New",
+            "--text",
+            "Different note",
+        ],
+        &[],
+    );
+    assert_eq!(get(&live, HOURLY), cited);
+    let source = read(HOURLY)["evidence"]["sources"][0].clone();
+    assert_eq!(source["passage"], "Check every 12 hours.");
+    assert_eq!(source["snapshot"], snapshot);
+    assert!(source["revision"].is_string());
+    let refresh = ["import", "refresh", "--project", project, "--no-notes"];
+    let change = |n| {
+        phase.store(n, Ordering::SeqCst);
+        run(&refresh)
+    };
+    assert!(change(1).get("reviews").is_none());
+    assert_eq!(reviews(), json!([]));
+    let once = change(2);
+    let twice = change(2);
+    assert_eq!(once["reviews"].as_array().unwrap().len(), 1);
+    assert_eq!(twice["reviews"][0]["id"], once["reviews"][0]["id"]);
+    let stale = once["reviews"][0]["preview"].as_str().unwrap();
+    refused(&live, &["vault", "review", stale, "confirm"], &[]);
+    let before = all(&live);
+    let changed = reviews();
+    assert_eq!(changed, twice["reviews"]);
+    assert_eq!(
+        changed,
+        run(&["vault", "tidy", "--project", project, "--reviews-only"])["reviews"]
+    );
+    assert_eq!(all(&live), before);
+    assert_eq!(changed.as_array().unwrap().len(), 1);
+    assert_eq!(changed[0]["reason"], "changed");
+    assert_eq!(changed[0]["before"], source);
+    assert_eq!(changed[0]["after"]["passage"], "Check every 6 hours.");
+    assert_eq!(
+        run(&["vault", "tidy", "--project", "tern-quarry"])["reviews"],
+        json!([])
+    );
+    let id = changed[0]["id"].as_str().unwrap();
+    let latest = changed[0]["after"]["snapshot"].as_str().unwrap();
+    let original = get(&live, latest);
+    std::fs::remove_file(at(&live, latest)).unwrap();
+    assert_eq!(reviews()[0]["reason"], "unknown");
+    let rechecked = run(&[&refresh[..], &["--changed-only"]].concat());
+    assert_eq!(rechecked["skipped"].as_array().unwrap().len(), 1);
+    assert_eq!(reviews()[0]["reason"], "changed");
+    put(&live, latest, 1, &original);
+    let fresh = change(2);
+    let latest = fresh["reviews"][0]["after"]["snapshot"].as_str().unwrap();
+    let original = get(&live, latest);
+    put(&live, latest, 1, "---\ndamaged");
+    assert_eq!(reviews()[0]["reason"], "unknown");
+    put(&live, latest, 1, &original);
+    phase.store(3, Ordering::SeqCst);
+    refused(&live, &refresh, &env);
+    assert_eq!(reviews()[0]["reason"], "unknown");
+    refused(&live, &["vault", "review", id, "confirm"], &[]);
+    let unavailable = reviews();
+    let pin = get(&live, snapshot);
+    put(&live, snapshot, 1, "---\ndamaged");
+    refused(
+        &live,
+        &[
+            "vault",
+            "review",
+            unavailable[0]["id"].as_str().unwrap(),
+            "confirm",
+        ],
+        &[],
+    );
+    put(&live, snapshot, 1, &pin);
+    phase.store(2, Ordering::SeqCst);
+    let unchanged = run(&[&refresh[..], &["--changed-only"]].concat());
+    assert_eq!(unchanged["skipped"].as_array().unwrap().len(), 1);
+    assert_eq!(reviews(), fresh["reviews"]);
+    assert_eq!(fresh["reviews"][0]["id"], id);
+    change(4);
+    let missing = reviews();
+    assert_eq!(missing[0]["reason"], "missing");
+    assert!(missing[0]["after"]["passage"].is_null());
+    let dismissed = run(&[
+        "vault",
+        "review",
+        missing[0]["id"].as_str().unwrap(),
+        "dismiss",
+    ]);
+    assert!(get(&live, dismissed["receipt"]["path"].as_str().unwrap()).contains("dismiss"));
+    change(4);
+    assert_eq!(reviews(), json!([]));
+    change(2);
+    let saved = run(&[
+        "vault",
+        "save",
+        "decision",
+        "--project",
+        project,
+        "--title",
+        "Gate interval",
+        "--decision",
+        "Check every 6 hours.",
+        "--rationale",
+        "New schedule",
+        "--supersedes",
+        HOURLY,
+        "--review",
+        id,
+    ]);
+    assert_eq!(read(HOURLY)["supersededBy"], saved["path"]);
+    assert_eq!(read(HOURLY)["body"], body);
+    assert_eq!(read(HOURLY)["evidence"]["sources"][0], source);
+    let receipt = get(&live, saved["receipt"]["path"].as_str().unwrap());
+    assert!(receipt.contains(id) && receipt.contains("afterParagraph"));
+    assert_eq!(reviews(), json!([]));
+    let search = run(&["vault", "search", "interval", "--project", project]);
+    assert_eq!(search["total"], 1);
+    assert_eq!(search["items"][0]["path"], saved["path"]);
+}
+
+#[test]
+fn conflicting_sources_need_an_explicit_choice() {
+    let live = Live::new();
+    let run = |args: &[&str]| mesa(&live, args, &[]);
+    let reviews = || run(&["vault", "tidy"])["reviews"].clone();
+    let cite = |path: &str, id: &str, hours: u8| {
+        let raw = format!("raw/web/{id}/2026-01-01T1200.md");
+        let text = format!(
+            "Check after {hours} hours and stop after {} hours.",
+            18 - hours
+        );
+        put(
+            &live,
+            &raw,
+            1,
+            &format!(
+                "---\nsource: web\nproject: lantern-cove\nid: {id}\nurl: https://harbour.example/{id}\nfetched: 2026-01-01T12:00\n---\n# Rule\n\n{text}\n"
+            ),
+        );
+        put(
+            &live,
+            path,
+            1,
+            &note("decision", "", &format!("# Gate interval\n\n{text}\n")),
+        );
+        run(&["vault", "cite", path, &raw, "1"]);
+        raw
+    };
+    let first = cite(HOURLY, "pier", 12);
+    put(
+        &live,
+        "raw/web/pier/2026-01-01T1201.md",
+        2,
+        &get(&live, &first)
+            .replace("12:00", "12:01")
+            .replace("example/pier", "example/another")
+            .replace("12 hours", "7 hours"),
+    );
+    assert_eq!(reviews(), json!([]));
+    let items = run(&["import", "list", "--project", "lantern-cove"]);
+    assert_eq!(items["items"].as_array().unwrap().len(), 2);
+    assert!(
+        items["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["selector"].is_string())
+    );
+    refused(
+        &live,
+        &["import", "refresh", "--project", "lantern-cove", "pier"],
+        &[],
+    );
+    let goal = run(&["import", "goal", "--project", "lantern-cove", &first]);
+    let selector = goal["selector"].as_str().unwrap();
+    let newer = "raw/web/pier/2026-01-01T1202.md";
+    put(
+        &live,
+        newer,
+        3,
+        &get(&live, &first).replace("12:00", "12:02"),
+    );
+    assert_eq!(
+        run(&["import", "goal", "--project", "lantern-cove", selector])["selector"],
+        selector
+    );
+    // Identical text under a different heading cannot stand in for the cited occurrence.
+    let repeated = "raw/confluence/point/2026-01-01T1200.md";
+    let revised = "raw/confluence/point/2026-01-01T1201.md";
+    let rule = get(&live, &first)
+        .replace("source: web", "source: confluence")
+        .replace("pier", "point")
+        .replace(
+            "Check after 12 hours and stop after 6 hours.",
+            "East\n\nCheck every 12 hours.\n\nWest\n\nCheck every 12 hours.",
+        );
+    put(&live, repeated, 1, &rule.replace("\n", "\r\n"));
+    put(
+        &live,
+        OLD,
+        1,
+        &note("decision", "", "# East rule\n\nSee the schedule.\n"),
+    );
+    let attach = ["vault", "cite", OLD, repeated, "2"];
+    let receipts = at(&live, "receipts");
+    let held = live.home.join("held");
+    let block = || {
+        std::fs::rename(&receipts, &held).unwrap();
+        std::fs::write(&receipts, "occupied").unwrap();
+    };
+    let unblock = || {
+        std::fs::remove_file(&receipts).unwrap();
+        std::fs::rename(&held, &receipts).unwrap();
+    };
+    let before = get(&live, OLD);
+    block();
+    refused(&live, &attach, &[]);
+    unblock();
+    assert_eq!(get(&live, OLD), before);
+    run(&attach);
+    let moved = rule
+        .replace("12:00", "12:01")
+        .replace("example/point", "example/new-name");
+    put(&live, revised, 2, &moved.replacen("12 hours", "6 hours", 1));
+    assert_eq!(reviews()[0]["after"]["passage"], "Check every 6 hours.");
+    put(
+        &live,
+        revised,
+        2,
+        &moved.replace("East\n", "East\n\nNew signs.\n"),
+    );
+    assert_eq!(reviews(), json!([]));
+    let swapped = moved.replace(
+        "East\n\nCheck every 12 hours.\n\nWest\n\nCheck every 12 hours.",
+        "West\n\nCheck every 12 hours.\n\nEast\n\nCheck every 6 hours.",
+    );
+    put(&live, revised, 2, &swapped);
+    assert_eq!(reviews()[0]["after"]["passage"], "Check every 6 hours.");
+    put(
+        &live,
+        revised,
+        2,
+        &moved
+            .replacen("12 hours", "6 hours", 1)
+            .replace("West", "West revised"),
+    );
+    assert_eq!(reviews()[0]["after"]["passage"], "Check every 6 hours.");
+    let repeated_value = moved.replace("12 hours", "6 hours");
+    put(&live, revised, 2, &repeated_value);
+    assert_eq!(reviews()[0]["after"]["paragraph"], 2);
+    let removed = moved.replacen("Check every 12 hours.\n\n", "", 1) + "\nNew signs.\n";
+    put(&live, revised, 2, &removed);
+    assert_eq!(reviews()[0]["reason"], "missing");
+    put(&live, revised, 2, &moved);
+    assert_eq!(reviews(), json!([]));
+    run(&["vault", "cite", OLD, repeated, "4"]);
+    let shortened = moved.replace("West\n\nCheck every 12 hours.", "South");
+    put(&live, revised, 2, &shortened);
+    assert_eq!(reviews()[0]["before"]["paragraph"], 4);
+    assert_eq!(reviews()[0]["reason"], "missing");
+    let west = swapped.replace("12 hours", "6 hours").replacen(
+        "East\n\nCheck every 6 hours.",
+        "East\n\nCheck every 12 hours.",
+        1,
+    );
+    put(&live, revised, 2, &west);
+    assert_eq!(reviews()[0]["before"]["paragraph"], 4);
+    assert_eq!(reviews()[0]["after"]["paragraph"], 2);
+    put(&live, revised, 2, &moved);
+    let adjacent = rule
+        .replace("West\n\n", "")
+        .replace("Check every 12 hours.", "TTL: 10 s");
+    let repeated_path = "raw/confluence/point/2026-01-01T1202.md";
+    put(&live, repeated_path, 3, &adjacent.replace("12:00", "12:02"));
+    let adjacent_note = "wiki/decisions/adjacent.md";
+    put(
+        &live,
+        adjacent_note,
+        1,
+        &note("decision", "", "# Adjacent rules\n\nBoth sections.\n"),
+    );
+    for n in ["2", "3"] {
+        run(&["vault", "cite", adjacent_note, repeated_path, n]);
+    }
+    let latest = "raw/confluence/point/2026-01-01T1203.md";
+    put(
+        &live,
+        latest,
+        4,
+        &adjacent
+            .replace("12:00", "12:03")
+            .replace("East", "Intro\n\nEast")
+            .replacen("TTL: 10 s", "TTL: 20 s", 1)
+            .replace("TTL: 10 s", "TTL: 10 s\n\nNew signs."),
+    );
+    let changed: Vec<_> = reviews()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["path"] == adjacent_note)
+        .cloned()
+        .collect();
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0]["before"]["paragraph"], 2);
+    assert_eq!(changed[0]["after"]["paragraph"], 3);
+    put(
+        &live,
+        latest,
+        5,
+        &adjacent
+            .replace("12:00", "12:03")
+            .replacen("TTL: 10 s\n\n", "", 1),
+    );
+    let deleted = reviews();
+    let mut lost = deleted
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["path"] == adjacent_note);
+    assert_eq!(lost.next().unwrap()["reason"], "missing");
+    assert!(lost.next().is_none());
+    std::fs::remove_file(at(&live, adjacent_note)).unwrap();
+    std::fs::remove_file(at(&live, latest)).unwrap();
+    std::fs::remove_file(at(&live, repeated_path)).unwrap();
+    let limits = "wiki/decisions/limit.md";
+    let east = rule.replace("12:00", "12:02").replace(
+        "Check every 12 hours.\n\nWest\n\nCheck every 12 hours.",
+        "Limit 12\n\nWest\n\nLimit 6",
+    );
+    put(&live, repeated_path, 3, &east);
+    put(
+        &live,
+        limits,
+        1,
+        &note("decision", "", "# Limit\n\nCheck East.\n"),
+    );
+    run(&["vault", "cite", limits, repeated_path, "2"]);
+    put(
+        &live,
+        latest,
+        4,
+        &east
+            .replace("12:02", "12:03")
+            .replace("Limit 12", "Limit 8")
+            .replace("Limit 6", "Limit 12"),
+    );
+    let edited = reviews();
+    let limit = edited
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["path"] == limits)
+        .unwrap();
+    assert_eq!(limit["after"]["passage"], "Limit 8");
+    run(&["vault", "cite", limits, repeated_path, "4"]);
+    put(
+        &live,
+        latest,
+        4,
+        &east
+            .replace("12:02", "12:03")
+            .replace("Limit 6", "Limit 8")
+            .replace("Limit 12", "Limit 6"),
+    );
+    assert!(
+        reviews()
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["path"] == limits
+                && r["before"]["paragraph"] == 4
+                && r["after"]["passage"] == "Limit 8")
+    );
+    let swapped = east
+        .replace("12:02", "12:03")
+        .replace("Limit 12", "Limit X")
+        .replace("Limit 6", "Limit 12")
+        .replace("Limit X", "Limit 6");
+    put(&live, latest, 4, &swapped);
+    let swap = reviews();
+    let limits_changed = swap
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["path"] == limits && r["reason"] == "changed")
+        .count();
+    assert_eq!(limits_changed, 2);
+    let binary = |text: &str| text.replace("Limit 12", "Allow").replace("Limit 6", "Deny");
+    std::fs::remove_file(at(&live, limits)).unwrap();
+    put(
+        &live,
+        limits,
+        1,
+        &note("decision", "", "# Limits\n\nEast.\n"),
+    );
+    put(&live, repeated_path, 3, &binary(&east));
+    run(&["vault", "cite", limits, repeated_path, "2"]);
+    put(&live, latest, 4, &binary(&swapped));
+    assert!(
+        reviews()
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["path"] == limits && r["after"]["passage"] == "Deny")
+    );
+    for path in [limits, latest, repeated_path] {
+        std::fs::remove_file(at(&live, path)).unwrap();
+    }
+    let second = cite(DAILY, "dock", 6);
+    let pair = reviews();
+    assert_eq!(pair.as_array().unwrap().len(), 1);
+    assert_eq!(pair[0]["reason"], "contradiction");
+    assert_eq!(pair[0]["before"]["snapshot"], first);
+    assert_eq!(pair[0]["after"]["snapshot"], second);
+    let id = pair[0]["id"].as_str().unwrap();
+    let before = get(&live, HOURLY);
+    let locked = before.replace("source: mesa", "source: mesa\nlocked: true");
+    put(&live, HOURLY, 1, &locked);
+    refused(
+        &live,
+        &["vault", "review", id, "supersede", "--by", DAILY],
+        &[],
+    );
+    assert_eq!(get(&live, HOURLY), locked);
+    put(&live, HOURLY, 1, &before);
+    let kept = run(&["vault", "review", id, "confirm"]);
+    assert!(kept["receipt"]["path"].is_string());
+    assert_eq!(kept["beforeParagraph"], 1);
+    assert_eq!(kept["afterParagraph"], 1);
+    assert_eq!(get(&live, HOURLY), before);
+    assert_eq!(reviews(), json!([]));
+    let third = cite(NEW, "bay", 4);
+    let pairs = reviews();
+    let pair = pairs
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["path"] == HOURLY)
+        .unwrap();
+    let id = pair["id"].as_str().unwrap();
+    refused(
+        &live,
+        &["vault", "review", id, "supersede", "--by", DAILY],
+        &[],
+    );
+    let resolve = ["vault", "review", id, "supersede", "--by", NEW];
+    let winner = get(&live, NEW);
+    block();
+    refused(&live, &resolve, &[]);
+    unblock();
+    assert_eq!(get(&live, HOURLY), before);
+    assert_eq!(get(&live, NEW), winner);
+    run(&resolve);
+    assert_eq!(run(&["vault", "read", HOURLY])["supersededBy"], NEW);
+    assert!(get(&live, NEW).contains("supersedes"));
+    std::fs::remove_file(at(&live, &third)).unwrap();
+    let unknown = reviews();
+    assert_eq!(unknown.as_array().unwrap().len(), 1);
+    assert_eq!(unknown[0]["reason"], "unknown");
+    assert_eq!(unknown[0]["before"]["snapshot"], third);
+    assert_eq!(unknown[0]["before"]["paragraph"], 1);
+}

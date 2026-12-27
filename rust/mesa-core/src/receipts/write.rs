@@ -299,11 +299,22 @@ pub fn write(
     let linked = fs::hard_link(&temp, &file);
     let _ = fs::remove_file(&temp);
     linked.ok()?;
-    append_log(
+    if append_log(
         vault,
         &crate::receipts::store::log_line(&action.summary, &path),
         ms,
-    )?;
+    )
+    .is_none()
+    {
+        // Source reviews restore the notes on failure. A surviving receipt would hide the retry.
+        if fields["outputs"].get("review").is_some()
+            || fields["outputs"].get("citation").is_some()
+            || fields["inputs"].get("review").is_some()
+        {
+            fs::remove_file(file).ok()?;
+        }
+        return None;
+    }
     Some(json!({"id": id, "path": path}))
 }
 

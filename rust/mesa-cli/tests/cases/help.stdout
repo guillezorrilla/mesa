@@ -550,7 +550,9 @@ Commands:
   vault save note                                 Save a note in wiki/notes/, or at --path under wiki/ or projects/<project>/, with one vault-change receipt when it changed
   vault save summary                              Save a session's summary as wiki/sessions/<id>.md, with one vault-change receipt when it changed
   vault search [words...]                         Find the vault's current knowledge with every word in it, or half the content words of a longer phrase: paths, notes, canvases, and bases; your company's notes too (org: paths). Leaves out and counts receipts, the log, the index, archive/ and superseded decisions
-  vault tidy                                      List the notes to consider archiving, each with why: a newer decision replaced it, or it repeats another note. Changes nothing
+  vault cite <note> <snapshot> <paragraph>        Attach an imported snapshot and its passage number (vault read --json, starting at 1) to a decision in its project
+  vault review <id> <action>                      Confirm or dismiss a source review from vault tidy, or supersede one conflicting decision with the other
+  vault tidy                                      List source reviews and notes to consider archiving. Changes nothing
   vault archive <note> [more...]                  Move notes mesa vault tidy lists to archive/, with one receipt; refused for a note changed since. Only a person does it, never a session
   vault restore <note> [more...]                  Move archived notes back to where they were, with their index lines. Only a person does it, never a session
   vault status                                    Check that the profile vault has its layout

@@ -3,6 +3,10 @@
 //! only, and asks no model.
 
 pub mod archive;
+pub(crate) mod citation;
+mod compare;
+mod passage;
+pub mod review;
 pub(crate) mod supersede;
 
 use std::collections::{HashMap, HashSet};
@@ -88,19 +92,60 @@ fn alike(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
     both as f64 / (a.len() + b.len() - both).max(1) as f64
 }
 
+pub(crate) fn cited(fields: &Value) -> bool {
+    fields["type"] == "decision"
+        && fields["source"] == "mesa"
+        && fields["citations"]
+            .as_array()
+            .is_some_and(|c| !c.is_empty())
+}
+
+pub(crate) fn reviews(vault: &str, project: Option<&str>) -> Result<Vec<Value>, Failure> {
+    Ok(scan(vault, project, true)?.1)
+}
+
 /// Every candidate in `vault`, by path.
-pub(crate) fn candidates(vault: &str) -> Result<Vec<Candidate>, Failure> {
+fn scan(
+    vault: &str,
+    project_filter: Option<&str>,
+    reviews_only: bool,
+) -> Result<(Vec<Candidate>, Vec<Value>), Failure> {
+    let mut scan = compare::Scan::default();
     crate::vault::scope::folder_failure(vault)?;
-    let items = crate::vault::reading::list::inventory_all(vault)
-        .ok_or_else(|| Failure::internal(crate::vault::reading::list::unlisted(vault)))?;
+    let inventory = |roots: &[&str]| {
+        crate::vault::reading::list::inventory_under(vault, roots)
+            .ok_or_else(|| Failure::internal(crate::vault::reading::list::unlisted(vault)))
+    };
+    let mut items = if reviews_only {
+        inventory(&["wiki", "projects"])?
+    } else {
+        inventory(&[])?
+    };
+    if reviews_only
+        && !items.iter().any(|item| {
+            item.contains_key("hasCitations")
+                && project_filter.is_none_or(|p| item.get("project") == Some(&json!(p)))
+        })
+    {
+        return Ok((vec![], vec![]));
+    }
+    if reviews_only {
+        items.extend(inventory(&["raw", "receipts"])?);
+    }
     let paths: Vec<&str> = items.iter().filter_map(|i| i["path"].as_str()).collect();
-    let index = crate::vault::reading::links::index(&paths);
+    let index = (!reviews_only).then(|| crate::vault::reading::links::index(&paths));
     let mut tied = HashSet::new();
     let mut found = Vec::new();
     let mut notes = Vec::new();
     for item in &items {
         let path = item["path"].as_str().unwrap_or_default();
         let category = item["category"].as_str().unwrap_or_default();
+        if reviews_only
+            && !item.contains_key("hasCitations")
+            && !matches!(category, "raw" | "receipts")
+        {
+            continue;
+        }
         if item["kind"] == "canvas" && !item.contains_key("unavailable") {
             // A canvas names a note by its exact path.
             let text = std::fs::read(Path::new(vault).join(path)).unwrap_or_default();
@@ -110,8 +155,20 @@ pub(crate) fn candidates(vault: &str) -> Result<Vec<Candidate>, Failure> {
         }
         if item["kind"] != "markdown"
             || item.contains_key("unavailable")
-            || ["receipts", "log", "index"].contains(&category)
+            || ["log", "index"].contains(&category)
         {
+            continue;
+        }
+        if category == "receipts" {
+            if crate::receipts::store::key(path.rsplit('/').next().unwrap_or_default()).is_some()
+                && let Some(receipt) = crate::receipts::store::read(Path::new(vault), path)
+                && receipt.fields["type"] == "action"
+                && matches!(receipt.kind.as_deref(), Some("refresh" | "vault-change"))
+                && (receipt.status == "ok"
+                    || (receipt.status == "failed" && receipt.kind.as_deref() == Some("refresh")))
+            {
+                scan.receipt(&Value::Object(receipt.fields));
+            }
             continue;
         }
         let file = Path::new(vault).join(path);
@@ -122,7 +179,14 @@ pub(crate) fn candidates(vault: &str) -> Result<Vec<Candidate>, Failure> {
         let Some((fields, body)) = crate::vault::reading::note::parse_note(&text) else {
             continue;
         };
-        for link in resolve_links(&index, path, body).unwrap_or_default() {
+        if category == "raw" {
+            scan.raw(path, &fields);
+        }
+        for link in index
+            .as_ref()
+            .and_then(|i| resolve_links(i, path, body))
+            .unwrap_or_default()
+        {
             let Resolution::Resolved(to) = link.resolution else {
                 continue;
             };
@@ -143,6 +207,9 @@ pub(crate) fn candidates(vault: &str) -> Result<Vec<Candidate>, Failure> {
             .get("project")
             .and_then(Value::as_str)
             .map(str::to_owned);
+        if project_filter.is_some() && project.as_deref() != project_filter {
+            continue;
+        }
         if let Some(by) = item.get("supersededBy").and_then(Value::as_str) {
             if free {
                 found.push(Candidate {
@@ -153,6 +220,20 @@ pub(crate) fn candidates(vault: &str) -> Result<Vec<Candidate>, Failure> {
                     hash: hash(&bytes),
                 });
             }
+            continue;
+        }
+        if cited(&fields) {
+            if free
+                && citation::belongs(path, fields["project"].as_str())
+                && crate::vault::save::scope(vault, path) == Some(Ok(true))
+            {
+                let title = crate::vault::reading::project_context::full_title(path, &fields, body)
+                    .unwrap_or_default();
+                scan.decision(path, &fields, body, &title);
+            }
+            continue;
+        }
+        if reviews_only {
             continue;
         }
         let title = crate::vault::reading::project_context::title_of(path, &fields, body)
@@ -200,7 +281,7 @@ pub(crate) fn candidates(vault: &str) -> Result<Vec<Candidate>, Failure> {
         }
     }
     found.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(found)
+    Ok((found, scan.pending(vault)))
 }
 
 /// `mesa vault tidy [--project <p>]`.
@@ -211,10 +292,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 fn listed(call: &Call) -> Result<ExitCode, ExitCode> {
     let config = crate::profile::config::loaded(call)?;
     let vault = config["vault"].as_str().unwrap_or_default();
-    let mut found = candidates(vault).map_err(|f| f.answer(call.json))?;
-    if let Some(project) = call.values.value("project") {
-        found.retain(|c| c.project.as_deref() == Some(project));
-    }
+    let (found, reviews) = scan(
+        vault,
+        call.values.value("project"),
+        call.values.given("reviews-only"),
+    )
+    .map_err(|f| f.answer(call.json))?;
     let mut lines: Vec<String> = found
         .iter()
         .map(|c| {
@@ -225,7 +308,19 @@ fn listed(call: &Call) -> Result<ExitCode, ExitCode> {
             format!("{}@{}  {why} {}", c.path, c.hash, c.keep)
         })
         .collect();
+    for review in &reviews {
+        lines.push(format!(
+            "{}  {}  {}",
+            review["id"].as_str().unwrap_or_default(),
+            review["reason"].as_str().unwrap_or_default(),
+            review["path"].as_str().unwrap_or_default()
+        ));
+    }
     lines.push(match found.len() {
+        0 if !reviews.is_empty() => format!(
+            "{} to review",
+            crate::impact::report::counted(reviews.len(), "source")
+        ),
         0 => "nothing to tidy up".into(),
         n => format!(
             "{} to look at; put the ones you pick away with mesa vault archive <note>@<hash>",
@@ -233,6 +328,6 @@ fn listed(call: &Call) -> Result<ExitCode, ExitCode> {
         ),
     });
     let items: Vec<Value> = found.iter().map(Candidate::json).collect();
-    let data = json!({"vault": vault, "total": items.len(), "items": items});
+    let data = json!({"vault": vault, "total": items.len(), "items": items,"reviews":reviews});
     Ok(say_data(call.json, &data, &lines.join("\n")))
 }

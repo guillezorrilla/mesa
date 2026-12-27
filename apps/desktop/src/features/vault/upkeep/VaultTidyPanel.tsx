@@ -1,9 +1,10 @@
 import type { VaultTidy } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
-import { Archive, ListChecks, Undo2 } from 'lucide-react';
+import { Archive, CircleCheck, ListChecks, RefreshCw, Undo2 } from 'lucide-react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { SourceReviewPanel } from './SourceReviewPanel';
 import { useVaultTidy } from './useVaultTidy';
 
 const REASONS: Record<VaultTidy['items'][number]['reason'], string> = {
@@ -16,53 +17,73 @@ const REASONS: Record<VaultTidy['items'][number]['reason'], string> = {
  * archive, and an undo of what was just archived. Nothing is picked at first.
  */
 export function VaultTidyPanel(props: {
+  project: string;
+  cited: boolean;
   onSelect: (path: string) => void;
   /** Lists the vault again once notes moved. */
   onMoved: () => Promise<void>;
 }) {
-  const { list, picked, toggle, chosen, archived, said, busy, look, archive, undo } = useVaultTidy(
-    props.onMoved,
-  );
-  const open = (path: string) => (
+  const {
+    list,
+    reviews,
+    pin,
+    picked,
+    toggle,
+    chosen,
+    archived,
+    said,
+    busy,
+    look,
+    reviewed,
+    archive,
+    undo,
+  } = useVaultTidy(props.project, props.cited, props.onMoved);
+  const open = (path: string, label = path) => (
     <Button
       data-testid="vault-tidy-open"
+      title={path}
       variant="link"
-      className="h-auto max-w-full justify-start whitespace-normal break-all p-0 text-left font-mono text-xs"
+      className="h-auto max-w-full justify-start p-0 text-left text-xs transition-colors"
       onClick={() => props.onSelect(path)}
     >
-      {path}
+      <span className="truncate">{label}</span>
     </Button>
   );
   return (
     <section
       data-testid="vault-tidy-panel"
       aria-label="Tidy up"
-      className="space-y-3 rounded-lg border bg-card/40 px-4 py-2.5"
+      className="rounded-lg border bg-card px-5"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="text-sm font-medium">Tidy up</h3>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+        <h3 className="flex items-center gap-2 text-base font-semibold">
+          <ListChecks aria-hidden className="size-4" />
+          Tidy up
+        </h3>
         <Muted size="xs" className="mr-auto">
-          Find notes a newer one replaced or repeats. You pick what moves to the archive, and
-          nothing is deleted.
+          {list || reviews.length
+            ? `${counted(reviews.length, 'review')} pending`
+            : 'Check sources, conflicting decisions and notes to archive.'}
         </Muted>
         <Button
           data-testid="vault-tidy-look"
+          className="transition-colors"
           variant="outline"
           size="sm"
           disabled={busy}
           onClick={() => void look()}
         >
-          <ListChecks aria-hidden /> {list ? 'Look again' : 'Find notes'}
+          <RefreshCw aria-hidden /> {busy ? 'Checking...' : list ? 'Look again' : 'Find notes'}
         </Button>
       </div>
       {(said || archived.length > 0) && (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
+        <div className="flex flex-wrap items-center gap-3 border-t py-3 text-sm">
           {said && (
             <p
               role={said.failed ? 'alert' : 'status'}
               className={said.failed ? 'text-destructive' : undefined}
             >
-              {said.text}
+              {said.text} {said.receipt && open(said.receipt, 'View receipt')}
             </p>
           )}
           {archived.length > 0 && (
@@ -78,14 +99,24 @@ export function VaultTidyPanel(props: {
           )}
         </div>
       )}
-      {list?.total === 0 && (
-        <p role="status" className="text-sm">
-          Nothing to tidy up. No note was replaced or repeated by a newer one.
+      {reviews.map((review) => (
+        <SourceReviewPanel
+          key={review.id}
+          review={review}
+          pin={pin}
+          onSelect={props.onSelect}
+          done={reviewed}
+        />
+      ))}
+      {list?.total === 0 && !reviews.length && (
+        <p role="status" className="flex items-center gap-2 border-t py-5 text-sm">
+          <CircleCheck aria-hidden className="size-4 text-state-done" />
+          Nothing to tidy up. No pending reviews or archive suggestions.
         </p>
       )}
       {list && list.total > 0 && (
         <>
-          <ul className="max-h-80 space-y-3 overflow-auto text-sm">
+          <ul className="max-h-80 space-y-3 overflow-auto border-t py-4 text-sm">
             {list.items.map((item) => (
               <li key={item.path} data-testid="vault-tidy-item" className="flex items-start gap-2">
                 <Checkbox
@@ -105,6 +136,7 @@ export function VaultTidyPanel(props: {
             ))}
           </ul>
           <Button
+            className="mb-4 transition-colors"
             data-testid="vault-tidy-archive"
             variant="outline"
             size="sm"

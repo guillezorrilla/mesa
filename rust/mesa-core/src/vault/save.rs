@@ -649,6 +649,23 @@ fn keep(
             recorded,
             changed,
         };
+        let mut inputs = save.inputs;
+        if let Some(id) = call.values.value("review") {
+            let review = crate::vault::tidy::review::pending(&vault.to_string_lossy(), id)?;
+            if review["reason"] == "contradiction"
+                || review["project"] != json!(save.scope.project)
+                || review["path"] != json!(save.supersedes)
+            {
+                return Err(Failure::usage(
+                    "Supersede the decision and project shown in this source review",
+                ));
+            }
+            inputs.insert("review".into(), json!(id));
+            inputs.insert(
+                "evidence".into(),
+                crate::vault::tidy::review::evidence(&review),
+            );
+        }
         let file = vault.join(&save.path);
         let previous = existing(vault, &save.path).ok_or_else(|| {
             Failure::new(
@@ -661,6 +678,7 @@ fn keep(
         }
         let before = previous.as_ref().map_or("", |(_, body)| body.as_str());
         let body = crate::skills::keep_sections::keep_sections(&save.body, before, &save.path)?;
+        crate::vault::tidy::citation::preserve(previous.as_ref(), &save.frontmatter, &body)?;
         let (fields, older) = crate::vault::tidy::supersede::linked(
             vault,
             &save.path,
@@ -673,7 +691,6 @@ fn keep(
             "[[{}]]",
             save.path.strip_suffix(".md").unwrap_or(&save.path)
         );
-        let mut inputs = save.inputs;
         inputs.insert("target".into(), json!(save.path));
         let action = crate::receipts::write::Action {
             kind_type: save.kind_type,
@@ -731,52 +748,39 @@ fn keep(
                     }),
             );
         }
-        // Back up both sides before writing. A refused lesson must leave no replacement.
-        let impact = call.name == "impact mark";
-        let backup = |path: &Path| fs::read(path).map_err(|e| Failure::internal(e.to_string()));
-        let destination = (impact && previous.is_some())
-            .then(|| backup(&file))
-            .transpose()?;
-        let replaced = save
-            .supersedes
-            .as_ref()
-            .filter(|_| impact && older.is_some())
-            .map(|path| {
-                let path = vault.join(path);
-                backup(&path).map(|bytes| (path, bytes))
-            })
-            .transpose()?;
-        let before = previous.as_ref().map(|(f, _)| f);
-        write_note(vault, &save.path, before, fields, &body, now)
-            .ok_or_else(|| unwritten(file.display().to_string()))?;
-        let result = (|| {
-            if let Some(old) = older {
-                old.retire(vault, &save.path, now)
+        let apply = |written: &mut dyn FnMut(&str)| {
+            let before = previous.as_ref().map(|(f, _)| f);
+            write_note(vault, &save.path, before, fields, &body, now)
+                .ok_or_else(|| unwritten(file.display().to_string()))?;
+            written(&save.path);
+            if let Some(older) = older {
+                older
+                    .retire(vault, &save.path, now)
                     .ok_or_else(|| unwritten("the decision it supersedes".into()))?;
-            }
-            if let Err(error) = activate(&save.path) {
-                if let Some((path, original)) = replaced {
-                    crate::shared::state::written(&path, &original, 0o600)?;
+                if let Some(path) = save.supersedes.as_deref() {
+                    written(path);
                 }
-                return Err(error);
             }
-            Ok(())
-        })();
-        if let Err(error) = result {
-            if let Some(original) = destination {
-                crate::shared::state::written(&file, &original, 0o600)?;
-            } else if impact {
-                fs::remove_file(&file).map_err(|e| Failure::internal(e.to_string()))?;
-            }
-            return Err(error);
-        }
-        let kept = (|| {
+            activate(&save.path)?;
+            let kept = (|| {
+                if previous.is_none() {
+                    add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+                    written("index.md");
+                }
+                record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)
+            })();
+            finish(kept)
+        };
+        if call.values.given("review") || call.name == "impact mark" {
+            let mut paths = vec![save.path.as_str()];
+            paths.extend(save.supersedes.as_deref());
             if previous.is_none() {
-                add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+                paths.push("index.md");
             }
-            record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)
-        })();
-        finish(kept)
+            crate::vault::tidy::review::with_receipt(vault, &paths, apply)
+        } else {
+            apply(&mut |_| {})
+        }
     });
     kept.and_then(|k| k).map_err(|failure| failure.answer(json))
 }

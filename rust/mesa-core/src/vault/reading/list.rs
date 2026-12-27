@@ -119,8 +119,12 @@ pub(crate) fn inventory(vault: &str) -> Option<Vec<Map<String, Value>>> {
 /// unavailable one (a link out of scope or to a folder, a folder or file that does not open) with
 /// why.
 pub(crate) fn inventory_all(vault: &str) -> Option<Vec<Map<String, Value>>> {
+    inventory_under(vault, &[])
+}
+
+pub(crate) fn inventory_under(vault: &str, roots: &[&str]) -> Option<Vec<Map<String, Value>>> {
     let mut items = Vec::new();
-    walk(vault, "", &mut items, None)?;
+    walk(vault, "", &mut items, roots, None)?;
     items.sort_by(|a, b| {
         let key = |i: &Map<String, Value>| i["path"].as_str().unwrap_or_default().to_owned();
         key(a).encode_utf16().cmp(key(b).encode_utf16())
@@ -164,7 +168,7 @@ pub(crate) fn decisions_before(
         return None;
     }
     let mut items = Vec::new();
-    walk(vault, path, &mut items, deadline)?;
+    walk(vault, path, &mut items, &[], deadline)?;
     if items
         .iter()
         .any(|item| item["path"] == path && item.contains_key("unavailable"))
@@ -181,6 +185,7 @@ fn walk(
     vault: &str,
     folder: &str,
     items: &mut Vec<Map<String, Value>>,
+    roots: &[&str],
     deadline: Option<std::time::Instant>,
 ) -> Option<()> {
     let root = Path::new(vault);
@@ -199,7 +204,9 @@ fn walk(
         }
         let child = child.ok()?;
         let name = child.file_name().into_string().ok()?;
-        if crate::vault::scope::is_internal(&name) {
+        if (!roots.is_empty() && !roots.contains(&name.as_str()))
+            || crate::vault::scope::is_internal(&name)
+        {
             continue;
         }
         let path = if folder.is_empty() {
@@ -209,7 +216,7 @@ fn walk(
         };
         let kind = child.file_type().ok()?;
         if kind.is_dir() {
-            walk(vault, &path, items, deadline)?;
+            walk(vault, &path, items, &[], deadline)?;
         } else {
             items.push(entry(vault, path, kind.is_symlink(), deadline.is_some())?);
         }
@@ -260,6 +267,8 @@ fn entry(vault: &str, path: String, link: bool, bounded: bool) -> Option<Map<Str
             }
             if let Some(by) = crate::vault::tidy::supersede::replaced_by(vault, &fields) {
                 listed.insert("supersededBy".into(), json!(by));
+            } else if crate::vault::tidy::cited(&fields) {
+                listed.insert("hasCitations".into(), json!(true));
             }
             Some(listed)
         }

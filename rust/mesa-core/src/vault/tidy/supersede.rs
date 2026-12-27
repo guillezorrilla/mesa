@@ -70,7 +70,7 @@ pub(crate) fn linked(
     mut fields: Fields,
     older: Option<&str>,
 ) -> Result<(Fields, Option<Older>), Failure> {
-    for key in [SUPERSEDES, SUPERSEDED_BY] {
+    for key in [SUPERSEDES, SUPERSEDED_BY, "citations"] {
         if let Some(held) = previous.and_then(|p| p.get(key)) {
             fields.insert(key.into(), held.clone());
         }

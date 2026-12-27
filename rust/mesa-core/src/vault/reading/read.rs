@@ -124,6 +124,7 @@ pub fn read_item(
             "Impact lessons are private to matching prompts",
         )));
     }
+    crate::vault::tidy::citation::enrich(vault, &at, &mut read);
     Some(Ok(read))
 }
 
