@@ -10,7 +10,7 @@ const two = (n: string) => n.padStart(2, '0');
  * hours, or a daily time on every day, weekdays, weekends or one weekday.
  * ponytail: any other shape reads as its expression; add a shape when rules use it.
  */
-export function cronWords(expression: string) {
+export function cronWords(expression: string): string {
   const [minute = '', hour = '', day, month, weekday = ''] = expression.trim().split(/\s+/);
   const number = /^\d+$/;
   if (day === '1' && month === '*' && weekday === '*' && number.test(hour) && number.test(minute))
