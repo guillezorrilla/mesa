@@ -173,13 +173,14 @@ test('with no Decision model the switch still controls Impact lessons; a refused
   expect(document.body.textContent).toContain('session aaaaaaaa ended at 2026-09-24T13:00:00.000Z');
 });
 
-test('tests recall locally without a model and leaves the goal unchanged', async () => {
+test('tests recall locally without feedback and leaves the goal unchanged', async () => {
   const { bridge, calls } = fakeBridge({
     'vault read': () =>
       envelope({ preview: 'markdown', modified: 'changed', body: 'A replacement' }),
     'decisions context': () =>
       envelope({
         ...CONTEXT,
+        sources: CONTEXT.sources.map((s) => ({ ...s, related: 'harbour ~ port' })),
         query: 'harbour release',
         advice: 'Local matches before model ranking.',
       }),
@@ -203,6 +204,7 @@ test('tests recall locally without a model and leaves the goal unchanged', async
     'harbour release',
   ]);
   expect(text(byTestId, 'session-context-preview')).toContain('harbour release');
+  expect(text(byTestId, 'session-context-preview')).toContain('Related harbour ~ port');
   expect(text(byTestId, 'session-context-preview')).toContain(excerpt);
   await click(byTestId('session-context-preview')[0]?.querySelector('button') ?? undefined);
   expect(text(byTestId, 'session-decisions')).toContain('Run Test recall again');

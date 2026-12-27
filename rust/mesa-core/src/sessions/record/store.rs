@@ -149,8 +149,22 @@ fn fields() -> Vec<(&'static str, S)> {
                 ("receipt", o(text())),
                 ("reason", o(text())),
                 ("through", o(Time)),
+                ("throughCount", o(int(0.0, SAFE))),
                 ("upTo", o(Time)),
+                ("upToCount", o(int(0.0, SAFE))),
+                ("spanSize", o(int(1.0, SAFE))),
+                ("spanHash", o(text())),
             ])),
+        ),
+        (
+            "captureSources",
+            o(crate::shared::formats::schema::record(obj(vec![
+                ("version", text()),
+                ("digest", text()),
+                ("size", int(1.0, SAFE)),
+                ("after", o(Time)),
+                ("skip", o(int(0.0, SAFE))),
+            ]))),
         ),
         ("after", o(Matches(is_session_id))),
         (

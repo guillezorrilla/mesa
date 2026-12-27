@@ -115,9 +115,27 @@ const SessionRecordFields = z.strictObject({
       reason: z.string().optional(),
       /** The newest message a landed capture was given: a later one reads only newer messages. */
       through: z.iso.datetime().optional(),
+      /** How many messages at this exact time were already included. */
+      throughCount: z.number().int().nonnegative().optional(),
       /** While running: the newest message its run was given, `through` once it lands. */
       upTo: z.iso.datetime().optional(),
+      upToCount: z.number().int().nonnegative().optional(),
+      spanSize: z.number().int().positive().optional(),
+      spanHash: z.string().optional(),
     })
+    .optional(),
+  /** Note and redacted conversation hashes for local source lookup. */
+  captureSources: z
+    .record(
+      z.string(),
+      z.object({
+        version: z.string(),
+        digest: z.string(),
+        size: z.number().int().positive(),
+        after: z.iso.datetime().optional(),
+        skip: z.number().int().nonnegative().optional(),
+      }),
+    )
     .optional(),
   /** The session it waits on, while queued, and the one it waited on after (CONTEXT.md, Queued session). */
   after: z.string().regex(SHORT_ID).optional(),

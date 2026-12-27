@@ -16,6 +16,24 @@ use crate::shared::formats::schema::{self, is_js_space, js_trim};
 use crate::vault::reading::links::{Resolution, index, resolve_links};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    if call.values.given("source") {
+        let config = match crate::profile::config::loaded(call) {
+            Ok(config) => config,
+            Err(code) => return Some(code),
+        };
+        return Some(
+            match crate::vault::capture::source::open(call, &config, call.arg("path")) {
+                Some(data) => {
+                    crate::cli::output::say_data(call.json, &data, data["excerpt"].as_str()?)
+                }
+                None => Failure::new(
+                    "not_found",
+                    "No verified conversation excerpt is available for this note",
+                )
+                .answer(call.json),
+            },
+        );
+    }
     if let Some(path) = call.arg("path").strip_prefix(PREFIX) {
         return Some(company_note(call, path));
     }
@@ -25,7 +43,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     // ConfigSchema requires the vault.
     let vault = config["vault"].as_str().unwrap_or_default();
-    let read = match read_item(
+    let mut read = match read_item(
         vault,
         call.arg("path"),
         crate::profile::context::agent().is_some(),
@@ -39,6 +57,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     if let Some(own) = own {
         note_opened(call, &own, read["path"].as_str().unwrap_or_default())?;
+    }
+    if let Some(version) = crate::vault::capture::source::version(call, vault, &read) {
+        read.insert("captureVersion".into(), version);
     }
     let text = read_text(&read);
     Some(crate::cli::output::say_data(

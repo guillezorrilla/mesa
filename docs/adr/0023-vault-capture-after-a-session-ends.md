@@ -89,3 +89,11 @@ Evidence: `rust/mesa-cli/tests/app_vault_supersede.rs`.
 ## Amended 2026-12-27: capture with the session's agent
 
 Automatic and manual captures pass the agent of the session whose transcript they read. This keeps a Codex conversation on Codex even when the project defaults to Claude. An unavailable agent fails the capture without sending the transcript to a different provider. The existing model choice within each agent still applies. The two capture cases in `rust/mesa-cli/tests/app_vault.rs` exercise a Codex session with only Codex installed.
+
+## 2026-12-27. Recheck captured passages locally
+
+Two messages can have the same timestamp on opposite sides of the input limit. Keep a count at the boundary so a retry or resume can continue at the next message. Older marks retain their timestamp-only behavior. Exclude native hook envelopes before counting.
+
+A note alone cannot establish which messages its writer saw. Keep the note hash, redacted batch hash and bounds in the local session record. On explicit lookup, recheck project, session privacy, Slack history, note and transcript. Return one matching excerpt or decline if any check fails. Do not copy transcripts into the vault. Edited notes, older captures and histories outside the privacy scan budget may have no excerpt.
+
+Test recall can use the system English word embedding on macOS. A local experiment matched billing to invoice, while sentence similarity alone ranked an unrelated note ahead of a paraphrase. Require another distinct exact term, label the related pair and put exact matches first. Missing embeddings leave ordinary matching intact. This experiment does not change automatic prompt selection or call an external service.

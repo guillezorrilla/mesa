@@ -179,6 +179,15 @@ pub(crate) struct Passage {
 /// Prefer distinct words across title and passage, then in the passage itself.
 /// Drop the lead-in only to fit another match. Losing "do not" can reverse a rule.
 pub(crate) fn passage(body: &str, title: &str, words: &[String]) -> Option<Passage> {
+    passage_where(body, title, words, |_| true)
+}
+
+pub(crate) fn passage_where(
+    body: &str,
+    title: &str,
+    words: &[String],
+    accept: impl Fn(&[String]) -> bool,
+) -> Option<Passage> {
     let title = content_words(title);
     let wanted: std::collections::HashSet<_> = words.iter().map(String::as_str).collect();
     let mut best = None;
@@ -212,7 +221,7 @@ pub(crate) fn passage(body: &str, title: &str, words: &[String]) -> Option<Passa
                 .collect();
             let count = shared.iter().filter(|w| held.contains(w)).count();
             let rank = (shared.len(), count, with_lead, count > 0 && complete);
-            if score.is_none_or(|top| rank > top) {
+            if score.is_none_or(|top| rank > top) && accept(&shared) {
                 best = Some(Passage {
                     line: index + 1,
                     text,

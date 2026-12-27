@@ -8,4 +8,6 @@ export type Source = {
   bodyLine?: number;
   modified?: string;
   shared?: string[];
+  /** Locally matched query term and its related word. */
+  related?: string;
 };
