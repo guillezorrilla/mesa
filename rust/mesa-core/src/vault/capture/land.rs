@@ -292,6 +292,10 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
         taken.push(k.0.clone());
         kept.push(k);
     }
+    // Settle the shared link target before writing any part of the batch.
+    if let Some(p) = planned.iter().find(|p| p.item.decision) {
+        crate::vault::save::ProjectHub::new(p.fields["project"].as_str()?).create(vault, ms)?;
+    }
     let mut items = Vec::new();
     let mut notes = Vec::new();
     for (p, (path, body)) in planned.iter().zip(&kept) {

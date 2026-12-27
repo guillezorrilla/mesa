@@ -748,7 +748,19 @@ fn keep(
                     }),
             );
         }
+        let hub = action
+            .project
+            .as_deref()
+            .filter(|_| previous.is_none() && save.kind == "decision")
+            .map(ProjectHub::new);
         let apply = |written: &mut dyn FnMut(&str)| {
+            if let Some(hub) = &hub
+                && hub
+                    .create(vault, now)
+                    .ok_or_else(|| unwritten(hub.path.clone()))?
+            {
+                written(&hub.path);
+            }
             let before = previous.as_ref().map(|(f, _)| f);
             write_note(vault, &save.path, before, fields, &body, now)
                 .ok_or_else(|| unwritten(file.display().to_string()))?;
@@ -774,6 +786,7 @@ fn keep(
         if call.values.given("review") || call.name == "impact mark" {
             let mut paths = vec![save.path.as_str()];
             paths.extend(save.supersedes.as_deref());
+            paths.extend(hub.as_ref().map(|h| h.path.as_str()));
             if previous.is_none() {
                 paths.push("index.md");
             }
@@ -795,33 +808,43 @@ pub(crate) fn write_note(
     body: &str,
     now: i64,
 ) -> Option<()> {
-    if previous.is_none() && fields.get("type").and_then(Value::as_str) == Some("decision") {
-        ensure_project_hub(vault, fields.get("project")?.as_str()?, now)?;
-    }
     let file = vault.join(path);
     let text = note_text(previous, &fields, body, now)?;
     fs::create_dir_all(file.parent()?).ok()?;
     crate::shared::state::write_atomic(&file, text.as_bytes(), 0o666)
 }
 
-/// A decision links to its project even when nobody has run a project brief.
-/// Publish only the project name, never private decision text or a stale list.
-fn ensure_project_hub(vault: &Path, project: &str, now: i64) -> Option<()> {
-    if project.is_empty() || project.contains('/') {
-        return None;
+/// The page a decision links to before the project has a brief or imports.
+pub(crate) struct ProjectHub {
+    pub path: String,
+    pub fields: Map<String, Value>,
+    pub body: String,
+}
+
+impl ProjectHub {
+    pub fn new(project: &str) -> Self {
+        Self {
+            path: format!("projects/{project}.md"),
+            fields: Map::from_iter([
+                ("type".into(), json!("project")),
+                ("project".into(), json!(project)),
+            ]),
+            body: format!("# {project}\n"),
+        }
     }
-    let path = format!("projects/{project}.md");
-    if scope(vault.to_str()?, &path)?.ok()? {
-        return Some(());
+
+    /// Return true only if we created the page, so rollback never takes an editor's file.
+    pub fn create(&self, vault: &Path, now: i64) -> Option<bool> {
+        if self.path.matches('/').count() != 1 {
+            return None;
+        }
+        if scope(vault.to_str()?, &self.path)?.ok()? {
+            return Some(false);
+        }
+        let text = note_text(None, &self.fields, &self.body, now)?;
+        fs::create_dir_all(vault.join("projects")).ok()?;
+        crate::shared::state::create_atomic(&vault.join(&self.path), text.as_bytes(), 0o666)
     }
-    let fields = Map::from_iter([
-        ("type".into(), json!("project")),
-        ("project".into(), json!(project)),
-    ]);
-    let text = note_text(None, &fields, &format!("# {project}\n"), now)?;
-    fs::create_dir_all(vault.join("projects")).ok()?;
-    crate::shared::state::create_atomic(&vault.join(path), text.as_bytes(), 0o666)?;
-    Some(())
 }
 
 fn note_text(

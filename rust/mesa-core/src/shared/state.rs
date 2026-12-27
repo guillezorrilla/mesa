@@ -87,6 +87,8 @@ pub fn civil(ms: i64) -> (i64, i64, i64, i64) {
 /// when its writer was killed), flushed to disk with `sync`.
 fn write_temp(path: &Path, text: &[u8], mode: u32, sync: bool) -> Option<PathBuf> {
     let name = path.file_name()?.to_str()?;
+    // Leave 42 bytes for the dots, UUID and tmp suffix on a 255-byte filesystem.
+    let name = if name.len() > 213 { "mesa" } else { name };
     let temp = path.with_file_name(format!(".{name}.{}.tmp", uuid()?));
     let written = fs::OpenOptions::new()
         .write(true)

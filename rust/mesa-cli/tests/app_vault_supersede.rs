@@ -96,6 +96,18 @@ fn decisions_create_a_missing_hub_only() {
     std::os::unix::fs::symlink(&other.home, &projects).unwrap();
     refused(&other, &args, &[]);
     assert!(!other.home.join("lantern-cove.md").exists());
+
+    let long = "c".repeat(252);
+    let registry = ".mesa/default/registry.yaml";
+    live.write(
+        registry,
+        &live
+            .read(registry)
+            .replace("name: my-app", &format!("name: {long}")),
+    );
+    args[4] = &long;
+    mesa(&live, &args, &[]);
+    assert!(get(&live, &format!("projects/{long}.md")).ends_with(&format!("# {long}\n")));
 }
 
 #[test]

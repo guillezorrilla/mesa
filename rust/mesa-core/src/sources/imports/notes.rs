@@ -204,7 +204,8 @@ fn land(
     let busy = || crate::shared::state::locked_by("the vault", &lock, "vault");
     std::fs::create_dir_all(root.join(".mesa")).map_err(|_| busy())?;
     let landed = crate::shared::state::waited(&lock, 20, 250, || -> Result<(), Failure> {
-        let hub_path = format!("projects/{project}.md");
+        let page = crate::vault::save::ProjectHub::new(project);
+        let hub_path = page.path;
         let hub = read(vault, &hub_path)?;
         let mut writes: Vec<Write> = Vec::new();
         for (snap, path) in planned {
@@ -225,18 +226,20 @@ fn land(
             let body = restore_kept(generated, before, path)?;
             writes.push((path.clone(), previous, fields, body, snap.title.clone()));
         }
-        let default = format!("# {project}\n");
         let hub_body = with_imported(
-            hub.as_ref().map_or(&default, |h| &h.body),
+            hub.as_ref().map_or(&page.body, |h| &h.body),
             planned,
             &hub_path,
         )?;
         if hub.as_ref().is_none_or(|h| h.body != hub_body) {
-            let mut fields = match &hub {
-                Some(h) => own(&h.fields),
-                None => Map::from_iter([("type".to_owned(), json!("project"))]),
+            let fields = match &hub {
+                Some(h) => {
+                    let mut fields = own(&h.fields);
+                    fields.insert("project".into(), json!(project));
+                    fields
+                }
+                None => page.fields,
             };
-            fields.insert("project".into(), json!(project));
             writes.push((hub_path.clone(), hub, fields, hub_body, project.to_owned()));
         }
         for (path, previous, ..) in &writes {
