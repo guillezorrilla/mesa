@@ -280,7 +280,7 @@ pub(crate) fn from_items(
             crate::vault::reading::links::Resolution::Resolved(p) => {
                 by_path.get(p).is_some_and(|i| {
                     !crate::vault::tidy::archived(p)
-                        && !i.contains_key("supersededBy")
+                        && super::list::current(i)
                         && (general || field(i, "project").as_deref() == Some(project))
                 })
             }
@@ -311,7 +311,7 @@ pub(crate) fn from_items(
         .iter()
         .filter(|i| {
             i["kind"] == "markdown"
-                && !i.contains_key("supersededBy")
+                && super::list::current(i)
                 && !field(i, "path").is_some_and(|p| crate::vault::tidy::archived(&p))
                 && !not_notes.contains(&i["category"].as_str().unwrap_or_default())
         })

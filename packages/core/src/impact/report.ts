@@ -38,8 +38,11 @@ export type Moment = {
   /** Relevance: how many prompts brought the same note in, when more than one. */
   promptCount?: number;
   outcome: Outcome | null;
-  /** A person marked it not right (`mesa impact mark`): it counts in no summary. */
+  /** Only corrections leave the summary. */
   marked?: Mark;
+  lessonProject?: string;
+  lesson?: string;
+  replaces?: string;
 };
 
 /** The log lines of a session that changed nothing: one quiet count each. */
@@ -88,6 +91,23 @@ export type ImpactReport = {
   sentence: string;
   /** Newest activity first. */
   sessions: SessionImpact[];
+  lessons?: {
+    source: string;
+    project: string;
+    when: string;
+    lesson: string;
+    unavailable?: boolean;
+  }[];
+  failures?: {
+    id: string;
+    project: string;
+    operation: string;
+    reason: string;
+    count: number;
+    fixUnavailable?: true;
+    fix?: string;
+    remembered?: string;
+  }[];
 };
 
 /** Who answered, in a person's words. */

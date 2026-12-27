@@ -46,7 +46,7 @@ impl Entry {
     pub fn data(&self) -> Value {
         let shape: &[&str] = match self.status() {
             "opened" => &["id", "at", "session", "project", "status", "note"],
-            "marked" => &["id", "at", "session", "project", "status", "moment", "mark"],
+            "marked" => &MARKED,
             _ => &[
                 "id",
                 "at",
@@ -99,33 +99,98 @@ pub struct Filter<'a> {
 /// file (the folder made 0700, a new file 0600). Best effort: a log that cannot be written never
 /// fails the decision.
 pub fn append(dir: &Path, entry: Map<String, Value>) {
+    let _ = write_entry(dir, entry, false, None, || Some(()));
+}
+
+pub(crate) fn try_append(
+    dir: &Path,
+    entry: Map<String, Value>,
+    expected_len: Option<u64>,
+    before_write: impl FnOnce() -> Option<()>,
+) -> Option<()> {
+    write_entry(dir, entry, true, expected_len, before_write)
+}
+
+// Keep new feedback and lesson deliveries together so prompt hooks never scan model history.
+const IMPACT: &str = "impact.jsonl";
+
+pub(crate) fn impact_version(dir: &Path) -> Option<u64> {
+    match dir.join(IMPACT).metadata() {
+        Ok(file) => Some(file.len()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
+        Err(_) => None,
+    }
+}
+
+pub(crate) fn can_append_impact(dir: &Path) -> bool {
+    let path = dir.join(IMPACT);
+    matches!(path.try_exists(), Ok(false))
+        || std::fs::OpenOptions::new()
+            .read(true)
+            .append(true)
+            .open(path)
+            .is_ok()
+}
+
+fn write_entry(
+    dir: &Path,
+    entry: Map<String, Value>,
+    impact: bool,
+    expected_len: Option<u64>,
+    before_write: impl FnOnce() -> Option<()>,
+) -> Option<()> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let ms = crate::shared::state::now_ms();
     let at = crate::shared::state::iso(ms);
-    let Some(id) = crate::receipts::write::ulid(ms) else {
-        return;
-    };
+    let id = crate::receipts::write::ulid(ms)?;
     let mut line = Map::new();
     line.insert("id".into(), Value::String(id));
     line.insert("at".into(), Value::String(at.clone()));
     line.extend(entry);
-    let text = format!(
+    let mut text = format!(
         "{}\n",
         crate::shared::formats::js_json::compact(&Value::Object(line))
     );
-    let _ = std::fs::DirBuilder::new()
+    std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(dir)
         .and_then(|()| {
             std::fs::OpenOptions::new()
+                .read(impact)
                 .append(true)
                 .create(true)
                 .mode(0o600)
-                .open(dir.join(format!("{}.jsonl", &at[..7])))
+                .open(if impact {
+                    dir.join(IMPACT)
+                } else {
+                    dir.join(format!("{}.jsonl", &at[..7]))
+                })
         })
-        .and_then(|mut file| file.write_all(text.as_bytes()));
+        .and_then(|mut file| {
+            use std::os::unix::fs::FileExt;
+            // Serialize feedback and delivery. Any intervening append invalidates the hook snapshot.
+            if impact {
+                file.try_lock().map_err(std::io::Error::from)?;
+                if let Some(len) = expected_len
+                    && file.metadata()?.len() != len
+                {
+                    return Err(std::io::ErrorKind::WouldBlock.into());
+                }
+            }
+            // Isolate a torn final entry from the next mark, especially an undo.
+            if impact && let Some(last) = file.metadata()?.len().checked_sub(1) {
+                let mut byte = [0];
+                file.read_exact_at(&mut byte, last)?;
+                if byte[0] != b'\n' {
+                    text.insert_str(0, "!\n");
+                }
+            }
+            before_write().ok_or(std::io::ErrorKind::WouldBlock)?;
+            file.write_all(text.as_bytes())
+        })
+        .ok()
 }
 
 /// `read(filter)`: the entries matching `filter`, newest first; `None` when the log does not read.
@@ -136,6 +201,63 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
 /// `read(filter)`, or what reading the log throws, in Node's words. A line that is not UTF-8
 /// reads as readFileSync decodes it.
 pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::cli::output::Failure> {
+    read_matching(dir, filter, History::All)
+}
+
+pub(crate) fn marks(dir: &Path, project: Option<&str>) -> Option<Vec<Entry>> {
+    read_matching(
+        dir,
+        &Filter {
+            since: None,
+            session: None,
+            project,
+        },
+        History::Marks,
+    )
+    .ok()
+}
+
+pub(crate) fn prompt_history(
+    dir: &Path,
+    project: &str,
+    deadline: std::time::Instant,
+) -> Option<(Vec<Entry>, u64)> {
+    let len = impact_version(dir).filter(|len| *len > 0)?;
+    let entries = read_matching(
+        dir,
+        &Filter {
+            since: None,
+            session: None,
+            project: Some(project),
+        },
+        History::Prompt(deadline),
+    )
+    .ok()?;
+    Some((entries, len))
+}
+
+enum History {
+    All,
+    Monthly,
+    Marks,
+    Prompt(std::time::Instant),
+}
+
+pub(crate) fn monthly(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
+    read_matching(dir, filter, History::Monthly).ok()
+}
+
+fn read_matching(
+    dir: &Path,
+    filter: &Filter,
+    history: History,
+) -> Result<Vec<Entry>, crate::cli::output::Failure> {
+    let marks_only = matches!(history, History::Marks);
+    let deadline = if let History::Prompt(end) = history {
+        Some(end)
+    } else {
+        None
+    };
     if !dir.exists() {
         return Ok(Vec::new());
     }
@@ -149,10 +271,13 @@ pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::cli::o
         .flatten()
     {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if month(&name)
-            && filter
-                .since
-                .is_none_or(|from| name[..7] >= from[..7.min(from.len())])
+        if name == IMPACT && !matches!(history, History::Monthly)
+            || !marks_only
+                && deadline.is_none()
+                && month(&name)
+                && filter
+                    .since
+                    .is_none_or(|from| name[..7] >= from[..7.min(from.len())])
         {
             months.push(name);
         }
@@ -161,11 +286,25 @@ pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::cli::o
     let mut entries = Vec::new();
     for name in &months {
         let path = dir.join(name);
-        let bytes = std::fs::read(&path).map_err(|e| thrown(e, "read", &path))?;
+        let bytes = if deadline.is_some() {
+            // A bounded suffix cannot resurrect an undone lesson: its undo is always newer.
+            crate::agents::reading::tail::Tail::default()
+                .update(&path, "", 4 << 20)
+                .map_err(|e| thrown(e, "read", &path))?
+                .bytes
+        } else {
+            std::fs::read(&path).map_err(|e| thrown(e, "read", &path))?
+        };
         let complete = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |n| n + 1);
         for line in bytes[..complete].split(|b| *b == b'\n') {
+            if deadline.is_some_and(|end| std::time::Instant::now() >= end) {
+                return Ok(Vec::new());
+            }
             let line = String::from_utf8_lossy(line);
-            if filter.session.is_some_and(|s| !line.contains(s)) {
+
+            if (marks_only && !line.contains("marked"))
+                || filter.session.is_some_and(|s| !line.contains(s))
+            {
                 continue;
             }
             let Some(fields) = parse(&line) else {
@@ -193,7 +332,10 @@ pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::cli::o
     }
     // Later lines first, so entries of the same instant read newest first too.
     entries.reverse();
-    entries.sort_by(|a, b| b.at().cmp(a.at()));
+    // Authorization follows append order, even across a wall clock correction.
+    if !marks_only && deadline.is_none() {
+        entries.sort_by(|a, b| b.at().cmp(a.at()));
+    }
     Ok(entries)
 }
 
@@ -342,7 +484,11 @@ const DECISION: [&str; 18] = [
     "override",
 ];
 const OPENED: [&str; 6] = ["id", "at", "session", "project", "status", "note"];
-const MARKED: [&str; 7] = ["id", "at", "session", "project", "status", "moment", "mark"];
+pub(crate) const MARKS: [&str; 5] = ["not-right", "helpful", "wrong", "irrelevant", "outdated"];
+const MARKED: [&str; 13] = [
+    "id", "at", "session", "project", "status", "moment", "mark", "lesson", "digest", "when",
+    "path", "tool", "failure",
+];
 
 /// `parse`: the entry with the keys EntrySchema keeps, every value held as js_json::parse_js
 /// holds it; none for a line core skips.
@@ -391,7 +537,10 @@ fn valid(f: &Map<String, Value>) -> bool {
             nullable("session")
                 && text("moment")
                 && f.get("mark")
-                    .is_some_and(|m| m.is_null() || m == "not-right")
+                    .is_some_and(|m| m.is_null() || one_of("mark", &MARKS))
+                && ["lesson", "digest", "when", "path", "tool", "failure"]
+                    .iter()
+                    .all(|key| optional(key, &string))
         }
         _ => {
             one_of("site", &SITES)

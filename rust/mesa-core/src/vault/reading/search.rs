@@ -270,7 +270,7 @@ struct Found<'a> {
 /// All ranked paths, since a hit may fail the overlap check once clipped.
 /// The caller re-reads each candidate in scope and stops at the source cap.
 pub(crate) fn paths<'a>(vault: &str, items: &'a [Map<String, Value>], text: &str) -> Vec<&'a str> {
-    let out = |item: &Map<String, Value>, _| is_history(item) || item.contains_key("supersededBy");
+    let out = |item: &Map<String, Value>, _| is_history(item) || !super::list::current(item);
     let (found, _) = ranked(
         vault,
         items,
@@ -305,6 +305,9 @@ fn ranked<'a>(
         notes.map(move |note| (&note.item, Some((name, *note))))
     });
     for (item, theirs) in own.chain(theirs) {
+        if item.contains_key("impactLesson") {
+            continue;
+        }
         let at = theirs.map_or(item["path"].as_str().unwrap_or_default(), |(_, n)| &n.path);
         let path = at.to_lowercase();
         let (body, lines) = match theirs {
@@ -449,7 +452,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // A category asked for by its name is wanted whole.
     let category = kind.is_some_and(|k| crate::vault::reading::list::CATEGORIES.contains(&k));
     let out = |item: &Map<String, Value>, weak| {
-        !all && (weak || item.contains_key("supersededBy") || !category && is_history(item))
+        !all && (weak || !super::list::current(item) || !category && is_history(item))
     };
     let mut found = hits(vault, &items, company, &text, limit, &out);
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();

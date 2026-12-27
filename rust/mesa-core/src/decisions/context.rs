@@ -127,7 +127,11 @@ pub fn sources_of(
             Some(p) if !p.is_empty() => Some(p.to_owned()),
             _ => crate::vault::save::item_project(path),
         };
-        if own.as_deref() != scope
+        // Only the approved scope in Impact can recall a lesson.
+        if frontmatter
+            .get(crate::vault::reading::decision::LESSON_SOURCE)
+            .is_some()
+            || own.as_deref() != scope
             || crate::vault::tidy::supersede::replaced_by(vault, &frontmatter).is_some()
         {
             continue;

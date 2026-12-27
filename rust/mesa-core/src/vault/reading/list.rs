@@ -124,7 +124,7 @@ pub(crate) fn inventory_all(vault: &str) -> Option<Vec<Map<String, Value>>> {
 
 pub(crate) fn inventory_under(vault: &str, roots: &[&str]) -> Option<Vec<Map<String, Value>>> {
     let mut items = Vec::new();
-    walk(vault, "", &mut items, roots)?;
+    walk(vault, "", &mut items, roots, None)?;
     items.sort_by(|a, b| {
         let key = |i: &Map<String, Value>| i["path"].as_str().unwrap_or_default().to_owned();
         key(a).encode_utf16().cmp(key(b).encode_utf16())
@@ -149,6 +149,13 @@ pub(crate) fn exact_path(vault: &str, path: &str) -> bool {
 
 /// The task picker needs only the decision subtree, never the rest of a large vault.
 pub(crate) fn decisions(vault: &str) -> Option<Vec<Map<String, Value>>> {
+    decisions_before(vault, None)
+}
+
+pub(crate) fn decisions_before(
+    vault: &str,
+    deadline: Option<std::time::Instant>,
+) -> Option<Vec<Map<String, Value>>> {
     let path = "wiki/decisions";
     if crate::vault::scope::out_of_scope(vault, path)?.0.is_some() {
         return None;
@@ -161,7 +168,7 @@ pub(crate) fn decisions(vault: &str) -> Option<Vec<Map<String, Value>>> {
         return None;
     }
     let mut items = Vec::new();
-    walk(vault, path, &mut items, &[])?;
+    walk(vault, path, &mut items, &[], deadline)?;
     if items
         .iter()
         .any(|item| item["path"] == path && item.contains_key("unavailable"))
@@ -179,6 +186,7 @@ fn walk(
     folder: &str,
     items: &mut Vec<Map<String, Value>>,
     roots: &[&str],
+    deadline: Option<std::time::Instant>,
 ) -> Option<()> {
     let root = Path::new(vault);
     let children = match fs::read_dir(root.join(folder)) {
@@ -191,6 +199,9 @@ fn walk(
         Err(_) => return None,
     };
     for child in children {
+        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+            return None;
+        }
         let child = child.ok()?;
         let name = child.file_name().into_string().ok()?;
         if (!roots.is_empty() && !roots.contains(&name.as_str()))
@@ -205,9 +216,9 @@ fn walk(
         };
         let kind = child.file_type().ok()?;
         if kind.is_dir() {
-            walk(vault, &path, items, &[])?;
+            walk(vault, &path, items, &[], deadline)?;
         } else {
-            items.push(entry(vault, path, kind.is_symlink())?);
+            items.push(entry(vault, path, kind.is_symlink(), deadline.is_some())?);
         }
     }
     Some(())
@@ -215,7 +226,7 @@ fn walk(
 
 /// `entry`: one file (or link). Only a note in scope is read, for its frontmatter; a link is
 /// followed only when its target is in scope, and never into a folder.
-fn entry(vault: &str, path: String, link: bool) -> Option<Map<String, Value>> {
+fn entry(vault: &str, path: String, link: bool, bounded: bool) -> Option<Map<String, Value>> {
     let file = Path::new(vault).join(&path);
     let own = fs::symlink_metadata(&file).ok()?;
     if link && let (Some(why), _) = crate::vault::scope::out_of_scope(vault, &path)? {
@@ -235,11 +246,25 @@ fn entry(vault: &str, path: String, link: bool) -> Option<Map<String, Value>> {
     if kind_of(&path) != "markdown" {
         return item(path, &stat, None, None);
     }
+    if bounded && stat.len() > super::decision::IMPACT_LIMIT {
+        use std::io::Read;
+        let mut head = Vec::new();
+        fs::File::open(&file)
+            .ok()?
+            .take(super::decision::IMPACT_LIMIT)
+            .read_to_end(&mut head)
+            .ok()?;
+        let fields = super::note::frontmatter(&String::from_utf8_lossy(&head))?;
+        return item(path, &stat, project_in(&fields), Some("too large"));
+    }
     match fs::read(&file) {
         Err(_) => item(path, &stat, None, Some("unreadable")),
         Ok(bytes) => {
             let fields = parse_note(&String::from_utf8_lossy(&bytes))?.0;
             let mut listed = item(path, &stat, project_in(&fields), None)?;
+            if super::decision::private_lesson(&file, fields.get(super::decision::LESSON_SOURCE)) {
+                listed.insert("impactLesson".into(), json!(true));
+            }
             if let Some(by) = crate::vault::tidy::supersede::replaced_by(vault, &fields) {
                 listed.insert("supersededBy".into(), json!(by));
             } else if crate::vault::tidy::cited(&fields) {
@@ -248,6 +273,11 @@ fn entry(vault: &str, path: String, link: bool) -> Option<Map<String, Value>> {
             Some(listed)
         }
     }
+}
+
+/// Scope and revocation are enforced only by Impact. Ordinary retrieval has no task scope.
+pub(super) fn current(item: &Map<String, Value>) -> bool {
+    !item.contains_key("supersededBy") && !item.contains_key("impactLesson")
 }
 
 /// `item`: one listed item from its stats, the project its frontmatter names, and why it is

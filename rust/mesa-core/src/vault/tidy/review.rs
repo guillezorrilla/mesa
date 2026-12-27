@@ -54,11 +54,11 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
 }
 
 /// Review writes are small. Keep the original bytes under the same lock until the receipt lands.
-pub(crate) fn with_receipt(
+pub(crate) fn with_receipt<T>(
     vault: &Path,
     paths: &[&str],
-    write: impl FnOnce(&mut dyn FnMut(&str)) -> Result<ExitCode, Failure>,
-) -> Result<ExitCode, Failure> {
+    write: impl FnOnce(&mut dyn FnMut(&str)) -> Result<T, Failure>,
+) -> Result<T, Failure> {
     if crate::receipts::write::accepts_mesa_writes(vault) != Some(true) {
         return Err(Failure::new("invalid_config", "Run mesa vault init first"));
     }

@@ -25,7 +25,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     // ConfigSchema requires the vault.
     let vault = config["vault"].as_str().unwrap_or_default();
-    let read = match read_item(vault, call.arg("path"))? {
+    let read = match read_item(
+        vault,
+        call.arg("path"),
+        crate::profile::context::agent().is_some(),
+    )? {
         Ok(read) => read,
         Err(failure) => return Some(failure.answer(call.json)),
     };
@@ -59,7 +63,11 @@ pub fn company_note(call: &Call, path: &str) -> ExitCode {
 }
 
 /// `readVaultItem`: a path out of scope, or an unavailable item, is usage; one not listed not_found.
-pub fn read_item(vault: &str, path: &str) -> Option<Result<Map<String, Value>, Failure>> {
+pub fn read_item(
+    vault: &str,
+    path: &str,
+    agent: bool,
+) -> Option<Result<Map<String, Value>, Failure>> {
     let (refused, at) = crate::vault::scope::out_of_scope(vault, path)?;
     if let Some(why) = refused {
         return Some(Err(Failure::new(
@@ -105,6 +113,17 @@ pub fn read_item(vault: &str, path: &str) -> Option<Result<Map<String, Value>, F
         json!(backlinks(vault, &items, &links, &at)?),
     );
     read.extend(preview(kind, &file, &links, &at)?);
+    if agent
+        && (read.contains_key("impactLesson")
+            || read
+                .get("frontmatter")
+                .and_then(|f| f.get(super::decision::LESSON_SOURCE))
+                .is_some())
+    {
+        return Some(Err(Failure::usage(
+            "Impact lessons are private to matching prompts",
+        )));
+    }
     crate::vault::tidy::citation::enrich(vault, &at, &mut read);
     Some(Ok(read))
 }

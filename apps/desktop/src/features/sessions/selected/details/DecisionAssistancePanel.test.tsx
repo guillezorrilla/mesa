@@ -147,7 +147,7 @@ test("the panel shows each site's mode, the deadlines and recent use, turns the 
   ).toBe(false);
 });
 
-test('with no Decision model the switch is off and disabled; a refused session shows why', async () => {
+test('with no Decision model the switch still controls Impact lessons; a refused session shows why', async () => {
   const none = fakeBridge();
   const byTestId = await renderWithMesa(
     <DecisionAssistancePanel session="aaaaaaaa" />,
@@ -159,8 +159,9 @@ test('with no Decision model the switch is off and disabled; a refused session s
     false,
   );
   const toggle = document.querySelector('[aria-label="Decision assistance for this session"]');
-  expect(toggle?.getAttribute('data-state')).toBe('unchecked');
-  expect(toggle?.hasAttribute('disabled')).toBe(true);
+  expect(toggle?.getAttribute('data-state')).toBe('checked');
+  expect(toggle?.hasAttribute('disabled')).toBe(false);
+  expect(text(byTestId, 'session-decisions')).toContain('Impact lessons are on');
   expect(none.calls.filter((argv) => argv[2] === 'context')).toEqual([]);
 
   document.body.innerHTML = '';

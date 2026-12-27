@@ -48,7 +48,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = writable(json) {
         return Some(code);
     }
-    Some(decision(call, odds).unwrap_or_else(|code| code))
+    Some(
+        decision(call, odds, |_| Ok(()))
+            .map(|kept| kept.answer(json))
+            .unwrap_or_else(|code| code),
+    )
 }
 
 /// `writable`: a read-only run's agent saves nothing (VAULT_READ_ONLY_VAR).
@@ -348,7 +352,9 @@ fn note(call: &Call, piped: Option<String>) -> Result<ExitCode, ExitCode> {
             argv,
             supersedes: None,
         },
+        |_| Ok(()),
     )
+    .map(|kept| kept.answer(json))
 }
 
 /// Faro's odds as the CLI reads them: each option's probability in JavaScript's key order, and the
@@ -431,7 +437,11 @@ fn yaml_number(p: f64) -> Value {
 }
 
 /// `saveDecision` up to the keep.
-fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode> {
+fn decision(
+    call: &Call,
+    (given, confidence): Odds,
+    activate: impl FnOnce(&str) -> Result<(), Failure>,
+) -> Result<Kept, ExitCode> {
     let json = call.json;
     let whom = scope_of(call, call.values.value("project"))?;
     let Some(project) = whom.project.clone() else {
@@ -478,8 +488,9 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
         };
         match note_at(json, Path::new(&vault), &path)? {
             None => break,
-            Some((_, there))
-                if there.starts_with(crate::shared::formats::schema::js_trim(&body)) =>
+            Some((fields, there))
+                if !(call.name == "impact mark" && fields.contains_key("superseded_by"))
+                    && there.starts_with(crate::shared::formats::schema::js_trim(&body)) =>
             {
                 break;
             }
@@ -495,11 +506,23 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
     if let Some(session) = whom.session_id() {
         frontmatter.insert("session".into(), json!(session));
     }
+    if call.name == "impact mark" {
+        frontmatter.insert(
+            crate::vault::reading::decision::LESSON_SOURCE.into(),
+            json!(call.arg("moment")),
+        );
+    }
     frontmatter.extend(odds.clone());
     let mut inputs = Map::new();
     inputs.insert("title".into(), json!(title));
-    inputs.insert("decision".into(), json!(decision));
-    inputs.insert("rationale".into(), json!(rationale));
+    let argv = if call.name == "impact mark" {
+        // Receipts are searchable history. Keep only the source and target of a private lesson.
+        vec!["impact".into(), "mark".into(), call.arg("moment").into()]
+    } else {
+        inputs.insert("decision".into(), json!(decision));
+        inputs.insert("rationale".into(), json!(rationale));
+        r.argv()
+    };
     inputs.extend(odds);
     let supersedes = call.values.value("supersedes");
     let supersedes = supersedes.map(crate::vault::tidy::supersede::note_path);
@@ -519,9 +542,10 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
             kind_type: "decision",
             kind: "decision",
             inputs,
-            argv: r.argv(),
+            argv,
             supersedes,
         },
+        activate,
     )
 }
 
@@ -572,11 +596,46 @@ pub(crate) fn saved(
     crate::receipts::write::recorded(json, data, &text, recorded)
 }
 
+pub(crate) struct Kept {
+    pub path: String,
+    pub recorded: (Value, Option<String>),
+    changed: bool,
+}
+
+impl Kept {
+    fn answer(self, json: bool) -> ExitCode {
+        saved(json, &self.path, self.recorded, self.changed)
+    }
+}
+
+pub(crate) fn lesson(
+    call: &Call,
+    project: &str,
+    title: &str,
+    rationale: &str,
+    activate: impl FnOnce(&str) -> Result<(), Failure>,
+) -> Result<Kept, ExitCode> {
+    writable(call.json)?;
+    let mut save = call.clone();
+    save.values = save
+        .values
+        .with("project", project)
+        .with("title", title)
+        .with("decision", call.flag("lesson"))
+        .with("rationale", rationale);
+    decision(&save, (Map::new(), None), activate)
+}
+
 /// `keep`: log.md required, then under the vault lock the note at its path prepared
 /// (prepareKeep): a note there that is the person's refused, its keep blocks kept. One that says
 /// the same writes nothing (settleUnchanged); otherwise it is written (applyKeep: a new one gets
 /// its index line) with its one receipt (recordNoteChange).
-fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
+fn keep(
+    call: &Call,
+    vault: &Path,
+    save: Save,
+    activate: impl FnOnce(&str) -> Result<(), Failure>,
+) -> Result<Kept, ExitCode> {
     let json = call.json;
     crate::vault::daily::require_log(json, vault).ok_or_else(|| {
         let message = format!("{} could not be read", vault.join("log.md").display());
@@ -584,7 +643,12 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
     })??;
     let profile = crate::profile::context::current(call);
     let unwritten = |what: String| Failure::internal(format!("{what} could not be written"));
-    let kept = crate::vault::lock::with_vault_lock(vault, || -> Result<ExitCode, Failure> {
+    let kept = crate::vault::lock::with_vault_lock(vault, || -> Result<Kept, Failure> {
+        let done = |recorded, changed| Kept {
+            path: save.path.clone(),
+            recorded,
+            changed,
+        };
         let mut inputs = save.inputs;
         if let Some(id) = call.values.value("review") {
             let review = crate::vault::tidy::review::pending(&vault.to_string_lossy(), id)?;
@@ -646,6 +710,19 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
                 .is_some_and(|(was, b)| *b == body && own_fields(was) == fields);
         let index = || unwritten(vault.join("index.md").display().to_string());
         let receipt = || unwritten(format!("a receipt in {}", vault.join("receipts").display()));
+        let finish = |kept| match kept {
+            Ok(recorded) => Ok(done(recorded, true)),
+            Err(_) if call.name == "impact mark" => Ok(done(
+                (
+                    Value::Null,
+                    Some(
+                        "Lesson active, but the vault index or receipt could not be written".into(),
+                    ),
+                ),
+                true,
+            )),
+            Err(error) => Err(error),
+        };
         if same {
             // settleUnchanged: the latest receipt's lost log line back, else the entry now.
             let receipts = crate::receipts::store::list(vault).ok_or_else(|| {
@@ -658,12 +735,18 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
             {
                 crate::receipts::write::restore_log_line(vault, &latest.summary, &latest.path, now)
                     .ok_or_else(|| unwritten(vault.join("log.md").display().to_string()))?;
-                return Ok(saved(json, &save.path, (Value::Null, None), false));
+                activate(&save.path)?;
+                return Ok(done((Value::Null, None), false));
             }
-            let recorded =
-                record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
-            add_to_index(vault, &link, &save.title).ok_or_else(index)?;
-            return Ok(saved(json, &save.path, recorded, true));
+            activate(&save.path)?;
+            return finish(
+                record_change(vault, &profile, &save.argv, action, now)
+                    .ok_or_else(receipt)
+                    .and_then(|recorded| {
+                        add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+                        Ok(recorded)
+                    }),
+            );
         }
         let apply = |written: &mut dyn FnMut(&str)| {
             let before = previous.as_ref().map(|(f, _)| f);
@@ -678,19 +761,19 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
                     written(path);
                 }
             }
-            if previous.is_none() {
-                add_to_index(vault, &link, &save.title).ok_or_else(index)?;
-                written("index.md");
-            }
-            let recorded =
-                record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
-            Ok(saved(json, &save.path, recorded, true))
+            activate(&save.path)?;
+            let kept = (|| {
+                if previous.is_none() {
+                    add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+                    written("index.md");
+                }
+                record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)
+            })();
+            finish(kept)
         };
-        if call.values.given("review") {
-            let mut paths = vec![
-                save.path.as_str(),
-                save.supersedes.as_deref().unwrap_or_default(),
-            ];
+        if call.values.given("review") || call.name == "impact mark" {
+            let mut paths = vec![save.path.as_str()];
+            paths.extend(save.supersedes.as_deref());
             if previous.is_none() {
                 paths.push("index.md");
             }
@@ -755,6 +838,14 @@ pub(crate) fn refuse_locked(file: &Path, fields: &Map<String, Value>) -> Result<
 
 /// `refuseForeign`: a locked note, or one Mesa did not write, is the person's.
 pub(crate) fn refuse_foreign(file: &Path, fields: &Map<String, Value>) -> Result<(), Failure> {
+    if crate::profile::context::agent().is_some()
+        && crate::vault::reading::decision::private_lesson(
+            file,
+            fields.get(crate::vault::reading::decision::LESSON_SOURCE),
+        )
+    {
+        return Err(Failure::usage("Only a person can change an Impact lesson"));
+    }
     refuse_locked(file, fields)?;
     let file = file.display();
     if fields.get("source") != Some(&json!("mesa")) {

@@ -654,18 +654,28 @@ fn codex_history(sessions: &Path, since: Option<i64>) -> Option<Vec<Row>> {
 /// as found, links followed), keeping rollout-*.jsonl names; one folder that does not read makes
 /// it none.
 pub(crate) fn rollout_files(sessions: &Path) -> Option<Vec<PathBuf>> {
+    rollout_files_before(sessions, None)
+}
+
+pub(crate) fn rollout_files_before(
+    sessions: &Path,
+    deadline: Option<std::time::Instant>,
+) -> Option<Vec<PathBuf>> {
     let mut queue = vec![sessions.to_path_buf()];
     let mut files = Vec::new();
     let mut i = 0;
     while i < queue.len() {
         // shortcut: a link loop Node walks until readdir fails is cut off here, for the original.
-        if queue.len() > 100_000 {
+        if deadline.is_some_and(|d| std::time::Instant::now() >= d) || queue.len() > 100_000 {
             return None;
         }
         let Some(entries) = sorted(&queue[i]) else {
             return Some(Vec::new());
         };
         for entry in entries {
+            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+                return None;
+            }
             let path = entry.path();
             let name = entry.file_name();
             let name = name.to_str()?;

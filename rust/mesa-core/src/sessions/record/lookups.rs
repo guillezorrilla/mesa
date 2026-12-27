@@ -59,7 +59,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         "reports reply" => crate::reports::reply::answer(call),
         // momentOf: the Decision log's lines, then the vault's receipts.
-        "impact mark" => {
+        "impact mark" if !call.arg("moment").starts_with("failure-") => {
             if crate::profile::fresh::has_files(Path::new(&crate::profile::context::path(
                 call,
                 "decisionLog",

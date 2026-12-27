@@ -39,7 +39,15 @@ fn own(call: &Call, path: &str) -> Result<String, Failure> {
         let message = format!("no item at {path} in {vault}");
         return Err(Failure::new("not_found", message));
     }
-    std::fs::read_to_string(file).map_err(|_| unread())
+    let text = std::fs::read_to_string(&file).map_err(|_| unread())?;
+    if crate::profile::context::agent().is_some() {
+        use crate::vault::reading::{decision, note};
+        let fields = note::frontmatter(&text).ok_or_else(unread)?;
+        if decision::private_lesson(&file, fields.get(decision::LESSON_SOURCE)) {
+            return Err(unread());
+        }
+    }
+    Ok(text)
 }
 
 /// A name for the branch and the title: the file's, in plain letters.
