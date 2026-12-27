@@ -2,6 +2,40 @@
 
 Each version's changes, newest first, in the [Keep a Changelog](https://keepachangelog.com/) style: Added, Changed and Fixed. Each user-visible pull request adds a change file under [changes/](changes/README.md), and `pnpm release:version` collects them into the version's section, which the release publishes as its notes and Mesa shows in its Notifications menu ([docs/release.md](docs/release.md)). To reword a note, edit its change file, not the bump pull request. Sections up to 0.2.11 were written from pull request titles and stay as they were.
 
+## 1.6.0 - 2026-12-27
+
+### Added
+
+- Chat with Advisor in General and choose which projects it advises. Ticket triage and Bug investigation can watch one saved view, and Ticket triage can draft updates for related tickets each day at 09:00. (#1832)
+- Crew shows which workers touched the same paths. Preview their committed changes together and run your approved project check before merging into the parent checkout. (#1825)
+- Collapse or expand a session's Crew in the sidebar. The header shows how many child sessions are working even when the list is collapsed. (#1826)
+- Doctor and other hook notices now show which agents and events need an update. Choose Update hooks to apply the changes, then Mesa rechecks the hooks and shows any Codex approval steps. (#1824)
+- In Impact, mark a suggestion Helpful, Wrong, Irrelevant or Outdated and undo your feedback. Review a correction before saving it for matching tasks in one project, or open an existing fix when a failure repeats. (#1830)
+- Find and pin messages, quote them into your draft, copy Markdown and wrap long code lines on iPhone. In Chat, inspect a tool's input and output, follow the plan, and see model, time and token counts when the agent provides them. (#1801)
+- The iPhone app shows your sessions, Inbox, pull requests and usage as soon as it opens, with how old they are, while it asks your Mac again. In Settings, a Mac's Connection now opens a screen that says how the line is doing and the usual time of a call, with Copy for a bug report. (#1757)
+- Answer several Claude Code questions together, edit text files in the session's checkout and attach up to four photos to one reply from your iPhone. If the file changed on the Mac, Mesa keeps your draft so you can review it. (#1799)
+- Manage automations from Work on your phone. Switch rules on or off, review their last ten runs, or run one now. In Agents, open a bot to see what needs your attention and continue its Home chat. (#1822)
+- Cite an imported passage on a decision in Vault. Mesa checks it on refresh and brings changes, unavailable sources and possible conflicts to the Session Board. Review them there or in Tidy up, with the original evidence and history intact. (#1831)
+- Crew shows which acceptance criteria passed, failed, went stale or still need a check, with the tested revision and a path to the local evidence. Only required checks hold up dependent tasks. (#1819)
+- Pin project decisions to a task in Crew. Workers and their successors receive the current rules and a warning when a source changes or disappears. (#1821)
+
+### Changed
+
+- Chat opens wider, with a two-row composer, quick access to Files and Git, and inline previews of recorded edits. Right-click the side pane header or icons to choose a vertical strip or a horizontal row in both Chat and Terminal. (#1815)
+- Mesa lets the active agent choose a model for delegated work within your project settings. Claude Code can now use its own default for Explore tasks when no model is specified. (#1816)
+- Smarter decisions now uses Jev 1.16.0, TypeSafe's long-term support release. If you turned off experimental decisions, ask for source suggestions on demand. (#1823)
+- In Mesa Phone Chat, tap the session title to jump between prompts and replies, preview recorded edits in place, and open Files or Git beside your draft. With an updated Mac, Find can also search the full conversation. (#1829)
+- The phone app's Agents list shows a coordinator and its workers as one block, with each worker's state and what a waiting one asks, and a coordinator's session opens its crew from a line under its title. Every row names its agent, projects are picked from one list, and the app's lists sit on cards. (#1798)
+- The Agents list on your phone updates sooner when a worker needs your attention. (#1817)
+- Mesa on your phone remembers the last verified address for each Mac and reconnects sooner when you switch networks. Long conversations update with less work on the Mac. (#1818)
+- In Mesa Phone's Work tab, search projects from a single picker and find tickets, pull requests or automations by typing. See owners, live sessions and recent runs right in the list. (#1828)
+- Preview context in Session details now shows the matching passage, its date and why it matched. Select the citation to read the line in context. Automatic advice skips notes that share fewer than two content words with your prompt. (#1820)
+
+### Fixed
+
+- Mesa no longer tells a Slack thread that a bot wrote no answer while the bot is still posting its reply. (#1797)
+- Usage now counts Gemini replies in Antigravity and includes GPT-6.3 Astra in cost estimates. Mesa checks for new models and price changes daily and applies them to past sessions too. (#1827)
+
 ## 1.5.0 - 2026-12-27
 
 ### Added

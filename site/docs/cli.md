@@ -134,6 +134,21 @@ Observe rules and dispatch queued work serially
 
 Example: `mesa automations tick`
 
+### `mesa automations plan <name>`
+
+Show the event and confirmation needed to run a rule now, or why it cannot run
+
+Example: `mesa automations plan refresh-docs`
+
+### `mesa automations run <name> --revision <string> [--yes]`
+
+Start one rule now and return its run id; follow the run in automations status
+
+- `--revision <string>` (required): The current rule and event revision from automations plan
+- `--yes`: Confirm an ask for this revision; never overrides a block
+
+Example: `mesa automations run refresh-docs --revision <revision> --yes`
+
 ### `mesa automations approve <id>`
 
 Approve one saved pending run; never overrides a block
@@ -467,7 +482,7 @@ Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tm
 
 ## bots
 
-### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--connect-later] [--dry-run]`
+### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--advises <string>] [--view <string>] [--connect-later] [--dry-run]`
 
 Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
 
@@ -480,16 +495,19 @@ Make a bot: a named agent with goals, a purpose and a memory of its own, kept in
 - `--effort <string>`: The effort of its Home session; default: the agent's own
 - `--template <string>`: Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in
 - `--enable <string>`: With --template, its rules to switch on, such as failed-check,weekly; default: none
+- `--advises <string>`: With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project
+- `--view <string>`: With a ticket template, watch this saved view independently of the chat project
 - `--connect-later`: With --template, make it though something it needs is not connected yet: its rules that are on start once it is
 - `--dry-run`: With --template, print what would be written and write nothing
 
 Example: `mesa bots create scout --project lantern-cove --purpose "Watch the tide-table issues"`
 
-### `mesa bots templates [--project <string>]`
+### `mesa bots templates [--project <string>] [--view <string>]`
 
 The templates a new bot can start from, Mesa's own and those in the profile folder's templates/bots/, each with what it does, its goal and rules, and whether this project has what it needs
 
 - `--project <string>`: The project the bot would work on; without one, a template that needs a project says so
+- `--view <string>`: Check ticket templates against this saved view
 
 Example: `mesa bots templates --project lantern-cove`
 
@@ -2539,6 +2557,18 @@ Merge a worker's branch into its parent's checkout with git merge --no-ff; on a 
 
 Example: `mesa merge b2c3d4e5`
 
+### `mesa merge preview <parent> <project> [workers...] [--inspect] [--check] [--expect <string>] [--id <string>] [--cancel <string>]`
+
+Combine selected workers' committed heads in a disposable checkout of the parent's project
+
+- `--inspect`: Only list revisions, skipped edits and possible overlaps
+- `--check`: Run the approved project check after a clean preview
+- `--expect <string>`: Require the revisions token from the inspected selection
+- `--id <string>`: Name this preview so it can be cancelled
+- `--cancel <string>`: Cancel the named preview
+
+Example: `mesa merge preview a1b2c3d4 lantern-cove b2c3d4e5 c3d4e5f6`
+
 ## wait
 
 ### `mesa wait [ids...] [--any] [--timeout <string>]`
@@ -2570,11 +2600,12 @@ Example: `mesa pr-events --deliver`
 
 ## report
 
-### `mesa report <kind> <text> [--files <string>] [--details <string>]`
+### `mesa report <kind> <text> [--files <string>] [--evidence <string>] [--details <string>]`
 
 Report your work to the session that started you: done, failed, or blocked (it must act), or ask it a question; it goes to your parent with Mesa's other child reports
 
 - `--files <string>`: The files it touched or made, comma separated
+- `--evidence <string>`: On done or failed, a JSON array of {criterion (1-based), result (passed or failed), revision (full clean HEAD), source (local file), assertion (observed behavior)}
 - `--details <string>`: A file with more than the report says; your parent gets its path, and reads it only if it needs to
 
 Example: `mesa report done "Counted 12 tide tables; none missing" --files docs/tides.md --details docs/tides-notes.md`
@@ -2638,13 +2669,14 @@ List the planned tasks, oldest first, with their graph and state; --ready only t
 
 Example: `mesa tasks --graph tides --ready`
 
-### `mesa tasks create [spec] [--graph <string>] [--deps <string>] [--coordinator <string>] [--spec-file <string>]`
+### `mesa tasks create [spec] [--graph <string>] [--deps <string>] [--coordinator <string>] [--criteria <string>] [--spec-file <string>]`
 
 Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
 
 - `--graph <string>`: The task graph it belongs to (default: default)
 - `--deps <string>`: The tasks it waits on, comma separated; each must exist
 - `--coordinator <string>`: The session that plans it, in place of yours
+- `--criteria <string>`: JSON array of {text, required?, kind?}. Only required checks hold dependents. Kind is test (default) or review
 - `--spec-file <string>`: A file holding the spec, in place of the spec argument
 
 Example: `mesa tasks create "Draw the tide chart" --graph tides --deps t-1a2b3c4d`
@@ -2654,6 +2686,12 @@ Example: `mesa tasks create "Draw the tide chart" --graph tides --deps t-1a2b3c4
 One task, with each task it waits on and that one's state, and each earlier attempt's worker and how it ended
 
 Example: `mesa tasks show t-1a2b3c4d`
+
+### `mesa tasks evidence <id> <results>`
+
+Add or replace checks for a task after testing or independent review. Pass the JSON array used by report --evidence
+
+Example: `mesa tasks evidence t-1a2b3c4d "$RESULTS"`
 
 ### `mesa tasks retry <id>`
 
@@ -2666,6 +2704,15 @@ Example: `mesa tasks retry t-1a2b3c4d`
 Cancel a pending or ready task; a running one needs its worker stopped first
 
 Example: `mesa tasks cancel t-1a2b3c4d`
+
+### `mesa tasks pins <id> [--pin <string>] [--unpin <string>]`
+
+Show the current project decisions for a task, or pin or unpin one by vault path
+
+- `--pin <string>`: Pin this project decision
+- `--unpin <string>`: Stop delivering this decision
+
+Example: `mesa tasks pins t-1a2b3c4d`
 
 ## gates
 
@@ -3154,11 +3201,14 @@ Example: `mesa prompt a1b2c3d4`
 
 ## answer
 
-### `mesa answer <session> [option] [--text <string>] [--prompt <string>] [--via <string>]`
+### `mesa answer <session> [option] [--text <string>] [--option <string>] [--question <string>] [--answers <string>] [--prompt <string>] [--via <string>]`
 
 Answer a waiting session's permission or question prompt as a person, with an option from mesa prompt or --text
 
 - `--text <string>`: A typed answer, where the question takes one; for a Structured session's permission, a denial with this reason
+- `--option <string>`: The option, as the argument gives it; several as 1,3 where the question takes them
+- `--question <string>`: Which question of a prompt that asks several this answers, from 1; the answers are sent once each has one
+- `--answers <string>`: Every question's answer at once, in order, as JSON: [{"option":"2"},{"option":"1,3","text":"a lamp"}]
 - `--prompt <string>`: The prompt id from mesa prompt; refused as stale when another one waits
 - `--via <string>`: Where the person answered, for the receipt: cli, app, phone; default cli
 
@@ -3202,10 +3252,17 @@ What Mesa decided and kept for you, and what happened next: each session's Momen
 
 Example: `mesa impact --project lantern-cove --days 30`
 
-### `mesa impact mark <moment> [--undo]`
+### `mesa impact mark <moment> [--reason <string>] [--lesson <string>] [--when <string>] [--path <string>] [--tool <string>] [--supersedes <string>] [--approve] [--undo]`
 
-Mark a Moment of mesa impact not right by its id from --json, or clear the mark
+Give feedback on a Moment, remember a scoped lesson or undo feedback
 
+- `--reason <string>`: Helpful, wrong, irrelevant or outdated (lowercase)
+- `--lesson <string>`: Preview a correction for this Moment or repeated failure
+- `--when <string>`: Task words that must all match
+- `--path <string>`: Require this project-relative path in the task
+- `--tool <string>`: Require this tool name in the task
+- `--supersedes <string>`: Replace this outdated lesson
+- `--approve`: Save the lesson and its scope for future prompts
 - `--undo`: Clear the mark
 
 Example: `mesa impact mark 01K7A2B3C4D5E6F7G8H9J0K1M2`
@@ -4682,7 +4739,7 @@ Read one vault item: a note with its properties, links, and backlinks, or its pr
 
 Example: `mesa vault read wiki/harbour-lights.md`
 
-### `mesa vault save decision [--project <string>] --title <string> --decision <string> --rationale <string> [--probability <string>] [--confidence <string>] [--supersedes <string>] [--session <string>]`
+### `mesa vault save decision [--project <string>] --title <string> --decision <string> --rationale <string> [--probability <string>] [--confidence <string>] [--review <string>] [--supersedes <string>] [--session <string>]`
 
 Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing
 
@@ -4692,6 +4749,7 @@ Save a decision and its rationale in wiki/decisions/, with one decision receipt;
 - `--rationale <string>` (required): Why it was decided
 - `--probability <string>`: Faro's probability of one option, <option>=<p>, from mesa decide; once per option
 - `--confidence <string>`: Faro's confidence, from 0 to 1, from mesa decide
+- `--review <string>`: Check the source review ID from vault tidy before superseding its decision
 - `--supersedes <string>`: The path of the earlier decision it replaces: both notes link each other, and search and context leave the earlier one out
 - `--session <string>`: The Mesa session it is from (default: the Mesa window this runs in, on the project)
 
@@ -4731,10 +4789,28 @@ Find the vault's current knowledge with every word in it, or half the content wo
 
 Example: `mesa vault search harbour lights --project tide`
 
-### `mesa vault tidy [--project <string>]`
+### `mesa vault cite <note> <snapshot> <paragraph> [--decision-version <string>] [--fingerprint <string>]`
 
-List the notes to consider archiving, each with why: a newer decision replaced it, or it repeats another note. Changes nothing
+Attach an imported snapshot and its passage number (vault read --json, starting at 1) to a decision in its project
 
+- `--decision-version <string>`: Require the same decision preview returned by vault read
+- `--fingerprint <string>`: Require the same snapshot preview returned by vault read
+
+Example: `mesa vault cite wiki/decisions/gate.md raw/web/rules/2026-01-01T1200.md 1`
+
+### `mesa vault review <id> <action> [--by <string>]`
+
+Confirm or dismiss a source review from vault tidy, or supersede one conflicting decision with the other
+
+- `--by <string>`: For supersede, the decision to keep from the pair
+
+Example: `mesa vault review 3f9a1c5e7b20 confirm`
+
+### `mesa vault tidy [--reviews-only] [--project <string>]`
+
+List source reviews and notes to consider archiving. Changes nothing
+
+- `--reviews-only`: Check cited decisions without looking for notes to archive
 - `--project <string>`: Only the notes of this project
 
 Example: `mesa vault tidy --project tide`
