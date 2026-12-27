@@ -26,7 +26,7 @@ For pushes the start is the Mac event, excluding the synthetic agent's delay. An
 
 ## Relay breakdown
 
-Estimated medians in ms. Only completed calls with one request and one reply, adjacent Broker IDs and matching frame sizes at the tap qualify. The report omits discovery, overlapping pushes and multipart calls from this table and from clock calibration. It estimates clock offsets from the fastest qualifying trip. The inbound hops include Broker work. These are separate medians, so their sum can differ from the median total.
+Estimated medians in ms. Only completed calls with one request and one reply, adjacent Broker IDs and matching frame sizes at the tap qualify. New traces match the RPC identifier. The report omits discovery, ambiguous exchanges and multipart calls from this table and from clock calibration. It estimates clock offsets from the fastest qualifying trip. The inbound hops include Broker work. These are separate medians, so their sum can differ from the median total.
 
 | Call | Phone to Broker | Broker to Mac | Mac work | Mac to Broker | Broker to phone |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -36,7 +36,7 @@ Estimated medians in ms. Only completed calls with one request and one reply, ad
 | Changes | 24 | 26 | 168 | 25 | 26 |
 | Send | 25 | 24 | 397 | 28 | 22 |
 
-The original HTTP control did not verify response status. Treat these historical timings as unverified. It saw 9 ms to the edge, 15 to the Worker, 70 for a read-only object request and 69 with a write. The preceding run saw 13, 17, 57 and 74 ms. This cannot isolate the cost of persisting a box. Neither the object location nor its internal timings are known.
+A repeat with HTTP status checks on December 26 gave these upper medians across four passes. Edge 16 ms, Worker 24 ms, unauthorized object read 61 ms (expected 401), authenticated object request 105 ms. The last two exercise different paths, so the difference cannot isolate the cost of persisting a box. Neither the object location nor its internal timings are known. This replaces the original controls that discarded HTTP status.
 
 ## Silent relay interruption
 
@@ -53,6 +53,8 @@ An earlier attempt without a fault in the tap log was discarded. This run used t
 
 ## Still to measure
 
+For a fresh measurement, build core, choose a new throwaway MESA_PROFILE and an absolute private MEASURE_DIR, and use the seed and tap commands in scripts/phone/mac-side.mjs. Set HOME="$MEASURE_DIR/home" for the Mac's Mesa commands, including pairing, status and unpairing. Use the loopback tap only for the Mac. When joining on the phone side set MEASURE_BROKER to the deployed Broker origin. Existing profile data from the earlier trial stays in its original location.
+
 Leave #1325 open. Use a second laptop on a cellular hotspot with the Mac at home. Use only the disposable pairing, keep its files private and stop the first phone client. Run the following with core built, MESA_PROFILE set to the throwaway name and MEASURE_DIR set to its private measurement folder. On the Mac keep the loopback tap running. Copy only the measurement result back for the report.
 
 ```sh
@@ -64,6 +66,6 @@ Check list within 2 s, median under 500 ms, long session within 3 s and 50 calls
 
 ## Watch traffic
 
-A partial two-minute relay watch on December 26, with one renewal per minute and no injected replies, recorded 9 sends and 13 acknowledgements from the phone and 13 sends and 9 acknowledgements from the Mac. That run omitted Inbox refreshes. For that smaller workload it extrapolates to 1,320 inbound WebSocket frames per hour for the pair, before reconnects. The original summary counted the watch interval as a failed call because it had no duration field. The frame log covers 120 seconds and the script now reports the interval separately.
+A two-minute relay watch on December 26 included Inbox, one renewal per minute and no injected replies. The phone sent 11 messages and 15 acknowledgements, the Mac 15 messages and 11 acknowledgements. This is 52 frames into the Broker in 120 seconds. It extrapolates to 1,560 inbound WebSocket frames per hour for the pair, before reconnects. The previous trial omitted Inbox and gave 1,320.
 
-Frames are not a billable request count. One frame per request would use 1.32% of a 100,000 request daily allowance in one hour. Actual Broker request accounting and an active hour with changing sessions still need verification.
+Frames are not a billable request count. One frame per request would use 1.56% of a 100,000 request daily allowance in one hour. Actual Broker request accounting and an active hour with changing sessions still need verification.
