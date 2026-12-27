@@ -168,6 +168,13 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
     } = source(call, &entries, prior, &history)?;
     let invalid = |why: &str| crate::cli::output::usage_error(json, why);
     let lesson = call.values.given("lesson");
+    if lesson
+        && ["lesson", "when", "tool", "path", "reason", "supersedes"]
+            .iter()
+            .any(|k| call.values.values(k).len() > 1)
+    {
+        return Err(invalid("Supply each lesson field only once"));
+    }
     let reason = call.values.value("reason");
     if (undo && (lesson || reason.is_some()))
         || (!lesson
@@ -217,7 +224,12 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
     }
     let project = row["project"].as_str().unwrap_or_default().to_owned();
     let sessions = context::path_of(call, "sessions");
-    if !lessons::can_remember(Path::new(&sessions), row["session"].as_str(), &project) {
+    if !lessons::can_remember(
+        Path::new(&sessions),
+        row["session"].as_str(),
+        &project,
+        &mut Default::default(),
+    ) {
         return Err(invalid("This conversation is not eligible for lessons"));
     }
     let config = crate::profile::config::loaded(call)?;

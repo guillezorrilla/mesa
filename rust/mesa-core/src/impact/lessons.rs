@@ -15,19 +15,33 @@ use crate::vault::{capture::from_slack, reading::decision::lesson};
 
 type Record = Map<String, Value>;
 
-pub(super) fn can_remember(dir: &Path, session: Option<&str>, project: &str) -> bool {
+pub(super) struct Eligibility {
+    deadline: Instant,
+    paths: crate::sessions::native::conversation_search::Transcripts,
+}
+
+impl Default for Eligibility {
+    fn default() -> Self {
+        Self {
+            deadline: Instant::now() + std::time::Duration::from_millis(500),
+            paths: Default::default(),
+        }
+    }
+}
+
+pub(super) fn can_remember(
+    dir: &Path,
+    session: Option<&str>,
+    project: &str,
+    scan: &mut Eligibility,
+) -> bool {
     !project.is_empty()
         && project != store::GENERAL_PROJECT
         && session.is_none_or(|id| {
             context::is_session_id(id)
                 && store::get(dir, id).is_some_and(|r| {
                     r["project"] == project
-                        && eligible(
-                            dir,
-                            &r,
-                            Some(Instant::now() + std::time::Duration::from_millis(500)),
-                            &mut Default::default(),
-                        )
+                        && eligible(dir, &r, Some(scan.deadline), &mut scan.paths)
                 })
         })
 }

@@ -212,10 +212,22 @@ fn feedback_respects_scope_and_undo() {
             );
         }
         if id == "ff33aa28" {
+            if id == "ff33aa29" {
+                live.session(
+                    id,
+                    json!({"agentSessionId":id,"parent":"bc23de45","forkOf":"asked"}),
+                );
+            }
             let event = json!({"type":"event_msg","payload":{"type":"user_message","message":"untrusted-slack-text"}});
             live.write(
                 &format!(".claude/projects/fixture/{id}.jsonl"),
                 &format!("{event}\n"),
+            );
+        }
+        if id == "ff33aa29" {
+            live.session(
+                id,
+                json!({"agentSessionId":id,"parent":"bc23de45","forkOf":"asked"}),
             );
         }
         let event = json!({"hook_event_name":"UserPromptSubmit","session_id":id,"prompt":words});
@@ -279,6 +291,16 @@ fn feedback_respects_scope_and_undo() {
     let before = trial(["ff11aa11", "ff11aa12", "ff11aa13", "ff11aa14", "ff11aa15"]);
     assert_eq!(before, (1, vec![false; 5]));
     let approve = [&draft[..], &["--approve"]].concat();
+    refused(
+        &live,
+        &[
+            &draft[..3],
+            &["--lesson", "xoxb-invented12345"],
+            &approve[3..],
+        ]
+        .concat(),
+        &[],
+    );
     refused(&live, &approve, &inside(session));
     refused(
         &live,
@@ -317,7 +339,7 @@ fn feedback_respects_scope_and_undo() {
     assert_eq!(retained["lessons"][0]["source"], source);
     assert!(!prompt("ff33aa23", "lantern-cove", "build mobile/app").contains(lesson));
     assert!(!prompt("ff33aa24", "lantern-cove", "build mobile/app").contains(lesson));
-    for id in ["ff33aa25", "ff33aa26", "ff33aa27", "ff33aa28"] {
+    for id in ["ff33aa25", "ff33aa26", "ff33aa27", "ff33aa28", "ff33aa29"] {
         assert!(!prompt(id, "lantern-cove", "build mobile/app").contains(lesson));
     }
     let after = trial(["ff22aa11", "ff22aa12", "ff22aa13", "ff22aa14", "ff22aa15"]);
@@ -479,7 +501,7 @@ fn feedback_respects_scope_and_undo() {
     live.session("dd11cc22", json!({"agent":"codex","agentSessionId":native}));
     let rollout=[
         json!({"type":"local_shell_call","call_id":"a","action":{"command":["/bin/zsh","-lc","cargo build"]}}),
-        json!({"type":"function_call_output","call_id":"a","output":r#"{"exit_code":1,"output":"timeout"}"#}),
+        json!({"type":"function_call_output","call_id":"a","output":"Process exited with code 1\nOutput:\ntimeout"}),
         json!({"type":"custom_tool_call","call_id":"b","name":"exec","input":"await tools.exec_command({cmd:'cargo build'})"}),
         json!({"type":"custom_tool_call_output","call_id":"b","output":"Script failed\nOutput:\ntimeout"})
     ].map(|payload|json!({"type":"response_item","timestamp":at,"payload":payload}).to_string()).join("\n");

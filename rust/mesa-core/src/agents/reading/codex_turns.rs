@@ -101,6 +101,14 @@ fn exit_failed(output: &str) -> bool {
             })
             .collect()
     };
+    for line in head.lines().take_while(|line| *line != "Output:") {
+        if let Some(code) = line
+            .strip_prefix("Process exited with code ")
+            .and_then(|s| s.trim().parse::<i32>().ok())
+        {
+            return code != 0;
+        }
+    }
     let mut rest = head.as_str();
     while let Some(at) = rest.find("\"exit_code\"") {
         rest = &rest[at + 11..];

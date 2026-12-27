@@ -457,6 +457,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         marks.entry(id).or_insert(legacy);
     }
     let mut eligible = HashMap::new();
+    let mut scan = super::lessons::Eligibility::default();
     let mut apply = |moment: &mut Map<String, Value>, id: &str| {
         if let Some(mark) = marks.get(id)
             && let Some(reason) = mark.text("mark")
@@ -470,7 +471,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
                 && mark.text("project").is_some_and(|p| {
                     let session = mark.text("session");
                     *eligible.entry((session, p)).or_insert_with(|| {
-                        super::lessons::can_remember(Path::new(&sessions), session, p)
+                        super::lessons::can_remember(Path::new(&sessions), session, p, &mut scan)
                     })
                 })
             {

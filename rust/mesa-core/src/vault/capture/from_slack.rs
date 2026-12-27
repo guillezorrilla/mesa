@@ -90,6 +90,15 @@ pub(crate) fn asked_before(
             }
         }
         seen.push(id);
+        if deadline.is_some() && r.contains_key("forkOf") {
+            // The inherited part of a fork may only exist in its parent's transcript.
+            let parent = crate::sessions::native::chat::fork_parent(dir, &r)?;
+            if parent.get("agent") != r.get("agent") || parent.contains_key("bot") {
+                return None;
+            }
+            at = Some(parent);
+            continue;
+        }
         at = match text("handoffFrom").or(text("resumedFrom")) {
             Some(from) => {
                 let previous = crate::sessions::record::store::find(dir, from)?.ok()?;

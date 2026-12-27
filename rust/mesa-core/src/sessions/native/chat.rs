@@ -455,16 +455,20 @@ pub(crate) fn chat_of(
 
 /// The session whose conversation `record`'s is a fork of, for an agent whose fork's transcript
 /// starts at the fork (Codex, Antigravity); Claude Code's has the messages before it too.
+pub(crate) fn fork_parent(dir: &Path, record: &Map<String, Value>) -> Option<Map<String, Value>> {
+    let parent = record.get("parent")?.as_str()?;
+    let native = record.get("forkOf")?;
+    crate::sessions::record::store::get(dir, parent)
+        .filter(|p| p.get("agentSessionId") == Some(native))
+}
+
 fn forked_from(call: &Call, record: &Map<String, Value>) -> Option<Map<String, Value>> {
     let native = record
         .get("forkOf")
         .filter(|_| record["agent"] != "claude")?;
     let sessions = crate::profile::context::path_of(call, "sessions");
-    let parent = record.get("parent").and_then(Value::as_str);
-    let parent =
-        parent.and_then(|id| crate::sessions::record::store::get(Path::new(&sessions), id));
     // Its parent may have been removed, or be in another conversation since: the transcript is there.
-    let same = parent.filter(|p| p.get("agentSessionId") == Some(native));
+    let same = fork_parent(Path::new(&sessions), record);
     let mut from = same.unwrap_or_else(|| {
         let mut from = record.clone();
         from.shift_remove("forkOf");

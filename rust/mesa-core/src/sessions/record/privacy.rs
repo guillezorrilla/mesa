@@ -76,6 +76,8 @@ pub(crate) fn protect_with_lock(
                     "bot",
                     "resumedFrom",
                     "handoffFrom",
+                    "parent",
+                    "forkOf",
                 ]
                 .iter()
                 .any(|k| record.get(*k) != verified.get(*k)))
