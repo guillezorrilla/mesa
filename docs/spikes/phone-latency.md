@@ -35,6 +35,54 @@ On December 26 the optimized Mac listener from 0a154d697 pushed each changed wor
 
 Both medians fell below one second. Individual changes still took longer. The listener wakes on file changes, combines bursts and skips desktop-only work such as Git line counts. Periodic reads still catch missed events. In the repeat runs the phone send command queued work instead of triggering the invented agent, so the driver typed the same marker in its test terminal. The measured interval excludes that input step and the agent's delay. A separate paired CLI fixture checks the watcher gets only the changed worker. These are listener-to-client measurements, without a rendering time.
 
+## Connection and transcript follow-up, #1327
+
+December 26, 2026. A release listener with #1802 and #1327 ran on the same Mac. After one cold discovery (1,453 ms to list, mixed route), the client kept the verified address in memory across four opens. Each first list used the LAN, median 97 ms, maximum 116 ms. The next 50 LAN list calls took 24 / 35 ms. No phone Keychain or rendering time is included.
+
+### Relay client in Docker
+
+A Linux ARM64 client in Docker Desktop used the deployed relay from the same home connection. The delay trial held back client WebSocket messages 75 ms each way and delayed the open notification 150 ms. No drops, throttling or radio handoff were simulated. Each entry is median / maximum in ms. Each of the four runs completed all 88 samples.
+
+| Operation | n | Home before | Home after | Added delay before | Added delay after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First list | 5 | 349 / 653 | 348 / 1377 | 816 / 1205 | 923 / 1960 |
+| Consecutive lists | 50 | 128 / 213 | 128 / 228 | 279 / 638 | 295 / 1501 |
+| Interleaved list | 5 | 422 / 516 | 458 / 844 | 651 / 710 | 486 / 610 |
+| Short conversation | 5 | 159 / 210 | 133 / 158 | 291 / 361 | 285 / 398 |
+| 7 MB transcript | 5 | 151 / 205 | 201 / 318 | 338 / 484 | 295 / 397 |
+| Prompt | 5 | 141 / 173 | 166 / 217 | 292 / 297 | 281 / 406 |
+| Changes | 5 | 273 / 310 | 522 / 614 | 447 / 528 | 439 / 1053 |
+| Send | 5 | 449 / 599 | 874 / 1052 | 624 / 751 | 744 / 1653 |
+| 400 KB picture | 3 | 912 / 924 | 1404 / 1441 | 1051 / 1064 | 1369 / 1616 |
+
+With added delay, all five first lists arrived inside two seconds, the consecutive list median was below 500 ms, all five long reads took under three seconds, and none of 50 consecutive calls timed out. The separate sends and pictures still exceed 500 ms at the median. Several maxima increased under concurrent build load. These trials do not establish a general relay speedup or cellular performance.
+
+### Watch delivery and recovery
+
+A 7 MB invented transcript gained one turn. The regression read 16,463 bytes, including a 16 KiB overlap to catch recent rewrites. It compared the resulting phone detail with a fresh read. File replacement and shrinking reset the reader. A writer that edits older content outside the overlap while growing the same file can still require a fresh watch.
+
+With the 200 ms write debounce, under concurrent compilation, eight 7 MB pushes took 1261 / 1802 ms relay and 915 / 1006 ms direct. With a 50 ms debounce and the same 500 ms limit between pushes, eight took 968 / 1359 and 785 / 1064. Then the client with the network handoff fixes ran direct first, 16 events per cell. The same invented terminal driver and Mac event markers as the board retest were used.
+
+| Watch | Original relay | Repeat relay | Original direct | Repeat direct |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 916 / 1384 | 808 / 1159 | 833 / 1291 | 659 / 1017 |
+| 7 MB | 979 / 1388 | 788 / 1144 | 751 / 875 | 756 / 1221 |
+
+The long relay median improved by 191 ms. The direct median missed the original by 5 ms and its maximum increased. Host load differed across runs, so the smaller read alone does not establish an end-to-end improvement on both paths.
+
+In a separate local Wrangler test the Broker still answered the phone while simulated Mac heartbeats stopped. The phone reported the Mac unavailable 9.803 seconds later. This measures the local upgraded protocol. The deployed Broker was unchanged.
+
+### Avoiding repeated process scans
+
+A final repeat used the same 16 synthetic replies per cell, direct first. During a burst, the phone can use the last Claude process list for up to five seconds as a provisional input. Newer hooks take precedence. The provisional read cannot reconcile starts or exits. The normal 15 second fallback is outside that window.
+
+| Watch | Original relay | Final relay | Original direct | Final direct |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 916 / 1384 | 710 / 919 | 833 / 1291 | 544 / 832 |
+| 7 MB | 979 / 1388 | 662 / 912 | 751 / 875 | 635 / 1305 |
+
+All 64 updates arrived. The long-session medians improved by 317 ms over the relay and 116 ms direct compared with the original home sample. The direct maximum was worse. These medians describe consecutive changes a few seconds apart. A single reply after a quiet period can still require a new process scan.
+
 ## Relay breakdown
 
 Estimated medians in ms. Only completed calls with one request and one reply, adjacent Broker IDs and matching frame sizes at the tap qualify. New traces match the RPC identifier. The report omits discovery, ambiguous exchanges and multipart calls from this table and from clock calibration. It estimates clock offsets from the fastest qualifying trip. The inbound hops include Broker work. These are separate medians, so their sum can differ from the median total.
