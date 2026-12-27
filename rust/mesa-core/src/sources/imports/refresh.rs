@@ -360,8 +360,8 @@ fn import(
         }
     }
     // Publish under the review lock, outside network fetches and agent calls.
-    let mut snaps = match crate::vault::lock::with_vault_lock(Path::new(vault), || {
-        let mut snaps: Vec<Snap> = Vec::new();
+    let mut snaps: Vec<Snap> = Vec::new();
+    let published = crate::vault::lock::with_vault_lock(Path::new(vault), || {
         for (r, item) in &items {
             let snapshot = crate::sources::imports::snapshots::write(
                 vault,
@@ -378,11 +378,18 @@ fn import(
                 snapshot,
             });
         }
-        Some(snaps)
-    }) {
-        Ok(rows) => rows?,
-        Err(f) => return Some(Err(f)),
-    };
+        Some(())
+    });
+    if !matches!(published, Ok(Some(()))) {
+        let failure = published
+            .err()
+            .unwrap_or_else(|| Failure::internal("Could not write the imported snapshot"));
+        let remaining: Vec<_> = items[snaps.len()..]
+            .iter()
+            .map(|(r, _)| r.url.clone())
+            .collect();
+        return unavailable(&remaining, &unchanged, failure);
+    }
     let fetched = snaps.len();
     let mut retried: Vec<String> = Vec::new();
     if owed {

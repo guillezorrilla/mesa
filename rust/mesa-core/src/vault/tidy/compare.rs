@@ -217,6 +217,13 @@ impl Scan {
             }
             supported.push(decision);
         }
+        for review in &mut reviews {
+            let version = hash(review.to_string().as_bytes());
+            review["preview"] = json!(format!(
+                "{}@{version}",
+                review["id"].as_str().unwrap_or_default()
+            ));
+        }
         reviews
     }
 }

@@ -1,10 +1,25 @@
 //! Match a cited paragraph across revisions of one imported item.
 use std::collections::{HashMap, HashSet};
 
+// A pair of sections can exchange values without introducing any new words.
+fn swapped(was: &[&str], at: usize, now: &[&str]) -> bool {
+    was.len() == now.len()
+        && at > 0
+        && was[at - 1] == now[at - 1]
+        && was[at] != now[at]
+        && was
+            .iter()
+            .enumerate()
+            .any(|(i, p)| i > 0 && was[i - 1] == now[i - 1] && *p == now[at] && now[i] == was[at])
+}
+
 /// A unique paragraph may move. If identical text occurs twice, check the selected
 /// occurrence against its neighbours instead of accepting the other occurrence.
 pub(super) fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
     let text = was[at];
+    if swapped(was, at, now) {
+        return false;
+    }
     if was == now {
         return true;
     }
@@ -132,6 +147,9 @@ fn similarity(a: &str, b: &str) -> f64 {
 /// Never present a surviving neighbour as the replacement for a deleted paragraph.
 pub(super) fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize> {
     let old = remaining(was, now);
+    if swapped(was, at, now) {
+        return Some(at + 1);
+    }
     // A replacement can repeat wording that another section already used.
     let range = section(was, at, now, &old);
     if range.len() == 1 && old[was[at]] == 0 && similarity(was[at], now[range.start]) >= super::BODY

@@ -571,6 +571,8 @@ fn source_changes_flag_dependent_decisions() {
     let twice = change(2);
     assert_eq!(once["reviews"].as_array().unwrap().len(), 1);
     assert_eq!(twice["reviews"][0]["id"], once["reviews"][0]["id"]);
+    let stale = once["reviews"][0]["preview"].as_str().unwrap();
+    refused(&live, &["vault", "review", stale, "confirm"], &[]);
     let before = all(&live);
     let changed = reviews();
     assert_eq!(changed, twice["reviews"]);
@@ -934,6 +936,24 @@ fn conflicting_sources_need_an_explicit_choice() {
         .filter(|r| r["path"] == limits && r["reason"] == "changed")
         .count();
     assert_eq!(limits_changed, 2);
+    let binary = |text: &str| text.replace("Limit 12", "Allow").replace("Limit 6", "Deny");
+    std::fs::remove_file(at(&live, limits)).unwrap();
+    put(
+        &live,
+        limits,
+        1,
+        &note("decision", "", "# Limits\n\nEast.\n"),
+    );
+    put(&live, repeated_path, 3, &binary(&east));
+    run(&["vault", "cite", limits, repeated_path, "2"]);
+    put(&live, latest, 4, &binary(&swapped));
+    assert!(
+        reviews()
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["path"] == limits && r["after"]["passage"] == "Deny")
+    );
     for path in [limits, latest, repeated_path] {
         std::fs::remove_file(at(&live, path)).unwrap();
     }

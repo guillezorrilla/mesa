@@ -9,7 +9,7 @@ pub(crate) fn pending(vault: &str, id: &str) -> Result<Value, Failure> {
     crate::profile::context::person_only("Reviewing a decision")?;
     reviews(vault, None)?
         .into_iter()
-        .find(|r| r["id"] == id)
+        .find(|r| r["id"] == id || r["preview"] == id)
         .ok_or_else(|| {
             Failure::new(
                 "conflict",

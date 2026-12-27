@@ -22,7 +22,8 @@ export function useSourceReview(
     if (!choice) return;
     const fields = new FormData(form);
     const text = (key: string) => String(fields.get(key) ?? '').trim();
-    const { id, project, path } = review;
+    const { project, path } = review;
+    const id = review.preview ?? review.id;
     start(async () => {
       const result =
         choice === 'supersede' && !review.other

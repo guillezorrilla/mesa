@@ -37,6 +37,7 @@ export type SourcePassage =
 
 export type SourceReview = {
   id: string;
+  preview?: string;
   project: string;
   path: string;
   title: string;

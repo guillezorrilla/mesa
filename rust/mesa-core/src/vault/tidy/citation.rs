@@ -38,12 +38,15 @@ pub(crate) fn preserve(
     Ok(())
 }
 
+fn decision_path(vault: &str, path: &str) -> bool {
+    (path.starts_with("wiki/") || path.starts_with("projects/"))
+        && path.ends_with(".md")
+        && plain(vault, path)
+}
+
 pub(super) fn decision(vault: &str, path: &str) -> Result<crate::vault::save::Note, Failure> {
     let refused = || Failure::usage("Choose a current project decision written by Mesa");
-    if !(path.starts_with("wiki/") || path.starts_with("projects/"))
-        || !path.ends_with(".md")
-        || !plain(vault, path)
-    {
+    if !decision_path(vault, path) {
         return Err(refused());
     }
     let (fields, body) = existing(Path::new(vault), path)
@@ -161,8 +164,7 @@ pub(crate) fn enrich(vault: &str, path: &str, read: &mut Map<String, Value>) {
         })
         .collect();
     let can_cite = !read.contains_key("supersededBy")
-        && (path.starts_with("wiki/") || path.starts_with("projects/"))
-        && plain(vault, path)
+        && decision_path(vault, path)
         && f["locked"] != true
         && f["project"] == project;
     let version = hash(read["body"].as_str().unwrap_or_default().as_bytes());

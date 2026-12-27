@@ -112,8 +112,15 @@ fn scan(
 ) -> Result<(Vec<Candidate>, Vec<Value>), Failure> {
     let mut scan = compare::Scan::default();
     crate::vault::scope::folder_failure(vault)?;
-    let items = crate::vault::reading::list::inventory_all(vault)
-        .ok_or_else(|| Failure::internal(crate::vault::reading::list::unlisted(vault)))?;
+    let inventory = |roots: &[&str]| {
+        crate::vault::reading::list::inventory_under(vault, roots)
+            .ok_or_else(|| Failure::internal(crate::vault::reading::list::unlisted(vault)))
+    };
+    let mut items = if reviews_only {
+        inventory(&["wiki", "projects"])?
+    } else {
+        inventory(&[])?
+    };
     if reviews_only
         && !items.iter().any(|item| {
             item.contains_key("hasCitations")
@@ -121,6 +128,9 @@ fn scan(
         })
     {
         return Ok((vec![], vec![]));
+    }
+    if reviews_only {
+        items.extend(inventory(&["raw", "receipts"])?);
     }
     let paths: Vec<&str> = items.iter().filter_map(|i| i["path"].as_str()).collect();
     let index = (!reviews_only).then(|| crate::vault::reading::links::index(&paths));

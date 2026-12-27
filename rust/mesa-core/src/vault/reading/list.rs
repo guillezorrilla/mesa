@@ -119,8 +119,12 @@ pub(crate) fn inventory(vault: &str) -> Option<Vec<Map<String, Value>>> {
 /// unavailable one (a link out of scope or to a folder, a folder or file that does not open) with
 /// why.
 pub(crate) fn inventory_all(vault: &str) -> Option<Vec<Map<String, Value>>> {
+    inventory_under(vault, &[])
+}
+
+pub(crate) fn inventory_under(vault: &str, roots: &[&str]) -> Option<Vec<Map<String, Value>>> {
     let mut items = Vec::new();
-    walk(vault, "", &mut items)?;
+    walk(vault, "", &mut items, roots)?;
     items.sort_by(|a, b| {
         let key = |i: &Map<String, Value>| i["path"].as_str().unwrap_or_default().to_owned();
         key(a).encode_utf16().cmp(key(b).encode_utf16())
@@ -157,7 +161,7 @@ pub(crate) fn decisions(vault: &str) -> Option<Vec<Map<String, Value>>> {
         return None;
     }
     let mut items = Vec::new();
-    walk(vault, path, &mut items)?;
+    walk(vault, path, &mut items, &[])?;
     if items
         .iter()
         .any(|item| item["path"] == path && item.contains_key("unavailable"))
@@ -170,7 +174,12 @@ pub(crate) fn decisions(vault: &str) -> Option<Vec<Map<String, Value>>> {
 
 /// Every item under `folder`, its internals aside; a folder that does not open is one unreadable
 /// item, the vault's own root an error (`None`).
-fn walk(vault: &str, folder: &str, items: &mut Vec<Map<String, Value>>) -> Option<()> {
+fn walk(
+    vault: &str,
+    folder: &str,
+    items: &mut Vec<Map<String, Value>>,
+    roots: &[&str],
+) -> Option<()> {
     let root = Path::new(vault);
     let children = match fs::read_dir(root.join(folder)) {
         Ok(children) => children,
@@ -184,7 +193,9 @@ fn walk(vault: &str, folder: &str, items: &mut Vec<Map<String, Value>>) -> Optio
     for child in children {
         let child = child.ok()?;
         let name = child.file_name().into_string().ok()?;
-        if crate::vault::scope::is_internal(&name) {
+        if (!roots.is_empty() && !roots.contains(&name.as_str()))
+            || crate::vault::scope::is_internal(&name)
+        {
             continue;
         }
         let path = if folder.is_empty() {
@@ -194,7 +205,7 @@ fn walk(vault: &str, folder: &str, items: &mut Vec<Map<String, Value>>) -> Optio
         };
         let kind = child.file_type().ok()?;
         if kind.is_dir() {
-            walk(vault, &path, items)?;
+            walk(vault, &path, items, &[])?;
         } else {
             items.push(entry(vault, path, kind.is_symlink())?);
         }
