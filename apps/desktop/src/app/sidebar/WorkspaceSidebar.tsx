@@ -10,6 +10,7 @@ import { useSessionSelection } from '@/features/sessions/selection/useSessionSel
 import { sidebarGroups, sidebarOrder } from '@/features/sessions/sidebar/sidebarGroups';
 import { useUnfoldOnNewSession } from '@/features/sessions/sidebar/useUnfoldOnNewSession';
 import type { SessionLocation } from '@/features/sessions/start/useStartSession';
+import { useToggleSet } from '@/lib/useToggleSet';
 import { useKeptWidth } from '@/lib/window/useKeptWidth';
 import type { ReviewsView, WorkspaceView } from '@/lib/window/workspaceView';
 import { railProjects } from './rail/railProjects';
@@ -67,6 +68,7 @@ export function WorkspaceSidebar(props: {
   const { view, onView, collapsed } = props;
   const [closedProjects, setClosedProjects] = useState<string[]>([]);
   const [compactSessions, setCompactSessions] = useState<string[]>([]);
+  const [foldedCrew, toggleCrew] = useToggleSet();
   const [width, setWidth] = useKeptWidth('mesa.sidebar.width', SIDEBAR_WIDTH);
   const places = useSidebarPlaces(props);
   const bots = useBotsContext()?.bots;
@@ -154,6 +156,8 @@ export function WorkspaceSidebar(props: {
           onToggleProject={(name) => setClosedProjects((current) => toggled(current, name))}
           compactSessions={compactSessions}
           onToggleCompact={(id) => setCompactSessions((current) => toggled(current, id))}
+          foldedCrew={foldedCrew}
+          onToggleCrew={toggleCrew}
           chosen={selection.ids}
           onSelection={selection.apply}
           onArchiveSessions={props.onArchiveSessions}

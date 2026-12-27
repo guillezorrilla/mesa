@@ -12,6 +12,7 @@ import {
   PROJECTS,
   renderWithMesa,
 } from '@/lib/testing';
+import { useToggleSet } from '@/lib/useToggleSet';
 import { useSessions } from '../useSessions';
 import { SessionsSection } from './SessionsSection';
 import { sidebarGroups, sidebarOrder } from './sidebarGroups';
@@ -26,6 +27,7 @@ const worker = (id: string, name: string) =>
 
 /** The sidebar's sessions over the app's own look (useSessions), as the sidebar reads it. */
 function Sidebar(props: { names?: boolean }) {
+  const [foldedCrew, toggleCrew] = useToggleSet();
   const { data } = useSessions(props.names);
   const groups = sidebarGroups(PROJECTS, data ?? []);
   return (
@@ -42,6 +44,8 @@ function Sidebar(props: { names?: boolean }) {
       onToggleProject={() => {}}
       compactSessions={[]}
       onToggleCompact={() => {}}
+      foldedCrew={foldedCrew}
+      onToggleCrew={toggleCrew}
       chosen={[]}
       onSelection={() => {}}
     />
