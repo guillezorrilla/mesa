@@ -20,20 +20,27 @@ const mac = readFileSync(join(dir, 'mac.jsonl'), 'utf8')
   .trim()
   .split('\n')
   .map((l) => JSON.parse(l));
-const landed = new Map(mac.filter((f) => f.mark).map((f) => [f.mark, f.t]));
+const landed = new Map(
+  mac.filter((f) => f.mark && (f.kind === 'land' || f.kind === 'board')).map((f) => [f.mark, f.t]),
+);
 const taken = mac.filter((f) => f.way === 'in' && f.frame === 'msg');
 const sent = mac.filter((f) => f.way === 'out' && f.frame === 'send');
 
 /** One relay call's times, when its request and answer are both on the Mac's side too. */
 function trip(call, frames) {
-  const within = frames.filter((f) => f.relay && f.t >= call.from && f.t <= call.to);
-  const out = within.find((f) => f.way === 'out' && f.frame === 'send');
-  const answers = within.filter((f) => f.way === 'in' && f.frame === 'msg' && f.t > out?.t);
-  if (!answers.length) return undefined;
-  const asked = taken.filter((f) => f.id < answers[0].id).at(-1);
-  const back = asked && sent.find((f) => f.t > asked.t);
-  if (!back || asked.id !== answers[0].id - 1) return undefined;
-  const [first, last] = [answers[0], answers.at(-1)];
+  // The tap sees only envelope metadata. Only a single request and a single reply in a
+  // completed RPC are unambiguous. Omit discovery, retries, pushes and multipart transfers.
+  if (call.mark || call.ms === undefined) return;
+  const within = frames.filter(
+    (f) => f.t >= call.from && f.t <= call.to && (f.frame === 'send' || f.frame === 'msg'),
+  );
+  if (within.length !== 2) return;
+  const [out, first] = within;
+  if (!out.relay || !first.relay || out.way !== 'out' || first.way !== 'in') return;
+  const asked = taken.find((f) => f.id === first.id - 1);
+  if (!asked || asked.size !== out.size) return;
+  const back = sent.find((f) => f.t > asked.t);
+  if (!back || back.size !== first.size) return;
   return {
     phoneSent: out.t,
     brokerTook: Date.parse(asked.at),
@@ -41,9 +48,6 @@ function trip(call, frames) {
     macSent: back.t,
     brokerBack: Date.parse(first.at),
     phoneGot: first.t,
-    parts: answers.length,
-    brokerParts: Date.parse(last.at) - Date.parse(first.at),
-    rest: last.t - first.t,
   };
 }
 const quickest = (trips, round, off) => off(trips.toSorted((a, b) => round(a) - round(b))[0]);
@@ -53,7 +57,9 @@ for (const name of names) {
   const { results, frames } = JSON.parse(readFileSync(join(dir, name), 'utf8'));
   const calls = Object.entries(results).map(([call, times]) => [
     call,
-    times.filter((each) => !each.error).flatMap((each) => trip(each, frames) ?? []),
+    (call === 'after a dead socket' ? [] : times)
+      .filter((each) => !each.error)
+      .flatMap((each) => trip(each, frames) ?? []),
   ]);
   const all = calls.flatMap(([, trips]) => trips);
   const ahead = (round, off) => (all.length ? quickest(all, round, off) : 0);
@@ -67,6 +73,20 @@ for (const name of names) {
   );
   console.log(`\n${name}\n`);
   for (const [what, times] of Object.entries(results)) {
+    if (what === 'after a dead socket') {
+      const fault = mac.find(
+        (f) => f.kind === 'dead' && f.sockets > 0 && f.mark && f.mark === times[0]?.mark,
+      );
+      const success = times.find((each) => !each.error);
+      console.log(
+        !fault
+          ? 'Unverified dead socket, no matching interruption in the tap log'
+          : success
+            ? `First success after ${Math.round(success.to - times[0].from)} ms of retries`
+            : 'No successful retry',
+      );
+      continue;
+    }
     const pushed = times.filter((each) => landed.has(each.mark) && !each.error);
     if (!pushed.length) continue;
     // With no relay call to set the clocks by, both sides are held to be one computer.
@@ -79,9 +99,9 @@ for (const name of names) {
   if (!all.length) continue;
   console.log();
   console.log(
-    '| Call | n | Phone to Broker | Broker to Mac | The Mac | Mac to Broker | Broker to phone | Later parts | Parts |',
+    '| Call | n | Phone to Broker | Broker to Mac | The Mac | Mac to Broker | Broker to phone |',
   );
-  console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  console.log('| --- | --- | --- | --- | --- | --- | --- |');
   for (const [call, trips] of calls) {
     if (!trips.length) continue;
     const hops = [
@@ -90,8 +110,6 @@ for (const name of names) {
       (t) => t.macSent - t.macGot,
       (t) => t.brokerBack - t.macSent + macAhead,
       (t) => t.phoneGot - t.brokerBack - phoneAhead,
-      (t) => t.rest,
-      (t) => t.parts,
     ].map((hop) => Math.round(median(trips.map(hop))));
     console.log(`| ${[call, trips.length, ...hops].join(' | ')} |`);
   }

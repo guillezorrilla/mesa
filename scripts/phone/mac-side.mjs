@@ -177,7 +177,7 @@ function agent(shown) {
       hook('UserPromptSubmit', name);
       setTimeout(() => hook('Stop', name), 8000);
     },
-    dead: () => writeFileSync(file('dead'), ''),
+    dead: (mark) => writeFileSync(file('dead'), mark),
   };
   if (shown === 'long') {
     process.stdout.write(PROMPT);
@@ -353,9 +353,10 @@ function tap() {
   // A line gone with no close: both ends stay open here, and no byte passes any more.
   setInterval(() => {
     if (!existsSync(file('dead'))) return;
+    const mark = readFileSync(file('dead'), 'utf8');
     rmSync(file('dead'));
     for (const pair of pairs) pair.dead = true;
-    note({ kind: 'dead' });
+    note({ kind: 'dead', mark, sockets: pairs.size });
   }, 100);
   return new Promise((ready) => server.listen(port, '127.0.0.1', ready));
 }
