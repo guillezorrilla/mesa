@@ -196,7 +196,12 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
         crate::usage::ledger::refresh(&ledger_file, read, fresh, scanned, &scanned_hooks)?.rows;
     rows.retain(|r| session.is_none_or(|s| r.session == s));
     if !rows.is_empty() {
-        let catalog = super::catalog::current(ledger_file.parent()?);
+        // Audit exports and other indirect reads must not make an unrelated web request.
+        let root = ledger_file.parent()?;
+        let catalog = match call.name.as_str() {
+            "usage" | "bots usage" => super::catalog::current(root),
+            _ => super::catalog::read(root),
+        };
         rows = priced(catalog, &usage_config, rows)?;
     }
     let now = crate::shared::state::now_ms();

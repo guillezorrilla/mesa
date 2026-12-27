@@ -39,3 +39,7 @@ Both gave the same `mesa usage --json`. What cuts a write off, an older Mesa bes
 - The takeover writes all rows once.
 - An older Mesa shows only what it can read from transcripts, and a session it removes keeps its rows here. After going back to an older version for good, the months stay on the disk and it does not show them.
 - A row whose time moves to another month is written there before it leaves its own, so for a moment it is in both files. A read counts it once.
+
+## Amendment, 2026-12-26, Antigravity readings
+
+Mesa 1.5.0 validates every row in a month and rejects the whole ledger if any source is unfamiliar. Keep Antigravity replies in `usage/<year>-<month>.antigravity.json` beside the existing file. Earlier versions skip the companion file. Both files share the ledger lock, removal marker and stamps. Readers combine the two in time order. The case `usage_prices_all_agents_from_one_catalog` checks both files and the combined report.

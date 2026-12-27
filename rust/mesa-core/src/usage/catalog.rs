@@ -69,6 +69,20 @@ impl Price {
         price.valid().then_some(price)
     }
 
+    fn covers(&self, old: &Self) -> bool {
+        let covers = |new: &Rate, old: &Rate| {
+            (old.cache_read.is_none() || new.cache_read.is_some())
+                && (old.cache_write.is_none() || new.cache_write.is_some())
+        };
+        covers(&self.standard, &old.standard)
+            && old.tiers.iter().all(|(above, rate)| {
+                self.tiers
+                    .iter()
+                    .find(|(size, _)| size == above)
+                    .is_none_or(|(_, new)| covers(new, rate))
+            })
+    }
+
     fn valid(&self) -> bool {
         self.standard.valid()
             && self
@@ -126,7 +140,8 @@ fn fetch(url: &str) -> Option<BTreeMap<String, Price>> {
         (providers.google, false),
     ] {
         let before = prices.len();
-        for (id, model) in provider.models {
+        // Newest snapshot first, then the undated id takes precedence.
+        for (id, model) in provider.models.into_iter().rev() {
             if id.is_empty()
                 || id.len() > 160
                 || !id
@@ -137,7 +152,6 @@ fn fetch(url: &str) -> Option<BTreeMap<String, Price>> {
             }
             if let Some(price) = Price::parse(&model.cost, anthropic) {
                 let alias = super::pricing::alias(&id);
-                // Prefer the provider's current model to a dated snapshot.
                 if alias == id || !prices.contains_key(&alias) {
                     prices.insert(alias, price);
                 }
@@ -167,7 +181,11 @@ pub(super) fn current(root: &Path) -> Catalog {
         && let Some(url) = url()
     {
         if let Some(prices) = fetch(url) {
-            cache.prices.extend(prices);
+            for (id, price) in prices {
+                if cache.prices.get(&id).is_none_or(|old| price.covers(old)) {
+                    cache.prices.insert(id, price);
+                }
+            }
             cache.next_check = now + DAY;
         } else {
             cache.next_check = now + 3_600_000;

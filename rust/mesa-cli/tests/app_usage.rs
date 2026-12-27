@@ -54,7 +54,10 @@ fn usage_prices_all_agents_from_one_catalog() {
         assert!(request.body.is_empty() && request.header("authorization").is_none());
         let attempt = count.fetch_add(1, Ordering::SeqCst);
         let mut feed = json!({
-            "anthropic": {"models": {"claude-tide": {"cost": {"input": 3, "output": 15, "cache_read": 0.3, "cache_write": 4}}}},
+            "anthropic": {"models": {
+                "claude-tide-20261101": {"cost": {"input": 5, "output": 25}},
+                "claude-tide-20261201": {"cost": {"input": 3, "output": 15, "cache_read": 0.3, "cache_write": 4}}
+            }},
             "openai": {"models": {"gpt-6.3-astra": {"cost": {"input": 7, "output": 35,
                 "tiers": [{"tier": {"type": "context", "size": 272000}, "input": 14, "output": 50}]}}}},
             "google": {"models": {"gemini-tide": {"cost": {"input": 2 + attempt, "output": 10, "cache_read": 0.5}}}}
@@ -90,6 +93,12 @@ fn usage_prices_all_agents_from_one_catalog() {
     let first = usage();
     assert_eq!(first["periods"]["7d"]["estimatedCostUsd"], 8.9);
     assert_eq!(first["periods"]["7d"]["excluded"], 0);
+    let month = format!(".mesa/default/usage/{}", &now[..7]);
+    assert!(!live.read(&format!("{month}.json")).contains("antigravity"));
+    assert!(
+        live.read(&format!("{month}.antigravity.json"))
+            .contains("gemini-tide")
+    );
     assert_eq!(usage(), first);
     assert_eq!(hits.load(Ordering::SeqCst), 1);
     let expire = || {
@@ -104,6 +113,14 @@ fn usage_prices_all_agents_from_one_catalog() {
     expire();
     assert_eq!(usage(), changed);
     assert_eq!(hits.load(Ordering::SeqCst), 3);
+    // The feed has no cache prices for Astra. Cached requests still have an offline price.
+    let mut cached = rows[1].clone();
+    cached["tokens"]["cacheRead"] = json!(100000);
+    live.write(
+        &format!("{month}.json"),
+        &json!([rows[0], cached]).to_string(),
+    );
+    assert_eq!(usage()["periods"]["7d"]["estimatedCostUsd"], 10.08);
     let config = ".mesa/default/config.yaml";
     live.write(
         config,
@@ -112,7 +129,7 @@ fn usage_prices_all_agents_from_one_catalog() {
             "prices: {claude-tide: {input: 1, output: 2, cacheRead: 0.1}}",
         ),
     );
-    assert_eq!(usage()["periods"]["7d"]["estimatedCostUsd"], 8);
+    assert_eq!(usage()["periods"]["7d"]["estimatedCostUsd"], 9.08);
 }
 
 #[test]

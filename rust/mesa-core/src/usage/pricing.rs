@@ -211,9 +211,8 @@ impl Pricing {
             return unknown;
         };
         let size = input + cache_read + cache_write;
-        let rates = if let Some(own) = own {
-            own
-        } else if let Some(price) = self.catalog.prices.get(&alias) {
+        let downloaded = || {
+            let price = self.catalog.prices.get(&alias)?;
             let rate = price
                 .tiers
                 .iter()
@@ -223,9 +222,9 @@ impl Pricing {
             if (cache_read > 0.0 && rate.cache_read.is_none())
                 || (cache_write > 0.0 && rate.cache_write.is_none())
             {
-                return unknown;
+                return None;
             }
-            Rates {
+            Some(Rates {
                 input: rate.input,
                 output: rate.output,
                 cache_read: rate.cache_read.unwrap_or_default(),
@@ -233,10 +232,9 @@ impl Pricing {
                 as_of: &self.revision,
                 anthropic: price.anthropic,
                 long: None,
-            }
-        } else if let Some(offline) = listed(&alias) {
-            offline
-        } else {
+            })
+        };
+        let Some(rates) = own.or_else(downloaded).or_else(|| listed(&alias)) else {
             return unknown;
         };
         let write = rates.cache_write.unwrap_or(rates.input * 1.25);
