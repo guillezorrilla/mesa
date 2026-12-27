@@ -160,15 +160,15 @@ esac"#,
     for n in 0..20 {
         say("assistant", json!(format!("Route {n}")));
     }
-    say("user", json!("Check the route"));
+    say("user", json!("Check the route marker"));
     say(
         "assistant",
-        json!([{"type":"tool_use","id":"check","name":"Bash","input":{"command":"pwd"}}]),
+        json!([{"type":"tool_use","id":"check","name":"Bash","input":{"command":"echo marker"}}]),
     );
     say("user", json!("<command-name>/usage</command-name>"));
     say(
         "user",
-        json!("<local-command-stdout>42 tokens</local-command-stdout>"),
+        json!("<local-command-stdout>42 tokens marker</local-command-stdout>"),
     );
     say("assistant", json!("Route 20"));
     live.write(
@@ -183,12 +183,21 @@ esac"#,
     let replies = detail["replies"].as_array().unwrap();
     assert_eq!(replies.len(), 22);
     assert_eq!(replies[21]["segments"][0]["text"], "Route 1");
-    assert_eq!(replies[2]["segments"][0]["text"], "Check the route");
+    assert_eq!(replies[2]["segments"][0]["text"], "Check the route marker");
     assert_eq!(detail["steps"][0]["newerMessages"], 2, "{detail}");
     assert_eq!(replies[1]["from"], "you");
     assert_eq!(replies[1]["segments"][0]["text"], "/usage");
-    assert_eq!(replies[1]["commandOutput"], "42 tokens");
+    assert_eq!(replies[1]["commandOutput"], "42 tokens marker");
     assert_eq!(replies[0]["segments"][0]["text"], "Route 20");
+
+    let ordered = phone.call(json!({"method":"chat-search","id":id,"query":"marker"}));
+    let authors: Vec<_> = ordered["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| hit["from"].as_str().unwrap())
+        .collect();
+    assert_eq!(authors, ["command", "steps", "you"], "{ordered}");
 
     let found = phone.call(json!({"method":"chat-search","id":id,"query":"route 0"}));
     assert_eq!(found["hits"].as_array().unwrap().len(), 1, "{found}");

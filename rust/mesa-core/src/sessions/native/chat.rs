@@ -218,75 +218,66 @@ pub fn chat_run(steps: &[&Step], at: Option<&str>, live: bool) -> Option<Value> 
     Some(run)
 }
 
-/// chatMessages with prompts and steps: the newest `count` replies, newest first, with what the
-/// person said and the runs placed among them, and whether older replies exist. A run is at the time
-/// of the reply it led to, or `dated` by its own last step.
-fn chat_messages(read: &Responses, count: usize, dated: bool) -> Option<(Vec<Value>, bool)> {
-    let run_before = |newer: usize, at: Option<&str>| {
-        // Responses groups steps and prompts by increasing number of newer replies.
-        let start = read.steps.partition_point(|(_, n, _)| *n < newer);
-        let mut steps: Vec<&Step> = read.steps[start..]
-            .iter()
-            .take_while(|(_, n, _)| *n == newer)
-            .map(|(s, _, _)| s)
-            .collect();
-        steps.reverse();
-        let own = steps.last().and_then(|step| step.at.as_deref());
-        chat_run(
-            &steps,
-            if dated { own } else { at },
-            newer == 0 && steps.iter().any(|s| s.status == "running"),
-        )
-    };
-    let said_before = |newer: usize| -> Option<Vec<Value>> {
-        // Prompts first, then commands, as the two lists are; then by time, newest first.
-        let start = read.said.partition_point(|s| s.newer < newer);
-        let mut said: Vec<&Said> = read.said[start..]
-            .iter()
-            .take_while(|s| s.newer == newer)
-            .collect();
-        said.sort_by_key(|s| s.command);
-        said.sort_by(|a, b| {
-            let (a, b) = (a.at.as_deref().unwrap_or(""), b.at.as_deref().unwrap_or(""));
-            crate::shared::text::collate::locale_cmp(b, a)
-        });
-        Some(
-            said.into_iter()
-                .map(|s| {
-                    let from = if s.command { "command" } else { "you" };
-                    let mut m = message(&s.source, s.at.as_deref(), &s.text, from);
-                    if let Some(output) = &s.output {
-                        if let Some(report) = s
-                            .command
-                            .then(|| {
-                                crate::usage::limits::plan_usage::command_report(&s.text, output)
-                            })
-                            .flatten()
-                        {
-                            m["usage"] = report;
-                        }
-                        m["output"] = json!(output);
-                    }
-                    if s.error {
-                        m["error"] = json!(true);
-                    }
-                    m
-                })
-                .collect(),
-        )
-    };
-    let mut items: Vec<Value> = run_before(0, None).into_iter().collect();
-    items.extend(said_before(0)?);
-    for (index, row) in read.rows.iter().take(count).enumerate() {
-        let mut item = message(&row.source, row.at.as_deref(), &row.text, "agent");
+fn person_message(s: &Said) -> Value {
+    let from = if s.command { "command" } else { "you" };
+    let mut m = message(&s.source, s.at.as_deref(), &s.text, from);
+    if let Some(output) = &s.output {
+        if s.command
+            && let Some(report) = crate::usage::limits::plan_usage::command_report(&s.text, output)
+        {
+            m["usage"] = report;
+        }
+        m["output"] = json!(output);
+    }
+    if s.error {
+        m["error"] = json!(true);
+    }
+    m
+}
+
+/// Walk the transcript newest first. Each prompt or command separates work runs, even
+/// when timestamps are absent or identical. Only agent replies count toward the page.
+fn chat_messages(read: &Responses, count: usize, dated: bool) -> (Vec<Value>, bool) {
+    let mut items = Vec::new();
+    let mut said = read.said.iter().peekable();
+    let mut steps = read.steps.iter().peekable();
+    let mut position = 0;
+    let mut at = None;
+    for newer in 0..=count.min(read.rows.len()) {
+        loop {
+            let mut run = Vec::new();
+            while let Some((step, _, _)) = steps.next_if(|(_, _, n)| *n == position) {
+                run.push(step);
+            }
+            run.reverse();
+            let when = if dated {
+                run.last().and_then(|step| step.at.as_deref())
+            } else {
+                at
+            };
+            let live = position == 0 && run.iter().any(|s| s.status == "running");
+            items.extend(chat_run(&run, when, live));
+            let Some(prompt) = said.next_if(|s| s.newer == newer) else {
+                break;
+            };
+            items.push(person_message(prompt));
+            position += 1;
+        }
+        if newer == count {
+            break;
+        }
+        let Some(row) = read.rows.get(newer) else {
+            break;
+        };
+        at = row.at.as_deref();
+        let mut item = message(&row.source, at, &row.text, "agent");
         if !row.footer.is_null() {
             item["footer"] = row.footer.clone();
         }
         items.push(item);
-        items.extend(run_before(index + 1, row.at.as_deref()));
-        items.extend(said_before(index + 1)?);
+        position += 1;
     }
-    Some((items, read.rows.len() > count))
+    (items, read.rows.len() > count)
 }
 
 /// The prompt owns its turn, even if several replies follow. At a page boundary the prompt
@@ -405,8 +396,7 @@ pub(crate) fn chat_of(
     let hosted = &journal.hosted;
     read.steps
         .retain(|(step, _, _)| !hosted.covers(step.at.as_deref()));
-    let (mut messages, more) =
-        chat_messages(&read, count, !hosted.never()).ok_or_else(|| unread("chat"))?;
+    let (mut messages, more) = chat_messages(&read, count, !hosted.never());
     messages.reverse();
     let mut more = more;
     let mut unavailable = read.unavailable;
@@ -489,7 +479,7 @@ fn before_fork(
         Ok(read) => read,
         Err(code) => return Some(Err(code)),
     };
-    let (mut items, _) = chat_messages(&read, usize::MAX, true)?;
+    let (mut items, _) = chat_messages(&read, usize::MAX, true);
     items.reverse();
     items.retain(|m| m["at"].as_str().is_some_and(|at| at < cut));
     let replies = items.iter().filter(|m| m["from"] == "agent").count();
