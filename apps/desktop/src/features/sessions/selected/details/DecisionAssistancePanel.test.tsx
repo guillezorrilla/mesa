@@ -71,6 +71,7 @@ const text = (byTestId: (id: string) => HTMLElement[], id: string) =>
 
 test("the panel shows each site's mode, the deadlines and recent use, turns the session off, and previews its context", async () => {
   let status = STATUS;
+  let context: ScopedContext = CONTEXT;
   const { bridge, calls } = fakeBridge({
     'decisions status': () => envelope(status),
     'decisions off': () => {
@@ -81,7 +82,7 @@ test("the panel shows each site's mode, the deadlines and recent use, turns the 
       };
       return envelope({ session: 'aaaaaaaa', off: true, changed: true });
     },
-    'decisions context': () => envelope(CONTEXT),
+    'decisions context': () => envelope(context),
     'vault read': () =>
       envelope({
         preview: 'markdown',
@@ -116,6 +117,16 @@ test("the panel shows each site's mode, the deadlines and recent use, turns the 
   expect(calls).toContainEqual(['--json', 'vault', 'read', '--', 'projects/lantern-cove/retry.md']);
   expect(preview.querySelector('mark')?.textContent).toBe(excerpt);
   expect(preview.textContent).toContain('Wait one minute.');
+
+  context = {
+    ...CONTEXT,
+    sources: [{ id: 'note:older.md', title: 'Earlier note', excerpt: 'Legacy excerpt.' }],
+  };
+  await click(
+    [...document.querySelectorAll('button')].find((b) => b.textContent === 'Preview context'),
+  );
+  expect(text(byTestId, 'session-context-preview')).toContain('Legacy excerpt.');
+  expect(byTestId('session-context-preview')[0]?.querySelector('button')).toBeNull();
 
   await click(
     document.querySelector<HTMLElement>('[aria-label="Decision assistance for this session"]') ??

@@ -23,16 +23,15 @@ const PARTIAL_HELD: usize = 2;
 /// lib/shared-words.ts: common words of four letters or more.
 const STOPWORDS: &str = "about above after again also always another back been before being below between both cannot could does doing done down during each either else even ever every from further have having here into just keep know like make many more most much must need never only other over please same should since some still such than that their them then there these they thing things this those through under until upon very want were what when where whether which while will with within without would your yours";
 
+fn word(c: char) -> bool {
+    use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
+    let g = icu_properties::CodePointMapData::<GeneralCategory>::new().get(c);
+    GeneralCategoryGroup::Letter.contains(g) || GeneralCategoryGroup::Number.contains(g)
+}
+
 /// `contentWords`: lowercased runs of letters and digits, 4 or more long, no stopword, once each
 /// in their order.
 pub fn content_words(text: &str) -> Vec<String> {
-    use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
-    let categories = icu_properties::CodePointMapData::<GeneralCategory>::new();
-    // `[\p{L}\p{N}]`.
-    let word = |c: char| {
-        let g = categories.get(c);
-        GeneralCategoryGroup::Letter.contains(g) || GeneralCategoryGroup::Number.contains(g)
-    };
     let lower = text.to_lowercase();
     let mut words: Vec<String> = Vec::new();
     let mut run = String::new();
@@ -127,65 +126,95 @@ pub fn canvas_texts(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// One window per match, in line order. Walk the original and lowercased text
-/// together because case folding can change a character's byte length.
-fn snippets<'a>(line: &'a str, words: &'a [String]) -> impl Iterator<Item = String> + 'a {
+/// Byte offsets in the original line. Lowercasing can change a character's length.
+fn matches<'a>(line: &'a str, words: &'a [String]) -> impl Iterator<Item = usize> + 'a {
     let lower = line.to_lowercase();
     let mut offset = 0;
-    let mut last = None;
-    let short = line.len() <= SNIPPET_LENGTH || line.chars().count() <= SNIPPET_LENGTH;
     line.char_indices().filter_map(move |(at, c)| {
         let rest = lower.get(offset..)?;
         offset += c.to_lowercase().map(char::len_utf8).sum::<usize>();
-        if !words.iter().any(|word| rest.starts_with(word)) {
-            return None;
-        }
-        let start = if short {
-            0
-        } else {
-            line[..at]
-                .char_indices()
-                .rev()
-                .nth(LEAD - 1)
-                .map_or(0, |(i, _)| i)
-        };
-        if last == Some(start) {
-            return None;
-        }
-        last = Some(start);
-        let dots = if start > 0 { "..." } else { "" };
-        let text: String = dots
-            .chars()
-            .chain(line[start..].chars())
-            .take(SNIPPET_LENGTH + 1)
-            .collect();
-        Some(crate::vault::map::clip(&text, SNIPPET_LENGTH))
+        words
+            .iter()
+            .any(|word| rest.starts_with(word))
+            .then_some(at)
     })
 }
 
-/// Search shows the first three matches, including metadata. For advice, weigh every
-/// body match by distinct query words. Prefer keeping the end of the line
-/// on a tie, so a repeated lead-in does not push the action out of view.
-pub(crate) fn passage(body: &str, words: &[String]) -> Option<(usize, String)> {
+fn lead(line: &str, at: usize) -> usize {
+    line[..at]
+        .char_indices()
+        .rev()
+        .nth(LEAD - 1)
+        .map_or(0, |(i, _)| i)
+}
+
+/// The displayed snippet and the unbroken words within it. A clipped
+/// "releases..." must never contribute "release" to automatic advice.
+pub(crate) fn snippet(line: &str, start: usize, limit: usize) -> (String, &str, bool) {
+    let dots = if start > 0 { "..." } else { "" };
+    let tail = &line[start..];
+    let room = limit - dots.len();
+    let mut visible = tail;
+    let complete = tail.char_indices().nth(room).is_none();
+    if !complete {
+        let end = tail.char_indices().nth(room - 3).unwrap().0;
+        visible = &tail[..end];
+        if tail[end..].starts_with(word) {
+            visible = visible.trim_end_matches(word);
+        }
+    }
+    if line[..start].ends_with(word) {
+        visible = visible.trim_start_matches(word);
+    }
+    let text: String = dots.chars().chain(tail.chars()).take(limit + 1).collect();
+    (crate::vault::map::clip(&text, limit), visible, complete)
+}
+
+pub(crate) struct Passage {
+    pub line: usize,
+    pub text: String,
+    pub shared: Vec<String>,
+}
+
+/// Prefer distinct words across title and passage, then in the passage itself.
+/// Try dropping the lead-in when it would push a second match out of view.
+pub(crate) fn passage(body: &str, title: &str, words: &[String]) -> Option<Passage> {
+    let title = content_words(title);
     let mut best = None;
-    let mut score = (0, false);
+    let mut score = None;
     for (index, raw) in body.lines().enumerate() {
         let line = crate::shared::formats::schema::js_trim(raw);
         if line.is_empty() || super::project_context::heading(raw).is_some() {
             continue;
         }
-        // A title-only hit can still point to the opening sentence.
-        best.get_or_insert_with(|| (index + 1, crate::vault::map::clip(line, SNIPPET_LENGTH)));
-        for text in snippets(line, words) {
-            let held = content_words(&text);
-            let count = words.iter().filter(|w| held.contains(w)).count();
-            let rank = (count, !text.ends_with("..."));
-            if count > 0 && rank > score {
-                best = Some((index + 1, text));
-                score = rank;
-                if score == (words.len(), true) {
+        // The opening line is also the fallback for a title-only hit.
+        let opening = best.is_none().then_some(0);
+        let long = line.char_indices().nth(SNIPPET_LENGTH).is_some();
+        let windows = matches(line, words).flat_map(|at| [lead(line, at), at]);
+        for start in opening.into_iter().chain(windows) {
+            let start = if long { start } else { 0 };
+            let (text, whole, complete) = snippet(line, start, SNIPPET_LENGTH);
+            let held = content_words(whole);
+            let shared: Vec<_> = words
+                .iter()
+                .filter(|w| title.contains(w) || held.contains(w))
+                .cloned()
+                .collect();
+            let count = shared.iter().filter(|w| held.contains(w)).count();
+            let rank = (shared.len(), count, complete);
+            if score.is_none_or(|top| rank > top) {
+                best = Some(Passage {
+                    line: index + 1,
+                    text,
+                    shared,
+                });
+                score = Some(rank);
+                if count == words.len() && complete {
                     return best;
                 }
+            }
+            if !long {
+                break;
             }
         }
     }
@@ -197,8 +226,14 @@ fn matches_in(lines: &[String], words: &[String]) -> Vec<Value> {
         .iter()
         .enumerate()
         .filter_map(|(index, raw)| {
-            let text = snippets(crate::shared::formats::schema::js_trim(raw), words).next()?;
-            Some(json!({"line": index + 1, "text": text}))
+            let line = crate::shared::formats::schema::js_trim(raw);
+            let at = matches(line, words).next()?;
+            let start = if line.chars().count() <= SNIPPET_LENGTH {
+                0
+            } else {
+                lead(line, at)
+            };
+            Some(json!({"line": index + 1, "text": snippet(line, start, SNIPPET_LENGTH).0}))
         })
         .take(SNIPPETS)
         .collect()

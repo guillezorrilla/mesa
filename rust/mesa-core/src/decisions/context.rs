@@ -120,28 +120,26 @@ pub fn sources_of(
         {
             continue;
         }
-        let Some((body_line, passage)) = search::passage(body, &words) else {
-            continue;
-        };
-        let Some(title) = project_context::title_of(path, &frontmatter, body) else {
+        let Some(title) = project_context::full_title(path, &frontmatter, body) else {
             continue;
         };
         let title = flat(&title);
-        let excerpt = flat(&passage);
-        let held = search::content_words(&format!("{title} {excerpt}"));
-        let shared: Vec<_> = words.iter().filter(|w| held.contains(w)).cloned().collect();
-        if require_overlap && shared.len() < 2 {
+        let (title, whole_title, _) = search::snippet(&title, 0, project_context::CHARS_TITLE);
+        let Some(passage) = search::passage(body, whole_title, &words) else {
+            continue;
+        };
+        if require_overlap && passage.shared.len() < 2 {
             continue;
         }
         let header = &text[..text.len() - body.len()];
         sources.push(Source {
             id: format!("{NOTE}{path}"),
             title,
-            excerpt,
-            line: header.lines().count() + body_line,
-            body_line,
+            excerpt: flat(&passage.text),
+            line: header.lines().count() + passage.line,
+            body_line: passage.line,
             modified: crate::shared::state::iso(ms.round() as i64),
-            shared,
+            shared: passage.shared,
         });
         revision.push(format!("{path}@{ms}:{}", meta.len()));
     }

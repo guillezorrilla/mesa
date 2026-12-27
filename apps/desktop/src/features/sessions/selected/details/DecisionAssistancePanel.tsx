@@ -1,4 +1,4 @@
-import type { ScopedContext, SiteMode } from '@mesa/core';
+import type { SiteMode } from '@mesa/core';
 import { measuredText, shortAgo } from '@mesa/core/browser';
 import { TextLink } from '@/components/controls/TextLink';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -105,6 +105,14 @@ export function DecisionAssistancePanel(props: { session: string }) {
               <ol className="grid gap-2">
                 {preview.context.sources.map((s) => {
                   const path = s.id.slice('note:'.length);
+                  if (!s.line || !s.bodyLine || !s.modified || !s.shared) {
+                    return (
+                      <li key={s.id} className="wrap-anywhere">
+                        <code>{s.id}</code>
+                        <p>{s.excerpt}</p>
+                      </li>
+                    );
+                  }
                   const citation = `${path}:${s.line}`;
                   const open = source === s;
                   return (
@@ -119,7 +127,11 @@ export function DecisionAssistancePanel(props: { session: string }) {
                       <Muted size="xs">
                         Updated {s.modified.slice(0, 10)} · Matches {s.shared.join(', ')}
                       </Muted>
-                      {open ? <CitedLine path={path} source={s} /> : <p>{s.excerpt}</p>}
+                      {open ? (
+                        <CitedLine path={path} bodyLine={s.bodyLine} modified={s.modified} />
+                      ) : (
+                        <p>{s.excerpt}</p>
+                      )}
                     </li>
                   );
                 })}
@@ -132,20 +144,36 @@ export function DecisionAssistancePanel(props: { session: string }) {
   );
 }
 
-function CitedLine({ path, source }: { path: string; source: ScopedContext['sources'][number] }) {
+function CitedLine({
+  path,
+  bodyLine,
+  modified,
+}: {
+  path: string;
+  bodyLine: number;
+  modified: string;
+}) {
   const { data, busy, error } = useOptional('vault.read', { path });
   if (busy) return <Muted size="xs">Reading source...</Muted>;
   if (error) return <ErrorLine>{error.message}</ErrorLine>;
   const lines = data?.preview === 'markdown' ? data.body.split('\n') : [];
-  const at = source.bodyLine - 1;
-  if (!data || data.modified !== source.modified || data.supersededBy || !lines[at]) {
+  const at = bodyLine - 1;
+  if (!data || data.modified !== modified || data.supersededBy || !lines[at]) {
     return <ErrorLine>The source changed. Preview context again.</ErrorLine>;
   }
   return (
     <blockquote className="whitespace-pre-wrap">
-      {lines[at - 1] && <Muted size="xs">{lines[at - 1]}</Muted>}
+      {lines[at - 1] && (
+        <Muted size="xs">
+          <span>{lines[at - 1]}</span>
+        </Muted>
+      )}
       <mark className="bg-accent text-accent-foreground">{lines[at]}</mark>
-      {lines[at + 1] && <Muted size="xs">{lines[at + 1]}</Muted>}
+      {lines[at + 1] && (
+        <Muted size="xs">
+          <span>{lines[at + 1]}</span>
+        </Muted>
+      )}
     </blockquote>
   );
 }

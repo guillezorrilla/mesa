@@ -458,10 +458,33 @@ fn relevance_uses_the_matching_passage() {
         "{long}"
     );
 
+    let separated = format!(
+        "{}harbour {}release approved.",
+        "Background: ".repeat(5),
+        "details ".repeat(20)
+    );
+    live.write(path, &format!("{header}{separated}"));
+    let spaced = context();
+    assert!(
+        spaced["sources"][0]["excerpt"]
+            .as_str()
+            .unwrap()
+            .ends_with("release approved."),
+        "{spaced}"
+    );
+    live.write(
+        path,
+        &format!("{header}harbour {} releases pending.", "x".repeat(181)),
+    );
+    assert_eq!(context()["sources"], json!([]));
+
     // Ten metadata hits outrank an older decision outside the overview.
     // Its heading and hash-tagged body each supply one of the two words.
     let older = header.replace("Handbook", "Harbour");
-    live.write(path, &format!("{older}#release Ask the pilot."));
+    live.write(
+        path,
+        &format!("{older}Harbour background.\n#release Ask the pilot."),
+    );
     for n in 0..10 {
         live.write(
             &format!("vault/wiki/decisions/2099-01-01-other-{n}.md"),

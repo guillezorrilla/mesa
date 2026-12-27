@@ -21,7 +21,7 @@ const CAP_ORG: usize = 10;
 const CHARS_EXCERPT: usize = 2000;
 const CHARS_HEADING: usize = 80;
 const CHARS_LINE: usize = 200;
-const CHARS_TITLE: usize = 100;
+pub(crate) const CHARS_TITLE: usize = 100;
 const HEADINGS: usize = 12;
 /// The most bytes the overview's JSON takes.
 pub const CONTEXT_BYTES: usize = 8000;
@@ -91,6 +91,10 @@ fn headings_of(body: &str) -> Option<Vec<(usize, String, String)>> {
 
 /// `titleOf`: its frontmatter's `title`, else its first `# ` heading, else its file name.
 pub(crate) fn title_of(path: &str, fields: &Value, body: &str) -> Option<String> {
+    Some(clip(&full_title(path, fields, body)?, CHARS_TITLE))
+}
+
+pub(crate) fn full_title(path: &str, fields: &Value, body: &str) -> Option<String> {
     let title = fields
         .get("title")
         .and_then(Value::as_str)
@@ -106,7 +110,7 @@ pub(crate) fn title_of(path: &str, fields: &Value, body: &str) -> Option<String>
         .map(String::from)
         .or(first)
         .unwrap_or_else(|| name.to_owned());
-    Some(clip(&chosen, CHARS_TITLE))
+    Some(chosen)
 }
 
 /// A note as the reader reads it: its frontmatter and body; `None` for one this port leaves.
