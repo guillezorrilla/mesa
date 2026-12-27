@@ -9,7 +9,7 @@ test('a conflict reload keeps the editor through a failed read until a fresh ans
   expect(afterReload(pending, original, await original)).toBe(pending);
 
   const failed = keepLast<FileRead>({ error: 'offline' }, original);
-  expect((await failed).result).toBe((await original).result);
+  expect(await failed).toMatchObject(await original);
   const kept = afterReload(pending, failed, await failed);
   expect(kept).toEqual({ file, error: 'offline' });
 
