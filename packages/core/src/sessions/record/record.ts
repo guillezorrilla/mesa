@@ -85,6 +85,7 @@ const SessionRecordFields = z.strictObject({
   /** The task it was started for (`mesa worker --task`; CONTEXT.md, Task). */
   task: z.string().optional(),
   pinContext: z.string().optional(),
+  pinRefresh: z.literal(true).optional(),
   /** Provenance assigned before an automation's agent starts. */
   automation: z
     .strictObject({ rule: z.string().min(1).max(80), run: z.string().regex(ULID) })

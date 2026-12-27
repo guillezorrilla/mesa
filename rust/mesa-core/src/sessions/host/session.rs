@@ -307,11 +307,10 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             && raw["params"]["item"]["type"] == "contextCompaction"
         {
             crate::sessions::record::store::edit(&on_session.sessions, &on_session.id, |r| {
-                if !r.contains_key("task") || !r.contains_key("pinContext") || r["agent"] != "codex"
-                {
+                if !r.contains_key("task") || r["agent"] != "codex" {
                     return false;
                 }
-                r.insert("pinContext".into(), json!("compacted"));
+                r.insert("pinRefresh".into(), json!(true));
                 true
             });
         }

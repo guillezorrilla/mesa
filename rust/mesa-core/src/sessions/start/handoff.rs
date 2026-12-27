@@ -205,7 +205,20 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         agents::start_command(&agent, &launch, &start)
     };
     // Checked before anything is written, with a note path as long as the successor's will be.
-    let placeholder = handoff_goal(&goal, &format!("{handoffs}/xxxxxxxx.md"));
+    let task = text("task")
+        .filter(|task| crate::tasks::start::active(call, task).is_some_and(|t| t["worker"] == id));
+    let brief = task
+        .filter(|_| from.get("brief").is_some())
+        .and_then(|_| crate::sessions::board::successors::parent_now(&records, id))
+        .map(|parent| crate::sessions::start::open::worker_brief(&parent));
+    let prepare_goal = |path: &str| {
+        let next = handoff_goal(&goal, path);
+        match &brief {
+            Some(words) => format!("{next}\n\n{words}"),
+            None => next,
+        }
+    };
+    let placeholder = prepare_goal(&format!("{handoffs}/xxxxxxxx.md"));
     if let Some(message) = agents::goal_command_refusal(Some(&placeholder), &agent) {
         return refuse(message);
     }
@@ -242,8 +255,11 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if let Some(reads) = from.get("reads") {
         fields.insert("reads".into(), reads.clone());
     }
-    if let Some(task) = text("task") {
+    if let Some(task) = task {
         fields.insert("task".into(), json!(task));
+    }
+    if brief.is_some() {
+        fields.insert("brief".into(), json!(true));
     }
     fields.extend(carried);
     fields.insert("parent".into(), json!(id));
@@ -263,7 +279,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             .ok()?;
         std::fs::copy(&note, &path).ok()?;
         *copied.borrow_mut() = Some(path.clone());
-        let goal = handoff_goal(&goal, &path);
+        let goal = prepare_goal(&path);
         crate::sessions::record::store::edit(Path::new(&sessions), &sid, |r| {
             r.insert("goal".into(), json!(goal));
             r.insert("handoffFrom".into(), json!(id));
@@ -322,7 +338,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             crate::sessions::start::launch::join_warnings(warning, Some(why))
         }
     };
-    let warning = if let Some(task) = text("task") {
+    let warning = if let Some(task) = task {
         let moved = crate::tasks::start::handoff(call, task, id, &to_id);
         crate::sessions::start::launch::join_warnings(warning, moved.err().map(|e| e.message))
     } else {
@@ -440,6 +456,7 @@ fn stop_handed_off(
 /// note's line.
 fn handoff_goal(goal: &str, note: &str) -> String {
     // NOTE_LINE: /\n\nRead the handoff note at .+ first\.$/, `.` never a line end.
+    let goal = crate::sessions::start::open::without_brief(goal);
     let mut own = goal;
     if let Some(at) = goal.rfind("\n\nRead the handoff note at ") {
         let rest = &goal[at + "\n\nRead the handoff note at ".len()..];
@@ -450,8 +467,5 @@ fn handoff_goal(goal: &str, note: &str) -> String {
             own = &goal[..at];
         }
     }
-    format!(
-        "{}\n\nRead the handoff note at {note} first.",
-        crate::sessions::start::open::without_brief(own)
-    )
+    format!("{own}\n\nRead the handoff note at {note} first.")
 }

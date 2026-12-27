@@ -5,7 +5,11 @@ import { commandWith, type Recorded } from '../spec';
 export const tasksCommands = {
   'tasks.pins': commandWith<
     { id: string; pin?: string; unpin?: string },
-    { project: string; pins: { path: string; text?: string; warning?: string }[] }
+    {
+      project: string;
+      choices?: string[];
+      pins: { path: string; text?: string; warning?: string }[];
+    }
   >(({ id, pin, unpin }) => [
     'tasks',
     'pins',

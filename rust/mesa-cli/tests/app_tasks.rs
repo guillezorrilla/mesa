@@ -402,7 +402,19 @@ fn pins_follow_authorized_successors() {
         )["data"]
             .clone()
     };
+    live.write(
+        "vault/wiki/decisions/other.md",
+        "---\ntype: note\nproject: lantern-cove\n---\nOther",
+    );
+    let choices = live.json(&["tasks", "pins", &task, "--json"], &[]);
+    assert_eq!(choices["data"]["choices"], json!([chart, units]));
+    assert!(record(parent)["pinContext"].is_null());
     pins(&["--pin", units]);
+    assert!(
+        refused(&live, &["share", parent, "--out", "copy"], &[])
+            .1
+            .contains("private")
+    );
     pins(&["--pin", units]);
     let pinned = pins(&["--pin", chart]);
     assert_eq!(pinned["pins"].as_array().unwrap().len(), 2);
@@ -413,6 +425,15 @@ fn pins_follow_authorized_successors() {
             .contains("Use fathoms")
     );
     let worker = start(&task, "lantern-cove");
+    let log = live
+        .home
+        .join(format!(".mesa/default/sessions/events/{worker}.jsonl"));
+    std::fs::create_dir_all(&log).unwrap();
+    let event = json!({"hook_event_name":"SessionStart","source":"startup","session_id":record(&worker)["agentSessionId"]});
+    let (status, _, _) = live.run(&["hook", "claude"], &event.to_string(), &inside(&worker));
+    assert_ne!(status, Some(0));
+    assert!(record(&worker)["pinContext"].is_null());
+    std::fs::remove_dir(log).unwrap();
     let words = hook(&worker, "startup");
     for rule in ["Use fathoms", "Plot reefs"] {
         assert_eq!(words.matches(rule).count(), 1, "{words}");
@@ -442,7 +463,23 @@ fn pins_follow_authorized_successors() {
         "Use fathoms",
         "superseded_by: '[[wiki/decisions/metric]]'\n",
     );
+    live.session("cd34ef56", json!({"handoffFrom":parent,"parent":parent}));
     let successor = handoff(&worker);
+    assert!(
+        record(&successor)["goal"]
+            .as_str()
+            .unwrap()
+            .contains("started by session cd34ef56")
+    );
+    assert_eq!(record(&successor)["brief"], true);
+    assert_eq!(
+        record(&successor)["goal"]
+            .as_str()
+            .unwrap()
+            .matches("mesa report done")
+            .count(),
+        1
+    );
     let words = hook(&successor, "startup");
     assert!(
         words.contains("superseded") && !words.contains("Use fathoms"),
@@ -459,6 +496,7 @@ fn pins_follow_authorized_successors() {
 
     let retry = |id: &str, project: &str| {
         live.json(&["report", "failed", "Try again", "--json"], &inside(id));
+        assert!(!hook(id, "compact").contains("Private task decisions"));
         live.json(&["tasks", "retry", &task, "--json"], &[]);
         start(&task, project)
     };

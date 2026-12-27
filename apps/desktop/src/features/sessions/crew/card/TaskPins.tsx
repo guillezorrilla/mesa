@@ -62,7 +62,7 @@ export function TaskPins({ task }: { task: Task }) {
               <option value="" disabled>
                 {choices.length ? 'Pin a project decision' : 'No more project decisions'}
               </option>
-              {choices.map(({ path }) => (
+              {choices.map((path) => (
                 <option key={path} value={path}>
                   {path.split('/').at(-1)}
                 </option>

@@ -98,6 +98,7 @@ fn fields() -> Vec<(&'static str, S)> {
         ),
         ("task", o(text())),
         ("pinContext", o(text())),
+        ("pinRefresh", only(true.into())),
         // The advisor it was started with, by id; none when it was started with none.
         (
             "advisor",

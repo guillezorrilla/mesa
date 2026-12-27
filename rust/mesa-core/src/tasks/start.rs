@@ -187,6 +187,17 @@ fn written(file: Value) -> Value {
     }
 }
 
+/// Read the current attempt, including reports not yet applied to the tasks file.
+pub(crate) fn active(call: &Call, id: &str) -> Option<Value> {
+    let file = crate::profile::context::path_of(call, "tasks");
+    let (tasks, _) = super::commands::peek(Path::new(&file)).ok()?;
+    let task = tasks.into_iter().find(|t| t["id"] == id)?;
+    super::file::settle(call, vec![task])
+        .ok()?
+        .pop()
+        .filter(|t| t["state"] == "running")
+}
+
 /// Transfer a running attempt before its old worker stops and settlement marks it failed.
 pub(crate) fn handoff(call: &Call, task: &str, from: &str, to: &str) -> Result<(), Failure> {
     let file = crate::profile::context::path_of(call, "tasks");

@@ -9,6 +9,7 @@ use crate::agents::permission_modes::SHARED;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context;
+use crate::sessions::board::successors;
 use crate::sessions::record::store;
 use crate::vault::{reading::note, save, tidy::supersede};
 
@@ -106,6 +107,7 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
     let id = call.arg("id");
     let pin = call.values.value("pin");
     let unpin = call.values.value("unpin");
+    let agent = context::agent().is_some();
     let result = super::commands::change(call, file, |mut tasks, gates| {
         let task = tasks
             .iter_mut()
@@ -117,7 +119,7 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
             )
         };
         let project = project(call, task).ok_or_else(denied)?;
-        if context::agent().is_some() {
+        if agent {
             let caller = crate::receipts::record_scope::caller_found(call)?.ok_or_else(denied)?;
             if caller["id"] != task["coordinator"] || caller.contains_key("endedAt") {
                 return Err(denied());
@@ -141,12 +143,47 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
             task["pins"] = Value::Array(refs);
         }
         let pins = resolve(vault, &project, task);
+        if agent && !pins.is_empty() {
+            let dir = context::path_of(call, "sessions");
+            store::edit(
+                Path::new(&dir),
+                task["coordinator"].as_str().ok_or_else(denied)?,
+                |r| {
+                    if r.contains_key("endedAt") || r["project"] != project {
+                        return false;
+                    }
+                    r.entry("pinContext").or_insert(json!("coordinator"));
+                    true
+                },
+            )
+            .ok_or_else(denied)?;
+        }
         Ok((tasks, gates, (project, pins)))
     });
     Some(match result {
         Ok((project, pins)) => {
             let text = format!("{project} decisions for {id}\n{}", lines(&pins));
-            say_data(call.json, &json!({"project":project,"pins":pins}), &text)
+            let mut data = json!({"project":project,"pins":pins});
+            if call.json && !agent {
+                let choices: Vec<_> = crate::vault::reading::list::inventory_all(vault)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter_map(|item| {
+                        let path = item["path"].as_str()?;
+                        if pins
+                            .iter()
+                            .any(|p| p["path"] == path && p["text"].is_string())
+                        {
+                            return None;
+                        }
+                        decision(vault, &project, path)
+                            .ok()
+                            .map(|_| path.to_owned())
+                    })
+                    .collect();
+                data["choices"] = json!(choices);
+            }
+            say_data(call.json, &data, &text)
         }
         Err(failure) => failure.answer(call.json),
     })
@@ -163,11 +200,7 @@ pub(crate) fn delivery(
     if worker["permissionMode"] == SHARED || worker.get("fromShare").is_some() {
         return None;
     }
-    let file = context::path_of(call, "tasks");
-    let (tasks, _) = super::commands::peek(Path::new(&file)).ok()?;
-    let task = tasks
-        .iter()
-        .find(|t| t["id"] == task_id && t["state"] == "running")?;
+    let task = super::start::active(call, task_id)?;
     if !task["pins"].is_array() {
         return None;
     }
@@ -187,18 +220,18 @@ pub(crate) fn delivery(
             .into_iter()
             .map(Value::Object)
             .collect::<Vec<_>>();
-        let parent = crate::sessions::board::successors::parent_now(&family, id)?;
-        if task["coordinator"] != parent {
+        let parent = successors::parent_now(&family, id)?;
+        if successors::successor(&family, id, task["coordinator"].as_str()?)? != parent {
             return None;
         }
     } else if worker["parent"] != task["coordinator"] {
         return None;
     }
-    let project = project(call, task)?;
+    let project = project(call, &task)?;
     if worker["project"] != project {
         return None;
     }
-    let pins = resolve(config?["vault"].as_str()?, &project, task);
+    let pins = resolve(config?["vault"].as_str()?, &project, &task);
     if pins.is_empty() {
         return None;
     }
@@ -213,6 +246,9 @@ pub(crate) fn delivery(
             || r.get("project") != Some(&worker["project"])
             || r.get("task") != Some(&worker["task"])
             || r.get("agent") != Some(&worker["agent"])
+            || r.get("agentSessionId") != Some(&worker["agentSessionId"])
+            || r.contains_key("fromShare")
+            || r.get("permissionMode").is_some_and(|m| m == SHARED)
             || (!compact && r.get("pinContext").is_some_and(|v| v == &conversation))
         {
             return false;

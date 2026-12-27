@@ -18,12 +18,12 @@ test('Crew shows the current decision, its scope and source, and unpins even an 
   let pinned = false;
   let changed = false;
   const { bridge, calls } = fakeBridge({
-    'vault list': () => envelope({ items: [{ path, project, kind: 'markdown' }] }),
     'tasks pins': (args) => {
       if (args.includes('--pin')) pinned = true;
       if (args.includes('--unpin')) pinned = false;
       return envelope({
         project,
+        choices: pinned ? [] : [path],
         pins: pinned
           ? [changed ? { path, warning: 'Decision superseded' } : { path, text: 'Use metres' }]
           : [],
