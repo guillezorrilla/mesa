@@ -69,7 +69,12 @@ export const phoneDetail = z.object({
           elapsedMs: z.number().optional(),
           error: z.string().optional(),
           usage: z
-            .object({ inputTokens: z.number().optional(), outputTokens: z.number().optional() })
+            .object({
+              inputTokens: z.number().optional(),
+              outputTokens: z.number().optional(),
+              cacheCreationTokens: z.number().optional(),
+              cacheReadTokens: z.number().optional(),
+            })
             .optional(),
         })
         .optional(),

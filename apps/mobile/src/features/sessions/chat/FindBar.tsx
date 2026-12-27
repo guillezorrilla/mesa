@@ -12,30 +12,29 @@ import { matches } from './messageText';
 export function FindBar({
   items,
   pinned,
+  selected,
   visit,
   older,
 }: {
   items: ChatItem[];
+  selected?: string;
   pinned: (key: string) => boolean;
   visit: (index?: number) => void;
   older?: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [only, setOnly] = useState(false);
-  const [selected, setSelected] = useState<string>();
   const hits = matches(items, query, pinned, only);
   const at = hits.findIndex((hit) => items[hit.index]?.key === selected);
   function move(n: number) {
     const hit = hits[n];
     if (!hit) return;
-    setSelected(items[hit.index]?.key);
     visit(hit.index);
   }
   function change(text: string, pins: boolean) {
     setQuery(text);
     setOnly(pins);
     const hit = matches(items, text, pinned, pins).at(-1);
-    setSelected(hit ? items[hit.index]?.key : undefined);
     visit(hit?.index);
     if (older && (text.trim() || pins)) older();
   }

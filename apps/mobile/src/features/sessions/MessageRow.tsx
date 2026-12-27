@@ -48,8 +48,10 @@ export function MessageRow({
               ))}
             </View>
           )}
-          {item.footer?.error ? <ErrorNote text={item.footer.error} /> : null}
-          {!item.sending && !item.streaming ? (
+          {item.footer?.error && item.footer.error.trim() !== messageText(item).trim() ? (
+            <ErrorNote text={item.footer.error} />
+          ) : null}
+          {item.sending === undefined && !item.streaming ? (
             <MessageTools
               id={id}
               item={item}

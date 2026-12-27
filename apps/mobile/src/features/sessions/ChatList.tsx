@@ -35,6 +35,7 @@ export function ChatList({
 }) {
   const { pinned } = usePins(id);
   const [target, setTarget] = useState<string>();
+  if (!finding && target !== undefined) setTarget(undefined);
   const tail = useTailFollow<ChatItem>(
     items.map((item) => item.key),
     onTop,
@@ -45,6 +46,7 @@ export function ChatList({
         <FindBar
           items={items}
           pinned={pinned}
+          selected={target}
           older={older}
           visit={(index) => {
             setTarget(index === undefined ? undefined : items[index]?.key);

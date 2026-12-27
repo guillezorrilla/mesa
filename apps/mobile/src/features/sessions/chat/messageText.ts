@@ -1,14 +1,15 @@
-import { stepLabel } from '../../steps/stepWords';
+import { runSentence, stepLabel } from '../../steps/stepWords';
 import type { ChatItem } from '../chatItems';
 
 export function messageText(item: ChatItem) {
   if (item.steps)
-    return item.steps
-      .map((step) => {
+    return [
+      runSentence(item.steps),
+      ...item.steps.map((step) => {
         const { verb, target } = stepLabel(step);
         return `${verb} ${target}`;
-      })
-      .join('\n');
+      }),
+    ].join('\n');
   return item.segments
     .map(({ code, text }) => {
       if (!code) return text;
@@ -23,7 +24,11 @@ export function messageText(item: ChatItem) {
 export function footerText({ footer }: ChatItem) {
   if (!footer) return '';
   const { model, elapsedMs, usage } = footer;
-  const tokens = (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0);
+  const tokens =
+    (usage?.inputTokens ?? 0) +
+    (usage?.outputTokens ?? 0) +
+    (usage?.cacheReadTokens ?? 0) +
+    (usage?.cacheCreationTokens ?? 0);
   const turn = [model, elapsedMs !== undefined && `${Math.round(elapsedMs / 100) / 10}s`]
     .filter(Boolean)
     .join(' · ');
