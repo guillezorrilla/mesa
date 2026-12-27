@@ -107,18 +107,39 @@ test('a silent socket redials by ten seconds on both paths, and an older peer st
   }
 });
 
-test('a failed remembered redial switches watched updates back to the relay', async () => {
+test('a handoff discovers and sends on the new relay before a remembered redial fails', async () => {
   vi.useFakeTimers();
   try {
-    const { line, broker, other } = setup();
+    const { line, sockets, broker, other } = setup();
     line.nudge();
+    expect(broker.close).toHaveBeenCalledOnce();
+    const relay = sockets[2];
+    if (!relay || relay.url !== broker.url) throw new Error('missing new relay');
+    const answer = line.call({ method: 'sessions' });
+    broker.on.close();
+    expect(broker.sent).toHaveLength(1);
+    relay.on.open();
+    expect(relay.sent.map((raw) => JSON.parse(raw).t)).toEqual(['auth']);
+    relay.on.message('{"t":"ready"}');
+    expect(relay.sent).toHaveLength(3);
     await vi.advanceTimersByTimeAsync(1000);
-    const asks = broker.sent
+    const asks = relay.sent
       .map((raw) => JSON.parse(raw))
       .filter((frame) => frame.t === 'send')
       .map(({ box }) => openMessage(other, box, 0))
       .map((opened) => (typeof opened === 'string' ? opened : opened.message));
-    expect(asks).toEqual([{ kind: 'direct', probe: true }, { kind: 'direct' }]);
+    expect(asks).toEqual([
+      { kind: 'direct', probe: true },
+      { kind: 'request', id: 'call', call: { method: 'sessions' } },
+      { kind: 'direct' },
+    ]);
+    const box = sealMessage(other, 2, new Date(), {
+      kind: 'response',
+      id: 'call',
+      result: { rows: [] },
+    });
+    relay.on.message(JSON.stringify({ t: 'msg', id: 1, box }));
+    await expect(answer).resolves.toEqual({ rows: [] });
     line.close();
   } finally {
     vi.useRealTimers();
@@ -185,8 +206,9 @@ test('a late relay cannot steal the direct path and a timeout cannot close its r
     expect(broker.sent.map((raw) => JSON.parse(raw).t)).toEqual(['auth']);
     const stale = line.call({ method: 'sessions' }, 1000).catch((error) => error.reason);
     line.nudge();
-    const next = sockets[2];
-    if (!next) throw new Error('missing direct retry');
+    const relay = sockets[2];
+    const next = sockets[3];
+    if (!relay || !next) throw new Error('missing handoff sockets');
     next.on.open();
     const hello = openMessage(other, JSON.parse(next.sent[0] ?? '').box, 0);
     if (typeof hello === 'string') throw new Error('missing proof');
@@ -201,7 +223,10 @@ test('a late relay cannot steal the direct path and a timeout cannot close its r
     expect(await stale).toBe('timeout');
     expect(direct.close).toHaveBeenCalledOnce();
     expect(line.path()).toBe('lan');
-    broker.on.close();
+    relay.on.open();
+    relay.on.message('{"t":"ready","ping":true}');
+    expect(relay.sent.map((raw) => JSON.parse(raw).t)).toEqual(['auth']);
+    relay.on.close();
     expect(offline).toHaveBeenLastCalledWith(false);
     next.on.close();
     expect(offline).toHaveBeenLastCalledWith(true);

@@ -36,14 +36,23 @@ export function heartbeat(clock: Clock, socket: AcceptedSocket, lost: () => void
  * Use elapsed time, so the Mac, Broker and phone clocks need not agree. */
 export function presence(clock: Clock, socket: AcceptedSocket, offline: (value: boolean) => void) {
   let stopped = false;
-  let generation = 0;
+  let deadline: Promise<void> | undefined;
   let sent: number | undefined;
+  const expireAfter = (ms: number) => {
+    const mine = clock.wait(ms);
+    deadline = mine;
+    void mine.then(() => {
+      if (stopped || deadline !== mine) return;
+      deadline = undefined;
+      offline(true);
+    });
+  };
   const poll = async () => {
     while (!stopped) {
-      if (sent === undefined) {
-        sent = clock.now().getTime();
-        socket.send('{"t":"presence"}');
-      }
+      // Each poll replaces an unanswered request without extending the Mac's deadline.
+      if (!deadline) expireAfter(DEAD_MS);
+      sent = clock.now().getTime();
+      socket.send('{"t":"presence"}');
       await clock.wait(PRESENCE_MS);
     }
   };
@@ -53,13 +62,10 @@ export function presence(clock: Clock, socket: AcceptedSocket, offline: (value: 
       if (stopped || sent === undefined) return;
       const left = DEAD_MS - (age ?? DEAD_MS) - (clock.now().getTime() - sent);
       sent = undefined;
-      const mine = ++generation;
+      deadline = undefined;
       if (age === undefined) return; // Pre-heartbeat Mac. Its calls establish availability.
       offline(left <= 0);
-      if (left > 0)
-        void clock.wait(left).then(() => {
-          if (!stopped && mine === generation) offline(true);
-        });
+      if (left > 0) expireAfter(left);
     },
     stop: () => {
       stopped = true;

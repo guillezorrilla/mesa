@@ -32,9 +32,11 @@ export function macLink(
   const updates = new Set<(update: UpdateMessage) => void>();
   const paths = new Set<(path: MacPath) => void>();
   let unavailable = false;
+  let confirmedAt: number | undefined;
   const availability = new Set<() => void>();
   const offline = (value: boolean) => {
-    if (value === unavailable) return;
+    if (value && unavailable) return;
+    if (!value) confirmedAt = Date.now();
     unavailable = value;
     for (const changed of availability) changed();
   };
@@ -62,10 +64,9 @@ export function macLink(
         if (wanted && !timedOut && path === 'relay') log.redialed('direct');
         for (const listener of paths) listener(path);
       },
+      relayLost: () => log.redialed('relay'),
       closed: () => {
-        if (!wanted) return;
-        if (line.path() === 'relay') log.redialed('relay');
-        setTimeout(() => wanted && line.connect(), REDIAL_MS);
+        if (wanted) setTimeout(() => wanted && line.connect(), REDIAL_MS);
       },
       taken: (takenSeq) => update({ takenSeq }),
       remember: (directUrl) => update({ directUrl }),
@@ -117,7 +118,9 @@ export function macLink(
     /** How the newest calls went, for the Connection screen. */
     log,
     onAvailability: (listener: () => void) => listen(availability, listener),
-    unavailable: () => unavailable,
+    unavailable: (failedAt?: number) =>
+      unavailable ||
+      (failedAt !== undefined && (confirmedAt === undefined || confirmedAt <= failedAt)),
     onPath: (listener: (path: MacPath) => void) => listen(paths, listener),
     /**
      * When the Mac was last heard: by this app since it opened, or by the broker (the Mac's last

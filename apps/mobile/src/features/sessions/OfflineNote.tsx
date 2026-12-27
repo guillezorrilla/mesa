@@ -18,8 +18,10 @@ export function OfflineNote({
   name?: string;
   now?: number;
 }) {
-  const lost = useSyncExternalStore(link.onAvailability, link.unavailable);
-  if (!lost && !listing?.offline)
+  const lost = useSyncExternalStore(link.onAvailability, () =>
+    link.unavailable(listing?.offline ? listing.at : undefined),
+  );
+  if (!lost)
     return listing ? <UpdatedLine at={listing.keptAt} name={name} className="px-4" /> : null;
   const text =
     !listing?.offline || now === undefined

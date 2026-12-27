@@ -21,8 +21,9 @@ export function phoneLine(
   on: {
     message?: (message: PhoneMessage) => void;
     path?: (path: MacPath, timedOut: boolean) => void;
-    /** The broker's socket closed without this side asking. */
+    /** The broker's socket needs a reconnect. */
     closed?: () => void;
+    relayLost?: () => void;
     taken?: (seq: number) => void;
     offline?: (value: boolean) => void;
     remember?: (url: string | undefined) => void;
@@ -42,7 +43,8 @@ export function phoneLine(
       generation++;
       paths.moved(url, verified);
     },
-    ...(on.closed ? { closed: on.closed } : {}),
+    closed: on.closed,
+    relayLost: on.relayLost,
     ...(on.taken ? { taken: on.taken } : {}),
   });
   const calls = macCalls({
@@ -89,7 +91,12 @@ export function phoneLine(
       open = true;
       paths.start();
     },
-    nudge: paths.nudge,
+    /** Retire the old relay before undial can flush calls or ask for new addresses. */
+    nudge() {
+      if (!open) return;
+      box.redial();
+      paths.nudge();
+    },
     /** Lets both paths go. */
     close() {
       open = false;

@@ -134,8 +134,12 @@ test('a remembered dial asks in parallel, rejects a stranger and keeps the verif
   expect(remembered).toEqual([undefined, currentUrl]);
   line.nudge();
   expect(current.closed()).toBe(true);
+  expect(relay.closed()).toBe(true);
+  expect(next().url).toBe(relay.url);
   expect(next().url).toBe(currentUrl);
   line.close();
+  line.nudge();
+  expect(sockets).toHaveLength(0);
   line.connect();
   next().on.message(JSON.stringify({ t: 'ready' }));
   const kept = next();

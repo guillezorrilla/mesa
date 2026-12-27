@@ -47,8 +47,10 @@ export type MailboxEvents = {
   message: (message: PhoneMessage) => void;
   /** The broker took this side's token; boxes sent before now go out. */
   ready?: () => void;
-  /** The socket closed without this side asking; the mailbox connects again only when told. */
+  /** The socket closed without this side asking; the caller must reconnect. */
   closed?: () => void;
+  /** Diagnostics only, including a missed heartbeat that starts its own redial. */
+  relayLost?: () => void;
   offline?: (offline: boolean) => void;
   lostDirect?: () => void;
   /** The last seq taken moved on: the side keeps it, so a replayed box is refused after a restart. */
@@ -202,8 +204,8 @@ export function mailbox(
       if (clock && socket && got.ping === true) {
         relayBeat = heartbeat(clock, socket, () => {
           if (!direct) on.offline?.(true);
-          api.close();
-          api.connect();
+          api.redial();
+          on.relayLost?.();
         });
         checkMac();
       }
@@ -234,6 +236,11 @@ export function mailbox(
 
   const api = {
     askDirect,
+    /** Replace a suspect relay without losing queued calls. */
+    redial() {
+      api.close();
+      api.connect();
+    },
     /** Opens the socket to the broker and authenticates, unless one is open already. */
     connect() {
       connected = true;
@@ -249,6 +256,7 @@ export function mailbox(
           stopRelay();
           socket = undefined;
           ready = false;
+          if (!direct) on.relayLost?.();
           on.closed?.();
         },
       });
