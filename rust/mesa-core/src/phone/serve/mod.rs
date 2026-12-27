@@ -4,6 +4,8 @@
 //! stopped by a signal, as the CLI passes no stop. One runs per profile (the lock), marked as the
 //! profile's listener with its version (phone-listener.json).
 
+#[cfg(test)]
+mod board_test;
 pub mod direct;
 pub mod row_files;
 pub mod rows;
@@ -29,7 +31,7 @@ use crate::profile::managed::rules;
 const FALLBACK_MS: i64 = 15_000;
 /// Changes come in bursts: one look for each.
 const DEBOUNCE_MS: i64 = 200;
-/// The least time between two looks the loop starts.
+/// Minimum gap for queue delivery, session detail and a missed prompt.
 const GAP_MS: i64 = 2500;
 /// How long one wait of a rest lasts.
 const WAIT_MS: i64 = 250;
@@ -49,9 +51,10 @@ const WATCH_MS: i64 = 120_000;
 struct Live {
     open: AtomicBool,
     misses: AtomicU32,
-    /// Changes heard in the row files; the loop's rest ends when it moves.
+    /// Row file changes, including any that arrive while the listener reads.
     heard: AtomicU64,
     watch_until: AtomicI64,
+    check_dialog: AtomicI64,
     /// The rows the phone last listed, while it watches.
     listed: Mutex<Option<Vec<Value>>>,
     /// The look and asks every call shares (listen.ts `board`, `keptAsks`).
@@ -59,9 +62,93 @@ struct Live {
 }
 
 impl Live {
-    /// What the rest compares: changes heard, and prompts not read yet.
-    fn heard(&self) -> u64 {
-        self.heard.load(SeqCst) + self.kept.nudges.load(SeqCst)
+    fn watching_board(&self) -> bool {
+        now() <= self.watch_until.load(SeqCst)
+    }
+
+    fn row_changed(&self, wake: impl FnOnce()) {
+        self.kept.stale();
+        self.heard.fetch_add(1, SeqCst);
+        if self.watching_board() {
+            wake();
+        }
+    }
+
+    // A permission hook can precede the dialog. The first look may still see "working",
+    // so retry placement once even if there is no waiting row to ask about yet.
+    fn permission_pending(&self, id: &str, log: Vec<Map<String, Value>>) -> bool {
+        let events: Vec<_> = log.into_iter().map(Value::Object).collect();
+        let listed = self.listed.lock().ok();
+        let agent = listed
+            .as_deref()
+            .and_then(Option::as_ref)
+            .and_then(|rows| rows.iter().find(|row| row["id"] == id))
+            .and_then(|row| row["agent"].as_str())
+            .unwrap_or("codex");
+        crate::hooks::signals::state_event(agent, &events)
+            .flatten()
+            .is_some_and(|e| e["event"] == "PermissionRequest")
+    }
+
+    fn retry_due(&self) -> bool {
+        let due = self.check_dialog.load(SeqCst);
+        let dialog = due != 0
+            && now() >= due
+            && self
+                .check_dialog
+                .compare_exchange(due, 0, SeqCst, SeqCst)
+                .is_ok();
+        self.kept.take_retry(Instant::now()) || dialog
+    }
+
+    /// Push board changes during the wait. Queue delivery and session detail stay on
+    /// the outer loop, even when a burst arrives just after its last pass.
+    fn wait_for_board(
+        &self,
+        seen: &mut u64,
+        mut park: impl FnMut(Duration) -> Duration,
+        rest: impl Fn(i64),
+        mut read: impl FnMut() -> Result<Vec<Value>, String>,
+        mut send: impl FnMut(&Value),
+    ) {
+        let before = *seen;
+        let mut elapsed = Duration::ZERO;
+        loop {
+            let ready = elapsed >= Duration::from_millis(GAP_MS as u64);
+            let fallback = elapsed >= Duration::from_millis(FALLBACK_MS as u64);
+            let watching = self.watching_board();
+            let changed = (watching || ready) && self.heard.load(SeqCst) != *seen;
+            if changed {
+                rest(DEBOUNCE_MS);
+                *seen = self.heard.load(SeqCst);
+            }
+            let retry = watching && self.retry_due();
+            if retry || (fallback && watching) {
+                self.kept.stale();
+            }
+            if (changed || fallback || retry)
+                && let Some(update) = self.update(&mut read)
+            {
+                send(&update);
+            }
+            if fallback || (ready && *seen != before) {
+                return;
+            }
+            elapsed = park(Duration::from_millis(WAIT_MS as u64));
+        }
+    }
+
+    /// Only read for a phone that listed rows lately, and only send what changed.
+    fn update(&self, read: impl FnOnce() -> Result<Vec<Value>, String>) -> Option<Value> {
+        let mut listed = self.listed.lock().ok()?;
+        let before = listed.as_ref()?;
+        if !self.watching_board() {
+            return None;
+        }
+        let rows = read().ok()?;
+        let changes = row_changes(before, &rows);
+        *listed = Some(rows);
+        changes
     }
 }
 
@@ -294,6 +381,8 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
     }
 
     let watching = {
+        let listener = std::thread::current();
+        let events = paths.events.clone();
         let (live, watches) = (live.clone(), watches.clone());
         crate::phone::serve::row_files::watch(
             &paths.events,
@@ -308,20 +397,22 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
                 watches.changed(change.hooked.as_deref());
                 if let Some(id) = &change.hooked {
                     live.kept.forget(id);
+                    if live.watching_board()
+                        && crate::hooks::events::read_tail(&events, id, Some(32 * 1024))
+                            .is_some_and(|log| live.permission_pending(id, log))
+                    {
+                        live.check_dialog.store(now() + GAP_MS, SeqCst);
+                    }
                 }
-                live.kept.stale();
-                live.heard.fetch_add(1, SeqCst);
+                live.row_changed(|| listener.unpark());
             },
         )
     };
 
-    let rest = |ms: i64, on_change: bool, seen: u64| {
+    let rest = |ms: i64| {
         // By the clock: on a busy Mac each short sleep runs over, and the sum far over.
         let started = Instant::now();
         while started.elapsed() < Duration::from_millis(ms as u64) {
-            if on_change && live.heard() != seen {
-                return;
-            }
             std::thread::sleep(Duration::from_millis(WAIT_MS.min(ms) as u64));
         }
     };
@@ -336,6 +427,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
         }
     };
 
+    let mut seen = 0;
     let mut dialed_at = 0;
     let mut slept = false;
     let ended = loop {
@@ -360,8 +452,6 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
             dialed_at = now();
             mailbox.connect();
         }
-        let seen = live.heard();
-        watch(call, &live, &mailbox);
         // A look first, so a watched session's row is pushed as the board has it now.
         if watches.any() {
             let _ = live.kept.board(call);
@@ -375,16 +465,40 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
         } else {
             FALLBACK_MS
         };
-        if misses > 0 {
-            rest(longest, false, seen);
-        } else {
-            rest(GAP_MS, false, seen);
-            rest(FALLBACK_MS - GAP_MS, true, seen);
-            if live.heard() != seen {
-                rest(DEBOUNCE_MS, false, seen);
+        // Recheck after the park and read, before advancing the snapshot or sending it.
+        let overslept = || now() - rest_at > longest + DEBOUNCE_MS + WOKE_MS;
+        let read = || {
+            let rows = crate::phone::answer::board_rows(call, &live.kept)?;
+            if overslept() || allowed(&broker).is_err() {
+                return Err("phone connection needs a fresh check".into());
             }
+            Ok(rows)
+        };
+        let send = |update: &Value| {
+            let _ = mailbox.send(update);
+        };
+        if misses > 0 {
+            if let Some(update) = live.update(read) {
+                send(&update);
+            }
+            rest(longest);
+        } else {
+            let started = Instant::now();
+            live.wait_for_board(
+                &mut seen,
+                |timeout| {
+                    std::thread::park_timeout(timeout);
+                    started.elapsed()
+                },
+                rest,
+                read,
+                send,
+            );
         }
-        slept = now() - rest_at > longest + DEBOUNCE_MS + WOKE_MS;
+        slept = overslept();
+        if slept {
+            live.row_changed(|| {});
+        }
     };
     drop(watching);
     watches.close();
@@ -413,28 +527,6 @@ fn row_changes(before: &[Value], after: &[Value]) -> Option<Value> {
     let moved = order != before.iter().map(id).collect::<Vec<_>>();
     (!rows.is_empty() || !gone.is_empty() || moved)
         .then(|| json!({"kind": "update", "rows": rows, "gone": gone, "order": order}))
-}
-
-/// The loop's `watch`: the rows that changed, to a phone that listed them lately.
-fn watch(call: &Call, live: &Live, mailbox: &Mailbox) {
-    let Ok(mut listed) = live.listed.lock() else {
-        return;
-    };
-    let Some(before) = listed.as_ref() else {
-        return;
-    };
-    if now() > live.watch_until.load(SeqCst) {
-        return;
-    }
-    let Ok(rows) = crate::phone::answer::board_rows(call, &live.kept) else {
-        return;
-    };
-    let changes = row_changes(before, &rows);
-    *listed = Some(rows);
-    drop(listed);
-    if let Some(update) = changes {
-        let _ = mailbox.send(&update);
-    }
 }
 
 /// Deliver one queued reply per session per pass. A session at work or waiting on a
@@ -487,7 +579,6 @@ fn deliver(call: &Call) {
 
 /// `respond`: one request answered, or its error, under the request's id.
 fn respond(call: &Call, live: &Live, watches: &Watches, mailbox: &Mailbox, request: &Value) {
-    let id = request["id"].clone();
     let asked = &request["call"];
     let answered = crate::phone::answer::answer(call, &live.kept, asked);
     // The stream goes on from where the screen the phone just read ends.
@@ -496,6 +587,19 @@ fn respond(call: &Call, live: &Live, watches: &Watches, mailbox: &Mailbox, reque
     {
         watches.seek(asked["id"].as_str().unwrap_or_default(), at);
     }
+    reply(live, request, answered, |message| {
+        mailbox.send_after_frame(message)
+    });
+}
+
+fn reply(
+    live: &Live,
+    request: &Value,
+    answered: Result<Value, String>,
+    mut send: impl FnMut(&Value) -> Result<(), String>,
+) {
+    let id = request["id"].clone();
+    let asked = &request["call"];
     let reply = match answered {
         Ok(result) => json!({"kind": "response", "id": id, "result": result}),
         Err(message) => json!({"kind": "response", "id": id, "error": message}),
@@ -505,9 +609,9 @@ fn respond(call: &Call, live: &Live, watches: &Watches, mailbox: &Mailbox, reque
     if !reads.iter().any(|m| asked["method"] == *m) {
         live.kept.stale();
     }
-    let sent = mailbox.send_after_frame(&reply);
+    let sent = send(&reply);
     if let Err(message) = sent {
-        let _ = mailbox.send_after_frame(&json!({"kind": "response", "id": id, "error": message}));
+        let _ = send(&json!({"kind": "response", "id": id, "error": message}));
         return;
     }
     if asked["method"] == "sessions"

@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use notify::event::{AccessKind, EventKind};
 use notify::{Event, RecursiveMode, Watcher};
 
 /// What changed: a session's hook event log, a session's output log, or another row file.
@@ -92,6 +93,10 @@ pub fn watch(
             // A change with no name (a rescan) may be any of them.
             if event.need_rescan() || event.paths.is_empty() {
                 return changed(Change::default());
+            }
+            // On Linux opening a row to read it would wake the next board read.
+            if matches!(event.kind, EventKind::Access(AccessKind::Open(_))) {
+                return;
             }
             for path in &event.paths {
                 // fs.watch on a folder reports its own entries only.
