@@ -94,7 +94,7 @@ pub fn request(line: &str) -> Result<Value, String> {
             received(Some(&parsed))
         ));
     };
-    const TYPES: [&str; 8] = [
+    const TYPES: [&str; 9] = [
         "ping",
         "send",
         "allow",
@@ -103,6 +103,7 @@ pub fn request(line: &str) -> Result<Value, String> {
         "model",
         "mode",
         "stop",
+        "commands",
     ];
     let Some(kind) = given
         .get("type")
@@ -365,9 +366,9 @@ mod tests {
             ("1", Err("not a host request: Invalid input: expected object, received number".to_owned())),
             ("null", Err("not a host request: Invalid input: expected object, received null".to_owned())),
             ("\"x\"", Err("not a host request: Invalid input: expected object, received string".to_owned())),
-            ("{}", Err("not a host request: Invalid discriminator value. Expected 'ping' | 'send' | 'allow' | 'deny' | 'interrupt' | 'model' | 'mode' | 'stop'".to_owned())),
-            ("{\"type\":\"nope\"}", Err("not a host request: Invalid discriminator value. Expected 'ping' | 'send' | 'allow' | 'deny' | 'interrupt' | 'model' | 'mode' | 'stop'".to_owned())),
-            ("{\"type\":5}", Err("not a host request: Invalid discriminator value. Expected 'ping' | 'send' | 'allow' | 'deny' | 'interrupt' | 'model' | 'mode' | 'stop'".to_owned())),
+            ("{}", Err("not a host request: Invalid discriminator value. Expected 'ping' | 'send' | 'allow' | 'deny' | 'interrupt' | 'model' | 'mode' | 'stop' | 'commands'".to_owned())),
+            ("{\"type\":\"nope\"}", Err("not a host request: Invalid discriminator value. Expected 'ping' | 'send' | 'allow' | 'deny' | 'interrupt' | 'model' | 'mode' | 'stop' | 'commands'".to_owned())),
+            ("{\"type\":5}", Err("not a host request: Invalid discriminator value. Expected 'ping' | 'send' | 'allow' | 'deny' | 'interrupt' | 'model' | 'mode' | 'stop' | 'commands'".to_owned())),
             ("{\"type\":\"send\"}", Err("not a host request: Invalid input: expected string, received undefined".to_owned())),
             ("{\"type\":\"send\",\"text\":\"\"}", Err("not a host request: Too small: expected string to have >=1 characters".to_owned())),
             ("{\"type\":\"send\",\"text\":5}", Err("not a host request: Invalid input: expected string, received number".to_owned())),
@@ -399,7 +400,7 @@ mod tests {
             ("{\"type\":\"interrupt\",\"x\":1}", Ok("{\"type\":\"interrupt\"}".to_owned())),
             ("{\"type\":\"stop\"}", Ok("{\"type\":\"stop\"}".to_owned())),
             ("{\"type\":\"send\",\"text\":\"a\",\"type\":\"ping\"}", Ok("{\"type\":\"ping\"}".to_owned())),
-            ("{\"__proto__\":{\"type\":\"ping\"}}", Err("not a host request: Invalid discriminator value. Expected 'ping' | 'send' | 'allow' | 'deny' | 'interrupt' | 'model' | 'mode' | 'stop'".to_owned())),
+            ("{\"__proto__\":{\"type\":\"ping\"}}", Err("not a host request: Invalid discriminator value. Expected 'ping' | 'send' | 'allow' | 'deny' | 'interrupt' | 'model' | 'mode' | 'stop' | 'commands'".to_owned())),
         ];
         for (line, expected) in cases {
             let got = super::request(line).map(|r| crate::shared::formats::js_json::compact(&r));

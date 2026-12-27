@@ -357,6 +357,7 @@ fn its_commands_are_said_once_as_claude_codes() {
     );
     assert_eq!(events[0]["subtype"], "init");
     assert_eq!(events[0]["slash_commands"], json!(["goal", "compact"]));
+    assert_eq!(events[0]["availableCommands"], commands["availableCommands"]);
     assert!(
         told(&mut acp, update("available_commands_update", commands))
             .0

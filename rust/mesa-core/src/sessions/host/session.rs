@@ -283,6 +283,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     }
     let (on_status, on_session, watched) = (status.clone(), session.clone(), agent.clone());
     let chat_call = call.clone();
+    let replies = runner.clone();
     let exited = runner.watch(move |line, signal| {
         let mut s = lock(&on_status);
         // Kept as the text it was when it is not JSON (or JSON serde_json is unsure of).
@@ -290,6 +291,9 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             Some(Some(value)) => crate::shared::formats::js_json::as_js(&value),
             _ => json!(line),
         };
+        if replies.catalog_reply(&raw) {
+            return;
+        }
         // A reader can switch views as soon as the open reply makes the controls visible.
         if let Some(sid) = signal.as_ref().and_then(|s| s.session_id.as_deref())
             && !sid.is_empty()
@@ -341,6 +345,13 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         let kind = request["type"].as_str().unwrap_or_default();
         if kind == "ping" {
             return json!({"ok": true});
+        }
+        if kind == "commands" {
+            let event = on_runner.commands();
+            let commands = event
+                .as_ref()
+                .and_then(|e| crate::agents::commands::offered(&asked_of, e, None));
+            return json!({"ok":true,"agent":asked_of,"commands":commands});
         }
         let mut s = lock(&on_status);
         let text = |k: &str| request[k].as_str();

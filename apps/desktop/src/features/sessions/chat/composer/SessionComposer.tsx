@@ -52,6 +52,14 @@ export function SessionComposer(
   const interrupt = useInterrupt(row);
   const composer: ComponentProps<typeof ChatComposer> = {
     sessionId: props.sessionId,
+    commandScope: JSON.stringify([
+      chat?.profile,
+      row?.agent,
+      row?.agentSessionId,
+      row?.alive,
+      row?.project,
+      row?.managed && sessionFolder(row),
+    ]),
     goal: chat?.delivery && actions?.live ? goal : undefined,
     fieldRef: props.fieldRef,
     fillRef: props.fillRef,

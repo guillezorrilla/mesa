@@ -1,6 +1,9 @@
 //! `mesa commands` (commands/service.ts, catalog.ts, builtins.ts): the slash commands an agent
 //! offers a session or a project, as the chat's menu lists them.
 
+mod discovery;
+pub(crate) use discovery::offered;
+
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -116,18 +119,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let hosted = record.filter(|r| {
         r.get("view").is_some_and(|v| v == "structured") && chosen.is_none_or(|a| r["agent"] == a)
     });
-    let rows = match hosted {
-        Some(r) if r["agent"] == "codex" => hosted_codex(catalog),
-        Some(r) if chosen.is_none() => {
-            let file = crate::sessions::host::session::journal_file(call, r["id"].as_str()?);
-            let text = crate::sessions::host::session::read_journal(&file).unwrap_or_default();
-            init_commands(
-                &crate::sessions::host::session::journal_lines(&text),
-                &catalog,
-            )
-            .unwrap_or(catalog)
-        }
-        _ => catalog,
+    let rows: Vec<Value> = match hosted {
+        Some(r) => discovery::merge(
+            own,
+            catalog,
+            discovery::current(call, r, project_dir.as_deref()),
+        ),
+        None => catalog.into_values().collect(),
     };
     let text = if rows.is_empty() {
         "no commands".to_owned()
@@ -142,7 +140,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     } else {
                         format!("/{name}")
                     },
-                    c["source"].as_str().unwrap_or_default().to_owned(),
+                    if c["terminalOnly"] == true {
+                        "Use in Terminal".to_owned()
+                    } else {
+                        c["source"].as_str().unwrap_or_default().to_owned()
+                    },
                     c["argumentHint"].as_str().unwrap_or_default().to_owned(),
                     c["description"].as_str().unwrap_or_default().to_owned(),
                 ]
@@ -155,17 +157,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         crate::cli::columns::columns(&borrowed).join("\n")
     };
     Some(say_data(json, &json!(rows), &text))
-}
-
-/// What of Codex's `catalog` does something in a Structured session: its skills, and the commands its
-/// app-server has a request for.
-fn hosted_codex(catalog: Vec<Value>) -> Vec<Value> {
-    let mut rows = catalog;
-    rows.retain(|c| {
-        let name = c["name"].as_str().unwrap_or_default();
-        c["source"] == "skill" || HOSTED_COMMANDS.contains(&name)
-    });
-    rows
 }
 
 /// Why the Structured Codex session `id` does not take `text`: a command of its terminal's, which
@@ -200,67 +191,9 @@ fn project_path(call: &Call, name: &str) -> Option<Result<String, ExitCode>> {
     }
 }
 
-/// `initCommands`: the commands and skills a Structured Claude Code or Antigravity session's agent
-/// named in its last `system/init` that names any, described from `catalog` where it has them; none
-/// before the first.
-fn init_commands(lines: &[&str], catalog: &[Value]) -> Option<Vec<Value>> {
-    let mut init = None;
-    for line in lines {
-        let Ok(Value::Object(entry)) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if entry
-            .get("sent")
-            .is_some_and(crate::shared::formats::js_json::truthy)
-        {
-            continue;
-        }
-        let Some(event) = entry
-            .get("event")
-            .filter(|e| e["slash_commands"].is_array())
-        else {
-            continue;
-        };
-        let parsed = claude_stream_events::port::parse_stream_line(event.to_string()).ok()?;
-        if parsed["type"] == "init" {
-            init = Some(parsed);
-        }
-    }
-    let init = init?;
-    let strings = |key: &str| -> Vec<String> {
-        init[key]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|v| v.as_str().map(String::from))
-            .collect()
-    };
-    let skills = strings("skills");
-    Some(
-        strings("slashCommands")
-            .into_iter()
-            .map(|name| {
-                catalog
-                    .iter()
-                    .rev()
-                    .find(|c| c["name"] == name.as_str())
-                    .cloned()
-                    .unwrap_or_else(|| {
-                        let source = if skills.contains(&name) {
-                            "skill"
-                        } else {
-                            "builtin"
-                        };
-                        json!({"name": name, "description": "", "source": source})
-                    })
-            })
-            .collect(),
-    )
-}
-
 /// `slashCommands`: the agent's built-ins, then the person's own commands and skills, a later
 /// layer replacing an earlier one of the same name (project over user over plugin over built-in).
-fn slash_commands(agent: &str, project: Option<&str>) -> Option<Vec<Value>> {
+fn slash_commands(agent: &str, project: Option<&str>) -> Option<Map<String, Value>> {
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     let env_or = |name: &str, fallback: String| {
         std::env::var(name)
@@ -315,16 +248,17 @@ fn slash_commands(agent: &str, project: Option<&str>) -> Option<Vec<Value>> {
         if let Some(project) = project {
             layers.extend(scan_skills(&format!("{project}/.agents/skills"), "$"));
         }
-    }
-    // A Map keeps the first place of a name and the last value set under it.
-    let mut by_name: Vec<Value> = Vec::new();
-    for c in layers {
-        match by_name.iter_mut().find(|k| k["name"] == c["name"]) {
-            Some(kept) => *kept = c,
-            None => by_name.push(c),
+    } else if agent == "antigravity" {
+        for dir in crate::skills::service::antigravity_skill_dirs(&home, project) {
+            layers.extend(scan_skills(&dir, ""));
         }
     }
-    Some(by_name)
+    Some(
+        layers
+            .into_iter()
+            .map(|c| (c["name"].as_str().unwrap().to_owned(), c))
+            .collect(),
+    )
 }
 
 fn command(name: String, description: String, hint: Option<String>, source: &str) -> Value {
@@ -443,13 +377,16 @@ fn commands_in(root: &str, source: &str, prefix: &str) -> Vec<Value> {
 fn scan_skills(root: &str, prefix: &str) -> Vec<Value> {
     let mut out = Vec::new();
     for (name, kind) in entries(root).into_iter().take(SCAN_LIMIT) {
-        if !kind.is_dir() {
+        if !kind.is_dir() && !kind.is_symlink() {
             continue;
         }
         let Some((description, hint, frontmatter)) = describe(&format!("{root}/{name}/SKILL.md"))
         else {
             continue;
         };
+        if frontmatter["user-invocable"] == false {
+            continue;
+        }
         let named = text(&frontmatter["name"]);
         let named = if named.is_empty() { name } else { named };
         out.push(command(

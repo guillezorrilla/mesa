@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import type { SlashCommand } from '@mesa/core';
-import { useState } from 'react';
+import { act, useState } from 'react';
 import { expect, test } from 'vitest';
-import { envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { deferred, envelope, fakeBridge, fill, press, renderWithMesa } from '@/lib/testing';
 import { SlashMenu } from './SlashMenu';
 import { completion, slashGroups, slashQuery } from './slashMatches';
 import { useSlashMenu } from './useSlashMenu';
@@ -39,9 +39,9 @@ test('the menu opens only for a slash first with no space, and filters by name a
   expect(completion({ name: '$notes', description: '', source: 'skill' })).toBe('$notes');
 });
 
-function Harness(props: { start: string }) {
+function Harness(props: { start: string; session?: string }) {
   const [text, setText] = useState(props.start);
-  const slash = useSlashMenu('aaaaaaaa', text, setText);
+  const slash = useSlashMenu(props.session ?? 'aaaaaaaa', text, setText);
   return (
     <div>
       <textarea
@@ -81,4 +81,60 @@ test('typing /us offers /usage; arrows move, Tab completes, Esc closes', async (
   await flush();
   expect(box()?.value).toBe('/model ');
   expect(document.querySelector('[cmdk-root]')).toBeNull();
+});
+
+test('the active agent owns completions across a late reply, a refresh and a removal', async () => {
+  const old = deferred();
+  const refresh = deferred();
+  const { bridge, calls } = fakeBridge({
+    commands: (args) => {
+      if (args.at(-1) === 'aaaaaaaa') return old.promise;
+      return current;
+    },
+  });
+  let current: unknown = envelope([
+    { name: 'bay:map', argumentHint: '[port]', source: 'plugin', description: 'Find a berth' },
+    { name: 'deck', source: 'builtin', description: 'Show deck', terminalOnly: true },
+  ]);
+  function Switch() {
+    const [session, select] = useState('aaaaaaaa');
+    return (
+      <>
+        <button type="button" onClick={() => select('bbbbbbbb')}>
+          Switch
+        </button>
+        <Harness start="/" session={session} />
+      </>
+    );
+  }
+  await renderWithMesa(<Switch />, bridge);
+  await act(async () => document.querySelector('button')?.click());
+  await act(async () => old.resolve(envelope(commands)));
+  expect(names()).toEqual(['/bay:map', '/deck']);
+  expect(box()?.value).toBe('/');
+  await fill(box(), '/deck');
+  expect(document.body.textContent).toContain('Terminal');
+  await press(box(), 'Tab');
+  expect(box()?.value).toBe('/deck');
+  await fill(box(), '/berth');
+  expect(document.body.textContent).toContain('[port]');
+  await press(box(), 'Tab');
+  expect(box()?.value).toBe('/bay:map ');
+  current = refresh.promise;
+  await fill(box(), '/');
+  expect(names()).toEqual([]);
+  await act(async () =>
+    refresh.resolve(envelope([{ name: '$light', description: 'Mark', source: 'skill' }])),
+  );
+  expect(names()).toEqual(['$light']);
+  await press(box(), 'Tab');
+  expect(box()?.value).toBe('$light');
+  expect(names()).toEqual([]);
+  current = envelope(commands);
+  await fill(box(), '/');
+  await press(box(), 'Escape');
+  current = envelope([{ name: 'berth', source: 'builtin', description: '' }]);
+  await fill(box(), '/be');
+  expect(names()).toEqual(['/berth']);
+  expect(calls.some((args) => args.includes('send'))).toBe(false);
 });

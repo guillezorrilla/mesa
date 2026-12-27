@@ -42,6 +42,7 @@ export type FillComposer = (prompt: string) => boolean;
  */
 export function ChatComposer(props: {
   sessionId: string;
+  commandScope?: string;
   tools?: ReactNode;
   goal?: ReturnType<typeof useChatGoal>;
   onGoals?: () => void;
@@ -106,7 +107,7 @@ export function ChatComposer(props: {
     delivery ? props.chat?.profile : undefined,
     state.attach,
   );
-  const slash = useSlashMenu(props.sessionId, text, setText);
+  const slash = useSlashMenu(props.sessionId, text, setText, props.commandScope);
   const mention = useMentionMenu(
     text,
     caret,

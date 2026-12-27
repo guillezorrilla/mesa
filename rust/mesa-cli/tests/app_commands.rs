@@ -22,3 +22,125 @@ fn commands_help() {
 fn commands_json() {
     case("commands-json", &["commands", "x", "--json"], 3);
 }
+
+#[test]
+fn session_command_discovery() {
+    use serde_json::{Value, json};
+
+    let live = common::Live::new();
+    let id = "tide1234";
+    let journal = format!(".mesa/default/sessions/journals/{id}.jsonl");
+    let session = |agent: &str, project: &str| {
+        live.session(
+            id,
+            json!({"view":"structured", "agent":agent, "project":project}),
+        );
+    };
+    let list = || live.json(&["commands", id, "--json"], &[])["data"].clone();
+    let named = |rows: &Value, name: &str| {
+        let mut matches = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["name"] == name);
+        let found = matches.next().cloned().unwrap_or_default();
+        assert!(matches.next().is_none(), "duplicate {name}");
+        found
+    };
+    let event = |e: Value| format!("{}\n", json!({"event":e}));
+    session("claude", "lantern-cove");
+    live.write(".claude/commands/bay/map.md", "User chart");
+    live.write(
+        "code/lantern-cove/.claude/commands/bay/map.md",
+        "---\nargument-hint: '[port]'\n---\nLocal chart",
+    );
+    let init = |names: Value| {
+        event(json!({"type":"system","subtype":"init","slash_commands":names,"skills":["tide"]}))
+    };
+    let first = init(json!(["/shoal", "shoal", "harbor:lights", "bay:map"]));
+    live.write(&journal, &first);
+    let rows = list();
+    assert_eq!(named(&rows, "shoal")["source"], "builtin");
+    assert!(named(&rows, "/shoal").is_null());
+    assert_eq!(named(&rows, "harbor:lights")["name"], "harbor:lights");
+    assert_eq!(named(&rows, "tide")["source"], "skill");
+    assert_eq!(named(&rows, "bay:map")["argumentHint"], "[port]");
+    live.write(&journal, &(first + &init(json!(["shoal"]))));
+    let rows = list();
+    assert!(named(&rows, "harbor:lights").is_null());
+    assert_eq!(named(&rows, "bay:map")["description"], "Local chart");
+    session("claude", "my-app");
+    live.write(&journal, "incomplete");
+    assert_eq!(named(&list(), "bay:map")["description"], "User chart");
+
+    session("antigravity", "my-app");
+    let acp =
+        |names: Value| event(json!({"type":"system","subtype":"init","availableCommands":names}));
+    let first = acp(
+        json!([{"name":"wake","description":"Trace","input":{"hint":"<boat>"}},{"name":"sail"}]),
+    );
+    live.write(&journal, &first);
+    let rows = list();
+    assert_eq!(named(&rows, "wake")["argumentHint"], "<boat>");
+    assert_eq!(named(&rows, "sail")["name"], "sail");
+    assert!(named(&rows, "bay:map").is_null());
+    live.write(&journal, &(first + &acp(json!([]))));
+    assert_eq!(list(), json!([]));
+
+    session("codex", "my-app");
+    let skills =
+        |items: Value| event(json!({"id":"skills/list#3","result":{"data":[{"skills":items}]}}));
+    let first = skills(
+        json!([{"name":"beacon","description":"Mark"},{"name":"dock"},{"name":"fog","enabled":false}]),
+    );
+    live.write(&journal, &first);
+    let rows = list();
+    assert_eq!(named(&rows, "$beacon")["description"], "Mark");
+    assert_eq!(named(&rows, "$dock")["source"], "skill");
+    assert!(named(&rows, "$fog").is_null());
+    assert_eq!(named(&rows, "diff")["terminalOnly"], true);
+    assert!(named(&rows, "review")["terminalOnly"].is_null());
+    live.write(&journal, &(first + &skills(json!([{"name":"dock"}]))));
+    assert!(named(&list(), "$beacon").is_null());
+}
+
+/// Before Claude's first turn there is no init in the journal. Only discovery requests are legal.
+#[test]
+fn session_command_discovery_before_a_prompt() {
+    let live = common::Live::new();
+    let id = "harbor42";
+    live.session(id, serde_json::json!({"view":"structured","agentSessionId":"01234567-0000-4000-8000-000000000000"}));
+    live.tool("claude", r#"
+echo ready > "$HOME/started"
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"control_request"'*'"subtype":"initialize"'*)
+      request=$(printf '%s' "$line" | sed 's/.*"request_id":"\([^"]*\)".*/\1/')
+      printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"commands":%s}}}\n' "$request" "$(cat "$HOME/catalog")" ;;
+    *) echo unexpected > "$HOME/unexpected"; exit 1 ;;
+  esac
+done
+"#);
+    let mut host = live
+        .command(&["host", id])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let ready = common::bots::once(&live, "started", "ready");
+    let ask = |catalog: &str| {
+        live.write("catalog", catalog);
+        live.said(&["commands", id, "--json"], "", &[])["data"].clone()
+    };
+    let first = ask(
+        r#"[{"name":"wake","argumentHint":"[hours]"},{"name":"port:chart","source":"plugin"}]"#,
+    );
+    let second = ask(r#"[{"name":"wake","argumentHint":"[days]"}]"#);
+    let _ = host.kill();
+    let _ = host.wait();
+    assert!(ready.contains("ready"));
+    assert!(!live.home.join("unexpected").exists());
+    assert_eq!(first[0]["argumentHint"], "[hours]");
+    assert_eq!(first[1]["name"], "port:chart");
+    assert_eq!(second[0]["argumentHint"], "[days]");
+    assert!(!second.to_string().contains("port:chart"));
+}

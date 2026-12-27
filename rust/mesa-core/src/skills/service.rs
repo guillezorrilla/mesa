@@ -725,6 +725,16 @@ fn native_roots(home: &str, claude: &str, project: Option<&str>) -> Vec<Root> {
     roots
 }
 
+/// Antigravity fallback in command precedence order, project skills last.
+pub(crate) fn antigravity_skill_dirs(home: &str, project: Option<&str>) -> Vec<String> {
+    native_roots(home, &format!("{home}/.claude"), project)
+        .into_iter()
+        .rev()
+        .filter(|r| r.providers.contains(&"antigravity") && !r.disabled)
+        .map(|r| r.path)
+        .collect()
+}
+
 /// `installedPlugins` (agents/claude/plugins.ts): each install's plugin, folder and whether
 /// Claude's `enabledPlugins` turns it off; a file that does not read is none.
 pub(crate) fn installed_plugins(

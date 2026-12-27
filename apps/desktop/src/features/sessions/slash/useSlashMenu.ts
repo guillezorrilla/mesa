@@ -1,6 +1,8 @@
 import type { SlashCommand } from '@mesa/core';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
+import { useResetState } from '@/lib/useResetState';
 import { useMenuKeys } from '../chat/composer/useMenuKeys';
 import { completion, slashGroups, slashQuery } from './slashMatches';
 
@@ -9,24 +11,31 @@ import { completion, slashGroups, slashQuery } from './slashMatches';
  * (none while closed), the highlighted command, and a key handler for the textarea that moves,
  * completes (Enter or Tab) or closes (Esc). `setText` receives the completed text.
  */
-export function useSlashMenu(session: string, text: string, setText: (text: string) => void) {
+export function useSlashMenu(
+  session: string,
+  text: string,
+  setText: (text: string) => void,
+  context?: string,
+) {
   const call = useCall();
-  const [loaded, setLoaded] = useState<{ session: string; list: SlashCommand[] }>();
-  // Another session's list is never shown for this one while its own loads.
-  const commands = loaded?.session === session ? loaded.list : [];
+  const { machine, reads } = usePlace();
   const skill = text.match(/(?:^|\s)\$([^\s$]*)$/);
   const query = skill?.[1] ?? slashQuery(text);
-  const wanted = query !== undefined;
+  const scope =
+    query === undefined ? undefined : JSON.stringify([session, context, machine, reads]);
+  const [closed, close] = useResetState<string | undefined>(undefined, scope);
+  const wanted = scope && closed !== text ? scope : undefined;
+  const [commands, setCommands] = useResetState<SlashCommand[]>([], wanted);
   useEffect(() => {
     if (!wanted) return;
     let live = true;
     void call('commands.list', { target: session }).then((r) => {
-      if (live && r.ok) setLoaded({ session, list: r.data });
+      if (live && r.ok) setCommands(r.data);
     });
     return () => {
       live = false;
     };
-  }, [wanted, session, call]);
+  }, [wanted, session, call, setCommands]);
   const groups =
     query === undefined
       ? []
@@ -37,12 +46,15 @@ export function useSlashMenu(session: string, text: string, setText: (text: stri
       : completion(c);
   const { open, ...keys } = useMenuKeys({
     items: groups.flatMap((g) => g.items),
-    query,
+    query: commands.length ? query : undefined,
+    onDismiss: close,
     text,
-    completed: (command) => complete(command) === text,
+    completed: (command) => !command.terminalOnly && complete(command) === text,
     pick: (command) => {
-      setText(complete(command));
-      return complete(command);
+      if (command.terminalOnly) return text;
+      const next = complete(command);
+      setText(next);
+      return next;
     },
   });
   return { groups: open ? groups : [], ...keys };

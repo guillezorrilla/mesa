@@ -100,6 +100,7 @@ pub struct Runner {
     acp: Option<Mutex<Acp>>,
     /// Claude's control requests so far (`mesa-<n>`).
     controls: Mutex<u64>,
+    catalogs: Mutex<HashMap<String, std::sync::mpsc::Sender<Value>>>,
     stdin: Mutex<Option<ChildStdin>>,
     child: Mutex<Option<Child>>,
     pid: Option<u32>,
@@ -200,6 +201,7 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         codex: state,
         acp,
         controls: Mutex::new(0),
+        catalogs: Mutex::default(),
         stdin: Mutex::new(stdin),
         child: Mutex::new(child),
         pid,
@@ -236,6 +238,49 @@ impl Runner {
         let id = format!("{method}#{}", c.requests);
         self.write(&json!({"id": id, "method": method, "params": params}));
         id
+    }
+
+    /// Ask this process for metadata only. ACP pushes its whole list on each change.
+    pub(crate) fn commands(&self) -> Option<Value> {
+        if let Some(acp) = &self.acp {
+            return Some(acp.lock().ok()?.init());
+        }
+        let id = format!("mesa-commands-{}", crate::shared::state::uuid()?);
+        let request = match self.codex() {
+            Some(c) => {
+                json!({"id": id, "method":"skills/list","params":{"cwds":[c.cwd],"forceReload":true}})
+            }
+            None => {
+                json!({"type":"control_request","request_id":id,"request":{"subtype":"initialize"}})
+            }
+        };
+        let (send, reply) = std::sync::mpsc::channel();
+        self.catalogs.lock().ok()?.insert(id.clone(), send);
+        self.write(&request);
+        let event = reply.recv_timeout(std::time::Duration::from_secs(2)).ok();
+        self.catalogs.lock().ok()?.remove(&id);
+        event
+    }
+
+    /// Keep discovery replies (including late ones) out of the chat and its journal.
+    pub(crate) fn catalog_reply(&self, event: &Value) -> bool {
+        let id = if self.codex.is_some() {
+            &event["id"]
+        } else {
+            &event["response"]["request_id"]
+        };
+        let Some(id) = id.as_str().filter(|id| id.starts_with("mesa-commands-")) else {
+            return false;
+        };
+        if let Some(sender) = self
+            .catalogs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id)
+        {
+            let _ = sender.send(event.clone());
+        }
+        true
     }
 
     /// Claude: a control request.

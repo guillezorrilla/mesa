@@ -89,7 +89,7 @@ pub struct Acp {
     /// The turn's tool calls.
     calls: Vec<Call>,
     /// The slash commands it takes, once it has said them.
-    commands: Option<Vec<String>>,
+    commands: Option<Vec<Value>>,
     model: Option<String>,
     effort: Option<String>,
     mode: Option<String>,
@@ -387,11 +387,13 @@ impl Acp {
     }
 
     /// Its conversation, as Claude Code's first line says one.
-    fn init(&self) -> Value {
+    pub(crate) fn init(&self) -> Value {
         let mut init = json!({"type": "system", "subtype": "init",
             "session_id": self.session, "model": self.model});
         if let Some(commands) = &self.commands {
-            init["slash_commands"] = json!(commands);
+            let names: Vec<_> = commands.iter().filter_map(|c| c["name"].as_str()).collect();
+            init["slash_commands"] = json!(names);
+            init["availableCommands"] = json!(commands);
         }
         init
     }
@@ -581,13 +583,13 @@ impl Acp {
             "plan" => vec![json!({"type":"plan","entries":update["entries"]})],
             "tool_call" | "tool_call_update" => self.call(update),
             "available_commands_update" => {
-                let listed = update["availableCommands"].as_array().into_iter().flatten();
-                let names = listed.filter_map(|c| c["name"].as_str().map(str::to_owned));
-                let names = Some(names.collect());
-                if names == self.commands {
+                let Some(listed) = update["availableCommands"].as_array() else {
+                    return Vec::new();
+                };
+                if self.commands.as_ref() == Some(listed) {
                     return Vec::new();
                 }
-                self.commands = names;
+                self.commands = Some(listed.clone());
                 // Said with its session, when it has none yet.
                 self.session.iter().map(|_| self.init()).collect()
             }
