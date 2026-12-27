@@ -465,16 +465,19 @@ fn a_bots_modes_are_antigravitys() {
     let id = chat["id"].as_str().unwrap();
     let controls = |mode: &str| {
         until(&live, &["sessions", "controls", id], |c| {
-            c["mode"] == mode && c["model"] == "gemini-argon"
+            // The record alone gives the launch mode and model before the host listens.
+            c["models"][0] == "gemini-neon" && c["mode"] == mode && c["model"] == "gemini-argon"
         })
     };
     let asks = controls("default");
+    assert_eq!(asks["models"][0], "gemini-neon", "{asks}");
     assert_eq!(
         (&asks["mode"], &asks["model"]),
         (&"default".into(), &"gemini-argon".into()),
         "{asks}"
     );
-    set(&["permissionMode", "trust", "--widen"]);
+    let changed = set(&["permissionMode", "trust", "--widen"]);
+    assert_eq!(changed["applies"], "now", "{changed}");
     let trusts = controls("auto");
     assert_eq!(trusts["mode"], "auto", "{trusts}");
     // It has none that refuses rather than asks.
