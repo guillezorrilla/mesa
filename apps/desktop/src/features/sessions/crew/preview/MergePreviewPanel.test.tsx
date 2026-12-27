@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { expect, test } from 'vitest';
 import {
   button,
@@ -94,5 +95,7 @@ test('Crew only checks an explicit preview and retires the result when the targe
     'coordinator',
     'harbor',
   ]);
-  waiting.resolve(envelope({}));
+  const count = calls.length;
+  await act(async () => waiting.resolve(envelope({})));
+  expect(calls).toHaveLength(count);
 });

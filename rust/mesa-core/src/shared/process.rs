@@ -245,6 +245,8 @@ pub fn run_in(
     )
 }
 
+pub(crate) const OUTPUT_OVERFLOW: &str = "output exceeded 64 MB";
+
 /// A preview command and its subprocesses share cancellation and timeout.
 pub(crate) fn run_group(
     name: &str,
@@ -275,8 +277,8 @@ pub(crate) fn run_group(
         return Some(Ran {
             ok: false,
             code: None,
-            stdout: String::new(),
-            stderr: "output exceeded 64 MB".into(),
+            stdout: String::from_utf8_lossy(&out[..out.len().min(LIMIT as usize)]).into_owned(),
+            stderr: OUTPUT_OVERFLOW.into(),
             failed: command_failed(name, args),
         });
     }

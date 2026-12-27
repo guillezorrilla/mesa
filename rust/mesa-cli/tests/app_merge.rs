@@ -41,7 +41,10 @@ fn preview_keeps_parent_and_workers_intact() {
     commit(&root, "api", "v1\nv2\n");
     commit(&root, "client", "v1\n");
     fs::create_dir(root.join("packages")).unwrap();
-    live.session("aaaaaaaa", json!({"cwd":root.join("packages")}));
+    live.session(
+        "aaaaaaaa",
+        json!({"cwd":root.join("packages"),"agent":"terminal","kind":"terminal"}),
+    );
     live.session("eeeeeeee", json!({"parent":"aaaaaaaa","pending":{}}));
     let queued = live.said(
         &[
@@ -151,6 +154,7 @@ fn preview_keeps_parent_and_workers_intact() {
     commit(&a, "routes", &routes.replace("one", "first"));
     commit(&b, "routes", &routes.replace("five", "last"));
     let read = preview(&["--inspect"]);
+    live.session("aaaaaaaa", json!({"cwd":root.join("packages")}));
     assert_eq!(read["ok"], true, "{read}");
     assert!(
         read["data"]["overlaps"]
@@ -228,6 +232,14 @@ fn preview_keeps_parent_and_workers_intact() {
     .unwrap();
     assert_eq!(preview(&["--check"])["error"]["code"], "needs_approval");
 
+    approve("echo starting; echo 'error compile failed'; kill -TERM $$");
+    let terminated = preview(&["--check"]);
+    assert_eq!(
+        terminated["data"]["check"]["errors"],
+        json!(["starting", "error compile failed"]),
+        "{terminated}"
+    );
+
     approve("(sleep 0.2; echo before-stop; touch \"$HOME/checking\"; sleep 60) &");
     let before = snapshot();
     let child = live
@@ -238,8 +250,11 @@ fn preview_keeps_parent_and_workers_intact() {
     common::until("combined check", || live.home.join("checking").exists());
     let duplicate = live.said(&[&args[..], &["--id", "slow"]].concat(), "", &[]);
     assert!(common::message(&duplicate).contains("already runs"));
+    let question = profile.join("asks/preview-slow");
+    fs::write(&question, "").unwrap();
     let cancel = live.json(&[&args[..], &["--cancel", "slow"]].concat(), &[]);
     assert_eq!(cancel["data"]["cancelled"], true);
+    assert!(question.is_file());
     let out = child.wait_with_output().unwrap();
     assert!(String::from_utf8_lossy(&out.stdout).contains("Preview cancelled"));
     assert!(fs::read_dir(profile.join("checks")).unwrap().any(|file| {

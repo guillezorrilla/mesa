@@ -107,6 +107,11 @@ pub(crate) fn allowed(agent: &str) -> Result<(), Failure> {
 /// How long a cancel waits for an ask that is only starting.
 const STARTS: Duration = Duration::from_secs(10);
 
+pub(crate) enum Scope {
+    Question,
+    Preview,
+}
+
 /// An ask that `cancel` can end by its name: a file in the asks' folder until this drops, and one
 /// that is gone before then was cancelled.
 pub(crate) struct Named {
@@ -115,8 +120,8 @@ pub(crate) struct Named {
 }
 
 impl Named {
-    pub(crate) fn begin(call: &Call, name: &str) -> Result<Self, Failure> {
-        let file = named(call, name)?;
+    pub(crate) fn begin(call: &Call, scope: Scope, name: &str) -> Result<Self, Failure> {
+        let file = named(call, scope, name)?;
         // Cancellation unlinks the marker. Reserve its name until the original run drops.
         let lock = crate::shared::state::Lock::wait_file(&file, 0)
             .ok_or_else(|| Failure::internal(format!("cannot reserve {name}")))?
@@ -142,8 +147,8 @@ impl Drop for Named {
 }
 
 /// Ends the ask `name`, and its agent with it: whether there was one to end.
-pub(crate) fn cancel(call: &Call, name: &str) -> Result<bool, Failure> {
-    let file = named(call, name)?;
+pub(crate) fn cancel(call: &Call, scope: Scope, name: &str) -> Result<bool, Failure> {
+    let file = named(call, scope, name)?;
     let since = Instant::now();
     loop {
         match std::fs::remove_file(&file) {
@@ -158,14 +163,19 @@ pub(crate) fn cancel(call: &Call, name: &str) -> Result<bool, Failure> {
 }
 
 /// The file of the ask `name`, which never leads out of the folder.
-fn named(call: &Call, name: &str) -> Result<PathBuf, Failure> {
+fn named(call: &Call, scope: Scope, name: &str) -> Result<PathBuf, Failure> {
     let plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
     if name.is_empty() || name.len() > 64 || !name.chars().all(plain) {
         return Err(Failure::usage(
             "a question's name is 1 to 64 letters, digits or hyphens",
         ));
     }
-    Ok(folder(call)?.join(name))
+    let file = folder(call)?.join(name);
+    Ok(match scope {
+        Scope::Question => file,
+        // A dot cannot appear in a user-supplied name.
+        Scope::Preview => file.with_extension("preview"),
+    })
 }
 
 fn folder(call: &Call) -> Result<PathBuf, Failure> {

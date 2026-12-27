@@ -22,7 +22,7 @@ export function useMergePreview(parent: string, project: string, ids: string[]) 
   const stale =
     result &&
     (result.stale || read.error || read.data?.stale || result.revisions !== read.data?.revisions);
-  useEvery(read.refresh, result && !stale && !busy && !read.busy ? 5000 : undefined);
+  useEvery(read.refresh, workers.length && !stale && !busy && !read.busy ? 5000 : undefined);
   function toggle(id: string) {
     setResult(undefined);
     setError(undefined);
@@ -49,7 +49,7 @@ export function useMergePreview(parent: string, project: string, ids: string[]) 
       setActive(false);
       if (controller.signal.aborted && !reply.ok && reply.error.code === 'internal')
         toast(reply.error.message);
-      await read.refresh();
+      if (!controller.signal.aborted) await read.refresh();
       if (reply.ok) setResult(reply.data);
       else setError(reply.error.message);
     });

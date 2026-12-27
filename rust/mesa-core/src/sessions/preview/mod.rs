@@ -62,7 +62,7 @@ fn running(cancelled: &dyn Fn() -> bool) -> Result<(), Failure> {
 
 fn preview(call: &Call) -> Result<Value, Failure> {
     if let Some(id) = call.values.value("cancel") {
-        return Ok(json!({"cancelled":ask::cancel(call,&format!("preview-{id}"))?}));
+        return Ok(json!({"cancelled":ask::cancel(call, ask::Scope::Preview, id)?}));
     }
     let inspect = call.values.given("inspect");
     let check = call.values.given("check");
@@ -87,7 +87,7 @@ fn preview(call: &Call) -> Result<Value, Failure> {
     let named = call
         .values
         .value("id")
-        .map(|id| Named::begin(call, &format!("preview-{id}")))
+        .map(|id| Named::begin(call, ask::Scope::Preview, id))
         .transpose()?;
     let cancelled = || interrupt::pressed() || named.as_ref().is_some_and(Named::cancelled);
     let project = call.arg("project");

@@ -128,7 +128,7 @@ pub(super) fn selected(
             .ok_or_else(|| Failure::new("not_found", format!("no session {id}")))?;
         if record["pending"].is_object()
             || record["lastState"]["state"] == "queued"
-            || record["kind"] != "interactive"
+            || (!target && record["kind"] != "interactive")
         {
             return Err(Failure::usage(format!(
                 "{id} has no agent checkout to preview"

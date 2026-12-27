@@ -177,7 +177,10 @@ pub(crate) fn execute(
         return Err(Failure::internal(format!("could not write {log}")));
     }
     let ok = exit_code == Some(0.0);
-    let (errors, more) = if ok || cancelled.is_some_and(|stop| stop()) {
+    let (errors, more) = if ok
+        || stopped.as_deref() == Some(crate::shared::process::OUTPUT_OVERFLOW)
+        || cancelled.is_some_and(|stop| stop())
+    {
         (Vec::new(), 0)
     } else {
         check_errors(output)
