@@ -16,6 +16,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { ActiveSessions } from '@/features/projects/overview/ActiveSessions';
 import { RecentSessions } from '@/features/projects/overview/RecentSessions';
+import { paneEscape } from '../../pane/paneFocus';
 import { PinList } from '../actions/MessageTools';
 import { MessageContext } from '../actions/useMessageActions';
 import { EditedFiles } from '../messages/EditedFiles';
@@ -39,7 +40,12 @@ export function ChatToolsPanel(props: {
   const { active, open } = tools;
   const [label, Icon] = destinations.find(([name]) => name === active) ?? destinations[0];
   return createPortal(
-    <section key={active} aria-label="Chat tools" className="space-y-4 p-3 text-sm">
+    <section
+      key={active}
+      aria-label="Chat tools"
+      onKeyDown={(event) => paneEscape(event, props.workspace.back)}
+      className="space-y-4 p-3 text-sm"
+    >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="outline" className="w-full justify-start">

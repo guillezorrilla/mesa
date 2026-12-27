@@ -140,7 +140,11 @@ fn change(call: &Call, id: &str, action: &str, entry: Entry, yes: bool) -> Resul
                 || r.get("lastState").is_none_or(|s| s["state"] != "idle")
                 || r.contains_key("limited")
                 || yes
-                || entry.text.trim_start().starts_with('/')
+                || {
+                    let typed = crate::shared::text::untrusted::typeable(&entry.text);
+                    let text = crate::shared::formats::schema::js_trim(&typed);
+                    text.is_empty() || text.starts_with('/')
+                }
                 || !entry.files.is_empty())
         {
             return Err(Failure::usage(

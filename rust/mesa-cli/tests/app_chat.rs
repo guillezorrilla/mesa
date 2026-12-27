@@ -633,6 +633,15 @@ echo 'Illuminate the lamp.'
         ask("mcp")[1],
         json!({"source":"Session","name":"lamp","status":"Sign-in required","disabled":false})
     );
+    for text in ["\u{200b}/context", "\u{200b}"] {
+        let (status, out, err) = live.run(
+            &["chat", id, "--action", "--json"],
+            &json!({"action":"remind","id":"goal-1","text":text}).to_string(),
+            &[],
+        );
+        assert_ne!(status, Some(0));
+        assert!(out.contains("Goal paused"), "{out} {err}");
+    }
     for action in ["rewrite", "summary", "aside"] {
         assert_eq!(ask(action), json!({"text":"Illuminate the lamp."}));
     }

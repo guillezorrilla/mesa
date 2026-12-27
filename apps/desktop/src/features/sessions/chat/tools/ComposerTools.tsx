@@ -221,8 +221,7 @@ export function ComposerTools({
             voice={dialog === 'voice'}
             draft={dialog === 'voice' ? state.draft.text : state.prompt}
             apply={(next) => {
-              state.setText(next);
-              close();
+              if (state.setText(next)) close();
             }}
             close={close}
           />

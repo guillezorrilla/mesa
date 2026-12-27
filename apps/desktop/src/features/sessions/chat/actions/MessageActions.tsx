@@ -120,7 +120,7 @@ export function MessageActions({
       label: a?.unread === id ? 'Mark read' : 'Mark unread from here',
       icon: Bell,
       run: () => a?.markUnread(a.unread === id ? undefined : id),
-      hidden: !a,
+      hidden: !a || id.startsWith('shared-'),
     },
     { label: 'Fork from here', icon: GitFork, run: () => point && a?.fork(point), hidden: !point },
     {

@@ -23,6 +23,7 @@ import { PendingMessages } from './messages/PendingMessages';
 import { SharedPart } from './messages/SharedPart';
 import { useCopyCode } from './messages/useCopyCode';
 import { ChatNavigation } from './navigation/ChatNavigation';
+import { runMessages } from './navigation/history';
 import { useTranscript } from './navigation/useTranscript';
 import { ChatReading, useChatReading } from './reading/reading';
 import { ChatToolsPanel } from './tools/ChatToolsPanel';
@@ -82,12 +83,14 @@ export function ChatPanel(props: ChatPanelProps) {
     </ChatReading>
   );
   // A coordinator's chat reads its crew once, for its cards and strip.
-  return props.crew && props.row?.managed && props.row.children.length ? (
-    <CrewChat sessionId={props.sessionId} stamp={props.crewStamp ?? ''} actions={props.crew}>
+  return (
+    <CrewChat
+      sessionId={props.sessionId}
+      stamp={props.crewStamp ?? ''}
+      actions={props.row?.managed && props.row.children.length ? props.crew : undefined}
+    >
       {chat}
     </CrewChat>
-  ) : (
-    chat
   );
 }
 
@@ -129,6 +132,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
     props.sessionId,
     props.row?.agent === 'claude' || props.row?.agent === 'codex',
     props.workspaceTools,
+    props.run?.id,
   );
   const actions = useMessageActions(
     props.sessionId,
@@ -264,7 +268,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
           workspace={props.workspaceTools}
           host={props.workspaceTools.host}
           session={props.sessionId}
-          messages={messages}
+          messages={props.run ? runMessages(transcript.rows) : messages}
           row={props.row}
           onSeeAll={props.onOpenDiff}
         />

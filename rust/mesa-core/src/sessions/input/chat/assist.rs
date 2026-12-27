@@ -39,6 +39,37 @@ pub(super) fn run(
         [false, input["yes"] == true, false],
     )
     .ok_or_else(|| Failure::internal("Could not check the guardrail"))?;
+    use crate::receipts::{decision_entries::decision_entries, write};
+    if !matches!(gate, Gate::Through(None))
+        && let (Some(Ok(vault)), Some(profile)) =
+            (write::vault_for(call), crate::profile::context::name(call))
+    {
+        let (status, outputs) = match gate {
+            Gate::Blocked(_) => ("blocked", json!({"error":{"code":"guardrail_blocked"}})),
+            Gate::Through(how) => ("", json!({"override":how})),
+        };
+        let id = call.arg("session");
+        write::write(
+            &vault,
+            &profile,
+            &["chat".into(), id.into(), "--action".into()],
+            write::Action {
+                kind_type: "action",
+                kind: "guardrail",
+                summary: format!("Chat {action} guardrail for {id}"),
+                project: project.map(str::to_owned),
+                session: Some(id.to_owned()),
+                agent: Some(agent.to_owned()),
+                actor: None,
+                status,
+                decisions: decision_entries(&check.decision),
+                inputs: json!({"session":id, "action":action}),
+                outputs,
+                cost: None,
+            },
+            crate::shared::state::now_ms(),
+        );
+    }
     if let Gate::Blocked(_) = gate {
         return Err(Failure::new("guardrail_blocked", &check.reason).with(check.value()));
     }

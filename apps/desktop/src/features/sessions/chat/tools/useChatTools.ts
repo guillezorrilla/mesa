@@ -34,14 +34,19 @@ export type WorkspaceTools = {
   crew: () => void;
 };
 
-export function useChatTools(session: string, supported: boolean, workspace?: WorkspaceTools) {
+export function useChatTools(
+  session: string,
+  supported: boolean,
+  workspace?: WorkspaceTools,
+  run?: string,
+) {
   const [active, setActive] = useState<Destination>('Sessions');
   const [changes, selectChanges] = useState<{ turn: string; files: TurnFile[] }>();
   const [settings, showSettings] = useState(false);
   const [quote, setQuote] = useState<Passage>();
   const [question, change] = useState('');
   const [history, save] = useState<{ id: string; text: string }[]>([]);
-  const [summary, setSummary] = useState('');
+  const [summary, setSummary] = useState<{ run?: string; text: string }>();
   const { error, pending, guard, send, reset } = useChatAssist(session);
   const open = workspace
     ? (next: Destination, passage?: Passage) => {
@@ -58,7 +63,7 @@ export function useChatTools(session: string, supported: boolean, workspace?: Wo
     const body =
       action === 'aside' ? [...history.map((line) => line.text), entry].join('\n\n') : text;
     send(action, body, (reply) => {
-      if (action === 'summary') setSummary(reply);
+      if (action === 'summary') setSummary({ run, text: reply });
       else {
         save([
           ...history,
@@ -89,7 +94,7 @@ export function useChatTools(session: string, supported: boolean, workspace?: Wo
     quote,
     setQuote,
     history,
-    summary,
+    summary: summary?.run === run ? summary?.text : undefined,
     pending,
     error,
     request,
