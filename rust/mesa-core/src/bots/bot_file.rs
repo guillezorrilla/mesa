@@ -28,7 +28,7 @@ pub(crate) fn rule_keys() -> Vec<&'static str> {
     ["name", "when"]
         .into_iter()
         .chain(triggers)
-        .chain(["prompt"])
+        .chain(["prompt", "monitor"])
         .collect()
 }
 
@@ -41,6 +41,7 @@ pub(crate) fn rule(bot: &Value, given: &Value) -> Value {
         }
         rule.extend(given);
     }
+    rule["guardrail"] = rules::bot_guardrail(&rule).into();
     rule
 }
 

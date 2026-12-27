@@ -1,4 +1,4 @@
-import type { BotDetail } from '@mesa/core';
+import type { AutomationRule, BotDetail } from '@mesa/core';
 import { describeAutomation } from '@mesa/core/browser';
 import { CalendarClock, Plus, Zap } from 'lucide-react';
 import { useState } from 'react';
@@ -6,6 +6,8 @@ import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { AutomationRuleDialog } from '@/features/automations/rules/AutomationRuleDialog';
+import { MonitorDialog } from '@/features/automations/rules/monitors/MonitorDialog';
+import { RunAutomationButton } from '@/features/automations/rules/RunAutomationButton';
 import { startWords } from '@/features/automations/rules/ruleWords';
 import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { useAct } from '@/lib/calls/useAct';
@@ -25,6 +27,7 @@ export function AutomationRows({
   const run = useRun();
   const { act, acting } = useAct();
   const [adding, setAdding] = useState(false);
+  const [monitor, edit] = useState<AutomationRule | 'new'>();
   const rules = bot.rules.filter((rule) => !rule.preset);
   return (
     <FoldGroup
@@ -43,7 +46,7 @@ export function AutomationRows({
     >
       {rules.length ? (
         <ul>
-          {rules.map((rule) => (
+          {rules.map(({ next, last, weeklyCost, ...rule }) => (
             <WakeRow
               key={rule.name}
               icon={rule.when === 'cron' || rule.changes ? CalendarClock : Zap}
@@ -51,7 +54,27 @@ export function AutomationRows({
               when={startWords(rule)}
               scheduler={scheduler}
               sentence={describeAutomation(rule)}
-              runs={rule}
+              runs={{ next, last, weeklyCost }}
+              control={
+                rule.monitor && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={acting}
+                      onClick={() => edit(rule)}
+                    >
+                      Edit monitor
+                    </Button>
+                    <RunAutomationButton
+                      rule={rule}
+                      disabled={acting}
+                      onChanged={() => void onChanged()}
+                    />
+                  </div>
+                )
+              }
               on={rule.enabled}
               disabled={acting}
               onSwitch={(on) =>
@@ -70,6 +93,24 @@ export function AutomationRows({
         </ul>
       ) : (
         <Muted size="xs">Nothing yet: a rule asks it something on a schedule or an event.</Muted>
+      )}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="mt-2"
+        onClick={() => edit('new')}
+      >
+        <Plus aria-hidden /> Add monitor
+      </Button>
+      {monitor && (
+        <MonitorDialog
+          bot={bot.name}
+          project={bot.project}
+          rule={monitor === 'new' ? undefined : monitor}
+          onClose={() => edit(undefined)}
+          onChanged={() => void onChanged()}
+        />
       )}
       {adding && (
         <AutomationRuleDialog

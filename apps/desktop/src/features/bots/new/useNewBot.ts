@@ -27,6 +27,8 @@ type Draft = {
   advises?: string | null;
   advisorMode?: BotTemplate['advisorMode'];
   view?: string;
+  watch?: string;
+  channel?: string;
 };
 
 /**
@@ -108,6 +110,8 @@ export function useNewBot(props: {
     suggestion?.template ??
     (choice?.kind === 'template' ? listed.find(({ id }) => id === choice.id) : undefined);
 
+  const monitors = template?.rules.filter((rule) => rule.monitor);
+  const monitor = monitors?.length === 1 ? monitors[0]?.monitor : undefined;
   const draft = (choice && drafts[keyOf(choice)]) ?? {};
   const advisor = choice?.kind === 'template' && template?.id === ADVISOR;
   const general = project === GENERAL_PROJECT;
@@ -168,6 +172,9 @@ export function useNewBot(props: {
     blocked,
     views,
     view,
+    watch: draft.watch ?? '',
+    monitor,
+    channel: draft.channel ?? monitor?.channel ?? '',
     tickets,
     reading: choice?.kind === 'template' && !read.data,
     failure: read.error,

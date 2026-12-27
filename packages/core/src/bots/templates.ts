@@ -1,3 +1,4 @@
+import type { AutomationRule } from '../automations/schema.js';
 import type { Bot, BotMode } from './bots.js';
 
 // What `mesa bots templates` and `mesa bots suggest` print (ADR-0039), as the app reads it:
@@ -12,6 +13,7 @@ export type BotTemplateRule = {
   /** A look at its goals, not the work it is for. */
   checkIn: boolean;
   optional?: boolean;
+  monitor?: AutomationRule['monitor'];
 };
 
 /** What a template's bot needs to work, and whether the project has it. */

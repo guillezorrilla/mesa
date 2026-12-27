@@ -28,6 +28,7 @@ export const WEEKDAYS = [
 export type Schedule = {
   repeat: Repeat;
   every: string;
+  active: string;
   time: string;
   weekday: string;
   cron: string;
@@ -41,16 +42,17 @@ export function scheduleOf(cron?: string): Schedule {
   const start: Schedule = {
     repeat: 'daily',
     every: INTERVALS[0]?.[0] ?? '',
+    active: '*',
     time: '09:00',
     weekday: '1',
     cron: cron ?? '',
   };
   if (!cron) return start;
   const fields = cron.trim().split(/\s+/);
-  const plain = fields.join(' ');
-  if (INTERVALS.some(([every]) => every === plain))
-    return { ...start, repeat: 'every', every: plain };
   const [minute = '', hour = '', day, month, weekday = ''] = fields;
+  const plain = [...fields.slice(0, 4), '*'].join(' ');
+  if (Object.values(DAYS).includes(weekday) && INTERVALS.some(([every]) => every === plain))
+    return { ...start, repeat: 'every', every: plain, active: weekday };
   const time = `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
   if (day === '*' && month === '*' && /^\d\d:\d\d$/.test(time)) {
     const repeat = REPEATS.find(([id]) => DAYS[id] === weekday)?.[0];
@@ -66,7 +68,7 @@ export function scheduleOf(cron?: string): Schedule {
 export function cronOf(data: FormData): string {
   const value = (name: keyof Schedule) => String(data.get(name) ?? '');
   const repeat = value('repeat');
-  if (repeat === 'every') return value('every');
+  if (repeat === 'every') return value('every').replace(/\*$/, value('active') || '*');
   if (repeat === 'custom') return value('cron');
   const [hour, minute] = value('time').split(':');
   if (!hour || !minute) return '';

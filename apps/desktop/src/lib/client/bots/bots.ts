@@ -89,6 +89,9 @@ export const botsCommands = {
       advisorMode?: Bot['advisorMode'];
       advises?: string;
       view?: string;
+      monitor?: boolean;
+      watch?: string;
+      channel?: string;
     },
     Recorded<BotDetail>
   >((args) => [
@@ -96,6 +99,9 @@ export const botsCommands = {
     'create',
     `--template=${args.template}`,
     ...(args.advisorMode ? [`--advisor-mode=${args.advisorMode}`] : []),
+    ...(args.monitor && !args.enable.length ? ['--enable='] : []),
+    ...(args.watch ? [`--watch=${args.watch}`] : []),
+    ...(args.channel !== undefined ? [`--channel=${args.channel}`] : []),
     ...(args.advises !== undefined ? [`--advises=${args.advises}`] : []),
     ...(args.view ? [`--view=${args.view}`] : []),
     ...start(args),

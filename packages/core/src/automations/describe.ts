@@ -10,12 +10,17 @@ const two = (n: string) => n.padStart(2, '0');
  * hours, or a daily time on every day, weekdays, weekends or one weekday.
  * ponytail: any other shape reads as its expression; add a shape when rules use it.
  */
-export function cronWords(expression: string) {
+export function cronWords(expression: string): string {
   const [minute = '', hour = '', day, month, weekday = ''] = expression.trim().split(/\s+/);
   const number = /^\d+$/;
   if (day === '1' && month === '*' && weekday === '*' && number.test(hour) && number.test(minute))
     return `On the first of every month at ${two(hour)}:${two(minute)}`;
   if (day === '*' && month === '*') {
+    if ((weekday === '1-5' || weekday === '0,6') && (hour === '*' || hour.startsWith('*/'))) {
+      const interval = cronWords(`${minute} ${hour} * * *`);
+      if (!interval.startsWith('On cron'))
+        return `${interval} on ${WEEKDAYS[weekday]?.toLowerCase()}`;
+    }
     if (hour === '*' && weekday === '*') {
       if (minute === '*') return 'Every minute';
       if (/^\*\/\d+$/.test(minute)) return `Every ${minute.slice(2)} minutes`;
@@ -48,6 +53,17 @@ function ticketWords({ view, project, savedView, changes }: AutomationRule) {
   return `When a new ticket appears in ${project}'s ${view ? `${view} view` : 'followed views'}`;
 }
 
+function monitorWords(monitor: NonNullable<AutomationRule['monitor']>) {
+  const via = monitor.channel ? ` in Slack ${monitor.channel}` : '';
+  const response = {
+    report: 'report changes',
+    investigate: 'investigate',
+    ticket: 'file a ticket',
+    pr: 'propose a draft PR',
+  };
+  return `check ${monitor.source}${via} and ${response[monitor.response]}`;
+}
+
 /** A rule as one sentence: when it fires, what it does, and whether it asks first. */
 export function describeAutomation(rule: AutomationRule): string {
   const when =
@@ -62,13 +78,15 @@ export function describeAutomation(rule: AutomationRule): string {
             : rule.when === 'asked'
               ? `When ${rule.bot} is asked on a ticket or a pull request in ${rule.project}`
               : `When a session becomes ${rule.state}`;
-  const action = {
-    skill: `run skill ${rule.skill}`,
-    send: `message session ${rule.session}`,
-    open: 'open a session',
-    refresh: 'refresh sources',
-    ask: `ask ${rule.bot}`,
-  }[rule.run];
+  const action = rule.monitor
+    ? `ask ${rule.bot} to ${monitorWords(rule.monitor)}`
+    : {
+        skill: `run skill ${rule.skill}`,
+        send: `message session ${rule.session}`,
+        open: 'open a session',
+        refresh: 'refresh sources',
+        ask: `ask ${rule.bot}`,
+      }[rule.run];
   const agent = rule.agent ? ` with ${AGENT_LABELS[rule.agent]}` : '';
   const guardrail = rule.guardrail === 'ask' ? 'asks first' : 'runs without asking';
   return `${when}, ${action}${agent}, ${guardrail}`;

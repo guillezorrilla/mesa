@@ -6,6 +6,7 @@ import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { MonitorScope } from '@/features/automations/rules/monitors/MonitorScope';
 import { AS_TYPED } from '@/lib/text/asTyped';
 import { AdvisesField } from '../advisor/AdvisesField';
 import { modeLabels } from '../advisor/advisors';
@@ -32,6 +33,7 @@ export function TemplatePanel(props: {
   projects: readonly string[];
 }) {
   const { bot, start } = props;
+  const { monitor } = bot;
   const { template, suggestion } = start;
   const pickView = bot.tickets && !bot.view && bot.project === GENERAL_PROJECT;
   const missing = template.needs.filter((need) => !need.ready && !pickView);
@@ -96,6 +98,25 @@ export function TemplatePanel(props: {
             />
           ))}
         </div>
+      )}
+      {monitor && !suggestion && (
+        <>
+          <MonitorScope
+            optional
+            source={monitor.source}
+            watch={bot.watch}
+            onWatch={(watch) => bot.edit({ watch })}
+            channel={bot.channel}
+            onChannel={(channel) => bot.edit({ channel })}
+          />
+          <Muted size="xs">
+            Choose the agent with access below.{' '}
+            {template.permissionMode === 'trust' &&
+              'Trust lets this bot work unattended, run commands and edit files. '}
+            After creation, open Schedule and expand the monitor to edit it or verify access with
+            Run now.
+          </Muted>
+        </>
       )}
       <GoalField rows={1} goal={bot.goal} onGoal={(goal) => bot.edit({ goal })} />
       {bot.advisorMode && (
