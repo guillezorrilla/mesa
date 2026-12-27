@@ -225,7 +225,7 @@ export function SidePane(props: {
                 layout={layout}
                 onPick={view.pick}
                 onSession={view.toSession}
-                onReturnFocus={() => focusPane(pane.current, 'column')}
+                onReturnFocus={() => focusPane(pane.current, layout.slim ? undefined : 'column')}
                 at={typeof menu === 'object' ? menu : undefined}
                 onOpenChange={setMenu}
               />

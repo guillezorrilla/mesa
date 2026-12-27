@@ -32,7 +32,7 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
           autoFocus
           className="max-h-[15vh] min-h-11 basis-full resize-none bg-background focus-visible:ring-1"
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
+            if (event.defaultPrevented || event.nativeEvent.isComposing) return;
             if (event.key !== 'Escape' && !submitsPrompt(event, settings.shortcut)) return;
             event.stopPropagation();
             event.preventDefault();

@@ -333,6 +333,15 @@ test('a session on a branch has Checks, marked while one fails, and its pull req
   expect(document.querySelector('[aria-label="Session Git"]')?.textContent).toContain('#47');
 });
 
+test('a detached checkout drops Checks for a recorded branch', async () => {
+  const { bridge: mesa } = fakeBridge({
+    'git status': () => envelope({ branch: null, changes: [], operation: null }),
+  });
+  await renderWithMesa(<Screen row={{ cwd: '/tmp/reef', gitBranch: 'feat/reef' }} />, mesa);
+  await show('files');
+  expect(switched()).not.toContain('Checks');
+});
+
 test('Checks follows the branch the checkout is on now, in the project folder too', async () => {
   const { bridge: mesa, calls } = fakeBridge({
     'git status': () => envelope({ branch: 'feat/kelp', changes: [], operation: null }),

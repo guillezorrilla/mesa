@@ -132,7 +132,7 @@ export function MessageActions({
           <div
             className={cn(
               'flex max-w-full flex-wrap items-center gap-x-3',
-              selected && 'sticky bottom-1 z-10 self-start',
+              selected && 'sticky bottom-1 z-10 self-start rounded-lg bg-popover px-2 shadow-sm',
             )}
           >
             {!you && <ReplyFooter message={message} />}
@@ -141,9 +141,7 @@ export function MessageActions({
               aria-label="Message actions"
               className={cn(
                 'flex items-center rounded-lg text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100',
-                selected && 'bg-popover shadow-sm',
-                selected && 'opacity-100',
-                pinned && 'opacity-100',
+                (selected || pinned) && 'opacity-100',
               )}
             >
               {actions.map(({ icon, label, run }) => (

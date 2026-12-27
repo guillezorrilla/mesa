@@ -41,7 +41,7 @@ export function useSidePane(props: {
   const bot = useBotsContext()?.ofSession(row?.id);
   const project = row && projectOf(row);
   const checked = useCheckoutBranch(project, row && checkoutOf(row), side.open);
-  const branch = checked?.branch ?? (row && branchOf(row));
+  const branch = checked ? checked.branch : row && branchOf(row);
   const pr = useBranchPr(project, branch, side.open === 'checks');
   const facts = row && { row, coordinates, bot, logs, branch, pr, work: checked?.work };
   const column = row ? side.open : undefined;

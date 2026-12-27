@@ -222,6 +222,7 @@ export function ChatComposer(props: {
             }}
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
             onKeyDown={(event) => {
+              if (event.defaultPrevented) return;
               if (slash.onKeyDown(event) || mention.onKeyDown(event)) return;
               if (state.keys(event)) return;
               if (ghost && (event.key === 'Tab' || event.key === 'ArrowRight') && !event.shiftKey) {
