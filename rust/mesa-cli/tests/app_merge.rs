@@ -40,7 +40,25 @@ fn preview_keeps_parent_and_workers_intact() {
     commit(&root, "routes", routes);
     commit(&root, "api", "v1\nv2\n");
     commit(&root, "client", "v1\n");
-    live.session("aaaaaaaa", json!({"cwd":root}));
+    fs::create_dir(root.join("packages")).unwrap();
+    live.session("aaaaaaaa", json!({"cwd":root.join("packages")}));
+    live.session("eeeeeeee", json!({"parent":"aaaaaaaa","pending":{}}));
+    let queued = live.said(
+        &[
+            "merge",
+            "preview",
+            "aaaaaaaa",
+            "lantern-cove",
+            "eeeeeeee",
+            "--json",
+        ],
+        "",
+        &[],
+    );
+    assert!(
+        common::message(&queued).contains("no agent checkout"),
+        "{queued}"
+    );
     for (id, branch, path) in [("bbbbbbbb", "north", &a), ("cccccccc", "south", &b)] {
         live.git(
             &root,

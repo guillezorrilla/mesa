@@ -15,7 +15,7 @@ export type MergePreview = {
   heads: { id: string; branch: string; path: string; oid: string; skipped: string[] }[];
   notice: string;
   revisions: string;
-  overlaps: { path: string; workers: string[] }[];
+  overlaps: { path: string; workers: string[] }[] | null;
   stale: boolean;
   clean?: boolean;
   conflict?: { worker: string; against: string[]; paths: string[] };

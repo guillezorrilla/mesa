@@ -6,21 +6,10 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::git;
 use super::heads::Head;
 use crate::cli::output::Failure;
 use crate::sessions::merge::{conflict_paths, merge_args};
-use crate::shared::process::{Ran, run_group};
-
-fn git(path: &str, args: &[&str], cancelled: &dyn Fn() -> bool) -> Result<Ran, Failure> {
-    let args = [&["-c", "core.hooksPath=/dev/null"], args].concat();
-    run_group("git", &args, 120, path, cancelled).ok_or_else(|| {
-        if cancelled() {
-            Failure::usage("Preview cancelled")
-        } else {
-            Failure::internal("preview git did not answer within 120 s")
-        }
-    })
-}
 
 pub(super) fn disposable(
     root: &str,
@@ -58,7 +47,7 @@ pub(super) fn disposable(
             &["remote", "remove", "origin"],
             &["checkout", "--detach", &parent.oid],
         ] {
-            let ran = git(&path, args, cancelled)?;
+            let ran = git(&path, args, 120, cancelled)?;
             if !ran.ok {
                 return Err(Failure::internal(format!(
                     "cannot prepare preview: {}",
@@ -137,6 +126,7 @@ pub(super) fn combine(
     let merged = git(
         path,
         &[&config[..], &merge_args(&head.oid)].concat(),
+        120,
         cancelled,
     )?;
     if merged.ok {

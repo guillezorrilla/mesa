@@ -13,6 +13,7 @@ use crate::cli::{
 };
 use crate::projects::check;
 use crate::shared::interrupt;
+use crate::shared::process::{Ran, run_group};
 
 pub(crate) fn answer(call: &Call) -> ExitCode {
     if let Err(code) = crate::profile::config::loaded(call) {
@@ -32,6 +33,30 @@ pub(crate) fn answer(call: &Call) -> ExitCode {
                 code
             }
         }
+    }
+}
+
+fn git(
+    path: &str,
+    args: &[&str],
+    seconds: u64,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Ran, Failure> {
+    let args = [&["-c", "core.hooksPath=/dev/null"], args].concat();
+    run_group("git", &args, seconds, path, cancelled).ok_or_else(|| {
+        if cancelled() {
+            Failure::usage("Preview cancelled")
+        } else {
+            Failure::internal(format!("preview git did not answer within {seconds} s"))
+        }
+    })
+}
+
+fn running(cancelled: &dyn Fn() -> bool) -> Result<(), Failure> {
+    if cancelled() {
+        Err(Failure::usage("Preview cancelled"))
+    } else {
+        Ok(())
     }
 }
 
@@ -65,44 +90,38 @@ fn preview(call: &Call) -> Result<Value, Failure> {
         .map(|id| Named::begin(call, &format!("preview-{id}")))
         .transpose()?;
     let cancelled = || interrupt::pressed() || named.as_ref().is_some_and(Named::cancelled);
-    let running = || {
-        if cancelled() {
-            Err(Failure::usage("Preview cancelled"))
-        } else {
-            Ok(())
-        }
-    };
     let project = call.arg("project");
     let registry = crate::receipts::record_scope::registry(call)?;
-    let mut heads = heads::selected(call, &registry)?;
+    let mut heads = heads::selected(call, &registry, &cancelled)?;
     let revisions = heads::revisions(project, &heads);
-    heads::inspect(&mut heads)?;
+    heads::inspect(&mut heads, &cancelled)?;
     let mut data = json!({
         "project": project,
         "notice": "The preview clone omits repository-local merge settings and .git/info/attributes. A merge with custom settings may differ.",
         "heads": heads,
-        "overlaps": heads::overlaps(&heads)?,
+        "overlaps": heads::overlaps(&heads, &cancelled)?,
         "revisions": revisions,
     });
     let moved = |registry: &[Value]| {
-        !heads::selected(call, registry)
+        !heads::selected(call, registry, &cancelled)
             .is_ok_and(|now| heads::revisions(project, &now) == revisions)
     };
     data["stale"] = json!(
         call.values
             .value("expect")
             .is_some_and(|expected| expected != revisions)
+            || (inspect && moved(&registry))
     );
+    running(&cancelled)?;
     if inspect || data["stale"] == true {
         return Ok(data);
     }
-    running()?;
     let root = crate::profile::context::path_of(call, "root");
     let mut data = checkout::disposable(&root, &heads[0], &cancelled, |path| {
         for (i, head) in heads.iter().enumerate().skip(1) {
-            running()?;
+            running(&cancelled)?;
             let conflicts = checkout::combine(path, head, &cancelled)?;
-            running()?;
+            running(&cancelled)?;
             if !conflicts.is_empty() {
                 data["clean"] = json!(false);
                 data["conflict"] = json!({
@@ -125,7 +144,7 @@ fn preview(call: &Call) -> Result<Value, Failure> {
                 data["stale"] = json!(true);
                 return Ok(data);
             }
-            running()?;
+            running(&cancelled)?;
             data["check"] = Value::Object(check::execute(
                 call,
                 project,
@@ -137,10 +156,10 @@ fn preview(call: &Call) -> Result<Value, Failure> {
         }
         Ok(data)
     })?;
-    running()?;
     data["stale"] = json!(
         data["stale"] == true
             || crate::receipts::record_scope::registry(call).map_or(true, |latest| moved(&latest))
     );
+    running(&cancelled)?;
     Ok(data)
 }

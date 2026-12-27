@@ -95,7 +95,9 @@ function Repository({
         <Muted size="xs">Reading revisions</Muted>
       ) : (
         <>
-          {current.overlaps.length ? (
+          {current.overlaps === null ? (
+            <Muted size="xs">Could not compare paths. You can still preview the merge.</Muted>
+          ) : current.overlaps.length ? (
             <div>
               <strong>Possible overlap</strong>
               {current.overlaps.map(({ path, workers }) => (
@@ -147,7 +149,7 @@ function Repository({
         {stale && result ? (
           <>
             <ErrorLine>Stale preview. Preview the latest revisions again.</ErrorLine>
-            <Revisions data={result} previous />
+            {result.clean !== undefined && <Revisions data={result} previous />}
           </>
         ) : result?.conflict ? (
           <ErrorLine>
