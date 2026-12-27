@@ -1,11 +1,11 @@
 import { type PhoneDetail, REWATCH_MS, SESSION_REPLIES } from '@mesa/core/phone';
-import { startTransition, useRef, useState, useTransition } from 'react';
+import { startTransition, useEffect, useState, useTransition } from 'react';
 import { settled } from '@/lib/settled';
 import { useOnFocus } from '@/lib/useOnFocus';
 import { useRepeatWhileActive } from '@/lib/useRepeatWhileActive';
 import { useAskKept } from '../mac/kept/useAskKept';
 import type { MacLink } from '../mac/macLink';
-import { keepLast, tryCall } from '../mac/tryCall';
+import { keepLast, readQueue, tryCall } from '../mac/tryCall';
 import { useMac } from '../mac/useMac';
 import { useMacUpdates } from '../mac/useMacUpdates';
 import { useSessionWatch } from './useSessionWatch';
@@ -42,7 +42,8 @@ const read = async (
 export function useSessionDetail(id: string) {
   const link = useMac();
   useOnFocus(() => link.opened(id));
-  const refreshing = useRef(false);
+  const [refresh] = useState(readQueue<DetailRead>);
+  useEffect(() => refresh.clear, [refresh]);
   const [count, setCount] = useState(PAGE);
   const [kept] = useState(() => link.kept({ method: 'session', id }));
   const [detail, setDetail] = useState(() =>
@@ -51,14 +52,12 @@ export function useSessionDetail(id: string) {
   const [loadingOlder, startOlder] = useTransition();
   // The promise is made here, not in an updater: React may run an updater again while it
   // suspends, and each run would ask the Mac again.
-  const again = () => {
-    if (refreshing.current) return;
-    refreshing.current = true;
-    const next = read(link, id, count, detail).finally(() => {
-      refreshing.current = false;
+  const again = () =>
+    refresh.ask(detail, (last) => {
+      const next = read(link, id, count, last);
+      startTransition(() => setDetail(next));
+      return next;
     });
-    startTransition(() => setDetail(next));
-  };
   useAskKept(kept !== undefined, again);
   const older = () => {
     const more = Math.min(count + PAGE, SESSION_REPLIES.most);

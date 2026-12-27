@@ -8,7 +8,7 @@ export type LoggedCall = {
   ms: number;
   path: MacPath;
   /** `failed` is the Mac's own error, so it did answer. */
-  outcome: 'answered' | 'failed' | 'timeout' | 'lost';
+  outcome: 'answered' | 'failed' | 'timeout' | 'lost' | 'local';
 };
 /** The line to the Mac closed by itself and was dialed again, `times` in a row. */
 export type Redial = { kind: 'redial'; at: number; lost: 'relay' | 'direct'; times: number };
@@ -53,7 +53,7 @@ export function callLog(now: () => number) {
         return result;
       } catch (error) {
         // A timeout on the direct path has already moved the line to the relay: name the path asked.
-        log(error instanceof MacCallError ? error.reason : 'failed', asked);
+        log(error instanceof MacCallError ? error.reason : 'local', asked);
         throw error;
       }
     },
