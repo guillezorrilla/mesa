@@ -3,6 +3,7 @@ import type { TreeRow } from '@mesa/core';
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
 import {
+  click,
   envelope,
   fakeBridge,
   fakePlatform,
@@ -46,6 +47,35 @@ function Sidebar(props: { names?: boolean }) {
     />
   );
 }
+
+test('folded workers keep a live count and expand to the latest rows', async () => {
+  const parent = coordinator('Reading the charts');
+  const lost = { ...worker('lost0001', 'lost'), alive: false };
+  let rows = [parent, worker('charts01', 'charts'), lost];
+  const { bridge } = fakeBridge({
+    sessions: (args) => (args.includes('--archived') ? envelope([]) : envelope(rows)),
+  });
+  const events = fakeSessionEvents();
+  const byTestId = await renderWithMesa(
+    <Sidebar />,
+    bridge,
+    fakePlatform({ sessions: events.host }),
+  );
+  const group = document.querySelector('[data-group="Workers"]');
+  const toggle = group?.querySelector('button') ?? undefined;
+  expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+  await click(toggle);
+  expect(byTestId('sidebar-worker')).toHaveLength(0);
+  expect(group?.textContent).toContain('1 working');
+
+  rows = [...rows, worker('tides001', 'tides')];
+  await act(async () => events.push());
+  expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle?.textContent).toContain('3');
+  expect(group?.textContent).toContain('2 working');
+  await click(toggle);
+  expect(byTestId('sidebar-worker')).toHaveLength(3);
+});
 
 test("a coordinator's card shows a worker started and a progress line set after it rendered, at the next look", async () => {
   let rows: TreeRow[] = [coordinator('Reading the charts'), worker('charts01', 'charts')];

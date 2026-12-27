@@ -1,17 +1,18 @@
 import type { TreeRow } from '@mesa/core';
 import { crewTitle, doingNow, reportedState, shortAgo } from '@mesa/core/browser';
 import { TriangleAlert, X } from 'lucide-react';
+import { FoldGroup } from '@/components/lists/FoldGroup';
+import { Spinner } from '@/components/status/Spinner';
 import { usePlace } from '@/lib/place/usePlace';
+import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { SessionAgentIcon } from '../../state/SessionAgentIcon';
 import { StateIcon } from '../../state/StateIcon';
 import { useUnreadContext } from '../../useUnread';
+import type { NestedRow } from '../sidebarGroups';
 import { SessionsMenu } from './SessionsMenu';
 
 const SETUP_FAILED = 'Setup failed, click to open its Setup session';
-
-import { useNow } from '@/lib/time/useNow';
-import type { NestedRow } from '../sidebarGroups';
 
 /**
  * A session's children inside its sidebar card (CONTEXT.md, Crew), one button each: the state
@@ -52,11 +53,12 @@ export function WorkerRows(props: {
         {worded && 'setup failed'}
       </button>
     ));
-  return (
-    <ul aria-label="Workers" className="mx-1 border-t border-border/60 pt-1">
-      {marks(props.owner).length > 0 && (
-        <li className="flex flex-col items-start pb-1 pl-3">{marks(props.owner, true)}</li>
-      )}
+  const failures = marks(props.owner, true);
+  const working = props.rows.filter(
+    ({ session }) => session.alive && reportedState(session) === 'working',
+  ).length;
+  const workers = (
+    <ul aria-label="Workers" className="-mx-1.5">
       {props.rows.map(({ session, depth }) => {
         const title = crewTitle(session);
         const doing = doingNow(session);
@@ -139,5 +141,27 @@ export function WorkerRows(props: {
         );
       })}
     </ul>
+  );
+  return (
+    <div className="mx-1 border-t border-border/60">
+      {failures.length > 0 && <div className="flex flex-col items-start pt-1 pl-3">{failures}</div>}
+      {props.rows.length > 0 && (
+        <FoldGroup
+          name="Workers"
+          count={props.rows.length}
+          className="px-1.5"
+          action={
+            working > 0 && (
+              <span className="flex items-center gap-1 text-[11px] text-state-working tabular-nums">
+                <Spinner className="size-3" />
+                {working} working
+              </span>
+            )
+          }
+        >
+          {workers}
+        </FoldGroup>
+      )}
+    </div>
   );
 }
