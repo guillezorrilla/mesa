@@ -61,7 +61,7 @@ const SIGKILL: i32 = 9;
 /// How a launched program ended: never started, killed at its timeout, or exited.
 enum Launched {
     NoStart(std::io::Error),
-    /// Its stderr so far (empty when killed with SIGKILL, which no caller reads).
+    /// Its stderr so far, or the combined check output for a private process group.
     TimedOut(Vec<u8>),
     Done(std::process::ExitStatus, Vec<u8>, Vec<u8>),
 }
@@ -146,8 +146,6 @@ fn launch_reading(
         }
         if !killed && (start.elapsed() > Duration::from_secs(seconds) || stopped()) {
             if signal == SIGKILL {
-                // Nothing reads a killed run's output: not waiting on its pipes, which a
-                // descendant may still hold open.
                 if group {
                     // SAFETY: the unreaped child leads this private process group.
                     unsafe { kill(-(child.id() as i32), SIGKILL) };
@@ -155,6 +153,16 @@ fn launch_reading(
                     let _ = child.kill();
                 }
                 let _ = child.wait();
+                if group {
+                    // A check redirects both streams to stdout. An escaped child may still hold it open.
+                    let until = Instant::now() + Duration::from_millis(100);
+                    while !stdout.is_finished() && Instant::now() < until {
+                        thread::sleep(Duration::from_millis(2));
+                    }
+                    if stdout.is_finished() {
+                        return Some(Launched::TimedOut(stdout.join().ok()?.ok()?));
+                    }
+                }
                 return Some(Launched::TimedOut(Vec::new()));
             }
             // SAFETY: the pid is this process's own child, not yet waited on.
@@ -252,6 +260,15 @@ pub(crate) fn run_group(
     let mut cmd = Command::new(program(name));
     cmd.args(args).current_dir(cwd);
     let launched = launch_reading(&mut cmd, seconds, None, SIGKILL, LIMIT + 1, stopped, true)?;
+    if let Launched::TimedOut(out) = launched {
+        return Some(Ran {
+            ok: false,
+            code: None,
+            stdout: String::from_utf8_lossy(&out).into_owned(),
+            stderr: String::new(),
+            failed: format!("{name} did not answer within {seconds} s"),
+        });
+    }
     if let Launched::Done(_, out, err) = &launched
         && (out.len() + err.len()) as u64 > LIMIT
     {

@@ -109,13 +109,20 @@ const STARTS: Duration = Duration::from_secs(10);
 
 /// An ask that `cancel` can end by its name: a file in the asks' folder until this drops, and one
 /// that is gone before then was cancelled.
-pub(crate) struct Named(PathBuf);
+pub(crate) struct Named {
+    file: PathBuf,
+    _lock: crate::shared::state::Lock,
+}
 
 impl Named {
     pub(crate) fn begin(call: &Call, name: &str) -> Result<Self, Failure> {
         let file = named(call, name)?;
+        // Cancellation unlinks the marker. Reserve its name until the original run drops.
+        let lock = crate::shared::state::Lock::wait_file(&file, 0)
+            .ok_or_else(|| Failure::internal(format!("cannot reserve {name}")))?
+            .map_err(|()| Failure::usage(format!("a question named {name} already runs")))?;
         match std::fs::File::create_new(&file) {
-            Ok(_) => Ok(Self(file)),
+            Ok(_) => Ok(Self { file, _lock: lock }),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(Failure::usage(
                 format!("a question named {name} already runs"),
             )),
@@ -124,13 +131,13 @@ impl Named {
     }
 
     pub(crate) fn cancelled(&self) -> bool {
-        !self.0.exists()
+        !self.file.exists()
     }
 }
 
 impl Drop for Named {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_file(&self.file);
     }
 }
 

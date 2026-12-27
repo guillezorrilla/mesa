@@ -59,6 +59,23 @@ fn preview_keeps_parent_and_workers_intact() {
         common::message(&queued).contains("no agent checkout"),
         "{queued}"
     );
+    live.session("ffffffff", json!({"parent":"aaaaaaaa","kind":"run"}));
+    let internal = live.said(
+        &[
+            "merge",
+            "preview",
+            "aaaaaaaa",
+            "lantern-cove",
+            "ffffffff",
+            "--json",
+        ],
+        "",
+        &[],
+    );
+    assert!(
+        common::message(&internal).contains("no agent checkout"),
+        "{internal}"
+    );
     for (id, branch, path) in [("bbbbbbbb", "north", &a), ("cccccccc", "south", &b)] {
         live.git(
             &root,
@@ -211,7 +228,7 @@ fn preview_keeps_parent_and_workers_intact() {
     .unwrap();
     assert_eq!(preview(&["--check"])["error"]["code"], "needs_approval");
 
-    approve("(sleep 0.2; touch \"$HOME/checking\"; sleep 60) &");
+    approve("(sleep 0.2; echo before-stop; touch \"$HOME/checking\"; sleep 60) &");
     let before = snapshot();
     let child = live
         .command(&[&args[..], &["--check", "--id", "slow"]].concat())
@@ -219,10 +236,17 @@ fn preview_keeps_parent_and_workers_intact() {
         .spawn()
         .unwrap();
     common::until("combined check", || live.home.join("checking").exists());
+    let duplicate = live.said(&[&args[..], &["--id", "slow"]].concat(), "", &[]);
+    assert!(common::message(&duplicate).contains("already runs"));
     let cancel = live.json(&[&args[..], &["--cancel", "slow"]].concat(), &[]);
     assert_eq!(cancel["data"]["cancelled"], true);
     let out = child.wait_with_output().unwrap();
     assert!(String::from_utf8_lossy(&out.stdout).contains("Preview cancelled"));
+    assert!(fs::read_dir(profile.join("checks")).unwrap().any(|file| {
+        fs::read_to_string(file.unwrap().path())
+            .unwrap()
+            .contains("before-stop")
+    }));
     assert_eq!(before, snapshot());
     clean();
 

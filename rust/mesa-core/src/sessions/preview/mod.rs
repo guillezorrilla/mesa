@@ -43,13 +43,13 @@ fn git(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Ran, Failure> {
     let args = [&["-c", "core.hooksPath=/dev/null"], args].concat();
-    run_group("git", &args, seconds, path, cancelled).ok_or_else(|| {
-        if cancelled() {
-            Failure::usage("Preview cancelled")
-        } else {
-            Failure::internal(format!("preview git did not answer within {seconds} s"))
-        }
-    })
+    let result = run_group("git", &args, seconds, path, cancelled);
+    running(cancelled)?;
+    let ran = result.ok_or_else(|| Failure::internal("could not start git"))?;
+    if ran.code.is_none() {
+        return Err(Failure::internal(ran.detail().unwrap_or_default()));
+    }
+    Ok(ran)
 }
 
 fn running(cancelled: &dyn Fn() -> bool) -> Result<(), Failure> {

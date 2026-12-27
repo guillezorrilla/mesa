@@ -128,7 +128,7 @@ pub(super) fn selected(
             .ok_or_else(|| Failure::new("not_found", format!("no session {id}")))?;
         if record["pending"].is_object()
             || record["lastState"]["state"] == "queued"
-            || record["agent"] == "terminal"
+            || record["kind"] != "interactive"
         {
             return Err(Failure::usage(format!(
                 "{id} has no agent checkout to preview"
@@ -168,11 +168,14 @@ pub(super) fn overlaps(
             &heads[0].oid,
             &head.oid,
         ]);
-        let diff = super::git(&head.path, &args, 30, cancelled)?;
-        // A criss-cross history can have several best bases. Git merge can still handle it.
-        if !diff.ok {
-            return Ok(None);
-        }
+        // A slow comparison or several best bases need not prevent the merge.
+        let diff = match super::git(&head.path, &args, 30, cancelled) {
+            Ok(diff) if diff.ok => diff,
+            _ => {
+                super::running(cancelled)?;
+                return Ok(None);
+            }
+        };
         let paths: BTreeSet<_> = diff
             .stdout
             .split_terminator('\0')

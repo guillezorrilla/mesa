@@ -107,15 +107,15 @@ pub(crate) fn execute(
     cancelled: Option<&dyn Fn() -> bool>,
 ) -> Result<Map<String, Value>, Failure> {
     let started = crate::shared::state::now_ms();
-    // On lines of its own, so a trailing `# comment` in the command cannot swallow the `)`.
-    let line = format!("(\n{command}\n) 2>&1; echo \"{EXIT_MARK}$?\"");
+    // Keep the closing parenthesis off any trailing shell comment.
+    let line = format!("(\n{command}\n) 2>&1");
     let ran = match cancelled {
         Some(stop) => {
             crate::shared::process::run_group("/bin/sh", &["-c", &line], seconds, folder, stop)
         }
         None => crate::shared::process::run_in(
             "/bin/sh",
-            &["-c".to_owned(), line],
+            &["-c".to_owned(), format!("{line}; echo \"{EXIT_MARK}$?\"")],
             seconds,
             folder,
             &[],
@@ -130,15 +130,24 @@ pub(crate) fn execute(
             format!("{}{}", r.stdout, r.stderr)
         }
     });
-    let at = printed.rfind(EXIT_MARK);
-    let exit_code = at.filter(|_| ran.as_ref().is_some_and(|r| r.ok)).map(|i| {
-        crate::shared::formats::js_json::number_of(crate::shared::formats::schema::js_trim(
-            &printed[i + EXIT_MARK.len()..],
-        ))
-    });
+    // A process group reports its actual status. Output can continue after its shell exits.
+    let at = if cancelled.is_none() {
+        printed.rfind(EXIT_MARK)
+    } else {
+        None
+    };
+    let exit_code = if cancelled.is_some() {
+        ran.as_ref().and_then(|r| r.code).map(f64::from)
+    } else {
+        at.filter(|_| ran.as_ref().is_some_and(|r| r.ok)).map(|i| {
+            crate::shared::formats::js_json::number_of(crate::shared::formats::schema::js_trim(
+                &printed[i + EXIT_MARK.len()..],
+            ))
+        })
+    };
     let output = at.map_or(printed.as_str(), |i| &printed[..i]);
-    // shortcut: run_in keeps no output from a run it killed, so a timed out check's log is empty.
-    let timed_out = ran.is_none() && duration_ms >= (seconds * 1000) as i64;
+    let timed_out =
+        ran.as_ref().and_then(|r| r.code).is_none() && duration_ms >= (seconds * 1000) as i64;
     let stopped = match &ran {
         _ if exit_code.is_some() || timed_out => None,
         None => Some("/bin/sh did not start".to_owned()),
@@ -168,7 +177,7 @@ pub(crate) fn execute(
         return Err(Failure::internal(format!("could not write {log}")));
     }
     let ok = exit_code == Some(0.0);
-    let (errors, more) = if ok {
+    let (errors, more) = if ok || cancelled.is_some_and(|stop| stop()) {
         (Vec::new(), 0)
     } else {
         check_errors(output)
