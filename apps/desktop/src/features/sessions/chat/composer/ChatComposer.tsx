@@ -1,6 +1,6 @@
 import type { SessionChat, SessionImage } from '@mesa/core';
 import { botLabel } from '@mesa/core/browser';
-import { ArrowUp, ChevronUp, Plus, Square, Target, X } from 'lucide-react';
+import { ArrowUp, ChevronUp, Square, Target, X } from 'lucide-react';
 import {
   type ReactNode,
   type Ref,
@@ -24,6 +24,8 @@ import type { SendChat } from '../../selected/prompt/useSessionPrompt';
 import { SlashMenu } from '../../slash/SlashMenu';
 import { useSlashMenu } from '../../slash/useSlashMenu';
 import { ChatReading } from '../reading/reading';
+import { ComposerTools } from '../tools/ComposerTools';
+import type { useChatGoal } from '../tools/useChatGoal';
 import { DraftButtons, DraftChips, SavedDraft } from './DraftChips';
 import { midTurn, submitsPrompt } from './delivery';
 import { useAttachments } from './useAttachments';
@@ -41,6 +43,7 @@ export type FillComposer = (prompt: string) => boolean;
 export function ChatComposer(props: {
   sessionId: string;
   tools?: ReactNode;
+  goal?: ReturnType<typeof useChatGoal>;
   onGoals?: () => void;
   /** The bot whose chat this is, which the empty field names. */
   bot?: string;
@@ -71,7 +74,23 @@ export function ChatComposer(props: {
   const [caret, setCaret] = useState(0);
   const own = useRef<HTMLTextAreaElement>(null);
   const field = props.fieldRef ?? own;
-  const state = useDraft(props.sessionId, field, props.chat);
+  const state = useDraft(
+    props.sessionId,
+    field,
+    props.chat,
+    props.chat?.delivery
+      ? () => {
+          const form = field.current?.form;
+          if (!form || props.answerAbove || props.acting || props.stop?.working) return;
+          props.onSend('Continue', form, undefined, {
+            action: 'send',
+            mentionText: '',
+            message: { text: 'Continue', id: crypto.randomUUID(), files: [] },
+            accepted: () => {},
+          });
+        }
+      : undefined,
+  );
   const bots = useBotsContext();
   const asksOthers = mentioned(state.prompt, bots?.bots ?? []).some(
     (bot) => bot.name !== props.bot,
@@ -166,6 +185,7 @@ export function ChatComposer(props: {
         }}
         className="relative min-w-0 rounded-2xl border border-input bg-card p-2.5 shadow-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15"
         onSubmit={(event) => {
+          if (event.target !== event.currentTarget) return;
           event.preventDefault();
           submit(event.currentTarget);
         }}
@@ -201,7 +221,7 @@ export function ChatComposer(props: {
               props.answerAbove
                 ? 'Answer above'
                 : (ghost ??
-                  `Message ${props.bot ? botLabel(props.bot) : 'the agent'}...   / commands   @ bots and files`)
+                  `Message ${props.bot ? botLabel(props.bot) : 'the agent'}...   / commands   @ bots and files   $ skills`)
             }
             aria-description={ghost ? 'Suggested prompt: Tab or Right arrow takes it' : undefined}
             readOnly={state.loading}
@@ -243,19 +263,22 @@ export function ChatComposer(props: {
           {ghost && <Kbd className="mb-2 shrink-0">Tab</Kbd>}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-0.5 text-muted-foreground">
-          {props.onPickImage && (
-            <IconButton
-              label="Attach image"
-              icon={Plus}
-              disabled={props.acting || props.answerAbove}
-              onClick={delivery ? () => void attachments.pick() : props.onPickImage}
-            />
-          )}
-          {props.tools}
-          {props.onGoals && (
-            <IconButton icon={Target} label="Set or manage bot goals" onClick={props.onGoals} />
-          )}
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-0.5">
+          <ComposerTools
+            session={props.sessionId}
+            state={state}
+            files={attachments}
+            delivery={Boolean(delivery)}
+            pick={props.onPickImage}
+            disabled={Boolean(busy)}
+            goal={props.goal}
+            focus={() => field.current?.focus()}
+          >
+            {props.tools}
+            {props.onGoals && (
+              <IconButton icon={Target} label="Set or manage bot goals" onClick={props.onGoals} />
+            )}
+          </ComposerTools>
+          <div className="flex flex-wrap items-center justify-end gap-0.5">
             <DraftButtons state={state} />
             {duringTurn && duringTurn.action !== 'queue' && state.occupied && (
               <Button

@@ -15,7 +15,11 @@ import { UsagePanel } from '../commands/UsagePanel';
  * agent by itself (Codex, Antigravity), or, for an Antigravity not read yet, which answers `/usage`
  * with text alone, that command, whose reply is in the chat. An agent that says none of these has no button.
  */
-export function UsagePopover(props: { controls: SessionControls; onCheck: () => Promise<void> }) {
+export function UsagePopover(props: {
+  ref?: React.Ref<HTMLButtonElement>;
+  controls: SessionControls;
+  onCheck: () => Promise<void>;
+}) {
   const now = useNow();
   const { agent, limits, usage, usageReport } = props.controls;
   const [checking, setChecking] = useState(false);
@@ -24,7 +28,7 @@ export function UsagePopover(props: { controls: SessionControls; onCheck: () => 
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <IconButton icon={Gauge} label="Usage" className="size-7" />
+        <IconButton ref={props.ref} icon={Gauge} label="Usage" className="size-7" />
       </PopoverTrigger>
       <PopoverContent
         data-testid="usage-card"

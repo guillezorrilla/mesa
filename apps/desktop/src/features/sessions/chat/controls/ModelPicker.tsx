@@ -22,6 +22,7 @@ const runs = (model: string | undefined, id: string, label: string) =>
 export function ModelPicker(props: {
   controls: SessionControls;
   busy: boolean;
+  last?: { model: string; effort?: string };
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onPick: (change: ControlChange) => void;
@@ -30,17 +31,21 @@ export function ModelPicker(props: {
   const { controls } = props;
   const offered = useOptional('agents.models').data?.[controls.agent];
   const choices = controlChoices(controls, offered);
-  const model = controls.model;
-  const name = model ? modelChoiceLabel(controls, model, offered) : 'Model';
+  const last = controls.model ? undefined : props.last;
+  const model = controls.model ?? last?.model;
+  const name = model ? modelChoiceLabel(controls, model, offered) : 'Agent default';
   const shown = model && name === model ? modelLabel(model) : name;
-  const effort = controls.effortQueued ?? controls.effort;
+  const effort = controls.effortQueued ?? last?.effort ?? controls.effort;
   return (
     <ControlMenu
       label="Model and effort"
       trigger={
         <>
           <AgentMark agent={controls.agent} />
-          <span className="truncate font-medium text-foreground">{shown}</span>
+          <span className="truncate font-medium text-foreground">
+            {last && 'Last: '}
+            {shown}
+          </span>
           {effort && (
             <span className="text-muted-foreground">
               {effortLabel(effort)}

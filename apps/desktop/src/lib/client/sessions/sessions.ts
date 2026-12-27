@@ -144,7 +144,7 @@ export const sessionsCommands = {
     {
       session: string;
       message: ChatQueued;
-      action: 'send' | 'queue' | 'steer' | 'cancel' | 'edit' | 'deliver' | 'convert';
+      action: 'remind' | 'send' | 'queue' | 'steer' | 'cancel' | 'edit' | 'deliver' | 'convert';
       yes?: boolean;
     },
     Recorded<{ id: string; queue: ChatQueued[]; waiting?: 'paused' }>
@@ -158,6 +158,20 @@ export const sessionsCommands = {
   >(
     ({ session }) => ['chat', '--action', '--', session],
     ({ name, image, data }) => JSON.stringify({ action: 'attach', name, image, data }),
+  ),
+  'chat.assist': commandWithStdin<
+    { session: string; action: 'rewrite' | 'summary' | 'aside'; text: string },
+    { text: string }
+  >(
+    ({ session }) => ['chat', '--action', '--', session],
+    ({ action, text }) => JSON.stringify({ action, text }),
+  ),
+  'chat.mcp': commandWithStdin<
+    { session: string },
+    { name: string; source: string; disabled: boolean }[]
+  >(
+    ({ session }) => ['chat', '--action', '--', session],
+    () => JSON.stringify({ action: 'mcp' }),
   ),
   'chat.fork': commandWithStdin<
     { session: string; id: string; count: number },

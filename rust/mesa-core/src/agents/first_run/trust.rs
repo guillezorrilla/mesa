@@ -65,7 +65,7 @@ pub(super) fn set(file: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> 
 }
 
 /// Claude Code's own file, and the folder of its settings.
-fn claude() -> (PathBuf, PathBuf) {
+pub(crate) fn claude() -> (PathBuf, PathBuf) {
     let home = PathBuf::from(crate::profile::context::home());
     match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|dir| !dir.is_empty()) {
         Some(dir) => (Path::new(&dir).join(".claude.json"), dir.into()),

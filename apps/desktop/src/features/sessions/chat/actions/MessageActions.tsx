@@ -1,14 +1,17 @@
 import type { ChatMessage } from '@mesa/core';
 import {
+  Bell,
   Clipboard,
   Copy,
   FileCode,
   GitFork,
   MessageCircleQuestion,
+  MessagesSquare,
   Pencil,
   Pin,
   PinOff,
   Quote,
+  RefreshCw,
 } from 'lucide-react';
 import { type ReactNode, use, useLayoutEffect, useRef } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -99,6 +102,24 @@ export function MessageActions({
       label: pinned ? 'Unpin message' : 'Pin message',
       icon: pinned ? PinOff : Pin,
       run: () => a?.pin(passage),
+      hidden: !a,
+    },
+    {
+      label: 'Ask in side chat',
+      icon: MessagesSquare,
+      run: () => a?.tools?.open?.('Side chat', passage),
+      hidden: !a?.tools?.open,
+    },
+    {
+      label: 'Regenerate reply',
+      icon: RefreshCw,
+      run: () => a?.regenerate(id),
+      hidden: you || !a?.canRegenerate(id),
+    },
+    {
+      label: a?.unread === id ? 'Mark read' : 'Mark unread from here',
+      icon: Bell,
+      run: () => a?.markUnread(a.unread === id ? undefined : id),
       hidden: !a,
     },
     { label: 'Fork from here', icon: GitFork, run: () => point && a?.fork(point), hidden: !point },

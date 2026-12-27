@@ -593,3 +593,39 @@ while IFS= read -r line; do :; done"#,
         "{asked}"
     );
 }
+
+#[test]
+fn chat_tools_leave_the_session_alone() {
+    use serde_json::{Value, json};
+    let live = common::Live::new();
+    let id = "a1b2f7d8";
+    live.session(id, json!({"view":"structured"}));
+    live.write(
+        ".claude.json",
+        r#"{"mcpServers":{"lamp":{"env":{"TOKEN":"private"}}}}"#,
+    );
+    live.tool(
+        "claude",
+        r#"
+case " $* " in *" --model "*) exit 2;; esac
+grep -q 'Light the lamp' || exit 3
+echo 'Illuminate the lamp.'
+"#,
+    );
+    let ask = |action: &str| {
+        let (status, out, err) = live.run(
+            &["chat", id, "--action", "--json"],
+            &json!({"action":action,"text":"Light the lamp"}).to_string(),
+            &[],
+        );
+        assert_eq!(status, Some(0), "{out} {err}");
+        serde_json::from_str::<Value>(&out).unwrap()["data"].clone()
+    };
+    assert_eq!(
+        ask("mcp"),
+        json!([{"name":"lamp","source":"User","disabled":false}])
+    );
+    for action in ["rewrite", "summary", "aside"] {
+        assert_eq!(ask(action), json!({"text":"Illuminate the lamp."}));
+    }
+}

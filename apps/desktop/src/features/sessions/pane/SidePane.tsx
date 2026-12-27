@@ -26,6 +26,8 @@ import type { useSidePanel } from './useSidePanel';
  * go back: the open file, the scroll, the page, a half-written note.
  */
 export function SidePane(props: {
+  toolsHost?: PanelContext['toolsHost'];
+  onChat?: () => void;
   view: SidePaneView;
   side: ReturnType<typeof useSidePanel>;
   rows?: readonly TreeRow[];
@@ -70,6 +72,8 @@ export function SidePane(props: {
       crew: props.crew,
       show: view.pick,
       search: view.search,
+      toolsHost: own ? props.toolsHost : undefined,
+      onChat: props.onChat,
       file: own ? side.file : undefined,
       logs: own ? props.logs : undefined,
       branch: own ? view.branch : branchOf(row),

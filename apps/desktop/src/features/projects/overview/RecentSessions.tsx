@@ -13,7 +13,7 @@ import type { OverviewState } from './useOverviewState';
 export function RecentSessions(props: {
   project: string;
   sessions: readonly (TreeRow & ManagedRow)[];
-  state: OverviewState;
+  state: Pick<OverviewState, 'historyOpen' | 'setHistoryOpen'>;
   onSession: (id: string) => void;
 }) {
   const { historyOpen, setHistoryOpen } = props.state;

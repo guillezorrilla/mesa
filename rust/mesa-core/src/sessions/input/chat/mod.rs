@@ -1,6 +1,8 @@
 //! The person's unsent Chat messages. Only explicit submissions enter this file. A bot's
 //! activity, its held messages and the host's journal are never a source of editable work.
+mod assist;
 mod attachments;
+mod servers;
 
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
@@ -93,6 +95,12 @@ fn action(call: &Call) -> Result<ExitCode, Failure> {
             Some((point, &state::iso(at + 1), native)),
         );
     }
+    if matches!(action, "rewrite" | "summary" | "aside" | "mcp") {
+        let sessions = crate::profile::context::path_of(call, "sessions");
+        let record = crate::sessions::record::store::record(Path::new(&sessions), id)?;
+        let data = assist::run(call, &record, action, &input)?;
+        return Ok(say_data(call.json, &data, &data.to_string()));
+    }
     let file = path(call, id);
     std::fs::DirBuilder::new()
         .mode(0o700)
@@ -127,6 +135,18 @@ fn change(call: &Call, id: &str, action: &str, entry: Entry, yes: bool) -> Resul
         let r = crate::sessions::record::store::record(Path::new(&sessions), id)?;
         let agent = r["agent"].as_str().unwrap_or_default();
         let mut entries = read(&file)?;
+        if action == "remind"
+            && (!entries.is_empty()
+                || r.get("lastState").is_none_or(|s| s["state"] != "idle")
+                || r.contains_key("limited")
+                || yes
+                || entry.text.trim_start().starts_with('/')
+                || !entry.files.is_empty())
+        {
+            return Err(Failure::usage(
+                "Goal paused. Check the session and its queue before resuming.",
+            ));
+        }
         let index = entries.iter().position(|m| m.id == entry.id);
         let missing = || Failure::usage("That message is no longer queued");
         if action == "cancel" {
@@ -156,7 +176,7 @@ fn change(call: &Call, id: &str, action: &str, entry: Entry, yes: bool) -> Resul
         let index = if action == "next" { Some(0) } else { index };
         let target = match action {
             "next" | "deliver" | "convert" => &entries[index.ok_or_else(missing)?],
-            "edit" | "queue" | "send" | "steer" => &entry,
+            "edit" | "queue" | "send" | "steer" | "remind" => &entry,
             _ => return Err(Failure::usage("Unknown Chat action")),
         };
         if yes && (entry.text != target.text || entry.files != target.files) {
@@ -203,7 +223,7 @@ fn change(call: &Call, id: &str, action: &str, entry: Entry, yes: bool) -> Resul
             images: &images,
             send_id: Some(&send_id),
             delivery: Some(match action {
-                "deliver" => "next",
+                "deliver" | "remind" => "next",
                 "convert" => "steer",
                 _ => action,
             }),

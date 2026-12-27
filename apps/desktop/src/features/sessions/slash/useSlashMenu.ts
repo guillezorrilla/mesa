@@ -14,7 +14,8 @@ export function useSlashMenu(session: string, text: string, setText: (text: stri
   const [loaded, setLoaded] = useState<{ session: string; list: SlashCommand[] }>();
   // Another session's list is never shown for this one while its own loads.
   const commands = loaded?.session === session ? loaded.list : [];
-  const query = slashQuery(text);
+  const skill = text.match(/(?:^|\s)\$([^\s$]*)$/);
+  const query = skill?.[1] ?? slashQuery(text);
   const wanted = query !== undefined;
   useEffect(() => {
     if (!wanted) return;
@@ -26,15 +27,22 @@ export function useSlashMenu(session: string, text: string, setText: (text: stri
       live = false;
     };
   }, [wanted, session, call]);
-  const groups = query === undefined ? [] : slashGroups(commands, query);
+  const groups =
+    query === undefined
+      ? []
+      : slashGroups(skill ? commands.filter((c) => c.source === 'skill') : commands, query);
+  const complete = (c: SlashCommand) =>
+    skill
+      ? `${text.slice(0, -(skill[1] ?? '').length - 1)}${completion(c).trimEnd()} `
+      : completion(c);
   const { open, ...keys } = useMenuKeys({
     items: groups.flatMap((g) => g.items),
     query,
     text,
-    completed: (command) => completion(command) === text,
+    completed: (command) => complete(command) === text,
     pick: (command) => {
-      setText(completion(command));
-      return completion(command);
+      setText(complete(command));
+      return complete(command);
     },
   });
   return { groups: open ? groups : [], ...keys };

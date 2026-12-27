@@ -1,9 +1,11 @@
 import { ChevronRight, FileDiff, PanelRight } from 'lucide-react';
+import { use } from 'react';
 import { Stat } from '@/components/figures/Stat';
 import { Button } from '@/components/ui/button';
 import { fileIcon } from '@/features/files/tree/fileIcon';
 import { nameOf, parentOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
+import { MessageContext } from '../actions/useMessageActions';
 import { useRowChoice } from '../reading/reading';
 import { EditPreview } from '../work/EditPreview';
 import { FileLink } from './FileLink';
@@ -11,8 +13,11 @@ import type { TurnFile } from './turnEdits';
 
 const SHOWN = 3;
 
-function FileRow({ file, turn }: { file: TurnFile; turn: string }) {
-  const [open, setOpen] = useRowChoice(`edit:${turn}:${file.path}`, false);
+function FileRow({ file, turn, expanded }: { file: TurnFile; turn: string; expanded?: boolean }) {
+  const [open, setOpen] = useRowChoice(
+    `${expanded ? 'panel' : 'edit'}:${turn}:${file.path}`,
+    !!expanded,
+  );
   const [Icon, tone] = fileIcon(file.path);
   const folder = parentOf(file.path).split('/').slice(-2).join('/');
   const name = nameOf(file.path);
@@ -52,16 +57,20 @@ function FileRow({ file, turn }: { file: TurnFile; turn: string }) {
   );
 }
 
-/** A turn's inline previews only show hunks recorded by the agent. See all opens Mesa's full diff. */
+/** A turn's inline previews only show hunks recorded by the agent. The panel expands every recorded preview. */
 export function EditedFiles({
   files,
   turn,
   onSeeAll,
+  expanded,
 }: {
   turn: string;
   files: TurnFile[];
   onSeeAll?: () => void;
+  expanded?: boolean;
 }) {
+  const seeAll = use(MessageContext)?.tools?.seeAll;
+  const show = expanded ? undefined : seeAll ? () => seeAll(turn, files) : onSeeAll;
   const title = `Edited ${files.length} ${files.length === 1 ? 'file' : 'files'}`;
   const sum = (key: 'added' | 'removed') => files.reduce((total, file) => total + file[key], 0);
   return (
@@ -72,21 +81,16 @@ export function EditedFiles({
           {files.length} {files.length === 1 ? 'file' : 'files'} changed
         </h3>
         <Stat added={sum('added')} removed={sum('removed')} />
-        {onSeeAll && (
-          <Button
-            variant="ghost"
-            size="xs"
-            className="ml-auto text-state-working"
-            onClick={onSeeAll}
-          >
+        {show && (
+          <Button variant="ghost" size="xs" className="ml-auto text-state-working" onClick={show}>
             <PanelRight aria-hidden />
             See all
           </Button>
         )}
       </div>
       <ul className="divide-y">
-        {files.slice(0, onSeeAll ? SHOWN : undefined).map((file) => (
-          <FileRow turn={turn} key={file.path} file={file} />
+        {files.slice(0, show ? SHOWN : undefined).map((file) => (
+          <FileRow expanded={expanded} turn={turn} key={file.path} file={file} />
         ))}
       </ul>
     </section>

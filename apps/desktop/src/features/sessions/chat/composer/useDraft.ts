@@ -44,6 +44,7 @@ export function useDraft(
   session: string,
   field: RefObject<HTMLTextAreaElement | null>,
   chat?: SessionChat,
+  resume?: () => void,
 ) {
   const actions = use(MessageContext);
   const key = actions?.key ?? `mesa.chat.${session}`;
@@ -94,8 +95,17 @@ export function useDraft(
     collapse(false);
     requestAnimationFrame(() => field.current?.focus());
   };
+  useImperativeHandle(actions?.insert, () => (body) => {
+    const current = parse(readKept(key)).text;
+    setText(current ? `${current}\n\n${body}` : body);
+    focus();
+  });
   useImperativeHandle(actions?.compose, () => (quote, action) => {
     if (action === 'continue') {
+      if (resume) {
+        resume();
+        return;
+      }
       if (occupied(draft)) {
         toast('Stash the draft before continuing.', 'alert');
         return;

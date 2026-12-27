@@ -208,3 +208,74 @@ test('chat_queue_and_fork keeps the right draft, delivery and actions through re
   expect(field()?.value).toBe('');
   localStorage.clear();
 });
+
+test('chat tools preview a rewrite and let an idle goal run without submitting the draft', async () => {
+  localStorage.clear();
+  const session = 'aa112233';
+  const follow = fakeFollows();
+  const send = vi.fn();
+  const requests: string[] = [];
+  const { bridge } = fakeBridge({
+    'sessions controls': () =>
+      envelope({ session, agent: 'claude', models: [], effort: 'xhigh', efforts: [], modes: [] }),
+    'agents models': () => envelope({}),
+    'chat --action': (_, stdin) => {
+      const request = JSON.parse(stdin ?? '{}');
+      requests.push(request.action);
+      if (request.action === 'rewrite') return envelope({ text: 'Check the lamp first.' });
+      return envelope({ id: request.id, queue: [] });
+    },
+  });
+  const at = '2026-01-01T00:00:00.000Z';
+  const row = managedRow(session, {
+    agent: 'claude',
+    view: 'structured',
+    lastState: { state: 'idle', source: 'hook', confidence: 1, at },
+    context: {
+      model: 'claude-opus-5-5',
+      effort: 'high',
+      at,
+      source: 'transcript',
+      window: 200000,
+      used: 13,
+    },
+  });
+  await renderWithMesa(
+    <ChatPanel row={row} sessionId={session} acting={false} onSend={send} />,
+    bridge,
+    fakePlatform({ follow: follow.host }),
+  );
+  await act(async () =>
+    follow.push({
+      type: 'chat',
+      profile: 'fixture',
+      messages: [],
+      delivery: 'midTurn',
+      queue: [],
+      more: false,
+      count: 0,
+    }),
+  );
+  const button = (label: string) =>
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? undefined;
+  const field = document.querySelector<HTMLTextAreaElement>('[data-session-input]');
+  expect(button('Model and effort')?.textContent).toContain('Opus 5.5');
+  expect(button('Model and effort')?.textContent).toContain('High');
+  await fill(field, 'check lamp');
+  await click(button('Optimize prompt'));
+  const apply = () =>
+    document.querySelector<HTMLButtonElement>('[data-testid=apply-prompt]') ?? undefined;
+  await click(apply());
+  expect(field?.value).toBe('check lamp');
+  await click(apply());
+  expect(field?.value).toBe('Check the lamp first.');
+  await click(button('Set a goal'));
+  await fill(document.querySelector<HTMLTextAreaElement>('#new-bot-goal'), 'Verify the lamp');
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Start goal'));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(requests).toEqual(['rewrite', 'remind']);
+  expect(send).not.toHaveBeenCalled();
+  expect(field?.value).toBe('Check the lamp first.');
+});

@@ -18,7 +18,11 @@ const RING = {
  * How full the selected session's context is, as a ring beside its name; clicking it opens its
  * context use: percent and tokens, model, effort, and when it was read.
  */
-export function ContextRing(props: { context?: SessionRecord['context']; showPercent?: boolean }) {
+export function ContextRing(props: {
+  ref?: React.Ref<HTMLButtonElement>;
+  context?: SessionRecord['context'];
+  showPercent?: boolean;
+}) {
   const now = useNow();
   const { context } = props;
   const shown = context ? contextPercent(context.used) : 0;
@@ -43,6 +47,7 @@ export function ContextRing(props: { context?: SessionRecord['context']; showPer
       onOpenChange={(open) => setDisplay(open ? 'pinned' : 'closed')}
     >
       <PopoverTrigger
+        ref={props.ref}
         type="button"
         data-testid="context-ring"
         data-tone={tone}

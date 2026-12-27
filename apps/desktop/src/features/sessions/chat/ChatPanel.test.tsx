@@ -317,7 +317,7 @@ test("a reply's table renders as a table that scrolls sideways on its own", asyn
   );
 });
 
-test('a turn that edited files closes with their card, and See all opens the diff', async () => {
+test('a turn that edited files closes with their card, and See all shows that turn before the checkout', async () => {
   const run: ChatRun = {
     id: 'steps:e1',
     turnId: 'fix',
@@ -353,12 +353,15 @@ test('a turn that edited files closes with their card, and See all opens the dif
       envelope({ session: 'a1b2c3d4', agent: 'claude', models: [], efforts: [], modes: [] }),
   });
   const onOpenDiff = vi.fn();
+  const host = document.createElement('div');
+  const open = vi.fn();
   await renderWithMesa(
     <ChatPanel
       sessionId="a1b2c3d4"
       row={managedRow('a1b2c3d4', { view: 'structured' })}
       acting={false}
       onSend={() => {}}
+      workspaceTools={{ host, rows: [], open, back: vi.fn(), crew: vi.fn() }}
       onOpenDiff={onOpenDiff}
     />,
     bridge,
@@ -384,6 +387,14 @@ test('a turn that edited files closes with their card, and See all opens the dif
   expect(moved?.querySelector('details pre')?.textContent).toContain('+new');
   await click(
     [...(moved?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'See all'),
+  );
+  expect(open).toHaveBeenCalled();
+  expect(onOpenDiff).not.toHaveBeenCalled();
+  expect(host.querySelector('pre')?.textContent).toContain('+new');
+  expect(host.textContent).toContain('moon.ts');
+  expect(host.textContent).not.toContain('+rejected');
+  await click(
+    [...host.querySelectorAll('button')].find((b) => b.textContent === 'Compare current checkout'),
   );
   expect(onOpenDiff).toHaveBeenCalled();
 });

@@ -13,7 +13,7 @@ export function useSessionControls(row: ManagedRow, items = 0) {
   const controls = useCommand('sessions.controls', { id: row.id });
   // A new chat item too: a change made from `/model`'s card adds one, and the footer follows it.
   useRefreshOnStamp(
-    `${row.lastState.state} ${row.lastState.at} ${row.agentSessionId} ${row.agentMode} ${items}`,
+    `${row.lastState.state} ${row.lastState.at} ${row.agent} ${row.agentSessionId} ${row.context?.at} ${row.agentMode} ${items}`,
     controls.refresh,
   );
   const call = useCall();

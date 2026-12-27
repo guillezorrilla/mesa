@@ -14,11 +14,13 @@ import {
   Globe,
   Link2,
   ListChecks,
+  PanelsTopLeft,
   ScrollText,
   Search,
   Users,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
 import { botLabel } from '@/features/bots/botName';
 import { BotPanel } from '@/features/bots/panel/BotPanel';
@@ -187,6 +189,22 @@ export const SIDE_PANELS: readonly SidePanel[] = [
     available: ({ logs }) => Boolean(logs),
     alert: ({ logs }) => (logs?.watch.dot ? 'a new error' : undefined),
     render: ({ logs }) => <KeptLogs logs={logs} />,
+  },
+  {
+    id: 'tools',
+    label: 'Chat tools',
+    place: 'column',
+    icon: PanelsTopLeft,
+    shortcut: 'Mod+Shift+Y',
+    available: ({ chat }) => Boolean(chat),
+    render: ({ toolsHost, onChat }) =>
+      toolsHost ? (
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto" ref={toolsHost} />
+      ) : (
+        <Button variant="ghost" onClick={onChat}>
+          Open Chat tools in Chat
+        </Button>
+      ),
   },
   {
     id: 'diff',
