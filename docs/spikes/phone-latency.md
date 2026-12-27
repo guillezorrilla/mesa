@@ -42,7 +42,7 @@ An HTTP control saw 9 ms to the edge, 15 to the Worker, 70 for a read-only objec
 
 ## What to investigate
 
-1. Board propagation dominates both paths. The relay median was over three seconds. Measure the listener's board refresh cadence before changing transport.
+1. Board propagation dominates both paths. The relay median was over three seconds. Track the listener's board refresh cadence in #1802 before changing transport.
 2. A cold board read and send spent about 350-400 ms on the Mac. Showing kept rows (#1326) can hide the initial wait. Confirm it independently on a device.
 3. The warm direct list saved 107 ms at the median. Check reconnect behaviour (#1327) away from home before choosing new timeouts. The long read alone does not explain the delay.
 
