@@ -43,6 +43,34 @@ fn show_missing() {
     case("show-missing", &["show"], 2);
 }
 
+#[test]
+fn only_stale_instructions_offer_a_hook_update() {
+    let live = common::Live::new();
+    live.session("ab12cd34", serde_json::json!({}));
+    let instructions = || {
+        live.json(&["show", "--full", "ab12cd34", "--json"], &[])["data"]["instructions"].clone()
+    };
+    assert_eq!(instructions()["fix"], "hooks install");
+    live.write(
+        ".claude/settings.json",
+        &serde_json::json!({"hooks": {"SessionStart": [{"hooks": [{
+            "type": "command",
+            "command": "[ -z \"$MESA_SESSION_ID\" ] || /old/mesa hook claude 2>/dev/null || true"
+        }]}]}})
+        .to_string(),
+    );
+    assert_eq!(instructions()["fix"], "hooks update");
+    for event in ["SessionIdentityChanged", "SessionIdentityAmbiguous"] {
+        live.write(
+            ".mesa/default/sessions/events/ab12cd34.jsonl",
+            &serde_json::json!({"event":event, "at":"2026-01-01T10:00:01.000Z"}).to_string(),
+        );
+        let conflict = instructions();
+        assert_eq!(conflict["state"], "conflicting");
+        assert!(conflict.get("fix").is_none(), "{conflict}");
+    }
+}
+
 /// Claude Code writes assistant lines of its own, model `<synthetic>` and no tokens, after a
 /// reply: they are not replies, so the reading stays the last real one's.
 #[test]

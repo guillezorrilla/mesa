@@ -11,6 +11,7 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
+import { HooksUpdateButton } from '@/features/hooks/HooksUpdateButton';
 import { MesasPartField } from '@/features/impact/MesasPartField';
 import { KnowledgeContext } from '@/features/vault/KnowledgeContext';
 import { WorkerQuestionsPanel } from '../../crew/questions/WorkerQuestionsPanel';
@@ -51,7 +52,7 @@ const placedText = ({
 /** Native facts for the selected session, read by id only when its details are opened. */
 export function SelectedSessionDetails(props: { row: ManagedRow; projectPath?: string }) {
   const { row } = props;
-  const { record, error, loading, opened, open } = useSessionDetails(row.id);
+  const { record, error, loading, opened, open, needsUpdate } = useSessionDetails(row.id);
   const agent = row.agent !== 'terminal';
   // The newer reading: a board look reads one after every turn, the details only when opened.
   const read = [row.context, record?.context].filter((c) => c !== undefined);
@@ -156,7 +157,10 @@ export function SelectedSessionDetails(props: { row: ManagedRow; projectPath?: s
             <dt className="text-muted-foreground">Attention</dt>
             <dd>{attentionScore(row.attention)}</dd>
             <dt className="text-muted-foreground">Instructions</dt>
-            <dd title={record?.instructions.reason}>{statusText(record?.instructions)}</dd>
+            <dd title={record?.instructions.reason}>
+              {statusText(record?.instructions)}
+              <HooksUpdateButton needed={needsUpdate} onUpdated={open} />
+            </dd>
             <dt className="text-muted-foreground">Vault</dt>
             <dd title={record?.vault.reason}>{statusText(record?.vault)}</dd>
             <dt className="text-muted-foreground">Mesa commands</dt>

@@ -7,8 +7,9 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { useToast, warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { HooksUpdateButton } from '@/features/hooks/HooksUpdateButton';
 import { codexReviewMessage, useUpdateHooks } from '@/features/hooks/useUpdateHooks';
-import { useCall } from '@/lib/calls/useCommand';
+import { useCall, useCommandWhen } from '@/lib/calls/useCommand';
 import { ProjectField } from '../../fields/ProjectField';
 import { ShareFact } from '../ShareFact';
 import { SharedFiles } from './SharedFiles';
@@ -55,6 +56,7 @@ export function SharedContents(props: {
   const [starting, setStarting] = useState(false);
   const [refused, setRefused] = useState<string>();
   const [hooksOff, setHooksOff] = useState(false);
+  const hooks = useCommandWhen(hooksOff, 'hooks.status');
   const updateHooks = useUpdateHooks();
   const project = own ? (picked ?? own) : choice === 'none' ? GENERAL_PROJECT : picked;
   const here = !!project && shared.matches.includes(project);
@@ -238,17 +240,19 @@ export function SharedContents(props: {
         </ErrorLine>
       )}
       {refused && hooksOff && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="justify-self-start"
-          data-testid="shared-install-hooks"
-          disabled={starting}
-          onClick={() => void installHooks()}
-        >
-          Install hooks
-        </Button>
+        <HooksUpdateButton needed={hooks.data?.needsUpdate} onUpdated={() => setRefused(undefined)}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="justify-self-start"
+            data-testid="shared-install-hooks"
+            disabled={starting || hooks.busy || !!hooks.error || !hooks.data}
+            onClick={() => void installHooks()}
+          >
+            Install hooks
+          </Button>
+        </HooksUpdateButton>
       )}
     </ActionDialog>
   );

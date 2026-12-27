@@ -34,5 +34,6 @@ export function useSessionDetails(id: string) {
       setLoading(false);
     });
   };
-  return { record, error, loading, opened, open };
+  const needsUpdate = record?.instructions.fix === 'hooks update';
+  return { record, error, loading, opened, open, needsUpdate };
 }

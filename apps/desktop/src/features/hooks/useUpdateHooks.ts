@@ -1,6 +1,6 @@
 import { CODEX_REVIEW_TITLE } from '@mesa/core/browser';
-import type { Message } from '@/components/status/Toast';
-import { useRun } from '@/lib/calls/useCommand';
+import { type Message, useToast } from '@/components/status/Toast';
+import { useCall } from '@/lib/calls/useCommand';
 
 /** The Codex note as one alert, for a place with no room to show it as a card or a dialog. */
 export const codexReviewMessage = (review: string): Message => ({
@@ -14,9 +14,15 @@ export const codexReviewMessage = (review: string): Message => ({
  * (`codexReview`); Mesa never writes Codex's trust itself.
  */
 export function useUpdateHooks() {
-  const run = useRun();
-  return async () => {
-    const result = await run('hooks.install');
-    return result && { result, codexReview: result.codex.changed ? result.codex.hint : undefined };
+  const call = useCall();
+  const toast = useToast();
+  return async (onError: (message: string) => void = toast) => {
+    const reply = await call('hooks.install');
+    if (!reply.ok) {
+      onError(reply.error.message);
+      return undefined;
+    }
+    const result = reply.data;
+    return { result, codexReview: result.codex.changed ? result.codex.hint : undefined };
   };
 }

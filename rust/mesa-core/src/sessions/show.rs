@@ -55,9 +55,9 @@ fn instructions(agent: &str, hooks: &Result<Value, String>) -> Value {
     };
     let start = told_at(agent, "SessionStart");
     if h["stale"] == true {
-        status("conflicting", STALE)
+        json!({"state": "conflicting", "reason": STALE, "fix": "hooks update"})
     } else if h["events"][start] != true {
-        status("missing", MISSING)
+        json!({"state": "missing", "reason": MISSING, "fix": "hooks install"})
     } else if agent == "codex" && h["trusted"]["SessionStart"] != true {
         status("conflicting", "Review and trust the Mesa hook in Codex")
     } else {
@@ -70,7 +70,7 @@ fn instructions(agent: &str, hooks: &Result<Value, String>) -> Value {
 pub(crate) fn untold(agent: &str, home: &Path, me: &[String]) -> Option<(String, bool)> {
     let said = instructions(agent, &hooks(agent, home, me)?);
     let why = said["reason"].as_str().unwrap_or_default();
-    (said["state"] != "configured").then(|| (why.to_owned(), [STALE, MISSING].contains(&why)))
+    (said["state"] != "configured").then(|| (why.to_owned(), said.get("fix").is_some()))
 }
 
 /// `decisionStatus`: the decision tool and automatic advice, each with when it was last seen.
