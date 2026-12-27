@@ -82,6 +82,28 @@ test('the dialog shows period cards, the daily chart by model, agents, and days 
   );
 });
 
+test('the cost chart names models beyond the palette in the legend and on hover', async () => {
+  const models = Array.from({ length: 10 }, (_, index) => ({
+    agent: 'codex' as const,
+    model: `new-model-${index}`,
+    totals: { ...opus, estimatedCostUsd: index + 1 },
+  }));
+  const report = {
+    ...used,
+    breakdown: models,
+    daily: [...used.daily.slice(0, -1), day('2026-09-26', models.slice(-2))],
+  };
+  const { bridge } = fakeBridge({ usage: () => envelope(report) });
+  await renderWithMesa(<UsageDialog open onOpenChange={() => {}} onSession={() => {}} />, bridge);
+  const legend = document.querySelector('[aria-label="Legend"]');
+  expect(legend?.textContent).toBe('new-model-8new-model-9');
+  await act(async () => {
+    button('Sat, Sep 26: $19.00')?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  });
+  const tooltip = document.querySelector('[aria-label="Daily usage chart"] [role="tooltip"]');
+  expect(tooltip?.textContent).toContain('new-model-8$9.00new-model-9$10.00Total$19.00');
+});
+
 test('partial totals show what is priced, how many sessions they leave out, and hide empty models', async () => {
   const unpriced = { ...opus, estimatedCostUsd: null, excluded: 1 };
   // Core's totals for the day: Opus priced, the Codex session unpriced and one session not read.
