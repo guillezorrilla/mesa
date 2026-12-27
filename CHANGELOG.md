@@ -35,6 +35,7 @@ Each version's changes, newest first, in the [Keep a Changelog](https://keepacha
 
 - Mesa no longer tells a Slack thread that a bot wrote no answer while the bot is still posting its reply. (#1797)
 - Usage now counts Gemini replies in Antigravity and includes GPT-6.3 Astra in cost estimates. Mesa checks for new models and price changes daily and applies them to past sessions too. (#1827)
+- Vault capture now uses the session's agent for both automatic and manual captures, even when the project defaults to another agent. (#1834)
 
 ## 1.5.0 - 2026-12-27
 
