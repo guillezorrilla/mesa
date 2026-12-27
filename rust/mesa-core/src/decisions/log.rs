@@ -172,7 +172,7 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
 /// `read(filter)`, or what reading the log throws, in Node's words. A line that is not UTF-8
 /// reads as readFileSync decodes it.
 pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::cli::output::Failure> {
-    read_matching(dir, filter, false, None)
+    read_matching(dir, filter, History::All)
 }
 
 pub(crate) fn marks(dir: &Path, project: Option<&str>) -> Option<Vec<Entry>> {
@@ -183,8 +183,7 @@ pub(crate) fn marks(dir: &Path, project: Option<&str>) -> Option<Vec<Entry>> {
             session: None,
             project,
         },
-        true,
-        None,
+        History::Marks,
     )
     .ok()
 }
@@ -204,18 +203,33 @@ pub(crate) fn prompt_history(
             session: None,
             project: Some(project),
         },
-        false,
-        Some(deadline),
+        History::Prompt(deadline),
     )
     .ok()
+}
+
+enum History {
+    All,
+    Monthly,
+    Marks,
+    Prompt(std::time::Instant),
+}
+
+pub(crate) fn monthly(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
+    read_matching(dir, filter, History::Monthly).ok()
 }
 
 fn read_matching(
     dir: &Path,
     filter: &Filter,
-    marks_only: bool,
-    deadline: Option<std::time::Instant>,
+    history: History,
 ) -> Result<Vec<Entry>, crate::cli::output::Failure> {
+    let marks_only = matches!(history, History::Marks);
+    let deadline = if let History::Prompt(end) = history {
+        Some(end)
+    } else {
+        None
+    };
     if !dir.exists() {
         return Ok(Vec::new());
     }
@@ -229,7 +243,7 @@ fn read_matching(
         .flatten()
     {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name == IMPACT
+        if name == IMPACT && !matches!(history, History::Monthly)
             || !marks_only
                 && deadline.is_none()
                 && month(&name)

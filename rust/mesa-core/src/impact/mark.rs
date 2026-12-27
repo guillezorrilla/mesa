@@ -78,6 +78,13 @@ fn source(
                 .iter()
                 .find(|g| g["id"] == moment)
                 .ok_or_else(|| fail(json, "not_found", "Repeated failure no longer available"))?;
+            if group["fixUnavailable"] == true {
+                return Err(fail(
+                    json,
+                    "internal",
+                    "Could not check for a current fix. Refresh Impact and try again",
+                ));
+            }
             if group["fix"].is_string() || !call.values.given("lesson") {
                 return Err(crate::cli::output::usage_error(
                     json,

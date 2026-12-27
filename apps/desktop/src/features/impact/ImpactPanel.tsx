@@ -103,7 +103,9 @@ export function ImpactPanel(props: {
                   {f.project} · {f.reason}
                 </p>
               </div>
-              {f.fix ? (
+              {f.fixUnavailable ? (
+                <span className="text-muted-foreground">Could not check for a fix</span>
+              ) : f.fix ? (
                 <Button
                   size="sm"
                   variant="link"

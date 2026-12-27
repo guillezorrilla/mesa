@@ -68,6 +68,7 @@ pub(crate) fn asked_before(
             }
             let mut reader = BufReader::new(file);
             let mut line = Vec::new();
+            let mut verified = false;
             loop {
                 if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
                     return None;
@@ -76,9 +77,19 @@ pub(crate) fn asked_before(
                 if reader.read_until(b'\n', &mut line).ok()? == 0 {
                     break;
                 }
-                if typed(&String::from_utf8_lossy(&line)) {
+                if deadline.is_some() {
+                    let entry: Value = serde_json::from_slice(&line).ok()?;
+                    entry.get("type")?.as_str()?;
+                    verified = true;
+                    if slack_prompt(&entry) {
+                        return Some(true);
+                    }
+                } else if typed(&String::from_utf8_lossy(&line)) {
                     return Some(true);
                 }
+            }
+            if deadline.is_some() && !verified {
+                return None;
             }
         }
         seen.push(id);
@@ -103,6 +114,22 @@ fn typed(line: &str) -> bool {
         return false;
     }
     let entry: Value = serde_json::from_str(line).unwrap_or_default();
+    prompt(&entry)
+}
+
+fn slack_prompt(entry: &Value) -> bool {
+    fn fenced(value: &Value) -> bool {
+        match value {
+            Value::String(s) => s.contains(SLACK_FENCE),
+            Value::Array(a) => a.iter().any(fenced),
+            Value::Object(m) => m.values().any(fenced),
+            _ => false,
+        }
+    }
+    prompt(entry) && fenced(entry)
+}
+
+fn prompt(entry: &Value) -> bool {
     if entry["source"] == "USER_EXPLICIT" {
         return true;
     }

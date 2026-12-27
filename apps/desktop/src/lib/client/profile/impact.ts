@@ -1,5 +1,5 @@
 import type { ImpactReport, Marked } from '@mesa/core';
-import { commandWith } from '../spec';
+import { commandWith, type Recorded } from '../spec';
 
 export type Lesson = {
   source: string;
@@ -22,19 +22,20 @@ export const impactCommands = {
       ...(reason ? ['--reason', reason] : []),
     ],
   ),
-  'impact.lesson': commandWith<Lesson & { approve?: boolean }, { preview: Lesson } | Marked>(
-    (draft) => [
-      'impact',
-      'mark',
-      draft.source,
-      `--lesson=${draft.lesson}`,
-      `--when=${draft.when}`,
-      ...(draft.path ? [`--path=${draft.path}`] : []),
-      ...(draft.tool ? [`--tool=${draft.tool}`] : []),
-      ...(draft.supersedes ? [`--supersedes=${draft.supersedes}`] : []),
-      ...(draft.approve ? ['--approve'] : []),
-    ],
-  ),
+  'impact.lesson': commandWith<
+    Lesson & { approve?: boolean },
+    { preview: Lesson } | Recorded<Marked>
+  >((draft) => [
+    'impact',
+    'mark',
+    draft.source,
+    `--lesson=${draft.lesson}`,
+    `--when=${draft.when}`,
+    ...(draft.path ? [`--path=${draft.path}`] : []),
+    ...(draft.tool ? [`--tool=${draft.tool}`] : []),
+    ...(draft.supersedes ? [`--supersedes=${draft.supersedes}`] : []),
+    ...(draft.approve ? ['--approve'] : []),
+  ]),
   'impact.report': commandWith<{ days?: number; project?: string; session?: string }, ImpactReport>(
     ({ days, project, session }) => [
       'impact',

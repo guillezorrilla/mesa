@@ -1,9 +1,11 @@
 import type { Moment } from '@mesa/core';
 import { useState, useTransition } from 'react';
+import { useToast, warningOf } from '@/components/status/Toast';
 import { useCall, useRun } from '@/lib/calls/useCommand';
 import type { Lesson } from '@/lib/client/profile/impact';
 
 export function useFeedback(refresh: () => Promise<unknown>) {
+  const toast = useToast();
   const run = useRun();
   const call = useCall();
   const [draft, setDraft] = useState<Lesson>();
@@ -28,6 +30,8 @@ export function useFeedback(refresh: () => Promise<unknown>) {
       const result = await call('impact.lesson', preview ? { ...preview, approve: true } : draft);
       if (!result.ok) return setError(result.error.message);
       if ('preview' in result.data) return setPreview(result.data.preview);
+      const warning = warningOf(result.data);
+      if (warning) toast(warning.text, warning.tone);
       close();
       await refresh();
     });

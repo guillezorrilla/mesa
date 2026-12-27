@@ -174,18 +174,18 @@ pub(super) fn groups(
             group["remembered"] = json!(source);
         } else {
             let query = format!("{operation} {reason}");
-            let Some(items) = decisions.get_or_init(|| fixes(vault, deadline)) else {
-                break;
-            };
             let words = search::content_words(&query);
-            if let Some(fix) = items
-                .iter()
-                .find(|f| f.project == project && words.iter().all(|w| f.words.contains(w)))
+            if let Some(items) = decisions.get_or_init(|| fixes(vault, deadline))
+                && Instant::now() < deadline
             {
-                group["fix"] = json!(fix.path);
-            }
-            if Instant::now() >= deadline {
-                break;
+                if let Some(fix) = items
+                    .iter()
+                    .find(|f| f.project == project && words.iter().all(|w| f.words.contains(w)))
+                {
+                    group["fix"] = json!(fix.path);
+                }
+            } else {
+                group["fixUnavailable"] = json!(true);
             }
         }
         groups.push(group);

@@ -98,6 +98,7 @@ export type ImpactReport = {
     operation: string;
     reason: string;
     count: number;
+    fixUnavailable?: true;
     fix?: string;
     remembered?: string;
   }[];

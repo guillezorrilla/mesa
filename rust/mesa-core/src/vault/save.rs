@@ -684,6 +684,19 @@ fn keep(
                 .is_some_and(|(was, b)| *b == body && own_fields(was) == fields);
         let index = || unwritten(vault.join("index.md").display().to_string());
         let receipt = || unwritten(format!("a receipt in {}", vault.join("receipts").display()));
+        let finish = |kept| match kept {
+            Ok(recorded) => Ok(done(recorded, true)),
+            Err(_) if call.name == "impact mark" => Ok(done(
+                (
+                    Value::Null,
+                    Some(
+                        "Lesson active, but the vault index or receipt could not be written".into(),
+                    ),
+                ),
+                true,
+            )),
+            Err(error) => Err(error),
+        };
         if same {
             // settleUnchanged: the latest receipt's lost log line back, else the entry now.
             let receipts = crate::receipts::store::list(vault).ok_or_else(|| {
@@ -700,10 +713,14 @@ fn keep(
                 return Ok(done((Value::Null, None), false));
             }
             activate(&save.path)?;
-            let recorded =
-                record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
-            add_to_index(vault, &link, &save.title).ok_or_else(index)?;
-            return Ok(done(recorded, true));
+            return finish(
+                record_change(vault, &profile, &save.argv, action, now)
+                    .ok_or_else(receipt)
+                    .and_then(|recorded| {
+                        add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+                        Ok(recorded)
+                    }),
+            );
         }
         let before = previous.as_ref().map(|(f, _)| f);
         write_note(vault, &save.path, before, fields, &body, now)
@@ -740,19 +757,7 @@ fn keep(
             }
             record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)
         })();
-        match kept {
-            Ok(recorded) => Ok(done(recorded, true)),
-            Err(_) if call.name == "impact mark" => Ok(done(
-                (
-                    Value::Null,
-                    Some(
-                        "Lesson active, but the vault index or receipt could not be written".into(),
-                    ),
-                ),
-                true,
-            )),
-            Err(error) => Err(error),
-        }
+        finish(kept)
     });
     kept.and_then(|k| k).map_err(|failure| failure.answer(json))
 }

@@ -190,7 +190,7 @@ fn already_sent(log: &Path, session: &str, note: &str) -> bool {
         session: Some(session),
         project: None,
     };
-    crate::decisions::log::read(log, &filter).is_some_and(|lines| {
+    crate::decisions::log::monthly(log, &filter).is_some_and(|lines| {
         lines.iter().any(|e| {
             e.is_decision()
                 && e.text("site") == Some("relevance")
