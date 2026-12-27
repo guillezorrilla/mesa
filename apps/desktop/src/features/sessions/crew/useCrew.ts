@@ -1,4 +1,4 @@
-import { useCommand } from '@/lib/calls/useCommand';
+import { useCommandWhen } from '@/lib/calls/useCommand';
 import { FOCUSED_POLL_MS } from '@/lib/calls/useSessionEvents';
 import { useAt } from '@/lib/time/useAt';
 import { useEvery } from '@/lib/time/useEvery';
@@ -9,11 +9,11 @@ import { crewCards } from './crewPlan';
  * decision gates on those tasks, the open questions its workers asked and their held reports,
  * folded into cards (crewCards); `refresh` reads them all again.
  */
-export function useCrew(sessionId: string) {
-  const crew = useCommand('sessions.crew', { id: sessionId });
-  const listed = useCommand('tasks.list', { coordinator: sessionId });
-  const gates = useCommand('gates.list');
-  const asked = useCommand('reports.questions', { session: sessionId });
+export function useCrew(sessionId: string, enabled = true) {
+  const crew = useCommandWhen(enabled, 'sessions.crew', { id: sessionId });
+  const listed = useCommandWhen(enabled, 'tasks.list', { coordinator: sessionId });
+  const gates = useCommandWhen(enabled, 'gates.list');
+  const asked = useCommandWhen(enabled, 'reports.questions', { session: sessionId });
   const refresh = async () => {
     await Promise.all([crew.refresh(), listed.refresh(), gates.refresh(), asked.refresh()]);
   };

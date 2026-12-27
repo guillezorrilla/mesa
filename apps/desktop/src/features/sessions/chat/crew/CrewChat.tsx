@@ -18,12 +18,14 @@ export const useCrewChat = () => use(CrewChatContext);
 export function CrewChat(props: {
   sessionId: string;
   stamp: string;
-  actions: CrewActions;
+  actions?: CrewActions;
   children: ReactNode;
 }) {
-  const crew = useCrew(props.sessionId);
-  useRefreshOnStamp(props.stamp, crew.refresh);
+  const crew = useCrew(props.sessionId, !!props.actions);
+  useRefreshOnStamp(props.stamp, () => props.actions && crew.refresh());
   return (
-    <CrewChatContext value={{ ...crew, actions: props.actions }}>{props.children}</CrewChatContext>
+    <CrewChatContext value={props.actions ? { ...crew, actions: props.actions } : undefined}>
+      {props.children}
+    </CrewChatContext>
   );
 }

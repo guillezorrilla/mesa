@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { PendingPromptCard } from '../answer/PendingPromptCard';
 import { awaitsAnswer, PromptCard } from '../answer/PromptCard';
 import type { CrewActions } from '../crew/CrewPanel';
+import { GuardrailDialog } from '../dialogs/GuardrailDialog';
 import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
 import { MessageTools } from './actions/MessageTools';
 import { MessageContext, type OnForked, useMessageActions } from './actions/useMessageActions';
@@ -22,8 +23,11 @@ import { PendingMessages } from './messages/PendingMessages';
 import { SharedPart } from './messages/SharedPart';
 import { useCopyCode } from './messages/useCopyCode';
 import { ChatNavigation } from './navigation/ChatNavigation';
+import { runMessages } from './navigation/history';
 import { useTranscript } from './navigation/useTranscript';
 import { ChatReading, useChatReading } from './reading/reading';
+import { ChatToolsPanel } from './tools/ChatToolsPanel';
+import { useChatTools, type WorkspaceTools } from './tools/useChatTools';
 import { type ChatRead, useChat } from './useChat';
 import { useFollowedChat } from './useFollowedChat';
 import { PlanProgress } from './work/PlanProgress';
@@ -35,6 +39,7 @@ import { PlanProgress } from './work/PlanProgress';
 const COLUMN = 'mx-auto w-full min-w-0 px-6';
 
 type ChatPanelProps = SessionInput & {
+  workspaceTools?: WorkspaceTools;
   sent?: SentPrompt;
   /** Why the last prompt was not sent: a guardrail's block, or the send's failure. */
   refused?: string;
@@ -78,12 +83,14 @@ export function ChatPanel(props: ChatPanelProps) {
     </ChatReading>
   );
   // A coordinator's chat reads its crew once, for its cards and strip.
-  return props.crew && props.row?.managed && props.row.children.length ? (
-    <CrewChat sessionId={props.sessionId} stamp={props.crewStamp ?? ''} actions={props.crew}>
+  return (
+    <CrewChat
+      sessionId={props.sessionId}
+      stamp={props.crewStamp ?? ''}
+      actions={props.row?.managed && props.row.children.length ? props.crew : undefined}
+    >
       {chat}
     </CrewChat>
-  ) : (
-    chat
   );
 }
 
@@ -121,12 +128,19 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
   const shared = Boolean(props.row?.managed && props.row.shareFiles) && !props.run;
   const composer = useRef<HTMLTextAreaElement>(null);
   const focusComposer = () => composer.current?.focus();
+  const tools = useChatTools(
+    props.sessionId,
+    props.row?.agent === 'claude' || props.row?.agent === 'codex',
+    props.workspaceTools,
+    props.run?.id,
+  );
   const actions = useMessageActions(
     props.sessionId,
     { ...read, chat },
     scroller,
     props.row,
     props.onForked,
+    tools,
   );
   const blocked = read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt);
   const panel = (
@@ -232,7 +246,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
         )}
         {props.refused && <ErrorLine className="px-2 text-xs">{props.refused}</ErrorLine>}
         <AdvisorWait row={props.row} />
-        <CrewStrip />
+        <CrewStrip onOpen={props.workspaceTools?.crew} />
         {!props.run && <PlanProgress messages={messages} />}
         <MessageTools />
         <SessionComposer
@@ -245,7 +259,22 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
       </div>
     </section>
   );
-  return <MessageContext value={actions}>{panel}</MessageContext>;
+  return (
+    <MessageContext value={actions}>
+      {panel}
+      {tools.guard && <GuardrailDialog action="send" {...tools.guard} />}
+      {props.workspaceTools?.host && (
+        <ChatToolsPanel
+          workspace={props.workspaceTools}
+          host={props.workspaceTools.host}
+          session={props.sessionId}
+          messages={props.run ? runMessages(transcript.rows) : messages}
+          row={props.row}
+          onSeeAll={props.onOpenDiff}
+        />
+      )}
+    </MessageContext>
+  );
 }
 
 /** The prompt card's place above the composer. */

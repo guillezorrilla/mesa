@@ -44,6 +44,7 @@ export function useDraft(
   session: string,
   field: RefObject<HTMLTextAreaElement | null>,
   chat?: SessionChat,
+  resume?: () => void,
 ) {
   const actions = use(MessageContext);
   const key = actions?.key ?? `mesa.chat.${session}`;
@@ -82,7 +83,7 @@ export function useDraft(
     recall(-1);
     const next = { ...parse(readKept(key)), ...change, id: undefined };
     next.pastes = next.pastes.filter((p) => next.text.includes(p.token));
-    put(next);
+    return put(next);
   };
   const setText = (text: string) => update({ text });
   const prompt = draft.pastes.reduce(
@@ -94,8 +95,17 @@ export function useDraft(
     collapse(false);
     requestAnimationFrame(() => field.current?.focus());
   };
+  useImperativeHandle(actions?.insert, () => (body) => {
+    const current = parse(readKept(key)).text;
+    setText(current ? `${current}\n\n${body}` : body);
+    focus();
+  });
   useImperativeHandle(actions?.compose, () => (quote, action) => {
     if (action === 'continue') {
+      if (resume) {
+        resume();
+        return;
+      }
       if (occupied(draft)) {
         toast('Stash the draft before continuing.', 'alert');
         return;
@@ -181,7 +191,7 @@ export function useDraft(
   };
   const attach = (files: ChatAttachment[]) => {
     const current = parse(readKept(key));
-    update({
+    return update({
       files: [
         ...current.files,
         ...files.filter((f) => !current.files.some((c) => c.path === f.path)),

@@ -257,15 +257,15 @@ test('the arrows go through the panels of the column, and a tab closed last give
   await show('files');
   labelled('Files')?.focus();
   expect(labelled('Files')?.closest('[role=tablist]')?.getAttribute('aria-orientation')).toBe(
-    'vertical',
+    'horizontal',
   );
-  await press(document.activeElement, 'ArrowDown');
+  await press(document.activeElement, 'ArrowRight');
   expect(side.open).toBe('search');
   await press(document.activeElement, 'End');
   expect(side.open).toBe('git');
   expect(document.activeElement).toBe(labelled('Git'));
   // Past the last one is what opens as a tab: not a panel of the column.
-  await press(document.activeElement, 'ArrowDown');
+  await press(document.activeElement, 'ArrowRight');
   expect(side.open).toBe('git');
   expect(labelled('Search')?.tabIndex).toBe(-1);
   await click(labelled('All changes'));
@@ -497,7 +497,7 @@ test('right-click and the pane menu share the saved orientation without closing 
     [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
       (item) => item.textContent === name,
     );
-  expect(orientation()).toBe('vertical');
+  expect(orientation()).toBe('horizontal');
   await act(async () => {
     labelled('Files')?.dispatchEvent(
       new MouseEvent('contextmenu', {
@@ -508,23 +508,23 @@ test('right-click and the pane menu share the saved orientation without closing 
       }),
     );
   });
-  expect(option('Vertical')?.getAttribute('aria-checked')).toBe('true');
-  expect(document.querySelector('[role="menu"]')?.textContent).toContain('Full width');
-  await click(option('Horizontal'));
-  expect(orientation()).toBe('horizontal');
-  expect(side.open).toBe('files');
-  labelled('Files')?.focus();
-  await press(document.activeElement, 'ArrowRight');
-  expect(side.open).toBe('search');
-  await act(async () => toChat(true));
-  expect(orientation()).toBe('horizontal');
-  await renderWithMesa(<Screen />, bridge().bridge);
-  await show('files');
-  expect(orientation()).toBe('horizontal');
-  await press(labelled('Side pane menu'), 'Enter');
   expect(option('Horizontal')?.getAttribute('aria-checked')).toBe('true');
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain('Full width');
   await click(option('Vertical'));
   expect(orientation()).toBe('vertical');
+  expect(side.open).toBe('files');
+  labelled('Files')?.focus();
+  await press(document.activeElement, 'ArrowDown');
+  expect(side.open).toBe('search');
+  await act(async () => toChat(true));
+  expect(orientation()).toBe('vertical');
+  await renderWithMesa(<Screen />, bridge().bridge);
+  await show('files');
+  expect(orientation()).toBe('vertical');
+  await press(labelled('Side pane menu'), 'Enter');
+  expect(option('Vertical')?.getAttribute('aria-checked')).toBe('true');
+  await click(option('Horizontal'));
+  expect(orientation()).toBe('horizontal');
 });
 
 test('the menu lists the panels with their keys and moves the pane to the other side, remembered', async () => {

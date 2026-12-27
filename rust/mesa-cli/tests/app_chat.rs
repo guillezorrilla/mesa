@@ -593,3 +593,69 @@ while IFS= read -r line; do :; done"#,
         "{asked}"
     );
 }
+
+#[test]
+fn chat_tools_leave_the_session_alone() {
+    use serde_json::{Value, json};
+    let live = common::Live::new();
+    let id = "a1b2f7d8";
+    live.session(id, json!({"view":"structured"}));
+    live.write(
+        ".claude.json",
+        r#"{"mcpServers":{"lamp":{"env":{"TOKEN":"private"}}}}"#,
+    );
+    live.tool(
+        "claude",
+        r#"
+case " $* " in *" --model "*) exit 2;; esac
+grep -q 'Light the lamp' || exit 3
+echo 'Illuminate the lamp.'
+"#,
+    );
+    let ask = |action: &str| {
+        let (status, out, err) = live.run(
+            &["chat", id, "--action", "--json"],
+            &json!({"action":action,"text":"Light the lamp"}).to_string(),
+            &[],
+        );
+        assert_eq!(status, Some(0), "{out} {err}");
+        serde_json::from_str::<Value>(&out).unwrap()["data"].clone()
+    };
+    assert_eq!(
+        ask("mcp"),
+        json!([{"name":"lamp","source":"User","disabled":false}])
+    );
+    live.write(
+        &format!(".mesa/default/sessions/journals/{id}.jsonl"),
+        &format!("{}\n",json!({"at":"2026-12-01T00:00:00.000Z","event":{"type":"system","subtype":"init","mcp_servers":[{"name":"lamp","status":"needs-auth","error":"private"}]}}))
+    );
+    assert_eq!(
+        ask("mcp")[1],
+        json!({"source":"Session","name":"lamp","status":"Sign-in required","disabled":false})
+    );
+    for text in ["\u{200b}/context", "\u{200b}"] {
+        let (status, out, err) = live.run(
+            &["chat", id, "--action", "--json"],
+            &json!({"action":"remind","id":"goal-1","text":text}).to_string(),
+            &[],
+        );
+        assert_ne!(status, Some(0));
+        assert!(out.contains("Goal paused"), "{out} {err}");
+    }
+    for action in ["rewrite", "summary", "aside"] {
+        assert_eq!(ask(action), json!({"text":"Illuminate the lamp."}));
+    }
+    // A paused Home can still be idle. Reminders must never enter its held messages.
+    common::bots::scout(&live);
+    live.json(&["bots", "pause", "scout", "--json"], &[]);
+    live.session("home0001", json!({"view":"structured","bot":"scout"}));
+    let (status, out, err) = live.run(
+        &["chat", "home0001", "--action", "--json"],
+        r#"{"id":"goal-1","action":"remind","text":"Check progress"}"#,
+        &[],
+    );
+    assert_ne!(status, Some(0));
+    assert!(out.contains("scout is paused"), "{out} {err}");
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
+    assert_eq!(shown["data"]["waiting"], json!([]), "{shown}");
+}

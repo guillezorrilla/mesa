@@ -117,7 +117,7 @@ pub(crate) fn native_window(model: &str) -> Option<f64> {
 
 /// `claudeContext`: the last main-chain reply's input tokens in percent of its model's window,
 /// held to 200k when the environment or Claude Code's settings say so; none after a compaction.
-fn claude_context(file: &Path) -> Option<Option<Value>> {
+pub(crate) fn claude_context(file: &Path) -> Option<Option<Value>> {
     let found = last_matching_line(file, None, |line| {
         if !line.contains("compact_boundary")
             && !(line.contains("\"assistant\"") && line.contains("\"usage\""))

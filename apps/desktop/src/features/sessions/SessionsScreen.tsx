@@ -1,5 +1,6 @@
 import { diffable } from '@mesa/core/browser';
 import { ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ import { type SessionsScreenProps, useSessionsScreen } from './useSessionsScreen
 
 /** The session composer, selected session, and terminal grid share persistent terminal clients. */
 export function SessionsScreen(props: SessionsScreenProps = {}) {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
   const screen = useSessionsScreen(props);
   const { data, look, selected, acting, dialog, setDialog, commands, prompt, insert } = screen;
   const { view, chat, composer, tabs, crew, panels, grid, side, pane, fill, files } = screen;
@@ -37,6 +39,7 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
     <SessionFilesContext value={files}>
       <section
         data-testid="session-workspace"
+        data-chat-workspace={chat || undefined}
         data-returns-focus
         data-room
         className={cn(
@@ -174,6 +177,14 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
             {chat && props.selectedSession && (
               <OpenItemContext value={pane.showItem}>
                 <ChatPanel
+                  workspaceTools={{
+                    host,
+                    rows: data ?? [],
+                    select: props.onSelectSession,
+                    open: () => pane.pick('tools'),
+                    back: pane.toSession,
+                    crew: () => pane.pick('crew'),
+                  }}
                   key={props.selectedSession}
                   sessionId={props.selectedSession}
                   row={selected}
@@ -234,6 +245,8 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
           </div>
         </div>
         <SidePane
+          toolsHost={chat ? setHost : undefined}
+          onChat={() => view.choose('chat')}
           view={pane}
           rows={data}
           side={side}

@@ -8,6 +8,14 @@ Open Chat settings beside Find to change the reading width, text size, timestamp
 
 A Mermaid fence draws a diagram. Surround inline math with dollar signs or use a pair of dollar signs on each side of a display equation. Wrap lines on a code block applies to other blocks too. Widen table gives long cells room to scroll horizontally. The width choice applies to all tables in this profile on this device. Focus a link to inspect its destination. Open a local picture to enlarge it or open it in Files. Remote pictures stay links.
 
+## Composer and side pane
+
+Use **Optimize prompt** to review a rewrite before replacing a draft. **Dictation** lets you review text from Mac Dictation before inserting it. Type `$` to look up a skill, `@` for a bot or file and `/` for commands. **Set a goal** schedules reminders while this chat is open and idle. Leaving pauses the goal. Review the queue and resume it explicitly when you return.
+
+Open **More tools** for project sessions, memory, configured MCP servers and recent tool calls, a summary, side questions, artifacts and pins. A summary uses the last 24,000 characters of loaded prompts and replies. Side questions use the selected passage and side conversation. These requests and rewrites use a separate agent call. Memory settings apply to the note and vault search in this panel only.
+
+**See all** opens the files and recorded previews for that reply. **Compare current checkout** opens the live Git comparison, which may have changed. Right-click the side pane tabs to switch between horizontal and vertical layouts.
+
 ## Guided check for #1760
 
 Use an empty throwaway profile and an invented project for each agent. Keep credentials, real conversations and personal project files out of the record.

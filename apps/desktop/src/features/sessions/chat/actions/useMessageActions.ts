@@ -5,6 +5,7 @@ import { useRun } from '@/lib/calls/useCommand';
 import { readKept, useKept, writeKept } from '@/lib/keptValue';
 import { usePlace } from '@/lib/place/usePlace';
 import type { ChatSubmission } from '../../selected/prompt/useSessionPrompt';
+import type { useChatTools } from '../tools/useChatTools';
 import type { ChatRead } from '../useChat';
 
 export type Passage = { id: string; text: string };
@@ -21,18 +22,24 @@ export function storageKey(machine: string | undefined, profile: string | undefi
 function points(messages: ChatItem[]) {
   const after = new Map<string, string>();
   const before = new Map<string, string>();
+  const prompts = new Map<string, ChatMessage>();
+  let prompt: ChatMessage | undefined;
   let previous: string | undefined;
   for (const item of messages) {
-    if (item.from === 'you' && previous && !item.text.startsWith('[mesa]') && !item.reports)
-      before.set(item.id, previous);
-    if (item.from === 'you' || item.from === 'command') previous = undefined;
+    if (item.from === 'you' || item.from === 'command') {
+      prompt =
+        item.from === 'you' && !item.text.startsWith('[mesa]') && !item.reports ? item : undefined;
+      if (prompt && previous) before.set(item.id, previous);
+      previous = undefined;
+    }
+    if (item.from === 'agent' && prompt) prompts.set(item.id, prompt);
     if (item.from === 'agent' && item.forkPoint) {
       after.set(item.id, item.id);
       if (item.turnId) after.set(item.turnId, item.id);
       previous = item.id;
     }
   }
-  return { after, before };
+  return { after, before, prompts };
 }
 
 export function useMessageActions(
@@ -41,13 +48,16 @@ export function useMessageActions(
   scroller: RefObject<HTMLElement | null>,
   row?: TreeRow,
   onForked?: OnForked,
+  tools?: ReturnType<typeof useChatTools>,
 ) {
   const machine = usePlace().machine;
   const profile = read.chat?.profile;
   const key = storageKey(machine, profile, session);
+  const [unread, markUnread] = useKept(`${key}.unread`);
   const [saved, save] = useKept(`${key}.pins`);
   const pins: Passage[] = saved ? JSON.parse(saved) : [];
   const [selected, select] = useState<Passage>();
+  const insert = useRef<(text: string) => void>(null);
   const compose = useRef<Compose>(null);
   const [edit, setEdit] = useState<ChatMessage>();
   const run = useRun();
@@ -62,7 +72,8 @@ export function useMessageActions(
     row.agentSessionId &&
     row.agent !== 'antigravity';
   const messages = read.chat?.messages ?? [];
-  const forks = canFork ? points(messages) : undefined;
+  const index = points(messages);
+  const forks = canFork ? index : undefined;
   const fork = (id: string, change?: { text: string; form: HTMLFormElement }) =>
     void act(async () => {
       const created = await run('chat.fork', { session, id, count: messages.length + 1 });
@@ -87,9 +98,9 @@ export function useMessageActions(
       } else onForked?.(created.id);
       return created.warning ? { text: created.warning, tone: 'alert' } : undefined;
     });
-  const jump = (id: string) =>
+  const jump = (id: string, reached?: () => void) =>
     scroller.current?.dispatchEvent(
-      new CustomEvent('mesa-chat-jump', { bubbles: true, detail: id }),
+      new CustomEvent('mesa-chat-jump', { bubbles: true, detail: reached ? { id, reached } : id }),
     );
   useEffect(() => {
     const selection = () => {
@@ -120,13 +131,32 @@ export function useMessageActions(
   };
   return {
     key,
+    tools,
+    unread,
+    markUnread,
     loading: row?.managed && row.view === 'structured' && !read.chat && !read.error,
+    insert,
     compose,
     pins,
     pin,
     jump,
     selected,
     select,
+    canRegenerate: (id: string) =>
+      Boolean(
+        tools?.open &&
+          (tools.supported || forks?.before.has(index.prompts.get(id)?.id ?? '')) &&
+          index.prompts.has(id),
+      ),
+    regenerate: (id: string) => {
+      const prompt = index.prompts.get(id);
+      if (!prompt) return;
+      if (forks?.before.has(prompt.id)) setEdit(prompt);
+      else {
+        tools?.open?.('Side chat', prompt);
+        if (!tools?.question) tools?.change('Give an alternative answer to this prompt.');
+      }
+    },
     forks,
     edit,
     setEdit,

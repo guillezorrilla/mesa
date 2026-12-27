@@ -57,6 +57,24 @@ export function useRows(read: ChatRead, working: boolean, run?: string) {
   return { rows, cards: cards?.cards, missing: !scoped };
 }
 
+/** Restore the prompt folded into a run header without reading outside its rows. */
+export function runMessages(rows: readonly HomeRow[]): ChatItem[] {
+  return rows.flatMap<ChatItem>((row) => {
+    if (row.kind === 'message') return [row.message];
+    if (row.kind === 'worked') return row.items;
+    if (row.kind === 'run' && row.prompt)
+      return [
+        {
+          id: row.promptId ?? row.run.id,
+          at: row.run.at,
+          text: row.prompt,
+          from: 'you',
+        },
+      ];
+    return [];
+  });
+}
+
 export function rowId(row: HomeRow) {
   switch (row.kind) {
     case 'message':

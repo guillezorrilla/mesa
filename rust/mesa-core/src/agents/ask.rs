@@ -82,6 +82,7 @@ pub(crate) fn codex_args(model: Option<&str>, effort: Option<&str>, tail: &[&str
 fn command(agent: &str, model: &str) -> Option<(&'static str, Vec<String>)> {
     let own = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
     match agent {
+        "claude" if model.is_empty() => Some(("claude", own(&[&["-p"], &CLAUDE[..]].concat()))),
         "claude" => Some((
             "claude",
             own(&[&["-p", "--model", model], &CLAUDE[..]].concat()),

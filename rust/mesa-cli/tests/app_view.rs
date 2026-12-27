@@ -76,6 +76,25 @@ fn in_terminal(id: &str, footer: &str, fields: serde_json::Value) -> Live {
     live
 }
 
+#[test]
+fn chat_switch_resumes_claude_settings_from_before_this_window() {
+    let id = "c0dea019";
+    let live = in_terminal(id, AUTO, json!({}));
+    let reply = json!({"type":"assistant","timestamp":"2025-12-10T11:22:33.000Z","effort":"high",
+        "message":{"model":"claude-opus-5-5","role":"assistant","usage":{"input_tokens":123}}});
+    live.write(
+        &format!(".claude/projects/-lantern/{CONVERSATION}.jsonl"),
+        &format!("{reply}\n"),
+    );
+    let said = live.json(&["sessions", "view", id, "structured", "--json"], &[]);
+    assert_eq!(said["ok"], true, "{said}");
+    let argv = once(&live, "argv", "--resume");
+    assert!(
+        argv.contains("--model claude-opus-5-5 --effort high"),
+        "{argv}"
+    );
+}
+
 /// Claude Code starts in one mode in a terminal and in another in Chat, unless it is told.
 #[test]
 fn chat_switch_preserves_settings_for_claude() {

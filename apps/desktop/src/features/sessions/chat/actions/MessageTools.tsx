@@ -10,7 +10,7 @@ import { MessageContext } from './useMessageActions';
 export function MessageTools() {
   const actions = use(MessageContext);
   if (!actions) return null;
-  const { pins, pin, jump, edit, setEdit, forks, fork, acting } = actions;
+  const { pins, edit, setEdit, forks, fork, acting } = actions;
   const point = edit && forks?.before.get(edit.id);
   return (
     <>
@@ -27,20 +27,7 @@ export function MessageTools() {
             aria-label="Pinned messages"
             className="max-h-72 overflow-auto p-1"
           >
-            {pins.map((p) => (
-              <div key={p.id} className="flex items-center">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="min-w-0 flex-1 justify-start"
-                  onClick={() => jump(p.id)}
-                >
-                  <span className="truncate">{p.text}</span>
-                </Button>
-                <IconButton icon={PinOff} label="Unpin" onClick={() => pin(p)} />
-              </div>
-            ))}
+            <PinList />
           </PopoverContent>
         </Popover>
       )}
@@ -66,6 +53,36 @@ export function MessageTools() {
           />
         </ActionDialog>
       )}
+    </>
+  );
+}
+
+export function PinList({ onJump }: { onJump?: () => void }) {
+  const actions = use(MessageContext);
+  if (!actions?.pins.length)
+    return (
+      <p className="text-sm text-muted-foreground">Pin a message from its menu to find it here.</p>
+    );
+  const { pins, pin, jump } = actions;
+  return (
+    <>
+      {pins.map((p) => (
+        <div key={p.id} className="flex items-center">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="min-w-0 flex-1 justify-start"
+            onClick={() => {
+              onJump?.();
+              jump(p.id);
+            }}
+          >
+            <span className="truncate">{p.text}</span>
+          </Button>
+          <IconButton icon={PinOff} label="Unpin" onClick={() => pin(p)} />
+        </div>
+      ))}
     </>
   );
 }

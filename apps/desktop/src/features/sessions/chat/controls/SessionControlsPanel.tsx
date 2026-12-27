@@ -1,5 +1,5 @@
 import type { ManagedRow } from '@mesa/core';
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, useRef, useState } from 'react';
 import { FreshFor } from '@/lib/calls/useCommand';
 import { ContextRing } from '../../selected/details/ContextRing';
 import { ChatComposer } from '../composer/ChatComposer';
@@ -24,20 +24,32 @@ export function SessionControlsPanel(props: {
   workspace?: ComponentProps<typeof ComposerFooter>['workspace'];
 }) {
   const { workspace, composer } = props;
+  const context = useRef<HTMLButtonElement>(null);
+  const usage = useRef<HTMLButtonElement>(null);
   const [modelOpen, setModelOpen] = useState(false);
   const { controls, pending, failure, apply, checkUsage } = useSessionControls(
     props.row,
     composer?.chat?.messages.length,
   );
   const onCommand = (prompt: string) => {
-    if (prompt.trim() !== '/model') return false;
+    const button =
+      prompt.trim() === '/context' && props.row.agent !== 'claude'
+        ? context.current
+        : prompt.trim() === '/usage'
+          ? usage.current
+          : null;
+    if (button) {
+      button.click();
+      return true;
+    }
+    if (!controls || prompt.trim() !== '/model') return false;
     setModelOpen(true);
     return true;
   };
   const onReturnFocus = () => composer?.fieldRef?.current?.focus();
   const tools = controls && (
     <>
-      <ContextRing context={props.row.context} showPercent />
+      <ContextRing ref={context} context={props.row.context} showPercent />
       {controls.modes.length > 0 && (
         <ModePicker
           controls={controls}
@@ -54,7 +66,7 @@ export function SessionControlsPanel(props: {
       <ComposerFooter workspace={workspace}>
         {controls && (
           <div data-testid="session-controls" className="contents">
-            <UsagePopover controls={controls} onCheck={checkUsage} />
+            <UsagePopover ref={usage} controls={controls} onCheck={checkUsage} />
             {failure && (
               <p role="alert" className="mr-auto truncate text-destructive text-xs" title={failure}>
                 {failure}
@@ -63,6 +75,14 @@ export function SessionControlsPanel(props: {
             {/* The list of models is the same in every chat: one read serves them for a while. */}
             <FreshFor value={MODELS_FRESH_MS}>
               <ModelPicker
+                last={
+                  props.row.agent === 'claude' && props.row.context?.model
+                    ? {
+                        model: props.row.context.model,
+                        effort: props.row.effort ? undefined : props.row.context.effort,
+                      }
+                    : undefined
+                }
                 controls={controls}
                 busy={pending !== undefined && pending.mode === undefined}
                 open={modelOpen}

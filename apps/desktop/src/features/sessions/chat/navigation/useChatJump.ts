@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useLayoutEffect, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { HomeRow } from '@/features/bots/activity/homeRows';
 import { rowId } from './history';
 
@@ -8,12 +8,15 @@ export function useChatJump(
   jump: (id: string, offset?: number) => void,
   request: () => void,
 ) {
+  const reached = useRef<(() => void) | undefined>(undefined);
   const [target, setTarget] = useState<string>();
   useEffect(() => {
     const section = list.current?.closest<HTMLElement>('[data-chat-panel]');
     if (!section) return;
     const go = (event: Event) => {
-      const id = (event as CustomEvent).detail;
+      const detail = (event as CustomEvent).detail;
+      reached.current = detail?.reached;
+      const id = detail?.id ?? detail;
       if (typeof id === 'string') setTarget(id);
     };
     section.addEventListener('mesa-chat-jump', go);
@@ -42,6 +45,8 @@ export function useChatJump(
       message && message.getBoundingClientRect().top - mounted.getBoundingClientRect().top;
     jump(id, (offset ?? 0) - 48);
     message?.focus({ preventScroll: true });
+    reached.current?.();
+    reached.current = undefined;
     setTarget(undefined);
   }, [target, found, jump, request, list]);
   return found || undefined;

@@ -43,7 +43,16 @@ export function useSidePane(props: {
   const checked = useCheckoutBranch(project, row && checkoutOf(row), side.open);
   const branch = checked ? checked.branch : row && branchOf(row);
   const pr = useBranchPr(project, branch, side.open === 'checks');
-  const facts = row && { row, coordinates, bot, logs, branch, pr, work: checked?.work };
+  const facts = row && {
+    row,
+    chat: props.chat,
+    coordinates,
+    bot,
+    logs,
+    branch,
+    pr,
+    work: checked?.work,
+  };
   const column = row ? side.open : undefined;
   const area = Boolean(row) && side.area;
   const layout = usePaneLayout(project, {

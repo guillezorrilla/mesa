@@ -86,7 +86,19 @@ pub(super) fn prepare(
     let context = old
         .get("context")
         .filter(|c| c["at"].as_str().is_some_and(|at| at >= since));
-    let Some(turn) = codex.as_ref().or(context) else {
+    // A resumed Claude conversation can predate this window. Only trust the
+    // matching native transcript when the cached turn predates this process.
+    let resumed = next
+        .get("agentSessionId")
+        .and_then(Value::as_str)
+        .filter(|_| {
+            agent == "claude"
+                && context.is_none()
+                && next.get("view").is_some_and(|v| v == "structured")
+        })
+        .and_then(|id| crate::usage::readers::transcript(agent, id).flatten())
+        .and_then(|file| crate::sessions::board::readings::claude_context(&file).flatten());
+    let Some(turn) = codex.as_ref().or(context).or(resumed.as_ref()) else {
         return;
     };
     if let Some(model) = turn["model"].as_str()

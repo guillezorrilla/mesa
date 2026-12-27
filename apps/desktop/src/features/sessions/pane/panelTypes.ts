@@ -13,6 +13,7 @@ import type { CrewActions } from '../crew/CrewPanel';
 import type { BrowserTarget } from '../review/browser/BrowserPanel';
 
 export type SidePanelId =
+  | 'tools'
   | 'bot'
   | 'shared'
   | 'files'
@@ -36,6 +37,7 @@ export type PanelMark = { count: number; says: string };
 
 /** What says whether a session can show a panel. */
 export type PanelFacts = {
+  chat?: boolean;
   row: TreeRow;
   /** It coordinates tasks, so it has a Crew before it has any worker. */
   coordinates: boolean;
@@ -53,6 +55,8 @@ export type PanelFacts = {
 
 /** What a panel's content is drawn from. */
 export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
+  toolsHost?: (node: HTMLDivElement | null) => void;
+  onChat?: () => void;
   rows?: readonly TreeRow[];
   target: PanelTarget;
   /** The Crew panel's Send and Stop. */

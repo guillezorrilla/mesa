@@ -1,7 +1,10 @@
 import type { SessionChat, TreeRow } from '@mesa/core';
 import { sessionFolder, takesImage } from '@mesa/core/browser';
-import type { ComponentProps, RefObject } from 'react';
+import { type ComponentProps, type RefObject, use } from 'react';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { MessageContext } from '../actions/useMessageActions';
 import { SessionControlsPanel } from '../controls/SessionControlsPanel';
+import { useChatGoal } from '../tools/useChatGoal';
 import { ChatComposer } from './ChatComposer';
 import { ComposerFooter } from './ComposerFooter';
 import { QueueStack } from './QueueStack';
@@ -32,9 +35,24 @@ export function SessionComposer(
   },
 ) {
   const { chat, blocked, row } = props;
+  const actions = use(MessageContext);
+  const goal = useChatGoal(
+    props.sessionId,
+    actions?.key,
+    Boolean(
+      chat?.delivery &&
+        row?.managed &&
+        !row.endedAt &&
+        row.lastState.state === 'idle' &&
+        !props.acting &&
+        !blocked &&
+        !chat.queue?.length,
+    ),
+  );
   const interrupt = useInterrupt(row);
   const composer: ComponentProps<typeof ChatComposer> = {
     sessionId: props.sessionId,
+    goal: chat?.delivery && actions?.live ? goal : undefined,
     fieldRef: props.fieldRef,
     fillRef: props.fillRef,
     chat,
@@ -58,6 +76,7 @@ export function SessionComposer(
   };
   return (
     <>
+      {goal.error && <ErrorLine>{goal.error}</ErrorLine>}
       {props.showQueue && chat ? (
         <QueueStack
           session={props.sessionId}

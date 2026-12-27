@@ -1,6 +1,6 @@
 import type { TreeRow } from '@mesa/core';
 import { ArrowLeft, X } from 'lucide-react';
-import { Activity, type KeyboardEvent, type MouseEvent, useState } from 'react';
+import { Activity, type MouseEvent, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import { SessionQuickOpen } from './files/SessionQuickOpen';
 import { PaneMenu } from './header/PaneMenu';
 import { PaneSwitch } from './header/PaneSwitch';
 import { PaneTip } from './header/PaneTip';
-import { focusPane } from './paneFocus';
+import { focusPane, paneEscape } from './paneFocus';
 import type { PanelContext } from './panelTypes';
 import { SessionArea } from './SessionArea';
 import { branchOf, SIDE_PANELS } from './sidePanels';
@@ -26,6 +26,8 @@ import type { useSidePanel } from './useSidePanel';
  * go back: the open file, the scroll, the page, a half-written note.
  */
 export function SidePane(props: {
+  toolsHost?: PanelContext['toolsHost'];
+  onChat?: () => void;
   view: SidePaneView;
   side: ReturnType<typeof useSidePanel>;
   rows?: readonly TreeRow[];
@@ -70,6 +72,8 @@ export function SidePane(props: {
       crew: props.crew,
       show: view.pick,
       search: view.search,
+      toolsHost: own ? props.toolsHost : undefined,
+      onChat: props.onChat,
       file: own ? side.file : undefined,
       logs: own ? props.logs : undefined,
       branch: own ? view.branch : branchOf(row),
@@ -79,16 +83,6 @@ export function SidePane(props: {
       shownRun: own ? props.shownRun : undefined,
       full: layout.full,
     };
-  };
-  // Escape anywhere in the pane goes back to the session, unless something in it used the key.
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
-    // An open menu's or dialog's Escape bubbles here through React's tree.
-    if (!event.currentTarget.contains(event.target as Node)) return;
-    // The editor has its own uses for it: a selection, a suggestion, Vim's normal mode.
-    if ((event.target as Element).closest('.monaco-editor')) return;
-    event.preventDefault();
-    view.toSession();
   };
   const back = covers && (
     <Button variant="outline" size="sm" className="mr-1" onClick={view.toSession}>
@@ -113,7 +107,7 @@ export function SidePane(props: {
         ref={pane}
         aria-label="Side pane"
         data-full={covers || undefined}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => paneEscape(event, view.toSession)}
         className={cn(
           'flex min-h-0 bg-panel',
           layout.left && 'flex-row-reverse',

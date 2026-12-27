@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { MessageContext } from '../actions/useMessageActions';
 import { ReadingDialog } from '../reading/ReadingDialog';
 import { ChatReading } from '../reading/reading';
 import type { Turn } from './history';
@@ -21,7 +22,10 @@ export function ChatNavigation(props: {
   retry?: () => void;
 }) {
   const { settings } = use(ChatReading);
-  const [dialog, setDialog] = useState(false);
+  const actions = use(MessageContext);
+  const [local, setLocal] = useState(false);
+  const dialog = actions?.tools?.settings ?? local;
+  const setDialog = actions?.tools?.showSettings ?? setLocal;
   const { find, turns, first, jump } = props;
   const { current, query } = find;
   const active = [...turns].reverse().find((t) => t.index <= first);
@@ -128,6 +132,17 @@ export function ChatNavigation(props: {
               onClick={find.begin}
             />
           </>
+        )}
+        {actions?.unread && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              if (actions.unread) actions.jump(actions.unread, () => actions.markUnread(undefined));
+            }}
+          >
+            Jump to unread
+          </Button>
         )}
         <IconButton label="Chat settings" icon={Settings2} onClick={() => setDialog(true)} />
         {dialog && <ReadingDialog close={() => setDialog(false)} />}
