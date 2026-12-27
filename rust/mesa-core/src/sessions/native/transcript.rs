@@ -2,6 +2,7 @@
 //! chat) run on the push thread, so lend them the readers just for that call.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::agents::reading::turns::{Reader, Turns};
@@ -10,7 +11,8 @@ use crate::sessions::host::live_chat::Journal;
 #[derive(Default)]
 pub(crate) struct Cache {
     // A chat can also read earlier conversations in its fork chain.
-    native: Vec<(PathBuf, Reader)>,
+    native: HashMap<PathBuf, Reader>,
+    previous: HashMap<PathBuf, Reader>,
     journal: Journal,
 }
 
@@ -20,19 +22,18 @@ thread_local! {
 
 impl Cache {
     pub fn during<R>(&mut self, read: impl FnOnce() -> R) -> R {
+        // Reuse every reader contributing to this page, even across a deep fork chain.
+        self.previous = std::mem::take(&mut self.native);
         let previous = PUSH.replace(Some(std::mem::take(self)));
         let result = read();
         *self = PUSH.replace(previous).unwrap_or_default();
+        self.previous.clear();
         result
     }
 
     #[cfg(test)]
     pub fn bytes_read(&self) -> u64 {
-        self.native
-            .iter()
-            .map(|(_, r)| r.tail.bytes_read)
-            .sum::<u64>()
-            + self.journal.tail.bytes_read
+        self.native.values().map(|r| r.tail.bytes_read).sum::<u64>() + self.journal.tail.bytes_read
     }
 }
 
@@ -41,18 +42,11 @@ pub(super) fn turns(file: &Path, agent: &str, bytes: u64) -> Option<Turns> {
         let Some(cache) = cache else {
             return crate::agents::reading::turns::read_last(file, agent, bytes);
         };
-        let readers = &mut cache.native;
-        let mut reader = readers
-            .iter()
-            .position(|(p, _)| p == file)
-            .map(|index| readers.remove(index).1)
-            .unwrap_or_default();
-        let result = reader.read(file, agent, bytes)?;
-        if readers.len() == 4 {
-            readers.remove(0);
-        }
-        readers.push((file.to_owned(), reader));
-        Some(result)
+        let reader = cache
+            .native
+            .entry(file.to_owned())
+            .or_insert_with(|| cache.previous.remove(file).unwrap_or_default());
+        reader.read(file, agent, bytes)
     })
 }
 

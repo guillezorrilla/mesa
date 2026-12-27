@@ -89,8 +89,13 @@ pub fn message(raw: &Value) -> Option<Value> {
             out.insert("data".into(), text("data")?);
         }
         "direct" => {
+            for field in ["probe", "verifies"] {
+                if let Some(value) = map.get(field) {
+                    out.insert(field.into(), Value::Bool(value.as_bool()?));
+                }
+            }
             if let Some(proof) = map.get("proof") {
-                (js_len(proof.as_str()?) <= 128).then_some(())?;
+                (1..=128).contains(&js_len(proof.as_str()?)).then_some(())?;
                 out.insert("proof".into(), proof.clone());
             }
             if let Some(port) = map.get("port") {

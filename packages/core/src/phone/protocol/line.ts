@@ -28,6 +28,7 @@ export function phoneLine(
     remember?: (url: string | undefined) => void;
   },
 ) {
+  let generation = 0;
   const box = mailbox(deps, end, {
     message: (message) => {
       paths.heard(message);
@@ -37,7 +38,10 @@ export function phoneLine(
     offline: on.offline,
     lostDirect: () => paths.nudge(),
     lost: (id) => calls.lost(id),
-    direct: (url, verified) => paths.moved(url, verified),
+    direct: (url, verified) => {
+      generation++;
+      paths.moved(url, verified);
+    },
     ...(on.closed ? { closed: on.closed } : {}),
     ...(on.taken ? { taken: on.taken } : {}),
   });
@@ -59,9 +63,10 @@ export function phoneLine(
     call: <M extends PhoneCall['method']>(
       call: Extract<PhoneCall, { method: M }>,
       timeoutMs?: number,
-    ): Promise<CallResult<M>> =>
-      calls.call(call, timeoutMs).catch((error) => {
-        if (error instanceof MacCallError && error.reason === 'timeout') {
+    ): Promise<CallResult<M>> => {
+      const sentOn = generation;
+      return calls.call(call, timeoutMs).catch((error) => {
+        if (sentOn === generation && error instanceof MacCallError && error.reason === 'timeout') {
           // undial reports its path change synchronously. The call already records this timeout.
           timedOut = true;
           try {
@@ -71,7 +76,8 @@ export function phoneLine(
           }
         }
         throw error;
-      }),
+      });
+    },
     /** Opens the broker's socket (again after a drop) and starts looking for a direct path. */
     connect() {
       box.connect();

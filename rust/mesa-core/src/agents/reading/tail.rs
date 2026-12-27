@@ -50,6 +50,7 @@ impl Tail {
                     && old.dev() == meta.dev()
                     && old.ino() == meta.ino()
                     && old.len() <= size
+                    && old.len() >= size.saturating_sub(window)
                     && (window <= self.window || old.len() <= self.window)
                     && (old.len() < size || old.modified().ok() == meta.modified().ok())
             })

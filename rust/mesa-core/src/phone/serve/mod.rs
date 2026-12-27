@@ -267,7 +267,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
                     // The phone asks where the direct socket is; none when it did not start.
                     Some("direct") => {
                         let answer = match port.get() {
-                            Some(port) => json!({"kind": "direct", "port": port,
+                            Some(port) => json!({"kind": "direct", "port": port, "verifies":true,
                                 "hosts": crate::phone::serve::direct::hosts()}),
                             None => json!({"kind": "direct"}),
                         };

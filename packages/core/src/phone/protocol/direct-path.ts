@@ -18,6 +18,7 @@ export function directPath(
   let path: MacPath = 'relay';
   let running = false;
   let dialing = false;
+  let verifies = false;
   let hold = false;
   // While a remembered dial is pending, keep the latest offer for fallback.
   let advertised: string[] | undefined;
@@ -41,7 +42,8 @@ export function directPath(
     if (dialing) return;
     if (kept) box.dial([kept], hold, true);
     else if (advertised?.length) {
-      box.dial(advertised, hold);
+      if (verifies) box.dial(advertised, hold, true);
+      else box.dial(advertised, hold);
       advertised = undefined;
     } else return;
     dialing = true;
@@ -99,6 +101,7 @@ export function directPath(
     },
     heard(message: PhoneMessage) {
       if (!running || path !== 'relay' || !advertised || message.kind !== 'direct') return;
+      verifies = message.verifies === true;
       advertised = directUrls(message);
       dial();
     },

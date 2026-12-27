@@ -130,3 +130,91 @@ test('a responsive Broker cannot hide a Mac that stopped checking in, and closin
     vi.useRealTimers();
   }
 });
+
+test('a late relay cannot steal the direct path and a timeout cannot close its replacement', async () => {
+  vi.useFakeTimers();
+  try {
+    const { line, broker, direct, sockets, other, offline } = setup();
+    expect(broker.sent.map((raw) => JSON.parse(raw).t)).toEqual(['auth']);
+    const stale = line.call({ method: 'sessions' }, 1000).catch((error) => error.reason);
+    line.nudge();
+    const next = sockets[2];
+    if (!next) throw new Error('missing direct retry');
+    next.on.open();
+    const hello = openMessage(other, JSON.parse(next.sent[0] ?? '').box, 0);
+    if (typeof hello === 'string') throw new Error('missing proof');
+    next.on.message(
+      JSON.stringify({
+        t: 'ready',
+        ping: true,
+        box: sealMessage(other, 2, new Date(), hello.message),
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await stale).toBe('timeout');
+    expect(direct.close).toHaveBeenCalledOnce();
+    expect(line.path()).toBe('lan');
+    broker.on.close();
+    expect(offline).toHaveBeenLastCalledWith(false);
+    next.on.close();
+    expect(offline).toHaveBeenLastCalledWith(true);
+    line.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('queued calls survive slow relay authentication and a repeated address cannot downgrade its proof', async () => {
+  vi.useFakeTimers();
+  try {
+    const { line, sockets, other, broker, direct } = setup();
+    line.close();
+    line.connect();
+    const relay = sockets[2];
+    const saved = sockets[3];
+    if (!relay || !saved) throw new Error('missing reconnect');
+    relay.on.open();
+    saved.on.open();
+    saved.on.message('{"t":"ready"}');
+    const result = line.call({ method: 'sessions' }, 90000);
+    await vi.advanceTimersByTimeAsync(15000);
+    relay.on.message('{"t":"ready"}');
+    const receipts = relay.sent
+      .map((raw) => JSON.parse(raw))
+      .filter((f) => f.t === 'send')
+      .map((f) => openMessage(other, f.box, 0));
+    const seqs = receipts.map((m) => (typeof m === 'string' ? 0 : m.seq));
+    expect(seqs.length).toBeGreaterThanOrEqual(2);
+    expect(seqs[1]).toBeGreaterThan(seqs[0] ?? 0);
+    const offer = sealMessage(other, 2, new Date(), {
+      kind: 'direct',
+      port: 1234,
+      hosts: ['192.168.1.2'],
+      verifies: true,
+    });
+    relay.on.message(JSON.stringify({ t: 'msg', id: 2, box: offer }));
+    const again = sockets[4];
+    if (!again) throw new Error('missing advertised retry');
+    expect(again.url).toBe(direct.url);
+    again.on.open();
+    again.on.message('{"t":"ready"}');
+    expect(again.close).toHaveBeenCalledOnce();
+    expect(line.path()).toBe('relay');
+    relay.on.message(
+      JSON.stringify({
+        t: 'msg',
+        id: 3,
+        box: sealMessage(other, 3, new Date(), {
+          kind: 'response',
+          id: 'call',
+          result: { rows: [] },
+        }),
+      }),
+    );
+    expect(await result).toEqual({ rows: [] });
+    expect(broker.close).toHaveBeenCalledOnce();
+    line.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});

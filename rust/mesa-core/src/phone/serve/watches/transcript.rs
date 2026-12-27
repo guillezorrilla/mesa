@@ -114,6 +114,11 @@ fn watched_transcript_slides_and_resets() {
             "Light the lamp"
         );
         assert_eq!(push(watches).0, after);
+        append(file, &vec![b' '; 3 << 20]);
+        append(file, format!("\n{}", reply("after burst")).as_bytes());
+        let (burst, detail) = push(watches);
+        assert_eq!(burst - after, 2 << 20);
+        assert_eq!(detail["replies"][0]["segments"][0]["text"], "after burst");
 
         let next = reply("Café");
         let cut = next.find('é').unwrap() + 1;

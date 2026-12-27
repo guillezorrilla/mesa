@@ -84,6 +84,7 @@ export function mailbox(
   let socket: Socket | undefined;
   let ready = false;
   let asking = false;
+  let connected = false;
   const clock = deps.wait && { now: deps.now, wait: deps.wait };
   let relayBeat: ReturnType<typeof heartbeat> | undefined;
   let directBeat: ReturnType<typeof heartbeat> | undefined;
@@ -110,7 +111,9 @@ export function mailbox(
   let spoke: 'relay' | 'direct' = 'relay';
   let { sentSeq } = end;
   const seqs = takenSeqs(end.takenSeq);
-  const waiting: string[] = [];
+  // Assign sequence numbers at dispatch. A late handshake can overtake a queued call by
+  // more than the reorder window, so sealing before enqueue would silently lose that call.
+  const waiting: PhoneMessage[] = [];
   const joiner = partJoiner(PART_TIMEOUT_MS);
 
   const frame = (fields: object) => JSON.stringify(fields);
@@ -127,12 +130,13 @@ export function mailbox(
   };
   const flush = () => {
     const to = route();
-    if (to) for (const box of waiting.splice(0)) to(box);
+    if (to) for (const message of waiting.splice(0)) to(seal(message));
   };
-  const deliver = (box: string) => {
-    waiting.push(box);
+  const deliver = (message: PhoneMessage) => {
+    const to = route();
+    if (to) return to(seal(message));
+    waiting.push(JSON.parse(JSON.stringify(message)));
     if (waiting.length > QUEUE_MAX) waiting.shift();
-    flush();
   };
   const seal = (message: PhoneMessage) => {
     const now = deps.now();
@@ -181,7 +185,10 @@ export function mailbox(
   // Route discovery must go over the relay even while a remembered dial holds ordinary calls.
   const askDirect = () => {
     asking = !ready;
-    if (ready) socket?.send(frame({ t: 'send', box: seal({ kind: 'direct' }) }));
+    if (ready && !direct)
+      socket?.send(
+        frame({ t: 'send', box: seal({ kind: 'direct', probe: dialing.length > 0 || undefined }) }),
+      );
   };
   const frameIn = (data: string) => {
     const got = parse(data);
@@ -214,6 +221,7 @@ export function mailbox(
     directBeat?.stop();
     directBeat = undefined;
     if (dialed) {
+      if (connected && !ready) on.offline?.(true);
       checkMac();
       on.direct?.(undefined, false);
     }
@@ -224,6 +232,7 @@ export function mailbox(
     askDirect,
     /** Opens the socket to the broker and authenticates, unless one is open already. */
     connect() {
+      connected = true;
       if (socket) return;
       // Events of a socket this side already let go of (close) are ignored, so a connect right
       // after a close gets a socket of its own rather than waiting on the old one's close.
@@ -243,6 +252,7 @@ export function mailbox(
     },
     /** Lets the broker's socket go at once (not the direct path); `closed` is for a close this side did not ask for. */
     close() {
+      connected = false;
       stopRelay();
       asking = false;
       const old = socket;
@@ -281,6 +291,7 @@ export function mailbox(
               }
               dialing = [];
               direct = { socket: mine, dialed: true };
+              asking = false;
               checkMac();
               if (clock && got.ping === true) {
                 directBeat = heartbeat(clock, mine, () => {
@@ -355,7 +366,7 @@ export function mailbox(
       const json = JSON.stringify(message);
       const id = 'id' in message ? message.id : `s${nextSeq(sentSeq, deps.now())}`;
       const pieces = fitsOneBox(json) ? [message] : splitParts(id, json);
-      for (const piece of pieces) deliver(seal(piece));
+      for (const piece of pieces) deliver(piece);
     },
   };
   return api;

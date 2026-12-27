@@ -22,7 +22,7 @@ export function OfflineNote({
   if (!lost && !listing?.offline)
     return listing ? <UpdatedLine at={listing.keptAt} name={name} className="px-4" /> : null;
   const text =
-    lost || now === undefined
+    !listing?.offline || now === undefined
       ? `${name ?? 'Your Mac'} is not answering. It may be asleep or offline.`
       : offlineText(listing?.offline?.heardAt, now, name);
   return (

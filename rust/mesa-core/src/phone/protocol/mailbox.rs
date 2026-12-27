@@ -373,7 +373,11 @@ impl Mailbox {
         if !state.seqs.take(seq) {
             return vec![];
         }
-        if let Some(direct) = from {
+        // A parallel discovery probe may arrive after the direct hello. Only a genuine
+        // fallback or a call switches replies back to the relay.
+        if let Some(direct) = from
+            && !(message["kind"] == "direct" && message["probe"] == true)
+        {
             state.spoke_direct = direct;
         }
         let mut events = vec![];

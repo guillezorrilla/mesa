@@ -12,6 +12,8 @@ export const HOSTS_MAX = 8;
 
 export const directMessage = z.object({
   kind: z.literal('direct'),
+  probe: z.boolean().optional(),
+  verifies: z.boolean().optional(),
   proof: z.string().min(1).max(128).optional(),
   port: z.number().int().min(1).max(65_535).optional(),
   hosts: z.array(z.ipv4()).max(HOSTS_MAX).optional(),
