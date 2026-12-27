@@ -32,7 +32,7 @@ const CATEGORIES: [&str; 9] = [
 ];
 
 /// `HEADING` (`/^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/`): its depth and text.
-fn heading(line: &str) -> Option<(usize, String)> {
+pub(super) fn heading(line: &str) -> Option<(usize, String)> {
     let rest = line.trim_start_matches(' ');
     if line.len() - rest.len() > 3 || line.contains(['\r', '\u{2028}', '\u{2029}']) {
         return None;
@@ -72,9 +72,9 @@ fn heading(line: &str) -> Option<(usize, String)> {
 /// `headingsOf`: a body's headings, with any inside code left out: depth, text, and line trimmed.
 fn headings_of(body: &str) -> Option<Vec<(usize, String, String)>> {
     let plain_text = crate::vault::reading::links::outside_code(body)?;
-    let plain: Vec<&str> = plain_text.split('\n').collect();
+    let plain: Vec<&str> = plain_text.lines().collect();
     Some(
-        body.split('\n')
+        body.lines()
             .enumerate()
             .filter_map(|(i, line)| {
                 heading(plain.get(i).copied().unwrap_or_default())?;

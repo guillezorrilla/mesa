@@ -80,33 +80,23 @@ pub fn sources_of(
         };
     let hub_path = overview["hub"]["path"].as_str();
     items.retain(|i| i["path"].as_str() != hub_path);
-    let found = search::search(vault, &items, query, MAX_SOURCES)?;
-    let hits = found["items"].as_array()?;
+    let hits = search::paths(vault, &items, query);
     let words = search::content_words(query);
-    let listed: Vec<&Value> = overview["decisions"]
+    let listed = overview["decisions"]
         .as_array()?
         .iter()
         .chain(overview["notes"].as_array()?)
-        .collect();
-    // The overview's titles (frontmatter, heading, then file name) over search's file names.
-    let title_of = |path: &str| {
-        listed
-            .iter()
-            .find(|c| c["path"] == path)
-            .and_then(|c| c["title"].as_str())
-    };
-    let mut seen = Vec::new();
+        .filter_map(|item| item["path"].as_str());
+    let mut seen = std::collections::HashSet::new();
     let mut sources = Vec::new();
     let mut revision = Vec::new();
-    for c in hits.iter().chain(listed.iter().copied()) {
+    for path in hits.into_iter().chain(listed) {
         if sources.len() == MAX_SOURCES {
             break;
         }
-        let path = c["path"].as_str()?;
-        if seen.contains(&path) || !path.ends_with(".md") {
+        if !seen.insert(path) || !path.ends_with(".md") {
             continue;
         }
-        seen.push(path);
         // vaultFile: a path out of scope throws, and so is left out.
         if let (Some(_), _) = crate::vault::scope::out_of_scope(vault, path)? {
             continue;
@@ -133,8 +123,10 @@ pub fn sources_of(
         let Some((body_line, passage)) = search::passage(body, &words) else {
             continue;
         };
-        let title = title_of(path).or(c["title"].as_str()).unwrap_or_default();
-        let title = clip(&flat(title), 100);
+        let Some(title) = project_context::title_of(path, &frontmatter, body) else {
+            continue;
+        };
+        let title = flat(&title);
         let excerpt = flat(&passage);
         let held = search::content_words(&format!("{title} {excerpt}"));
         let shared: Vec<_> = words.iter().filter(|w| held.contains(w)).cloned().collect();

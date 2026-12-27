@@ -414,6 +414,15 @@ fn relevance_uses_the_matching_passage() {
     );
     assert_eq!(source["bodyLine"], 22);
 
+    let prompt = json!({"hook_event_name":"UserPromptSubmit","prompt":goal,"session_id":"c0ffee00-0000-4000-8000-000000000001"});
+    let (exit, out, err) = live.run(&["hook", "claude"], &prompt.to_string(), &env);
+    assert_eq!(exit, Some(0), "{err}");
+    assert!(out.contains("note:wiki/decisions/gate.md:26"), "{out}");
+    assert!(
+        out.contains(rule) && out.contains(source["modified"].as_str().unwrap()),
+        "{out}"
+    );
+
     let edited = rule.replace("pilot", "chief");
     live.write(path, &format!("{header}{intro}{edited}"));
     let fresh = context();
@@ -439,9 +448,39 @@ fn relevance_uses_the_matching_passage() {
     live.write(path, &format!("{retired}{rule}"));
     assert_eq!(context()["sources"], json!([]));
 
-    live.write(path, &format!("{header}{rule}"));
+    // The first match on one long line need not be the one with the answer.
+    let padding = "harbour background ".repeat(20);
+    live.write(path, &format!("{header}{padding}{rule}"));
+    let long = context();
+    let excerpt = long["sources"][0]["excerpt"].as_str().unwrap();
+    assert!(
+        excerpt.ends_with(rule) && excerpt.chars().count() <= 200,
+        "{long}"
+    );
+
+    // Ten metadata hits outrank an older decision outside the overview.
+    // Its heading and hash-tagged body each supply one of the two words.
+    let older = header.replace("Handbook", "Harbour");
+    live.write(path, &format!("{older}#release Ask the pilot."));
+    for n in 0..10 {
+        live.write(
+            &format!("vault/wiki/decisions/2099-01-01-other-{n}.md"),
+            &format!(
+                "---\nproject: lantern-cove\ntype: decision\ntags: '{goal}'\n---\nBackground."
+            ),
+        );
+    }
+    let older = context();
+    assert_eq!(older["sources"][0]["title"], "Harbour", "{older}");
+    assert_eq!(older["sources"][0]["excerpt"], "#release Ask the pilot.");
+
+    // A fresh session has no previous delivery that could suppress a repeat.
+    live.session("abcd1808", json!({"goal":goal}));
+    let env = [
+        ("MESA_TEST_BASE_URL", base.as_str()),
+        ("MESA_SESSION_ID", "abcd1808"),
+    ];
     live.write(config, &live.read(config).replace("/vault", "/outside.md"));
-    let prompt = json!({"hook_event_name":"UserPromptSubmit","prompt":goal,"session_id":"c0ffee00-0000-4000-8000-000000000001"});
     let (exit, out, err) = live.run(&["hook", "claude"], &prompt.to_string(), &env);
     assert_eq!(exit, Some(0), "{err}");
     assert!(!out.contains("Mesa decision advice"), "{out}");

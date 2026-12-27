@@ -127,62 +127,65 @@ pub fn canvas_texts(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// `indexOf` in UTF-16 units.
-fn index_of(hay: &str, needle: &str) -> Option<usize> {
-    hay.find(needle).map(|at| hay[..at].encode_utf16().count())
-}
-
-/// The line in at most 200 characters: a long one from a little before the word it found.
-fn snippet(line: &str, at: usize) -> String {
-    let chars: Vec<char> = line.chars().collect();
-    if chars.len() <= SNIPPET_LENGTH {
-        return line.to_owned();
-    }
-    let (mut matched, mut lower) = (0usize, 0usize);
-    for c in &chars {
-        let length = c.to_lowercase().map(char::len_utf16).sum::<usize>();
-        if lower + length > at {
-            break;
-        }
-        lower += length;
-        matched += 1;
-    }
-    let start = matched.saturating_sub(LEAD);
-    let rest: String = chars[start..].iter().collect();
-    let dots = if start > 0 { "..." } else { "" };
-    crate::vault::map::clip(&format!("{dots}{rest}"), SNIPPET_LENGTH)
-}
-
-/// The same numbered match for Vault search and a freshly read source body.
-fn matching_line(raw: &str, words: &[String]) -> Option<String> {
-    let line = crate::shared::formats::schema::js_trim(raw);
+/// One window per match, in line order. Walk the original and lowercased text
+/// together because case folding can change a character's byte length.
+fn snippets<'a>(line: &'a str, words: &'a [String]) -> impl Iterator<Item = String> + 'a {
     let lower = line.to_lowercase();
-    let at = words.iter().filter_map(|w| index_of(&lower, w)).min()?;
-    Some(snippet(line, at))
+    let mut offset = 0;
+    let mut last = None;
+    let short = line.len() <= SNIPPET_LENGTH || line.chars().count() <= SNIPPET_LENGTH;
+    line.char_indices().filter_map(move |(at, c)| {
+        let rest = lower.get(offset..)?;
+        offset += c.to_lowercase().map(char::len_utf8).sum::<usize>();
+        if !words.iter().any(|word| rest.starts_with(word)) {
+            return None;
+        }
+        let start = if short {
+            0
+        } else {
+            line[..at]
+                .char_indices()
+                .rev()
+                .nth(LEAD - 1)
+                .map_or(0, |(i, _)| i)
+        };
+        if last == Some(start) {
+            return None;
+        }
+        last = Some(start);
+        let dots = if start > 0 { "..." } else { "" };
+        let text: String = dots
+            .chars()
+            .chain(line[start..].chars())
+            .take(SNIPPET_LENGTH + 1)
+            .collect();
+        Some(crate::vault::map::clip(&text, SNIPPET_LENGTH))
+    })
 }
 
 /// Search shows the first three matches, including metadata. For advice, weigh every
-/// body match by the distinct query words visible in its snippet. Earlier ties win.
+/// body match by distinct query words. Prefer keeping the end of the line
+/// on a tie, so a repeated lead-in does not push the action out of view.
 pub(crate) fn passage(body: &str, words: &[String]) -> Option<(usize, String)> {
     let mut best = None;
-    let mut score = 0;
+    let mut score = (0, false);
     for (index, raw) in body.lines().enumerate() {
         let line = crate::shared::formats::schema::js_trim(raw);
-        if line.is_empty() || line.starts_with('#') {
+        if line.is_empty() || super::project_context::heading(raw).is_some() {
             continue;
         }
         // A title-only hit can still point to the opening sentence.
         best.get_or_insert_with(|| (index + 1, crate::vault::map::clip(line, SNIPPET_LENGTH)));
-        let Some(text) = matching_line(line, words) else {
-            continue;
-        };
-        let held = content_words(&text);
-        let count = words.iter().filter(|w| held.contains(w)).count();
-        if count > score {
-            best = Some((index + 1, text));
-            score = count;
-            if score == words.len() {
-                break;
+        for text in snippets(line, words) {
+            let held = content_words(&text);
+            let count = words.iter().filter(|w| held.contains(w)).count();
+            let rank = (count, !text.ends_with("..."));
+            if count > 0 && rank > score {
+                best = Some((index + 1, text));
+                score = rank;
+                if score == (words.len(), true) {
+                    return best;
+                }
             }
         }
     }
@@ -194,7 +197,7 @@ fn matches_in(lines: &[String], words: &[String]) -> Vec<Value> {
         .iter()
         .enumerate()
         .filter_map(|(index, raw)| {
-            let text = matching_line(raw, words)?;
+            let text = snippets(crate::shared::formats::schema::js_trim(raw), words).next()?;
             Some(json!({"line": index + 1, "text": text}))
         })
         .take(SNIPPETS)
@@ -208,46 +211,47 @@ fn is_history(item: &Map<String, Value>) -> bool {
         || crate::vault::tidy::archived(path.strip_prefix(PREFIX).unwrap_or(path))
 }
 
-/// The current knowledge `text` finds, 2 content words of a longer one enough: a whole goal is
-/// searched for here, and its caller weighs what is found.
-pub fn search(
-    vault: &str,
-    items: &[Map<String, Value>],
-    text: &str,
-    limit: usize,
-) -> Option<Value> {
-    let out = |item: &Map<String, Value>, _| is_history(item) || item.contains_key("supersededBy");
-    Some(hits(vault, items, None, text, limit, &out))
+struct Found<'a> {
+    item: &'a Map<String, Value>,
+    /// Its path in the vault it is in.
+    path: &'a str,
+    company: Option<&'a str>,
+    lines: Vec<String>,
+    every: bool,
+    named: bool,
+    held: usize,
 }
 
-/// `searchVault(vault, text, {limit})` over `items` (listVault's, filtered); `limit` positive
-/// and `text` holding a word, both checked by the caller. The notes of `company` are ranked in the same
-/// list, and where one is equal to the person's own, the person's own comes first. A match that `out`
-/// says, given whether it is weak (under half the content words), is only counted, as `leftOut`.
-fn hits(
+/// All ranked paths, since a hit may fail the overlap check once clipped.
+/// The caller re-reads each candidate in scope and stops at the source cap.
+pub(crate) fn paths<'a>(vault: &str, items: &'a [Map<String, Value>], text: &str) -> Vec<&'a str> {
+    let out = |item: &Map<String, Value>, _| is_history(item) || item.contains_key("supersededBy");
+    let (found, _) = ranked(
+        vault,
+        items,
+        None,
+        &words_of(text),
+        &content_words(text),
+        &out,
+    );
+    found.into_iter().map(|f| f.path).collect()
+}
+
+/// The company's notes follow a person's own on ties. Count weak or excluded
+/// matches in leftOut when the caller's filter rejects them.
+fn ranked<'a>(
     vault: &str,
-    items: &[Map<String, Value>],
-    company: Option<(&str, &[&Note])>,
-    text: &str,
-    limit: usize,
+    items: &'a [Map<String, Value>],
+    company: Option<(&'a str, &[&'a Note])>,
+    words: &[String],
+    content: &[String],
     out: &dyn Fn(&Map<String, Value>, bool) -> bool,
-) -> Value {
-    let words = words_of(text);
+) -> (Vec<Found<'a>>, usize) {
     let content = if words.len() >= PARTIAL_WORDS {
-        content_words(text)
+        content
     } else {
-        Vec::new()
+        &[]
     };
-    struct Found<'a> {
-        item: &'a Map<String, Value>,
-        /// Its path in the vault it is in.
-        path: &'a str,
-        company: Option<&'a str>,
-        lines: Vec<String>,
-        every: bool,
-        named: bool,
-        held: usize,
-    }
     let mut found = Vec::new();
     let mut left_out = 0;
     let own = items.iter().map(|item| (item, None));
@@ -292,6 +296,20 @@ fn hits(
             .then(a.company.is_some().cmp(&b.company.is_some()))
             .then_with(|| crate::shared::text::collate::locale_cmp(&modified(b), &modified(a)))
     });
+    (found, left_out)
+}
+
+fn hits(
+    vault: &str,
+    items: &[Map<String, Value>],
+    company: Option<(&str, &[&Note])>,
+    text: &str,
+    limit: usize,
+    out: &dyn Fn(&Map<String, Value>, bool) -> bool,
+) -> Value {
+    let words = words_of(text);
+    let content = content_words(text);
+    let (found, left_out) = ranked(vault, items, company, &words, &content, out);
     let total = found.len();
     let hits: Vec<Value> = found
         .iter()
@@ -438,8 +456,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     // What the Decision model weighs is found by a whole goal, which few notes hold half of.
     #[test]
     fn two_words_of_a_goal_find_knowledge_and_no_history() {
@@ -452,9 +468,8 @@ mod tests {
         let vault = dir.to_string_lossy();
         let items = crate::vault::reading::list::inventory(&vault).unwrap();
         let goal = "Paint the harbour lantern before every winter ferry timetable changes";
-        let found = search(&vault, &items, goal, 10).unwrap();
+        let found = super::paths(&vault, &items, goal);
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(found["total"], 1);
-        assert_eq!(found["items"][0]["path"], "wiki/tides.md");
+        assert_eq!(found, ["wiki/tides.md"]);
     }
 }
