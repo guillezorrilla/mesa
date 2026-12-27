@@ -74,7 +74,7 @@ export function ChatMessages(props: {
           )}
         {files && (
           <li>
-            <EditedFiles turn={item.id} files={files} onSeeAll={props.onOpenDiff} />
+            <EditedFiles turn={item.turnId ?? item.id} files={files} onSeeAll={props.onOpenDiff} />
           </li>
         )}
       </>

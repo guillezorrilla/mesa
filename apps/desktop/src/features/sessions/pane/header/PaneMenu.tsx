@@ -36,6 +36,7 @@ export function PaneMenu(props: {
   layout: PaneLayout;
   onPick: (panel: SidePanelId) => void;
   onSession: () => void;
+  onReturnFocus: () => void;
   at?: { x: number; y: number };
   onOpenChange: (open: boolean) => void;
 }) {
@@ -108,7 +109,7 @@ export function PaneMenu(props: {
         <PointMenu
           at={props.at}
           onClose={() => props.onOpenChange(false)}
-          onClosed={returnToSession}
+          onClosed={() => (back.current ? returnToSession() : props.onReturnFocus())}
         >
           {choices}
         </PointMenu>

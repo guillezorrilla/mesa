@@ -43,7 +43,7 @@ function FileRow({ file, turn }: { file: TurnFile; turn: string }) {
             />
             {row}
           </summary>
-          {open && <EditPreview lines={file.preview} />}
+          {open && <EditPreview lines={file.preview.flat()} />}
         </details>
       ) : (
         <div className={cn(line, 'pl-[2.125rem]')}>{row}</div>

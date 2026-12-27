@@ -1,5 +1,5 @@
 import { createContext, use, useState } from 'react';
-import { useProfileKept } from '@/lib/profileKept';
+import { useProfileKeptLive } from '@/lib/profileKept';
 
 const defaults = {
   width: 'comfortable' as 'compact' | 'comfortable' | 'full',
@@ -23,9 +23,9 @@ export const ChatReading = createContext({
   save: (_patch: Partial<Reading>) => {},
 });
 export function useChatReading() {
-  const [saved, keep] = useProfileKept<Partial<Reading>>('chat', 'reading', {});
+  const [saved, keep] = useProfileKeptLive<Partial<Reading>>('chat', 'reading', {});
   const settings = { ...defaults, ...saved };
-  return { settings, save: (patch: Partial<Reading>) => keep({ ...settings, ...patch }) };
+  return { settings, save: (patch: Partial<Reading>) => keep((last) => ({ ...last, ...patch })) };
 }
 
 // The window recycles rows. Remember explicit choices for this visit only.

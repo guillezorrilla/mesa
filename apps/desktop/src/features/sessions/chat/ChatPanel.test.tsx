@@ -320,6 +320,7 @@ test("a reply's table renders as a table that scrolls sideways on its own", asyn
 test('a turn that edited files closes with their card, and See all opens the diff', async () => {
   const run: ChatRun = {
     id: 'steps:e1',
+    turnId: 'fix',
     at,
     from: 'steps',
     text: 'Edited 2 files',
@@ -346,14 +347,25 @@ test('a turn that edited files closes with their card, and See all opens the dif
       { path: '/work/harbour/src/moon.ts', added: 1, removed: 2 },
     ],
   };
+  const follows = fakeFollows();
   const { bridge } = fakeBridge({
-    chat: () => envelope(chatOf([said('you', 'Fix it'), run, said('agent', 'Fixed.')])),
+    'sessions controls': () =>
+      envelope({ session: 'a1b2c3d4', agent: 'claude', models: [], efforts: [], modes: [] }),
   });
   const onOpenDiff = vi.fn();
   await renderWithMesa(
-    <ChatPanel sessionId="a1b2c3d4" acting={false} onSend={() => {}} onOpenDiff={onOpenDiff} />,
+    <ChatPanel
+      sessionId="a1b2c3d4"
+      row={managedRow('a1b2c3d4', { view: 'structured' })}
+      acting={false}
+      onSend={() => {}}
+      onOpenDiff={onOpenDiff}
+    />,
     bridge,
+    fakePlatform({ follow: follows.host }),
   );
+  const items = [said('you', 'Fix it', 'fix'), run];
+  await act(async () => follows.push({ type: 'chat', ...chatOf(items) }));
   const card = document.querySelector('[aria-label="Edited 2 files"]');
   expect(card?.textContent).toContain('tides.tsharbour/src+5 -1');
   expect(card?.textContent).toContain('+6 -3');
@@ -362,8 +374,16 @@ test('a turn that edited files closes with their card, and See all opens the dif
   await click(card?.querySelector('summary') ?? undefined);
   expect(card?.querySelector('details pre')?.textContent).toContain('+new');
   expect(card?.textContent).not.toContain('+rejected');
+  await act(async () =>
+    follows.push({
+      type: 'chat',
+      ...chatOf([...items, { ...said('agent', 'Fixed.'), turnId: 'fix' }]),
+    }),
+  );
+  const moved = document.querySelector('[aria-label="Edited 2 files"]');
+  expect(moved?.querySelector('details pre')?.textContent).toContain('+new');
   await click(
-    [...(card?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'See all'),
+    [...(moved?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'See all'),
   );
   expect(onOpenDiff).toHaveBeenCalled();
 });

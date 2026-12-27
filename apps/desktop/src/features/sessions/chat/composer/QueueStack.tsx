@@ -1,16 +1,19 @@
 import type { ChatQueued, SessionChat } from '@mesa/core';
 import { Pencil, X } from 'lucide-react';
+import { use } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { GuardrailDialog } from '../../dialogs/GuardrailDialog';
-import { midTurn } from './delivery';
+import { ChatReading } from '../reading/reading';
+import { midTurn, submitsPrompt } from './delivery';
 import { useQueuedMessage } from './useQueuedMessage';
 
 type Props = { session: string; chat: SessionChat; working: boolean; blocked: boolean };
 function Pending({ session, chat, working, blocked, message }: Props & { message: ChatQueued }) {
   const { edit, setEdit, acting, change, error, ask, confirm } = useQueuedMessage(session, message);
+  const { settings } = use(ChatReading);
   const canSave = !acting && Boolean(edit?.trim() || message.files.length);
   const save = () => {
     if (canSave) change('edit');
@@ -30,7 +33,7 @@ function Pending({ session, chat, working, blocked, message }: Props & { message
           className="max-h-[15vh] min-h-11 basis-full resize-none bg-background focus-visible:ring-1"
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
-            if (event.key !== 'Escape' && (event.key !== 'Enter' || event.shiftKey)) return;
+            if (event.key !== 'Escape' && !submitsPrompt(event, settings.shortcut)) return;
             event.stopPropagation();
             event.preventDefault();
             if (event.key === 'Escape') change('back');

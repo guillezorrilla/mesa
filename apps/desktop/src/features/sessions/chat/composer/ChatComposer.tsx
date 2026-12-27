@@ -25,7 +25,7 @@ import { SlashMenu } from '../../slash/SlashMenu';
 import { useSlashMenu } from '../../slash/useSlashMenu';
 import { ChatReading } from '../reading/reading';
 import { DraftButtons, DraftChips, SavedDraft } from './DraftChips';
-import { midTurn } from './delivery';
+import { midTurn, submitsPrompt } from './delivery';
 import { useAttachments } from './useAttachments';
 import { useDraft } from './useDraft';
 
@@ -234,8 +234,7 @@ export function ChatComposer(props: {
                 props.stop.onStop();
                 return;
               }
-              if (settings.shortcut === 'command' && !event.metaKey && !event.ctrlKey) return;
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+              if (!submitsPrompt(event, settings.shortcut)) return;
               event.preventDefault();
               if (event.currentTarget.form) submit(event.currentTarget.form);
             }}

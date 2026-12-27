@@ -10,6 +10,7 @@ import { SessionQuickOpen } from './files/SessionQuickOpen';
 import { PaneMenu } from './header/PaneMenu';
 import { PaneSwitch } from './header/PaneSwitch';
 import { PaneTip } from './header/PaneTip';
+import { focusPane } from './paneFocus';
 import type { PanelContext } from './panelTypes';
 import { SessionArea } from './SessionArea';
 import { branchOf, SIDE_PANELS } from './sidePanels';
@@ -200,7 +201,7 @@ export function SidePane(props: {
           )}
           <div
             className={cn(
-              '@container flex min-w-0 flex-1 flex-col',
+              'group/pane @container flex min-w-0 flex-1 flex-col',
               layout.vertical && (layout.left ? 'border-l' : 'border-r'),
             )}
           >
@@ -208,7 +209,7 @@ export function SidePane(props: {
               role="toolbar"
               aria-label="Side pane controls"
               onContextMenu={openMenu}
-              className="flex h-11 shrink-0 items-center gap-1 border-b px-1.5"
+              className="flex h-11 shrink-0 items-center gap-1 border-b px-1.5 group-focus-within/pane:border-ring group-focus-within/pane:shadow-[inset_0_-1px_0_var(--ring)]"
             >
               {!area && back}
               {layout.vertical ? (
@@ -224,6 +225,7 @@ export function SidePane(props: {
                 layout={layout}
                 onPick={view.pick}
                 onSession={view.toSession}
+                onReturnFocus={() => focusPane(pane.current, 'column')}
                 at={typeof menu === 'object' ? menu : undefined}
                 onOpenChange={setMenu}
               />
