@@ -129,9 +129,9 @@ pub(crate) fn prepare(call: &Call, id: Option<&str>, raw: &str) -> Result<Value,
             .get(n.saturating_sub(1))
             .filter(|_| n > 0 && seen.insert(n))
             .ok_or_else(|| Failure::usage(format!("unknown or duplicate criterion {n}")))?;
-        if crate::shared::text::untrusted::clean(evidence["assertion"].as_str().unwrap_or_default())
-            .is_empty()
-        {
+        if !crate::shared::text::untrusted::has_visible_text(
+            evidence["assertion"].as_str().unwrap_or_default(),
+        ) {
             return Err(Failure::usage(format!(
                 "criterion {n} needs a visible assertion"
             )));

@@ -2,6 +2,8 @@
 //! The task lock never covers a scan of the whole history.
 
 use std::collections::{HashMap, HashSet};
+use std::io::Read;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -39,11 +41,21 @@ impl Snapshot {
         self.digests
             .entry(path.to_owned())
             .or_insert_with(|| {
-                let meta = std::fs::metadata(path).ok()?;
-                if !meta.is_file() || meta.len() == 0 || meta.len() > 8 * 1024 * 1024 {
+                const MAX: u64 = 8 * 1024 * 1024;
+                let file = std::fs::File::options()
+                    .read(true)
+                    .custom_flags(libc::O_NONBLOCK)
+                    .open(path)
+                    .ok()?;
+                let meta = file.metadata().ok()?;
+                if !meta.is_file() || meta.len() > MAX {
                     return None;
                 }
-                Some(crate::shared::hash::sha256(&std::fs::read(path).ok()?))
+                let mut bytes = Vec::new();
+                file.take(MAX + 1).read_to_end(&mut bytes).ok()?;
+                (1..=MAX)
+                    .contains(&(bytes.len() as u64))
+                    .then(|| crate::shared::hash::sha256(&bytes))
             })
             .clone()
     }

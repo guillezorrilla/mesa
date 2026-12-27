@@ -34,6 +34,13 @@ fn criteria_follow_the_tested_revision() {
     ]);
     let id = task["id"].as_str().unwrap().to_owned();
     let dep = run(&["tasks", "create", "Publish", "--deps", &id]);
+    let last = run(&[
+        "tasks",
+        "create",
+        "Announce",
+        "--deps",
+        dep["id"].as_str().unwrap(),
+    ]);
     let legacy = run(&["tasks", "create", "Update help"]);
     assert!(legacy.get("criteria").is_none());
     let show = |t: &Value| run(&["tasks", "show", t["id"].as_str().unwrap()]);
@@ -108,6 +115,8 @@ fn criteria_follow_the_tested_revision() {
     std::fs::rename(&ledger, &held).unwrap();
     add(json!([evidence(3, &first, "failed")]));
     std::fs::rename(&held, &ledger).unwrap();
+    // A follow-up reports before the parent next looks at the task.
+    live.json(&["report", "failed", "Follow-up failed", "--json"], worker);
     let shown = show(&task);
     assert_eq!(shown["criteria"][2]["status"], "failed");
     assert_eq!(shown["criteria"][3]["status"], "unchecked");
@@ -123,11 +132,19 @@ fn criteria_follow_the_tested_revision() {
     refuse(pass(2, &first), worker);
     let mut screenshot = pass(2, &first);
     screenshot["source"] = json!(live.home.join("chart.png"));
-    for empty in [" ", "\u{200b}", "\u{001b}"] {
+    for empty in [" ", "\u{200b}", "\u{001b}", "\u{3164}", "\u{2800}"] {
         screenshot["assertion"] = json!(empty);
         refuse(screenshot.clone(), &[]);
     }
     refuse(pass(2, &"f".repeat(40)), &[]);
+    let mut large = pass(1, &first);
+    let log = live.home.join("large.log");
+    std::fs::File::create(&log)
+        .unwrap()
+        .set_len(8 * 1024 * 1024 + 1)
+        .unwrap();
+    large["source"] = json!(log);
+    refuse(large, &[]);
     assert_eq!(
         add(json!([evidence(2, &first, "failed")]))["criteria"][1]["status"],
         "failed"
@@ -160,6 +177,7 @@ fn criteria_follow_the_tested_revision() {
     live.write("checks.txt", "Empty input rejected. Noon labels remain.");
     assert_eq!(show(&dep)["state"], "ready");
     let next = commit();
+    assert_eq!(show(&last)["dependencies"][0]["state"], "pending");
     let refused = live.said(
         &[
             "worker",

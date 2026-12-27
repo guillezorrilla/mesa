@@ -197,7 +197,16 @@ fn short_row(t: &Value) -> Value {
 fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     let id = call.arg("id");
     let (tasks, gates) = read(call, file)?;
-    let tasks = super::verification::for_display(call, tasks, |t| t["id"] == id);
+    // The dependencies are displayed too, so their own prerequisites affect this view.
+    let shown_deps = tasks
+        .iter()
+        .find(|t| t["id"] == id)
+        .and_then(|t| t["deps"].as_array())
+        .cloned()
+        .unwrap_or_default();
+    let tasks = super::verification::for_display(call, tasks, |t| {
+        t["id"] == id || shown_deps.contains(&t["id"])
+    });
     let Some(task) = tasks.iter().find(|t| t["id"] == id) else {
         return Err(Failure::new(
             "not_found",
