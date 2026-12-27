@@ -15,25 +15,19 @@ fn time(item: &Value) -> Option<i64> {
 }
 
 /// When a host ran the conversation: from each of its starts to the last event before the next.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Hosted(Vec<(i64, i64)>);
 
 impl Hosted {
-    /// From a journal's events, each with its time.
-    pub fn of<'a>(events: impl Iterator<Item = (&'a str, &'a str)>) -> Hosted {
+    pub(super) fn push(&mut self, at: &str, event: &str) {
+        let Some(at) = iso_ms(at) else { return };
         // The first line of an agent's process: Antigravity's, then Codex's.
-        let starts = |event: &str| {
-            event.contains(r#""subtype":"init""#) || event.contains(r#""id":"initialize#"#)
-        };
-        let mut spans: Vec<(i64, i64)> = Vec::new();
-        for (at, event) in events {
-            let Some(at) = iso_ms(at) else { continue };
-            match spans.last_mut() {
-                Some(span) if !starts(event) => span.1 = at,
-                _ => spans.push((at, at)),
-            }
+        let starts =
+            event.contains(r#""subtype":"init""#) || event.contains(r#""id":"initialize#"#);
+        match self.0.last_mut() {
+            Some(span) if !starts => span.1 = at,
+            _ => self.0.push((at, at)),
         }
-        Hosted(spans)
     }
 
     pub fn never(&self) -> bool {
@@ -261,14 +255,10 @@ mod tests {
     fn a_host_ran_from_each_start_to_its_last_event() {
         let init = r#"{"type":"system","subtype":"init"}"#;
         let codex = r#"{"id":"initialize#1","result":{}}"#;
-        let hosted = Hosted::of(
-            [
-                ("2026-12-01T10:00:00.000Z", init),
-                ("2026-12-01T10:01:00.000Z", "{}"),
-                ("2026-12-01T12:00:00.000Z", codex),
-            ]
-            .into_iter(),
-        );
+        let mut hosted = Hosted::default();
+        hosted.push("2026-12-01T10:00:00.000Z", init);
+        hosted.push("2026-12-01T10:01:00.000Z", "{}");
+        hosted.push("2026-12-01T12:00:00.000Z", codex);
         let covers = |at: &str| hosted.covers(Some(&format!("2026-12-01T{at}Z")));
         assert!(covers("10:00:30") && covers("10:01:04") && covers("11:59:58"));
         assert!(!covers("09:59:00") && !covers("11:00:00") && !hosted.covers(None));

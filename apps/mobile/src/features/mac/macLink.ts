@@ -2,7 +2,6 @@ import {
   type CallResult,
   type MacPath,
   type PhoneCall,
-  type PhonePairing,
   pairingClient,
   phoneKeys,
   phoneLine,
@@ -10,6 +9,7 @@ import {
   webSocketConnect,
 } from '@mesa/core/phone';
 import { randomUUID } from 'expo-crypto';
+import type { StoredPairing } from '../pairing/pairingKeys';
 import { againOnTimeout } from './againOnTimeout';
 import { callLog } from './callLog';
 import type { KeptAnswer, KeptAnswers, KeptCall, KeptMethod } from './kept/keptAnswers';
@@ -21,26 +21,41 @@ const REDIAL_MS = 3000;
 /**
  * The phone's line to the Mac (ADR-0027): the Pairing's mailbox over the broker's socket or the
  * Mac's own (#1129), calls that wait for their answers, the updates the Mac pushes, the path in
- * use, how its calls went (`log`), and when the Mac was last heard. `keepTaken` saves the last seq
- * taken, so a box the broker replays is refused after a restart; `answers` keeps the last answers
- * for the next cold start.
+ * use, how its calls went (`log`), and when the Mac was last heard. `keep` saves the latest seq
+ * and verified direct route together. `answers` keeps the last answers for the next cold start.
  */
 export function macLink(
-  pairing: PhonePairing,
-  keepTaken: (takenSeq: number) => void,
+  pairing: StoredPairing,
+  keep: (pairing: StoredPairing) => void,
   answers: Pick<KeptAnswers, 'keep' | 'get'>,
 ) {
   const updates = new Set<(update: UpdateMessage) => void>();
   const paths = new Set<(path: MacPath) => void>();
+  let unavailable = false;
+  let confirmedAt: number | undefined;
+  const availability = new Set<() => void>();
+  const offline = (value: boolean) => {
+    if (value && unavailable) return;
+    if (!value) confirmedAt = Date.now();
+    unavailable = value;
+    for (const changed of availability) changed();
+  };
   let heardAt: number | undefined;
   let wanted = false;
   let opened: string | undefined;
   const log = callLog(Date.now);
+  let saved = pairing;
+  const update = (change: Partial<StoredPairing>) => {
+    saved = { ...saved, ...change };
+    keep(saved);
+  };
   const line = phoneLine(
     { connect: webSocketConnect, now: () => new Date(), wait, newId: randomUUID },
     { ...pairing, token: pairing.phoneToken, keys: phoneKeys(pairing) },
     {
+      offline,
       message: (message) => {
+        offline(false);
         heardAt = Date.now();
         if (message.kind !== 'update') return;
         for (const listener of updates) listener(message);
@@ -49,12 +64,12 @@ export function macLink(
         if (wanted && !timedOut && path === 'relay') log.redialed('direct');
         for (const listener of paths) listener(path);
       },
+      relayLost: () => log.redialed('relay'),
       closed: () => {
-        if (!wanted) return;
-        if (line.path() === 'relay') log.redialed('relay');
-        setTimeout(() => wanted && line.connect(), REDIAL_MS);
+        if (wanted) setTimeout(() => wanted && line.connect(), REDIAL_MS);
       },
-      taken: keepTaken,
+      taken: (takenSeq) => update({ takenSeq }),
+      remember: (directUrl) => update({ directUrl }),
     },
   );
   const listen = <T>(set: Set<T>, listener: T) => {
@@ -90,6 +105,7 @@ export function macLink(
       wanted = true;
       line.connect();
     },
+    nudge: line.nudge,
     close: () => {
       wanted = false;
       log.paused();
@@ -101,7 +117,10 @@ export function macLink(
     path: line.path,
     /** How the newest calls went, for the Connection screen. */
     log,
-    /** Each change of path; returns the unsubscribe. */
+    onAvailability: (listener: () => void) => listen(availability, listener),
+    unavailable: (failedAt?: number) =>
+      unavailable ||
+      (failedAt !== undefined && (confirmedAt === undefined || confirmedAt <= failedAt)),
     onPath: (listener: (path: MacPath) => void) => listen(paths, listener),
     /**
      * When the Mac was last heard: by this app since it opened, or by the broker (the Mac's last

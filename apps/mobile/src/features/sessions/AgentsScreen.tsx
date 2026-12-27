@@ -4,6 +4,7 @@ import { useKept } from '@/lib/useKept';
 import { AgentList } from './AgentList';
 import { AgentsHeader } from './AgentsHeader';
 import type { RowFilter } from './agentRows';
+import { OfflineNote } from './OfflineNote';
 import { useAgents } from './useAgents';
 
 /**
@@ -25,7 +26,25 @@ export function AgentsScreen() {
   };
   const header = <AgentsHeader query={query} onQuery={setQuery} />;
   return (
-    <Suspense fallback={<BusyScreen label="Asking your Mac..." header={header} />}>
+    <Suspense
+      fallback={
+        <BusyScreen
+          label="Asking your Mac..."
+          header={
+            <>
+              {header}
+              {agents.macs.map((mac) => (
+                <OfflineNote
+                  key={mac.id}
+                  link={mac.link}
+                  name={agents.macs.length > 1 ? mac.name : undefined}
+                />
+              ))}
+            </>
+          }
+        />
+      }
+    >
       <AgentList
         header={header}
         macs={agents.macs}

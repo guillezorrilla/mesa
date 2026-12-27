@@ -1,7 +1,7 @@
 //! packages/core/src/phone/protocol/mailbox.ts and taken.ts, the Mac's end over the broker's
 //! WebSocket: it authenticates, opens each box the broker hands over, puts parts back together,
-//! acks, and seals what it sends, cut into parts when it does not fit one box. What to do on a
-//! close (dial again, or not) is the listener's.
+//! acks, and seals what it sends, cut into parts when it does not fit one box. A missed pong
+//! redials immediately. The listener backs off after a failed dial.
 //!
 //! Events come from the socket's thread: `on` runs there, while the frame that brought them is
 //! held, and a reply from another thread waits for that frame's ack (`send_after_frame`), as the
@@ -10,13 +10,17 @@
 //! The same boxes also come over the direct path: a socket the phone opened to the Mac's own
 //! (`accept`), answered there while the phone last spoke there; one seq count spans both.
 
+mod heartbeat;
+
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
 use crate::phone::protocol::message::{Joiner, Opened};
 use crate::shared::net::ws;
+use heartbeat::Relay;
 
 /// What the mailbox tells its side.
 pub enum Event {
@@ -24,8 +28,8 @@ pub enum Event {
     Message(Value),
     /// The broker took this side's token; boxes sent before now go out.
     Ready,
-    /// The socket closed without this side asking.
-    Closed,
+    /// The socket closed before the Broker accepted the token.
+    DialFailed,
     /// The last seq taken moved on.
     Taken(u64),
 }
@@ -71,16 +75,25 @@ impl Taken {
 struct State {
     socket: Option<(u64, ws::Socket)>,
     dialed: u64,
-    ready: bool,
+    ready: Option<Relay>,
     sent_seq: u64,
     seqs: Taken,
-    waiting: VecDeque<String>,
+    waiting: VecDeque<Value>,
     joiner: Joiner,
     /// The direct socket whose sealed hello opened, by its number among those accepted.
     direct: Option<(u64, ws::Socket)>,
     accepted: u64,
     /// The phone last spoke on the direct socket, so answers go there.
     spoke_direct: bool,
+}
+
+impl State {
+    fn disconnect(&mut self) {
+        self.ready = None;
+        if let Some((_, old)) = self.socket.take() {
+            old.close();
+        }
+    }
 }
 
 struct Shared {
@@ -109,7 +122,7 @@ impl Mailbox {
         let state = State {
             socket: None,
             dialed: 0,
-            ready: false,
+            ready: None,
             sent_seq: end.sent_seq,
             seqs: Taken {
                 floor: end.taken_seq,
@@ -148,10 +161,23 @@ impl Mailbox {
         )
     }
 
-    /// `connect`: opens the socket to the broker and authenticates, unless one is open already.
-    pub fn connect(&self) {
+    /// Keep an open relay, except after sleep or when an older broker needs a fresh socket.
+    pub fn connect(&self, slept: bool) {
         let mut state = self.state();
-        if state.socket.is_some() {
+        if state.socket.is_none()
+            || state
+                .ready
+                .as_ref()
+                .is_some_and(|relay| slept || relay.expired(Instant::now()))
+        {
+            self.dial(&mut state);
+        }
+    }
+
+    fn dial(&self, state: &mut State) {
+        state.disconnect();
+        // A heartbeat can redial between the listener's managed config checks.
+        if crate::phone::pair::allowed(&self.0.end.broker).is_err() {
             return;
         }
         state.dialed += 1;
@@ -165,13 +191,9 @@ impl Mailbox {
         state.socket = Some((mine, socket));
     }
 
-    /// `close`: lets the broker's socket go at once; `Closed` is only for a close not asked for.
+    /// Let the broker's socket go at once.
     pub fn close(&self) {
-        let mut state = self.state();
-        state.ready = false;
-        if let Some((_, old)) = state.socket.take() {
-            old.close();
-        }
+        self.state().disconnect();
     }
 
     fn socket_event(&self, mine: u64, event: ws::Event) {
@@ -181,7 +203,9 @@ impl Mailbox {
             ws::Event::Open => {
                 let state = self.state();
                 if let (true, Some((_, socket))) = (ours(&state), &state.socket) {
-                    socket.send(frame(json!({"t": "auth", "token": self.0.end.token})));
+                    socket.send(frame(
+                        json!({"t": "auth", "token": self.0.end.token, "ping": true}),
+                    ));
                 }
             }
             ws::Event::Close => {
@@ -190,42 +214,60 @@ impl Mailbox {
                     return;
                 }
                 state.socket = None;
-                state.ready = false;
-                drop(state);
-                (self.0.on)(Event::Closed);
+                match state.ready.take() {
+                    Some(Relay::Pinging { pending: true, .. }) => self.dial(&mut state),
+                    Some(_) => {}
+                    None => {
+                        drop(state);
+                        (self.0.on)(Event::DialFailed);
+                    }
+                }
             }
             ws::Event::Message(data) => {
-                if ours(&self.state()) {
-                    self.frame_in(&data);
-                }
+                self.frame_in(mine, &data);
             }
         }
     }
 
     /// `frameIn`: the broker's `ready`, or a box with its delivery id, acked once handled.
-    fn frame_in(&self, data: &str) {
+    fn frame_in(&self, mine: u64, data: &str) {
         // shortcut: a frame that parses to no object (`null`) throws in the original's handler;
         // here it is ignored like any frame that is no JSON. The broker sends neither.
         let got = match crate::shared::formats::js_json::parse(data) {
             Some(Some(Value::Object(map))) => map,
             _ => Default::default(),
         };
-        let now = (self.0.now)();
-        if got.get("t").and_then(Value::as_str) == Some("ready") {
-            self.state().ready = true;
-            self.flush();
-            (self.0.on)(Event::Ready);
+        let mut state = self.state();
+        if state.dialed != mine || state.socket.is_none() {
+            return;
         }
+        let t = got.get("t").and_then(Value::as_str);
+        if t == Some("pong") {
+            if let Some(relay) = &mut state.ready {
+                relay.pong(Instant::now());
+            }
+            return;
+        }
+        if t == Some("ready") && state.ready.is_none() {
+            let ping = got.get("ping").and_then(Value::as_bool) == Some(true);
+            state.ready = Some(self.watch_relay(mine, ping));
+            drop(state);
+            let _ = self.flush();
+            (self.0.on)(Event::Ready);
+            return;
+        }
+        drop(state);
+        let now = (self.0.now)();
         let boxed = got.get("box").and_then(Value::as_str);
         let id = got.get("id").filter(|id| id.is_number());
-        if let (Some("msg"), Some(sealed), Some(id)) =
-            (got.get("t").and_then(Value::as_str), boxed, id)
-        {
+        if let (Some("msg"), Some(sealed), Some(id)) = (t, boxed, id) {
             for event in self.take(sealed, now, Some(false)) {
                 (self.0.on)(event);
             }
             let state = self.state();
-            if let Some((_, socket)) = &state.socket {
+            if let Some((id_of_socket, socket)) = &state.socket
+                && *id_of_socket == mine
+            {
                 socket.send(frame(json!({"t": "ack", "upTo": id})));
             }
         }
@@ -264,25 +306,36 @@ impl Mailbox {
                         (Some("auth"), Some(sealed)) => self.take(sealed, now, None),
                         _ => vec![],
                     };
-                    let hello = events
-                        .iter()
-                        .any(|e| matches!(e, Event::Message(m) if m["kind"] == "direct"));
-                    if !hello {
+                    let Some(hello) = events.iter().find_map(|event| match event {
+                        Event::Message(m) if m["kind"] == "direct" => Some(m),
+                        _ => None,
+                    }) else {
                         return peer.close();
-                    }
+                    };
                     let old = {
                         let mut state = self.state();
+                        let mut ready = json!({"t": "ready", "ping": true});
+                        if let Some(proof) = hello.get("proof") {
+                            let reply = json!({"kind": "direct", "proof": proof});
+                            let Some(sealed) = self.seal(&mut state, &reply) else {
+                                return peer.close();
+                            };
+                            ready["box"] = Value::String(sealed);
+                        }
+                        // Queue ready before other senders can see this socket.
+                        peer.send(frame(ready));
                         state.spoke_direct = true;
                         state.direct.replace((mine, peer.clone()))
                     };
                     if let Some((_, old)) = old {
                         old.close();
                     }
-                    peer.send(frame(json!({"t": "ready"})));
-                    self.flush();
+                    let _ = self.flush();
                     for event in events {
                         (self.0.on)(event);
                     }
+                } else if t == Some("ping") {
+                    peer.send(r#"{"t":"pong"}"#.into());
                 } else if let (Some("send"), Some(sealed)) = (t, boxed) {
                     for event in self.take(sealed, now, Some(true)) {
                         (self.0.on)(event);
@@ -296,7 +349,7 @@ impl Mailbox {
                     state.direct = None;
                 }
                 drop(state);
-                self.flush();
+                let _ = self.flush();
             }
             ws::Event::Open => {}
         }
@@ -320,7 +373,11 @@ impl Mailbox {
         if !state.seqs.take(seq) {
             return vec![];
         }
-        if let Some(direct) = from {
+        // A parallel discovery probe may arrive after the direct hello. Only a genuine
+        // fallback or a call switches replies back to the relay.
+        if let Some(direct) = from
+            && !(message["kind"] == "direct" && message["probe"] == true)
+        {
             state.spoke_direct = direct;
         }
         let mut events = vec![];
@@ -345,30 +402,59 @@ impl Mailbox {
 
     /// `flush`: what waits goes out: on the direct socket while the phone speaks there, else by
     /// the broker once it is ready.
-    fn flush(&self) {
+    fn flush(&self) -> Result<(), String> {
         let mut state = self.state();
-        if let (true, Some((_, direct))) = (state.spoke_direct, state.direct.clone()) {
-            for sealed in state.waiting.drain(..) {
-                direct.send(frame(json!({"t": "msg", "id": 0, "box": sealed})));
-            }
-            return;
-        }
-        if !state.ready {
-            return;
-        }
-        let Some((_, socket)) = state.socket.clone() else {
-            return;
+        let direct = state.spoke_direct && state.direct.is_some();
+        let socket = if direct {
+            &state.direct
+        } else if state.ready.is_some() {
+            &state.socket
+        } else {
+            return Ok(());
         };
-        for sealed in state.waiting.drain(..) {
-            socket.send(frame(json!({"t": "send", "box": sealed})));
+        let Some((_, socket)) = socket.clone() else {
+            return Ok(());
+        };
+        self.dispatch(&mut state, |sealed| {
+            let fields = if direct {
+                json!({"t": "msg", "id": 0, "box": sealed})
+            } else {
+                json!({"t": "send", "box": sealed})
+            };
+            socket.send(frame(fields));
+        })
+    }
+
+    // A reconnect proof can advance the phone's replay floor beyond the whole queue.
+    // Seal pending replies only once there is a route, after the proof.
+    fn dispatch(&self, state: &mut State, send: impl Fn(String)) -> Result<(), String> {
+        while let Some(piece) = state.waiting.pop_front() {
+            let Some(sealed) = self.seal(state, &piece) else {
+                state.waiting.push_front(piece);
+                return Err("the box could not be sealed".into());
+            };
+            send(sealed);
         }
+        Ok(())
+    }
+
+    fn seal(&self, state: &mut State, message: &Value) -> Option<String> {
+        let now = (self.0.now)();
+        let end = &self.0.end;
+        state.sent_seq = next_seq(state.sent_seq, now);
+        crate::phone::protocol::message::seal_message(
+            &end.seal,
+            &end.pairing_id,
+            state.sent_seq,
+            now,
+            message,
+        )
     }
 
     /// `send`: seals a message for the phone, in parts when it does not fit one box; `Err` is
     /// what the original throws for one too big.
     pub fn send(&self, message: &Value) -> Result<(), String> {
         let now = (self.0.now)();
-        let end = &self.0.end;
         let mut state = self.state();
         state.joiner.expire(now);
         let json = crate::shared::formats::js_json::compact(message);
@@ -382,24 +468,13 @@ impl Mailbox {
             crate::phone::protocol::message::split_parts(&id, &json)?
         };
         for piece in pieces {
-            let now = (self.0.now)();
-            state.sent_seq = next_seq(state.sent_seq, now);
-            let sealed = crate::phone::protocol::message::seal_message(
-                &end.seal,
-                &end.pairing_id,
-                state.sent_seq,
-                now,
-                &piece,
-            )
-            .ok_or("the box could not be sealed")?;
-            state.waiting.push_back(sealed);
+            state.waiting.push_back(piece);
             if state.waiting.len() > QUEUE_MAX {
                 state.waiting.pop_front();
             }
         }
         drop(state);
-        self.flush();
-        Ok(())
+        self.flush()
     }
 
     /// `send` from another thread than the socket's: after the frame in hand is acked.
@@ -412,6 +487,38 @@ impl Mailbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queued_reply_survives_a_verified_reconnect_after_the_reorder_window() {
+        use crate::phone::protocol::message::open_message;
+        let end = End {
+            broker: String::new(),
+            pairing_id: "demo".into(),
+            token: String::new(),
+            seal: [7; 32],
+            open: [8; 32],
+            sent_seq: 0,
+            taken_seq: 0,
+        };
+        let mailbox = Mailbox::new(end, || 1, |_| {});
+        let reply = json!({"kind": "response", "id": "r", "result": {}});
+        mailbox.send(&reply).unwrap();
+        let mut state = mailbox.state();
+        state.sent_seq = REORDER_US * 2;
+        mailbox
+            .seal(&mut state, &json!({"kind": "direct", "proof": "hello"}))
+            .unwrap();
+        let floor = state.sent_seq - REORDER_US;
+        let count = std::cell::Cell::new(0);
+        mailbox
+            .dispatch(&mut state, |sealed| {
+                assert!(matches!(open_message(&[7; 32], "demo", &sealed, floor),
+                Opened::Message {message, ..} if message == reply));
+                count.set(count.get() + 1);
+            })
+            .unwrap();
+        assert_eq!(count.get(), 1);
+    }
 
     #[test]
     fn seqs_are_taken_once_within_the_reorder_window() {

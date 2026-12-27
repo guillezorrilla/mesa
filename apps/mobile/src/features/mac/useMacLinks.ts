@@ -1,4 +1,5 @@
 import type { PhonePairing } from '@mesa/core/phone';
+import { addNetworkStateListener } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { pairingStore } from '../pairing/pairingStore';
@@ -17,12 +18,7 @@ export function useMacLinks(pairings: PhonePairing[]) {
     links = new Map(
       pairings.map((pairing) => [
         pairing.pairingId,
-        held.get(pairing.pairingId) ??
-          macLink(
-            pairing,
-            (takenSeq) => void pairingStore.write({ ...pairing, takenSeq }),
-            macAnswers,
-          ),
+        held.get(pairing.pairingId) ?? macLink(pairing, pairingStore.write, macAnswers),
       ]),
     );
     setHeld(links);
@@ -37,10 +33,17 @@ export function useMacLinks(pairings: PhonePairing[]) {
     open.current = now;
   }, [links]);
   useEffect(() => {
+    // iOS reports the current path once when observation starts.
+    let initial = true;
+    const network = addNetworkStateListener(() => {
+      if (!initial) for (const link of open.current) link.nudge();
+      initial = false;
+    });
     const change = AppState.addEventListener('change', (state) => {
       for (const link of open.current) state === 'active' ? link.connect() : link.close();
     });
     return () => {
+      network.remove();
       change.remove();
       for (const link of open.current) link.close();
       open.current = new Set();

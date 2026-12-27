@@ -53,3 +53,11 @@ Read on 2026-11-13 at github.com/stablyai/orca, commit 1cd89ab (MIT):
 - The Mac now listens on a port. Only peers on its own networks are admitted, and only the paired phone gets past the first frame, but a firewall prompt may appear once.
 - `ws` (MIT, no dependencies) is a new runtime dependency of core; the CLI's bundle carries it.
 - A Mac or phone built before this ignores `direct` messages and stays on the relay.
+
+## Amendment, 2026-12-26: remember the direct path (#1327, part 1)
+
+The Phone's path choice stays in `protocol/direct-path.ts`. Three things change.
+
+- Each Pairing's Keychain item keeps the last verified IPv4 address and port. On opening the line the Phone dials it immediately while asking for current addresses over the relay. Only ordinary sends wait up to one second. An address may now belong to a stranger, so the Mac must echo a fresh challenge from the sealed hello in a sealed ready box. On failure the Phone forgets the address and tries the current offer, even if it arrived during the dial. An older Mac's bare ready still works for an address just advertised in a sealed message. The Phone never saves that result.
+- While on the relay the Phone tries again every 15 seconds for the first minute, then every 60 seconds. Retries hold no calls. A single successful dial still switches the path.
+- A network change closes the old direct socket and restarts discovery immediately, including the verified route when available. The Phone ignores changes while its line is closed. The new native `expo-network` listener requires a TestFlight build.

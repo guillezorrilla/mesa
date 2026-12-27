@@ -66,14 +66,23 @@ pub fn chat_file(call: &Call, id: &str) -> Option<std::path::PathBuf> {
 
 pub fn session(call: &Call, kept: &Kept, id: &str, replies: Option<u64>) -> Result<Value, String> {
     let row = crate::phone::answer::managed_row(call, kept, id)?;
+    session_for_row(call, &row, id, replies)
+}
+
+pub(crate) fn session_for_row(
+    call: &Call,
+    row: &Value,
+    id: &str,
+    replies: Option<u64>,
+) -> Result<Value, String> {
     let count = replies.unwrap_or(FIRST_REPLIES) as usize;
     let structured = row["view"] == "structured";
     let read = if structured {
         command(call, &["chat", &format!("--count={count}")], &[id])?
     } else {
-        responses(call, &row, id)?
+        responses(call, row, id)?
     };
-    let mut detail = session_response(&row, read, count, replies.is_some());
+    let mut detail = session_response(row, read, count, replies.is_some());
     detail["tail"] = if structured {
         json!([])
     } else {
@@ -288,20 +297,21 @@ fn phone_steps(steps: &Value, count: usize) -> Vec<Value> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    pub(crate) const JOURNAL: [&str; 7] = [
+        r#"{"sent":{"type":"user","text":"Start"}}"#,
+        r#"{"event":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"ls"}}]}}}"#,
+        r#"{"sent":{"type":"user","text":"Check too"}}"#,
+        r#"{"event":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"pwd"}}]}}}"#,
+        r#"{"event":{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"garden"}]}}}"#,
+        r#"{"event":{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Checking"}]}}}"#,
+        r#"{"event":{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}}"#,
+    ];
 
     #[test]
     fn structured_session_keeps_runs_between_messages_and_only_the_latest_step_current() {
-        let journal = [
-            r#"{"sent":{"type":"user","text":"Start"}}"#,
-            r#"{"event":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"ls"}}]}}}"#,
-            r#"{"sent":{"type":"user","text":"Check too"}}"#,
-            r#"{"event":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"pwd"}}]}}}"#,
-            r#"{"event":{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"garden"}]}}}"#,
-            r#"{"event":{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Checking"}]}}}"#,
-            r#"{"event":{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}}"#,
-        ];
+        let journal = JOURNAL;
         let response = |end, newer| {
             let (messages, _) = crate::sessions::host::live_chat::folded(
                 &journal[..end],

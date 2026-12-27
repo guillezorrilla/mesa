@@ -23,7 +23,7 @@ export function TerminalBody({
 }) {
   return (
     <>
-      <SessionBar row={detail.row}>
+      <SessionBar row={detail.row} readFailed={!!error}>
         <SessionMenu row={detail.row} archived={detail.archived} onDone={onChange} />
       </SessionBar>
       <TerminalOutput

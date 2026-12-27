@@ -66,7 +66,7 @@ fn phone_serve_pushes_only_the_changed_worker() {
     use std::io::Write;
 
     let live = common::Live::new();
-    live.tool("claude", "echo '[]'");
+    live.tool("claude", r#"echo listed >> "$HOME/listings"; echo '[]'"#);
     live.tool(
         "tmux",
         r#"case "$*" in
@@ -86,6 +86,7 @@ esac"#,
     );
     live.write(log, &format!("{start}\n"));
 
+    let started = std::time::Instant::now();
     let mut phone = Phone::sessions(&live);
     let reply = phone.read();
     assert_eq!(reply["kind"], "response", "{reply}");
@@ -98,14 +99,30 @@ esac"#,
     assert_eq!(worker["state"], "working", "{reply}");
 
     // The sessions reply establishes the watch. Only the worker's hook changes.
+    let append = |event: &serde_json::Value| {
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(live.home.join(log))
+            .unwrap()
+            .write_all(format!("{event}\n").as_bytes())
+            .unwrap();
+    };
+    append(&json!({"at": "2026-01-01T10:00:01.500Z", "event": "Stop"}));
+    let stopped = phone.read();
+    assert_eq!(stopped["rows"][0]["state"], "idle", "{stopped}");
+    let saved: serde_json::Value =
+        serde_json::from_str(&live.read(".mesa/default/sessions/tide1234.json")).unwrap();
+    assert_eq!(saved["lastState"]["state"], "idle");
+    let listings = || live.read("listings").lines().count();
+    let before = listings();
+    // A stalled runner may legitimately outlive the burst window.
+    if started.elapsed().as_secs() < 5 {
+        assert_eq!(before, 1);
+    }
+
     let ask = json!({"at": "2026-01-01T10:00:02.000Z", "event": "PermissionRequest",
         "payload": {"tool_name": "AskUserQuestion"}});
-    std::fs::OpenOptions::new()
-        .append(true)
-        .open(live.home.join(log))
-        .unwrap()
-        .write_all(format!("{ask}\n").as_bytes())
-        .unwrap();
+    append(&ask);
 
     let update = phone.read();
     assert_eq!(update["kind"], "update", "{update}");
@@ -117,4 +134,5 @@ esac"#,
     assert_eq!(changed["parent"], worker["parent"]);
     assert_eq!(changed["state"], "waiting-question", "{changed}");
     assert_eq!(changed["since"], ask["at"]);
+    assert!(listings() > before, "a wait needs a fresh process list");
 }

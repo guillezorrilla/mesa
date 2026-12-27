@@ -64,9 +64,17 @@ const apns = apnsPusher(
   () => new Date(),
 );
 
+declare const WebSocketRequestResponsePair: new (request: string, response: string) => unknown;
+
 /** The PAIRINGS Durable Object class (wrangler.toml), sending pushes through APNs. */
 export class Pairing extends PairingObject {
-  constructor(state: PairingObjectState, env: Env) {
+  constructor(
+    state: PairingObjectState & { setWebSocketAutoResponse(pair: unknown): void },
+    env: Env,
+  ) {
     super(state, env, () => new Date(), apns);
+    state.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'),
+    );
   }
 }
