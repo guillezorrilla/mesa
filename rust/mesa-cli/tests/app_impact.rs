@@ -120,7 +120,23 @@ fn feedback_respects_scope_and_undo() {
             ));
         }
     }
-    live.write(".claude/projects/fixture/builder.jsonl", &transcript);
+    let compound = transcript
+        .replace("pnpm build --private-input", "pnpm build && pnpm test")
+        .replace("not found", "timeout");
+    live.write(
+        ".claude/projects/fixture/builder.jsonl",
+        &format!("{transcript}{compound}"),
+    );
+    live.write("vault/wiki/notes/problem.md", "---\ntype: note\nproject: lantern-cove\n---\n# pnpm build missing dependency\nStill unresolved.\n");
+    live.session("ac12cd34",json!({"agentSessionId":"builder","startedAt":"2026-01-01T11:00:00.000Z","resumedFrom":session}));
+    assert!(
+        run(&["impact", "--session", "ac12cd34", "--days", "3650"])
+            .get("failures")
+            .is_none()
+    );
+    for i in 0..40 {
+        live.session(&format!("dd{i:06}"),json!({"project":"my-app","agentSessionId":format!("other-{i}"),"startedAt":"2026-01-01T12:00:00.000Z"}));
+    }
     live.session("bc23de45", json!({"agentSessionId":"asked"}));
     live.write(
         ".claude/projects/fixture/asked.jsonl",
@@ -147,7 +163,10 @@ fn feedback_respects_scope_and_undo() {
     ];
     assert_eq!(run(&draft)["preview"]["project"], "lantern-cove");
     let prompt = |id: &str, project: &str, words: &str| {
-        live.session(id, json!({"agentSessionId":id,"project":project}));
+        live.session(
+            id,
+            json!({"agentSessionId":id,"project":project,"goal":"pnpm build mobile/app"}),
+        );
         let event = json!({"hook_event_name":"UserPromptSubmit","session_id":id,"prompt":words});
         let (code, out, err) = live.run(
             &["hook", "claude", "--continues"],
@@ -269,12 +288,31 @@ fn feedback_respects_scope_and_undo() {
     refused(&live, &replace, &[]);
     feedback("outdated");
     assert_eq!(one()["sessions"][0]["moments"][0]["replaces"], older);
+    assert_eq!(one()["sessions"][0]["moments"][0]["canRemember"], true);
+    // A failed mark must not retire the existing fix. The same approval can be retried.
+    use std::os::unix::fs::PermissionsExt;
+    let journal = live.home.join(".mesa/default/decision-log/impact.jsonl");
+    let mode =
+        |bits| std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(bits)).unwrap();
+    mode(0o400);
+    refused(&live, &replace, &[]);
+    mode(0o600);
+    assert_eq!(report()["failures"][0]["fix"], older);
     let newer = run(&replace);
     assert_eq!(
         run(&["vault", "read", older])["supersededBy"],
         newer["lesson"]
     );
     assert_eq!(report()["failures"][0]["fix"], newer["lesson"]);
+    assert!(
+        !prompt(
+            "ff33aa19",
+            "lantern-cove",
+            "pnpm build node_modules/@mobile/app"
+        )
+        .contains(next)
+    );
+    assert!(!prompt("ff33aa20", "lantern-cove", " ").contains(next));
     let advised = prompt("ff33aa13", "lantern-cove", "pnpm build mobile/app");
     assert!(advised.contains(next) && !advised.contains(lesson));
     assert!(!prompt("ff33aa14", "lantern-cove", "cargo build mobile/app").contains(next));

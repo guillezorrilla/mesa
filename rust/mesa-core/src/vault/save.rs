@@ -49,7 +49,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     Some(
-        decision(call, odds)
+        decision(call, odds, |_| Ok(()))
             .map(|kept| kept.answer(json))
             .unwrap_or_else(|code| code),
     )
@@ -352,6 +352,7 @@ fn note(call: &Call, piped: Option<String>) -> Result<ExitCode, ExitCode> {
             argv,
             supersedes: None,
         },
+        |_| Ok(()),
     )
     .map(|kept| kept.answer(json))
 }
@@ -436,7 +437,11 @@ fn yaml_number(p: f64) -> Value {
 }
 
 /// `saveDecision` up to the keep.
-fn decision(call: &Call, (given, confidence): Odds) -> Result<Kept, ExitCode> {
+fn decision(
+    call: &Call,
+    (given, confidence): Odds,
+    activate: impl FnOnce(&str) -> Result<(), Failure>,
+) -> Result<Kept, ExitCode> {
     let json = call.json;
     let whom = scope_of(call, call.values.value("project"))?;
     let Some(project) = whom.project.clone() else {
@@ -483,8 +488,9 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<Kept, ExitCode> {
         };
         match note_at(json, Path::new(&vault), &path)? {
             None => break,
-            Some((_, there))
-                if there.starts_with(crate::shared::formats::schema::js_trim(&body)) =>
+            Some((fields, there))
+                if !(call.name == "impact mark" && fields.contains_key("superseded_by"))
+                    && there.starts_with(crate::shared::formats::schema::js_trim(&body)) =>
             {
                 break;
             }
@@ -530,6 +536,7 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<Kept, ExitCode> {
             argv: r.argv(),
             supersedes,
         },
+        activate,
     )
 }
 
@@ -597,6 +604,7 @@ pub(crate) fn lesson(
     project: &str,
     title: &str,
     rationale: &str,
+    activate: impl FnOnce(&str) -> Result<(), Failure>,
 ) -> Result<Kept, ExitCode> {
     writable(call.json)?;
     let mut save = call.clone();
@@ -606,14 +614,19 @@ pub(crate) fn lesson(
         .with("title", title)
         .with("decision", call.flag("lesson"))
         .with("rationale", rationale);
-    decision(&save, (Map::new(), None))
+    decision(&save, (Map::new(), None), activate)
 }
 
 /// `keep`: log.md required, then under the vault lock the note at its path prepared
 /// (prepareKeep): a note there that is the person's refused, its keep blocks kept. One that says
 /// the same writes nothing (settleUnchanged); otherwise it is written (applyKeep: a new one gets
 /// its index line) with its one receipt (recordNoteChange).
-fn keep(call: &Call, vault: &Path, save: Save) -> Result<Kept, ExitCode> {
+fn keep(
+    call: &Call,
+    vault: &Path,
+    save: Save,
+    activate: impl FnOnce(&str) -> Result<(), Failure>,
+) -> Result<Kept, ExitCode> {
     let json = call.json;
     crate::vault::daily::require_log(json, vault).ok_or_else(|| {
         let message = format!("{} could not be read", vault.join("log.md").display());
@@ -683,26 +696,46 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<Kept, ExitCode> {
             {
                 crate::receipts::write::restore_log_line(vault, &latest.summary, &latest.path, now)
                     .ok_or_else(|| unwritten(vault.join("log.md").display().to_string()))?;
+                activate(&save.path)?;
                 return Ok(done((Value::Null, None), false));
             }
             let recorded =
                 record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
             add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+            activate(&save.path)?;
             return Ok(done(recorded, true));
         }
         let before = previous.as_ref().map(|(f, _)| f);
         write_note(vault, &save.path, before, fields, &body, now)
             .ok_or_else(|| unwritten(file.display().to_string()))?;
-        if let Some(older) = older {
-            older
-                .retire(vault, &save.path, now)
-                .ok_or_else(|| unwritten("the decision it supersedes".into()))?;
+        // Finish the receipt before enabling private advice. If the Decision log refuses
+        // the approval, restore the previous source byte for byte under the same vault lock.
+        let mut older = older;
+        let retire = |old: crate::vault::tidy::supersede::Older| {
+            old.retire(vault, &save.path, now)
+                .ok_or_else(|| unwritten("the decision it supersedes".into()))
+        };
+        if call.name != "impact mark"
+            && let Some(old) = older.take()
+        {
+            retire(old)?;
         }
         if previous.is_none() {
             add_to_index(vault, &link, &save.title).ok_or_else(index)?;
         }
         let recorded =
             record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
+        if let (Some(old), Some(path)) = (older, save.supersedes) {
+            let path = vault.join(path);
+            let original = fs::read(&path).map_err(|e| Failure::internal(e.to_string()))?;
+            retire(old)?;
+            if let Err(error) = activate(&save.path) {
+                crate::shared::state::written(&path, &original, 0o600)?;
+                return Err(error);
+            }
+        } else {
+            activate(&save.path)?;
+        }
         Ok(done(recorded, true))
     });
     kept.and_then(|k| k).map_err(|failure| failure.answer(json))

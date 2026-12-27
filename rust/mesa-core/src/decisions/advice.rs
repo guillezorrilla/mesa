@@ -24,13 +24,16 @@ const EVIDENCE_ROOM: usize = 4096 - 400;
 const OUTPUT_TAIL: usize = 400;
 
 /// `turnDeadline`: the seconds a model may take, from what is left of the turn's budget.
-fn turn_seconds() -> u64 {
+fn remaining_ms() -> i64 {
     let now = crate::shared::state::now_ms();
     let started = crate::serve::served::started_iso()
         .and_then(|at| crate::shared::formats::schema::iso_ms(&at))
         .unwrap_or(now);
-    let left = started + PER_TURN_MS - TURN_EXIT_MS - now;
-    (left / 1000).max(1) as u64
+    started + PER_TURN_MS - TURN_EXIT_MS - now
+}
+
+fn turn_seconds() -> u64 {
+    (remaining_ms() / 1000).max(1) as u64
 }
 
 /// The model in use, or `None` when assistance is off for `session` (`off`).
@@ -57,6 +60,23 @@ fn note_path(id: &Value) -> Option<&str> {
 
 /// `advise`: the words to send for `query` (else the saved goal), or nothing.
 pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) -> Option<String> {
+    if !call.json
+        && let Some(prompt) = query.filter(|q| !q.trim().is_empty())
+    {
+        use std::time::{Duration, Instant};
+        let deadline = Instant::now() + Duration::from_millis(remaining_ms().clamp(0, 500) as u64);
+        if let Some(lesson) = crate::impact::lessons::recall(
+            call,
+            session,
+            crate::sessions::start::open::without_brief(prompt),
+            deadline,
+        ) {
+            return Some(lesson);
+        }
+        if remaining_ms() < 1000 {
+            return None;
+        }
+    }
     let goal = session.get("goal").and_then(Value::as_str);
     let asked = [query, goal]
         .into_iter()
@@ -64,11 +84,6 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
         .map(crate::shared::formats::schema::js_trim)
         .find(|s| !s.is_empty())?;
     let query = crate::sessions::start::open::without_brief(asked);
-    if !call.json
-        && let Some(lesson) = crate::impact::lessons::recall(call, session, query)
-    {
-        return Some(lesson);
-    }
     let seconds = turn_seconds();
     let (model, opted) = model_for(call, session)?;
     if crate::decisions::status::site_mode(&model, "relevance", opted).0 != "automatic" {
@@ -167,7 +182,7 @@ fn decided(entry: &mut Map<String, Value>, evaluation: &Value) {
 }
 
 /// `alreadySent`: whether the session's advice of the last ADVICE_DAYS sent `note`.
-pub(crate) fn already_sent(log: &Path, session: &str, note: &str) -> bool {
+fn already_sent(log: &Path, session: &str, note: &str) -> bool {
     let since =
         crate::shared::state::iso(crate::shared::state::now_ms() - ADVICE_DAYS * 86_400_000);
     let filter = crate::decisions::log::Filter {

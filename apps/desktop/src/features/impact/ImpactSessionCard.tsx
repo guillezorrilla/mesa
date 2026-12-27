@@ -109,7 +109,7 @@ function MarkControl({ moment: m, project, feedback }: Row) {
         </Button>
       ) : (
         project &&
-        m.marked !== 'helpful' && (
+        m.canRemember && (
           <Button
             variant="outline"
             size="xs"

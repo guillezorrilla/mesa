@@ -169,7 +169,13 @@ test('Feedback marks a Moment and shows the mark after a refresh, undo clears it
       }
       const [first, ...rest] = CHECKOUT.moments;
       const moments = first
-        ? [{ ...first, ...(marked ? { marked: 'irrelevant' as const } : {}) }, ...rest]
+        ? [
+            {
+              ...first,
+              ...(marked ? { marked: 'irrelevant' as const, canRemember: true as const } : {}),
+            },
+            ...rest,
+          ]
         : [];
       return envelope(report({ sessions: [{ ...CHECKOUT, moments }] }));
     },

@@ -1,6 +1,7 @@
 //! Only the newest mark can authorize recall. Scope is matched locally before a decision is read.
 use std::collections::HashSet;
 use std::path::Path;
+use std::time::Instant;
 
 use serde_json::{Map, Value, json};
 
@@ -14,14 +15,24 @@ use crate::vault::{capture::from_slack, reading::decision::decision};
 
 type Record = Map<String, Value>;
 
-pub(super) fn eligible(dir: &Path, record: &Record) -> bool {
+pub(super) fn can_remember(dir: &Path, session: Option<&str>, project: &str) -> bool {
+    !project.is_empty()
+        && project != store::GENERAL_PROJECT
+        && session.is_none_or(|id| {
+            context::is_session_id(id)
+                && store::get(dir, id)
+                    .is_some_and(|r| r["project"] == project && eligible(dir, &r, None))
+        })
+}
+
+pub(super) fn eligible(dir: &Path, record: &Record, deadline: Option<Instant>) -> bool {
     record.get("kind").is_some_and(|k| k == "interactive")
         && record
             .get("project")
             .is_some_and(|p| p != store::GENERAL_PROJECT)
         && record.get("permissionMode").is_none_or(|m| m != SHARED)
         && !record.contains_key("fromShare")
-        && from_slack::asked(dir, &context::home(), record) == Some(false)
+        && from_slack::asked_before(dir, &context::home(), record, deadline) == Some(false)
 }
 
 pub(super) fn latest(entries: &[log::Entry]) -> impl Iterator<Item = (&str, &log::Entry)> {
@@ -33,9 +44,12 @@ pub(super) fn latest(entries: &[log::Entry]) -> impl Iterator<Item = (&str, &log
 }
 
 fn tokens(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| !c.is_alphanumeric() && !"_./-".contains(c))
+    text.split_whitespace()
         .map(|s| {
-            let s = s.trim_start_matches("./").trim_end_matches('/');
+            let s = s
+                .trim_matches(['"', '\'', '`', '(', ')', '[', ']', ',', ';', ':', '!', '?'])
+                .trim_start_matches("./")
+                .trim_end_matches('/');
             if s.ends_with("..") {
                 s
             } else {
@@ -68,6 +82,9 @@ pub(super) fn draft(call: &Call, project: &str) -> Result<Value, &'static str> {
             let value = raw.trim().trim_end_matches('/');
             if value.len() > 160
                 || value.split('/').any(|p| matches!(p, "" | "." | ".."))
+                || !value
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || "_./-".contains(c))
                 || tokens(value).next() != Some(value)
                 || (key == "tool" && value.contains('/'))
             {
@@ -109,12 +126,17 @@ pub(super) fn current(vault: &str, mark: &log::Entry) -> Option<String> {
 }
 
 /// The same verified prompt hook as relevance. The private text never enters a model packet.
-pub(crate) fn recall(call: &Call, session: &Record, query: &str) -> Option<String> {
+pub(crate) fn recall(
+    call: &Call,
+    session: &Record,
+    query: &str,
+    deadline: Instant,
+) -> Option<String> {
     let project = session.get("project")?.as_str()?;
     let id = session.get("id")?.as_str()?;
     let dir = context::path_of(call, "decisionLog");
     let log = Path::new(&dir);
-    let entries = log::marks(log, Some(project))?;
+    let entries = log::prompt_history(log, project, deadline)?;
     let words = tokens(query).collect();
     let mut matching = latest(&entries)
         .map(|(_, mark)| mark)
@@ -124,20 +146,29 @@ pub(crate) fn recall(call: &Call, session: &Record, query: &str) -> Option<Strin
     let sessions = context::path_of(call, "sessions");
     let sessions = Path::new(&sessions);
     if query.contains(untrusted::SLACK_FENCE)
-        || !eligible(sessions, session)
+        || !eligible(sessions, session, Some(deadline))
         || session_decisions::read(&context::path_of(call, "decisions"), id)?.ok()?["off"] == true
     {
         return None;
     }
     let config = crate::profile::config::load(Path::new(&context::path_of(call, "config")))??;
     let vault = config["vault"].as_str()?;
-    let (mark, path, text) = matching.find_map(|mark| {
-        let path = mark.text("lesson")?;
-        let text = current(vault, mark)?;
-        (guardrail::secret(call, &text).is_none()
-            && !crate::decisions::advice::already_sent(log, id, path))
-        .then_some((mark, path, text))
-    })?;
+    let sent: HashSet<_> = entries
+        .iter()
+        .filter(|e| e.text("session") == Some(id) && e.text("site") == Some("relevance"))
+        .filter_map(|e| e.text("note"))
+        .collect();
+    let (mark, path, text) = matching
+        .take_while(|_| Instant::now() < deadline)
+        .find_map(|mark| {
+            let path = mark.text("lesson")?;
+            let text = current(vault, mark)?;
+            (guardrail::secret(call, &text).is_none() && !sent.contains(path))
+                .then_some((mark, path, text))
+        })?;
+    if Instant::now() >= deadline {
+        return None;
+    }
     privacy::protect(sessions, id)?;
     let entry = json!({"site":"relevance","session":id,"project":project,
         "question":"Which approved lesson matches this task?","rules":path,"answer":path,

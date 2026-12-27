@@ -40,6 +40,7 @@ export type Moment = {
   outcome: Outcome | null;
   /** Only corrections leave the summary. */
   marked?: Mark;
+  canRemember?: true;
   lesson?: string;
   replaces?: string;
 };

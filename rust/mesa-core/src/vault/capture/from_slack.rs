@@ -13,6 +13,16 @@ type Record = Map<String, Value>;
 /// Whether Slack's words were typed into `s`, or into a session it carries on; `None` when one of
 /// them does not read.
 pub(crate) fn asked(dir: &Path, home: &str, s: &Record) -> Option<bool> {
+    asked_before(dir, home, s, None)
+}
+
+pub(crate) fn asked_before(
+    dir: &Path,
+    home: &str,
+    s: &Record,
+    deadline: Option<std::time::Instant>,
+) -> Option<bool> {
+    use std::io::{BufRead, BufReader};
     let mut seen: Vec<String> = Vec::new();
     let mut at = Some(s.clone());
     while let Some(r) = at {
@@ -24,11 +34,21 @@ pub(crate) fn asked(dir: &Path, home: &str, s: &Record) -> Option<bool> {
         if let (Some(agent), Some(conversation)) = (text("agent"), text("agentSessionId"))
             && let Some(file) =
                 crate::sessions::native::conversation_search::transcript(home, agent, conversation)?
-            && String::from_utf8_lossy(&std::fs::read(file).ok()?)
-                .lines()
-                .any(typed)
         {
-            return Some(true);
+            let mut reader = BufReader::new(std::fs::File::open(file).ok()?);
+            let mut line = Vec::new();
+            loop {
+                if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+                    return None;
+                }
+                line.clear();
+                if reader.read_until(b'\n', &mut line).ok()? == 0 {
+                    break;
+                }
+                if typed(&String::from_utf8_lossy(&line)) {
+                    return Some(true);
+                }
+            }
         }
         seen.push(id);
         at = match text("handoffFrom").or(text("resumedFrom")) {

@@ -461,6 +461,14 @@ pub fn report(call: &Call) -> Option<ExitCode> {
             if let Some(path) = mark.text("lesson") {
                 moment.insert("lesson".into(), json!(path));
             }
+            if reason != "helpful"
+                && mark.text("lesson").is_none()
+                && mark.text("project").is_some_and(|p| {
+                    super::lessons::can_remember(Path::new(&sessions), mark.text("session"), p)
+                })
+            {
+                moment.insert("canRemember".into(), json!(true));
+            }
             if reason == "outdated"
                 && let Some(path) = moment.get("notes").and_then(|notes| notes[0].as_str())
                 && marks.values().any(|e| {
@@ -638,7 +646,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     data.insert("sentence".into(), json!(sentence));
     data.insert("sessions".into(), groups.iter().map(Group::json).collect());
     if let Some(vault) = vault {
-        let failures = super::failures::groups(call, vault, &filter, &history);
+        let failures = super::failures::groups(call, vault, &filter, &history, None);
         if !failures.is_empty() {
             for f in &failures {
                 text.push(format!(

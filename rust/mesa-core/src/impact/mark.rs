@@ -13,7 +13,7 @@ use crate::cli::output::{Failure, fail, say_data};
 use crate::decisions::log::{self, Filter};
 use crate::impact::report::written_notes;
 use crate::profile::context;
-use crate::sessions::record::store;
+
 use crate::vault::{reading::decision::decision, save};
 
 /// `impact mark`: `momentOf`, then one `marked` line appended to the Decision log.
@@ -71,6 +71,7 @@ fn source(
                     project: None,
                 },
                 entries,
+                Some(moment),
             );
             let group = groups
                 .iter()
@@ -182,10 +183,10 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         json!({"session":session,"project":project,"status":"marked","moment":moment,"mark":mark});
     let append = |row: Value| {
         log::try_append(Path::new(&dir), row.as_object().unwrap().clone())
-            .ok_or_else(|| Failure::internal("Could not record Impact feedback").answer(json))
+            .ok_or_else(|| Failure::internal("Could not record Impact feedback"))
     };
     if !lesson {
-        append(row)?;
+        append(row).map_err(|e| e.answer(json))?;
         let text = if undo {
             format!("cleared the mark on {moment}")
         } else {
@@ -203,20 +204,10 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
     if context::agent().is_some() {
         return Err(invalid("Only a person can remember a lesson"));
     }
-    let project = row["project"]
-        .as_str()
-        .filter(|p| !p.is_empty() && *p != store::GENERAL_PROJECT)
-        .ok_or_else(|| invalid("A lesson needs a project"))?
-        .to_owned();
-    if let Some(id) = row["session"].as_str() {
-        let sessions = context::path_of(call, "sessions");
-        let dir = Path::new(&sessions);
-        if !context::is_session_id(id)
-            || !store::get(dir, id)
-                .is_some_and(|s| s["project"] == project && lessons::eligible(dir, &s))
-        {
-            return Err(invalid("This conversation is not eligible for lessons"));
-        }
+    let project = row["project"].as_str().unwrap_or_default().to_owned();
+    let sessions = context::path_of(call, "sessions");
+    if !lessons::can_remember(Path::new(&sessions), row["session"].as_str(), &project) {
+        return Err(invalid("This conversation is not eligible for lessons"));
     }
     let config = crate::profile::config::loaded(call)?;
     let vault = config["vault"].as_str().unwrap_or_default();
@@ -263,16 +254,17 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         scope("path"),
         scope("tool")
     );
-    let saved = save::lesson(call, &project, &title, &rationale)?;
-    let (text, digest) = decision(vault, &project, &saved.path, false).map_err(invalid)?;
-    if draft["lesson"] != text {
-        return Err(invalid(
-            "The saved decision differs from the preview. It was not activated",
-        ));
-    }
-    row["lesson"] = json!(saved.path);
-    row["digest"] = json!(digest);
-    append(row)?;
+    let saved = save::lesson(call, &project, &title, &rationale, |path| {
+        let (text, digest) = decision(vault, &project, path, false).map_err(Failure::usage)?;
+        if draft["lesson"] != text {
+            return Err(Failure::usage(
+                "The saved decision differs from the preview. It was not activated",
+            ));
+        }
+        row["lesson"] = json!(path);
+        row["digest"] = json!(digest);
+        append(row)
+    })?;
     data["lesson"] = json!(saved.path);
     Ok(crate::receipts::write::recorded(
         json,

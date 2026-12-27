@@ -99,10 +99,17 @@ pub struct Filter<'a> {
 /// file (the folder made 0700, a new file 0600). Best effort: a log that cannot be written never
 /// fails the decision.
 pub fn append(dir: &Path, entry: Map<String, Value>) {
-    let _ = try_append(dir, entry);
+    let _ = write_entry(dir, entry, false);
 }
 
 pub(crate) fn try_append(dir: &Path, entry: Map<String, Value>) -> Option<()> {
+    write_entry(dir, entry, true)
+}
+
+// Keep new feedback and lesson deliveries together so prompt hooks never scan model history.
+const IMPACT: &str = "impact.jsonl";
+
+fn write_entry(dir: &Path, entry: Map<String, Value>, impact: bool) -> Option<()> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let ms = crate::shared::state::now_ms();
@@ -125,7 +132,11 @@ pub(crate) fn try_append(dir: &Path, entry: Map<String, Value>) -> Option<()> {
                 .append(true)
                 .create(true)
                 .mode(0o600)
-                .open(dir.join(format!("{}.jsonl", &at[..7])))
+                .open(if impact {
+                    dir.join(IMPACT)
+                } else {
+                    dir.join(format!("{}.jsonl", &at[..7]))
+                })
         })
         .and_then(|mut file| file.write_all(text.as_bytes()))
         .ok()
@@ -139,7 +150,7 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
 /// `read(filter)`, or what reading the log throws, in Node's words. A line that is not UTF-8
 /// reads as readFileSync decodes it.
 pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::cli::output::Failure> {
-    read_matching(dir, filter, false)
+    read_matching(dir, filter, false, None)
 }
 
 pub(crate) fn marks(dir: &Path, project: Option<&str>) -> Option<Vec<Entry>> {
@@ -151,6 +162,28 @@ pub(crate) fn marks(dir: &Path, project: Option<&str>) -> Option<Vec<Entry>> {
             project,
         },
         true,
+        None,
+    )
+    .ok()
+}
+
+pub(crate) fn prompt_history(
+    dir: &Path,
+    project: &str,
+    deadline: std::time::Instant,
+) -> Option<Vec<Entry>> {
+    if !dir.join(IMPACT).is_file() {
+        return None;
+    }
+    read_matching(
+        dir,
+        &Filter {
+            since: None,
+            session: None,
+            project: Some(project),
+        },
+        false,
+        Some(deadline),
     )
     .ok()
 }
@@ -159,6 +192,7 @@ fn read_matching(
     dir: &Path,
     filter: &Filter,
     marks_only: bool,
+    deadline: Option<std::time::Instant>,
 ) -> Result<Vec<Entry>, crate::cli::output::Failure> {
     if !dir.exists() {
         return Ok(Vec::new());
@@ -173,10 +207,12 @@ fn read_matching(
         .flatten()
     {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if month(&name)
-            && filter
-                .since
-                .is_none_or(|from| name[..7] >= from[..7.min(from.len())])
+        if name == IMPACT
+            || deadline.is_none()
+                && month(&name)
+                && filter
+                    .since
+                    .is_none_or(|from| name[..7] >= from[..7.min(from.len())])
         {
             months.push(name);
         }
@@ -185,10 +221,22 @@ fn read_matching(
     let mut entries = Vec::new();
     for name in &months {
         let path = dir.join(name);
-        let bytes = std::fs::read(&path).map_err(|e| thrown(e, "read", &path))?;
+        let bytes = if deadline.is_some() {
+            // A bounded suffix cannot resurrect an undone lesson: its undo is always newer.
+            crate::agents::reading::tail::Tail::default()
+                .update(&path, "", 4 << 20)
+                .map_err(|e| thrown(e, "read", &path))?
+                .bytes
+        } else {
+            std::fs::read(&path).map_err(|e| thrown(e, "read", &path))?
+        };
         let complete = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |n| n + 1);
         for line in bytes[..complete].split(|b| *b == b'\n') {
+            if deadline.is_some_and(|end| std::time::Instant::now() >= end) {
+                return Ok(Vec::new());
+            }
             let line = String::from_utf8_lossy(line);
+
             if (marks_only && !line.contains("marked"))
                 || filter.session.is_some_and(|s| !line.contains(s))
             {
