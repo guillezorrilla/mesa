@@ -63,7 +63,9 @@ fn session_command_discovery() {
     live.write(&journal, &first);
     let rows = list();
     for name in ["model", "usage"] {
-        assert_ne!(named(&rows, name)["terminalOnly"], true);
+        let row = named(&rows, name);
+        assert_eq!(row["name"], name);
+        assert_ne!(row["terminalOnly"], true);
     }
     assert_eq!(named(&rows, "shoal")["source"], "builtin");
     assert!(named(&rows, "/shoal").is_null());
@@ -125,6 +127,9 @@ while IFS= read -r line; do
   case "$line" in
     *'"type":"control_request"'*'"subtype":"initialize"'*)
       request=$(printf '%s' "$line" | sed 's/.*"request_id":"\([^"]*\)".*/\1/')
+      case "$(cat "$HOME/catalog")" in
+        *days*) echo '{"type":"system","subtype":"init","slash_commands":["stale"]}' ;;
+      esac
       printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"commands":%s}}}\n' "$request" "$(cat "$HOME/catalog")" ;;
     *) echo unexpected > "$HOME/unexpected"; exit 1 ;;
   esac
@@ -140,22 +145,21 @@ done
         live.write("catalog", catalog);
         live.said(&["commands", id, "--json"], "", &[])["data"].clone()
     };
-    live.write(
-        &format!(".mesa/default/sessions/journals/{id}.jsonl"),
-        concat!(
-            r#"{"event":{"type":"system","subtype":"init","slash_commands":["stale"]}}"#,
-            "\n"
-        ),
-    );
     let first = ask(
         r#"[{"name":"wake","argumentHint":"[hours]","aliases":["rise","port:chart"]},{"name":"port:chart","source":"plugin"}]"#,
+    );
+    live.write(
+        "code/lantern-cove/.claude/skills/hidden/SKILL.md",
+        "Excluded skill",
     );
     let second = ask(r#"[{"name":"wake","argumentHint":"[days]"}]"#);
     let missing = ask("null");
     let _ = host.kill();
     let _ = host.wait();
     let disconnected = live.json(&["commands", id, "--json"], &[]);
-    assert!(!disconnected.to_string().contains("stale"));
+    assert_eq!(disconnected["data"], second);
+    assert_eq!(missing, second);
+    assert!(!second.to_string().contains("hidden"));
     assert!(ready.contains("ready"));
     assert!(!missing.to_string().contains("stale"));
     assert!(!live.home.join("unexpected").exists());

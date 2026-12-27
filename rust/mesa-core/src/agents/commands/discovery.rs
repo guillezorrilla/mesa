@@ -34,8 +34,15 @@ pub(super) fn current(
         if entry["at"].as_str().is_some_and(|at| at < started) {
             break;
         }
-        if entry["catalog"] == "live" {
-            break;
+        if let Some(snapshot) = entry.get("catalog") {
+            if snapshot["agent"] != agent
+                || snapshot["project"] != record["project"]
+                || snapshot.get("session_id").and_then(Value::as_str)
+                    != record.get("agentSessionId").and_then(Value::as_str)
+            {
+                break;
+            }
+            return snapshot["commands"].as_array().cloned();
         }
         if entry.get("sent").is_some() {
             continue;
