@@ -8,8 +8,8 @@
 //   node scripts/phone/mac-side.mjs tap      the tap, until Ctrl-C, from before `mesa phone pair` on
 //
 // The tap is the Mac's Broker address, http://127.0.0.1:TAP_PORT (pair with MESA_BROKER_URL set to
-// it), and passes everything on to MEASURE_BROKER. It writes sizes, ids and times to mac.jsonl,
-// never a box. In the short session's window runs `agent`: a line the phone sends there makes it write
+// it), and passes pairing calls and timing probes to MEASURE_BROKER. It writes sizes, ids and times
+// to mac.jsonl, never a box. In the short session's window runs `agent`: a line from the phone makes it write
 // a reply or a hook event as an agent does, or tells the tap to let its sockets die with no close.
 // The long one's shows a permission prompt.
 import { execFileSync } from 'node:child_process';
@@ -23,22 +23,17 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request as http } from 'node:http';
+import { request as https } from 'node:https';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { connect } from 'node:tls';
 
 const profile = process.env.MESA_PROFILE;
 const dir = process.env.MEASURE_DIR;
-const broker = new URL(process.env.MEASURE_BROKER ?? 'https://broker.mesaai.dev');
 const port = Number(process.env.TAP_PORT ?? 4817);
-if (!profile || !/^[a-z0-9-]+$/.test(profile) || profile === 'default' || !dir) {
-  console.error('set MESA_PROFILE (a throwaway profile, not default) and MEASURE_DIR');
-  process.exit(2);
-}
 const file = (name) => join(dir, name);
-const sessions = join(homedir(), '.mesa', profile, 'sessions');
+const sessions = profile && join(homedir(), '.mesa', profile, 'sessions');
 const now = () => performance.timeOrigin + performance.now();
 const note = (fields) =>
   appendFileSync(file('mac.jsonl'), `${JSON.stringify({ t: now(), ...fields })}\n`);
@@ -225,74 +220,136 @@ function frames(on) {
   };
 }
 
-function tap() {
-  const pairs = new Set();
-  const seen = (way) => (text) => {
-    const { t, id, at, upTo, box } = JSON.parse(text);
-    note({ kind: 'frame', way, frame: t, id, at, upTo, size: box?.length });
-  };
-  const server = createServer(async (request, response) => {
-    const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
-    const { host: _, connection: __, ...headers } = request.headers;
-    const body = chunks.length ? Buffer.concat(chunks) : undefined;
-    const url = new URL(request.url, broker);
-    if (url.origin !== broker.origin) {
-      response.writeHead(400).end();
-      return;
-    }
-    const answer = await fetch(url, {
-      method: request.method,
-      headers,
-      body,
-      redirect: 'error',
-    }).catch(() => undefined);
-    note({ kind: 'http', method: request.method, status: answer?.status });
-    response.writeHead(answer?.status ?? 502, { 'content-type': 'application/json' });
-    response.end(answer && Buffer.from(await answer.arrayBuffer()));
+// Match before URL normalization. See pairing/pairings.ts and reply-latency's http probes.
+function brokerPath({ method, url }, upgrade = false) {
+  if (!upgrade && method === 'GET' && url === '/about') return '/about';
+  if (!upgrade && method === 'GET' && url === '/cdn-cgi/trace') return '/cdn-cgi/trace';
+  if (!upgrade && method === 'POST' && url === '/pairings') return '/pairings';
+  const match = /^\/pairings\/([\w-]{16,64})(?:\/([a-z]+))?$/.exec(url);
+  if (!match) return;
+  const [, id, op] = match;
+  const at = `/pairings/${id}`;
+  if (upgrade) return method === 'GET' && op === 'socket' ? `${at}/socket` : undefined;
+  if (!op && (method === 'GET' || method === 'DELETE')) return at;
+  if (op === 'messages' && method === 'GET') return `${at}/messages`;
+  if (method === 'POST' && ['join', 'messages', 'ack', 'device', 'push'].includes(op))
+    return `${at}/${op}`;
+}
+
+export function tapServer(address, note, pairs = new Set()) {
+  const broker = new URL(address);
+  const local = broker.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(broker.hostname);
+  if ((!local && broker.protocol !== 'https:') || broker.href !== `${broker.origin}/`)
+    throw new Error('MEASURE_BROKER must be an HTTPS origin or a local HTTP origin');
+  // Node supplies Host from the configured origin and never follows redirects.
+  const send = local ? http : https;
+  const server = createServer((request, response) => {
+    const path = brokerPath(request);
+    if (!path) return response.writeHead(400).end();
+    const { method } = request;
+    const headers = { 'content-type': 'application/json' };
+    if (request.headers.authorization) headers.authorization = request.headers.authorization;
+    const upstream = send(broker, { method, path, headers });
+    upstream.on('error', () => {
+      if (response.headersSent) return response.destroy();
+      note({ kind: 'http', method });
+      response.writeHead(502).end();
+    });
+    upstream.on('response', (answer) => {
+      const status = answer.statusCode;
+      note({ kind: 'http', method, status });
+      if (status >= 300 && status < 400) {
+        answer.resume();
+        return response.writeHead(502).end();
+      }
+      response.writeHead(status, {
+        'content-type': answer.headers['content-type'] ?? 'application/json',
+      });
+      answer.on('error', () => response.destroy()).pipe(response);
+    });
+    request.on('error', () => upstream.destroy());
+    if (method === 'POST') request.pipe(upstream);
+    else upstream.end();
   });
   server.on('upgrade', (request, mac, head) => {
-    const far = connect({ host: broker.hostname, port: 443, servername: broker.hostname });
+    const path = brokerPath(request, true);
+    const { headers } = request;
+    const key = headers['sec-websocket-key'];
+    if (
+      !path ||
+      headers.upgrade?.toLowerCase() !== 'websocket' ||
+      !key ||
+      headers['sec-websocket-version'] !== '13'
+    )
+      return mac.destroy();
+    note({ kind: 'dial' });
+    const opening = send(broker, {
+      path,
+      headers: {
+        connection: 'Upgrade',
+        upgrade: 'websocket',
+        'sec-websocket-key': key,
+        'sec-websocket-version': '13',
+      },
+    });
+    mac.on('error', () => mac.destroy());
+    mac.on('close', () => opening.destroy());
+    opening.on('error', () => mac.destroy());
+    opening.on('response', (answer) => {
+      answer.destroy();
+      mac.destroy();
+    });
+    opening.on('upgrade', (answer, far, rest) => {
+      const accept = answer.headers['sec-websocket-accept'];
+      if (mac.destroyed || answer.statusCode !== 101 || !accept) {
+        far.destroy();
+        return mac.destroy();
+      }
+      mac.write(
+        `HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+      );
+      relay(mac, far, head, rest);
+    });
+    opening.end();
+  });
+  return server;
+
+  function relay(mac, far, head, rest) {
     const pair = { dead: false };
     pairs.add(pair);
-    note({ kind: 'dial' });
-    const lines = Object.entries({ ...request.headers, host: broker.host });
-    far.write(
-      `GET ${request.url} HTTP/1.1\r\n${lines.map((l) => l.join(': ')).join('\r\n')}\r\n\r\n`,
-    );
-    const [up, down] = [frames(seen('out')), frames(seen('in'))];
-    if (head.length) far.write(head);
-    mac.setNoDelay(true);
-    far.setNoDelay(true);
-    mac.on('data', (chunk) => {
-      if (pair.dead) return;
-      up(chunk);
-      far.write(chunk);
-    });
-    let opening = Buffer.alloc(0);
-    far.on('data', (chunk) => {
-      if (pair.dead) return;
-      mac.write(chunk);
-      if (!opening) return down(chunk);
-      opening = Buffer.concat([opening, chunk]);
-      const end = opening.indexOf('\r\n\r\n');
-      if (end < 0) return;
-      const rest = opening.subarray(end + 4);
-      opening = undefined;
-      if (rest.length) down(rest);
-    });
-    const done = (other) => () => {
-      pairs.delete(pair);
-      if (!pair.dead) other.destroy();
+    const seen = (way) => (text) => {
+      const { t, id, at, upTo, box } = JSON.parse(text);
+      note({ kind: 'frame', way, frame: t, id, at, upTo, size: box?.length });
     };
+    const pass = (from, to, way, initial) => {
+      from.setNoDelay(true);
+      const observe = frames(seen(way));
+      const forward = (chunk) => {
+        if (pair.dead) return;
+        observe(chunk);
+        to.write(chunk);
+      };
+      if (initial.length) forward(initial);
+      from.on('data', forward);
+    };
+    pass(mac, far, 'out', head);
+    pass(far, mac, 'in', rest);
+    far.on('error', () => far.destroy());
+    far.on('close', () => {
+      pairs.delete(pair);
+      if (!pair.dead) mac.destroy();
+    });
     mac.on('close', () => {
       note({ kind: 'closed' });
       pairs.delete(pair);
       far.destroy();
     });
-    far.on('close', done(mac));
-    for (const socket of [mac, far]) socket.on('error', () => {});
-  });
+  }
+}
+
+function tap() {
+  const pairs = new Set();
+  const server = tapServer(process.env.MEASURE_BROKER ?? 'https://broker.mesaai.dev', note, pairs);
   // A line gone with no close: both ends stay open here, and no byte passes any more.
   setInterval(() => {
     if (!existsSync(file('dead'))) return;
@@ -303,16 +360,22 @@ function tap() {
   return new Promise((ready) => server.listen(port, '127.0.0.1', ready));
 }
 
-const [mode, name] = process.argv.slice(2);
-if (mode === 'seed') {
-  if (existsSync(file('seed.json')) || existsSync(file('proj')) || existsSync(sessions))
-    throw new Error('seed needs a fresh measurement folder and a new profile');
-  seed();
-} else if (mode === 'agent') agent(name);
-else if (mode === 'tap') {
-  await tap();
-  console.log(`the tap is at http://127.0.0.1:${port}; leave it open, Ctrl-C stops it`);
-} else {
-  console.error('usage: seed | tap');
-  process.exit(2);
+if (import.meta.main) {
+  if (!profile || !/^[a-z0-9-]+$/.test(profile) || profile === 'default' || !dir) {
+    console.error('set MESA_PROFILE (a throwaway profile, not default) and MEASURE_DIR');
+    process.exit(2);
+  }
+  const [mode, name] = process.argv.slice(2);
+  if (mode === 'seed') {
+    if (existsSync(file('seed.json')) || existsSync(file('proj')) || existsSync(sessions))
+      throw new Error('seed needs a fresh measurement folder and a new profile');
+    seed();
+  } else if (mode === 'agent') agent(name);
+  else if (mode === 'tap') {
+    await tap();
+    console.log(`the tap is at http://127.0.0.1:${port}; leave it open, Ctrl-C stops it`);
+  } else {
+    console.error('usage: seed | tap');
+    process.exit(2);
+  }
 }
