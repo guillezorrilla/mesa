@@ -20,7 +20,7 @@ pub fn unknown(
     use crate::cli::output::Failure;
     use crate::shared::state::{Change, change_json};
     let retry = call.name == "tasks retry";
-    let checked = super::verification::before_change(call, file);
+    let (_, checked) = super::verification::before_change(call, file);
     let changed = change_json::<Value, Failure>(file, |current| {
         let (tasks, gates) = match checked(current) {
             Ok(read) => read,

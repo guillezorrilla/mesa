@@ -451,6 +451,11 @@ pub(crate) fn agent_record(mut record: Record) -> Record {
     record
 }
 
+/// Extra prose would become arguments to a slash command or skill.
+pub(crate) fn can_brief(goal: &str) -> bool {
+    !goal.starts_with(['/', '$'])
+}
+
 /// BRIEF_START: how a worker's brief begins.
 const BRIEF_START: &str = "[mesa] You are a worker started by session";
 
@@ -603,7 +608,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     let mut brief = false;
     if let (Some(g), Some(p)) = (&goal, &parent)
         && started
-        && !g.starts_with(['/', '$'])
+        && can_brief(g)
     {
         goal = Some(format!("{g}\n\n{}", worker_brief(p)));
         brief = true;

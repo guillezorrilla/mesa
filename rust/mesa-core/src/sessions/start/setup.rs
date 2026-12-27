@@ -52,7 +52,7 @@ pub fn line(argv: &[String], me: &[String]) -> String {
 pub fn noted_goal(goal: Option<&str>, setup: Option<&str>) -> Option<String> {
     let goal = goal.filter(|g| !g.is_empty())?;
     Some(match setup {
-        Some(s) if !goal.starts_with(['/', '$']) => format!(
+        Some(s) if super::open::can_brief(goal) => format!(
             "{goal}\n\nWorktree setup runs in your child Setup session {s} (mesa show {s} --json): check it before relying on what it installs."
         ),
         _ => goal.to_owned(),

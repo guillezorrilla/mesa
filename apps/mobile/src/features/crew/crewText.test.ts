@@ -49,6 +49,10 @@ test("a task's words name what it waits for, and its colour its turn", () => {
     ],
   };
   expect(taskWords(crew.tasks[2] as PhoneTask, crew)).toBe('Waits for Task b, an earlier task');
+  crew.tasks[0] = task('a', 'succeeded', { checksPending: true });
+  expect(taskWords(crew.tasks[2] as PhoneTask, crew)).toBe(
+    'Waits for Task a, Task b, an earlier task',
+  );
   expect(taskWords(crew.tasks[3] as PhoneTask, crew)).toBe('Waits for your decision');
   expect(taskWords(task('e', 'ready'), crew)).toBe('Ready to start');
   expect(taskWords(task('f', 'later'), crew)).toBe('later');

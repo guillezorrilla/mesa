@@ -74,7 +74,7 @@ pub(super) fn create(raw: &str) -> Result<Value, Failure> {
 
 pub(super) fn goal(task: &Value) -> String {
     let mut goal = task["spec"].as_str().unwrap_or_default().to_owned();
-    if task.get("criteria").is_some() {
+    if task.get("criteria").is_some() && crate::sessions::start::open::can_brief(&goal) {
         let id = task["id"].as_str().unwrap_or_default();
         goal.push_str(&format!("\n\nRead the acceptance criteria with mesa tasks show {id} --json. Attach checks with mesa report done --evidence (mesa help --agent report)."));
     }
@@ -128,6 +128,14 @@ pub(crate) fn prepare(call: &Call, id: Option<&str>, raw: &str) -> Result<Value,
         .ok_or_else(|| Failure::usage("evidence needs the worker's clean checkout"))?;
     let reviewer = caller.as_ref().and_then(|c| c.get("review"));
     let participant = caller.is_none() || task["worker"] == by || task["coordinator"] == by;
+    let folders = caller
+        .as_ref()
+        .map(|session| {
+            crate::receipts::record_scope::own_folders(call, session)
+                .and_then(Result::ok)
+                .ok_or_else(|| Failure::usage("cannot determine the session's evidence folders"))
+        })
+        .transpose()?;
     let mut seen = HashSet::new();
     let at = crate::shared::state::now_iso();
     for evidence in &mut results {
@@ -160,17 +168,24 @@ pub(crate) fn prepare(call: &Call, id: Option<&str>, raw: &str) -> Result<Value,
                 "criterion {n} needs evidence for {head}"
             )));
         }
-        // Preserve symlinks and .. so the OS opens the exact path supplied on every read.
-        let source = Path::new(evidence["source"].as_str().unwrap_or_default());
-        let path = if source.is_absolute() {
-            source.to_owned()
-        } else {
-            Path::new(&crate::shared::state::absolute(".")?).join(source)
-        };
-        let path = path
-            .to_str()
-            .ok_or_else(|| Failure::usage("invalid evidence path"))?;
-        let hash = snapshot.digest(path).ok_or_else(|| {
+        let source = evidence["source"].as_str().unwrap_or_default();
+        let path = std::fs::canonicalize(source)
+            .ok()
+            .and_then(|p| p.into_os_string().into_string().ok())
+            .filter(|p| p.encode_utf16().count() <= 4096)
+            .ok_or_else(|| {
+                Failure::usage(format!("criterion {n} needs an existing evidence file"))
+            })?;
+        if let Some(roots) = &folders
+            && !roots
+                .iter()
+                .any(|root| crate::skills::service::inside(&path, root) == Some(true))
+        {
+            return Err(Failure::usage(
+                "a session reads evidence only from its own folders",
+            ));
+        }
+        let hash = snapshot.digest(&path).ok_or_else(|| {
             Failure::usage(format!(
                 "criterion {n} needs a readable, nonempty file up to 8 MiB"
             ))

@@ -32,6 +32,7 @@ export const phoneTask = z.object({
   /** A task state (CONTEXT.md, Task graph), as a string like a session state. */
   state: z.string(),
   deps: z.array(z.string()),
+  checksPending: z.boolean().optional(),
   worker: z.string().optional(),
   /** The task a follow-up gives its worker more work on (mesa worker --follow). */
   follows: z.string().optional(),

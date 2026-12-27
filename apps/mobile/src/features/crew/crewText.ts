@@ -66,7 +66,9 @@ export function taskWords(task: PhoneTask, crew: Pick<PhoneCrew, 'tasks'>) {
   if (task.state !== 'pending') return lookOf(task.state).words;
   const waits = task.deps.flatMap((id) => {
     const dep = crew.tasks.find((each) => each.id === id);
-    return dep?.state === 'succeeded' ? [] : [dep?.title ?? 'an earlier task'];
+    return dep?.state === 'succeeded' && !dep.checksPending
+      ? []
+      : [dep?.title ?? 'an earlier task'];
   });
   return waits.length ? `Waits for ${waits.join(', ')}` : 'Waiting';
 }

@@ -42,9 +42,13 @@ impl Snapshot {
             .entry(path.to_owned())
             .or_insert_with(|| {
                 const MAX: u64 = 8 * 1024 * 1024;
+                // The authorized canonical path must still resolve to itself on each read.
+                if std::fs::canonicalize(path).ok()?.to_str()? != path {
+                    return None;
+                }
                 let file = std::fs::File::options()
                     .read(true)
-                    .custom_flags(libc::O_NONBLOCK)
+                    .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
                     .open(path)
                     .ok()?;
                 let meta = file.metadata().ok()?;
@@ -144,7 +148,10 @@ fn deps(tasks: &[Value], wanted: impl Fn(&Value) -> bool) -> HashSet<String> {
 pub(super) fn before_change<'a>(
     call: &'a Call,
     path: &'a Path,
-) -> impl FnOnce(Option<&Value>) -> Result<file::TasksAndGates, crate::cli::output::Failure> + 'a {
+) -> (
+    bool,
+    impl FnOnce(Option<&Value>) -> Result<file::TasksAndGates, crate::cli::output::Failure> + 'a,
+) {
     let checked = super::commands::peek(path)
         .and_then(|(tasks, _)| file::settle(call, tasks))
         .map(|tasks| {
@@ -168,7 +175,8 @@ pub(super) fn before_change<'a>(
             }
             checked
         });
-    move |current| {
+    let verified = checked.as_ref().is_ok_and(|rows| !rows.is_empty());
+    (verified, move |current| {
         let (mut tasks, gates) = file::settled_file(call, path, current)?;
         let checked = checked?;
         if checked.is_empty() {
@@ -187,7 +195,7 @@ pub(super) fn before_change<'a>(
             }
         }
         Ok((file::with_states(tasks), gates))
-    }
+    })
 }
 
 pub(super) fn for_ready(

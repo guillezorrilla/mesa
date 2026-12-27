@@ -70,12 +70,17 @@ fn criteria_follow_the_tested_revision() {
         git(&project, &["commit", "--allow-empty", "-m", "Chart"]);
         git(&project, &["rev-parse", "HEAD"]).trim().to_owned()
     };
+    live.write(".config/git/ignore", "checks.txt\nchart.log\n");
     let first = commit();
-    live.write("checks.txt", "Empty input rejected. Noon labels remain.");
+    std::fs::write(
+        project.join("checks.txt"),
+        "Empty input rejected. Noon labels remain.",
+    )
+    .unwrap();
     live.write("chart.png", "image");
     let evidence = |n: u8, rev: &str, outcome: &str| {
         json!({
-            "criterion": n, "result": outcome, "revision": rev, "source": live.home.join("checks.txt"),
+            "criterion": n, "result": outcome, "revision": rev, "source": project.join("checks.txt"),
             "assertion": if n == 1 { "Empty input rejected" } else { "Noon labels remain" }
         })
     };
@@ -95,6 +100,9 @@ fn criteria_follow_the_tested_revision() {
         );
         assert_eq!(said["error"]["code"], "usage", "{said}");
     };
+    let mut outside = pass(1, &first);
+    outside["source"] = json!(live.home.join("chart.png"));
+    refuse(outside, worker);
     // A follow-up can be queued before this worker reports on its current criteria.
     let mut queued = record.clone();
     queued["task"] = json!("t-follow");
@@ -159,10 +167,10 @@ fn criteria_follow_the_tested_revision() {
     }
     refuse(pass(2, &"f".repeat(40)), &[]);
     let mut missing = pass(1, &first);
-    missing["source"] = json!(live.home.join("missing/../checks.txt"));
+    missing["source"] = json!(project.join("missing/../checks.txt"));
     refuse(missing, &[]);
     let mut trailing = pass(1, &first);
-    trailing["source"] = json!(live.home.join("checks.txt "));
+    trailing["source"] = json!(project.join("checks.txt "));
     refuse(trailing, &[]);
     let mut large = pass(1, &first);
     let log = live.home.join("large.log");
@@ -180,7 +188,7 @@ fn criteria_follow_the_tested_revision() {
     let reviewer = &[("MESA_SESSION_ID", "cccccccc")];
     live.session(
         "cccccccc",
-        json!({"review":{"pr":11,"round":1,"mode":"drafts","head":first}}),
+        json!({"cwd":project,"review":{"pr":11,"round":1,"mode":"drafts","head":first}}),
     );
     let review = live.json(
         &[
@@ -196,12 +204,21 @@ fn criteria_follow_the_tested_revision() {
     assert_eq!(review["criteria"][1]["evidence"]["revision"], first);
     assert_eq!(review["criteria"][1]["evidence"]["by"], "cccccccc");
     assert_eq!(show(&dep)["state"], "ready");
-    live.write("checks.txt", "Changed results");
+    std::fs::write(project.join("checks.txt"), "Changed results").unwrap();
     pending();
-    std::fs::remove_file(live.home.join("checks.txt")).unwrap();
+    std::fs::remove_file(project.join("checks.txt")).unwrap();
     assert_eq!(show(&task)["criteria"][0]["status"], "stale");
     refuse(pass(1, &first), &[]);
-    live.write("checks.txt", "Empty input rejected. Noon labels remain.");
+    live.write("outside.txt", "Empty input rejected. Noon labels remain.");
+    std::os::unix::fs::symlink(live.home.join("outside.txt"), project.join("checks.txt")).unwrap();
+    pending();
+    refuse(pass(1, &first), worker);
+    std::fs::remove_file(project.join("checks.txt")).unwrap();
+    std::fs::write(
+        project.join("checks.txt"),
+        "Empty input rejected. Noon labels remain.",
+    )
+    .unwrap();
     assert_eq!(show(&dep)["state"], "ready");
     let next = commit();
     assert_eq!(show(&last)["dependencies"][0]["state"], "pending");
@@ -233,7 +250,6 @@ fn criteria_follow_the_tested_revision() {
         &project,
         &["clone", "--quiet", ".", other.to_str().unwrap()],
     );
-    live.write(".config/git/ignore", "chart.log\n");
     std::fs::write(project.join("chart.log"), "local output").unwrap();
     assert_eq!(show(&dep)["state"], "ready");
     std::fs::write(project.join("untracked"), "dirty").unwrap();

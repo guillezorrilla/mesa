@@ -107,8 +107,12 @@ pub(crate) fn taken(
         return Ok(Report::Goes(with_verdict(report, &name, last)));
     }
     // One report waits for a pull request: that of another session goes to its parent now.
-    let other = store::last(&all, project, number)
-        .filter(|last| store::waits(last) && last["author"]["session"] != child["id"]);
+    let other = store::last(&all, project, number).filter(|last| {
+        store::waits(last)
+            && (last["author"]["session"] != child["id"]
+                || (last["report"].get("evidence").is_some()
+                    && last["report"]["task"] != report["task"]))
+    });
     if let Some(other) = other {
         let reason = format!("session {} reported on it since", str_of(&child, "id"));
         let_go(call, other, &reason)?;

@@ -461,8 +461,9 @@ pub(super) fn held_evidence_survives_a_follow_up() {
         "criteria":[{"text":"Alarm rings","kind":"test","required":true,"status":"unchecked"}]});
     let file = ".mesa/default/tasks.json";
     live.write(file, &json!({"tasks":[task],"gates":[]}).to_string());
-    live.write("alarm.txt", "Rang at noon");
-    let result = json!([{"criterion":1,"result":"passed","revision":head.trim(),"source":live.home.join("alarm.txt"),"assertion":"Rang at noon"}]);
+    live.write(".config/git/ignore", "alarm.txt\n");
+    std::fs::write(tree.join("alarm.txt"), "Rang at noon").unwrap();
+    let result = json!([{"criterion":1,"result":"passed","revision":head.trim(),"source":tree.join("alarm.txt"),"assertion":"Rang at noon"}]);
     let inside_worker = inside("work0001");
     let reported = live.json(
         &[
@@ -492,6 +493,8 @@ pub(super) fn held_evidence_survives_a_follow_up() {
     let show = |id: &str| live.json(&["tasks", "show", id, "--json"], &[])["data"].clone();
     assert_eq!(show("t-after")["state"], "failed");
     assert_eq!(show("t-tide")["state"], "running");
+    // Another completion on the same PR replaces the advisor entry, not the original check.
+    live.json(&["report", "done", URL, "--json"], &inside_worker);
     record(&live, &home_of(&live, "advisor"), "signed-off");
     let task = show("t-tide");
     assert_eq!(task["state"], "succeeded");

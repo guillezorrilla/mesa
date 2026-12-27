@@ -17,7 +17,7 @@ use crate::tasks::file::{failed_start, next_file, settled_file, valid, with_gate
 /// The claim's checks, before the worker's own: core's not_found or not-ready refusal, or the
 /// task's spec.
 pub fn ready(call: &Call, file: &Path, id: &str) -> Option<Result<String, ExitCode>> {
-    let checked = super::verification::before_change(call, file);
+    let (_, checked) = super::verification::before_change(call, file);
     let read =
         change_json::<(), Result<String, Failure>>(file, |current| {
             // Nothing written: the file stays as it is read.
@@ -44,29 +44,42 @@ pub fn start(
 ) -> Option<ExitCode> {
     let json = call.json;
     let started_at = now_iso();
-    let checked = super::verification::before_change(call, file);
-    let claimed = change_json::<Value, Failure>(file, |current| {
-        let (tasks, gates) = match checked(current) {
-            Ok(read) => read,
-            Err(failure) => return Change::Fail(failure),
+    let claim = || {
+        let (verified, checked) = super::verification::before_change(call, file);
+        let take = |current: Option<&Value>| {
+            let (tasks, gates) = match checked(current) {
+                Ok(read) => read,
+                Err(failure) => return Change::Fail(failure),
+            };
+            let task = match claimable(&tasks, &gates, id) {
+                Ok(task) => task.clone(),
+                Err(refusal) => return Change::Fail(refusal),
+            };
+            let tasks: Vec<Value> = tasks
+                .into_iter()
+                .map(|mut t| {
+                    if t["id"] == id {
+                        t["state"] = json!("running");
+                        t["startedAt"] = json!(started_at);
+                    }
+                    t
+                })
+                .collect();
+            Change::Next(written(next_file(tasks, gates)), task)
         };
-        let task = match claimable(&tasks, &gates, id) {
-            Ok(task) => task.clone(),
-            Err(refusal) => return Change::Fail(refusal),
-        };
-        let tasks: Vec<Value> = tasks
-            .into_iter()
-            .map(|mut t| {
-                if t["id"] == id {
-                    t["state"] = json!("running");
-                    t["startedAt"] = json!(started_at);
-                }
-                t
-            })
-            .collect();
-        Change::Next(written(next_file(tasks, gates)), task)
-    })
-    .unwrap_or_else(|| Err(crate::profile::fresh::unchanged(file)));
+        if verified {
+            crate::shared::state::change_json_now(file, take)
+        } else {
+            change_json(file, take)
+        }
+    };
+    // A snapshot taken before waiting for the lock cannot authorize a later start.
+    let claimed = claim()
+        .or_else(|| {
+            drop(crate::shared::state::Lock::take_file(file)?);
+            claim()
+        })
+        .unwrap_or_else(|| Err(crate::profile::fresh::unchanged(file)));
     let before = match claimed {
         Ok(task) => task,
         Err(failure) => return Some(failure.answer(json)),

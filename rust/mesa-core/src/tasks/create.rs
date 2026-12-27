@@ -78,7 +78,7 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
     }
     let id = format!("t-{}", short_id());
     let at = now_iso();
-    let checked = super::verification::before_change(call, file);
+    let (_, checked) = super::verification::before_change(call, file);
     let made = change_json::<Value, Failure>(file, |current| {
         let (mut tasks, gates) = match checked(current) {
             Ok(read) => read,
