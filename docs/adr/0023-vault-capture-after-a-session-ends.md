@@ -85,3 +85,7 @@ Evidence: `packages/core/src/vault/capture/capture.test.ts`, a transcript past i
 A decision that a session changed, but that another session had saved, stayed in the vault beside the new one, and both read as current. A capture's decision may now name it, `supersedes: <path>`: the earlier note keeps its text and links the new one, and search and context leave it out. The skill asks for it only when the conversation clearly settled the change. The refusals are those of `mesa vault save decision --supersedes`; one that is refused does not fail the capture, since the new decision is still worth keeping: the earlier note stays as it was, and the receipt says why.
 
 Evidence: `rust/mesa-cli/tests/app_vault_supersede.rs`.
+
+## Amended 2026-12-27: capture with the session's agent
+
+Automatic and manual captures pass the agent of the session whose transcript they read. This keeps a Codex conversation on Codex even when the project defaults to Claude. An unavailable agent fails the capture without sending the transcript to a different provider. The existing model choice within each agent still applies. The two capture cases in `rust/mesa-cli/tests/app_vault.rs` exercise a Codex session with only Codex installed.

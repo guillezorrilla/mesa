@@ -68,7 +68,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         skill: "vault-capture",
         project: None,
         session: Some(id),
-        agent: None,
+        agent: about["agent"].as_str(),
         args: &[],
         input: Some(input.text),
         code: None,

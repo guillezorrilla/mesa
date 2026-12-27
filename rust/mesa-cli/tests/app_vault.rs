@@ -2,7 +2,9 @@
 
 use crate::common;
 
+use common::bots::{mesa, record};
 use common::case;
+use serde_json::json;
 
 #[test]
 fn example_048_vault() {
@@ -506,4 +508,50 @@ fn vault_status_json() {
 #[test]
 fn vault_status_text() {
     case("vault-status-text", &["vault", "status"], 0);
+}
+
+fn codex_conversation() -> common::Live {
+    let live = common::Live::new();
+    let thread = "c0ffee00-0000-4000-8000-000000000001";
+    live.session(
+        "a1b2c3d4",
+        json!({"agent":"codex", "agentSessionId":thread, "goal":"Check the tide"}),
+    );
+    let path = format!(".codex/sessions/2026/01/01/rollout-2026-01-01T10-00-00-{thread}.jsonl");
+    let line = json!({"timestamp":"2026-01-01T10:00:01Z", "type":"response_item",
+        "payload":{"type":"message","role":"assistant","content":"The tide is in."}});
+    live.write(&path, &format!("{line}\n").repeat(10));
+    live.tool(
+        "codex",
+        r#"case "$1" in
+  --version) echo 'codex-cli 0.179.0' ;;
+  exec) cat >/dev/null
+    echo '{"type":"thread.started","thread_id":"t"}'
+    echo '{"type":"item.completed","item":{"type":"agent_message","text":"[]"}}'
+    echo '{"type":"turn.completed","usage":{}}' ;;
+  *) exit 1 ;;
+esac"#,
+    );
+    live
+}
+
+#[test]
+fn manual_capture_uses_the_session_agent() {
+    let live = codex_conversation();
+    let done = mesa(&live, &["vault", "capture", "a1b2c3d4"], &[]);
+    assert_eq!(done["ok"], true, "{done}");
+}
+
+#[test]
+fn automatic_capture_uses_the_session_agent() {
+    let live = codex_conversation();
+    let env = [("MESA_SESSION_ID", "a1b2c3d4")];
+    let event = r#"{"session_id":"c0ffee00-0000-4000-8000-000000000001","hook_event_name":"Stop"}"#;
+    let (status, out, err) = live.run(&["hook", "codex"], event, &env);
+    assert_eq!(status, Some(0), "{out}{err}");
+    let session = record(&live, "a1b2c3d4");
+    let run = session["capture"]["run"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{session}"));
+    assert_eq!(record(&live, run)["agent"], "codex");
 }
