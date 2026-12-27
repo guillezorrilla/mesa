@@ -204,12 +204,7 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
             )?;
             return Ok(json!({"status": "queued"}));
         }
-        let status = if check.verdict == "block" {
-            "blocked"
-        } else {
-            "ask"
-        };
-        return Ok(json!({"status": status, "reason": check.reason}));
+        // The normal send gate records the refusal and its decision in the receipt.
     }
     let sent = if terminal {
         let words: &[&str] = if yes { &["type", "--yes"] } else { &["type"] };
