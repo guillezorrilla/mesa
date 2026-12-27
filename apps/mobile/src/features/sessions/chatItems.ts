@@ -9,6 +9,8 @@ export type ChatItem = {
   segments: ReplySegment[];
   /** The agent's reply's revision, to quote it. */
   reply?: string;
+  footer?: Reply['footer'];
+  streaming?: boolean;
   /** Sent from this screen and still on its way. */
   sending?: boolean;
   /** What the agent did in one gap between messages, oldest first: a run of steps, not a reply. */
@@ -32,22 +34,25 @@ type Reply = PhoneDetail['replies'][number];
 type Run = { run: PhoneStep[]; at: string | null };
 
 /**
- * The Mac's replies (newest first) with the agent's steps between them: each gap's steps as one
- * run, after the replies newer than them and before that gap's prompts, which came first.
+ * Structured runs can fall between prompts. Without a message count, place a run by agent
+ * replies alone, after the prompts that led to it in the oldest-first conversation.
  */
 function withSteps(replies: Reply[], steps: PhoneStep[]): (Reply | Run)[] {
-  const gap = (newer: number, at: string | null) => {
-    const run = steps.filter((step) => step.newer === newer).reverse();
+  const gap = (position: number, at: string | null, newer?: number) => {
+    const run = steps
+      .filter((step) =>
+        step.newerMessages === undefined ? step.newer === newer : step.newerMessages === position,
+      )
+      .reverse();
     return run.length ? [{ run, at }] : [];
   };
-  const out: (Reply | Run)[] = [...gap(0, null)];
+  const out: (Reply | Run)[] = [...gap(0, null, 0)];
   let agent = 0;
-  for (const reply of replies) {
+  for (const [index, reply] of replies.entries()) {
     out.push(reply);
-    if (reply.from === 'agent') {
-      agent += 1;
-      out.push(...gap(agent, reply.at));
-    }
+    const fromAgent = reply.from === 'agent';
+    if (fromAgent) agent += 1;
+    out.push(...gap(index + 1, reply.at, fromAgent ? agent : undefined));
   }
   return out;
 }
@@ -85,6 +90,8 @@ export function chatItems(
               from: r.from,
               at: r.at,
               segments: r.segments,
+              footer: r.footer,
+              streaming: r.streaming,
               ...(r.from === 'agent' ? { reply: r.id } : {}),
             },
       ),

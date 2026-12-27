@@ -35,3 +35,11 @@ pnpm exec vitest run apps/desktop/src/features/sessions/chat/ChatPanel.test.tsx 
 ```
 
 The coordinator's guided checks with the owner on live accounts and spoken VoiceOver output are pending. These fixtures use no live agent account.
+
+## On iPhone
+
+Tap the magnifier beside Back to search the messages and work summaries on the phone. The arrows move between matches. Tap the pin in Find to narrow the results to pinned messages. The phone loads at most 20 recent replies. Older history stays on the Mac.
+
+Under a message, copy its Markdown, quote it into your current draft or pin it on this phone. On a reply, the code button switches between Markdown and formatted text. Hold Quote to open the line picker. The phone reconstructs code fences from the Mac's segments, so the original fence style and language tag can differ.
+
+Open a work summary for its steps. Tap a command to read its output and, when available, its input. Edits and failures remain visible when the summary closes. Tap the plan to inspect its checklist. Step details travel only when opened. Model, time and token counts appear when the Structured session provides them.

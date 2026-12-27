@@ -2,6 +2,7 @@ import type { PhoneDetail } from '@mesa/core/phone';
 import { View } from 'react-native';
 import { LiveLine } from '../steps/LiveLine';
 import type { Live } from '../steps/liveOf';
+import { PlanProgress } from './chat/PlanProgress';
 import { QueuedList } from './QueuedList';
 
 /**
@@ -18,8 +19,10 @@ export function ChatBottom({
   onChange: () => void;
 }) {
   const { row } = detail;
+  const plan = detail.steps?.find((step) => step.plan?.length)?.plan;
   return (
     <View className="gap-4 px-4 pt-4 pb-3">
+      {plan ? <PlanProgress plan={plan} /> : null}
       {live ? <LiveLine step={live.step} /> : null}
       {detail.queued.length ? (
         <QueuedList id={row.id} queued={detail.queued} onChange={onChange} />

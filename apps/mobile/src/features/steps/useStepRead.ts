@@ -8,7 +8,7 @@ import { useMac } from '../mac/useMac';
 export function useStepRead(id: string, step: string) {
   const link = useMac();
   const [read] = useState(
-    (): Promise<{ text: string } | { error: string }> =>
+    (): Promise<{ text: string; input?: string } | { error: string }> =>
       link.call({ method: 'step', id, step }).catch((error: Error) => ({ error: error.message })),
   );
   return read;

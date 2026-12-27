@@ -5,8 +5,17 @@ import { z } from 'zod';
 
 const placed = {
   id: z.string(),
+  visible: z.boolean().optional(),
+  elapsedMs: z.number().optional(),
+  quietAt: z.number().optional(),
+  startedAt: z.string().optional(),
+  plan: z
+    .array(z.object({ text: z.string(), status: z.enum(['pending', 'in_progress', 'completed']) }))
+    .optional(),
   /** How many of the detail's agent replies are newer, which places it among them. */
   newer: z.number().int().nonnegative(),
+  /** Structured chat also counts newer prompts, so a mid-turn message separates two runs. */
+  newerMessages: z.number().int().nonnegative().optional(),
 };
 
 /**
@@ -41,5 +50,5 @@ export const stepCalls = [
 ] as const;
 
 export const stepResults = {
-  step: z.object({ text: z.string() }),
+  step: z.object({ text: z.string(), input: z.string().optional() }),
 };

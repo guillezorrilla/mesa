@@ -62,6 +62,22 @@ export const phoneDetail = z.object({
       id: z.string(),
       at: z.string().nullable(),
       segments: z.array(replySegment),
+      streaming: z.boolean().optional(),
+      footer: z
+        .object({
+          model: z.string().optional(),
+          elapsedMs: z.number().optional(),
+          error: z.string().optional(),
+          usage: z
+            .object({
+              inputTokens: z.number().optional(),
+              outputTokens: z.number().optional(),
+              cacheCreationTokens: z.number().optional(),
+              cacheReadTokens: z.number().optional(),
+            })
+            .optional(),
+        })
+        .optional(),
       from: z.enum(['agent', 'you']).default('agent'),
     }),
   ),

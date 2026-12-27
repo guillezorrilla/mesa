@@ -1,3 +1,4 @@
+import { callResults } from '@mesa/core/phone';
 import { expect, test } from 'vitest';
 import { chatItems, newSince } from './chatItems';
 
@@ -59,6 +60,38 @@ test('the new count is how many messages came after the last one seen', () => {
   expect(newSince(['older', 'a', 'b'], 'b')).toBe(0);
   expect(newSince(['a'], undefined)).toBe(0);
   expect(newSince(['a'], 'gone')).toBe(0);
+});
+
+test('Structured work stays on each side of a mid-turn prompt, with reply counts as a fallback', () => {
+  const detail = callResults.session.parse({
+    row: {
+      id: 's',
+      title: 'Garden',
+      project: null,
+      state: 'working',
+      since: '2026-12-25T10:00:00Z',
+      context: null,
+      unread: false,
+    },
+    goal: null,
+    tail: [],
+    replies: [reply('done', null), reply('check', null, 'you'), reply('start', null, 'you')],
+    steps: [
+      { type: 'thought', id: 'b', line: 'Checking', newer: 1, newerMessages: 1 },
+      { type: 'thought', id: 'a', line: 'Starting', newer: 1, newerMessages: 2 },
+    ],
+  });
+  const order = (steps: typeof detail.steps) =>
+    chatItems(detail.replies, [], steps).map(
+      (item) => item.steps?.[0]?.id ?? item.segments[0]?.text,
+    );
+  expect(order(detail.steps)).toEqual(['start', 'a', 'check', 'b', 'done']);
+  expect(order([{ type: 'thought', id: 'a', line: 'Starting', newer: 1 }])).toEqual([
+    'start',
+    'check',
+    'a',
+    'done',
+  ]);
 });
 
 test("the agent's steps sit in their gap as one run each, after the prompt that asked", () => {

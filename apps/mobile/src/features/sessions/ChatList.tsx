@@ -1,5 +1,7 @@
-import type { ReactElement } from 'react';
+import { type ReactElement, useState } from 'react';
 import { FlatList, View } from 'react-native';
+import { FindBar } from './chat/FindBar';
+import { usePins } from './chat/usePins';
 import type { ChatItem } from './chatItems';
 import { JumpButton } from './JumpButton';
 import { MessageRow } from './MessageRow';
@@ -13,6 +15,9 @@ import { useTailFollow } from './useTailFollow';
 export function ChatList({
   id,
   items,
+  finding,
+  agent,
+  older,
   now,
   top,
   bottom,
@@ -20,22 +25,51 @@ export function ChatList({
 }: {
   id: string;
   items: ChatItem[];
+  finding: boolean;
+  agent?: string;
+  older?: () => void;
   now: number;
   top: ReactElement;
   bottom: ReactElement;
   onTop: () => void;
 }) {
+  const { pinned } = usePins(id);
+  const [target, setTarget] = useState<string>();
+  if (!finding && target !== undefined) setTarget(undefined);
   const tail = useTailFollow<ChatItem>(
     items.map((item) => item.key),
     onTop,
   );
   return (
     <View className="flex-1 bg-background">
+      {finding ? (
+        <FindBar
+          items={items}
+          pinned={pinned}
+          selected={target}
+          older={older}
+          visit={(index) => {
+            setTarget(index === undefined ? undefined : items[index]?.key);
+            if (index !== undefined) tail.visit(index);
+          }}
+        />
+      ) : null}
       <FlatList
         ref={tail.list}
         data={items}
         keyExtractor={(item) => item.key}
-        renderItem={({ item }) => <MessageRow id={id} item={item} now={now} />}
+        renderItem={({ item }) => (
+          <MessageRow
+            id={id}
+            item={item}
+            now={now}
+            agent={agent}
+            selected={finding && target === item.key}
+          />
+        )}
+        onScrollToIndexFailed={({ index, averageItemLength }) =>
+          tail.list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false })
+        }
         ListHeaderComponent={top}
         ListFooterComponent={bottom}
         // Away from the bottom, the first message shown holds still as older ones arrive above

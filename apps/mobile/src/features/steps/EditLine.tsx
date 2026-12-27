@@ -29,7 +29,7 @@ export function EditLine({ id, step }: { id: string; step: Extract<PhoneStep, { 
         accessibilityRole="button"
         accessibilityLabel={`Edited ${step.path}, ${step.added} added, ${step.removed} removed`}
         accessibilityHint="Opens its diff"
-        className="min-h-[26px] flex-row items-center gap-2 active:opacity-70"
+        className="min-h-11 flex-row items-center gap-2 active:opacity-70"
       >
         <Icon
           as={FilePen}

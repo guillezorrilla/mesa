@@ -42,6 +42,10 @@ export function useTailFollow<T>(keys: string[], onTop: () => void) {
     list,
     away: seen !== undefined,
     fresh: newSince(keys, seen),
+    visit: (index: number) => {
+      follow(false);
+      list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.1 });
+    },
     jump: () => {
       follow(true);
       list.current?.scrollToEnd({ animated: true });
