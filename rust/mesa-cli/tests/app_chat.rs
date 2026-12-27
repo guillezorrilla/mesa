@@ -645,4 +645,17 @@ echo 'Illuminate the lamp.'
     for action in ["rewrite", "summary", "aside"] {
         assert_eq!(ask(action), json!({"text":"Illuminate the lamp."}));
     }
+    // A paused Home can still be idle. Reminders must never enter its held messages.
+    common::bots::scout(&live);
+    live.json(&["bots", "pause", "scout", "--json"], &[]);
+    live.session("home0001", json!({"view":"structured","bot":"scout"}));
+    let (status, out, err) = live.run(
+        &["chat", "home0001", "--action", "--json"],
+        r#"{"id":"goal-1","action":"remind","text":"Check progress"}"#,
+        &[],
+    );
+    assert_ne!(status, Some(0));
+    assert!(out.contains("scout is paused"), "{out} {err}");
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
+    assert_eq!(shown["data"]["waiting"], json!([]), "{shown}");
 }
