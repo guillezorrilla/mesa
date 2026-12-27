@@ -66,6 +66,10 @@ fn no_secret(call: &Call, id: &str, text: &str, tokens: &Tokens) -> Result<(), F
     Err(Failure::new("guardrail_blocked", message))
 }
 
+pub(crate) fn lock(file: &Path, tries: u32) -> Option<Lock> {
+    Lock::wait(&file.with_file_name("slack-reply.lock"), tries, 100)?.ok()
+}
+
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     settings::connected(call)?;
     let id = call.arg("ask");
@@ -82,9 +86,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         return Err(Failure::usage(message));
     }
     // One answer at a time: a second to the same ask reads that it is answered.
-    let lock = Path::new(&crate::profile::context::path_of(call, "root")).join("slack-reply.lock");
-    let _lock = Lock::wait(&lock, 1200, 100)
-        .and_then(Result::ok)
+    let _lock = lock(&file, 1200)
         .ok_or_else(|| Failure::new("locked", "another answer is being posted; try again"))?;
     let mention = mine(call, &file, id)?;
     let tokens = tokens::of(call)?.ok_or_else(settings::not_connected)?;

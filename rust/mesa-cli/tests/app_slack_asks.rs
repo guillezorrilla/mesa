@@ -330,6 +330,7 @@ fn a_long_answer_goes_as_numbered_messages_one_a_second_past_a_rate_limit() {
     let (live, slack) = asked();
     let _listener = slack.listen(&live);
     let (ask, home, env) = one_sent(&live, &slack);
+    hook(&live, &home, "UserPromptSubmit");
     slack.limits("chat.postMessage", 2);
     let answer = ["a", "b", "c"].map(|c| c.repeat(3000)).join("\n\n");
     let started = std::time::Instant::now();
