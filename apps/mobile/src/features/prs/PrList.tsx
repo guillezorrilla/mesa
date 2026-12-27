@@ -10,6 +10,7 @@ import { StateDot } from '@/components/StateDot';
 import { Text } from '@/components/ui/text';
 import { ALL, keptChoice } from '@/lib/keptChoice';
 import { useKept } from '@/lib/useKept';
+import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import type { MacRead } from '../mac/tryCall';
 import { PrRow } from './PrRow';
 import { bucketChoices, groupPrs } from './prGroups';
@@ -30,7 +31,7 @@ export function PrList({
   refreshing: boolean;
   onRefresh: () => void;
 }) {
-  const { result, error } = use(answer);
+  const { result, error, keptAt } = use(answer);
   const now = Date.now();
   const [kept, setBucket] = useKept('prs.bucket');
   const sections = groupPrs(result?.prs ?? []);
@@ -50,9 +51,9 @@ export function PrList({
           {choices.length ? (
             <CountChips label="Status" choices={choices} value={bucket} onChange={setBucket} />
           ) : null}
-          {error || result?.problems.length ? (
+          {error || keptAt || result?.problems.length ? (
             <View className="gap-2 px-4 pb-2">
-              {error ? <ErrorNote text={error} /> : null}
+              {error ? <ErrorNote text={error} /> : <UpdatedLine at={keptAt} />}
               {result?.problems.map((problem) => (
                 <Text key={problem} variant="muted">
                   {problem}

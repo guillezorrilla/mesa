@@ -5,7 +5,7 @@ import {
   type PhoneWorker,
   WAITING_STATES,
 } from '@mesa/core/phone';
-import { workersText } from '../sessions/crewWords';
+import { workersText } from '../sessions/blocks/crewWords';
 import { needsYou } from '../sessions/sessionState';
 
 // How the phone reads a crew (CONTEXT.md, Crew): a worker's report, the task graph's order and

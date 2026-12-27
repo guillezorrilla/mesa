@@ -1,13 +1,13 @@
 import type { PhonePairing } from '@mesa/core/phone';
+import { router } from 'expo-router';
 import Monitor from 'lucide-react-native/icons/monitor';
 import { Suspense } from 'react';
 import { View } from 'react-native';
 import { BusyLine } from '@/components/BusyLine';
+import { CardGroup } from '@/components/CardGroup';
 import { InfoRow } from '@/components/InfoRow';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
-import { Separator } from '@/components/ui/separator';
 import { Text } from '@/components/ui/text';
 import { macLabel } from '../mac/macLabel';
 import { useMacPath } from '../mac/useMacPath';
@@ -29,19 +29,29 @@ export function MacCard({ pairing }: { pairing: PhonePairing }) {
   const name = macLabel(pairing);
   const path = useMacPath(pairing.pairingId);
   return (
-    <Card className="gap-3 py-4">
-      <CardHeader className="flex-row items-center gap-2.5 px-4">
-        <Icon as={Monitor} className="size-5 text-state-idle" />
-        <CardTitle numberOfLines={1} className="flex-1 text-lg">
-          {name}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="gap-2 px-4">
+    <CardGroup>
+      <View className="gap-2 px-4 py-3">
+        <View className="flex-row items-center gap-2.5">
+          <Icon as={Monitor} className="size-5 text-state-idle" />
+          <Text numberOfLines={1} className="flex-1 text-lg font-semibold">
+            {name}
+          </Text>
+        </View>
         <Suspense fallback={<BusyLine label="Asking the broker..." />}>
           <MacSeenLine info={info} />
         </Suspense>
-        <Separator />
-        {path ? <MacPathRow path={path} /> : null}
+      </View>
+      {path ? (
+        <View className="px-4">
+          <MacPathRow
+            path={path}
+            onPress={() =>
+              router.push({ pathname: '/connection', params: { mac: pairing.pairingId } })
+            }
+          />
+        </View>
+      ) : null}
+      <View className="gap-2 px-4 py-3">
         <InfoRow label="Pairing" value={pairing.pairingId} />
         <View className="flex-row gap-2 pt-1">
           <Button size="sm" variant="secondary" disabled={checking} onPress={refresh}>
@@ -49,7 +59,7 @@ export function MacCard({ pairing }: { pairing: PhonePairing }) {
           </Button>
           <UnpairButton name={name} onUnpair={() => forget(pairing.pairingId)} />
         </View>
-      </CardContent>
-    </Card>
+      </View>
+    </CardGroup>
   );
 }

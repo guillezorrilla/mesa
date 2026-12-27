@@ -7,7 +7,7 @@ import { StateMarks } from '@/components/StateMarks';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
-import { byUrgency } from '../sessions/crewWords';
+import { byUrgency } from '../sessions/blocks/crewWords';
 import { stateColor } from '../sessions/sessionState';
 import { CrewPanel } from './CrewPanel';
 import { crewLine } from './crewText';

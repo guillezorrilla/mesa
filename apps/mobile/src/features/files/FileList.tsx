@@ -4,6 +4,7 @@ import File from 'lucide-react-native/icons/file';
 import Folder from 'lucide-react-native/icons/folder';
 import { use } from 'react';
 import { Pressable, View } from 'react-native';
+import { CardGroup } from '@/components/CardGroup';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -36,24 +37,26 @@ export function FileList({
     <View>
       {error ? <ErrorNote text={error} /> : null}
       {folder ? <Text variant="muted">{folder}</Text> : null}
-      {rows.map((row) => (
-        <Pressable
-          key={`${row.name}:${row.path}`}
-          accessibilityRole="button"
-          accessibilityLabel={entryLabel(row)}
-          onPress={() =>
-            row.dir
-              ? onOpen(row.path)
-              : router.push({ pathname: '/agents/file', params: { id, path: row.path } })
-          }
-          className="min-h-11 flex-row items-center gap-3 active:bg-accent"
-        >
-          <Icon as={row.dir ? Folder : File} className="size-4 text-muted-foreground" />
-          <Text numberOfLines={1} className="flex-1 font-mono text-sm">
-            {row.name}
-          </Text>
-        </Pressable>
-      ))}
+      <CardGroup>
+        {rows.map((row) => (
+          <Pressable
+            key={`${row.name}:${row.path}`}
+            accessibilityRole="button"
+            accessibilityLabel={entryLabel(row)}
+            onPress={() =>
+              row.dir
+                ? onOpen(row.path)
+                : router.push({ pathname: '/agents/file', params: { id, path: row.path } })
+            }
+            className="min-h-11 flex-row items-center gap-3 px-4 active:bg-accent"
+          >
+            <Icon as={row.dir ? Folder : File} className="size-4 text-muted-foreground" />
+            <Text numberOfLines={1} className="flex-1 font-mono text-sm">
+              {row.name}
+            </Text>
+          </Pressable>
+        ))}
+      </CardGroup>
       {result?.truncated ? <Text variant="muted">Only the first files are listed.</Text> : null}
     </View>
   );

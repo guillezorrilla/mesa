@@ -30,6 +30,8 @@ export type Listing = {
   rows: PhoneRow[];
   at: number;
   offline?: { heardAt?: number };
+  /** When the rows were listed, for ones kept from before this run of the app. */
+  keptAt?: number;
 };
 export type MacUpdate = OnMac<UpdateMessage & { at: number }>;
 

@@ -7,10 +7,9 @@ import { CardSlice } from '@/components/CardSlice';
 import { EmptyState } from '@/components/EmptyState';
 import { GroupHeader } from '@/components/GroupHeader';
 import { GateRow } from '../gates/GateRow';
+import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import type { Mac } from '../mac/macsContext';
-import { AgentBlock } from './AgentBlock';
 import { AgentFilters } from './AgentFilters';
-import { type Block, blockKey, blocksOf, filterBlocks, groupBlocks, isGate } from './agentBlocks';
 import {
   type Listing,
   type MacUpdate,
@@ -21,6 +20,15 @@ import {
   type RowFilter,
 } from './agentRows';
 import { agentsEmpty } from './agentsEmpty';
+import { AgentBlock } from './blocks/AgentBlock';
+import {
+  type Block,
+  blockKey,
+  blocksOf,
+  filterBlocks,
+  groupBlocks,
+  isGate,
+} from './blocks/agentBlocks';
 import { OfflineNote } from './OfflineNote';
 
 /**
@@ -92,7 +100,14 @@ export function AgentList({
                   name={several ? nameOf(one.mac) : undefined}
                 />
               </View>
-            ) : null,
+            ) : (
+              <UpdatedLine
+                key={one.mac}
+                at={one.keptAt}
+                name={several ? nameOf(one.mac) : undefined}
+                className="px-4"
+              />
+            ),
           )}
           <AgentFilters macs={macs} rows={rows} filter={shown} onChange={onFilter} />
         </View>

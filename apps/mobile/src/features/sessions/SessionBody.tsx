@@ -3,8 +3,10 @@ import { use, useState } from 'react';
 import { ErrorNote } from '@/components/ErrorNote';
 import { RoundButton } from '@/components/RoundButton';
 import { Screen } from '@/components/Screen';
+import { useNow } from '@/lib/useNow';
 import type { Outgoing } from '../compose/useSend';
 import { CrewBar } from '../crew/CrewBar';
+import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import { liveOf } from '../steps/liveOf';
 import { OutputPane } from '../terminal/OutputPane';
 import { ChatBottom } from './ChatBottom';
@@ -23,8 +25,9 @@ import type { SessionDetail } from './useSessionDetail';
  * and a button that shows its output in place of the conversation, as orca's terminal tab.
  */
 export function SessionBody({ session, echoes }: { session: SessionDetail; echoes: Outgoing[] }) {
-  const { detail, error } = use(session.read);
+  const { detail, error, keptAt } = use(session.read);
   const [output, setOutput] = useState(false);
+  const now = useNow();
   if (!detail)
     return (
       <>
@@ -32,7 +35,6 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
         <Screen>{error ? <ErrorNote text={error} /> : null}</Screen>
       </>
     );
-  const now = Date.now();
   // While it works, the step it is on shows as the live line at the bottom, not yet as a row.
   const live = liveOf(detail);
   return (
@@ -47,7 +49,11 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
         <SessionMenu row={detail.row} archived={detail.archived} onDone={session.again} />
       </SessionBar>
       <CrewBar id={detail.row.id} />
-      {error ? <ErrorNote text={error} /> : null}
+      {error ? (
+        <ErrorNote text={error} />
+      ) : (
+        <UpdatedLine at={keptAt} className="px-4 py-1 text-center" />
+      )}
       {output ? (
         <OutputPane id={detail.row.id} />
       ) : (

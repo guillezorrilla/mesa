@@ -2,7 +2,7 @@ import type { PhoneCrew } from '@mesa/core/phone';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Section } from '@/components/Section';
 import { Separator } from '@/components/ui/separator';
-import { byUrgency } from '../sessions/crewWords';
+import { byUrgency } from '../sessions/blocks/crewWords';
 import { taskColor, taskOrder, taskWords } from './crewText';
 import { TaskRow } from './TaskRow';
 import { WorkerRow } from './WorkerRow';

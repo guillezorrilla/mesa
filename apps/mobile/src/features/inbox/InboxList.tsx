@@ -6,6 +6,8 @@ import { CardSlice } from '@/components/CardSlice';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorNote } from '@/components/ErrorNote';
 import { SwipeRow } from '@/components/SwipeRow';
+import { useNow } from '@/lib/useNow';
+import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import type { MacRead } from '../mac/tryCall';
 import { NoticeRow } from './NoticeRow';
 import { newestFirst } from './newestFirst';
@@ -29,8 +31,8 @@ export function InboxList({
   onOpen: (notice: PhoneNotice) => void;
   onMarkRead: (notice: PhoneNotice) => void;
 }) {
-  const { result, error } = use(answer);
-  const now = Date.now();
+  const { result, error, keptAt } = use(answer);
+  const now = useNow();
   const notices = newestFirst(result?.notices ?? []);
   return (
     <FlatList
@@ -47,7 +49,9 @@ export function InboxList({
             <View className="p-4">
               <ErrorNote text={error} />
             </View>
-          ) : null}
+          ) : (
+            <UpdatedLine at={keptAt} className="px-4 pb-2" />
+          )}
         </>
       }
       ListEmptyComponent={
