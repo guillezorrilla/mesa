@@ -31,7 +31,7 @@ use crate::profile::managed::rules;
 const FALLBACK_MS: i64 = 15_000;
 /// Changes come in bursts: one look for each.
 const DEBOUNCE_MS: i64 = 200;
-/// Keep the slower pace for queue delivery and session detail when nobody watches the board.
+/// Minimum gap for queue delivery, session detail and a missed prompt.
 const GAP_MS: i64 = 2500;
 /// How long one wait of a rest lasts.
 const WAIT_MS: i64 = 250;
@@ -51,7 +51,7 @@ const WATCH_MS: i64 = 120_000;
 struct Live {
     open: AtomicBool,
     misses: AtomicU32,
-    /// Changes heard in the row files; the loop's rest ends when it moves.
+    /// Row file changes, including any that arrive while the listener reads.
     heard: AtomicU64,
     watch_until: AtomicI64,
     /// The rows the phone last listed, while it watches.
@@ -61,11 +61,6 @@ struct Live {
 }
 
 impl Live {
-    /// What the rest compares: changes heard, and prompts not read yet.
-    fn heard(&self) -> u64 {
-        self.heard.load(SeqCst) + self.kept.nudges.load(SeqCst)
-    }
-
     fn watching_board(&self) -> bool {
         now() <= self.watch_until.load(SeqCst)
     }
@@ -78,25 +73,36 @@ impl Live {
         }
     }
 
-    /// A file event wakes a watching phone even just after a look. Check prompt nudges
-    /// and newly started watches on the usual short waits, measuring actual time elapsed.
+    /// Push board changes during the wait. Queue delivery and session detail stay on
+    /// the outer loop, even when a burst arrives just after its last pass.
     fn wait_for_board(
         &self,
-        seen: u64,
+        seen: &mut u64,
         mut park: impl FnMut(Duration) -> Duration,
-        rest: impl FnOnce(i64),
+        rest: impl Fn(i64),
+        mut read: impl FnMut() -> Result<Vec<Value>, String>,
+        mut send: impl FnMut(&Value),
     ) {
+        let before = *seen;
         let mut elapsed = Duration::ZERO;
-        while elapsed < Duration::from_millis(FALLBACK_MS as u64) {
-            if self.heard() != seen
-                && (self.watching_board() || elapsed >= Duration::from_millis(GAP_MS as u64))
+        loop {
+            let ready = elapsed >= Duration::from_millis(GAP_MS as u64);
+            let fallback = elapsed >= Duration::from_millis(FALLBACK_MS as u64);
+            let watching = self.watching_board();
+            let changed = (watching || ready) && self.heard.load(SeqCst) != *seen;
+            if changed {
+                rest(DEBOUNCE_MS);
+                *seen = self.heard.load(SeqCst);
+            }
+            if (changed || fallback || (watching && self.kept.take_retry(Instant::now())))
+                && let Some(update) = self.update(&mut read)
             {
-                break;
+                send(&update);
+            }
+            if fallback || (ready && *seen != before) {
+                return;
             }
             elapsed = park(Duration::from_millis(WAIT_MS as u64));
-        }
-        if self.heard() != seen {
-            rest(DEBOUNCE_MS);
         }
     }
 
@@ -355,8 +361,8 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
                 if let Some(id) = &change.logged {
                     return watches.logged(id);
                 }
-                watches.changed(change.hooked.as_deref());
                 if let Some(id) = &change.hooked {
+                    watches.changed(Some(id));
                     live.kept.forget(id);
                 }
                 live.row_changed(|| listener.unpark());
@@ -382,6 +388,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
         }
     };
 
+    let mut seen = 0;
     let mut dialed_at = 0;
     let mut slept = false;
     let ended = loop {
@@ -406,10 +413,6 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
             dialed_at = now();
             mailbox.connect();
         }
-        let seen = live.heard();
-        if let Some(update) = live.update(|| crate::phone::answer::board_rows(call, &live.kept)) {
-            let _ = mailbox.send(&update);
-        }
         // A look first, so a watched session's row is pushed as the board has it now.
         if watches.any() {
             let _ = live.kept.board(call);
@@ -423,17 +426,26 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
         } else {
             FALLBACK_MS
         };
+        let read = || crate::phone::answer::board_rows(call, &live.kept);
+        let send = |update: &Value| {
+            let _ = mailbox.send(update);
+        };
         if misses > 0 {
+            if let Some(update) = live.update(read) {
+                send(&update);
+            }
             rest(longest);
         } else {
             let started = Instant::now();
             live.wait_for_board(
-                seen,
+                &mut seen,
                 |timeout| {
                     std::thread::park_timeout(timeout);
                     started.elapsed()
                 },
                 rest,
+                read,
+                send,
             );
         }
         slept = now() - rest_at > longest + DEBOUNCE_MS + WOKE_MS;
@@ -517,7 +529,6 @@ fn deliver(call: &Call) {
 
 /// `respond`: one request answered, or its error, under the request's id.
 fn respond(call: &Call, live: &Live, watches: &Watches, mailbox: &Mailbox, request: &Value) {
-    let id = request["id"].clone();
     let asked = &request["call"];
     let answered = crate::phone::answer::answer(call, &live.kept, asked);
     // The stream goes on from where the screen the phone just read ends.
@@ -526,6 +537,19 @@ fn respond(call: &Call, live: &Live, watches: &Watches, mailbox: &Mailbox, reque
     {
         watches.seek(asked["id"].as_str().unwrap_or_default(), at);
     }
+    reply(live, request, answered, |message| {
+        mailbox.send_after_frame(message)
+    });
+}
+
+fn reply(
+    live: &Live,
+    request: &Value,
+    answered: Result<Value, String>,
+    mut send: impl FnMut(&Value) -> Result<(), String>,
+) {
+    let id = request["id"].clone();
+    let asked = &request["call"];
     let reply = match answered {
         Ok(result) => json!({"kind": "response", "id": id, "result": result}),
         Err(message) => json!({"kind": "response", "id": id, "error": message}),
@@ -535,9 +559,9 @@ fn respond(call: &Call, live: &Live, watches: &Watches, mailbox: &Mailbox, reque
     if !reads.iter().any(|m| asked["method"] == *m) {
         live.kept.stale();
     }
-    let sent = mailbox.send_after_frame(&reply);
+    let sent = send(&reply);
     if let Err(message) = sent {
-        let _ = mailbox.send_after_frame(&json!({"kind": "response", "id": id, "error": message}));
+        let _ = send(&json!({"kind": "response", "id": id, "error": message}));
         return;
     }
     if asked["method"] == "sessions"

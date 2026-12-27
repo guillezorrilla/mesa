@@ -4,14 +4,15 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::shared::formats::js_json::truthy;
 
-/// listen.ts FALLBACK_MS: how long a look stays good with no change seen.
-const FALLBACK_MS: i64 = 15_000;
+use super::{FALLBACK_MS, GAP_MS};
+
 /// rows.ts ASK_MAX: the longest `ask` a row carries.
 const ASK_MAX: usize = 120;
 
@@ -150,9 +151,7 @@ pub fn queued_rows(rows: Vec<Value>, held: &[Value]) -> Vec<Value> {
 #[derive(Default)]
 pub struct Kept {
     look: Mutex<Look>,
-    asks: Mutex<Asks>,
-    /// Moves when a prompt did not read yet (`unread`): the loop's rest ends and it looks again.
-    pub nudges: std::sync::atomic::AtomicU64,
+    asks: Mutex<HashMap<String, Ask>>,
 }
 
 #[derive(Default)]
@@ -161,10 +160,18 @@ struct Look {
     fresh: bool,
 }
 
-#[derive(Default)]
-struct Asks {
-    kept: HashMap<String, (String, Option<String>)>,
-    missed: HashMap<String, String>,
+struct Ask {
+    key: String,
+    line: Option<String>,
+    read_at: Instant,
+    retry: bool,
+}
+
+impl Ask {
+    fn fresh(&self, now: Instant) -> bool {
+        self.line.is_some()
+            || now.duration_since(self.read_at) < Duration::from_millis(GAP_MS as u64)
+    }
 }
 
 impl Kept {
@@ -203,69 +210,71 @@ impl Kept {
     /// `keptAsks`' `forget`: session `id`'s hook log changed.
     pub fn forget(&self, id: &str) {
         if let Ok(mut asks) = self.asks.lock() {
-            asks.kept.remove(id);
-            asks.missed.remove(id);
+            asks.remove(id);
         }
     }
 
-    /// `keptAsks`' `read`: each waiting row with its ask, read again only when its state or
-    /// time moved. A prompt missed for the first time makes the look stale and nudges the loop
-    /// (`unread`), so it reads once more soon.
+    /// A hook can precede the dialog. Give it time to appear even on a busy board.
+    pub(super) fn take_retry(&self, now: Instant) -> bool {
+        let Ok(mut asks) = self.asks.try_lock() else {
+            return false;
+        };
+        let Some(ask) = asks.values_mut().find(|ask| ask.retry && !ask.fresh(now)) else {
+            return false;
+        };
+        ask.retry = false;
+        true
+    }
+
     pub fn asked(&self, call: &Call, rows: Vec<Value>) -> Vec<Value> {
+        self.with_asks(rows, Instant::now(), |id| {
+            crate::cli::output::quietly(|| crate::sessions::answer::pending::prompt(call, id))
+                .and_then(Result::ok)
+                .as_ref()
+                .and_then(ask_line)
+        })
+    }
+
+    fn with_asks(
+        &self,
+        mut rows: Vec<Value>,
+        now: Instant,
+        mut read: impl FnMut(&str) -> Option<String>,
+    ) -> Vec<Value> {
         let Ok(mut asks) = self.asks.lock() else {
             return rows;
         };
         let waiting = |r: &Value| matches!(state_of(r), "waiting-permission" | "waiting-question");
-        let now: Vec<String> = rows
-            .iter()
-            .filter(|r| waiting(r))
-            .filter_map(|r| r["id"].as_str().map(str::to_owned))
-            .collect();
-        asks.kept.retain(|id, _| now.contains(id));
-        asks.missed.retain(|id, _| now.contains(id));
-        let mut unread = false;
-        let rows = rows
-            .into_iter()
-            .map(|mut row| {
-                if !waiting(&row) {
-                    return row;
+        asks.retain(|id, _| rows.iter().any(|row| waiting(row) && row["id"] == *id));
+        for row in rows.iter_mut().filter(|r| waiting(r)) {
+            let id = row["id"].as_str().unwrap_or_default();
+            let key = format!(
+                "{} {}",
+                crate::sessions::host::client::js_string(&row["state"]),
+                crate::sessions::host::client::js_string(&row["since"])
+            );
+            let previous = asks.get(id).filter(|ask| ask.key == key);
+            let line = match previous {
+                Some(ask) if ask.fresh(now) => ask.line.clone(),
+                _ => {
+                    let line = read(id);
+                    // Schedule only the first miss. Later misses expire without adding polls.
+                    let retry = line.is_none() && previous.is_none();
+                    asks.insert(
+                        id.to_owned(),
+                        Ask {
+                            key,
+                            line: line.clone(),
+                            read_at: now,
+                            retry,
+                        },
+                    );
+                    line
                 }
-                let id = row["id"].as_str().unwrap_or_default().to_owned();
-                let key = format!(
-                    "{} {}",
-                    crate::sessions::host::client::js_string(&row["state"]),
-                    crate::sessions::host::client::js_string(&row["since"])
-                );
-                let ask = match asks.kept.get(&id) {
-                    Some((k, ask)) if *k == key => ask.clone(),
-                    _ => {
-                        let ask = crate::cli::output::quietly(|| {
-                            crate::sessions::answer::pending::prompt(call, &id)
-                        })
-                        .and_then(Result::ok)
-                        .as_ref()
-                        .and_then(ask_line);
-                        if ask.is_none() && asks.missed.get(&id) != Some(&key) {
-                            asks.missed.insert(id.clone(), key);
-                            asks.kept.remove(&id);
-                            unread = true;
-                        } else {
-                            asks.kept.insert(id.clone(), (key, ask.clone()));
-                        }
-                        ask
-                    }
-                };
-                if let Some(ask) = ask {
-                    row["ask"] = json!(ask);
-                }
-                row
-            })
-            .collect();
-        drop(asks);
-        if unread {
-            self.stale();
-            self.nudges
-                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            };
+            if let Some(line) = line {
+                row["ask"] = json!(line);
+            }
         }
         rows
     }
@@ -278,6 +287,28 @@ fn state_of(row: &Value) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phone_board_prompt_retries_after_other_changes() {
+        let kept = Kept::default();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        for state in ["waiting-permission", "waiting-question"] {
+            let rows = || vec![json!({"id": "tide1234", "state": state, "since": "today"})];
+            kept.with_asks(rows(), start, |_| None);
+            for ms in [200, 400, 2400] {
+                assert!(!kept.take_retry(at(ms)));
+                kept.with_asks(rows(), at(ms), |_| panic!("retried too soon"));
+            }
+            assert!(kept.take_retry(at(2500)));
+            kept.with_asks(rows(), at(2500), |_| None);
+            assert!(!kept.take_retry(at(15000)));
+            let late = kept.with_asks(rows(), at(15000), |_| Some("Continue?".into()));
+            assert_eq!(late[0]["ask"], "Continue?");
+            let cached = kept.with_asks(rows(), at(30000), |_| panic!("read a known prompt"));
+            assert_eq!(cached, late);
+        }
+    }
 
     #[test]
     fn a_row_is_cut_and_asked_as_the_phone_shows_it() {
