@@ -39,7 +39,7 @@ pub fn start(call: &Call, config: &Value, dir: &Path, id: &str) {
         skill: "vault-capture",
         project: None,
         session: Some(id),
-        agent: None,
+        agent: found["agent"].as_str(),
         args: &[],
         input: Some(input.text),
         code: None,
