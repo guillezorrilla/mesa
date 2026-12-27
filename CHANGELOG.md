@@ -2,6 +2,16 @@
 
 Each version's changes, newest first, in the [Keep a Changelog](https://keepachangelog.com/) style: Added, Changed and Fixed. Each user-visible pull request adds a change file under [changes/](changes/README.md), and `pnpm release:version` collects them into the version's section, which the release publishes as its notes and Mesa shows in its Notifications menu ([docs/release.md](docs/release.md)). To reword a note, edit its change file, not the bump pull request. Sections up to 0.2.11 were written from pull request titles and stay as they were.
 
+## 1.6.3 - 2026-12-27
+
+### Added
+
+- Bot monitors can now check several sources on one schedule. In New bot, choose or type a tool, edit when each scheduled rule runs, or create a ticket view from the dropdown. (#1848)
+
+### Changed
+
+- New Ticket triage bots check for changes daily at 09:00 and suggest updates in chat unless you opt in to automatic edits to related ticket descriptions and links. New Pull request review bots run when your review is requested and no longer include a Friday check-in. (#1848)
+
 ## 1.6.2 - 2026-12-27
 
 ### Added
