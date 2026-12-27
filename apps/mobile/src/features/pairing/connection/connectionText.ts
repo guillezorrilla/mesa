@@ -1,5 +1,5 @@
 import { type MacPath, relativeAgo } from '@mesa/core/phone';
-import type { LineEvent, Redial } from '../../mac/callLog';
+import type { LineEvent, LoggedCall, Redial } from '../../mac/callLog';
 
 /** Which connection closed, for the sentence and the copied calls. */
 export const LOST: Record<Redial['lost'], string> = {
@@ -8,7 +8,9 @@ export const LOST: Record<Redial['lost'], string> = {
 };
 
 /** Whether the Mac answered this one, its own error included. */
-const isAnswer = (event: LineEvent) =>
+export const isAnswer = (
+  event: LineEvent,
+): event is LoggedCall & { outcome: 'answered' | 'failed' } =>
   event.kind === 'call' && (event.outcome === 'answered' || event.outcome === 'failed');
 
 /** When a call was over, or a line redialed. */

@@ -41,14 +41,11 @@ const parse = (method: KeptMethod) => (text: string) => {
 export function keptAnswers(open: (name: string) => TextFile, now: () => number) {
   const files = new Map<string, ReturnType<typeof load>>();
   const dropped = new Set<string>();
-  const load = (name: string, method: KeptMethod) => {
-    const file = keptFile(open(name), parse(method), undefined, MAX_BYTES[method]);
-    // One an older version kept and this one cannot read is of no more use.
-    if (!file.get()) file.remove();
-    return file;
-  };
+  const load = (name: string, method: KeptMethod) =>
+    keptFile(open(name), parse(method), undefined, MAX_BYTES[method]);
+  const filename = (mac: string, method: KeptMethod) => `answer-${mac}-${method}.json`;
   const fileOf = (mac: string, method: KeptMethod) => {
-    const name = `answer-${mac}-${method}.json`;
+    const name = filename(mac, method);
     const file = files.get(name) ?? load(name, method);
     files.set(name, file);
     return file;
@@ -69,8 +66,14 @@ export function keptAnswers(open: (name: string) => TextFile, now: () => number)
       mac: string,
       call: Extract<KeptCall, { method: M }>,
     ): KeptAnswer<M> | undefined {
+      if (dropped.has(mac)) return undefined;
       const asked: KeptCall = call;
-      const kept = fileOf(mac, asked.method).get();
+      let kept: KeptAnswer<KeptMethod> | undefined;
+      try {
+        kept = fileOf(mac, asked.method).get();
+      } catch {
+        return undefined;
+      }
       if (asked.method === 'session' && (kept as KeptAnswer<'session'>)?.result.row.id !== asked.id)
         return undefined;
       return kept as KeptAnswer<M> | undefined;
@@ -78,7 +81,16 @@ export function keptAnswers(open: (name: string) => TextFile, now: () => number)
     /** Removes an unpaired Mac's answers; one still on its way is not kept. */
     drop(mac: string) {
       dropped.add(mac);
-      for (const method of KEPT) fileOf(mac, method).remove();
+      for (const method of KEPT) {
+        const name = filename(mac, method);
+        files.delete(name);
+        try {
+          const file = open(name);
+          if (file.exists) file.delete();
+        } catch {
+          // A missing or inaccessible cache must not prevent the pairing from being removed.
+        }
+      }
     },
   };
 }

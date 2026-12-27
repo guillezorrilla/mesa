@@ -1,5 +1,5 @@
 import type { CallResult, PhoneCall } from '@mesa/core/phone';
-import { startTransition, use, useState, useTransition } from 'react';
+import { startTransition, use, useRef, useState, useTransition } from 'react';
 import { settled } from '@/lib/settled';
 import type { KeptCall } from './kept/keptAnswers';
 import { useAskKept } from './kept/useAskKept';
@@ -53,11 +53,21 @@ export function useMacRead<M extends PhoneCall['method']>(
     setReadMac(link);
     setShown(first());
   }
+  const latest = useRef<Answer | null>(null);
   const [refreshing, startPull] = useTransition();
   // The promise is made here, not in an updater, which React may run again while it suspends.
   const ask = (start: typeof startTransition) => {
     const next = read(answer);
-    start(() => setShown({ answer: next, stale: false }));
+    latest.current = next;
+    start(async () => {
+      const result = await next;
+      if (latest.current !== next) return;
+      startTransition(() =>
+        setShown((current) =>
+          current.answer === answer ? { answer: settled(result), stale: false } : current,
+        ),
+      );
+    });
   };
   useAskKept(stale, () => ask(startTransition), link);
   return { answer, again: () => ask(startTransition), pull: () => ask(startPull), refreshing };

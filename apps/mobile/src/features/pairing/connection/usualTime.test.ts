@@ -14,6 +14,7 @@ const call = (ms: number, outcome: LoggedCall['outcome'] = 'answered'): LineEven
 test('the usual time is the median of the answered calls', () => {
   expect(usualTime([call(10_000, 'timeout')])).toBeUndefined();
   expect(usualTime([call(90), call(10), call(10_000, 'timeout'), call(40)])).toBe(40);
+  expect(usualTime([call(42, 'failed')])).toBe(42);
   expect(usualTime([call(10), call(40)])).toBe(25);
 });
 
