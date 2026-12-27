@@ -210,7 +210,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .rev()
         .map(crate::decisions::session_decisions::use_data)
         .collect();
-    let ready = state["ready"].as_array().map_or(0, Vec::len);
+    // Jev's old provider-keyed answers cannot satisfy a request for the current pin.
+    let ready = state["ready"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| {
+            model != "jev"
+                || r["evaluation"]["model"] == crate::decisions::systemone::model_id(&model)
+        })
+        .count();
     let data = json!({
         "session": id, "project": project, "model": model, "off": off, "sites": sites,
         "deadlines": {"automatic": 3000, "on-demand": 10000}, "packetChars": 4096,

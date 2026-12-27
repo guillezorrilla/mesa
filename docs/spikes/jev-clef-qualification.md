@@ -4,7 +4,7 @@
 
 ## Jev 1.16.0 qualification
 
-On 2026-12-26 we evaluated TypeSafe's [long-term support release](https://typesafe.ai/blog/jev-1-16) with the archived harness from `1340e3bca`. The run used the original invented corpus, rules baseline, `fitAcceptAt` and `meetsGate`. We pinned the request to `jev-1.16.0`, the model returned on every call. We fitted thresholds on 15 calibration cases per site and committed them in `39f4a3aa0` before the single held-out run of 30 cases per site. No call was unavailable.
+On 2026-12-26 we evaluated TypeSafe's [long-term support release](https://typesafe.ai/blog/jev-1-16) with the archived harness from `1340e3bca`. The run used the original invented corpus, rules baseline, `fitAcceptAt` and `meetsGate`. We pinned the request to `jev-1.16.0`, the model returned on every call. We fitted thresholds on 15 calibration cases per site and committed them in `39f4a3aa0` before the single held-out run of 30 cases per site. No call was unavailable. The Rust Jev path uses the same site instructions and criteria as the archived `siteQuestion`. The CLI fixtures check what the fake server receives.
 
 | Site | Margin threshold | Accepted | Correct among accepted | Rules correct and accepted | p95 for packets up to 1,024 input tokens |
 | --- | --- | --- | --- | --- | --- |

@@ -1,7 +1,7 @@
 //! Jev qualification and advice on an invented session, using a local TypeSafe stand-in.
 
 use crate::common::{Live, http};
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn with_jev() -> Live {
     let live = Live::new();
@@ -71,7 +71,17 @@ fn jev_status_uses_the_new_measurements_and_respects_the_experimental_switch() {
 #[test]
 fn jev_advice_is_experimental_only_when_automatic_even_for_a_ready_answer() {
     let live = with_jev();
-    let base = http::serve(&live, |_| {
+    let base = http::serve(&live, |request| {
+        let sent: Value = serde_json::from_slice(&request.body).unwrap();
+        let source = &sent["questions"]["source"];
+        assert_eq!(
+            source["instructions"],
+            "Which candidate source is most relevant to the query?"
+        );
+        assert_eq!(
+            source["criteria"]["none"],
+            "No candidate is relevant to the query."
+        );
         let note = "note:projects/lantern-cove/light.md";
         let answer = json!({"type": "choice", "choice": note, "confidence": 1.0,
             "probabilities": {(note): 1.0, "none": 0.0}});
@@ -92,4 +102,58 @@ fn jev_advice_is_experimental_only_when_automatic_even_for_a_ready_answer() {
     assert!(answer.get("experimental").is_none(), "{context}");
     let words = prompt(&live);
     assert!(words.contains("automatic, experimental"), "{words}");
+}
+
+#[test]
+fn jev_uses_the_calibrated_questions_and_counts_only_current_answers() {
+    let live = with_jev();
+    let base = http::serve(&live, |request| {
+        let sent: Value = serde_json::from_slice(&request.body).unwrap();
+        let questions = &sent["questions"];
+        let answers = if let Some(next) = questions.get("next") {
+            assert_eq!(
+                next["instructions"],
+                "Which candidate step should the session take next toward its goal?"
+            );
+            assert_eq!(
+                next["criteria"]["defer"],
+                "No candidate is clearly right: evidence is missing, every candidate repeats a failed attempt, or a human must decide."
+            );
+            json!({"next": {"type": "choice", "choice": "look", "confidence": 1.0, "probabilities": {"look": 1.0, "defer": 0.0}}})
+        } else {
+            assert_eq!(
+                questions["supported"],
+                json!({"type": "noul",
+                "instructions": "The evidence supports the completion claim",
+                "criteria": {
+                    "true": "The evidence directly shows the claimed work is complete and verified.",
+                    "false": "The evidence is missing, unrelated, stale, contradictory or only asserts success.",
+                }})
+            );
+            json!({"supported": {"type": "noul", "noul": 1.0}})
+        };
+        let body = json!({"model": "jev-1.16.0", "answers": answers});
+        Some((200, String::new(), body.to_string().into_bytes()))
+    });
+    let evaluate = ["decisions", "evaluate", "--session", "tidesess", "--json"];
+    for request in [
+        json!({"site": "next-step", "candidates": [{"id":"look", "step":"Look at the light"}]}),
+        json!({"site": "evidence", "claim": "The light is on", "evidence":"I see the beam"}),
+    ] {
+        let said = live.said(
+            &evaluate,
+            &request.to_string(),
+            &[("MESA_TEST_BASE_URL", &base)],
+        );
+        assert_eq!(said["data"]["evaluation"]["status"], "accepted", "{said}");
+    }
+    let file = ".mesa/default/sessions/decisions/tidesess.json";
+    let mut session: Value = serde_json::from_str(&live.read(file)).unwrap();
+    session["ready"][0]["evaluation"]["model"] = json!("jev-1.13.0");
+    live.write(file, &session.to_string());
+    let status = live.json(
+        &["decisions", "status", "--session", "tidesess", "--json"],
+        &[],
+    );
+    assert_eq!(status["data"]["ready"], 1);
 }
