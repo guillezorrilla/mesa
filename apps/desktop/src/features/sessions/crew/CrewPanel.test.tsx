@@ -410,3 +410,50 @@ test("a worker's open question waits in Your choice with a reply box, and its ca
   expect(opened).toEqual(['ffffffff']);
   expect(calls.some((argv) => argv[1] === 'reports' && argv[2] === 'reply')).toBe(false);
 });
+
+test('a done report leaves the checks and the waiting task as the task list says', async () => {
+  const evidence = {
+    by: 'aaaaaaaa',
+    revision: '12345678'.repeat(5),
+    source: '/harbor/review.txt',
+    assertion: 'Noon labels remain',
+    result: 'passed',
+  };
+  const criteria = ['passed', 'failed', 'unchecked', 'stale'].map((status) => ({
+    text: 'Check tide chart',
+    required: true,
+    kind: 'review',
+    status,
+    evidence:
+      status === 'unchecked'
+        ? undefined
+        : { ...evidence, result: status === 'failed' ? 'failed' : 'passed' },
+  }));
+  await crew(
+    harbor({
+      tasks: () =>
+        envelope({
+          tasks: [
+            task('chart', 'Tide chart', {
+              worker: 'cccccccc',
+              state: 'succeeded',
+              criteria,
+              checksPending: true,
+            }),
+            task('publish', 'Publish', { deps: ['chart'], state: 'pending' }),
+          ],
+        }),
+    }).bridge,
+  );
+  const checks = document.querySelector('[aria-label="Acceptance criteria"]');
+  expect(checks?.textContent).toContain('1 of 4 verified');
+  const rows = checks?.querySelectorAll('li');
+  for (const [index, row] of criteria.entries()) {
+    expect(rows?.[index]?.textContent).toContain(row.status);
+  }
+  expect(checks?.querySelector('summary')?.textContent).toContain('12345678');
+  expect(checks?.textContent).toContain(evidence.revision);
+  expect(checks?.textContent).toContain(evidence.assertion);
+  expect(checks?.textContent).toContain(evidence.source);
+  expect(text('crew-card-state')).toContain('Waits for Tide chart');
+});

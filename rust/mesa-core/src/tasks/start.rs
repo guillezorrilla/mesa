@@ -21,8 +21,7 @@ pub fn ready(call: &Call, file: &Path, id: &str) -> Option<Result<String, ExitCo
         // Nothing written: the file stays as it is read.
         Change::Fail(
             settled_file(call, file, current).and_then(|(tasks, gates)| {
-                claimable(&tasks, &gates, id)
-                    .map(|task| task["spec"].as_str().unwrap_or_default().to_owned())
+                claimable(&tasks, &gates, id).map(super::criteria::goal)
             }),
         )
     });

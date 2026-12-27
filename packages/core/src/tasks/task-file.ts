@@ -57,6 +57,28 @@ const TaskSchema = z.strictObject({
    * cycle forms. A shortcut id clash (40 random bits) is not checked.
    */
   deps: z.array(z.string()),
+  /** A done report settled the task, but a required check still holds dependents. */
+  checksPending: z.boolean().optional(),
+  criteria: z
+    .array(
+      z.strictObject({
+        text: z.string(),
+        required: z.boolean(),
+        kind: z.enum(['test', 'review']),
+        status: z.enum(['unchecked', 'passed', 'failed', 'stale']),
+        evidence: z
+          .strictObject({
+            result: z.enum(['passed', 'failed']),
+            revision: z.string(),
+            source: z.string(),
+            assertion: z.string(),
+            by: z.string(),
+            digest: z.string(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
   state: z.enum(TASK_STATES),
   /** The session that planned it: the Caller, or `--coordinator`; none from a person outside one. */
   coordinator: z.string().optional(),

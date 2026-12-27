@@ -3,6 +3,7 @@
 pub mod activity;
 pub mod commands;
 pub mod create;
+pub(crate) mod criteria;
 pub mod file;
 pub mod follow;
 pub mod gate_advice;

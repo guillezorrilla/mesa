@@ -2570,11 +2570,12 @@ Example: `mesa pr-events --deliver`
 
 ## report
 
-### `mesa report <kind> <text> [--files <string>] [--details <string>]`
+### `mesa report <kind> <text> [--files <string>] [--evidence <string>] [--details <string>]`
 
 Report your work to the session that started you: done, failed, or blocked (it must act), or ask it a question; it goes to your parent with Mesa's other child reports
 
 - `--files <string>`: The files it touched or made, comma separated
+- `--evidence <string>`: On done or failed, a JSON array of {criterion (1-based), result (passed or failed), revision (full clean HEAD), source (local file), assertion (observed behavior)}
 - `--details <string>`: A file with more than the report says; your parent gets its path, and reads it only if it needs to
 
 Example: `mesa report done "Counted 12 tide tables; none missing" --files docs/tides.md --details docs/tides-notes.md`
@@ -2638,13 +2639,14 @@ List the planned tasks, oldest first, with their graph and state; --ready only t
 
 Example: `mesa tasks --graph tides --ready`
 
-### `mesa tasks create [spec] [--graph <string>] [--deps <string>] [--coordinator <string>] [--spec-file <string>]`
+### `mesa tasks create [spec] [--graph <string>] [--deps <string>] [--coordinator <string>] [--criteria <string>] [--spec-file <string>]`
 
 Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
 
 - `--graph <string>`: The task graph it belongs to (default: default)
 - `--deps <string>`: The tasks it waits on, comma separated; each must exist
 - `--coordinator <string>`: The session that plans it, in place of yours
+- `--criteria <string>`: JSON array of {text, required?, kind?}. Only required checks hold dependents. Kind is test (default) or review
 - `--spec-file <string>`: A file holding the spec, in place of the spec argument
 
 Example: `mesa tasks create "Draw the tide chart" --graph tides --deps t-1a2b3c4d`
@@ -2654,6 +2656,12 @@ Example: `mesa tasks create "Draw the tide chart" --graph tides --deps t-1a2b3c4
 One task, with each task it waits on and that one's state, and each earlier attempt's worker and how it ended
 
 Example: `mesa tasks show t-1a2b3c4d`
+
+### `mesa tasks evidence <id> <results>`
+
+Add or replace checks for a task after testing or independent review. Pass the JSON array used by report --evidence
+
+Example: `mesa tasks evidence t-1a2b3c4d "$RESULTS"`
 
 ### `mesa tasks retry <id>`
 

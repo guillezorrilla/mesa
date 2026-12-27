@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::shared::formats::schema::{Enum, S, Time, def, int, list, obj, opt, parse, text};
-use crate::tasks::activity;
+use crate::tasks::{activity, criteria};
 
 /// Why a task failed whose worker ended and said nothing.
 const NO_REPORT: &str = "ended without a report";
@@ -79,6 +79,14 @@ pub(crate) fn retried(task: Value) -> Value {
     if let Some(task) = next.as_object_mut() {
         for key in ["worker", "reason", "startFailures", "startedAt"] {
             task.remove(key);
+        }
+    }
+    if let Some(rows) = next.get_mut("criteria").and_then(Value::as_array_mut) {
+        for row in rows {
+            if let Some(fields) = row.as_object_mut() {
+                fields.shift_remove("evidence");
+            }
+            row["status"] = json!("unchecked");
         }
     }
     next["state"] = json!("pending");
@@ -184,7 +192,8 @@ fn settle_at(
     use crate::cli::output::Failure;
     let mut ledger: Option<Value> = None;
     let mut settled = Vec::new();
-    for task in tasks {
+    for mut task in tasks {
+        criteria::refresh(&mut task, sessions);
         if task["state"] != "running" {
             settled.push(task);
             continue;
@@ -308,7 +317,7 @@ pub(crate) fn is_closed(t: &Value) -> bool {
 
 /// `withStates`: a waiting task is ready when every dep before it succeeded, else pending.
 pub fn with_states(tasks: Vec<Value>) -> Vec<Value> {
-    let mut states: Vec<(Value, Value)> = Vec::new();
+    let mut states: Vec<(Value, bool)> = Vec::new();
     tasks
         .into_iter()
         .map(|mut task| {
@@ -319,11 +328,11 @@ pub fn with_states(tasks: Vec<Value>) -> Vec<Value> {
                         .iter()
                         .rev()
                         .find(|(id, _)| id == dep)
-                        .is_some_and(|(_, s)| s == "succeeded")
+                        .is_some_and(|(_, releases)| *releases)
                 });
                 task["state"] = json!(if ready { "ready" } else { "pending" });
             }
-            states.push((task["id"].clone(), task["state"].clone()));
+            states.push((task["id"].clone(), criteria::releases(&task)));
             task
         })
         .collect()
@@ -340,6 +349,9 @@ pub fn with_gates(tasks: &[Value], gates: &[Value]) -> Vec<Value> {
         .iter()
         .map(|t| {
             let mut t = t.clone();
+            if t["state"] == "succeeded" && !criteria::releases(&t) {
+                t["checksPending"] = json!(true);
+            }
             if gated.contains(&&t["id"]) && is_live(&t) {
                 t["state"] = json!("blocked");
             }
@@ -408,6 +420,7 @@ fn schema() -> S {
         ("spec", text()),
         ("graph", text()),
         ("deps", list(text())),
+        ("criteria", opt(criteria::schema())),
         ("state", Enum(states)),
         ("coordinator", opt(text())),
         ("createdAt", Time),

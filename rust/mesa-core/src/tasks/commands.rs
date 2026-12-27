@@ -37,6 +37,10 @@ pub(crate) fn answer(call: &Call) -> Option<ExitCode> {
         }
         "tasks create" => crate::tasks::create::task(call, file),
         "tasks show" => done(show_task(call, file)),
+        "tasks evidence" => done(
+            super::criteria::attach(call, call.arg("id"), call.arg("results"))
+                .map(|task| say_data(json, &task, &task_line(&task))),
+        ),
         "tasks retry" | "tasks cancel" => crate::tasks::file::unknown(call, file, call.arg("id")),
         "gates" => done(list_gates(call, file)),
         "gates advise" => crate::tasks::gate_advice::answer(call),
@@ -199,14 +203,23 @@ fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
             format!("no task {id}; see mesa tasks"),
         ));
     };
-    let dependencies: Vec<Value> = task["deps"]
+    let deps: Vec<&Value> = task["deps"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|dep| tasks.iter().find(|t| t["id"] == *dep))
-        .map(|d| json!({"id": d["id"], "spec": d["spec"], "state": d["state"]}))
         .collect();
-    let holding = dependencies.iter().find(|d| d["state"] != "succeeded");
+    let holding = deps.iter().find(|d| !super::criteria::releases(d));
+    let dependencies: Vec<Value> = deps
+        .iter()
+        .map(|d| {
+            let mut dep = json!({"id": d["id"], "spec": d["spec"], "state": d["state"]});
+            if d["checksPending"] == true {
+                dep["checksPending"] = json!(true);
+            }
+            dep
+        })
+        .collect();
     let mut shown = task.as_object().cloned().unwrap_or_default();
     shown.insert("dependencies".into(), Value::Array(dependencies.clone()));
     if let Some(held) = holding.filter(|_| task["state"] == "pending" || task["state"] == "blocked")
@@ -227,6 +240,35 @@ fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     }
     if let Some(held) = shown.get("heldBy").and_then(Value::as_str) {
         lines.push(format!("  held by {held}"));
+    }
+    for (i, row) in task["criteria"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        let required = if row["required"] == true {
+            "required"
+        } else {
+            "optional"
+        };
+        lines.push(format!(
+            "  {}. {} ({required} {}) {}",
+            i + 1,
+            s(&row["status"]),
+            s(&row["kind"]),
+            s(&row["text"])
+        ));
+        if let Some(e) = row.get("evidence") {
+            lines.push(format!(
+                "     {} by {} at {}: {} ({})",
+                s(&e["result"]),
+                s(&e["by"]),
+                s(&e["revision"]),
+                s(&e["assertion"]),
+                s(&e["source"])
+            ));
+        }
     }
     for a in task["attempts"].as_array().into_iter().flatten() {
         let reason = a["reason"]

@@ -4730,6 +4730,10 @@
           "type": "string",
           "description": "The files it touched or made, comma separated"
         },
+        "evidence": {
+          "type": "string",
+          "description": "On done or failed, a JSON array of {criterion (1-based), result (passed or failed), revision (full clean HEAD), source (local file), assertion (observed behavior)}"
+        },
         "details": {
           "type": "string",
           "description": "A file with more than the report says; your parent gets its path, and reads it only if it needs to"
@@ -4864,6 +4868,10 @@
           "type": "string",
           "description": "The session that plans it, in place of yours"
         },
+        "criteria": {
+          "type": "string",
+          "description": "JSON array of {text, required?, kind?}. Only required checks hold dependents. Kind is test (default) or review"
+        },
         "spec-file": {
           "type": "string",
           "description": "A file holding the spec, in place of the spec argument"
@@ -4878,6 +4886,15 @@
         "id"
       ],
       "example": "mesa tasks show t-1a2b3c4d"
+    },
+    {
+      "name": "tasks evidence",
+      "summary": "Add or replace checks for a task after testing or independent review. Pass the JSON array used by report --evidence",
+      "args": [
+        "id",
+        "results"
+      ],
+      "example": "mesa tasks evidence t-1a2b3c4d \"$RESULTS\""
     },
     {
       "name": "tasks retry",

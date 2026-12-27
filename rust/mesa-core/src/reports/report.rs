@@ -40,6 +40,12 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
             .unwrap_or_default()
             .to_owned(),
     );
+    if call.values.given("evidence") && !matches!(kind, "done" | "failed") {
+        return Err(Failure::new(
+            "usage",
+            "attach evidence to a done or failed report",
+        ));
+    }
     if kind == "question" {
         if crate::shared::formats::schema::js_trim(text).is_empty() {
             return Err(Failure::new("usage", "say what you want to ask"));
@@ -140,6 +146,13 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
     }
     if let Some(d) = details {
         report.insert("details".into(), json!(d));
+    }
+    if let Some(raw) = call.values.value("evidence") {
+        let task = child
+            .get("task")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Failure::new("usage", "evidence needs a planned task"))?;
+        crate::tasks::criteria::attach(call, task, raw)?;
     }
     let mut report = Value::Object(report);
     if kind == "done" {
