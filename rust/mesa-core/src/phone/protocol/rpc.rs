@@ -43,6 +43,14 @@ const CALLS: &[(&str, Fields)] = &[
     ("sessions", NONE),
     ("session", &[("id", ANY, false), ("replies", REPLIES, true)]),
     (
+        "chat-search",
+        &[
+            ("id", ANY, false),
+            ("query", F::Str(1, 200), false),
+            ("before", NUMBER, true),
+        ],
+    ),
+    (
         "watch",
         &[
             ("id", ANY, false),
@@ -376,6 +384,21 @@ pub fn call(value: &Value) -> Option<Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn chat_search_checks_utf16_query_and_exclusive_cursor() {
+        let mut ask = json!({"method":"chat-search","id":"a","query":"🚢".repeat(100)});
+        assert_eq!(call(&ask).unwrap(), ask);
+        ask["before"] = json!(1);
+        assert_eq!(call(&ask).unwrap(), ask);
+        ask["before"] = json!(0);
+        assert!(call(&ask).is_none());
+        ask["before"] = json!(1);
+        for query in [String::new(), "🚢".repeat(101)] {
+            ask["query"] = json!(query);
+            assert!(call(&ask).is_none());
+        }
+    }
 
     #[test]
     fn four_photos_keep_the_first_for_older_macs() {

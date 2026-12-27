@@ -9,6 +9,7 @@
 mod automations;
 pub mod changes;
 mod chat;
+mod chat_search;
 pub mod crew;
 pub mod detail;
 pub mod history;
@@ -30,6 +31,13 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "session" => {
             crate::phone::answer::detail::session(call, kept, text("id"), asked["replies"].as_u64())
         }
+        "chat-search" => chat_search::search(
+            call,
+            kept,
+            text("id"),
+            text("query"),
+            asked["before"].as_f64().map(|n| n as usize),
+        ),
         "step" => crate::phone::answer::detail::step(call, kept, text("id"), text("step")),
         "worktrees" => worktrees(call, text("project")),
         "bots" => {

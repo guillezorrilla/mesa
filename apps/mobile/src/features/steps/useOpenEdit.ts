@@ -1,25 +1,35 @@
-import { router } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
+import { useTransition } from 'react';
 import { Alert } from 'react-native';
+import { tryCall } from '../mac/tryCall';
 import { useMac } from '../mac/useMac';
 
-/**
- * Opens an edited file's diff in the diff viewer, its patch as the session's changes have it now;
- * resolves false when the file no longer differs from the base, so the row shows the edit itself.
- */
-export function useOpenEdit(id: string) {
+/** Read the current revision only on explicit request. The recorded edit can outlive the file. */
+export function useOpenEdit(id: string, path: string) {
   const link = useMac();
-  return (path: string): Promise<boolean> =>
-    link.call({ method: 'changes', id }).then(
-      ({ files }) => {
-        // An edit outside the session's folder keeps its absolute path, which ends with the file's.
-        const file = files.find((each) => each.path === path || path.endsWith(`/${each.path}`));
-        if (!file) return false;
-        router.push({ pathname: '/agents/diff', params: { id, path: file.path, rev: file.rev } });
-        return true;
-      },
-      (error: Error) => {
-        Alert.alert('Could not read the changes', error.message);
-        return true;
-      },
-    );
+  const navigation = useNavigation();
+  const [pending, start] = useTransition();
+  const open = () =>
+    start(async () => {
+      const { result, error } = await tryCall(link, () => link.call({ method: 'changes', id }));
+      if (!navigation.isFocused()) return;
+      if (!result) return Alert.alert('Could not read the changes', error);
+      // Some agents record absolute paths. Never guess between two matching suffixes.
+      const matches = result.files.filter((file) =>
+        path.startsWith('/')
+          ? path.endsWith(`/${file.path}`)
+          : path === file.path || path === `./${file.path}`,
+      );
+      if (matches.length > 1) {
+        router.push({ pathname: '/agents/changes/[id]', params: { id, mac: link.pairingId } });
+        return;
+      }
+      const [file] = matches;
+      if (!file) return Alert.alert('No current diff for this file', path);
+      router.push({
+        pathname: '/agents/diff',
+        params: { id, mac: link.pairingId, path: file.path, rev: file.rev },
+      });
+    });
+  return { open, pending };
 }

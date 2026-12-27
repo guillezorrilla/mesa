@@ -123,6 +123,9 @@ fn session_response(row: &Value, mut read: Value, count: usize, newer: bool) -> 
         "replies": replies,
         "more": more,
     });
+    if row["agent"] != "terminal" {
+        detail["chatSearch"] = json!(true);
+    }
     if newer {
         detail["steps"] = if structured {
             read["steps"].take()

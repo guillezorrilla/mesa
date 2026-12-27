@@ -133,3 +133,16 @@ test('every phone call has its own method name, as each family adds its calls to
   expect(methods.filter((m, i) => methods.indexOf(m) !== i)).toEqual([]);
   expect(Object.keys(callResults).sort()).toEqual([...methods].sort());
 });
+
+test('chat search has bounded queries and an exclusive earlier page', () => {
+  const request = { method: 'chat-search', id: 'harbor', query: 'arrival' };
+  expect(phoneCall.parse(request)).toEqual(request);
+  expect(phoneCall.safeParse({ ...request, query: 'a'.repeat(201) }).success).toBe(false);
+  expect(phoneCall.safeParse({ ...request, before: 0 }).success).toBe(false);
+  const page = {
+    hits: [{ from: 'you', at: null, text: 'Earlier arrival', clipped: false }],
+    before: 23,
+  };
+  expect(callResults['chat-search'].parse(page)).toEqual(page);
+  expect(phoneCall.parse({ ...request, before: page.before })).toMatchObject({ before: 23 });
+});

@@ -86,3 +86,13 @@ test("the live line names the agent's current step, Thinking after a thought, el
   expect(long.target).toMatch(/^pnpm exec vitest run src\/a\.test\.ts .*\.\.\.$/);
   expect(liveWords(tool('command', 'cd web &&\npnpm build', 'running')).target).toBe('cd web &&');
 });
+
+test('a recorded edit preview shows the change after long context and keeps the full patch', () => {
+  const before = Array.from({ length: 80 }, (_, i) => ` context ${i}`);
+  const patch = [...before, '-old', '+new', ' tail'].join('\n');
+  const preview = shownText(patch, false, true);
+  expect(preview.text).toContain(' context 79\n-old\n+new\n tail');
+  expect(preview.more).toBeGreaterThan(0);
+  expect(shownText(patch, true, true)).toEqual({ text: patch, more: 0 });
+  expect(shownText('-a\n+b', false, true)).toEqual({ text: '-a\n+b', more: 0 });
+});

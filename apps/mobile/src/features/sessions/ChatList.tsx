@@ -1,6 +1,7 @@
 import { type ReactElement, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { FindBar } from './chat/FindBar';
+import { TurnSheet } from './chat/TurnSheet';
 import { usePins } from './chat/usePins';
 import type { ChatItem } from './chatItems';
 import { JumpButton } from './JumpButton';
@@ -16,6 +17,8 @@ export function ChatList({
   id,
   items,
   finding,
+  closeTurns,
+  chatSearch,
   agent,
   older,
   now,
@@ -26,6 +29,8 @@ export function ChatList({
   id: string;
   items: ChatItem[];
   finding: boolean;
+  closeTurns?: () => void;
+  chatSearch?: boolean;
   agent?: string;
   older?: () => void;
   now: number;
@@ -35,23 +40,28 @@ export function ChatList({
 }) {
   const { pinned } = usePins(id);
   const [target, setTarget] = useState<string>();
-  if (!finding && target !== undefined) setTarget(undefined);
+
   const tail = useTailFollow<ChatItem>(
     items.map((item) => item.key),
     onTop,
   );
+  const visit = (index?: number) => {
+    setTarget(index === undefined ? undefined : items[index]?.key);
+    if (index !== undefined) tail.visit(index);
+  };
   return (
     <View className="flex-1 bg-background">
+      {closeTurns ? (
+        <TurnSheet items={items} now={now} visit={visit} older={older} close={closeTurns} />
+      ) : null}
       {finding ? (
         <FindBar
+          fullChatId={chatSearch ? id : undefined}
           items={items}
           pinned={pinned}
           selected={target}
           older={older}
-          visit={(index) => {
-            setTarget(index === undefined ? undefined : items[index]?.key);
-            if (index !== undefined) tail.visit(index);
-          }}
+          visit={visit}
         />
       ) : null}
       <FlatList
@@ -59,13 +69,7 @@ export function ChatList({
         data={items}
         keyExtractor={(item) => item.key}
         renderItem={({ item }) => (
-          <MessageRow
-            id={id}
-            item={item}
-            now={now}
-            agent={agent}
-            selected={finding && target === item.key}
-          />
+          <MessageRow id={id} item={item} now={now} agent={agent} selected={target === item.key} />
         )}
         onScrollToIndexFailed={({ index, averageItemLength }) =>
           tail.list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false })
@@ -85,8 +89,20 @@ export function ChatList({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         {...tail.props}
+        onScrollBeginDrag={() => {
+          if (!finding) setTarget(undefined);
+          tail.props.onScrollBeginDrag();
+        }}
       />
-      {tail.away ? <JumpButton fresh={tail.fresh} onPress={tail.jump} /> : null}
+      {tail.away ? (
+        <JumpButton
+          fresh={tail.fresh}
+          onPress={() => {
+            setTarget(undefined);
+            tail.jump();
+          }}
+        />
+      ) : null}
     </View>
   );
 }

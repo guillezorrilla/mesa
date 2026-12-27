@@ -43,3 +43,9 @@ Tap the magnifier beside Back to search the messages and work summaries on the p
 Under a message, copy its Markdown, quote it into your current draft or pin it on this phone. On a reply, the code button switches between Markdown and formatted text. Hold Quote to open the line picker. The phone reconstructs code fences from the Mac's segments, so the original fence style and language tag can differ.
 
 Open a work summary for its steps. Tap a command to read its output and, when available, its input. Edits and failures remain visible when the summary closes. Tap the plan to inspect its checklist. Step details travel only when opened. Model, time and token counts appear when the Structured session provides them.
+
+Tap the session title to jump to a recent prompt. The list shows the latest prompt first with a preview of its reply. Load earlier turns to include more of the live window. Tap Latest to follow new messages again.
+
+With a Mac that offers full chat search, enter a term in Find and tap Search full chat. The Mac searches the same saved conversation as desktop Chat, including recorded work. It sends up to 15 matching passages per page, newest first. Long matches are marked Excerpt. Tap Older matches to read the next page. Pinned-only searches stay on this phone. The live conversation still holds at most 20 recent replies.
+
+Tap an edit to preview the recorded patch. Tap Open current diff to see what has changed in Git now. The reply box keeps Files and Git within reach and collects saved prompts in a menu. Selecting a prompt inserts it into the draft without sending.

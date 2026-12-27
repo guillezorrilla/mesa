@@ -25,7 +25,11 @@ export function ChatTop({
     <View className="gap-6 px-4 pt-4 pb-2">
       {loading ? <BusyLine label="Loading older replies..." /> : null}
       {!loading && detail.more && atMost ? (
-        <Text variant="muted">Older replies stay on your Mac.</Text>
+        <Text variant="muted">
+          {detail.chatSearch
+            ? 'Use Find to search earlier messages on your Mac.'
+            : 'Older replies stay on your Mac.'}
+        </Text>
       ) : null}
       <SessionHeader row={detail.row} now={now} />
       {detail.archived ? (

@@ -1,6 +1,7 @@
 import Search from 'lucide-react-native/icons/search';
 import SquareTerminal from 'lucide-react-native/icons/square-terminal';
 import { use, useState } from 'react';
+import { Keyboard } from 'react-native';
 import { ErrorNote } from '@/components/ErrorNote';
 import { RoundButton } from '@/components/RoundButton';
 import { Screen } from '@/components/Screen';
@@ -27,9 +28,11 @@ import type { SessionDetail } from './useSessionDetail';
  */
 export function SessionBody({ session, echoes }: { session: SessionDetail; echoes: Outgoing[] }) {
   const { detail, error, keptAt } = use(session.read);
-  const [output, setOutput] = useState(false);
+  const [panel, setPanel] = useState<'output' | 'find' | 'turns'>();
+  const output = panel === 'output';
+  const finding = panel === 'find';
   const now = useNow();
-  const [finding, setFinding] = useState(false);
+
   if (!detail)
     return (
       <>
@@ -43,15 +46,22 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
     <>
       <SessionBar
         row={detail.row}
+        onTurns={
+          output
+            ? undefined
+            : () => {
+                Keyboard.dismiss();
+                setPanel('turns');
+              }
+        }
         readFailed={!!error}
         leading={
           <RoundButton
             icon={Search}
             label="Find in chat"
-            selected={finding && !output}
+            selected={finding}
             onPress={() => {
-              setFinding(output || !finding);
-              setOutput(false);
+              setPanel(finding ? undefined : 'find');
             }}
           />
         }
@@ -60,7 +70,7 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
           icon={SquareTerminal}
           label="Output"
           selected={output}
-          onPress={() => setOutput(!output)}
+          onPress={() => setPanel(output ? undefined : 'output')}
         />
         <SessionMenu row={detail.row} archived={detail.archived} onDone={session.again} />
       </SessionBar>
@@ -77,6 +87,8 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
           id={detail.row.id}
           agent={detail.row.agent}
           finding={finding}
+          closeTurns={panel === 'turns' ? () => setPanel(undefined) : undefined}
+          chatSearch={detail.chatSearch}
           older={
             detail.more && !session.atMost && !session.loadingOlder ? session.older : undefined
           }

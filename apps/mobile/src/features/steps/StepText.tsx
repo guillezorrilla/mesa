@@ -1,27 +1,30 @@
 import { use, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { shownText } from './stepWords';
 
 /**
- * A step's whole text, read when its row opened (`read`), in orca's code box: mono, scrolled
- * sideways, its first lines until "Show all".
+ * A step read once on expansion. Input and output share the preview and full text controls.
  */
 export function StepText({
   read,
+  edit,
 }: {
+  edit: boolean;
   read: Promise<{ text: string; input?: string } | { error: string }>;
 }) {
   const answer = use(read);
   const [input, setInput] = useState(false);
   const [all, setAll] = useState(false);
   if ('error' in answer) return <Text className="text-sm text-destructive">{answer.error}</Text>;
-  const shown = shownText(input ? (answer.input ?? '') : answer.text, all);
+  const patch = edit && !input;
+  const shown = shownText(input ? (answer.input ?? '') : answer.text, all, patch);
   return (
     <View className="gap-1.5">
       {answer.input ? (
         <View className="flex-row gap-1">
-          {['Input', 'Output'].map((label) => (
+          {['Input', edit ? 'Patch' : 'Output'].map((label) => (
             <Pressable
               key={label}
               accessibilityRole="button"
@@ -52,19 +55,42 @@ export function StepText({
           contentContainerClassName="p-2.5"
         >
           <Text selectable className="font-mono text-xs leading-[17px]">
-            {shown.text || 'No output.'}
+            {patch ? <EditPreview text={shown.text} /> : shown.text || 'No output.'}
           </Text>
         </ScrollView>
       </View>
-      {shown.more ? (
+      {shown.more || all ? (
         <Pressable
-          onPress={() => setAll(true)}
+          onPress={() => setAll(!all)}
           accessibilityRole="button"
-          className="self-start rounded-full border border-border bg-secondary px-3 py-1 active:opacity-70"
+          className="min-h-11 justify-center self-start px-1 active:opacity-70"
         >
-          <Text className="text-xs font-semibold">Show all, {shown.more} more lines</Text>
+          <Text className="text-xs font-semibold">
+            {all
+              ? 'Show less'
+              : `Show all, ${shown.more} more ${shown.more === 1 ? 'line' : 'lines'}`}
+          </Text>
         </Pressable>
       ) : null}
     </View>
   );
+}
+
+/** Recorded hunks only carry signs and content. Keep the signs selectable, without invented line numbers. */
+function EditPreview({ text }: { text: string }) {
+  if (!text) return 'No recorded lines.';
+  return text.split('\n').map((line, index) => (
+    <Text
+      // biome-ignore lint/suspicious/noArrayIndexKey: recorded patches can repeat lines.
+      key={index}
+      className={cn(
+        'font-mono text-xs leading-[17px]',
+        line.startsWith('+') && 'bg-state-done/10 text-state-done',
+        line.startsWith('-') && 'bg-state-failed/10 text-state-failed',
+      )}
+    >
+      {index ? '\n' : ''}
+      {line}
+    </Text>
+  ));
 }

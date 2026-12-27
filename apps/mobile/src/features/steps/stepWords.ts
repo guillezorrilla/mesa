@@ -54,9 +54,13 @@ export const running = (step: PhoneStep) => step.type !== 'thought' && step.stat
 /** How many lines of a step's text show before "Show all". */
 export const SHOWN_LINES = 40;
 
-/** A step's text cut to its first `SHOWN_LINES` lines, and how many more it has. */
-export function shownText(text: string, all: boolean) {
+/** Recorded edits can start with the entire unchanged prefix. Keep the first change in view. */
+export function shownText(text: string, all: boolean, edit = false) {
   const lines = text.replace(/\n+$/, '').split('\n');
-  if (all || lines.length <= SHOWN_LINES) return { text: lines.join('\n'), more: 0 };
-  return { text: lines.slice(0, SHOWN_LINES).join('\n'), more: lines.length - SHOWN_LINES };
+  const limit = edit ? 12 : SHOWN_LINES;
+  if (all || lines.length <= limit) return { text: lines.join('\n'), more: 0 };
+  const first = edit ? lines.findIndex((line) => line.startsWith('+') || line.startsWith('-')) : 0;
+  const start = Math.max(0, Math.min(first - 2, lines.length - limit));
+  const preview = lines.slice(start, start + limit).join('\n');
+  return { text: start ? `...\n${preview}` : preview, more: lines.length - limit };
 }

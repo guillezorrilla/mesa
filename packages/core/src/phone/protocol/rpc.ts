@@ -54,6 +54,8 @@ export const SESSION_REPLIES = { first: 5, most: 20 };
 /** What the session screen shows: the row, its goal, its latest replies and its output tail. */
 export const phoneDetail = z.object({
   row: phoneRow,
+  /** This Mac can search beyond the live window, on explicit request. */
+  chatSearch: z.literal(true).optional(),
   goal: z.string().nullable(),
   /**
    * The conversation newest first: the agent's replies and, from a newer Mac, the person's
@@ -135,6 +137,12 @@ export type PhonePrompt = z.infer<typeof phonePrompt>;
 export const phoneCall = z.discriminatedUnion('method', [
   z.object({ method: z.literal('sessions') }),
   z.object({
+    method: z.literal('chat-search'),
+    id: z.string(),
+    query: z.string().min(1).max(200),
+    before: z.number().int().positive().optional(),
+  }),
+  z.object({
     method: z.literal('session'),
     id: z.string(),
     /** How many of the agent's replies to send; an older Mac sends its first 5. */
@@ -192,6 +200,17 @@ export type PhoneCall = z.infer<typeof phoneCall>;
 export const callResults = {
   sessions: z.object({ rows: z.array(phoneRow) }),
   session: phoneDetail,
+  'chat-search': z.object({
+    hits: z.array(
+      z.object({
+        from: z.enum(['you', 'agent', 'steps', 'command']),
+        at: z.string().nullable(),
+        text: z.string(),
+        clipped: z.boolean(),
+      }),
+    ),
+    before: z.number().int().positive().optional(),
+  }),
   watch: z.object({}),
   unwatch: z.object({}),
   mark: z.object({}),
