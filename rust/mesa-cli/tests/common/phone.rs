@@ -108,7 +108,10 @@ impl Phone {
             _serves: serves,
             socket: tungstenite::accept(tcp).unwrap(),
         };
-        assert_eq!(phone.frame(), json!({"t": "auth", "token": "tide"}));
+        assert_eq!(
+            phone.frame(),
+            json!({"t": "auth", "token": "tide", "ping": true})
+        );
         phone.send(json!({"t": "ready"}));
 
         let request = json!({"v": 1, "seq": 1, "at": "2026-01-01T10:01:00.000Z",
