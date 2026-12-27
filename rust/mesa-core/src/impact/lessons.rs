@@ -75,6 +75,10 @@ fn tokens(text: &str) -> impl Iterator<Item = &str> {
     text.split_whitespace()
         .map(|s| {
             let s = s
+                .strip_suffix('.')
+                .filter(|v| !v.ends_with('.'))
+                .unwrap_or(s);
+            let s = s
                 .trim_matches(['"', '\'', '`', '(', ')', '[', ']', ',', ';', ':', '!', '?'])
                 .trim_start_matches("./")
                 .trim_end_matches('/');

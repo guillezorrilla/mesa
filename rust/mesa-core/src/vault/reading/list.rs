@@ -255,7 +255,7 @@ fn entry(vault: &str, path: String, link: bool, bounded: bool) -> Option<Map<Str
         Ok(bytes) => {
             let fields = parse_note(&String::from_utf8_lossy(&bytes))?.0;
             let mut listed = item(path, &stat, project_in(&fields), None)?;
-            if fields.get(super::decision::LESSON_SOURCE).is_some() {
+            if super::decision::private_lesson(&file, fields.get(super::decision::LESSON_SOURCE)) {
                 listed.insert("impactLesson".into(), json!(true));
             }
             if let Some(by) = crate::vault::tidy::supersede::replaced_by(vault, &fields) {

@@ -4,6 +4,16 @@ use std::path::Path;
 
 pub(crate) const LESSON_SOURCE: &str = "mesa_impact_source";
 pub(super) const IMPACT_LIMIT: u64 = 16 << 10;
+/// Keep generated lesson files private even when an edit breaks their YAML.
+pub(crate) fn private_lesson(file: &Path, source: Option<&serde_json::Value>) -> bool {
+    source.is_some()
+        || file
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|name| name.get(10..))
+            .is_some_and(|suffix| suffix.to_ascii_lowercase().starts_with("-impact-lesson-"))
+}
+
 const UNAVAILABLE: &str = "Decision unavailable in this project";
 const SUPERSEDED: &str = "Decision superseded. Pin its replacement.";
 
@@ -71,7 +81,7 @@ pub(crate) fn fixes(vault: &str, deadline: std::time::Instant) -> Option<Fixes> 
         let Ok((source, fields, offset)) = read(vault, project, path, true) else {
             continue;
         };
-        if fields.get(LESSON_SOURCE).is_some() {
+        if private_lesson(Path::new(path), fields.get(LESSON_SOURCE)) {
             continue;
         }
         let words = search::content_words(&source[offset..])
@@ -96,7 +106,7 @@ pub(crate) fn decision(
     listed: bool,
 ) -> Result<(String, String), &'static str> {
     let (source, fields, offset) = read(vault, project, path, listed)?;
-    if fields.get(LESSON_SOURCE).is_some() {
+    if private_lesson(Path::new(path), fields.get(LESSON_SOURCE)) {
         return Err("Impact lessons can only be delivered within their approved scope");
     }
     extract(&source, offset)

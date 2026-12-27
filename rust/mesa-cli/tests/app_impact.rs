@@ -386,6 +386,35 @@ fn feedback_respects_scope_and_undo() {
     );
     assert!(run(&["vault", "read", path]).to_string().contains(lesson));
     refused(&live, &["vault", "read", path], &inside(session));
+    refused(
+        &live,
+        &[
+            "vault",
+            "save",
+            "decision",
+            "--project",
+            "lantern-cove",
+            "--title",
+            "Another fix",
+            "--decision",
+            "Do something else.",
+            "--rationale",
+            "Test",
+            "--supersedes",
+            path,
+        ],
+        &inside(session),
+    );
+    let original = live.read(&format!("vault/{path}"));
+    live.write(&format!("vault/{path}"), original.trim_start_matches("---"));
+    refused(&live, &["vault", "read", path], &inside(session));
+    assert!(
+        !run(&["vault", "search", "install", "building", "--all"])
+            .to_string()
+            .contains(lesson)
+    );
+    live.write(&format!("vault/{path}"), &original);
+    assert!(prompt("ff33aa37", "lantern-cove", "Please build `mobile/app`.").contains(lesson));
     assert!(
         !prompt(
             "ff33aa36",

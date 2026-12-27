@@ -834,6 +834,14 @@ pub(crate) fn refuse_locked(file: &Path, fields: &Map<String, Value>) -> Result<
 
 /// `refuseForeign`: a locked note, or one Mesa did not write, is the person's.
 pub(crate) fn refuse_foreign(file: &Path, fields: &Map<String, Value>) -> Result<(), Failure> {
+    if crate::profile::context::agent().is_some()
+        && crate::vault::reading::decision::private_lesson(
+            file,
+            fields.get(crate::vault::reading::decision::LESSON_SOURCE),
+        )
+    {
+        return Err(Failure::usage("Only a person can change an Impact lesson"));
+    }
     refuse_locked(file, fields)?;
     let file = file.display();
     if fields.get("source") != Some(&json!("mesa")) {
