@@ -41,11 +41,8 @@ export function TicketList({
   const all = result?.tickets ?? [];
   const choices = viewChoices(views, all);
   const current = keptChoice(choices, view);
-  // A view that lists nothing may say why (a board with no active sprint).
-  const empty =
-    query && all.length
-      ? 'No matching tickets.'
-      : (views.find((v) => v.name === current)?.note ?? noTicketsText(views.length));
+  const viewCount = choices.find((choice) => choice.value === current)?.count ?? all.length;
+  const empty = noTicketsText(views, current, !!query && viewCount > 0);
   const problems = [
     ...(error ? [error] : []),
     ...views.flatMap((v) => (v.error ? [`${v.name}: ${v.error}`] : [])),

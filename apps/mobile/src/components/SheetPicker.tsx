@@ -16,7 +16,6 @@ export type PickerChoice<T = string> = {
   value: T;
   label: string;
   count?: number;
-  heading?: string;
 };
 
 /** A single selection, with the current choice on the trigger and optional search in the sheet. */
@@ -110,35 +109,25 @@ export function SheetPicker<T extends string | undefined>({
           filtered.map((choice) => {
             const selected = choice.value === picked.value;
             return (
-              <View key={choice.value ?? ''}>
-                {choice.heading && !query.trim() ? (
-                  <Text
-                    accessibilityRole="header"
-                    variant="muted"
-                    className="px-4 pt-3 font-semibold"
-                  >
-                    {choice.heading}
+              <Pressable
+                key={choice.value ?? ''}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  choice.count === undefined ? choice.label : `${choice.label}, ${choice.count}`
+                }
+                accessibilityState={{ selected }}
+                onPress={() => pick(choice.value)}
+                className="min-h-12 flex-row items-center gap-3 px-4 py-2 active:bg-accent"
+              >
+                <Icon as={icon} className="size-4 text-muted-foreground" />
+                <Text className="flex-1">{choice.label}</Text>
+                {choice.count !== undefined ? (
+                  <Text variant="muted" className="tabular-nums">
+                    {choice.count}
                   </Text>
                 ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    choice.count === undefined ? choice.label : `${choice.label}, ${choice.count}`
-                  }
-                  accessibilityState={{ selected }}
-                  onPress={() => pick(choice.value)}
-                  className="min-h-12 flex-row items-center gap-3 px-4 py-2 active:bg-accent"
-                >
-                  <Icon as={icon} className="size-4 text-muted-foreground" />
-                  <Text className="flex-1">{choice.label}</Text>
-                  {choice.count !== undefined ? (
-                    <Text variant="muted" className="tabular-nums">
-                      {choice.count}
-                    </Text>
-                  ) : null}
-                  {selected ? <Icon as={Check} className="size-4 text-state-working" /> : null}
-                </Pressable>
-              </View>
+                {selected ? <Icon as={Check} className="size-4 text-state-working" /> : null}
+              </Pressable>
             );
           })}
       </BottomSheet>

@@ -32,19 +32,8 @@ export function TicketsBody({
         )}
       </Screen>
     );
-  // The Mac sends pinned projects first, then recent ones. Show each once, with the rest in name order.
-  const first = listed.slice(0, 2);
-  const others = listed.slice(2).sort((a, b) => a.label.localeCompare(b.label));
-  const choices = [...first, ...others].map((p, index) => ({
-    value: p.name,
-    label: p.label,
-    heading:
-      others.length && index === 0
-        ? 'Pinned or recent'
-        : index === 2
-          ? 'Other projects'
-          : undefined,
-  }));
+  // Preserve the Mac's pin order. The phone doesn't receive pin flags.
+  const choices = listed.map(({ name, label }) => ({ value: name, label }));
   return (
     <ProjectTickets
       key={project}
@@ -52,10 +41,8 @@ export function TicketsBody({
         choices,
         value: project,
         onChange: (next) => {
-          if (next !== project) {
-            onProjectChange();
-            setProject(next);
-          }
+          if (next !== project) onProjectChange();
+          setProject(next);
         },
       }}
       header={header}

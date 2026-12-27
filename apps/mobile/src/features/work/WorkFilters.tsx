@@ -14,7 +14,7 @@ export function WorkFilters({
   filter,
 }: {
   project: Selection;
-  filter?: Selection & { label: string };
+  filter: Selection & { label: string };
 }) {
   return (
     <View className="mx-4 mt-1 flex-row items-center justify-between gap-3">
@@ -25,7 +25,9 @@ export function WorkFilters({
         searchLabel="Find a project"
         {...project}
       />
-      {filter ? <SheetPicker icon={ListFilter} variant="filter" {...filter} /> : null}
+      {filter.choices.length ? (
+        <SheetPicker icon={ListFilter} variant="filter" {...filter} />
+      ) : null}
     </View>
   );
 }
