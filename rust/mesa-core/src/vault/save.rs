@@ -48,7 +48,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = writable(json) {
         return Some(code);
     }
-    Some(decision(call, odds).unwrap_or_else(|code| code))
+    Some(
+        decision(call, odds)
+            .map(|kept| kept.answer(json))
+            .unwrap_or_else(|code| code),
+    )
 }
 
 /// `writable`: a read-only run's agent saves nothing (VAULT_READ_ONLY_VAR).
@@ -349,6 +353,7 @@ fn note(call: &Call, piped: Option<String>) -> Result<ExitCode, ExitCode> {
             supersedes: None,
         },
     )
+    .map(|kept| kept.answer(json))
 }
 
 /// Faro's odds as the CLI reads them: each option's probability in JavaScript's key order, and the
@@ -431,7 +436,7 @@ fn yaml_number(p: f64) -> Value {
 }
 
 /// `saveDecision` up to the keep.
-fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode> {
+fn decision(call: &Call, (given, confidence): Odds) -> Result<Kept, ExitCode> {
     let json = call.json;
     let whom = scope_of(call, call.values.value("project"))?;
     let Some(project) = whom.project.clone() else {
@@ -494,6 +499,9 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
     frontmatter.insert("project".into(), json!(project));
     if let Some(session) = whom.session_id() {
         frontmatter.insert("session".into(), json!(session));
+    }
+    if call.name == "impact mark" {
+        frontmatter.insert("impact".into(), json!(call.arg("moment")));
     }
     frontmatter.extend(odds.clone());
     let mut inputs = Map::new();
@@ -572,11 +580,40 @@ pub(crate) fn saved(
     crate::receipts::write::recorded(json, data, &text, recorded)
 }
 
+pub(crate) struct Kept {
+    pub path: String,
+    pub recorded: (Value, Option<String>),
+    changed: bool,
+}
+
+impl Kept {
+    fn answer(self, json: bool) -> ExitCode {
+        saved(json, &self.path, self.recorded, self.changed)
+    }
+}
+
+pub(crate) fn lesson(
+    call: &Call,
+    project: &str,
+    title: &str,
+    rationale: &str,
+) -> Result<Kept, ExitCode> {
+    writable(call.json)?;
+    let mut save = call.clone();
+    save.values = save
+        .values
+        .with("project", project)
+        .with("title", title)
+        .with("decision", call.flag("lesson"))
+        .with("rationale", rationale);
+    decision(&save, (Map::new(), None))
+}
+
 /// `keep`: log.md required, then under the vault lock the note at its path prepared
 /// (prepareKeep): a note there that is the person's refused, its keep blocks kept. One that says
 /// the same writes nothing (settleUnchanged); otherwise it is written (applyKeep: a new one gets
 /// its index line) with its one receipt (recordNoteChange).
-fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
+fn keep(call: &Call, vault: &Path, save: Save) -> Result<Kept, ExitCode> {
     let json = call.json;
     crate::vault::daily::require_log(json, vault).ok_or_else(|| {
         let message = format!("{} could not be read", vault.join("log.md").display());
@@ -584,7 +621,12 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
     })??;
     let profile = crate::profile::context::current(call);
     let unwritten = |what: String| Failure::internal(format!("{what} could not be written"));
-    let kept = crate::vault::lock::with_vault_lock(vault, || -> Result<ExitCode, Failure> {
+    let kept = crate::vault::lock::with_vault_lock(vault, || -> Result<Kept, Failure> {
+        let done = |recorded, changed| Kept {
+            path: save.path.clone(),
+            recorded,
+            changed,
+        };
         let file = vault.join(&save.path);
         let previous = existing(vault, &save.path).ok_or_else(|| {
             Failure::new(
@@ -641,12 +683,12 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
             {
                 crate::receipts::write::restore_log_line(vault, &latest.summary, &latest.path, now)
                     .ok_or_else(|| unwritten(vault.join("log.md").display().to_string()))?;
-                return Ok(saved(json, &save.path, (Value::Null, None), false));
+                return Ok(done((Value::Null, None), false));
             }
             let recorded =
                 record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
             add_to_index(vault, &link, &save.title).ok_or_else(index)?;
-            return Ok(saved(json, &save.path, recorded, true));
+            return Ok(done(recorded, true));
         }
         let before = previous.as_ref().map(|(f, _)| f);
         write_note(vault, &save.path, before, fields, &body, now)
@@ -661,7 +703,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
         }
         let recorded =
             record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
-        Ok(saved(json, &save.path, recorded, true))
+        Ok(done(recorded, true))
     });
     kept.and_then(|k| k).map_err(|failure| failure.answer(json))
 }

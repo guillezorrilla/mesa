@@ -3249,10 +3249,17 @@ What Mesa decided and kept for you, and what happened next: each session's Momen
 
 Example: `mesa impact --project lantern-cove --days 30`
 
-### `mesa impact mark <moment> [--undo]`
+### `mesa impact mark <moment> [--reason <string>] [--lesson <string>] [--when <string>] [--path <string>] [--tool <string>] [--supersedes <string>] [--approve] [--undo]`
 
-Mark a Moment of mesa impact not right by its id from --json, or clear the mark
+Give feedback on a Moment, remember a scoped lesson or undo feedback
 
+- `--reason <string>`: Helpful, wrong, irrelevant or outdated (lowercase)
+- `--lesson <string>`: Preview a correction for this Moment or repeated failure
+- `--when <string>`: Task words that must all match
+- `--path <string>`: Require this project-relative path in the task
+- `--tool <string>`: Require this tool name in the task
+- `--supersedes <string>`: Replace this outdated lesson
+- `--approve`: Save the lesson and its scope for future prompts
 - `--undo`: Clear the mark
 
 Example: `mesa impact mark 01K7A2B3C4D5E6F7G8H9J0K1M2`

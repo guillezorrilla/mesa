@@ -46,7 +46,7 @@ impl Entry {
     pub fn data(&self) -> Value {
         let shape: &[&str] = match self.status() {
             "opened" => &["id", "at", "session", "project", "status", "note"],
-            "marked" => &["id", "at", "session", "project", "status", "moment", "mark"],
+            "marked" => &MARKED,
             _ => &[
                 "id",
                 "at",
@@ -99,13 +99,15 @@ pub struct Filter<'a> {
 /// file (the folder made 0700, a new file 0600). Best effort: a log that cannot be written never
 /// fails the decision.
 pub fn append(dir: &Path, entry: Map<String, Value>) {
+    let _ = try_append(dir, entry);
+}
+
+pub(crate) fn try_append(dir: &Path, entry: Map<String, Value>) -> Option<()> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let ms = crate::shared::state::now_ms();
     let at = crate::shared::state::iso(ms);
-    let Some(id) = crate::receipts::write::ulid(ms) else {
-        return;
-    };
+    let id = crate::receipts::write::ulid(ms)?;
     let mut line = Map::new();
     line.insert("id".into(), Value::String(id));
     line.insert("at".into(), Value::String(at.clone()));
@@ -114,7 +116,7 @@ pub fn append(dir: &Path, entry: Map<String, Value>) {
         "{}\n",
         crate::shared::formats::js_json::compact(&Value::Object(line))
     );
-    let _ = std::fs::DirBuilder::new()
+    std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(dir)
@@ -125,7 +127,8 @@ pub fn append(dir: &Path, entry: Map<String, Value>) {
                 .mode(0o600)
                 .open(dir.join(format!("{}.jsonl", &at[..7])))
         })
-        .and_then(|mut file| file.write_all(text.as_bytes()));
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .ok()
 }
 
 /// `read(filter)`: the entries matching `filter`, newest first; `None` when the log does not read.
@@ -136,6 +139,27 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
 /// `read(filter)`, or what reading the log throws, in Node's words. A line that is not UTF-8
 /// reads as readFileSync decodes it.
 pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::cli::output::Failure> {
+    read_matching(dir, filter, false)
+}
+
+pub(crate) fn marks(dir: &Path, project: Option<&str>) -> Option<Vec<Entry>> {
+    read_matching(
+        dir,
+        &Filter {
+            since: None,
+            session: None,
+            project,
+        },
+        true,
+    )
+    .ok()
+}
+
+fn read_matching(
+    dir: &Path,
+    filter: &Filter,
+    marks_only: bool,
+) -> Result<Vec<Entry>, crate::cli::output::Failure> {
     if !dir.exists() {
         return Ok(Vec::new());
     }
@@ -165,7 +189,9 @@ pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::cli::o
         let complete = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |n| n + 1);
         for line in bytes[..complete].split(|b| *b == b'\n') {
             let line = String::from_utf8_lossy(line);
-            if filter.session.is_some_and(|s| !line.contains(s)) {
+            if (marks_only && !line.contains("marked"))
+                || filter.session.is_some_and(|s| !line.contains(s))
+            {
                 continue;
             }
             let Some(fields) = parse(&line) else {
@@ -342,7 +368,11 @@ const DECISION: [&str; 18] = [
     "override",
 ];
 const OPENED: [&str; 6] = ["id", "at", "session", "project", "status", "note"];
-const MARKED: [&str; 7] = ["id", "at", "session", "project", "status", "moment", "mark"];
+pub(crate) const MARKS: [&str; 5] = ["not-right", "helpful", "wrong", "irrelevant", "outdated"];
+const MARKED: [&str; 13] = [
+    "id", "at", "session", "project", "status", "moment", "mark", "lesson", "digest", "when",
+    "path", "tool", "failure",
+];
 
 /// `parse`: the entry with the keys EntrySchema keeps, every value held as js_json::parse_js
 /// holds it; none for a line core skips.
@@ -391,7 +421,10 @@ fn valid(f: &Map<String, Value>) -> bool {
             nullable("session")
                 && text("moment")
                 && f.get("mark")
-                    .is_some_and(|m| m.is_null() || m == "not-right")
+                    .is_some_and(|m| m.is_null() || one_of("mark", &MARKS))
+                && ["lesson", "digest", "when", "path", "tool", "failure"]
+                    .iter()
+                    .all(|key| optional(key, &string))
         }
         _ => {
             one_of("site", &SITES)

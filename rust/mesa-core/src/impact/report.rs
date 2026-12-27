@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data, usage_error};
-use crate::decisions::log::{Entry, Filter};
+use crate::decisions::log::{self, Entry, Filter};
 use crate::impact::records::ImpactRecord;
 
 const DAY_MS: i64 = 86_400_000;
@@ -451,29 +451,38 @@ pub fn report(call: &Call) -> Option<ExitCode> {
 
     let mut groups: Vec<Group> = Vec::new();
     let mut summary = [0usize; 6];
-    let mut marks: Vec<(&str, Option<&str>)> = Vec::new();
+    let history = log::marks(Path::new(&dir), project)?;
+    let marks: HashMap<_, _> = super::lessons::latest(&history).collect();
+    let apply = |moment: &mut Map<String, Value>, id: &str| {
+        if let Some(mark) = marks.get(id)
+            && let Some(reason) = mark.text("mark")
+        {
+            moment.insert("marked".into(), json!(reason));
+            if let Some(path) = mark.text("lesson") {
+                moment.insert("lesson".into(), json!(path));
+            }
+            if reason == "outdated"
+                && let Some(path) = moment.get("notes").and_then(|notes| notes[0].as_str())
+                && marks.values().any(|e| {
+                    e.text("lesson") == Some(path)
+                        && vault.is_some_and(|v| super::lessons::current(v, e).is_some())
+                })
+            {
+                moment.insert("replaces".into(), json!(path));
+            }
+            return reason != "helpful";
+        }
+        false
+    };
     let mut opened: Vec<&Entry> = Vec::new();
     let mut decisions: Vec<&Entry> = Vec::new();
     for e in &entries {
         match e.status() {
             "opened" => opened.push(e),
-            "marked" => {
-                // A mark names its moment; one that does not marks none.
-                if let Some(moment) = e.text("moment")
-                    && !marks.iter().any(|(m, _)| *m == moment)
-                {
-                    marks.push((moment, e.text("mark")));
-                }
-            }
+            "marked" => {}
             _ => decisions.push(e),
         }
     }
-    let mark_of = |id: &str| {
-        marks
-            .iter()
-            .find(|(m, _)| *m == id)
-            .and_then(|(_, mark)| *mark)
-    };
     for e in decisions.into_iter().rev() {
         let g = group(&mut groups, &records, e.text("session"), e.text("project"));
         // `if (e.by !== 'rules') model = e.by`
@@ -511,10 +520,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         }
         let record = e.text("session").and_then(|s| records.get(s));
         let (mut moment, count) = log_moment(e, record, &opened)?;
-        let mark = e.text("id").and_then(mark_of);
-        if let Some(mark) = mark {
-            moment.insert("marked".into(), json!(mark));
-        } else {
+        if !apply(&mut moment, e.text("id")?) {
             summary[count] += 1;
         }
         g.moments.push(moment);
@@ -542,9 +548,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         moment.insert("by".into(), json!("rules"));
         moment.insert("notes".into(), json!(notes));
         moment.insert("outcome".into(), Value::Null);
-        if let Some(mark) = mark_of(&held(&r.id)) {
-            moment.insert("marked".into(), json!(mark));
-        } else {
+        if !apply(&mut moment, &held(&r.id)) {
             summary[5] += notes.len();
         }
         let field = |k: &str| r.fields.get(k).and_then(Value::as_str).map(held);
@@ -564,7 +568,11 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     }
     let sessions = groups
         .iter()
-        .filter(|g| g.moments.iter().any(|m| !m.contains_key("marked")))
+        .filter(|g| {
+            g.moments
+                .iter()
+                .any(|m| m.get("marked").is_none_or(|v| v == "helpful"))
+        })
         .count();
     let last = |g: &Group| g.moments.last().map(at).unwrap_or_default();
     groups.sort_by(|a, b| cmp(&last(b), &last(a)));
@@ -629,6 +637,18 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     data.insert("summary".into(), Value::Object(counts));
     data.insert("sentence".into(), json!(sentence));
     data.insert("sessions".into(), groups.iter().map(Group::json).collect());
+    if let Some(vault) = vault {
+        let failures = super::failures::groups(call, vault, &filter, &history);
+        if !failures.is_empty() {
+            for f in &failures {
+                text.push(format!(
+                    "{} failures: {} ({}) in {} [{}]",
+                    f["count"], f["operation"], f["reason"], f["project"], f["id"]
+                ));
+            }
+            data.insert("failures".into(), json!(failures));
+        }
+    }
     Some(say_data(json, &Value::Object(data), &text.join("\n")))
 }
 

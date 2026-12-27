@@ -57,13 +57,19 @@ fn note_path(id: &Value) -> Option<&str> {
 
 /// `advise`: the words to send for `query` (else the saved goal), or nothing.
 pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) -> Option<String> {
-    let seconds = turn_seconds();
     let goal = session.get("goal").and_then(Value::as_str);
     let asked = [query, goal]
         .into_iter()
         .flatten()
         .map(crate::shared::formats::schema::js_trim)
         .find(|s| !s.is_empty())?;
+    let query = crate::sessions::start::open::without_brief(asked);
+    if !call.json
+        && let Some(lesson) = crate::impact::lessons::recall(call, session, query)
+    {
+        return Some(lesson);
+    }
+    let seconds = turn_seconds();
     let (model, opted) = model_for(call, session)?;
     if crate::decisions::status::site_mode(&model, "relevance", opted).0 != "automatic" {
         return None;
@@ -72,8 +78,7 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
         automatic: true,
         seconds,
     };
-    let request =
-        json!({"site": "relevance", "query": crate::sessions::start::open::without_brief(asked)});
+    let request = json!({"site": "relevance", "query": query});
     let Done::Answer(context, _) = evaluate_with(call, session, &request, false, None, &how)?
     else {
         return None;
@@ -162,7 +167,7 @@ fn decided(entry: &mut Map<String, Value>, evaluation: &Value) {
 }
 
 /// `alreadySent`: whether the session's advice of the last ADVICE_DAYS sent `note`.
-fn already_sent(log: &Path, session: &str, note: &str) -> bool {
+pub(crate) fn already_sent(log: &Path, session: &str, note: &str) -> bool {
     let since =
         crate::shared::state::iso(crate::shared::state::now_ms() - ADVICE_DAYS * 86_400_000);
     let filter = crate::decisions::log::Filter {

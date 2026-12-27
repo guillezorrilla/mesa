@@ -1,7 +1,15 @@
 // @vitest-environment happy-dom
 import type { ImpactReport, Moment, SessionImpact } from '@mesa/core';
 import { expect, test, vi } from 'vitest';
-import { click, envelope, fakeBridge, impactReport, radio, renderWithMesa } from '@/lib/testing';
+import {
+  click,
+  envelope,
+  fakeBridge,
+  impactReport,
+  menuItems,
+  radio,
+  renderWithMesa,
+} from '@/lib/testing';
 import { NavigateContext } from '@/lib/window/useNavigate';
 import { ImpactScreen } from './ImpactScreen';
 import { MesasPartField } from './MesasPartField';
@@ -151,30 +159,41 @@ test("Mesa's part lists a session's newest three Moments and opens its thread", 
   expect(again('session-mesas-part').at(-1)?.textContent).toBe('Nothing yet');
 });
 
-test('Not right marks a Moment and shows the mark after a refresh; undo clears it', async () => {
+test('Feedback marks a Moment and shows the mark after a refresh, undo clears it', async () => {
   let marked = false;
   const { bridge, calls } = fakeBridge({
     impact: (args) => {
       if (args[2] === 'mark') {
         marked = !args.includes('--undo');
-        return envelope({ moment: args[3], mark: marked ? 'not-right' : null });
+        return envelope({ moment: args[3], mark: marked ? 'irrelevant' : null });
       }
       const [first, ...rest] = CHECKOUT.moments;
       const moments = first
-        ? [{ ...first, ...(marked ? { marked: 'not-right' as const } : {}) }, ...rest]
+        ? [{ ...first, ...(marked ? { marked: 'irrelevant' as const } : {}) }, ...rest]
         : [];
       return envelope(report({ sessions: [{ ...CHECKOUT, moments }] }));
     },
   });
   const byTestId = await renderWithMesa(<ImpactScreen />, bridge);
   const button = (label: string) =>
-    byTestId('impact-moment')[0]?.querySelector<HTMLElement>(`[aria-label="${label}"]`) ??
-    undefined;
-  await click(button('Mark as not right'));
-  expect(calls).toContainEqual(['--json', 'impact', 'mark', 'm1']);
-  expect(byTestId('impact-moment')[0]?.textContent).toContain('Marked not right,');
-  expect(button('Mark as not right')).toBeUndefined();
-  await click(button('Undo the mark'));
+    [...(byTestId('impact-moment')[0]?.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === label,
+    );
+  await click(button('Feedback'));
+  expect(menuItems().map((i) => i.textContent)).toEqual([
+    'Helpful',
+    'Wrong',
+    'Irrelevant',
+    'Outdated',
+  ]);
+  await click(menuItems()[2]);
+  expect(calls).toContainEqual(['--json', 'impact', 'mark', 'm1', '--reason', 'irrelevant']);
+  expect(byTestId('impact-moment')[0]?.textContent).toContain('Irrelevant');
+  await click(button('Remember this'));
+  expect(byTestId('lesson-dialog')[0]?.textContent).toContain('lantern-cove');
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
+  expect(calls.flat()).not.toContain('--approve');
+  await click(button('Undo'));
   expect(calls).toContainEqual(['--json', 'impact', 'mark', 'm1', '--undo']);
-  expect(button('Mark as not right')).toBeDefined();
+  expect(button('Feedback')).toBeDefined();
 });

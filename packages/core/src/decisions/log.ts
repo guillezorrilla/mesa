@@ -6,7 +6,7 @@ import { SYSTEM_ONE_PROVIDERS } from './systemone.js';
 // and each done check at a turn's end (evidence),
 // and every guardrail stop, one JSON line each in the profile's `decision-log/<YYYY-MM>.jsonl`,
 // with what came after them: an advised note opened, a person's mark.
-// Impact reads it; nothing decides from it. Profile data, never the vault: a busy Board asks a
+// Impact reads it to find approved lessons. Profile data, never the vault: a busy Board asks a
 // model many times a minute, too many for receipts. It never holds a prompt or a screen.
 
 const LOG_SITES = ['supervision', 'relevance', 'evidence', 'guardrail'] as const;
@@ -19,7 +19,7 @@ const LOG_SITES = ['supervision', 'relevance', 'evidence', 'guardrail'] as const
 const DECISION_STATUSES = [...EVALUATION_STATUSES, 'skipped', 'blocked', 'overridden'] as const;
 
 /** What a person can mark a Moment. */
-const MARKS = ['not-right'] as const;
+const MARKS = ['not-right', 'helpful', 'wrong', 'irrelevant', 'outdated'] as const;
 export type Mark = (typeof MARKS)[number];
 
 /** One decision a site made: what it answered beside what the rules alone would have. */

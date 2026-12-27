@@ -245,7 +245,7 @@ pub(crate) fn plan(
                     Some(v) => v["prompt"].as_str().map(str::to_owned),
                     None => None,
                 };
-                if model(&config()?) != "none" {
+                if !call.json || model(&config()?) != "none" {
                     plan.advise = Some((asking.clone(), prompt));
                 }
             }

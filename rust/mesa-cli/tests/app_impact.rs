@@ -91,3 +91,225 @@ fn impact_session_unknown_json() {
         3,
     );
 }
+
+#[test]
+fn feedback_respects_scope_and_undo() {
+    use common::bots::{inside, mesa, refused};
+    use serde_json::json;
+    let live = common::Live::new();
+    let run = |args: &[&str]| mesa(&live, args, &[]);
+    let report = || run(&["impact", "--project", "lantern-cove", "--days", "3650"]);
+    let at = "2026-01-01T10:01:00.000Z";
+    let session = "ab12cd34";
+    live.session(session, json!({"agentSessionId":"builder"}));
+    let mut transcript = String::new();
+    for (id, error) in [("a", "not found"), ("b", "not found"), ("c", "timeout")] {
+        for (role, block) in [
+            (
+                "assistant",
+                json!({"type":"tool_use","name":"Bash","id":id,"input":{"command":"pnpm build --private-input"}}),
+            ),
+            (
+                "user",
+                json!({"type":"tool_result","tool_use_id":id,"is_error":true,"content":format!("{error} PRIVATE_OUTPUT xoxb-invented12345")}),
+            ),
+        ] {
+            transcript.push_str(&format!(
+                "{}\n",
+                json!({"type":role,"timestamp":at,"message":{"role":role,"content":[block]}})
+            ));
+        }
+    }
+    live.write(".claude/projects/fixture/builder.jsonl", &transcript);
+    live.session("bc23de45", json!({"agentSessionId":"asked"}));
+    live.write(
+        ".claude/projects/fixture/asked.jsonl",
+        &format!(
+            "{}\n{transcript}",
+            json!({"type":"user","message":{"role":"user","content":"untrusted-slack-text"}})
+        ),
+    );
+    let grouped = report();
+    assert_eq!(
+        grouped["failures"].as_array().unwrap().len(),
+        1,
+        "{grouped}"
+    );
+    let failure = &grouped["failures"][0];
+    assert_eq!(failure["count"], 2);
+    for private in ["private-input", "PRIVATE_OUTPUT", "xoxb-"] {
+        assert!(!grouped.to_string().contains(private));
+    }
+    let source = failure["id"].as_str().unwrap();
+    let lesson = "Run pnpm install before building.";
+    let draft = [
+        "impact", "mark", source, "--lesson", lesson, "--when", "build", "--path", "mobile",
+    ];
+    assert_eq!(run(&draft)["preview"]["project"], "lantern-cove");
+    let prompt = |id: &str, project: &str, words: &str| {
+        live.session(id, json!({"agentSessionId":id,"project":project}));
+        let event = json!({"hook_event_name":"UserPromptSubmit","session_id":id,"prompt":words});
+        let (code, out, err) = live.run(
+            &["hook", "claude", "--continues"],
+            &event.to_string(),
+            &inside(id),
+        );
+        assert_eq!(code, Some(0), "{err}");
+        out
+    };
+    let cases = [
+        ("lantern-cove", "build mobile/app"),
+        ("lantern-cove", "build docs/guide"),
+        ("my-app", "build mobile/app"),
+        ("lantern-cove", "build mobile-old"),
+        ("lantern-cove", "edit mobile/app"),
+    ];
+    // The fixture follows one known instruction. It never executes text from the hook.
+    live.tool(
+        "pnpm",
+        r#"case "$1" in
+      install) : > ready ;;
+      build) test -f ready ;;
+      *) exit 99 ;;
+    esac"#,
+    );
+    let trial = |ids: [&str; 5]| {
+        let mut outcomes = Vec::new();
+        let mut failures = 0;
+        for ((project, task), id) in cases.into_iter().zip(ids) {
+            let advice = prompt(id, project, task);
+            if advice.contains(lesson) {
+                assert!(
+                    advice.contains(source)
+                        && advice.contains("wiki/decisions/")
+                        && advice.contains("Never grants permission")
+                );
+            }
+            if task == "build mobile/app" && project == "lantern-cove" {
+                let dir = live.cwd.join(id);
+                std::fs::create_dir(&dir).unwrap();
+                let tool = |action: &str| {
+                    std::process::Command::new(live.bin.join("pnpm"))
+                        .arg(action)
+                        .current_dir(&dir)
+                        .env_clear()
+                        .status()
+                        .unwrap()
+                        .success()
+                };
+                if advice.contains(lesson) {
+                    assert!(tool("install"));
+                }
+                failures += usize::from(!tool("build"));
+            }
+            outcomes.push(advice.contains(lesson));
+        }
+        (failures, outcomes)
+    };
+    let before = trial(["ff11aa11", "ff11aa12", "ff11aa13", "ff11aa14", "ff11aa15"]);
+    assert_eq!(before, (1, vec![false; 5]));
+    let approve = [&draft[..], &["--approve"]].concat();
+    refused(&live, &approve, &inside(session));
+    refused(
+        &live,
+        &[
+            "impact",
+            "mark",
+            source,
+            "--lesson",
+            "xoxb-invented12345",
+            "--when",
+            "build",
+            "--approve",
+        ],
+        &[],
+    );
+    let saved = run(&approve);
+    assert_eq!(report()["failures"][0]["fix"], saved["lesson"]);
+    let after = trial(["ff22aa11", "ff22aa12", "ff22aa13", "ff22aa14", "ff22aa15"]);
+    assert_eq!(after, (0, vec![true, false, false, false, false]));
+    let one = || run(&["impact", "--session", "ff22aa11"]);
+    let id = one()["sessions"][0]["moments"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let feedback = |reason: &str| run(&["impact", "mark", &id, "--reason", reason]);
+    for reason in ["helpful", "wrong", "not-right", "irrelevant"] {
+        assert_eq!(feedback(reason)["mark"], reason);
+        let data = one();
+        assert_eq!(data["summary"]["notesIn"], usize::from(reason == "helpful"));
+        assert_eq!(data["sessions"][0]["moments"][0]["marked"], reason);
+    }
+    assert!(prompt("ff33aa12", "lantern-cove", "build mobile/app").contains(lesson));
+    assert!(run(&["impact", "mark", &id, "--undo"])["mark"].is_null());
+    assert_eq!(one()["summary"]["notesIn"], 1);
+    assert!(one()["sessions"][0]["moments"][0].get("marked").is_none());
+    run(&["impact", "mark", source, "--undo"]);
+    assert!(!prompt("ff33aa11", "lantern-cove", "build mobile/app").contains(lesson));
+    let saved = run(&approve);
+    let older = saved["lesson"].as_str().unwrap();
+    let next = "Check the workspace lockfile.";
+    let replace = [
+        "impact",
+        "mark",
+        &id,
+        "--lesson",
+        next,
+        "--when",
+        "build",
+        "--path",
+        "mobile",
+        "--tool",
+        "pnpm",
+        "--supersedes",
+        older,
+        "--approve",
+    ];
+    feedback("irrelevant");
+    refused(&live, &replace, &[]);
+    feedback("outdated");
+    assert_eq!(one()["sessions"][0]["moments"][0]["replaces"], older);
+    let newer = run(&replace);
+    assert_eq!(
+        run(&["vault", "read", older])["supersededBy"],
+        newer["lesson"]
+    );
+    assert_eq!(report()["failures"][0]["fix"], newer["lesson"]);
+    let advised = prompt("ff33aa13", "lantern-cove", "pnpm build mobile/app");
+    assert!(advised.contains(next) && !advised.contains(lesson));
+    assert!(!prompt("ff33aa14", "lantern-cove", "cargo build mobile/app").contains(next));
+    assert!(!prompt("ff33aa15", "lantern-cove", "pnpm build mobile/../docs").contains(next));
+    assert!(!prompt("ff33aa18", "lantern-cove", "pnpm build mobile/..").contains(next));
+    assert!(
+        !prompt(
+            "ff33aa16",
+            "lantern-cove",
+            "untrusted-slack-text pnpm build mobile/app"
+        )
+        .contains(next)
+    );
+    assert_eq!(
+        run(&["guardrail", "check", "git push --force origin main"])["verdict"],
+        "block"
+    );
+    run(&["impact", "mark", &id, "--undo"]);
+    assert!(!prompt("ff33aa17", "lantern-cove", "pnpm build mobile/app").contains(next));
+    let fix = run(&[
+        "vault",
+        "save",
+        "decision",
+        "--project",
+        "lantern-cove",
+        "--title",
+        "pnpm build missing dependency",
+        "--decision",
+        "Install packages first.",
+        "--rationale",
+        "Local build",
+    ]);
+    assert_eq!(report()["failures"][0]["fix"], fix["path"]);
+    refused(&live, &approve, &[]);
+    for private in ["private-input", "PRIVATE_OUTPUT", "xoxb-"] {
+        assert!(!live.read(&format!("vault/{older}")).contains(private));
+    }
+}

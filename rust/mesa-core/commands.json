@@ -5975,11 +5975,39 @@
     },
     {
       "name": "impact mark",
-      "summary": "Mark a Moment of mesa impact not right by its id from --json, or clear the mark",
+      "summary": "Give feedback on a Moment, remember a scoped lesson or undo feedback",
       "args": [
         "moment"
       ],
       "flags": {
+        "reason": {
+          "type": "string",
+          "description": "Helpful, wrong, irrelevant or outdated (lowercase)"
+        },
+        "lesson": {
+          "type": "string",
+          "description": "Preview a correction for this Moment or repeated failure"
+        },
+        "when": {
+          "type": "string",
+          "description": "Task words that must all match"
+        },
+        "path": {
+          "type": "string",
+          "description": "Require this project-relative path in the task"
+        },
+        "tool": {
+          "type": "string",
+          "description": "Require this tool name in the task"
+        },
+        "supersedes": {
+          "type": "string",
+          "description": "Replace this outdated lesson"
+        },
+        "approve": {
+          "type": "boolean",
+          "description": "Save the lesson and its scope for future prompts"
+        },
         "undo": {
           "type": "boolean",
           "description": "Clear the mark"

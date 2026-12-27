@@ -370,7 +370,7 @@ Commands:
   rename <session> [name]                         Give a session a name; sessions and the Board show it in place of the id
   rewind                                          Show the last seven local days of meaningful notes, session outcomes, and usage
   impact                                          What Mesa decided and kept for you, and what happened next: each session's Moments under a one-sentence summary
-  impact mark <moment>                            Mark a Moment of mesa impact not right by its id from --json, or clear the mark
+  impact mark <moment>                            Give feedback on a Moment, remember a scoped lesson or undo feedback
   review responses <session>                      List recent native assistant responses for a managed session
   review preview <session>                        Preview feedback for an exact native response passage
   review send <session>                           Recheck and send response feedback through the session guardrail
