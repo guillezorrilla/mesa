@@ -159,7 +159,7 @@ export const SIDE_PANELS: readonly SidePanel[] = [
     shortcut: 'Mod+Shift+H',
     available: ({ row, branch }) => hasProject({ row }) && Boolean(branch),
     alert: ({ pr }) => (pr?.failing ? 'a check fails' : undefined),
-    render: inProject((at, { branch }) => branch && <ChecksColumn {...at} branch={branch} />),
+    render: inProject((at, { branch }) => <ChecksColumn {...at} branch={branch} />),
   },
   {
     id: 'crew',

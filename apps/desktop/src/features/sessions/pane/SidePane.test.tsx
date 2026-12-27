@@ -334,10 +334,17 @@ test('a session on a branch has Checks, marked while one fails, and its pull req
 });
 
 test('a detached checkout drops Checks for a recorded branch', async () => {
+  let branch: string | null = 'feat/reef';
   const { bridge: mesa } = fakeBridge({
-    'git status': () => envelope({ branch: null, changes: [], operation: null }),
+    'git status': () => envelope({ branch, changes: [], operation: null }),
+    'prs checks': () => envelope({ pr: null, state: null, checks: [], comments: [] }),
   });
-  await renderWithMesa(<Screen row={{ cwd: '/tmp/reef', gitBranch: 'feat/reef' }} />, mesa);
+  await renderWithMesa(<Screen row={{ cwd: '/tmp/reef', gitBranch: branch }} />, mesa);
+  await show('files');
+  expect(switched()).toContain('Checks');
+  branch = null;
+  await show('checks');
+  expect(labelled('Pull request checks')?.textContent).toContain('Switch to a branch');
   await show('files');
   expect(switched()).not.toContain('Checks');
 });
