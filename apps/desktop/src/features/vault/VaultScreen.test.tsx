@@ -996,3 +996,39 @@ test('empty vault setup uses vault init, prevents concurrent writes and refreshe
   expect(byTestId('vault-file').length).toBeGreaterThan(0);
   expect(toastTexts(byTestId)).toEqual([]);
 });
+
+test('a captured conversation is checked on every open and never reused after failure', async () => {
+  let opens = 0;
+  const path = 'wiki/currents.md';
+  const { bridge, calls } = readerBridge({
+    'vault read': (args) => {
+      if (!args.includes('--source'))
+        return envelope({
+          ...readOf(item(path, {}), note('Read the tide.')),
+          captureVersion: 'current',
+        });
+      opens++;
+      return opens === 1
+        ? envelope({
+            version: 'current',
+            session: 'aaaaaaaa',
+            matched: ['tide'],
+            excerpt: 'Watch the tide daily.',
+          })
+        : failure('Conversation unavailable', 'not_found');
+    },
+  });
+  const byTestId = await renderWithMesa(<VaultScreen />, bridge);
+  await select(byTestId, path);
+  const toggle = () =>
+    click(reader(byTestId)?.querySelector<HTMLButtonElement>('button[aria-expanded]') ?? undefined);
+  expect(opens).toBe(0);
+  await toggle();
+  expect(calls).toContainEqual(['--json', 'vault', 'read', '--source', '--', path]);
+  expect(reader(byTestId)?.textContent).toContain('Watch the tide daily.');
+  await toggle();
+  expect(reader(byTestId)?.textContent).not.toContain('Watch the tide daily.');
+  await toggle();
+  expect(reader(byTestId)?.textContent).toContain('Conversation unavailable');
+  expect(reader(byTestId)?.textContent).not.toContain('Watch the tide daily.');
+});

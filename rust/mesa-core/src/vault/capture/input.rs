@@ -17,6 +17,10 @@ pub struct Input {
     pub text: String,
     pub up_to: Option<String>,
     pub count: usize,
+    pub tied: u64,
+    pub size: usize,
+    pub digest: String,
+    pub conversation: String,
 }
 
 /// A message's time, epoch ms; `Some(None)` for none, `None` for one Date.parse reads here unsure.
@@ -28,7 +32,12 @@ fn time_of(m: &Message) -> Option<Option<i64>> {
 }
 
 /// `newMessages`: the transcript's messages after `through`, oldest first; `None` when unsure.
-fn new_messages(home: &str, about: &Value, through: Option<&str>) -> Option<Vec<Message>> {
+fn new_messages(
+    home: &str,
+    about: &Value,
+    through: Option<&str>,
+    skip: Option<u64>,
+) -> Option<Vec<Message>> {
     let agent = about["agent"].as_str()?;
     let Some(id) = about["agentSessionId"].as_str() else {
         return Some(Vec::new());
@@ -51,7 +60,7 @@ fn new_messages(home: &str, about: &Value, through: Option<&str>) -> Option<Vec<
         Some(m) => time_of(m)?,
         None => None,
     };
-    let reaches = matches!((mark, first_at), (Some(mark), Some(at)) if at <= mark);
+    let reaches = matches!((mark, first_at), (Some(mark), Some(at)) if at < mark || at == mark && skip.is_none());
     if truncated && !reaches {
         messages = read(&whole_lines(&file)?)?;
     }
@@ -59,14 +68,21 @@ fn new_messages(home: &str, about: &Value, through: Option<&str>) -> Option<Vec<
     messages.retain(|m| {
         let text = m.text.trim_start();
         m.role != "user"
-            || !(crate::reports::prompt::news(text) || crate::sessions::input::send::relayed(text))
+            || !(crate::reports::prompt::news(text)
+                || crate::sessions::input::send::relayed(text)
+                || (text.starts_with("<hook_prompt ")
+                    && text.trim_end().ends_with("</hook_prompt>")))
     });
     let Some(mark) = mark else {
         return Some(messages);
     };
     let mut kept = Vec::new();
+    let mut remaining = skip.unwrap_or(u64::MAX);
     for m in messages {
-        if time_of(&m)?.unwrap_or(mark) > mark {
+        let Some(at) = time_of(&m)? else { continue };
+        if at == mark && remaining > 0 {
+            remaining -= 1;
+        } else if at >= mark {
             kept.push(m);
         }
     }
@@ -95,8 +111,13 @@ pub fn input(
     secrets: &[String],
     about: &Value,
     through: Option<&str>,
+    skip: Option<u64>,
+    limit: Option<usize>,
 ) -> Option<Option<Input>> {
-    let messages = new_messages(home, about, through)?;
+    let mut messages = new_messages(home, about, through, skip)?;
+    if let Some(n) = limit {
+        messages.truncate(n);
+    }
     let mut lines = Vec::new();
     let mut newest: Option<i64> = None;
     let mut room = CONVERSATION_CHARS;
@@ -115,7 +136,7 @@ pub fn input(
         if let Some(at) = time_of(m)? {
             newest = Some(newest.map_or(at, |n| n.max(at)));
         }
-        if !fits {
+        if length >= room {
             break;
         }
         room -= length + 1;
@@ -123,6 +144,21 @@ pub fn input(
     if lines.is_empty() {
         return Some(None);
     }
+    let size = lines.len();
+    let up_to = newest.map(crate::shared::state::iso);
+    let included = &messages[..size];
+    let mut tied = included
+        .iter()
+        .filter(|m| time_of(m) == Some(newest))
+        .count() as u64;
+    if up_to.as_deref() == through {
+        tied += skip.unwrap_or(0);
+    }
+    let conversation = crate::shared::text::redact::whole(&lines.join("\n"), home, secrets);
+    let times: Vec<_> = included.iter().map(|m| &m.at).collect();
+    let digest = crate::shared::hash::sha256(
+        &serde_json::to_vec(&(&about["agentSessionId"], times, &conversation)).ok()?,
+    );
     let text = |k: &str| about[k].as_str();
     let ended = text("endedAt")
         .map(|e| format!(", ended {e}"))
@@ -151,7 +187,11 @@ pub fn input(
     all.push(String::new());
     Some(Some(Input {
         text: crate::shared::text::redact::whole(&all.join("\n"), home, secrets),
-        up_to: newest.map(crate::shared::state::iso),
+        up_to,
+        tied,
+        size,
+        digest,
+        conversation,
         count: messages.len(),
     }))
 }

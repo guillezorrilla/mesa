@@ -35,6 +35,8 @@ pub struct Source {
     body_line: usize,
     modified: String,
     pub shared: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    related: Option<String>,
 }
 
 /// `sourcesOf` on demand: the sources, the project hub (its path and headings), and the revision
@@ -90,12 +92,25 @@ pub fn sources_of(
         }));
     }
     items.retain(|i| i["path"].as_str() != hub_path);
-    let hits = search::paths(vault, &items, query);
+    let pairs = if call.name == "decisions context" && call.values.given("local") {
+        super::related::neighbors(&words)
+    } else {
+        Vec::new()
+    };
+    // Use the ordinary scoped search for candidates. Validate against the original
+    // query below so two neighbors alone can never admit a note.
+    let mut candidates = query.to_owned();
+    for (_, term) in &pairs {
+        candidates.push(' ');
+        candidates.push_str(term);
+    }
+    let hits = search::paths(vault, &items, &candidates);
     let listed = overview["decisions"]
         .as_array()?
         .iter()
         .chain(overview["notes"].as_array()?)
         .filter_map(|item| item["path"].as_str());
+    let mut related = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut sources = Vec::new();
     let mut revision = Vec::new();
@@ -144,11 +159,25 @@ pub fn sources_of(
         let Some(passage) = search::passage(body, whole_title, &words) else {
             continue;
         };
-        if require_overlap && passage.shared.len() < 2 {
-            continue;
-        }
+        let (passage, explanation) = if require_overlap && passage.shared.len() < 2 {
+            if pairs.is_empty() || related.len() >= MAX_SOURCES {
+                continue;
+            }
+            let Some((hit, why)) = super::related::passage(body, &words, &pairs) else {
+                continue;
+            };
+            (hit, Some(why))
+        } else {
+            (passage, None)
+        };
         let header = &text[..text.len() - body.len()];
-        sources.push(Source {
+        let target = if explanation.is_some() {
+            &mut related
+        } else {
+            &mut sources
+        };
+        target.push(Source {
+            related: explanation,
             id: format!("{NOTE}{path}"),
             title,
             excerpt: flat(&passage.text),
@@ -159,6 +188,7 @@ pub fn sources_of(
         });
         revision.push(format!("{path}@{ms}:{}", meta.len()));
     }
+    sources.extend(related.into_iter().take(MAX_SOURCES - sources.len()));
     Some(Ok(Sources {
         sources,
         hub,
@@ -232,12 +262,16 @@ pub fn context(
         .enumerate()
         .map(|(i, s)| {
             format!(
-                "{}. {}:{}  {}  {}\n   {}",
+                "{}. {}:{}  {}  {}{}\n   {}",
                 i + 1,
                 s.id,
                 s.line,
                 s.title,
                 s.modified,
+                s.related
+                    .as_ref()
+                    .map(|p| format!("  Related: {p}"))
+                    .unwrap_or_default(),
                 s.excerpt
             )
         })

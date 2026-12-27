@@ -580,6 +580,21 @@ fn local_recall_checks_a_question_without_feedback() {
         )["data"]
             .clone()
     };
+    live.write(
+        "vault/wiki/decisions/invoices.md",
+        "---\nproject: lantern-cove\n---\n# Charges\nInvoice approval requires two people.\n",
+    );
+    live.write(
+        "vault/wiki/decisions/direct.md",
+        "---\nproject: lantern-cove\n---\n# Policy\nBilling approval belongs to finance.\n",
+    );
+    let found = test("billing approval");
+    assert_eq!(found["sources"][0]["id"], "note:wiki/decisions/direct.md");
+    assert!(found["sources"][0].get("related").is_none());
+    if let Some(other) = found["sources"].get(1) {
+        assert_eq!(other["related"], "billing ~ invoice");
+        assert_eq!(other["shared"], serde_json::json!(["approval"]));
+    }
     let before = common::bots::record(&live, id);
     let goal = live.json(
         &["decisions", "context", "--session", id, "--local", "--json"],

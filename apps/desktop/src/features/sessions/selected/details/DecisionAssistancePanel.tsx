@@ -125,7 +125,7 @@ export function DecisionAssistancePanel(props: { session: string }) {
           </Button>
         </form>
         <Muted size="xs">
-          Tests local passages without calling a model or changing the session.
+          Checks local words and related terms when available. No network request or feedback.
         </Muted>
         {preview?.error && <ErrorLine>{preview.error}</ErrorLine>}
         {preview?.context && (
@@ -158,6 +158,7 @@ export function DecisionAssistancePanel(props: { session: string }) {
                     </TextLink>
                     <Muted size="xs">
                       Updated {s.modified.slice(0, 10)} · Matches {s.shared.join(', ')}
+                      {s.related && <> · Related {s.related}</>}
                     </Muted>
                     {open ? <CitedLine lines={source.lines} /> : <p>{s.excerpt}</p>}
                   </li>

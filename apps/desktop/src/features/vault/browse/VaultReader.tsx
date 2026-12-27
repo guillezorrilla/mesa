@@ -15,6 +15,7 @@ import { explain, NoteMarkdown } from '../NoteMarkdown';
 import { useOpenInObsidian } from '../obsidian/useOpenInObsidian';
 import { SourceExcerpt } from '../SourceExcerpt';
 import { useVaultRefresh } from '../useVaultLook';
+import { CaptureSource } from './CaptureSource';
 import { CiteSourceDialog } from './CiteSourceDialog';
 
 type Select = (path: string) => void;
@@ -186,6 +187,13 @@ function Preview({
           )}
           <ProposeOwnNote path={read.path} />
         </div>
+        {read.captureVersion && (
+          <CaptureSource
+            key={JSON.stringify([read.path, read.captureVersion])}
+            path={read.path}
+            version={read.captureVersion}
+          />
+        )}
         <NoteMarkdown
           body={read.body}
           links={read.links}

@@ -4,7 +4,7 @@ A Mesa session's scoped context: its project's vault sources for the query (defa
 
 Flags:
   --session <string>  The Mesa session, from outside its window; inside one, only its own
-  --local             Test a query against local passages without a model call or feedback
+  --local             Test exact and related terms locally without a network request or feedback
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

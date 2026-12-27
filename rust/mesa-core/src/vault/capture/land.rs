@@ -50,6 +50,17 @@ fn settle(
             .filter(|u| *u != "");
         if let Some(through) = up_to.or(current.get("through")).filter(|t| *t != "") {
             capture.insert("through".into(), through.clone());
+            let key = if up_to.is_some() {
+                "upToCount"
+            } else {
+                "throughCount"
+            };
+            if let Some(n) = current.get(key) {
+                capture.insert("throughCount".into(), n.clone());
+            }
+        }
+        if ours && let Some(vault) = ctx.config["vault"].as_str() {
+            super::source::remember(Path::new(vault), r, &current, &capture);
         }
         r.insert("capture".into(), ordered(&capture));
         true
@@ -60,7 +71,18 @@ fn settle(
 /// A record's `capture` in the order its schema writes it.
 pub fn ordered(capture: &Map<String, Value>) -> Value {
     let keys = [
-        "run", "at", "state", "notes", "receipt", "reason", "through", "upTo",
+        "run",
+        "at",
+        "state",
+        "notes",
+        "receipt",
+        "reason",
+        "through",
+        "throughCount",
+        "upTo",
+        "upToCount",
+        "spanSize",
+        "spanHash",
     ];
     Value::Object(
         keys.iter()
@@ -396,6 +418,9 @@ pub fn failed(dir: &str, config: &Value, profile: &str, about: &Record, code: &s
         let mut capture = capture.as_object().cloned().unwrap_or_default();
         if let Some(t) = current.get("through").filter(|t| *t != "") {
             capture.insert("through".into(), t.clone());
+            if let Some(n) = current.get("throughCount") {
+                capture.insert("throughCount".into(), n.clone());
+            }
         }
         r.insert("capture".into(), ordered(&capture));
         true

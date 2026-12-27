@@ -3,7 +3,7 @@ Usage: mesa vault read <path> [flags]
 Read one vault item: a note with its properties, links, and backlinks, or its preview; org:<path> is a note of your company's
 
 Flags:
-  (none)
+  --source  Show a verified local conversation excerpt for a captured note, outside agent sessions
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

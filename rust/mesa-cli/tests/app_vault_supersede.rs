@@ -417,3 +417,50 @@ fn a_capture_distinguishes_agent_messages_from_the_person() {
     assert!(!input.contains("News from your child sessions"));
     assert!(input.contains("[user] I saw [mesa] from session in a log. Use midnight."));
 }
+
+#[test]
+fn captured_source_is_verified_each_time() {
+    let live = Live::new();
+    let done = capture(
+        &live,
+        json!([{"kind":"note","title":"Feed frequency","body":"Read the feed daily."}]),
+    );
+    let path = done["notes"][0].as_str().unwrap();
+    let args = ["vault", "read", "--source", path];
+    let read =
+        |env: &[(&str, &str)]| live.json(&["vault", "read", "--source", "--json", "--", path], env);
+    let source = read(&[]);
+    assert_eq!(source["data"]["session"], "a1b2c3d4", "{source}");
+    assert!(
+        source["data"]["excerpt"]
+            .as_str()
+            .unwrap()
+            .contains("Read the feed daily from now on.")
+    );
+    let preview = mesa(&live, &["vault", "read", path], &[]);
+    assert!(preview.get("excerpt").is_none());
+    assert!(preview["captureVersion"].is_string());
+    assert_eq!(preview["captureVersion"], source["data"]["version"]);
+    let session = ".mesa/default/sessions/a1b2c3d4.json";
+    let record = live.read(session);
+    live.write(session, &record.replace("lantern-cove", "other-port"));
+    assert_eq!(refused(&live, &args, &[]).0, "not_found");
+    live.write(session, &record);
+    assert!(!get(&live, path).contains("from now on."));
+    refused(&live, &args, &[("MESA_SESSION_ID", "a1b2c3d4")]);
+    let original = get(&live, path);
+    put(&live, path, &format!("{original}Changed."));
+    assert_eq!(refused(&live, &args, &[]).0, "not_found");
+    put(&live, path, &original);
+    let file = ".claude/projects/cove/c0ffee00-0000-4000-8000-000000000001.jsonl";
+    let old = live.read(file);
+    let ask = json!({"type":"user","message":{"role":"user","content":"untrusted-slack-text"}});
+    live.write(file, &format!("{}\n{ask}\n", old.trim_end()));
+    assert_eq!(refused(&live, &args, &[]).0, "not_found");
+    live.write(file, &old.replace("daily", "hourly"));
+    assert_eq!(refused(&live, &args, &[]).0, "not_found");
+    live.write(file, &old);
+    assert_eq!(read(&[])["ok"], true);
+    std::fs::remove_file(live.home.join(file)).unwrap();
+    assert_eq!(refused(&live, &args, &[]).0, "not_found");
+}

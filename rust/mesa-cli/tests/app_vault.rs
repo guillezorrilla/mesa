@@ -625,3 +625,27 @@ fn tool_results_do_not_trigger_automatic_capture() {
         );
     }
 }
+
+#[test]
+fn capture_resumes_between_equal_timestamps() {
+    let row = |body: &str| {
+        format!(
+            "{}\n",
+            json!({"type":"user","timestamp":"2026-01-01T10:00:01Z","message":{"role":"user","content":body}})
+        )
+    };
+    let live = claude_conversation(&format!(
+        "{}{}{}",
+        row("<hook_prompt hook_run_id=\"stop:7\">automatic feedback</hook_prompt>"),
+        row(&"x".repeat(99993)),
+        row("Keep the second decision.")
+    ));
+    let args = ["vault", "capture", "a1b2c3d4"];
+    mesa(&live, &args, &[]);
+    let first = live.read("capture-input");
+    assert!(first.contains("xxxxxxxxxx") && !first.contains("automatic feedback"));
+    mesa(&live, &args, &[]);
+    let next = live.read("capture-input");
+    assert!(next.contains("Keep the second decision.") && !next.contains("xxxxxxxxxx"));
+    common::bots::refused(&live, &args, &[]);
+}

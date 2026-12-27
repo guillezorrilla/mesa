@@ -29,7 +29,7 @@ fn in_flight(s: &Record, now: i64) -> Option<bool> {
 }
 
 /// `captureMark`: its own last capture's mark, else that of the session it resumed, and on back.
-fn mark(dir: &Path, s: &Record) -> Option<Option<String>> {
+fn mark(dir: &Path, s: &Record) -> Option<(Option<String>, Option<u64>)> {
     let mut seen: Vec<String> = Vec::new();
     let mut at = Some(s.clone());
     while let Some(r) = at {
@@ -39,10 +39,10 @@ fn mark(dir: &Path, s: &Record) -> Option<Option<String>> {
         }
         let c = r.get("capture").cloned().unwrap_or(Value::Null);
         if let Some(through) = c["through"].as_str() {
-            return Some(Some(through.to_string()));
+            return Some((Some(through.to_string()), c["throughCount"].as_u64()));
         }
         if c["state"] == "done" {
-            return Some(Some(c["at"].as_str()?.to_string()));
+            return Some((Some(c["at"].as_str()?.to_string()), None));
         }
         seen.push(id);
         at = match r.get("resumedFrom").and_then(Value::as_str) {
@@ -50,7 +50,7 @@ fn mark(dir: &Path, s: &Record) -> Option<Option<String>> {
             None => None,
         };
     }
-    Some(None)
+    Some((None, None))
 }
 
 /// `claimCapture` of `s` needing `min` newer messages: the claimed record and its run's input,
@@ -72,12 +72,14 @@ pub fn claim(
             "session {id} was asked from Slack, and what is said there is never saved to the vault"
         )));
     }
-    let through = mark(dir, s)?;
+    let (through, skip) = mark(dir, s)?;
     let input = crate::vault::capture::input::input(
         home,
         secrets,
         &Value::Object(s.clone()),
         through.as_deref(),
+        skip,
+        None,
     )?;
     let Some(input) = input else {
         return Some(Err(match &through {
@@ -112,7 +114,13 @@ pub fn claim(
         if let Some(t) = &through {
             capture.insert("through".into(), json!(t));
         }
+        if let Some(n) = skip {
+            capture.insert("throughCount".into(), json!(n));
+        }
+        capture.insert("spanHash".into(), json!(input.digest));
+        capture.insert("spanSize".into(), json!(input.size));
         if let Some(u) = &input.up_to {
+            capture.insert("upToCount".into(), json!(input.tied));
             capture.insert("upTo".into(), json!(u));
         }
         r.insert(
