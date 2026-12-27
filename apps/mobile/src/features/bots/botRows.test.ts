@@ -1,0 +1,43 @@
+import { callResults } from '@mesa/core/phone';
+import { expect, test } from 'vitest';
+import { tabBarHidden } from '../../lib/tabBarHidden';
+import { botTarget, visibleBots } from './botRows';
+
+test('a bot and every Home target keep their Mac even when two Macs reuse ids', () => {
+  const {
+    bots: [bot],
+  } = callResults.bots.parse({
+    bots: [
+      {
+        id: 'b1',
+        name: 'scout',
+        purpose: 'Watch tides',
+        home: 'home0001',
+        needsYou: 1,
+        needs: [{ id: 't1', title: 'Ship?', gate: 'g1', session: 'work0001' }],
+        inProgress: [{ id: 't2', title: 'Test', session: 'work0002' }],
+      },
+    ],
+  });
+  const rows = ['studio', 'laptop'].map((mac) => ({ ...bot, mac }));
+  const filter = { query: '', unreadOnly: false };
+  expect(visibleBots([], filter)).toEqual([]);
+  expect(visibleBots(rows, filter)).toEqual(rows);
+  expect(visibleBots(rows, { ...filter, project: 'tides' })).toEqual([]);
+  const mac = 'laptop';
+  expect(visibleBots(rows, { ...filter, mac })).toEqual([rows[1]]);
+  expect(botTarget(mac, bot.needs[0])).toEqual({
+    pathname: '/agents/gates/[id]',
+    params: { mac, id: 'g1' },
+  });
+  expect(botTarget(mac, bot.inProgress[0])).toEqual({
+    pathname: '/agents/[id]',
+    params: { mac, id: 'work0002' },
+  });
+  expect(botTarget(mac, { session: bot.home })).toEqual({
+    pathname: '/agents/[id]',
+    params: { mac, id: 'home0001' },
+  });
+  expect(botTarget(mac, { session: null })).toBeUndefined();
+  expect(tabBarHidden(['agents', 'bots', '[bot]'])).toBe(true);
+});

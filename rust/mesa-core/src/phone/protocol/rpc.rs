@@ -66,7 +66,25 @@ const CALLS: &[(&str, Fields)] = &[
             ("answers", F::Answers, true),
         ],
     ),
+    ("automations", NONE),
+    (
+        "automation-set",
+        &[
+            ("name", F::Str(1, 80), false),
+            ("revision", F::Str(64, 64), false),
+            ("enabled", F::Bool, false),
+        ],
+    ),
+    (
+        "automation-run",
+        &[
+            ("name", F::Str(1, 80), false),
+            ("revision", F::Str(64, 64), false),
+            ("yes", F::Bool, true),
+        ],
+    ),
     ("crew", ID),
+    ("bots", NONE),
     ("gates", NONE),
     ("gate", ID),
     ("resolve", &[("id", ANY, false), ("option", ANY, false)]),

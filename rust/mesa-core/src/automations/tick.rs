@@ -1,4 +1,4 @@
-//! `mesa automations tick` with the scheduler installed and a rule enabled
+//! `mesa automations tick` with the scheduler installed
 //! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file, state, pr and ticket rules
 //! and the asks of bots (bots/asks) observed into the run ledger, runs queued (pending when their guardrail asks), the worker
 //! claimed, the runs it interrupts failed and their sessions stopped, waiting runs whose rule is
@@ -27,6 +27,10 @@ fn observe(
     seen: Seen,
     now: i64,
 ) -> Option<Vec<(Value, Value)>> {
+    // A recovery-only tick must not advance the clock or clear saved observations.
+    if rules.is_empty() {
+        return Some(Vec::new());
+    }
     let (rows, forges, trackers, looks) = seen;
     let at = crate::shared::state::iso(now);
     let observed_at = ledger
@@ -249,7 +253,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn busy(ledger: &Map<String, Value>) -> bool {
+pub(super) fn busy(ledger: &Map<String, Value>) -> bool {
     ledger
         .get("worker")
         .and_then(|w| w["pid"].as_f64())
@@ -289,6 +293,14 @@ fn claim(
         }
         ledger.get_mut("runs")?.as_array_mut()?.push(run);
     }
+    take_worker(ledger, token)
+}
+
+/// Claim the profile dispatcher, returning the runs that need recovery.
+pub(super) fn take_worker(
+    ledger: &mut Map<String, Value>,
+    token: &str,
+) -> Option<Option<Vec<Value>>> {
     if busy(ledger) {
         return Some(None);
     }
@@ -305,21 +317,18 @@ fn claim(
     Some(Some(interrupted))
 }
 
-/// The loop's first pass: waiting runs whose rule is no longer enabled as written, cancelled;
-/// whether a queued run is left.
+/// Cancel stale work. A manual run can start with its schedule off, but it still
+/// needs the exact definition that was confirmed, just like a scheduled run.
 fn settle(ledger: &mut Map<String, Value>, rules: &[Value]) -> Option<bool> {
     let at = crate::shared::state::iso(crate::shared::state::now_ms());
-    let current: Vec<String> = rules
-        .iter()
-        .filter(|r| r["enabled"] == true)
-        .map(crate::shared::formats::js_json::compact)
-        .collect();
     let mut queued = false;
     for run in ledger.get_mut("runs")?.as_array_mut()?.iter_mut() {
         if run["status"] != "queued" && run["status"] != "pending" {
             continue;
         }
-        if current.contains(&crate::shared::formats::js_json::compact(&run["rule"])) {
+        if (run["rule"]["enabled"] == true || run["trigger"]["kind"] == "manual")
+            && rules.contains(&run["rule"])
+        {
             queued |= run["status"] == "queued";
             continue;
         }
@@ -333,7 +342,7 @@ fn settle(ledger: &mut Map<String, Value>, rules: &[Value]) -> Option<bool> {
 
 /// The sessions of the `interrupted` runs that are not over, which the tick stops (with force)
 /// before it fails their runs; `None` when a stop is the original's, before anything is written.
-fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
+pub(super) fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
     if interrupted.is_empty() {
         return Some(Vec::new());
     }
@@ -353,6 +362,68 @@ fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
     Some(stops)
 }
 
+/// Stop sessions owned by the interrupted runs. An interrupted action is never replayed.
+pub(super) fn recover(
+    call: &Call,
+    file: &Path,
+    interrupted: &[Value],
+    stops: &[Value],
+) -> Result<(), crate::cli::output::Failure> {
+    if interrupted.is_empty() {
+        return Ok(());
+    }
+    let dir = crate::profile::context::path_of(call, "sessions");
+    for r in stops {
+        crate::sessions::end::stop::stop_live(call, Path::new(&dir), r, true)?;
+    }
+    crate::automations::scheduler::update(file, |ledger| {
+        let at = crate::shared::state::now_iso();
+        let runs = ledger.get_mut("runs").and_then(Value::as_array_mut);
+        for run in runs.into_iter().flatten() {
+            if interrupted.contains(&run["id"]) && run["status"] == "running" {
+                run["status"] = json!("failed");
+                run["reason"] = json!("scheduler interrupted; action was not replayed");
+                run["endedAt"] = json!(at);
+            }
+        }
+    })
+}
+
+/// Record the action outcome for both scheduled and manual runs.
+pub(super) fn finish(
+    l: &mut Map<String, Value>,
+    id: &Value,
+    outcome: Result<Value, (&'static str, String)>,
+) -> Option<Value> {
+    let ended = crate::shared::state::now_iso();
+
+    // updateRun: a run gone from the ledger is not found.
+    let r = l["runs"]
+        .as_array_mut()?
+        .iter_mut()
+        .find(|r| r["id"] == *id)?;
+    match outcome {
+        Ok(result) => {
+            r.as_object_mut()?.shift_remove("reason");
+            r["status"] = json!("done");
+            r["endedAt"] = json!(ended);
+            r["result"] = result;
+        }
+        Err((status, reason)) => {
+            r["status"] = json!(status);
+            r["reason"] = json!(reason);
+            match status {
+                "failed" | "skipped" => r["endedAt"] = json!(ended),
+                "queued" => {
+                    r.as_object_mut()?.shift_remove("startedAt");
+                }
+                _ => {}
+            }
+        }
+    }
+    Some(r.clone())
+}
+
 /// The tick for the profile's `rules` with its scheduler installed; `None` when the original
 /// would act (an action, a stop or a notice this port does not take), before anything is written.
 pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
@@ -365,18 +436,9 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
 /// `tick` (automations/service.ts): the answer, `Ok(None)` for the original's, or the error.
 fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let json = call.json;
-    // Nobody has to look for what an advisor left waiting to reach the person.
-    crate::bots::advisor::overdue::pass_on(call);
-    // A bot's rules see nothing while the company has bots off.
-    let bots = !crate::profile::managed::rules::off("bots.enabled");
-    let enabled = rules.iter().filter(|r| r["enabled"] == true);
-    let enabled: Vec<&Value> = enabled.filter(|r| bots || r["bot"].is_null()).collect();
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);
     let lost = || crate::automations::scheduler::refusal(file).answer(json);
-    let internal = |what: &str| crate::cli::output::fail(json, "internal", what);
-    let now = crate::shared::state::now_ms();
-    let token = crate::receipts::write::ulid(now).ok_or_else(|| internal("Invalid time value"))?;
     let mut before = crate::automations::scheduler::run_ledger(file)
         .ok_or_else(|| crate::automations::scheduler::refusal(file).answer(json))?;
     let inert = || {
@@ -386,6 +448,26 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     if before["installed"] != true {
         return Ok(Some(inert()));
     }
+    crate::audit::sending::sink::tick(call);
+    let unfinished = || {
+        before["runs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|r| matches!(r["status"].as_str(), Some("running" | "queued" | "pending")))
+    };
+    if !rules.iter().any(|r| r["enabled"] == true) && !unfinished() {
+        return Ok(Some(inert()));
+    }
+    // Nobody has to look for what an advisor left waiting to reach the person.
+    crate::bots::advisor::overdue::pass_on(call);
+    // A bot's rules see nothing while the company has bots off.
+    let bots = !crate::profile::managed::rules::off("bots.enabled");
+    let enabled = rules.iter().filter(|r| r["enabled"] == true);
+    let enabled: Vec<&Value> = enabled.filter(|r| bots || r["bot"].is_null()).collect();
+    let internal = |what: &str| crate::cli::output::fail(json, "internal", what);
+    let now = crate::shared::state::now_ms();
+    let token = crate::receipts::write::ulid(now).ok_or_else(|| internal("Invalid time value"))?;
     // Until somebody signs in nothing is observed, queued or started; the notices go on.
     if let Err(refused) = crate::signin::may_work() {
         crate::notifications::deliver::deliver(call);
@@ -496,32 +578,9 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     };
     // A worker that came up meanwhile: busy, with the notices already sent.
     let data = if claimed.is_some() {
-        let dir = crate::profile::context::path_of(call, "sessions");
-        for r in &stops {
-            if let Err(failed) =
-                crate::sessions::end::stop::stop_live(call, Path::new(&dir), r, true)
-            {
-                release()?;
-                return Ok(Some(failed.print(json)));
-            }
-        }
-        if !interrupted.is_empty() {
-            crate::automations::scheduler::update_runs(file, |ledger| {
-                let at = crate::shared::state::now_iso();
-                let runs = ledger.get_mut("runs").and_then(Value::as_array_mut);
-                for run in runs.into_iter().flatten() {
-                    if interrupted.contains(&run["id"])
-                        && run["status"] == "running"
-                        && let Some(run) = run.as_object_mut()
-                    {
-                        run.insert("status".into(), json!("failed"));
-                        let reason = "scheduler interrupted; action was not replayed";
-                        run.insert("reason".into(), json!(reason));
-                        run.insert("endedAt".into(), json!(at));
-                    }
-                }
-            })
-            .ok_or_else(lost)?;
+        if let Err(failure) = recover(call, file, &interrupted, &stops) {
+            release()?;
+            return Ok(Some(failure.answer(json)));
         }
         let mut completed = Vec::new();
         // Runs put back to wait this tick (a busy session on their branch): tried next tick.
@@ -560,33 +619,8 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                 release()?;
                 return Ok(None);
             };
-            let ended = crate::shared::state::now_iso();
             let changed = crate::automations::scheduler::update_runs(file, |l| {
-                // updateRun: a run gone from the ledger is not found.
-                let r = l["runs"]
-                    .as_array_mut()?
-                    .iter_mut()
-                    .find(|r| r["id"] == run["id"])?;
-                match &outcome {
-                    Ok(result) => {
-                        r.as_object_mut()?.shift_remove("reason");
-                        r["status"] = json!("done");
-                        r["endedAt"] = json!(ended);
-                        r["result"] = result.clone();
-                    }
-                    Err((status, reason)) => {
-                        r["status"] = json!(status);
-                        r["reason"] = json!(reason);
-                        match *status {
-                            "failed" | "skipped" => r["endedAt"] = json!(ended),
-                            "queued" => {
-                                r.as_object_mut()?.shift_remove("startedAt");
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                Some(r.clone())
+                finish(l, &run["id"], outcome)
             })
             .ok_or_else(lost)?;
             let Some(changed) = changed else {

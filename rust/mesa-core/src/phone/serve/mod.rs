@@ -605,7 +605,9 @@ fn reply(
         Err(message) => json!({"kind": "response", "id": id, "error": message}),
     };
     // listen.ts READS: any other call may change a row, so the next read looks again.
-    let reads = ["sessions", "session", "usage", "prompt", "watch", "unwatch"];
+    let reads = [
+        "sessions", "session", "bots", "usage", "prompt", "watch", "unwatch",
+    ];
     if !reads.iter().any(|m| asked["method"] == *m) {
         live.kept.stale();
     }

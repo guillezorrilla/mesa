@@ -46,6 +46,9 @@ test('empty rules, form defaults, adding, toggling and confirmed removal use rea
       rules = [rule];
       return envelope(rule);
     },
+    'automations plan': () =>
+      envelope({ rule: rules[0], revision: 'rev', ask: true, target: 'pull request #7' }),
+    'automations run': () => envelope({ id: 'test-run' }),
     'automations disable': () => {
       rules = rules.map((r) => ({ ...r, enabled: false }));
       return envelope(rules[0]);
@@ -81,6 +84,20 @@ test('empty rules, form defaults, adding, toggling and confirmed removal use rea
     agent: 'claude',
   });
   expect(byTestId('automation-rule-dialog')).toHaveLength(0);
+  await click(button('Run now'));
+  expect(calls.some((c) => c[2] === 'run')).toBe(false);
+  expect(document.body.textContent).toContain('pull request #7');
+  await click(byTestId('confirm-automation-run')[0]);
+  expect(calls).toContainEqual([
+    '--json',
+    'automations',
+    'run',
+    '--revision',
+    'rev',
+    '--yes',
+    '--',
+    'Refresh docs',
+  ]);
   await click(button('Disable Refresh docs'));
   expect(rules[0]?.enabled).toBe(false);
   await click(button('Enable Refresh docs'));
@@ -91,6 +108,42 @@ test('empty rules, form defaults, adding, toggling and confirmed removal use rea
   expect(rules).toEqual([]);
   expect(calls).toContainEqual(['--json', 'automations', 'remove', '--', 'Refresh docs']);
   expect(calls.some((c) => c.includes('install'))).toBe(false);
+});
+
+test('Run now refreshes a replaced Allow rule and waits for a new click', async () => {
+  let rule: AutomationRule = {
+    name: 'Review',
+    project: 'lantern-cove',
+    enabled: true,
+    when: 'cron',
+    cron: '0 9 * * *',
+    run: 'open',
+    goal: 'Review the tests',
+    guardrail: 'allow',
+  };
+  const { bridge, calls } = fakeBridge({
+    'automations list': () => envelope([rule]),
+    'automations plan': () => envelope({ rule, revision: 'updated', ask: false, target: null }),
+    'automations run': () => envelope({ id: 'test-run' }),
+    projects: () => envelope(PROJECTS),
+  });
+  const byTestId = await renderWithMesa(<AutomationsScreen />, bridge);
+  expect(document.body.textContent).toContain('Review the tests');
+  rule = { ...rule, goal: 'Publish the changes' };
+  await click(button('Run now'));
+  expect(calls.some((c) => c[2] === 'run')).toBe(false);
+  expect(toastTexts(byTestId)).toContain('This rule changed. Review it before running it.');
+  expect(document.body.textContent).toContain('Publish the changes');
+  await click(button('Run now'));
+  expect(calls).toContainEqual([
+    '--json',
+    'automations',
+    'run',
+    '--revision',
+    'updated',
+    '--',
+    'Review',
+  ]);
 });
 
 test('trigger/action controls follow choices, and a failed save keeps fields and shows the error', async () => {

@@ -3,6 +3,8 @@
 // update is a change the Mac pushes on its own. Each travels as one sealed message (envelope.ts),
 // cut into parts when it does not fit one box (chunk.ts).
 import { z } from 'zod';
+import { automationCalls, automationResults } from './automations.js';
+import { botCalls, botResults } from './bots.js';
 import { changesCalls, changesResults } from './changes.js';
 import { crewCalls, crewResults, phoneReport } from './crew.js';
 import { inboxCalls, inboxResults } from './inbox.js';
@@ -171,6 +173,8 @@ export const phoneCall = z.discriminatedUnion('method', [
       .max(20)
       .optional(),
   }),
+  ...automationCalls,
+  ...botCalls,
   ...crewCalls,
   ...inboxCalls,
   ...usageCalls,
@@ -194,6 +198,8 @@ export const callResults = {
   prompt: phonePrompt,
   /** Answered, or stale: the session no longer waits on that prompt. */
   answer: z.object({ status: z.enum(['answered', 'stale']) }),
+  ...automationResults,
+  ...botResults,
   ...crewResults,
   ...inboxResults,
   ...usageResults,
