@@ -1,5 +1,7 @@
 import { useCommand } from '@/lib/calls/useCommand';
+import { FOCUSED_POLL_MS } from '@/lib/calls/useSessionEvents';
 import { useAt } from '@/lib/time/useAt';
+import { useEvery } from '@/lib/time/useEvery';
 import { crewCards } from './crewPlan';
 
 /**
@@ -16,6 +18,11 @@ export function useCrew(sessionId: string) {
     await Promise.all([crew.refresh(), listed.refresh(), gates.refresh(), asked.refresh()]);
   };
   const tasks = listed.data?.tasks ?? [];
+  // Review results and checkout changes do not change the worker's state.
+  useEvery(
+    listed.refresh,
+    tasks.some((task) => task.criteria?.length || task.deps.length) ? FOCUSED_POLL_MS : undefined,
+  );
   const mine = new Set(tasks.map((task) => task.id));
   const open = (gates.data?.gates ?? []).filter((gate) => mine.has(gate.task));
   const questions = (asked.data?.questions ?? []).filter((question) => !question.answer);

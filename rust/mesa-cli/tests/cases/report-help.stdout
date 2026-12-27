@@ -3,8 +3,9 @@ Usage: mesa report <kind> <text> [flags]
 Report your work to the session that started you: done, failed, or blocked (it must act), or ask it a question; it goes to your parent with Mesa's other child reports
 
 Flags:
-  --files <string>    The files it touched or made, comma separated
-  --details <string>  A file with more than the report says; your parent gets its path, and reads it only if it needs to
+  --files <string>     The files it touched or made, comma separated
+  --evidence <string>  On done or failed, a JSON array of {criterion (1-based), result (passed or failed), revision (full clean HEAD), source (local file), assertion (observed behavior)}
+  --details <string>   A file with more than the report says; your parent gets its path, and reads it only if it needs to
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

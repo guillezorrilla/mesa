@@ -83,14 +83,24 @@ const UNSEEN: [(u32, u32); 12] = [
     (0xe0000, 0x10ffff),
 ];
 
+fn unseen(c: char) -> bool {
+    DROPPED
+        .iter()
+        .chain(&UNSEEN)
+        .any(|(lo, hi)| (*lo..=*hi).contains(&(c as u32)))
+}
+
+pub(crate) fn has_visible_text(text: &str) -> bool {
+    text.chars().any(|c| !c.is_whitespace() && !unseen(c))
+}
+
 /// One line of `text` with each character that shows as nothing, or as another, written out, as
 /// `<U+200B>`, for a person who has to agree to all of it. A tab stays one.
 pub fn seen(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {
         let n = c as u32;
-        let mut unseen = DROPPED.iter().chain(&UNSEEN);
-        if unseen.any(|(lo, hi)| (*lo..=*hi).contains(&n)) {
+        if unseen(c) {
             out += &format!("<U+{n:04X}>");
         } else {
             out.push(c);

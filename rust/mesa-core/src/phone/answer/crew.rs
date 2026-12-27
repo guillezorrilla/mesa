@@ -90,7 +90,7 @@ fn crew(call: &Call, id: &str) -> Result<Value, String> {
 fn phone_task(task: &Value, gated: &[Value]) -> Value {
     let mut row = json!({"id": task["id"], "title": title(task), "state": task["state"],
         "deps": task["deps"]});
-    for key in ["worker", "follows"] {
+    for key in ["worker", "follows", "checksPending"] {
         if crate::shared::formats::js_json::truthy(&task[key]) {
             row[key] = task[key].clone();
         }

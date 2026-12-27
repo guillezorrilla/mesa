@@ -1,5 +1,6 @@
 import { doingNow } from '@mesa/core/browser';
 import { type CrewCard, coordinatorWords } from '../crewPlan';
+import { TaskCriteria } from './TaskCriteria';
 
 /**
  * What a Crew card says under its heading: that a follow-up is its first task's worker; what its worker is doing now, or its newest report
@@ -31,6 +32,7 @@ export function CrewCardNotes(props: { card: CrewCard }) {
       ) : (
         doing && <p className="ml-6.5 truncate text-xs text-muted-foreground">{doing}</p>
       )}
+      {card.task?.criteria && <TaskCriteria rows={card.task.criteria} />}
       {card.held && (
         <p data-testid="crew-card-held" className="ml-6.5 text-xs text-muted-foreground">
           Its report waits for the other workers, 2 minutes at most

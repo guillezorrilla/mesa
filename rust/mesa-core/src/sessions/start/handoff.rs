@@ -217,14 +217,14 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let goal = active
         .as_ref()
         .filter(|t| !t["attempts"].is_array())
-        .and_then(|t| t["spec"].as_str())
-        .unwrap_or(&goal);
+        .map(crate::tasks::criteria::goal)
+        .unwrap_or(goal);
     let brief = task
         .filter(|_| from.get("brief").is_some())
         .and_then(|_| crate::sessions::board::successors::parent_now(&records, id))
         .map(|parent| crate::sessions::start::open::worker_brief(&parent));
     let prepare_goal = |path: &str| {
-        let next = handoff_goal(goal, path);
+        let next = handoff_goal(&goal, path);
         match &brief {
             Some(words) => format!("{next}\n\n{words}"),
             None => next,

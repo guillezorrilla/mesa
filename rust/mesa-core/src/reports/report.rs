@@ -40,6 +40,12 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
             .unwrap_or_default()
             .to_owned(),
     );
+    if call.values.given("evidence") && !matches!(kind, "done" | "failed") {
+        return Err(Failure::new(
+            "usage",
+            "attach evidence to a done or failed report",
+        ));
+    }
     if kind == "question" {
         if crate::shared::formats::schema::js_trim(text).is_empty() {
             return Err(Failure::new("usage", "say what you want to ask"));
@@ -141,6 +147,11 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
     if let Some(d) = details {
         report.insert("details".into(), json!(d));
     }
+    if let Some(raw) = call.values.value("evidence") {
+        let results = crate::tasks::criteria::prepare(call, None, raw)?;
+        report.insert("task".into(), results["task"].clone());
+        report.insert("evidence".into(), results["evidence"].clone());
+    }
     let mut report = Value::Object(report);
     if kind == "done" {
         use crate::bots::advisor::review::hold::{Report, taken};
@@ -165,6 +176,24 @@ pub(crate) fn kept(call: &Call, report: &Value, pending: bool) -> Result<(), Fai
     let file = Path::new(&file);
     let written = ledger::change(file, |mut state| {
         let child = &report["child"];
+        let previous = &state["explicit"][child.as_str()?];
+        if let Err(failure) = crate::tasks::criteria::before_replacing(call, previous, report) {
+            return Some((state, Err(failure)));
+        }
+        let mut explicit = report.clone();
+        // A follow-up can finish while the original task still awaits its advisor.
+        if let Some(held) = previous["heldTask"].as_str()
+            && report["task"] != held
+            && report.get("heldTask").is_none()
+        {
+            let dir = crate::profile::context::path_of(call, "sessions");
+            if let Some(worker) =
+                crate::sessions::record::store::get(Path::new(&dir), child.as_str()?)
+                && worker.get("task").is_some_and(|id| id != held)
+            {
+                explicit["heldTask"] = json!(held);
+            }
+        }
         if pending {
             let waiting: Vec<Value> = state["pending"]
                 .as_array()
@@ -180,11 +209,11 @@ pub(crate) fn kept(call: &Call, report: &Value, pending: bool) -> Result<(), Fai
         }
         state["explicit"]
             .as_object_mut()?
-            .insert(child.as_str()?.to_owned(), report.clone());
+            .insert(child.as_str()?.to_owned(), explicit);
         ledger::with_latest(state["latest"].as_object_mut()?, report);
-        Some((state, ()))
+        Some((state, Ok(())))
     });
-    written_or(written, file)
+    written_or(written, file)?
 }
 
 /// The ledger's change, or its error.

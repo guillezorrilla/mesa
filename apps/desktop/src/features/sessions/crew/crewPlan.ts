@@ -31,7 +31,7 @@ export type CrewCard = {
   phase: Phase;
   task?: Task;
   worker?: CrewRow;
-  /** The titles of the tasks it still waits on (deps not yet succeeded). */
+  /** The titles of the tasks it still waits on (unfinished deps or pending checks). */
   waitsFor: string[];
   /** Its worker has an open question to its parent, shown in Your choice. */
   asking: boolean;
@@ -98,7 +98,11 @@ export function crewCards(
   const workers = rows.filter((row) => !isInternalSession(row));
   const byId = new Map(workers.map((row) => [row.id, row]));
   const titleOf = new Map(tasks.map((task) => [task.id, taskTitle(task.spec)]));
-  const stateOf = new Map(tasks.map((task) => [task.id, task.state]));
+  const finished = new Set(
+    tasks
+      .filter((task) => task.state === 'succeeded' && !task.checksPending)
+      .map((task) => task.id),
+  );
   const planned = tasks.map((task): CrewCard => {
     const worker = task.worker ? byId.get(task.worker) : undefined;
     const asks = Boolean(worker && asking.has(worker.id));
@@ -112,7 +116,7 @@ export function crewCards(
       task,
       ...(worker ? { worker } : {}),
       waitsFor: task.deps
-        .filter((dep) => stateOf.get(dep) !== 'succeeded')
+        .filter((dep) => !finished.has(dep))
         .map((dep) => titleOf.get(dep) ?? 'an earlier task'),
     };
   });

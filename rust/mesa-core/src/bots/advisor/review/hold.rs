@@ -106,19 +106,31 @@ pub(crate) fn taken(
         }
         return Ok(Report::Goes(with_verdict(report, &name, last)));
     }
-    // One report waits for a pull request: that of another session goes to its parent now.
-    let other = store::last(&all, project, number)
-        .filter(|last| store::waits(last) && last["author"]["session"] != child["id"]);
-    if let Some(other) = other {
-        let reason = format!("session {} reported on it since", str_of(&child, "id"));
-        let_go(call, other, &reason)?;
+    let mut report = report;
+    let waiting = format!("waits for {name} to sign off PR #{number}");
+    if let Some(last) = store::last(&all, project, number).filter(|last| store::waits(last)) {
+        if last["author"]["session"] != child["id"] {
+            let reason = format!("session {} reported on it since", str_of(&child, "id"));
+            let_go(call, last, &reason)?;
+        } else if last["report"].get("evidence").is_some() && report.get("evidence").is_none() {
+            // A repeat cannot replace a held check, nor can a new assignment inherit it.
+            if child
+                .get("task")
+                .is_some_and(|id| id != &last["report"]["task"])
+            {
+                return Err(Failure::usage(format!(
+                    "the previous task {waiting}; report this follow-up after the verdict"
+                )));
+            }
+            // Reinstall the hold and notify the advisor even if the earlier delivery failed.
+            report = last["report"].clone();
+        }
     }
     let config = crate::profile::config::opened(call)?;
     let author = pull::runner(&config, &crew, &child);
     let mut review = pull.review(&advisor, &author, "waiting");
     review["report"] = report.clone();
     let review = store::put(call, review)?;
-    let waiting = format!("waits for {name} to sign off PR #{}", review["pr"]);
     waits(call, &child, &review, &waiting)?;
     let whose = crew.bot_of(id).map(|bot| format!("{bot}'s session"));
     let asks = format!(
@@ -147,9 +159,12 @@ pub(crate) fn waits(call: &Call, child: &Value, entry: &Value, what: &str) -> Re
     };
     let id = str_of(child, "id");
     let name = ledger::name_of(child).unwrap_or_else(|| id.to_owned());
-    let mark = json!({"id": format!("{id}:advisor:{}", str_of(entry, "id")), "parent": parent,
+    let mut mark = json!({"id": format!("{id}:advisor:{}", str_of(entry, "id")), "parent": parent,
         "child": id, "childName": name, "kind": "blocked", "at": entry["at"],
         "advisor": entry["id"], "message": what});
+    if entry["report"].get("evidence").is_some() {
+        mark["heldTask"] = entry["report"]["task"].clone();
+    }
     crate::reports::report::kept(call, &mark, false)
 }
 
@@ -212,7 +227,7 @@ pub(crate) fn decided(
     );
     let why = match typed(call, author, &prompt, send::Flags::default()) {
         Ok(_) => {
-            unmark(call, author)?;
+            unmark(call, author, report.and_then(|r| r.get("task")))?;
             return Ok(None);
         }
         Err(why) => why,
@@ -228,17 +243,23 @@ pub(crate) fn decided(
 }
 
 /// The session `author` works again: what it says next is news.
-pub(crate) fn unmark(call: &Call, author: &str) -> Result<(), Failure> {
+pub(crate) fn unmark(call: &Call, author: &str, task: Option<&Value>) -> Result<(), Failure> {
     let file = crate::profile::context::path_of(call, "reports");
     let changed = ledger::change(Path::new(&file), |mut state| {
         let explicit = state["explicit"].as_object_mut()?;
-        if explicit
-            .get(author)
-            .is_some_and(|r| r.get("advisor").is_some())
+        if let Some(previous) = explicit.get(author)
+            && previous.get("heldTask") == task
+            && (previous.get("advisor").is_some() || task.is_some())
         {
+            // A follow-up's outcome must reach its own task before the hold is cleared.
+            if let Err(failure) =
+                crate::tasks::criteria::before_replacing(call, previous, &Value::Null)
+            {
+                return Some((state, Err(failure)));
+            }
             explicit.shift_remove(author);
         }
-        Some((state, ()))
+        Some((state, Ok(())))
     });
-    crate::reports::report::written_or(changed, Path::new(&file))
+    crate::reports::report::written_or(changed, Path::new(&file))?
 }

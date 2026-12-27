@@ -5,6 +5,281 @@ use crate::common;
 use common::case;
 
 #[test]
+fn criteria_follow_the_tested_revision() {
+    use common::{Live, bots, machine_moves::git};
+    use serde_json::{Value, json};
+
+    crate::app_bot_advisor::held_evidence_survives_a_follow_up();
+    let live = Live::new();
+    live.tool("claude", bots::CLAUDE);
+    live.session("aaaaaaaa", json!({}));
+    let run = |args: &[&str]| live.json(&[&["--json"], args].concat(), &[])["data"].clone();
+    let mut criteria = json!([
+        {"text":"Reject empty readings", "required":true},
+        {"text":"Keep noon labels", "required":true, "kind":"review"},
+        {"text":"Help updated"}
+    ]);
+    // More than the terminal command limit if the goal inlines every criterion.
+    for _ in 0..25 {
+        criteria
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"text":"x".repeat(500)}));
+    }
+    let task = run(&[
+        "tasks",
+        "create",
+        "Tide chart",
+        "--criteria",
+        &criteria.to_string(),
+    ]);
+    let id = task["id"].as_str().unwrap().to_owned();
+    let dep = run(&["tasks", "create", "Publish", "--deps", &id]);
+    let last = run(&[
+        "tasks",
+        "create",
+        "Announce",
+        "--deps",
+        dep["id"].as_str().unwrap(),
+    ]);
+    let legacy = run(&["tasks", "create", "Update help"]);
+    assert!(legacy.get("criteria").is_none());
+    let show = |t: &Value| run(&["tasks", "show", t["id"].as_str().unwrap()]);
+    let pending = || assert_eq!(show(&dep)["heldBy"], id);
+    let started = run(&[
+        "worker",
+        "lantern-cove",
+        "--task",
+        &id,
+        "--parent",
+        "aaaaaaaa",
+        "--view",
+        "terminal",
+    ]);
+    let original = started["worker"].as_str().unwrap();
+    let pointer = format!("tasks show {id}");
+    assert!(
+        bots::record(&live, original)["goal"]
+            .as_str()
+            .unwrap()
+            .contains(&pointer)
+    );
+    live.write("next.md", "Finish the chart.");
+    let note = live.home.join("next.md");
+    let successor = run(&["handoff", original, "--note", note.to_str().unwrap()]);
+    let worker_id = successor["to"].as_str().unwrap();
+    let worker = &bots::inside(worker_id);
+    let record = bots::record(&live, worker_id);
+    assert!(record["goal"].as_str().unwrap().contains(&pointer));
+    let project = std::path::PathBuf::from(record["worktree"]["path"].as_str().unwrap());
+    let commit = || {
+        git(&project, &["commit", "--allow-empty", "-m", "Chart"]);
+        git(&project, &["rev-parse", "HEAD"]).trim().to_owned()
+    };
+    live.write(".config/git/ignore", "checks.txt\nchart.log\n");
+    let first = commit();
+    std::fs::write(
+        project.join("checks.txt"),
+        "Empty input rejected. Noon labels remain.",
+    )
+    .unwrap();
+    live.write("chart.png", "image");
+    let evidence = |n: u8, rev: &str, outcome: &str| {
+        json!({
+            "criterion": n, "result": outcome, "revision": rev, "source": project.join("checks.txt"),
+            "assertion": if n == 1 { "Empty input rejected" } else { "Noon labels remain" }
+        })
+    };
+    let pass = |n, rev: &str| evidence(n, rev, "passed");
+    let add = |rows: Value| run(&["tasks", "evidence", &id, &rows.to_string()]);
+    let refuse = |row: Value, env: &[(&str, &str)]| {
+        let said = live.said(
+            &[
+                "tasks",
+                "evidence",
+                &id,
+                &json!([row]).to_string(),
+                "--json",
+            ],
+            "",
+            env,
+        );
+        assert_eq!(said["error"]["code"], "usage", "{said}");
+    };
+    let mut outside = pass(1, &first);
+    outside["source"] = json!(live.home.join("chart.png"));
+    refuse(outside, worker);
+    // A follow-up can be queued before this worker reports on its current criteria.
+    let mut queued = record.clone();
+    queued["task"] = json!("t-follow");
+    queued["pinContext"] = json!("private");
+    live.session(worker_id, queued);
+    live.json(
+        &[
+            "report",
+            "done",
+            "Chart complete",
+            "--evidence",
+            &json!([pass(1, &first), pass(3, &first)]).to_string(),
+            "--json",
+        ],
+        worker,
+    );
+    // Simulate a delayed sign-off by holding the report while a newer check arrives.
+    let ledger = live.home.join(".mesa/default/reports.json");
+    let held = live.home.join("held.json");
+    std::fs::rename(&ledger, &held).unwrap();
+    add(json!([evidence(3, &first, "failed")]));
+    std::fs::rename(&held, &ledger).unwrap();
+    let correction = live.said(
+        &[
+            "report",
+            "done",
+            "Correction",
+            "--evidence",
+            &json!([evidence(1, &first, "failed")]).to_string(),
+            "--json",
+        ],
+        "",
+        worker,
+    );
+    assert_eq!(correction["error"]["code"], "usage");
+    // A follow-up reports before the parent next looks at the task.
+    live.json(&["report", "failed", "Follow-up failed", "--json"], worker);
+    let shown = show(&task);
+    assert!(!shown.to_string().contains("Chart complete"));
+    assert_eq!(shown["criteria"][2]["status"], "failed");
+    assert_eq!(shown["criteria"][3]["status"], "unchecked");
+    assert_eq!(shown["state"], "succeeded");
+    assert_eq!(shown["criteria"][0]["status"], "passed");
+    assert_eq!(shown["criteria"][1]["status"], "unchecked");
+    pending();
+    assert_eq!(
+        run(&["tasks", "create", "Also waits", "--deps", &id])["state"],
+        "pending"
+    );
+    assert_eq!(show(&legacy)["state"], "ready");
+    refuse(pass(2, &first), worker);
+    let mut screenshot = pass(2, &first);
+    screenshot["source"] = json!(live.home.join("chart.png"));
+    for empty in [
+        " ",
+        "\u{200b}",
+        "\u{001b}",
+        "\u{3164}",
+        "\u{2800}",
+        "\u{1b}[0m",
+    ] {
+        screenshot["assertion"] = json!(empty);
+        refuse(screenshot.clone(), &[]);
+    }
+    refuse(pass(2, &"f".repeat(40)), &[]);
+    let mut missing = pass(1, &first);
+    missing["source"] = json!(project.join("missing/../checks.txt"));
+    refuse(missing, &[]);
+    let mut trailing = pass(1, &first);
+    trailing["source"] = json!(project.join("checks.txt "));
+    refuse(trailing, &[]);
+    let mut large = pass(1, &first);
+    let log = live.home.join("large.log");
+    std::fs::File::create(&log)
+        .unwrap()
+        .set_len(8 * 1024 * 1024 + 1)
+        .unwrap();
+    large["source"] = json!(log);
+    refuse(large, &[]);
+    assert_eq!(
+        add(json!([evidence(2, &first, "failed")]))["criteria"][1]["status"],
+        "failed"
+    );
+    pending();
+    let reviewer = &[("MESA_SESSION_ID", "cccccccc")];
+    live.session(
+        "cccccccc",
+        json!({"cwd":project,"review":{"pr":11,"round":1,"mode":"drafts","head":first}}),
+    );
+    let review = live.json(
+        &[
+            "tasks",
+            "evidence",
+            &id,
+            &json!([pass(2, &first)]).to_string(),
+            "--json",
+        ],
+        reviewer,
+    )["data"]
+        .clone();
+    assert_eq!(review["criteria"][1]["evidence"]["revision"], first);
+    assert_eq!(review["criteria"][1]["evidence"]["by"], "cccccccc");
+    assert_eq!(show(&dep)["state"], "ready");
+    std::fs::write(project.join("checks.txt"), "Changed results").unwrap();
+    pending();
+    std::fs::remove_file(project.join("checks.txt")).unwrap();
+    assert_eq!(show(&task)["criteria"][0]["status"], "stale");
+    refuse(pass(1, &first), &[]);
+    live.write("outside.txt", "Empty input rejected. Noon labels remain.");
+    std::os::unix::fs::symlink(live.home.join("outside.txt"), project.join("checks.txt")).unwrap();
+    pending();
+    refuse(pass(1, &first), worker);
+    std::fs::remove_file(project.join("checks.txt")).unwrap();
+    std::fs::write(
+        project.join("checks.txt"),
+        "Empty input rejected. Noon labels remain.",
+    )
+    .unwrap();
+    assert_eq!(show(&dep)["state"], "ready");
+    let next = commit();
+    assert_eq!(show(&last)["dependencies"][0]["state"], "pending");
+    let refused = live.said(
+        &[
+            "worker",
+            "lantern-cove",
+            "--task",
+            dep["id"].as_str().unwrap(),
+            "--json",
+        ],
+        "",
+        &[],
+    );
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("pending"),
+        "{refused}"
+    );
+    assert_eq!(show(&task)["criteria"][1]["status"], "stale");
+    pending();
+    refuse(pass(2, &next), reviewer);
+    add(json!([pass(1, &next), pass(2, &next)]));
+    assert_eq!(show(&dep)["state"], "ready");
+    let other = live.home.join("other");
+    git(
+        &project,
+        &["clone", "--quiet", ".", other.to_str().unwrap()],
+    );
+    std::fs::write(project.join("chart.log"), "local output").unwrap();
+    assert_eq!(show(&dep)["state"], "ready");
+    std::fs::write(project.join("untracked"), "dirty").unwrap();
+    let env = [
+        ("GIT_DIR", other.join(".git")),
+        ("GIT_WORK_TREE", other.clone()),
+    ];
+    let foreign = env
+        .each_ref()
+        .map(|(key, path)| (*key, path.to_str().unwrap()));
+    refuse(pass(1, &next), &foreign);
+    assert_eq!(
+        live.json(&["tasks", "show", &id, "--json"], &foreign)["data"]["criteria"][0]["status"],
+        "stale"
+    );
+    pending();
+    std::fs::rename(&project, live.home.join("gone")).unwrap();
+    pending();
+    assert_eq!(show(&legacy)["state"], "ready");
+}
+
+#[test]
 fn example_036_tasks() {
     case(
         "example-036-tasks",

@@ -17,15 +17,14 @@ use crate::tasks::file::{failed_start, next_file, settled_file, valid, with_gate
 /// The claim's checks, before the worker's own: core's not_found or not-ready refusal, or the
 /// task's spec.
 pub fn ready(call: &Call, file: &Path, id: &str) -> Option<Result<String, ExitCode>> {
-    let read = change_json::<(), Result<String, Failure>>(file, |current| {
-        // Nothing written: the file stays as it is read.
-        Change::Fail(
-            settled_file(call, file, current).and_then(|(tasks, gates)| {
-                claimable(&tasks, &gates, id)
-                    .map(|task| task["spec"].as_str().unwrap_or_default().to_owned())
-            }),
-        )
-    });
+    let (_, checked) = super::verification::before_change(call, file);
+    let read =
+        change_json::<(), Result<String, Failure>>(file, |current| {
+            // Nothing written: the file stays as it is read.
+            Change::Fail(checked(current).and_then(|(tasks, gates)| {
+                claimable(&tasks, &gates, id).map(super::criteria::goal)
+            }))
+        });
     let spec = match read {
         Some(Err(read)) => read,
         _ => Err(crate::profile::fresh::unchanged(file)),
@@ -44,27 +43,46 @@ pub fn start(
 ) -> Option<ExitCode> {
     let json = call.json;
     let started_at = now_iso();
-    let claimed = change_json::<Value, Failure>(file, |current| {
-        let (tasks, gates) = match settled_file(call, file, current) {
-            Ok(read) => read,
-            Err(failure) => return Change::Fail(failure),
+    let mut contention = std::time::Duration::ZERO;
+    let claimed = loop {
+        let (verified, checked) = super::verification::before_change(call, file);
+        let take = |current: Option<&Value>| {
+            let (tasks, gates) = match checked(current) {
+                Ok(read) => read,
+                Err(failure) => return Change::Fail(failure),
+            };
+            let task = match claimable(&tasks, &gates, id) {
+                Ok(task) => task.clone(),
+                Err(refusal) => return Change::Fail(refusal),
+            };
+            let tasks: Vec<Value> = tasks
+                .into_iter()
+                .map(|mut t| {
+                    if t["id"] == id {
+                        t["state"] = json!("running");
+                        t["startedAt"] = json!(started_at);
+                    }
+                    t
+                })
+                .collect();
+            Change::Next(written(next_file(tasks, gates)), task)
         };
-        let task = match claimable(&tasks, &gates, id) {
-            Ok(task) => task.clone(),
-            Err(refusal) => return Change::Fail(refusal),
-        };
-        let tasks: Vec<Value> = tasks
-            .into_iter()
-            .map(|mut t| {
-                if t["id"] == id {
-                    t["state"] = json!("running");
-                    t["startedAt"] = json!(started_at);
-                }
-                t
-            })
-            .collect();
-        Change::Next(written(next_file(tasks, gates)), task)
-    })
+        if !verified {
+            break change_json(file, take);
+        }
+        let since = std::time::Instant::now();
+        match crate::shared::state::change_json_now(file, take) {
+            Some(Err(failure)) if failure.code == "locked" => {}
+            Some(result) => break Some(result),
+            None if crate::shared::state::Lock::take_file(file).is_none() => break None,
+            None => {}
+        }
+        // Refresh after a collision. Git and file reads do not spend the lock wait budget.
+        contention += since.elapsed();
+        if contention >= std::time::Duration::from_secs(2) {
+            break None;
+        }
+    }
     .unwrap_or_else(|| Err(crate::profile::fresh::unchanged(file)));
     let before = match claimed {
         Ok(task) => task,

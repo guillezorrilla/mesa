@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::shared::formats::schema::{Enum, S, Time, def, int, list, obj, opt, parse, text};
-use crate::tasks::activity;
+use crate::tasks::{activity, criteria};
 
 /// Why a task failed whose worker ended and said nothing.
 const NO_REPORT: &str = "ended without a report";
@@ -20,12 +20,10 @@ pub fn unknown(
     use crate::cli::output::Failure;
     use crate::shared::state::{Change, change_json};
     let retry = call.name == "tasks retry";
+    let (_, checked) = super::verification::before_change(call, file);
     let changed = change_json::<Value, Failure>(file, |current| {
-        let Some((tasks, gates)) = valid(current) else {
-            return Change::Fail(crate::profile::fresh::unread(file));
-        };
-        let tasks = match settle(call, tasks) {
-            Ok(tasks) => tasks,
+        let (tasks, gates) = match checked(current) {
+            Ok(read) => read,
             Err(failure) => return Change::Fail(failure),
         };
         let Some(found) = tasks.iter().find(|t| t["id"] == id).cloned() else {
@@ -79,6 +77,14 @@ pub(crate) fn retried(task: Value) -> Value {
     if let Some(task) = next.as_object_mut() {
         for key in ["worker", "reason", "startFailures", "startedAt"] {
             task.remove(key);
+        }
+    }
+    if let Some(rows) = next.get_mut("criteria").and_then(Value::as_array_mut) {
+        for row in rows {
+            if let Some(fields) = row.as_object_mut() {
+                fields.shift_remove("evidence");
+            }
+            row["status"] = json!("unchecked");
         }
     }
     next["state"] = json!("pending");
@@ -218,13 +224,20 @@ fn settle_at(
         let report = ledger
             .as_ref()
             .map_or(&Value::Null, |l| &l["explicit"][&worker]);
+        if report["heldTask"] == task["id"] {
+            settled.push(task);
+            continue;
+        }
         // A follow-up's worker reported before it was given the task: that report is the last one's.
-        let report = if reported_before(report, &task) {
+        let report = if reported_before(report, &task)
+            || (report.get("evidence").is_some() && report["task"] != task["id"])
+        {
             &Value::Null
         } else {
             report
         };
         let mut next = task;
+        criteria::apply(&mut next, report);
         // The task history and retry goals are visible beyond the private report recipient.
         let private = crate::sessions::record::privacy::protected(sessions, &worker);
         let message = if private {
@@ -317,7 +330,7 @@ pub(crate) fn is_closed(t: &Value) -> bool {
 
 /// `withStates`: a waiting task is ready when every dep before it succeeded, else pending.
 pub fn with_states(tasks: Vec<Value>) -> Vec<Value> {
-    let mut states: Vec<(Value, Value)> = Vec::new();
+    let mut states: Vec<(Value, bool)> = Vec::new();
     tasks
         .into_iter()
         .map(|mut task| {
@@ -328,11 +341,11 @@ pub fn with_states(tasks: Vec<Value>) -> Vec<Value> {
                         .iter()
                         .rev()
                         .find(|(id, _)| id == dep)
-                        .is_some_and(|(_, s)| s == "succeeded")
+                        .is_some_and(|(_, releases)| *releases)
                 });
                 task["state"] = json!(if ready { "ready" } else { "pending" });
             }
-            states.push((task["id"].clone(), task["state"].clone()));
+            states.push((task["id"].clone(), criteria::releases(&task)));
             task
         })
         .collect()
@@ -422,6 +435,7 @@ fn schema() -> S {
         ("spec", text()),
         ("graph", text()),
         ("deps", list(text())),
+        ("criteria", opt(criteria::schema())),
         ("state", Enum(states)),
         ("coordinator", opt(text())),
         ("createdAt", Time),

@@ -46,6 +46,7 @@ fn report_schema() -> S {
         ("question", opt(text())),
         ("gate", opt(text())),
         ("task", opt(text())),
+        ("heldTask", opt(text())),
         ("option", opt(text())),
         // A bot's proposal the person answered, and the bot's id.
         ("proposal", opt(text())),
@@ -54,6 +55,7 @@ fn report_schema() -> S {
         ("advisor", opt(text())),
         ("files", opt(list(text()))),
         ("details", opt(text())),
+        ("evidence", opt(crate::tasks::criteria::report_schema())),
         ("tool", opt(text())),
         ("summary", opt(text())),
         ("prompt", opt(text())),

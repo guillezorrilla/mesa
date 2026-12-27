@@ -39,6 +39,15 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
     if text.encode_utf16().count() > 4_000 {
         return Some(usage_error(json, "a task spec is at most 4000 characters"));
     }
+    let criteria = match call
+        .values
+        .value("criteria")
+        .map(super::criteria::create)
+        .transpose()
+    {
+        Ok(rows) => rows,
+        Err(failure) => return Some(failure.answer(json)),
+    };
     let graph = call.values.value("graph").unwrap_or("default");
     if !graph_name(graph) {
         let message = format!("graph {graph}: use letters, digits, dots, dashes, underscores");
@@ -69,22 +78,17 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
     }
     let id = format!("t-{}", short_id());
     let at = now_iso();
+    let (_, checked) = super::verification::before_change(call, file);
     let made = change_json::<Value, Failure>(file, |current| {
-        let (tasks, gates) = match settled_file(call, file, current) {
+        let (mut tasks, gates) = match checked(current) {
             Ok(read) => read,
             Err(failure) => return Change::Fail(failure),
         };
-        let mut tasks = with_states(tasks);
-        let state_of = |dep: &str| {
-            tasks
-                .iter()
-                .find(|t| t["id"] == dep)
-                .map(|t| t["state"].clone())
-        };
+        let dependency = |dep: &str| tasks.iter().find(|t| t["id"] == dep);
         let unknown: Vec<&str> = wanted
             .iter()
             .map(String::as_str)
-            .filter(|d| state_of(d).is_none())
+            .filter(|d| dependency(d).is_none())
             .collect();
         if !unknown.is_empty() {
             let message = format!("no task {}; see mesa tasks", unknown.join(", "));
@@ -92,7 +96,7 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
         }
         let ready = wanted
             .iter()
-            .all(|d| state_of(d).is_some_and(|s| s == "succeeded"));
+            .all(|d| dependency(d).is_some_and(super::criteria::releases));
         let mut made = json!({
             "id": id,
             "spec": text,
@@ -100,6 +104,9 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
             "deps": wanted,
             "state": if ready { "ready" } else { "pending" },
         });
+        if let Some(rows) = criteria {
+            made["criteria"] = rows;
+        }
         if let Some(coordinator) = &coordinator {
             made["coordinator"] = json!(coordinator);
         }

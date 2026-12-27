@@ -38,6 +38,10 @@ pub(crate) fn answer(call: &Call) -> Option<ExitCode> {
         "tasks create" => crate::tasks::create::task(call, file),
         "tasks pins" => super::pins::answer(call, file),
         "tasks show" => done(show_task(call, file)),
+        "tasks evidence" => done(
+            super::criteria::attach(call, call.arg("id"), call.arg("results"))
+                .and_then(|_| show_task(call, file)),
+        ),
         "tasks retry" | "tasks cancel" => crate::tasks::file::unknown(call, file, call.arg("id")),
         "gates" => done(list_gates(call, file)),
         "gates advise" => crate::tasks::gate_advice::answer(call),
@@ -158,15 +162,15 @@ fn list_tasks(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     let mine = window.as_deref().filter(|_| !call.values.given("all"));
     let coordinator = call.values.value("coordinator").or(mine);
     let ready = call.values.given("ready");
-    let open = |t: &Value| ["pending", "ready", "blocked", "running"].contains(&s(&t["state"]));
-    let tasks: Vec<Value> = tasks
+    let visible = |t: &Value| {
+        graph.is_none_or(|g| t["graph"] == g)
+            && coordinator.is_none_or(|c| t["coordinator"] == c)
+            && (mine.is_none() || !super::file::is_closed(t))
+            && (!ready || super::file::is_open(t))
+    };
+    let tasks: Vec<Value> = super::verification::for_display(call, tasks, visible)
         .into_iter()
-        .filter(|t| {
-            graph.is_none_or(|g| t["graph"] == g)
-                && coordinator.is_none_or(|c| t.get("coordinator").is_some_and(|v| v == c))
-                && (!ready || t["state"] == "ready")
-                && (mine.is_none() || open(t))
-        })
+        .filter(|t| visible(t) && (!ready || t["state"] == "ready"))
         .collect();
     let tasks: Vec<Value> = match window {
         Some(_) => tasks.iter().map(short_row).collect(),
@@ -194,20 +198,39 @@ fn short_row(t: &Value) -> Value {
 fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     let id = call.arg("id");
     let (tasks, gates) = read(call, file)?;
+    // The dependencies are displayed too, so their own prerequisites affect this view.
+    let shown_deps = tasks
+        .iter()
+        .find(|t| t["id"] == id)
+        .and_then(|t| t["deps"].as_array())
+        .cloned()
+        .unwrap_or_default();
+    let tasks = super::verification::for_display(call, tasks, |t| {
+        t["id"] == id || shown_deps.contains(&t["id"])
+    });
     let Some(task) = tasks.iter().find(|t| t["id"] == id) else {
         return Err(Failure::new(
             "not_found",
             format!("no task {id}; see mesa tasks"),
         ));
     };
-    let dependencies: Vec<Value> = task["deps"]
+    let deps: Vec<&Value> = task["deps"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|dep| tasks.iter().find(|t| t["id"] == *dep))
-        .map(|d| json!({"id": d["id"], "spec": d["spec"], "state": d["state"]}))
         .collect();
-    let holding = dependencies.iter().find(|d| d["state"] != "succeeded");
+    let holding = deps.iter().find(|d| !super::criteria::releases(d));
+    let dependencies: Vec<Value> = deps
+        .iter()
+        .map(|d| {
+            let mut dep = json!({"id": d["id"], "spec": d["spec"], "state": d["state"]});
+            if d["checksPending"] == true {
+                dep["checksPending"] = json!(true);
+            }
+            dep
+        })
+        .collect();
     let mut shown = task.as_object().cloned().unwrap_or_default();
     shown.insert("dependencies".into(), Value::Array(dependencies.clone()));
     if let Some(held) = holding.filter(|_| task["state"] == "pending" || task["state"] == "blocked")
@@ -228,6 +251,36 @@ fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     }
     if let Some(held) = shown.get("heldBy").and_then(Value::as_str) {
         lines.push(format!("  held by {held}"));
+    }
+    let shown_text = |v: &Value| crate::shared::text::untrusted::seen(s(v)).replace('\n', "\\n");
+    for (i, row) in task["criteria"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        let required = if row["required"] == true {
+            "required"
+        } else {
+            "optional"
+        };
+        lines.push(format!(
+            "  {}. {} ({required} {}) {}",
+            i + 1,
+            s(&row["status"]),
+            s(&row["kind"]),
+            shown_text(&row["text"])
+        ));
+        if let Some(e) = row.get("evidence") {
+            lines.push(format!(
+                "     {} by {} at {}: {} ({})",
+                s(&e["result"]),
+                shown_text(&e["by"]),
+                s(&e["revision"]),
+                shown_text(&e["assertion"]),
+                shown_text(&e["source"])
+            ));
+        }
     }
     for a in task["attempts"].as_array().into_iter().flatten() {
         let reason = a["reason"]
