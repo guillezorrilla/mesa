@@ -1195,11 +1195,12 @@ Ask the Decision model about a Mesa session: a request on stdin ({"site": "relev
 
 Example: `echo '{"site":"evidence","claim":"the tests pass","evidence":"Tests 12 passed (12)"}' | mesa decisions evaluate`
 
-### `mesa decisions context [query] [--session <string>]`
+### `mesa decisions context [query] [--session <string>] [--local]`
 
 A Mesa session's scoped context: its project's vault sources for the query (default: its goal), ranked when the Decision model is sure
 
 - `--session <string>`: The Mesa session, from outside its window; inside one, only its own
+- `--local`: Test exact and related terms locally without a network request or feedback
 
 Example: `mesa decisions context "retry policy for the feed"`
 
@@ -4733,9 +4734,11 @@ Open the vault, or one item in it, in Obsidian
 
 Example: `mesa vault open daily/2026-09-25`
 
-### `mesa vault read <path>`
+### `mesa vault read <path> [--source]`
 
 Read one vault item: a note with its properties, links, and backlinks, or its preview; org:<path> is a note of your company's
+
+- `--source`: Show a verified local conversation excerpt for a captured note, outside agent sessions
 
 Example: `mesa vault read wiki/harbour-lights.md`
 
