@@ -2,6 +2,7 @@ import type { CanvasData } from './canvas.js';
 import type { Frontmatter } from './frontmatter.js';
 import type { VaultItem } from './item.js';
 import type { VaultLink } from './links.js';
+import type { SourcePassage } from './tidy.js';
 
 // What the reader shows of one vault item (CONTEXT.md, Vault reader): `mesa vault read`.
 
@@ -18,4 +19,6 @@ export type VaultRead = VaultItem & {
   uri: string;
   /** Every other Markdown item with a link that resolves to this one, by path. */
   backlinks: string[];
+  passages?: string[];
+  evidence?: { canCite: boolean; sources: (SourcePassage | null)[] };
 } & VaultPreview;

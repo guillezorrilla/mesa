@@ -1,6 +1,6 @@
 Usage: mesa vault tidy [flags]
 
-List the notes to consider archiving, each with why: a newer decision replaced it, or it repeats another note. Changes nothing
+List source reviews and notes to consider archiving. Changes nothing
 
 Flags:
   --project <string>  Only the notes of this project

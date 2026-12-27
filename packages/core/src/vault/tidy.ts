@@ -10,7 +10,35 @@ export type VaultTidyItem = {
   hash: string;
 };
 
-export type VaultTidy = { vault: string; total: number; items: VaultTidyItem[] };
+export type VaultTidy = {
+  vault: string;
+  total: number;
+  items: VaultTidyItem[];
+  reviews?: SourceReview[];
+};
 
 /** What `mesa vault archive` or `mesa vault restore` moved. */
 export type VaultMoved = { changed: boolean; notes: { from: string; to: string }[] };
+
+export type SourcePassage = {
+  snapshot: string;
+  source: string;
+  item: string;
+  url: string;
+  revision: string | null;
+  fetched: string;
+  paragraph: number | null;
+  passage: string | null;
+};
+
+export type SourceReview = {
+  id: string;
+  project: string;
+  path: string;
+  statement: string;
+  reason: 'changed' | 'missing' | 'unknown' | 'contradiction';
+  before: SourcePassage | null;
+  after: SourcePassage | null;
+  other?: string;
+  otherStatement?: string;
+};

@@ -215,14 +215,33 @@ fn import(
         }
     }
     let src = Sources::of(call)?;
+    // Keep the last failed check separate from the last successful snapshot.
+    let unavailable = |urls: &[String], failure: Failure| {
+        if call.name != "import" {
+            let _ = crate::receipts::write::record(
+                call,
+                Action {
+                    kind_type: "action",
+                    kind: "refresh",
+                    status: "failed",
+                    summary: format!("Could not check imported sources in {project}"),
+                    project: Some(project.to_owned()),
+                    inputs: json!({}),
+                    outputs: json!({"unavailable":urls}),
+                    ..Default::default()
+                },
+            );
+        }
+        Some(Err(failure))
+    };
     let sites = match crate::sources::items::links::reached(&src)? {
         Ok(sites) => sites,
-        Err(f) => return Some(Err(f)),
+        Err(f) => return unavailable(urls, f),
     };
     let mut refs: Vec<ItemRef> = Vec::new();
     for url in urls {
         match crate::sources::items::links::resolve(url, &sites)? {
-            Err(f) => return Some(Err(f)),
+            Err(f) => return unavailable(std::slice::from_ref(url), f),
             Ok(r) if !refs.iter().any(|seen| seen.url == r.url) => refs.push(r),
             Ok(_) => {}
         }
@@ -243,7 +262,7 @@ fn import(
             .find(|(u, _)| *u == r.url)
             .map(|(_, v)| v.as_str());
         match fetch(&src, r, previous.filter(|_| changed))? {
-            Err(f) => return Some(Err(f)),
+            Err(f) => return unavailable(std::slice::from_ref(&r.url), f),
             Ok(Some(item)) => items.push((r, item)),
             Ok(None) => skipped.push(&r.id),
         }
@@ -391,6 +410,7 @@ fn import(
         inputs["changedOnly"] = json!(true);
         inputs["agent"] = json!(o.agent.as_deref().unwrap_or("claude"));
         outputs["checked"] = json!(checked);
+        outputs["checkedUrls"] = json!(refs.iter().map(|r| &r.url).collect::<Vec<_>>());
         outputs["skipped"] = json!(skipped);
         outputs["refreshed"] = json!(refreshed);
         format!(

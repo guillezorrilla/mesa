@@ -9,12 +9,12 @@ import { useToggleSet } from '@/lib/useToggleSet';
  * The notes `mesa vault tidy` proposes, the ones picked, and the moves: `archive` the picked and
  * `undo` the last archive. `onMoved` lists the vault again once notes moved.
  */
-export function useVaultTidy(onMoved: () => Promise<void>) {
+export function useVaultTidy(project: string, onMoved: () => Promise<void>) {
   const call = useCall();
   const [list, setList] = useState<VaultTidy>();
   const [picked, toggle, setPicked] = useToggleSet();
   const [archived, setArchived] = useState<VaultMoved['notes']>([]);
-  const [said, setSaid] = useState<{ text: string; failed?: boolean }>();
+  const [said, setSaid] = useState<{ text: string; failed?: boolean; receipt?: string }>();
   const [busy, setBusy] = useState(false);
   const active = useRef(true);
   useEffect(() => {
@@ -24,7 +24,7 @@ export function useVaultTidy(onMoved: () => Promise<void>) {
     };
   }, []);
   const look = async () => {
-    const result = await call('vault.tidy');
+    const result = await call('vault.tidy', { project });
     if (!active.current) return;
     setPicked(new Set());
     setList(result.ok ? result.data : undefined);
@@ -59,6 +59,11 @@ export function useVaultTidy(onMoved: () => Promise<void>) {
     move(() => call('vault.restore', { notes: archived.map((note) => note.to) }), true);
   return {
     list,
+    reviewed: (receipt?: string) =>
+      act(async () => {
+        setSaid({ text: 'Review recorded.', receipt });
+        await Promise.all([look(), onMoved()]);
+      }),
     picked,
     toggle,
     chosen,

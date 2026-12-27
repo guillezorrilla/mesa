@@ -585,6 +585,17 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
     let profile = crate::profile::context::current(call);
     let unwritten = |what: String| Failure::internal(format!("{what} could not be written"));
     let kept = crate::vault::lock::with_vault_lock(vault, || -> Result<ExitCode, Failure> {
+        if let Some(id) = call.values.value("review") {
+            let review = crate::vault::tidy::review::pending(&vault.to_string_lossy(), id)?;
+            if review["reason"] == "contradiction"
+                || review["project"] != json!(save.scope.project)
+                || review["path"] != json!(save.supersedes)
+            {
+                return Err(Failure::usage(
+                    "Supersede the decision and project shown in this source review",
+                ));
+            }
+        }
         let file = vault.join(&save.path);
         let previous = existing(vault, &save.path).ok_or_else(|| {
             Failure::new(
@@ -610,6 +621,9 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
             save.path.strip_suffix(".md").unwrap_or(&save.path)
         );
         let mut inputs = save.inputs;
+        if let Some(id) = call.values.value("review") {
+            inputs.insert("review".into(), json!(id));
+        }
         inputs.insert("target".into(), json!(save.path));
         let action = crate::receipts::write::Action {
             kind_type: save.kind_type,

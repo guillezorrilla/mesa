@@ -56,7 +56,7 @@ pub fn import_notes(vault: &str, project: &str) -> Option<Vec<(String, String)>>
 }
 
 /// A snapshot's order among its item's: its fetch time, then its same-minute number.
-fn order(row: &Value) -> String {
+pub(crate) fn order(row: &Value) -> String {
     let path = row["snapshot"].as_str().unwrap_or_default();
     let stem = path.strip_suffix(".md").unwrap_or_default();
     let n = stem

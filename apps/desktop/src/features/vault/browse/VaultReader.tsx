@@ -13,7 +13,9 @@ import { useOptional } from '@/lib/calls/useCommand';
 import { ProposeOwnNote } from '../company/ProposeOwnNote';
 import { explain, NoteMarkdown } from '../NoteMarkdown';
 import { useOpenInObsidian } from '../obsidian/useOpenInObsidian';
+import { SourceExcerpt } from '../SourceExcerpt';
 import { useVaultRefresh } from '../useVaultLook';
+import { CiteSourceDialog } from './CiteSourceDialog';
 
 type Select = (path: string) => void;
 
@@ -56,8 +58,14 @@ const shown = (value: unknown): string =>
       ? value
       : JSON.stringify(value);
 
-function Properties({ frontmatter }: { frontmatter: Record<string, unknown> }) {
-  const entries = Object.entries(frontmatter);
+function Properties({
+  frontmatter,
+  cited,
+}: {
+  frontmatter: Record<string, unknown>;
+  cited: boolean;
+}) {
+  const entries = Object.entries(frontmatter).filter(([key]) => !cited || key !== 'citations');
   if (!entries.length) return <Muted size="xs">No properties.</Muted>;
   return (
     <Table data-testid="vault-properties" aria-label="Properties">
@@ -147,15 +155,38 @@ function Superseded({ by, onSelect }: { by: string; onSelect: Select }) {
   );
 }
 
-function Preview({ read, onSelect }: { read: VaultRead; onSelect: Select }) {
+function Preview({
+  read,
+  onSelect,
+  refresh,
+}: {
+  read: VaultRead;
+  onSelect: Select;
+  refresh: () => Promise<void>;
+}) {
   if (read.preview === 'markdown') {
     return (
       <>
         <div className="flex flex-wrap gap-2">
           <OpenInObsidian path={read.path} />
+          {read.evidence?.canCite && read.project && (
+            <CiteSourceDialog
+              key={read.path}
+              project={read.project}
+              path={read.path}
+              refresh={refresh}
+            />
+          )}
           <ProposeOwnNote path={read.path} />
         </div>
-        <Properties frontmatter={read.frontmatter} />
+        {read.evidence?.sources.map((source, i) => (
+          <SourceExcerpt
+            key={source ? `${source.snapshot}#${source.paragraph}` : `missing-${i + 1}`}
+            source={source}
+            onSelect={onSelect}
+          />
+        ))}
+        <Properties frontmatter={read.frontmatter} cited={!!read.evidence?.sources.length} />
         <NoteMarkdown
           body={read.body}
           links={read.links}
@@ -241,7 +272,7 @@ export function VaultReader(props: {
   return (
     <div data-testid="vault-reader" className="min-w-0 space-y-4">
       {read.supersededBy && <Superseded by={read.supersededBy} onSelect={onSelect} />}
-      <Preview read={read} onSelect={onSelect} />
+      <Preview read={read} onSelect={onSelect} refresh={refresh} />
       <Backlinks paths={read.backlinks} onSelect={onSelect} />
     </div>
   );

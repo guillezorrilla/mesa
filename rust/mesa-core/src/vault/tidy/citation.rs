@@ -1,0 +1,177 @@
+//! A citation points into one immutable import. Never follow a path supplied by a note across
+//! a project boundary, even when resolving provenance for the reader.
+use super::hash;
+use crate::cli::output::Failure;
+use crate::sources::imports::snapshots::ITEM_SOURCES;
+use crate::vault::save::{existing, refuse_foreign, scope, write_note};
+use serde_json::{Map, Value, json};
+use std::path::Path;
+
+fn plain(vault: &str, path: &str) -> bool {
+    scope(vault, path) == Some(Ok(true)) && crate::vault::reading::list::exact_path(vault, path)
+}
+
+pub(super) fn decision(vault: &str, path: &str) -> Result<crate::vault::save::Note, Failure> {
+    let refused = || Failure::usage("Choose a current project decision written by Mesa");
+    if !(path.starts_with("wiki/") || path.starts_with("projects/"))
+        || !path.ends_with(".md")
+        || !plain(vault, path)
+    {
+        return Err(refused());
+    }
+    let (fields, body) = existing(Path::new(vault), path)
+        .flatten()
+        .ok_or_else(refused)?;
+    refuse_foreign(&Path::new(vault).join(path), &fields)?;
+    if fields.get("type") != Some(&json!("decision"))
+        || fields
+            .get("project")
+            .and_then(Value::as_str)
+            .is_none_or(str::is_empty)
+        || super::supersede::replaced_by(vault, &Value::Object(fields.clone())).is_some()
+    {
+        return Err(refused());
+    }
+    Ok((fields, body))
+}
+
+/// The generated heading isn't part of the imported text.
+fn paragraphs(body: &str) -> Vec<&str> {
+    body.split_once('\n')
+        .map_or("", |(_, rest)| rest)
+        .split("\n\n")
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+pub(super) struct Snapshot {
+    pub fields: Value,
+    body: String,
+    path: String,
+}
+
+impl Snapshot {
+    pub fn load(vault: &str, project: &str, path: &str) -> Option<Self> {
+        if !path.starts_with("raw/") || !path.ends_with(".md") || !plain(vault, path) {
+            return None;
+        }
+        let (fields, body) = existing(Path::new(vault), path).flatten()?;
+        let fields = Value::Object(fields);
+        let source = fields["source"].as_str()?;
+        let id = fields["id"].as_str()?;
+        if fields["project"] != project
+            || !ITEM_SOURCES.contains(&source)
+            || !path.starts_with(&format!("raw/{source}/{id}/"))
+            || !fields["url"].is_string()
+            || !fields["fetched"].is_string()
+        {
+            return None;
+        }
+        Some(Self {
+            fields,
+            body,
+            path: path.to_owned(),
+        })
+    }
+
+    pub fn passages(&self) -> Vec<&str> {
+        paragraphs(&self.body)
+    }
+
+    fn passage(&self, n: usize) -> Option<&str> {
+        self.passages().get(n.checked_sub(1)?).copied()
+    }
+
+    pub fn evidence(&self, n: Option<usize>) -> Value {
+        let f = &self.fields;
+        json!({
+            "snapshot": self.path, "source": f["source"], "item": f["id"],
+            "url": f["url"], "revision": f["revision"].as_str(), "fetched": f["fetched"],
+            "paragraph": n, "passage": n.and_then(|n| self.passage(n))
+        })
+    }
+
+    fn fingerprint(&self) -> String {
+        hash(json!([self.fields, self.body]).to_string().as_bytes())
+    }
+
+    pub fn cited(vault: &str, project: &str, citation: &Value) -> Option<(Self, usize)> {
+        let snap = Self::load(vault, project, citation["snapshot"].as_str()?)?;
+        let n = usize::try_from(citation["paragraph"].as_u64()?).ok()?;
+        snap.passage(n)?;
+        (citation["fingerprint"] == snap.fingerprint()).then_some((snap, n))
+    }
+}
+
+pub(crate) fn enrich(vault: &str, path: &str, read: &mut Map<String, Value>) {
+    let Some(project) = read.get("project").and_then(Value::as_str) else {
+        return;
+    };
+    if read.get("preview").and_then(Value::as_str) != Some("markdown") {
+        return;
+    }
+    if path.starts_with("raw/") {
+        if let Some(snap) = Snapshot::load(vault, project, path) {
+            read.insert("passages".into(), json!(snap.passages()));
+        }
+        return;
+    }
+    let f = &read["frontmatter"];
+    if f["type"] != "decision" || f["source"] != "mesa" {
+        return;
+    }
+    let sources: Vec<_> = f["citations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| Snapshot::cited(vault, project, c).map(|(s, n)| s.evidence(Some(n))))
+        .collect();
+    let can_cite = !read.contains_key("supersededBy")
+        && (path.starts_with("wiki/") || path.starts_with("projects/"))
+        && plain(vault, path)
+        && f["locked"] != true
+        && f["project"] == project;
+    read.insert(
+        "evidence".into(),
+        json!({"sources":sources,"canCite":can_cite}),
+    );
+}
+
+pub(super) fn attach(
+    vault: &str,
+    path: &str,
+    snapshot: &str,
+    number: &str,
+) -> Result<(String, Value), Failure> {
+    let (mut fields, body) = decision(vault, path)?;
+    let project = fields["project"].as_str().unwrap_or_default().to_owned();
+    let snap = Snapshot::load(vault, &project, snapshot)
+        .ok_or_else(|| Failure::usage("Choose an imported snapshot from this project"))?;
+    let n = number
+        .parse::<usize>()
+        .ok()
+        .filter(|n| snap.passage(*n).is_some())
+        .ok_or_else(|| Failure::usage("Choose a passage number from vault read, starting at 1"))?;
+    let cite = json!({"snapshot":snapshot,"paragraph":n,"fingerprint":snap.fingerprint()});
+    let previous = fields.clone();
+    let citations = fields
+        .entry("citations")
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .ok_or_else(|| Failure::usage("The decision's citations are not a list"))?;
+    if citations.contains(&cite) {
+        return Err(Failure::new("conflict", "This passage is already cited"));
+    }
+    citations.push(cite.clone());
+    write_note(
+        Path::new(vault),
+        path,
+        Some(&previous),
+        fields,
+        &body,
+        crate::shared::state::now_ms(),
+    )
+    .ok_or_else(|| Failure::internal("Could not write the citation"))?;
+    Ok((project, json!({"target":path,"citation":cite})))
+}

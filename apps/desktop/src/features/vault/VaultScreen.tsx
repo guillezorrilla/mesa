@@ -46,6 +46,10 @@ function VaultContent(props: {
       active.current = false;
     };
   }, []);
+  const openItem = (path: string) => {
+    setSelected(path);
+    browser.current?.scrollIntoView({ block: 'start' });
+  };
   const writeBases = async () => {
     setWriting(true);
     const result = await call('vault.bases');
@@ -77,15 +81,12 @@ function VaultContent(props: {
         <ProjectKnowledge
           key={project}
           project={project}
-          onItem={(path) => {
-            setSelected(path);
-            browser.current?.scrollIntoView({ block: 'start' });
-          }}
+          onItem={openItem}
           onImport={navigate && (() => navigate({ kind: 'project', name: project, tab: 'import' }))}
         />
       )}
       <VaultHealthPanel onSelect={setSelected} />
-      <VaultTidyPanel onSelect={setSelected} onMoved={props.refresh} />
+      <VaultTidyPanel key={project} project={project} onSelect={openItem} onMoved={props.refresh} />
       {inventory.total === 0 ? (
         <VaultEmpty
           vault={inventory.vault}

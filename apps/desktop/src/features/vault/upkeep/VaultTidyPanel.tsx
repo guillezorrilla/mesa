@@ -4,6 +4,7 @@ import { Archive, ListChecks, Undo2 } from 'lucide-react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { SourceReviewPanel } from './SourceReviewPanel';
 import { useVaultTidy } from './useVaultTidy';
 
 const REASONS: Record<VaultTidy['items'][number]['reason'], string> = {
@@ -16,13 +17,13 @@ const REASONS: Record<VaultTidy['items'][number]['reason'], string> = {
  * archive, and an undo of what was just archived. Nothing is picked at first.
  */
 export function VaultTidyPanel(props: {
+  project: string;
   onSelect: (path: string) => void;
   /** Lists the vault again once notes moved. */
   onMoved: () => Promise<void>;
 }) {
-  const { list, picked, toggle, chosen, archived, said, busy, look, archive, undo } = useVaultTidy(
-    props.onMoved,
-  );
+  const { list, picked, toggle, chosen, archived, said, busy, look, reviewed, archive, undo } =
+    useVaultTidy(props.project, props.onMoved);
   const open = (path: string) => (
     <Button
       data-testid="vault-tidy-open"
@@ -42,8 +43,8 @@ export function VaultTidyPanel(props: {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-sm font-medium">Tidy up</h3>
         <Muted size="xs" className="mr-auto">
-          Find notes a newer one replaced or repeats. You pick what moves to the archive, and
-          nothing is deleted.
+          Check cited passages and look for decisions that disagree. Only notes you pick move to the
+          archive.
         </Muted>
         <Button
           data-testid="vault-tidy-look"
@@ -62,7 +63,7 @@ export function VaultTidyPanel(props: {
               role={said.failed ? 'alert' : 'status'}
               className={said.failed ? 'text-destructive' : undefined}
             >
-              {said.text}
+              {said.text} {said.receipt && open(said.receipt)}
             </p>
           )}
           {archived.length > 0 && (
@@ -78,9 +79,17 @@ export function VaultTidyPanel(props: {
           )}
         </div>
       )}
-      {list?.total === 0 && (
+      {list?.reviews?.map((review) => (
+        <SourceReviewPanel
+          key={review.id}
+          review={review}
+          onSelect={props.onSelect}
+          done={reviewed}
+        />
+      ))}
+      {list?.total === 0 && !list.reviews?.length && (
         <p role="status" className="text-sm">
-          Nothing to tidy up. No note was replaced or repeated by a newer one.
+          Nothing to tidy up. No pending reviews or archive suggestions.
         </p>
       )}
       {list && list.total > 0 && (
