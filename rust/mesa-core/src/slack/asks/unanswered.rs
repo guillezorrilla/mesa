@@ -41,21 +41,17 @@ pub(crate) fn look(call: &Call, file: &Path) -> Result<bool, Failure> {
         let row = home.and_then(|id| rows.iter().find(|r| r["id"] == id));
         let sent = ask["sentAt"].as_str().and_then(iso_ms).unwrap_or_default();
         let id = ask["id"].as_str().unwrap_or_default();
-        if over(row, sent, now_ms()) && mark_unanswered(file, id) {
+        // Serialize this notice and its retries with the reply. A busy ask gets another look.
+        if over(row, sent, now_ms())
+            && let Some(_lock) = reply::lock_ask(file, id, 0)
+            && asks::fail(file, id, &[asks::SENT], "no-answer") == Some(true)
+        {
             tell(call, file, id, |_, _, owner| {
                 format!("No answer was written. Ask again or ask {}.", owner())
             });
         }
     }
     Ok(true)
-}
-
-fn mark_unanswered(file: &Path, id: &str) -> bool {
-    // A reply stays sent through every part and retry. Check again on the next listener tick.
-    let Some(_lock) = reply::lock_ask(file, id, 0) else {
-        return false;
-    };
-    asks::fail(file, id, &[asks::SENT], "no-answer") == Some(true)
 }
 
 /// Whether the turn of what was typed at `sent` into the Home of `row` is over.

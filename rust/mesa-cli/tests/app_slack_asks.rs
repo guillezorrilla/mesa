@@ -347,7 +347,7 @@ fn a_long_answer_goes_as_numbered_messages_one_a_second_past_a_rate_limit() {
 }
 
 #[test]
-fn only_the_ask_being_answered_is_spared_a_no_answer_notice() {
+fn a_no_answer_notice_waits_for_its_own_reply_and_precedes_a_late_one() {
     let (live, slack) = asked();
     // Both Homes are gone. The listener checks the posting ask first.
     let sent = |id: &str, ts: &str| {
@@ -369,15 +369,24 @@ fn only_the_ask_being_answered_is_spared_a_no_answer_notice() {
             )
         });
         assert_eq!(told(&slack, 1)[0]["text"], "Done");
+        slack.limits("chat.postMessage", 2);
         let _listener = slack.listen(&live);
-        let messages = told(&slack, 2);
-        assert_eq!(messages[1]["thread_ts"], "2.0");
-        assert!(messages[1]["text"].starts_with("No answer was written"));
+        until("the rate-limited notice", || {
+            slack.called("chat.postMessage").len() >= 2
+        });
         assert_eq!(asks(&live, &slack)[1]["state"], "sent");
         drop(release);
         reply.join().unwrap();
+        live.json(
+            &["slack", "reply", "bbbb2222", "Late", "--json"],
+            &slack.env(),
+        );
+        let messages = told(&slack, 4);
+        assert_eq!(messages[1]["thread_ts"], "2.0");
+        assert!(messages[1]["text"].starts_with("No answer was written"));
+        assert_eq!(messages[1], messages[2]);
+        assert_eq!(messages[3]["text"], "Late");
         assert_eq!(asks(&live, &slack)[1]["state"], "answered");
-        assert_eq!(slack.called("chat.postMessage").len(), 2);
     });
 }
 
