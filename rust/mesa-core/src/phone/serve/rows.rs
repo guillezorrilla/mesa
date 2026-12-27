@@ -183,7 +183,7 @@ impl Kept {
         let rows = if crate::sessions::board::list::empty(call).is_some() {
             Some(Vec::new())
         } else {
-            crate::sessions::board::look::rows(call, "board").and_then(Result::ok)
+            crate::sessions::board::look::phone(call).and_then(Result::ok)
         };
         let Some(rows) = rows else {
             look.fresh = false;
