@@ -237,7 +237,7 @@ fn import(
             ))
         })
     };
-    let unavailable = |urls: &[String], checked: &[Value], failure: Failure| {
+    let unavailable = |urls: &[String], checked: &[Value], mut failure: Failure| {
         if call.name == "import refresh" || o.automation.is_some() {
             // A newer snapshot supersedes this failure as soon as it lands, even while notes run.
             let mut last = serde_json::Map::new();
@@ -248,7 +248,7 @@ fn import(
                     last.insert(url.to_owned(), json!(super::snapshots::order(&row)));
                 }
             }
-            let _ = publish(Action {
+            let recorded = publish(Action {
                 kind_type: "action",
                 kind: "refresh",
                 status: "failed",
@@ -258,6 +258,11 @@ fn import(
                 outputs: json!({"unavailable":urls,"checkedItems":checked,"lastSeen":last}),
                 ..Default::default()
             });
+            if !matches!(recorded, Ok(Some((ref receipt, _))) if !receipt.is_null()) {
+                failure.message.push_str(
+                    " The failed check could not be recorded. Source reviews may be out of date.",
+                );
+            }
         }
         Some(Err(failure))
     };

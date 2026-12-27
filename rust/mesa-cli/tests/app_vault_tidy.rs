@@ -901,6 +901,25 @@ fn conflicting_sources_need_an_explicit_choice() {
         .find(|r| r["path"] == limits)
         .unwrap();
     assert_eq!(limit["after"]["passage"], "Limit 8");
+    run(&["vault", "cite", limits, repeated_path, "4"]);
+    put(
+        &live,
+        latest,
+        4,
+        &east
+            .replace("12:02", "12:03")
+            .replace("Limit 6", "Limit 8")
+            .replace("Limit 12", "Limit 6"),
+    );
+    assert!(
+        reviews()
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["path"] == limits
+                && r["before"]["paragraph"] == 4
+                && r["after"]["passage"] == "Limit 8")
+    );
     for path in [limits, latest, repeated_path] {
         std::fs::remove_file(at(&live, path)).unwrap();
     }

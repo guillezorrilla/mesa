@@ -19,9 +19,7 @@ export function SourceReviewNotice({
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const toast = useToast();
-  const review = reviews[0];
-  if (!review) return null;
-  const select = (path: string) => navigate?.({ kind: 'vault', project: review.project, path });
+  if (!reviews.length) return null;
   return (
     <section
       data-testid="source-review-notice"
@@ -39,22 +37,27 @@ export function SourceReviewNotice({
           </Button>
         )}
       </div>
-      {(project || open) && (
-        <SourceReviewPanel
-          key={review.id}
-          review={review}
-          pin={pin}
-          onSelect={select}
-          done={async (receipt) => {
-            toast(
-              'Review recorded.',
-              'confirmation',
-              receipt ? { label: 'View receipt', onFollow: () => select(receipt) } : undefined,
-            );
-            await refresh();
-          }}
-        />
-      )}
+      {(project || open) &&
+        reviews.map((review) => {
+          const select = (path: string) =>
+            navigate?.({ kind: 'vault', project: review.project, path });
+          return (
+            <SourceReviewPanel
+              key={review.id}
+              review={review}
+              pin={pin}
+              onSelect={select}
+              done={async (receipt) => {
+                toast(
+                  'Review recorded.',
+                  'confirmation',
+                  receipt ? { label: 'View receipt', onFollow: () => select(receipt) } : undefined,
+                );
+                await refresh();
+              }}
+            />
+          );
+        })}
     </section>
   );
 }

@@ -13,13 +13,6 @@ pub(super) fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
             return false;
         }
         // A matching phrase elsewhere cannot hide a replacement between surviving headings.
-        let anchored = at > 0
-            && at + 1 < was.len()
-            && now.contains(&was[at - 1])
-            && now.contains(&was[at + 1]);
-        if !anchored {
-            return true;
-        }
         let range = section(was, at, now, &remaining(was, now));
         return now[range.clone()].contains(&text)
             || !now[range]

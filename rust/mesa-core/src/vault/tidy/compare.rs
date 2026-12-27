@@ -103,7 +103,7 @@ impl Scan {
                 check(url, Some(key.clone()));
                 self.published.insert(path.to_owned());
                 let last = self.imported.entry((project.into(), key)).or_default();
-                if id > last.0.as_str() {
+                if id >= last.0.as_str() {
                     *last = (id.into(), path.into());
                 }
             }
@@ -243,7 +243,8 @@ fn opposed(a: &Value, b: &Value) -> bool {
     let parts = |v: &Value| {
         let statement = v["statement"].as_str().unwrap_or_default().to_lowercase();
         let negative: Vec<_> = statement
-            .split_whitespace()
+            .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
+            .filter(|w| !w.is_empty())
             .enumerate()
             .filter_map(|(i, word)| {
                 word.strip_prefix('-')
