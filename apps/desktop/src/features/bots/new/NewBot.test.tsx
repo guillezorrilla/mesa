@@ -102,6 +102,7 @@ async function opened(answers: Parameters<typeof show>[2] = {}, names: string[] 
     [],
     {
       'bots templates': () => envelope({ templates: TEMPLATES, broken: [] }),
+      'tickets views': () => envelope([]),
       'bots suggest': () => envelope(looked()),
       'bots create': (args) => envelope({ ...testBot(args.at(-1) ?? ''), receipt: null }),
       ...answers,
@@ -126,7 +127,7 @@ test('it opens on a template that fills the bot in, its work on and its check-in
     ['From my sessions', null],
     ['Pull request review', null],
     ['CI failures', 'true'],
-    ['Ticket triage, needs a connection', null],
+    ['Ticket triage, Setup', null],
   ]);
   expect([value('new-bot-name'), value('new-bot-goal')]).toEqual([
     'CI failures',
@@ -196,7 +197,7 @@ test('a template with a missing need says which, links to the fix, and can be ma
   const { byTestId, start, create, asked } = await opened();
   await start('ticket-triage');
   expect(byTestId('new-bot-missing')[0]?.textContent).toContain(
-    'starts its work once this is connected: Tracker',
+    'starts watching once you connect Tracker',
   );
   await click(create());
   expect(asked('bots create')[0]).toEqual(
@@ -214,7 +215,9 @@ test('timed work stays off while what it reads is not connected', async () => {
     'bots templates': () => envelope({ templates: [timed], broken: [] }),
   });
   await start('docs-upkeep');
-  expect(byTestId('new-bot-missing')[0]?.textContent).toContain('switch its work on then');
+  expect(byTestId('new-bot-missing')[0]?.textContent).toContain(
+    'Turn on scheduled work after connecting',
+  );
   await click(create());
   expect(asked('bots create')[0]).toContain('--connect-later');
   expect(asked('bots create')[0]?.join()).not.toContain('--enable');
@@ -397,11 +400,10 @@ test('with no project in view a template starts on the first one, and From scrat
   expect(project()).toBe('Project: General');
 });
 
-test('an Advisor advises its project unless another choice is made, which is set once it is made', async () => {
+test('an Advisor keeps its selected projects when its chat moves to General', async () => {
   const advisor = template('advisor', { group: 'Code', name: 'Advisor', rules: [] });
   const { start, create, asked } = await opened({
     'bots templates': () => envelope({ templates: [...TEMPLATES, advisor], broken: [] }),
-    'bots set': () => envelope({ ...testBot('advisor'), changes: [], receipt: null }),
   });
   await start('ci-failures');
   expect(document.getElementById('new-bot-advises')).toBeNull();
@@ -411,9 +413,60 @@ test('an Advisor advises its project unless another choice is made, which is set
   await choose(field, 'chosen');
   const other = (PROJECTS[1] as { name: string }).name;
   await click(document.getElementById(`new-bot-advises-${other}`) ?? undefined);
+  await pick(named('Chat: lantern-cove'), 'General');
+  await settled();
+  expect(document.body.textContent).toContain('2 selected');
   await click(create());
-  expect(asked('bots create')).toHaveLength(1);
-  expect(asked('bots set')).toEqual([
-    ['--json', 'bots', 'set', '--', 'advisor', 'advises', `lantern-cove,${other}`],
-  ]);
+  expect(asked('bots create')[0]).toEqual(
+    expect.arrayContaining(['--project=', `--advises=lantern-cove,${other}`]),
+  );
+  expect(asked('bots set')).toEqual([]);
+  expect(asked('bots chat')).toHaveLength(1);
+});
+
+test('Ticket triage watches one saved view in General with daily checks opt-in', async () => {
+  const triage = template('ticket-triage', {
+    name: 'Ticket triage',
+    rules: [
+      { name: 'new-ticket', when: 'ticket', says: 'New tickets', note: 'Sorts', checkIn: false },
+      {
+        name: 'related-changes',
+        when: 'ticket',
+        says: 'Every day at 09:00',
+        note: 'Related',
+        checkIn: false,
+        optional: true,
+      },
+    ],
+    needs: [],
+  });
+  const { start, create, asked, byTestId } = await opened({
+    'bots templates': () => envelope({ templates: [triage], broken: [] }),
+    'tickets views': () =>
+      envelope([
+        {
+          name: 'Summer sprint',
+          provider: 'jira',
+          describe: 'Active sprint',
+          following: ['a', 'b'],
+        },
+      ]),
+  });
+  await start('ticket-triage');
+  await settled();
+  await pick(document.getElementById('new-bot-view'), 'Summer sprint');
+  await settled();
+  await pick(named('Chat: lantern-cove'), 'General');
+  await settled();
+  const daily = byTestId('bot-rule')[1]?.querySelector<HTMLElement>('[role="switch"]');
+  expect(daily?.getAttribute('aria-checked')).toBe('false');
+  await click(daily ?? undefined);
+  await click(create());
+  expect(asked('bots create')[0]).toEqual(
+    expect.arrayContaining([
+      '--project=',
+      '--view=Summer sprint',
+      '--enable=new-ticket,related-changes',
+    ]),
+  );
 });

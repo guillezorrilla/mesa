@@ -144,12 +144,6 @@ pub(crate) fn rule(bot: &Value) -> Option<Value> {
     })
 }
 
-/// The rule of each bot that can be asked.
-pub fn rules(call: &Call) -> Result<Vec<Value>, Failure> {
-    let bots = crate::bots::store::list(call)?;
-    Ok(bots.iter().filter_map(rule).collect())
-}
-
 /// What was said while `bot` could not be asked is not for it: after `changed`, the fields set, each
 /// place that turned on or moved starts again from now.
 pub(crate) fn start_again(call: &Call, bot: &Value, changed: &[&str]) -> Result<(), Failure> {

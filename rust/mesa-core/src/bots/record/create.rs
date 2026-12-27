@@ -26,7 +26,7 @@ pub(crate) struct New<'a> {
 }
 
 /// The flags of `mesa bots create` that are fields of the bot.
-const FLAGS: &[&str] = &["avatar", "project", "agent", "model", "effort"];
+const FLAGS: &[&str] = &["avatar", "project", "agent", "model", "effort", "advises"];
 
 impl<'a> New<'a> {
     /// What the flags of `call` say, for the bot `name`.
@@ -144,7 +144,10 @@ pub(crate) fn create(call: &Call) -> Result<ExitCode, Failure> {
     if let Some(id) = call.values.value("template") {
         return crate::bots::templates::command::create(call, &config, id);
     }
-    if let Some(flag) = ["enable", "dry-run"].iter().find(|f| call.values.given(f)) {
+    if let Some(flag) = ["enable", "dry-run", "advises", "view"]
+        .iter()
+        .find(|f| call.values.given(f))
+    {
         let message = format!("--{flag} goes with --template");
         return Err(Failure::usage(message));
     }

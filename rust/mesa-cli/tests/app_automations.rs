@@ -1123,3 +1123,180 @@ fn a_ticket_run_starts_from_the_ticket_with_the_rules_goal_after_it() {
         "{goal}"
     );
 }
+
+#[test]
+fn a_general_advisor_follows_its_projects_and_gets_bitbucket_checks_in_chat() {
+    use common::bots::{done, once, record, scheduled, with_claude};
+
+    let live = with_claude();
+    scheduled(&live);
+    done(&live, &["set", "scout", "asks", "off"]);
+    live.git(
+        &live.home.join("code/lantern-cove"),
+        &[
+            "remote",
+            "add",
+            "origin",
+            "git@bitbucket.org:ws/lantern-cove.git",
+        ],
+    );
+    live.tool("twg", TWG_PRS);
+    let templates = done(&live, &["templates"]);
+    let advisor = templates["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "advisor")
+        .unwrap();
+    assert_eq!(advisor["available"], true, "{advisor}");
+    let made = done(
+        &live,
+        &[
+            "create",
+            "sage",
+            "--template=advisor",
+            "--project=",
+            "--advises=lantern-cove",
+            "--enable=checks-passed",
+        ],
+    );
+    assert!(made.get("project").is_none(), "{made}");
+    assert_eq!(made["advises"], json!(["lantern-cove"]));
+    let check = |state: &str| {
+        let pr = json!({"id": 4, "links": {"html": {"href": "https://bitbucket.org/ws/lantern-cove/pull-requests/4"}},
+            "source": {"commit": {"hash": "abcd"}}, "participants": [], "_statuses": [{"state": state}], "_comments": []});
+        live.write("twg-pr.json", &pr.to_string());
+        tick(&live);
+        status(&live)
+    };
+    let first = check("INPROGRESS");
+    assert_eq!(first["forges"]["lantern-cove"]["state"], "ready", "{first}");
+    assert!(first["forges"].get("my-app").is_none());
+    let passed = check("SUCCESSFUL");
+    let run = &passed["runs"][0];
+    assert_eq!(run["status"], "done", "{passed}");
+    let id = run["result"]["session"].as_str().unwrap();
+    assert_eq!(record(&live, id)["project"], "__mesa_general__");
+    let prompt = once(&live, &format!("typed-{id}"), "--project lantern-cove");
+    assert!(prompt.contains("--project lantern-cove"), "{prompt}");
+    done(&live, &["set", "sage", "advises", "all"]);
+    let all = check("SUCCESSFUL");
+    assert_eq!(all["forges"]["my-app"]["state"], "no-forge", "{all}");
+    assert_eq!(all["runs"].as_array().unwrap().len(), 1);
+    // A pending review belongs to the saved rule. Only a confirmed removal cancels it.
+    let ledger = ".mesa/default/automation-state.yaml";
+    live.write(
+        ledger,
+        &live.read(ledger).replace("status: done", "status: pending"),
+    );
+    let plan = live.json(
+        &["automations", "plan", "sage checks-passed", "--json"],
+        &[],
+    );
+    assert_eq!(plan["data"]["target"], "pull request #4", "{plan}");
+    let project = "code/lantern-cove/mesa.yaml";
+    let original = live.read(project);
+    live.write(project, "name: [");
+    assert_eq!(check("SUCCESSFUL")["runs"][0]["status"], "pending");
+    live.write(project, &original);
+    done(&live, &["set", "sage", "advises", "my-app"]);
+    let changed = check("SUCCESSFUL");
+    assert!(changed["forges"].get("lantern-cove").is_none());
+    assert_eq!(changed["runs"][0]["status"], "cancelled");
+}
+
+#[test]
+fn ticket_bots_watch_one_saved_view_even_in_general() {
+    use common::bots::{done, once, refused, scheduled, with_claude};
+    let live = with_claude();
+    scheduled(&live);
+    done(&live, &["set", "scout", "asks", "off"]);
+    live.tool("osascript", &GITHUB_KEYCHAIN.replace("github", "atlassian"));
+    live.write(".mesa/default/tickets.yaml", "views:\n  - {name: Sprint, provider: jira, site: acme, jql: 'project = LC'}\nfollows: {lantern-cove: [Sprint], my-app: [Sprint]}\n");
+    let listed = done(&live, &["templates", "--view=Sprint"]);
+    for id in ["ticket-triage", "bug-investigation"] {
+        let template = listed["templates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == id)
+            .unwrap();
+        assert_eq!(template["available"], true, "{template}");
+        let args = ["create", id, "--template", id, "--project="];
+        let (_, why) = refused(
+            &live,
+            &[&["bots"][..], &args, &["--view=Elsewhere"]].concat(),
+            &[],
+        );
+        assert!(why.contains("Elsewhere"), "{why}");
+        let made = done(&live, &[&args[..], &["--view=Sprint"]].concat());
+        for rule in made["rules"].as_array().unwrap() {
+            if rule["when"] == "ticket" {
+                assert_eq!(rule["savedView"], "Sprint", "{made}");
+            } else {
+                assert!(rule.get("savedView").is_none());
+            }
+        }
+    }
+    live.tool(
+        "curl",
+        r#"config=$(cat)
+printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n'
+case "$config" in
+ *search/jql*LC-9*) echo parent >> "$HOME/look"; cat "$HOME/parent";;
+ *search/jql*) echo view >> "$HOME/look"; cat "$HOME/view";;
+ *) exit 97;;
+esac
+"#,
+    );
+    let sprint = json!({"issues":[{"key":"LC-1","fields":{"summary":"Test", "updated":"same",
+        "parent":{"key":"LC-9","fields":{"summary":"Parent","issuetype":{"hierarchyLevel":1}}}}}]});
+    live.write("view", &sprint.to_string());
+    let parent = |revision: &str| {
+        live.write(
+            "parent",
+            &json!({"issues":[{"key":"LC-9","fields":{"summary":"Parent","updated":revision}}]})
+                .to_string(),
+        );
+    };
+    parent("before");
+    live.json(
+        &[
+            "automations",
+            "enable",
+            "ticket-triage related-changes",
+            "--json",
+        ],
+        &[],
+    );
+    tick(&live);
+    parent("after");
+    tick(&live);
+    assert_eq!(live.read("look"), "view\nparent\n");
+    assert_eq!(status(&live)["runs"], json!([]));
+    // Advance just this rule's next check, leaving its ticket revisions untouched.
+    let file = ".mesa/default/automation-state.yaml";
+    let ledger = live.read(file);
+    let due = ledger
+        .lines()
+        .find(|l| l.starts_with("  ") && l.contains("T") && l.ends_with('Z'))
+        .unwrap();
+    let (key, _) = due.split_once(": ").unwrap();
+    live.write(
+        file,
+        &ledger.replace(due, &format!("{key}: 2020-01-01T00:00:00.000Z")),
+    );
+    // A project watching this view shares the same read, without polling the parent as a new ticket.
+    live.json(&["automations","add","{name: incoming, project: lantern-cove, when: ticket, run: open, goal: Triage, guardrail: ask}","--json"],&[]);
+    tick(&live);
+    assert_eq!(live.read("look"), "view\nparent\nview\nparent\n");
+    let runs = &status(&live)["runs"];
+    assert_eq!(runs.as_array().unwrap().len(), 1, "{runs}");
+    assert_eq!(runs[0]["status"], "done", "{runs}");
+    let id = runs[0]["result"]["session"].as_str().unwrap();
+    let prompt = once(&live, &format!("typed-{id}"), "jira:LC-9");
+    assert!(
+        prompt.contains("jira:LC-9 [site acme]") && prompt.contains("jira:LC-1 [site acme]"),
+        "{prompt}"
+    );
+}

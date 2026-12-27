@@ -294,10 +294,10 @@ test('Edit bot of an advisor sets what it advises, and warns before all projects
   await click(button('Edit bot'));
   const field = document.getElementById('bot-advises') as HTMLSelectElement;
   expect(field.value).toBe('this');
-  expect(document.body.textContent).not.toContain('waits for its plan check');
+  expect(document.body.textContent).not.toContain('This includes projects you add later.');
   await choose(field, 'all');
   expect(document.body.textContent).toContain(
-    'Every session in every project waits for its plan check.',
+    'Claude Code waits for approval before editing files.',
   );
   await settled();
   await click(byTestId('edit-bot-save')[0]);

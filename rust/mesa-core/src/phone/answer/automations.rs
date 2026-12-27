@@ -66,7 +66,13 @@ fn row(rule: &Value, runs: &[Value]) -> Value {
     let mut history: Vec<_> = runs
         .iter()
         .rev()
-        .filter(|r| r["rule"]["name"] == rule["name"] && r["rule"]["project"] == rule["project"])
+        .filter(|r| {
+            r["rule"]["name"] == rule["name"]
+                && (r["rule"]["project"] == rule["project"]
+                    || (crate::bots::advisor::advises::review_rule(rule)
+                        && r["rule"]["bot"] == rule["bot"]
+                        && r["rule"]["when"] == "pr"))
+        })
         .collect();
     history.sort_by_key(|&r| std::cmp::Reverse(at(r)));
     let history: Vec<_> = history

@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use super::{action, rules, scheduler, tick};
+use crate::bots::advisor::advises;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::context::path_of;
@@ -26,11 +27,13 @@ fn matches(rule: &Value, trigger: &Value) -> bool {
     let event = rule["enabled"] == true && trigger["kind"] == rule["when"];
     match rule["when"].as_str() {
         Some("pr") => event && trigger["event"] == rule["pr"] && trigger["pr"].is_number(),
+        Some("ticket") if rule.get("changes").is_some() => event && text("excerpt").is_some(),
         Some("ticket") => {
             event
                 && text("view").is_some_and(|view| {
-                    rule["view"]
+                    rule["savedView"]
                         .as_str()
+                        .or_else(|| rule["view"].as_str())
                         .is_none_or(|v| crate::tickets::views::same(v, view))
                 })
         }
@@ -47,7 +50,7 @@ fn plan(rule: &Value, runs: &[Value]) -> Result<Plan, &'static str> {
     }
     let waiting = runs.iter().rposition(|run| {
         matches!(run["status"].as_str(), Some("pending" | "queued"))
-            && run["rule"] == *rule
+            && (run["rule"] == *rule || advises::matches_review(rule, &run["rule"]))
             && matches(rule, &run["trigger"])
     });
     if waiting.is_none() {
@@ -193,13 +196,23 @@ pub(super) fn work(call: &Call, via: &str, claimed: impl FnOnce(&Value)) -> Resu
     let file = Path::new(&file);
     let (run, interrupted) = crate::shared::locked::with_file_lock(file, || {
         let mut ledger = scheduler::ledger(file)?;
+        let saved = rule(call)?;
         let claim = start(
             &mut ledger,
-            &rule(call)?,
+            &saved,
             call.flag("revision"),
             call.values.given("yes"),
             via,
         )?;
+        if advises::review_rule(&saved) {
+            let mut active = vec![saved];
+            advises::reviews(call, &mut active, &crate::bots::store::list(call)?)?;
+            if !active.contains(&claim.0["rule"]) {
+                return Err(Failure::usage(
+                    "Check this project's Advisor assignment before running the review.",
+                ));
+            }
+        }
         scheduler::saved(file, &ledger)?;
         Ok::<_, Failure>(claim)
     })??;

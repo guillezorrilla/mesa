@@ -484,6 +484,28 @@ fn epic(parent: &Value) -> Value {
     json!({"id": parent["key"], "name": parent["fields"]["summary"]})
 }
 
+/// One bounded query for the epics missing from a daily check's first page.
+pub(crate) fn parents(s: &Sources, view: &Value, tickets: &[Value]) -> Got<Vec<Value>> {
+    let keys: std::collections::BTreeSet<_> = tickets
+        .iter()
+        .filter_map(|t| t["place"]["epic"]["id"].as_str())
+        .filter(|id| crate::cli::checks::jira_key(id) && !tickets.iter().any(|t| t["key"] == *id))
+        .collect();
+    if keys.is_empty() {
+        return Some(Ok(Vec::new()));
+    }
+    let site = got!(site_of(s, Some(view["site"].as_str()?)));
+    let jql = format!(
+        "key in ({})",
+        keys.iter().copied().collect::<Vec<_>>().join(",")
+    );
+    let (mut parents, _) = got!(search(s, &site, &jql, None, None));
+    for parent in &mut parents {
+        parent["id"] = json!(format!("jira:{}", parent["key"].as_str()?));
+    }
+    Some(Ok(parents))
+}
+
 /// `searchTickets`: up to TICKETS tickets `jql` finds, from the page `after` names or the first,
 /// and the token of the page after them. `sprints` is the site's Sprint field, when it is wanted.
 pub fn search(

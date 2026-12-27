@@ -1,4 +1,14 @@
 import type { AutomationRule, AutomationRun } from '@mesa/core';
+// Advisor reviews are dispatched with the concrete project on each run.
+export const ADVISED_PROJECTS = 'advised projects';
+export function sameRule(rule: AutomationRule, ran: AutomationRule) {
+  return (
+    rule.name === ran.name &&
+    (rule.project === ran.project ||
+      (rule.project === ADVISED_PROJECTS && rule.bot === ran.bot && ran.when === 'pr'))
+  );
+}
+
 export type RuleRow = {
   key: string;
   rule: AutomationRule;
@@ -18,6 +28,10 @@ export function ruleRows(rules: AutomationRule[], runs: AutomationRun[]) {
     return entry;
   }
   for (const rule of rules) row(rule, false);
-  for (const run of runs) row(run.rule, true).runs.push(run);
+  const reviews = rules.filter((r) => r.project === ADVISED_PROJECTS);
+  for (const run of runs) {
+    const active = reviews.find((r) => sameRule(r, run.rule));
+    row(active ?? run.rule, true).runs.push(run);
+  }
   return [...rows.values()];
 }

@@ -46,7 +46,7 @@ export function AutomationRows({
           {rules.map((rule) => (
             <WakeRow
               key={rule.name}
-              icon={rule.when === 'cron' ? CalendarClock : Zap}
+              icon={rule.when === 'cron' || rule.changes ? CalendarClock : Zap}
               name={rule.name}
               when={startWords(rule)}
               scheduler={scheduler}

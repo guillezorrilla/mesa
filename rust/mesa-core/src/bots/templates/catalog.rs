@@ -106,6 +106,12 @@ pub(crate) fn rules_of(template: &Value, bot: &Value) -> Vec<Value> {
     let own = template["rules"].as_array().into_iter().flatten();
     let own = own.map(|given| {
         let mut rule = bot_file::rule(bot, given);
+        if template.get("advisorLines").is_some()
+            && rule["when"] == "pr"
+            && rule["pr"] == "checks-passed"
+        {
+            rule["project"] = json!(crate::bots::advisor::advises::PROJECTS);
+        }
         rule["name"] = json!(rules::preset_name(
             name,
             given["name"].as_str().unwrap_or_default()

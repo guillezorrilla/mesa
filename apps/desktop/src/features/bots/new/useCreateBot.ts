@@ -7,8 +7,7 @@ import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { useBotsTourContext } from '../tour/useBotsTour';
 import type { Bots } from '../useBots';
-import { ADVISOR } from './TemplatePanel';
-import type { NewBot } from './useNewBot';
+import { ADVISOR, type NewBot } from './useNewBot';
 
 /**
  * Makes the bot that New bot has filled in, from whatever it started from, and opens its chat; and
@@ -41,16 +40,21 @@ export function useCreateBot(bots: Bots, bot: NewBot, runsWith: RunsWith) {
         : suggestion
           ? await run('bots.accept', { ...start, id: suggestion.id })
           : template
-            ? await run('bots.createFrom', { ...start, template: template.id })
+            ? await run('bots.createFrom', {
+                ...start,
+                template: template.id,
+                view: bot.view || undefined,
+                advises:
+                  template.id === ADVISOR && bot.advises !== 'this'
+                    ? (bot.advises ?? undefined)
+                    : undefined,
+              })
             : await run('bots.create', { ...given, goal });
       if (!made) {
         // The library's text may have changed since it was read.
         if (item) bot.company.again();
         return undefined;
       }
-      // The template makes an advisor advise its project; another choice is set after.
-      if (template?.id === ADVISOR && bot.advises !== 'this')
-        await run('bots.set', { name: made.name, change: [['advises', bot.advises]] });
       await bots.refresh();
       bots.closeDialog();
       tour?.made(made.name);

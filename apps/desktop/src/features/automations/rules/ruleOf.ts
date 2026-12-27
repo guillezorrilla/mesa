@@ -27,7 +27,11 @@ export function ruleOf(
   if (when === 'file') rule.file = value('file');
   if (when === 'state') rule.state = AGENT_STATES.find((s) => s === value('state'));
   if (when === 'pr') rule.pr = pr;
-  if (when === 'ticket' && value('view')) rule.view = value('view');
+  if (when === 'ticket') {
+    if (value('view')) rule.view = value('view');
+    if (value('savedView')) rule.savedView = value('savedView');
+    if (value('changes') === '0 9 * * *') rule.changes = '0 9 * * *';
+  }
   if (action === 'skill') {
     rule.skill = value('skill');
     rule.args = value('args').split('\n').filter(Boolean);

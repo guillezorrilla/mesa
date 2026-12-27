@@ -8,6 +8,98 @@ use crate::bots::advisor::link::is_advisor;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
+/// The Advisor template's PR rule follows its assignments, independent of its chat project.
+/// This scope cannot be a project slug.
+pub(crate) const PROJECTS: &str = "advised projects";
+
+pub(crate) fn review_rule(rule: &Value) -> bool {
+    rule["project"] == PROJECTS
+        && rule["run"] == "ask"
+        && rule["when"] == "pr"
+        && rule["pr"] == "checks-passed"
+}
+
+/// The exact definition that may run for this project. Keep the saved rule intact.
+fn for_project(review: &Value, project: &str) -> Value {
+    let mut rule = review.clone();
+    rule["project"] = json!(project);
+    rule["prompt"] = json!(
+        review["prompt"]
+            .as_str()
+            .unwrap_or_default()
+            .replace("<project>", project)
+    );
+    rule
+}
+
+pub(crate) fn matches_review(saved: &Value, ran: &Value) -> bool {
+    review_rule(saved)
+        && ran["name"] == saved["name"]
+        && ran["project"]
+            .as_str()
+            .is_some_and(|project| for_project(saved, project) == *ran)
+}
+
+/// Resolve before the tick reads forges and reconciles queued work, so a removed assignment
+/// cancels its runs and each repository keeps its own event history.
+pub(crate) fn reviews(
+    call: &Call,
+    rules: &mut Vec<Value>,
+    bots: &[Value],
+) -> Result<Vec<Value>, Failure> {
+    let reviews: Vec<_> = rules
+        .iter()
+        .filter(|rule| {
+            review_rule(rule)
+                && rule["enabled"] == true
+                && bots
+                    .iter()
+                    .any(|b| b["name"] == rule["bot"] && is_advisor(b))
+        })
+        .cloned()
+        .collect();
+    rules.retain(|r| !review_rule(r));
+    let mut held = Vec::new();
+    if reviews.is_empty() {
+        return Ok(held);
+    }
+    let file = crate::profile::context::path_of(call, "registry");
+    for entry in crate::projects::registry::registry_read(std::path::Path::new(&file))? {
+        let Some(project) = entry["name"].as_str() else {
+            continue;
+        };
+        let Ok(settings) =
+            crate::projects::registry::project_full(entry["path"].as_str().unwrap_or_default())
+        else {
+            // Do not cancel or dispatch a pending review while its assignment is unreadable.
+            held.extend(reviews.iter().map(|r| for_project(r, project)));
+            continue;
+        };
+        let advisor = &settings["advisor"];
+        let assigned = match advisor["name"].as_str() {
+            Some(name) => {
+                if !super::link::checks_of(&advisor["checks"])
+                    .iter()
+                    .any(|check| check == "pull-request")
+                {
+                    continue;
+                }
+                Some(name)
+            }
+            None => of_project(bots, project).and_then(|bot| bot["name"].as_str()),
+        };
+        let Some(name) = assigned else { continue };
+        for review in reviews.iter().filter(|r| {
+            r["bot"]
+                .as_str()
+                .is_some_and(|n| n.eq_ignore_ascii_case(name.trim()))
+        }) {
+            rules.push(for_project(review, project));
+        }
+    }
+    Ok(held)
+}
+
 /// `advises` as `mesa bots set <name> advises` takes it: this, all, or projects comma-separated.
 pub(crate) fn parsed(text: &str) -> Value {
     let named = text.split(',').map(str::trim).filter(|p| !p.is_empty());
