@@ -139,7 +139,7 @@ MEASURE_PATH=relay LABEL=cellular node scripts/phone/reply-latency.mjs open call
 node scripts/phone/latency-report.mjs phone-relay-cellular.json
 ```
 
-Check list within 2 s, median under 500 ms, long session within 3 s and 50 calls without timeout separately. All four are unverified on cellular. Also outstanding are Tailscale, a full 150-part transfer on cellular and ten minutes of sleep each with the lid open and closed. Do not put a shared Mac to sleep during other sessions. No relay change or deployment was made.
+Check list within 2 s, median under 500 ms, long session within 3 s and 50 calls without timeout separately. All four are unverified on cellular. Also outstanding are a full 150-part transfer on cellular and ten minutes of sleep each with the lid open and closed. Do not put a shared Mac to sleep during other sessions. No relay change or deployment was made.
 
 ## Watch traffic
 
