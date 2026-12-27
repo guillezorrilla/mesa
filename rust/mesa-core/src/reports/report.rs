@@ -148,12 +148,8 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
         report.insert("details".into(), json!(d));
     }
     if let Some(raw) = call.values.value("evidence") {
-        let task = child
-            .get("task")
-            .and_then(Value::as_str)
-            .ok_or_else(|| Failure::new("usage", "evidence needs a planned task"))?;
-        let results = crate::tasks::criteria::prepare(call, task, raw)?;
-        report.insert("task".into(), json!(task));
+        let results = crate::tasks::criteria::prepare(call, None, raw)?;
+        report.insert("task".into(), results["task"].clone());
         report.insert("evidence".into(), results["evidence"].clone());
     }
     let mut report = Value::Object(report);

@@ -272,7 +272,7 @@ pub fn run_bytes_bare(
     bytes_of(command.args(args).env_clear(), seconds, input, u64::MAX)
 }
 
-fn bytes_of(
+pub(crate) fn bytes_of(
     command: &mut Command,
     seconds: u64,
     input: Option<&str>,

@@ -156,21 +156,20 @@ pub(crate) fn read(call: &Call, file: &Path) -> Result<Seen, Failure> {
 /// caller's open ones (#1447): a coordinator reads its own few, not every graph's specs.
 fn list_tasks(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     let (tasks, _) = read(call, file)?;
-    let tasks = super::verification::for_display(call, tasks, None);
     let graph = call.values.value("graph");
     let window = crate::profile::context::window_id().filter(|_| !call.values.given("full"));
     let mine = window.as_deref().filter(|_| !call.values.given("all"));
     let coordinator = call.values.value("coordinator").or(mine);
     let ready = call.values.given("ready");
-    let open = |t: &Value| ["pending", "ready", "blocked", "running"].contains(&s(&t["state"]));
-    let tasks: Vec<Value> = tasks
+    let visible = |t: &Value| {
+        graph.is_none_or(|g| t["graph"] == g)
+            && coordinator.is_none_or(|c| t["coordinator"] == c)
+            && (mine.is_none() || !super::file::is_closed(t))
+            && (!ready || super::file::is_open(t))
+    };
+    let tasks: Vec<Value> = super::verification::for_display(call, tasks, visible)
         .into_iter()
-        .filter(|t| {
-            graph.is_none_or(|g| t["graph"] == g)
-                && coordinator.is_none_or(|c| t.get("coordinator").is_some_and(|v| v == c))
-                && (!ready || t["state"] == "ready")
-                && (mine.is_none() || open(t))
-        })
+        .filter(|t| visible(t) && (!ready || t["state"] == "ready"))
         .collect();
     let tasks: Vec<Value> = match window {
         Some(_) => tasks.iter().map(short_row).collect(),
@@ -198,7 +197,7 @@ fn short_row(t: &Value) -> Value {
 fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     let id = call.arg("id");
     let (tasks, gates) = read(call, file)?;
-    let tasks = super::verification::for_display(call, tasks, Some(id));
+    let tasks = super::verification::for_display(call, tasks, |t| t["id"] == id);
     let Some(task) = tasks.iter().find(|t| t["id"] == id) else {
         return Err(Failure::new(
             "not_found",

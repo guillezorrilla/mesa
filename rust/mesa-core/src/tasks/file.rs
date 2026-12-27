@@ -228,7 +228,9 @@ fn settle_at(
             .as_ref()
             .map_or(&Value::Null, |l| &l["explicit"][&worker]);
         // A follow-up's worker reported before it was given the task: that report is the last one's.
-        let report = if reported_before(report, &task) {
+        let report = if reported_before(report, &task)
+            || (report.get("evidence").is_some() && report["task"] != task["id"])
+        {
             &Value::Null
         } else {
             report

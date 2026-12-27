@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::{
-    Bool, Enum, Items, PosInt, S, def, filled, obj, opt, parse, text,
+    Bool, Enum, Items, PosInt, S, Time, def, filled, obj, opt, parse, text,
 };
 use crate::tasks::{activity, commands, file};
 
@@ -40,7 +40,7 @@ fn result(stored: bool) -> S {
         ("assertion", filled(1000)),
     ];
     if stored {
-        fields.extend([("by", text()), ("digest", text())]);
+        fields.extend([("by", text()), ("digest", text()), ("at", Time)]);
     }
     obj(fields)
 }
@@ -88,7 +88,7 @@ pub(crate) fn report_schema() -> S {
 }
 
 /// Validate before an advisor can hold the report. Only a kept report can settle a task.
-pub(crate) fn prepare(call: &Call, id: &str, raw: &str) -> Result<Value, Failure> {
+pub(crate) fn prepare(call: &Call, id: Option<&str>, raw: &str) -> Result<Value, Failure> {
     let mut results = input(
         raw,
         Items(Box::new(result(false)), 1, 50),
@@ -96,18 +96,23 @@ pub(crate) fn prepare(call: &Call, id: &str, raw: &str) -> Result<Value, Failure
     )?;
     let path = crate::profile::context::path_of(call, "tasks");
     let (tasks, _) = commands::peek(Path::new(&path))?;
-    let task = tasks
-        .iter()
-        .find(|t| t["id"] == id)
-        .ok_or_else(|| Failure::new("not_found", format!("no task {id}")))?;
-    let caller = crate::receipts::record_scope::caller_found(call)?;
     let by = activity::actor();
+    // A queued follow-up replaces the session's task pointer before this turn reports.
+    let task = match id {
+        Some(id) => tasks
+            .iter()
+            .find(|t| t["id"] == id)
+            .ok_or_else(|| Failure::new("not_found", format!("no task {id}")))?,
+        None => tasks
+            .iter()
+            .find(|t| t["worker"] == by && t["state"] == "running" && t.get("criteria").is_some())
+            .ok_or_else(|| Failure::usage("evidence needs a running task with criteria"))?,
+    };
+    let caller = crate::receipts::record_scope::caller_found(call)?;
     if crate::profile::context::window_id().is_some() && caller.is_none() {
         return Err(Failure::usage("unknown session"));
     }
-    if !matches!(task["state"].as_str(), Some("running" | "succeeded"))
-        || (call.name == "report" && (task["worker"] != by || task["state"] != "running"))
-    {
+    if !matches!(task["state"].as_str(), Some("running" | "succeeded")) {
         return Err(Failure::usage("evidence needs the task's current worker"));
     }
     let mut snapshot = Snapshot::new(call);
@@ -117,12 +122,20 @@ pub(crate) fn prepare(call: &Call, id: &str, raw: &str) -> Result<Value, Failure
     let reviewer = caller.as_ref().and_then(|c| c.get("review"));
     let participant = caller.is_none() || task["worker"] == by || task["coordinator"] == by;
     let mut seen = HashSet::new();
+    let at = crate::shared::state::now_iso();
     for evidence in &mut results {
         let n = number(evidence);
         let row = task["criteria"]
             .get(n.saturating_sub(1))
             .filter(|_| n > 0 && seen.insert(n))
             .ok_or_else(|| Failure::usage(format!("unknown or duplicate criterion {n}")))?;
+        if crate::shared::text::untrusted::clean(evidence["assertion"].as_str().unwrap_or_default())
+            .is_empty()
+        {
+            return Err(Failure::usage(format!(
+                "criterion {n} needs a visible assertion"
+            )));
+        }
         let review = row["kind"] == "review";
         if review && (task["worker"] == by || reviewer.is_some_and(|r| r["head"] != head)) {
             return Err(Failure::usage(
@@ -146,10 +159,11 @@ pub(crate) fn prepare(call: &Call, id: &str, raw: &str) -> Result<Value, Failure
             ))
         })?;
         evidence["source"] = json!(path);
+        evidence["at"] = json!(at);
         evidence["by"] = json!(by);
         evidence["digest"] = json!(hash);
     }
-    Ok(json!({"task":id, "worker":task["worker"], "evidence":results}))
+    Ok(json!({"task":task["id"], "worker":task["worker"], "evidence":results}))
 }
 
 fn number(evidence: &Value) -> usize {
@@ -164,6 +178,13 @@ pub(super) fn apply(task: &mut Value, report: &Value) {
         if let Some(n) = number(e).checked_sub(1)
             && let Some(row) = task.get_mut("criteria").and_then(|rows| rows.get_mut(n))
         {
+            // Advisor sign-off changes the report time, not when the check was submitted.
+            let previous = &row["evidence"];
+            if previous["at"].as_str() > e["at"].as_str()
+                || (previous["at"] == e["at"] && previous["result"] == "failed")
+            {
+                continue;
+            }
             row["status"] = e["result"].clone();
             row["evidence"] = e.clone();
         }
@@ -171,7 +192,7 @@ pub(super) fn apply(task: &mut Value, report: &Value) {
 }
 
 pub(super) fn attach(call: &Call, id: &str, raw: &str) -> Result<Value, Failure> {
-    let results = prepare(call, id, raw)?;
+    let results = prepare(call, Some(id), raw)?;
     let file = crate::profile::context::path_of(call, "tasks");
     commands::change(call, Path::new(&file), |mut tasks, gates| {
         let task = tasks

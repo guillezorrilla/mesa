@@ -55,6 +55,7 @@ export const CriterionEvidenceSchema = z.strictObject({
   assertion: z.string(),
   by: z.string(),
   digest: z.string(),
+  at: z.iso.datetime(),
 });
 
 /** A unit of planned work a worker session may do, in a Task graph (CONTEXT.md, Task). */

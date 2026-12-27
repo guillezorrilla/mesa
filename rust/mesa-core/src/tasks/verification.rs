@@ -91,7 +91,22 @@ fn clean_head(path: &str) -> Option<String> {
         "--untracked-files=normal",
         "--ignore-submodules=none",
     ];
-    let (true, bytes) = crate::shared::process::run_bytes_bare("git", &args, 1, None)?? else {
+    let mut git = std::process::Command::new("git");
+    for key in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+    ] {
+        git.env_remove(key);
+    }
+    let (true, bytes) = crate::shared::process::bytes_of(git.args(args), 1, None, 1024 * 1024)??
+    else {
         return None;
     };
     let mut lines = std::str::from_utf8(&bytes).ok()?.lines();
@@ -132,18 +147,12 @@ pub(super) fn for_dispatch(call: &Call, mut tasks: Vec<Value>) -> Vec<Value> {
 }
 
 /// Outside the lock, refresh visible rows plus any prerequisites in another graph.
-pub(super) fn for_display(call: &Call, mut tasks: Vec<Value>, id: Option<&str>) -> Vec<Value> {
-    let visible = |t: &Value| match id {
-        Some(id) => t["id"] == id,
-        None => {
-            call.values.value("graph").is_none_or(|g| t["graph"] == g)
-                && call
-                    .values
-                    .value("coordinator")
-                    .is_none_or(|c| t["coordinator"] == c)
-        }
-    };
-    let needed = deps(&tasks, visible);
+pub(super) fn for_display(
+    call: &Call,
+    mut tasks: Vec<Value>,
+    visible: impl Fn(&Value) -> bool,
+) -> Vec<Value> {
+    let needed = deps(&tasks, &visible);
     let mut snapshot = Snapshot::new(call);
     for task in &mut tasks {
         if visible(task) || needed.contains(task["id"].as_str().unwrap_or_default()) {

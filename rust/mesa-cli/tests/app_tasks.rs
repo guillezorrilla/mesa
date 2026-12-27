@@ -87,18 +87,30 @@ fn criteria_follow_the_tested_revision() {
         );
         assert_eq!(said["error"]["code"], "usage", "{said}");
     };
+    // A follow-up can be queued before this worker reports on its current criteria.
+    let mut queued = record.clone();
+    queued["task"] = json!("t-follow");
+    live.session(worker_id, queued);
     live.json(
         &[
             "report",
             "done",
             "Chart complete",
             "--evidence",
-            &json!([pass(1, &first)]).to_string(),
+            &json!([pass(1, &first), pass(3, &first)]).to_string(),
             "--json",
         ],
         worker,
     );
+    // Simulate a delayed sign-off by holding the report while a newer check arrives.
+    let ledger = live.home.join(".mesa/default/reports.json");
+    let held = live.home.join("held.json");
+    std::fs::rename(&ledger, &held).unwrap();
+    add(json!([evidence(3, &first, "failed")]));
+    std::fs::rename(&held, &ledger).unwrap();
     let shown = show(&task);
+    assert_eq!(shown["criteria"][2]["status"], "failed");
+    assert_eq!(shown["criteria"][3]["status"], "unchecked");
     assert_eq!(shown["state"], "succeeded");
     assert_eq!(shown["criteria"][0]["status"], "passed");
     assert_eq!(shown["criteria"][1]["status"], "unchecked");
@@ -111,8 +123,10 @@ fn criteria_follow_the_tested_revision() {
     refuse(pass(2, &first), worker);
     let mut screenshot = pass(2, &first);
     screenshot["source"] = json!(live.home.join("chart.png"));
-    screenshot["assertion"] = json!(" ");
-    refuse(screenshot, &[]);
+    for empty in [" ", "\u{200b}", "\u{001b}"] {
+        screenshot["assertion"] = json!(empty);
+        refuse(screenshot.clone(), &[]);
+    }
     refuse(pass(2, &"f".repeat(40)), &[]);
     assert_eq!(
         add(json!([evidence(2, &first, "failed")]))["criteria"][1]["status"],
@@ -174,6 +188,9 @@ fn criteria_follow_the_tested_revision() {
         &project,
         &["clone", "--quiet", ".", other.to_str().unwrap()],
     );
+    live.write(".config/git/ignore", "chart.log\n");
+    std::fs::write(project.join("chart.log"), "local output").unwrap();
+    assert_eq!(show(&dep)["state"], "ready");
     std::fs::write(project.join("untracked"), "dirty").unwrap();
     let env = [
         ("GIT_DIR", other.join(".git")),
