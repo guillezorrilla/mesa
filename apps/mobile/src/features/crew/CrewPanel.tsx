@@ -8,11 +8,13 @@ import { TaskRow } from './TaskRow';
 import { WorkerRow } from './WorkerRow';
 
 /** The crew opened under its line: each worker, the most urgent first, then the task graph; it scrolls past half the screen. */
-export function CrewPanel({ crew }: { crew: PhoneCrew }) {
+export function CrewPanel({ crew, open }: { crew: PhoneCrew; open: boolean }) {
   const { height } = useWindowDimensions();
   return (
     <ScrollView
-      style={{ maxHeight: height / 2 }}
+      style={{ maxHeight: height / 2, display: open ? 'flex' : 'none' }}
+      accessibilityElementsHidden={!open}
+      importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
       className="border-t border-border"
       keyboardShouldPersistTaps="handled"
     >

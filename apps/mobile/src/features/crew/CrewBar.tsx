@@ -7,7 +7,7 @@ import { StateMarks } from '@/components/StateMarks';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
-import { byUrgency } from '../sessions/blocks/crewWords';
+import { byUrgency, workerState } from '../sessions/blocks/crewWords';
 import { stateColor } from '../sessions/sessionState';
 import { CrewPanel } from './CrewPanel';
 import { crewLine } from './crewText';
@@ -43,9 +43,9 @@ function CrewBarRead({ read }: { read: Promise<PhoneCrew | undefined> }) {
       >
         {crew.workers.length ? (
           <StateMarks
-            marks={byUrgency(crew.workers).map(({ id, state }) => ({
-              id,
-              color: stateColor(state),
+            marks={byUrgency(crew.workers).map((worker) => ({
+              id: worker.id,
+              color: stateColor(workerState(worker)),
             }))}
           />
         ) : null}
@@ -58,7 +58,8 @@ function CrewBarRead({ read }: { read: Promise<PhoneCrew | undefined> }) {
         </Text>
         <Icon as={open ? ChevronDown : ChevronRight} className="size-4 text-muted-foreground" />
       </Pressable>
-      {open ? <CrewPanel crew={crew} /> : null}
+      {/* Folding must keep pending merges and their results mounted. */}
+      <CrewPanel crew={crew} open={open} />
     </View>
   );
 }

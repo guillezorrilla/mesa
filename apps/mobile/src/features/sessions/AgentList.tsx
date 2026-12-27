@@ -6,6 +6,7 @@ import { RefreshControl, SectionList, View } from 'react-native';
 import { CardSlice } from '@/components/CardSlice';
 import { EmptyState } from '@/components/EmptyState';
 import { GroupHeader } from '@/components/GroupHeader';
+import { useNow } from '@/lib/useNow';
 import { GateRow } from '../gates/GateRow';
 import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import type { Mac } from '../mac/macsContext';
@@ -25,6 +26,7 @@ import {
   type Block,
   blockKey,
   blocksOf,
+  crewPicks,
   filterBlocks,
   groupBlocks,
   isGate,
@@ -71,12 +73,17 @@ export function AgentList({
   );
   const nameOf = (mac: string) => macs.find((m) => m.id === mac)?.name;
   const shownGates = gates.filter((gate) => !shown.mac || gate.mac === shown.mac);
-  const now = Date.now();
-  // The crews the person opened or folded; the rest are folded.
-  const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
-  // A crew a filter opened is folded on its own, so one folded before still opens for a search.
-  const pickKey = (block: Block) => `${blockKey(block)}${block.found ? ' found' : ''}`;
-  const isOpen = (block: Block) => picked.get(pickKey(block)) ?? block.found ?? false;
+  const now = useNow();
+  const [last, setPicked] = useState(() => crewPicks(shown));
+  const picked = crewPicks(shown, last);
+  if (picked !== last) setPicked(picked);
+  const scope = (block: Block) => (block.found ? 'found' : 'normal');
+  const isOpen = (block: Block) =>
+    picked[scope(block)].get(blockKey(block)) ?? Boolean(block.found);
+  const toggle = (block: Block) => {
+    const key = scope(block);
+    setPicked({ ...picked, [key]: new Map(picked[key]).set(blockKey(block), !isOpen(block)) });
+  };
   return (
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
@@ -129,7 +136,7 @@ export function AgentList({
               place={placeOf(item.row.project, several ? nameOf(item.row.mac) : undefined)}
               now={now}
               open={isOpen(item)}
-              onToggle={() => setPicked(new Map(picked).set(pickKey(item), !isOpen(item)))}
+              onToggle={() => toggle(item)}
               onOpen={({ id, mac }) =>
                 router.push({ pathname: '/agents/[id]', params: { id, mac } })
               }

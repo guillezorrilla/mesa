@@ -1,6 +1,7 @@
 import type { PhoneGate, PhoneRow } from '@mesa/core/phone';
 import { matchesFilter, type RowFilter } from '../agentRows';
 import { GROUP_TITLES, type Group, groupOf, needsYou } from '../sessionState';
+import { workerState } from './crewWords';
 
 // The Agents tab's rows as blocks: a coordinator with the workers that report to it reads as one
 // (CONTEXT.md, Crew), placed by its most urgent member; any other session is a block of its own.
@@ -17,6 +18,23 @@ const keyOf = (mac: string | undefined, id: string) => `${mac ?? ''}:${id}`;
 
 /** A block's key in a list: its Mac and its first session. */
 export const blockKey = ({ row }: Block) => keyOf(row.mac, row.id);
+
+type CrewPicks = {
+  filter: string;
+  normal: ReadonlyMap<string, boolean>;
+  found: ReadonlyMap<string, boolean>;
+};
+
+/** Folding a crew opened by a worker match lasts only until the filter changes. */
+export function crewPicks(
+  { query, project, mac, unreadOnly }: RowFilter,
+  last?: CrewPicks,
+): CrewPicks {
+  const filter = JSON.stringify([query, project, mac, unreadOnly]);
+  return last?.filter === filter
+    ? last
+    : { filter, normal: last?.normal ?? new Map(), found: new Map() };
+}
 
 /**
  * The rows as blocks, in the rows' order: each under the topmost listed session it reports to on
@@ -59,11 +77,12 @@ export const filterBlocks = <R extends Row>(blocks: readonly Block<R>[], filter:
 const members = <R extends Row>(block: Block<R>) => [block.row, ...block.workers];
 
 /** How many of the rows wait on the person. */
-const waiting = (rows: readonly PhoneRow[]) => rows.filter((row) => needsYou(row.state)).length;
+const waiting = (rows: readonly PhoneRow[]) =>
+  rows.filter((row) => needsYou(workerState(row))).length;
 
 /** The group of a block's most urgent member, and when the latest of those entered its state. */
 function placeIn(block: Block) {
-  const states = members(block).map((row) => groupOf(row.state));
+  const states = members(block).map((row) => groupOf(workerState(row)));
   const group = GROUPS.find((each) => states.includes(each)) ?? 'done';
   const since = members(block)
     .filter((_, index) => states[index] === group)

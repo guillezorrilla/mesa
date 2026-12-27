@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import { AgentMark } from '@/components/AgentMark';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
+import { workerState } from '../sessions/blocks/crewWords';
 import { rowTitle } from '../sessions/rowTitle';
 import { needsYou, stateColor, stateWords } from '../sessions/sessionState';
 import { inTurn, reportColor, reportWord } from './crewText';
@@ -15,18 +16,19 @@ import { MergeButton } from './MergeButton';
  */
 export function WorkerRow({ worker }: { worker: PhoneWorker }) {
   const title = rowTitle(worker.title);
+  const state = workerState(worker);
   const asks = needsYou(worker.state);
   const open = () => router.push(`/agents/${worker.id}`);
   return (
     <View className="flex-row gap-3 px-4 py-3">
-      <AgentMark agent={worker.agent} stateColor={stateColor(worker.state)} />
+      <AgentMark agent={worker.agent} stateColor={stateColor(state)} />
       <View className="flex-1 gap-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={[
             title,
             worker.agent && agentLabel(worker.agent),
-            stateWords(worker.state),
+            stateWords(state),
             worker.report && `${reportWord(worker.report)}: ${worker.report.message}`,
             worker.branch && `branch ${worker.branch}`,
           ]
@@ -39,8 +41,8 @@ export function WorkerRow({ worker }: { worker: PhoneWorker }) {
             <Text numberOfLines={1} className="flex-1 font-medium">
               {title}
             </Text>
-            <Text variant="muted" className={asks ? 'text-state-waiting' : undefined}>
-              {stateWords(worker.state)}
+            <Text variant="muted" className={needsYou(state) ? 'text-state-waiting' : undefined}>
+              {stateWords(state)}
             </Text>
           </View>
           {worker.report ? (

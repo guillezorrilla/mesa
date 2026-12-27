@@ -26,6 +26,7 @@ export {
 export type { PromptQuestion } from '../../sessions/answer/pending.js';
 export { promptTitle, typedAnswerHint } from '../../sessions/answer/title.js';
 export { projectLabel } from '../../sessions/record/general.js';
+export { reportedWorkerState } from '../../sessions/record/labels.js';
 export { BUSY_STATES, FINAL_STATES, WAITING_STATES } from '../../sessions/record/states.js';
 export { withoutChrome } from '../../sessions/window/screen-chrome.js';
 export { groupByStatus } from '../../tickets/status-groups.js';

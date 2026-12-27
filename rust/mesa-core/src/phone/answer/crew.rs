@@ -119,6 +119,9 @@ fn worker(row: &Value) -> Value {
     if crate::shared::formats::js_json::truthy(&row["agent"]) {
         out["agent"] = row["agent"].clone();
     }
+    if row["asking"] == true {
+        out["asking"] = json!(true);
+    }
     let report = &row["report"];
     if crate::shared::formats::js_json::truthy(&report["message"]) {
         let mut said =

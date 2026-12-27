@@ -5,7 +5,7 @@ import {
   type PhoneWorker,
   WAITING_STATES,
 } from '@mesa/core/phone';
-import { workersText } from '../sessions/blocks/crewWords';
+import { workerState, workersText } from '../sessions/blocks/crewWords';
 import { needsYou } from '../sessions/sessionState';
 
 // How the phone reads a crew (CONTEXT.md, Crew): a worker's report, the task graph's order and
@@ -76,16 +76,17 @@ export function taskWords(task: PhoneTask, crew: Pick<PhoneCrew, 'tasks'>) {
  * waits on a decision, else that none waits.
  */
 export function crewLine({ workers, tasks }: PhoneCrew) {
-  const needs = workers.filter((worker) => needsYou(worker.state)).length;
+  const needs = workers.filter((worker) => needsYou(workerState(worker))).length;
   if (needs)
     return {
       words: `${needs} of ${workers.length} ${needs === 1 ? 'needs' : 'need'} you`,
       needsYou: true,
     };
-  const gates = new Set(tasks.flatMap((task) => task.gate ?? [])).size;
-  if (gates)
+  // Each task names only its newest open gate.
+  const waiting = tasks.filter((task) => task.gate).length;
+  if (waiting)
     return {
-      words: gates === 1 ? '1 decision waits for you' : `${gates} decisions wait for you`,
+      words: waiting === 1 ? '1 task needs a decision' : `${waiting} tasks need decisions`,
       needsYou: true,
     };
   if (!workers.length)
