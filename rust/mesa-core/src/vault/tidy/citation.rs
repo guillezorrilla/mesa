@@ -146,9 +146,10 @@ pub(crate) fn enrich(vault: &str, path: &str, read: &mut Map<String, Value>) {
         && plain(vault, path)
         && f["locked"] != true
         && f["project"] == project;
+    let version = hash(read["body"].as_str().unwrap_or_default().as_bytes());
     read.insert(
         "evidence".into(),
-        json!({"sources":sources,"canCite":can_cite}),
+        json!({"sources":sources,"canCite":can_cite,"version":version}),
     );
 }
 
@@ -158,6 +159,7 @@ pub(super) fn attach(
     snapshot: &str,
     number: &str,
     expected: Option<&str>,
+    decision_version: Option<&str>,
 ) -> Result<(String, Value), Failure> {
     let (mut fields, body) = decision(vault, path)?;
     let project = fields["project"].as_str().unwrap_or_default().to_owned();
@@ -169,6 +171,12 @@ pub(super) fn attach(
         .filter(|n| snap.passage(*n).is_some())
         .ok_or_else(|| Failure::usage("Choose a passage number from vault read, starting at 1"))?;
     let fingerprint = snap.fingerprint();
+    if decision_version.is_some_and(|v| v != hash(body.as_bytes())) {
+        return Err(Failure::new(
+            "conflict",
+            "The decision changed. Check the latest version before citing.",
+        ));
+    }
     if expected.is_some_and(|preview| preview != fingerprint) {
         return Err(Failure::new(
             "conflict",

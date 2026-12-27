@@ -8711,6 +8711,10 @@
         "paragraph"
       ],
       "flags": {
+        "decision-version": {
+          "type": "string",
+          "description": "Require the same decision preview returned by vault read"
+        },
         "fingerprint": {
           "type": "string",
           "description": "Require the same snapshot preview returned by vault read"

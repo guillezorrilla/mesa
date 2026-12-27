@@ -520,9 +520,20 @@ fn source_changes_flag_dependent_decisions() {
         &[&cite[..], &["--fingerprint", "changed"]].concat(),
         &[],
     );
+    let decision = read(HOURLY);
+    refused(
+        &live,
+        &[&cite[..], &["--decision-version", "changed"]].concat(),
+        &[],
+    );
     let pinned = [
         &cite[..],
-        &["--fingerprint", preview["fingerprint"].as_str().unwrap()],
+        &[
+            "--fingerprint",
+            preview["fingerprint"].as_str().unwrap(),
+            "--decision-version",
+            decision["evidence"]["version"].as_str().unwrap(),
+        ],
     ]
     .concat();
     assert!(run(&pinned)["receipt"]["path"].is_string());
@@ -674,7 +685,7 @@ fn conflicting_sources_need_an_explicit_choice() {
             .as_array()
             .unwrap()
             .iter()
-            .all(|i| i["selector"] == i["snapshot"])
+            .all(|i| i["selector"].is_string())
     );
     refused(
         &live,
@@ -682,7 +693,18 @@ fn conflicting_sources_need_an_explicit_choice() {
         &[],
     );
     let goal = run(&["import", "goal", "--project", "lantern-cove", &first]);
-    assert_eq!(goal["selector"], first);
+    let selector = goal["selector"].as_str().unwrap();
+    let newer = "raw/web/pier/2026-01-01T1202.md";
+    put(
+        &live,
+        newer,
+        3,
+        &get(&live, &first).replace("12:00", "12:02"),
+    );
+    assert_eq!(
+        run(&["import", "goal", "--project", "lantern-cove", selector])["selector"],
+        selector
+    );
     // Identical text under a different heading cannot stand in for the cited occurrence.
     let repeated = "raw/confluence/point/2026-01-01T1200.md";
     let revised = "raw/confluence/point/2026-01-01T1201.md";
@@ -753,7 +775,9 @@ fn conflicting_sources_need_an_explicit_choice() {
     assert_eq!(reviews()[0]["before"]["paragraph"], 4);
     assert_eq!(reviews()[0]["after"]["paragraph"], 2);
     put(&live, revised, 2, &moved);
-    let adjacent = rule.replace("West\n\n", "");
+    let adjacent = rule
+        .replace("West\n\n", "")
+        .replace("Check every 12 hours.", "TTL: 10 s");
     let repeated_path = "raw/confluence/point/2026-01-01T1202.md";
     put(&live, repeated_path, 3, &adjacent.replace("12:00", "12:02"));
     let adjacent_note = "wiki/decisions/adjacent.md";
@@ -773,7 +797,8 @@ fn conflicting_sources_need_an_explicit_choice() {
         4,
         &adjacent
             .replace("12:00", "12:03")
-            .replacen("12 hours", "6 hours", 1),
+            .replace("East", "Intro\n\nEast")
+            .replacen("TTL: 10 s", "TTL: 20 s", 1),
     );
     let changed: Vec<_> = reviews()
         .as_array()
@@ -784,7 +809,23 @@ fn conflicting_sources_need_an_explicit_choice() {
         .collect();
     assert_eq!(changed.len(), 1);
     assert_eq!(changed[0]["before"]["paragraph"], 2);
-    assert_eq!(changed[0]["after"]["paragraph"], 2);
+    assert_eq!(changed[0]["after"]["paragraph"], 3);
+    put(
+        &live,
+        latest,
+        5,
+        &adjacent
+            .replace("12:00", "12:03")
+            .replacen("TTL: 10 s\n\n", "", 1),
+    );
+    let deleted = reviews();
+    let mut lost = deleted
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["path"] == adjacent_note);
+    assert_eq!(lost.next().unwrap()["reason"], "missing");
+    assert!(lost.next().is_none());
     std::fs::remove_file(at(&live, adjacent_note)).unwrap();
     std::fs::remove_file(at(&live, latest)).unwrap();
     std::fs::remove_file(at(&live, repeated_path)).unwrap();

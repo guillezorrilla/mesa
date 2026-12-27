@@ -71,8 +71,9 @@ fn section(
         end = start + n;
     }
     // Adjacent copies have no anchor between them. Align by position within the run.
-    if left + right > 0 && end - start == left + right + 1 {
-        return start + left..start + left + 1;
+    if left + right > 0 && end - start <= left + right + 1 {
+        let i = (start + left).min(end);
+        return i..(i + 1).min(end);
     }
     start..end
 }
@@ -87,6 +88,9 @@ pub(super) fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize
         .enumerate()
         .filter(|(i, p)| range.contains(i) && old[**p] < 0)
         .collect();
+    if range.len() == 1 && candidates.len() == 1 && (range.start > 0 || range.end < now.len()) {
+        return Some(range.start + 1);
+    }
     let fallback = (was.len() == now.len()
         && candidates.iter().any(|(i, _)| *i == at)
         && (candidates.len() == 1 || was.contains(&now[at])))

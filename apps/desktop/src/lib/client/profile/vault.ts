@@ -59,11 +59,13 @@ export const vaultCommands = {
     ],
   ),
   'vault.cite': commandWith<
-    { path: string; snapshot: string; paragraph: number; fingerprint: string },
+    { path: string; snapshot: string; paragraph: number; fingerprint: string; version: string },
     Recorded<{ target: string }>
-  >(({ path, snapshot, paragraph, fingerprint }) => [
+  >(({ path, snapshot, paragraph, fingerprint, version }) => [
     'vault',
     'cite',
+    '--decision-version',
+    version,
     '--fingerprint',
     fingerprint,
     '--',

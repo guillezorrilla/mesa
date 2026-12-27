@@ -136,7 +136,7 @@ pub fn run(
             .any(|r| r["id"] == id.as_str() && r.get("selector").is_some())
     }) {
         return refuse(Failure::usage(
-            "This item id is ambiguous. Choose its snapshot from mesa import list.",
+            "This item id is ambiguous. Use its selector from mesa import list.",
         ));
     }
     let unknown: Vec<&str> = ids
@@ -276,7 +276,9 @@ fn import(
             .iter()
             .find(|(u, _)| *u == key)
             .map(|(_, v)| v.as_str());
-        match fetch(&src, r, previous.filter(|_| changed))? {
+        match fetch(&src, r, previous.filter(|_| changed))
+            .unwrap_or_else(|| Err(Failure::internal("Could not read the imported source")))
+        {
             Err(f) => {
                 // No new snapshots have been published. Only unchanged checks are conclusive.
                 let mut unresolved: Vec<_> =

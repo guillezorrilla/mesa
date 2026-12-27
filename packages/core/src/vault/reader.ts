@@ -21,5 +21,5 @@ export type VaultRead = VaultItem & {
   backlinks: string[];
   fingerprint?: string;
   passages?: string[];
-  evidence?: { canCite: boolean; sources: (SourcePassage | null)[] };
+  evidence?: { canCite: boolean; version: string; sources: (SourcePassage | null)[] };
 } & VaultPreview;

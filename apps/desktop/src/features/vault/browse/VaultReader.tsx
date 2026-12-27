@@ -178,6 +178,7 @@ function Preview({
           {read.evidence?.canCite && read.project && (
             <CiteSourceDialog
               key={read.path}
+              version={read.evidence.version}
               project={read.project}
               path={read.path}
               refresh={refresh}

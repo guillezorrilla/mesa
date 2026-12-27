@@ -156,7 +156,7 @@ fn find(call: &Call, project: &str, from: &str) -> Option<Result<Found, ExitCode
     if rows.iter().any(|r| r["id"] == id) {
         return Some(Err(usage_error(
             call.json,
-            "This item id is ambiguous. Choose its snapshot from mesa import list.",
+            "This item id is ambiguous. Use its selector from mesa import list.",
         )));
     }
     let src = Sources::of(call)?;

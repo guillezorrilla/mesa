@@ -2,14 +2,14 @@ import { useState, useTransition } from 'react';
 import { useCall, useCommandWhen } from '@/lib/calls/useCommand';
 
 export function useCitation(project: string, path: string, refresh: () => Promise<void>) {
-  const [open, setOpen] = useState(false);
+  const [version, setVersion] = useState<string>();
   const [snapshot, setSnapshot] = useState('');
   const [selected, select] = useState<{ paragraph: number; fingerprint: string }>();
   const [error, setError] = useState<string>();
   const [busy, start] = useTransition();
   const call = useCall();
-  const list = useCommandWhen(open, 'imports.list', { project });
-  const read = useCommandWhen(open && !!snapshot, 'vault.read', { path: snapshot });
+  const list = useCommandWhen(!!version, 'imports.list', { project });
+  const read = useCommandWhen(!!version && !!snapshot, 'vault.read', { path: snapshot });
   const passages =
     read.data?.path === snapshot && read.data.project === project ? read.data.passages : undefined;
   const fingerprint = read.data?.fingerprint;
@@ -20,13 +20,13 @@ export function useCitation(project: string, path: string, refresh: () => Promis
     setError(undefined);
   }
   function close() {
-    setOpen(false);
+    setVersion(undefined);
     choose('');
   }
   function save() {
-    if (!fingerprint || !passages?.[paragraph - 1]) return;
+    if (!version || !fingerprint || !passages?.[paragraph - 1]) return;
     start(async () => {
-      const result = await call('vault.cite', { path, snapshot, paragraph, fingerprint });
+      const result = await call('vault.cite', { path, snapshot, paragraph, fingerprint, version });
       if (!result.ok) {
         setError(result.error.message);
         return;
@@ -36,8 +36,8 @@ export function useCitation(project: string, path: string, refresh: () => Promis
     });
   }
   return {
-    open,
-    show: () => setOpen(true),
+    open: !!version,
+    show: setVersion,
     close,
     choose,
     save,

@@ -86,8 +86,16 @@ pub(super) fn reference(r: &crate::sources::items::links::ItemRef) -> Value {
     json!({"source":r.source,"id":r.id,"url":r.url})
 }
 
+// A draft may outlive a refresh. Identify the item rather than its latest revision.
+fn selector(row: &Value) -> Option<String> {
+    let hash = crate::shared::hash::sha256(identity(row)?.as_bytes());
+    Some(format!("item:{}", &hash[..24]))
+}
+
 pub(super) fn selected(row: &Value, id: &str) -> bool {
-    (row["selector"].is_null() && row["id"] == id) || row["snapshot"] == id
+    (row["selector"].is_null() && row["id"] == id)
+        || row["snapshot"] == id
+        || (id.starts_with("item:") && selector(row).as_deref() == Some(id))
 }
 
 pub(crate) fn item_path(fields: &Value) -> Option<String> {
@@ -176,7 +184,7 @@ pub fn list(vault: &str, project: &str) -> Option<Vec<Value>> {
     }
     for row in &mut rows {
         if counts[row["id"].as_str()?] > 1 {
-            row["selector"] = row["snapshot"].clone();
+            row["selector"] = json!(selector(row)?);
         }
         if let Some((_, path)) = notes.iter().find(|(u, _)| row["url"] == u.as_str()) {
             row["note"] = json!(path);

@@ -104,6 +104,7 @@ fn apply(call: &Call, vault: &Path, review: &Value) -> Result<ExitCode, Failure>
             call.arg("snapshot"),
             call.arg("paragraph"),
             call.values.value("fingerprint"),
+            call.values.value("decision-version"),
         )?;
         (format!("Cited an imported passage in {path}"), project, out)
     } else {

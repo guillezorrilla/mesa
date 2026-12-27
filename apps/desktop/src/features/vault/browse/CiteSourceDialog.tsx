@@ -9,16 +9,23 @@ import { useCitation } from './useCitation';
 export function CiteSourceDialog({
   project,
   path,
+  version,
   refresh,
 }: {
   project: string;
   path: string;
+  version: string;
   refresh: () => Promise<void>;
 }) {
   const cite = useCitation(project, path, refresh);
   return (
     <>
-      <Button size="sm" variant="outline" className="transition-colors" onClick={cite.show}>
+      <Button
+        size="sm"
+        variant="outline"
+        className="transition-colors"
+        onClick={() => cite.show(version)}
+      >
         <BookMarked aria-hidden />
         Cite source
       </Button>
