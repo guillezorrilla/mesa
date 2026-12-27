@@ -1,5 +1,6 @@
 import type { PhonePrDetail } from '@mesa/core/phone';
 import { View } from 'react-native';
+import { CardGroup } from '@/components/CardGroup';
 import { Section } from '@/components/Section';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
@@ -24,27 +25,33 @@ export function ChecksSection({
   busy: boolean;
 }) {
   const failing = pr.checks === 'failing';
+  const sends = failing && pr.owner;
+  const merges = pr.state === 'open' && pr.provider === 'github';
   return (
     <Section title="Checks">
-      <View className="overflow-hidden rounded-xl border border-border bg-card">
-        <View className={cn('h-1', checkColor(pr.checks))} />
-        <Text className="px-4 pt-3 pb-1 font-medium">{checkSummary(pr.checkList)}</Text>
+      <CardGroup>
+        <View>
+          <View className={cn('h-1', checkColor(pr.checks))} />
+          <Text className="px-4 py-3 font-medium">{checkSummary(pr.checkList)}</Text>
+        </View>
         {pr.checkList.map((check) => (
           <CheckRow key={check.name} check={check} />
         ))}
-        <View className="gap-2 p-4">
-          {failing && pr.owner ? (
-            <Button variant="outline" disabled={busy} onPress={onSend}>
-              <Text>Send to the session</Text>
-            </Button>
-          ) : null}
-          {pr.state === 'open' && pr.provider === 'github' ? (
-            <Button variant={failing ? 'outline' : 'default'} disabled={busy} onPress={onMerge}>
-              <Text className={cn(failing && 'text-destructive')}>Merge...</Text>
-            </Button>
-          ) : null}
-        </View>
-      </View>
+        {sends || merges ? (
+          <View className="gap-2 p-4">
+            {sends ? (
+              <Button variant="outline" disabled={busy} onPress={onSend}>
+                <Text>Send to the session</Text>
+              </Button>
+            ) : null}
+            {merges ? (
+              <Button variant={failing ? 'outline' : 'default'} disabled={busy} onPress={onMerge}>
+                <Text className={cn(failing && 'text-destructive')}>Merge...</Text>
+              </Button>
+            ) : null}
+          </View>
+        ) : null}
+      </CardGroup>
     </Section>
   );
 }

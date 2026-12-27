@@ -2,16 +2,16 @@ import type { PhoneRow } from '@mesa/core/phone';
 import { expect, test } from 'vitest';
 import {
   applyUpdates,
-  filterRows,
-  groupRows,
-  isGate,
+  matchesFilter,
   mergeListings,
-  needsYouCount,
   offeredFilter,
   placeOf,
-  projectsOf,
+  projectChoices,
+  type RowFilter,
 } from './agentRows';
-import { groupOf } from './sessionState';
+
+const filterRows = <R extends PhoneRow>(rows: readonly R[], filter: RowFilter) =>
+  rows.filter((each) => matchesFilter(each, filter));
 
 const row = (id: string, state: string, more: Partial<PhoneRow> = {}): PhoneRow => ({
   id,
@@ -22,73 +22,6 @@ const row = (id: string, state: string, more: Partial<PhoneRow> = {}): PhoneRow 
   context: null,
   unread: false,
   ...more,
-});
-
-test('rows group as Needs you, Working, Done, ties in id order inside each', () => {
-  const rows = [
-    row('a', 'idle'),
-    row('b', 'waiting-question'),
-    row('c', 'working'),
-    row('d', 'waiting-permission'),
-  ];
-  expect(groupRows(rows).map((s) => [s.title, s.data.map((r) => r.id)])).toEqual([
-    ['Needs you', ['b', 'd']],
-    ['Working', ['c']],
-    ['Done', ['a']],
-  ]);
-  expect(groupRows([row('a', 'done')]).map((s) => s.key)).toEqual(['done']);
-  expect(groupOf('queued')).toBe('working');
-  expect(groupOf('some-new-state')).toBe('done');
-});
-
-const at = (minutesAgo: number) =>
-  new Date(Date.UTC(2026, 10, 11, 12) - minutesAgo * 60_000).toISOString();
-
-test('each group lists the newest first, by the time its row shows, ties by id', () => {
-  const rows = [
-    row('d1', 'done', { since: at(3 * 24 * 60) }),
-    row('d2', 'done', { since: at(3 * 60) }),
-    row('w1', 'working', { since: at(9) }),
-    row('d3', 'idle', { since: at(1), project: 'cinder', unread: true }),
-    row('w2', 'working', { since: at(0) }),
-    row('n1', 'waiting-question', { since: at(5) }),
-    row('d5', 'done', { since: at(1), project: 'cinder' }),
-    row('d4', 'done', { since: at(1), unread: true }),
-  ];
-  const ids = (shown: readonly PhoneRow[]) =>
-    groupRows(shown).map((s) => [s.key, s.data.map((r) => r.id)]);
-  expect(ids(rows)).toEqual([
-    ['needs-you', ['n1']],
-    ['working', ['w2', 'w1']],
-    ['done', ['d3', 'd4', 'd5', 'd2', 'd1']],
-  ]);
-  // The order holds through the Unread and project filters.
-  expect(ids(filterRows(rows, { query: '', unreadOnly: true }))).toEqual([['done', ['d3', 'd4']]]);
-  expect(ids(filterRows(rows, { query: '', project: 'cinder', unreadOnly: false }))).toEqual([
-    ['done', ['d3', 'd5']],
-  ]);
-  // A session that just replied moves to the top of its group, whatever order the Mac gives.
-  const replied = applyUpdates(rows, [
-    { kind: 'update', rows: [row('d1', 'idle', { since: at(0) })], gone: [], order: [] },
-  ]);
-  expect(ids(replied).at(-1)).toEqual(['done', ['d1', 'd3', 'd4', 'd5', 'd2']]);
-});
-
-test('open decision gates come first in Needs you, even with no session waiting', () => {
-  const gate = {
-    id: 'g-1',
-    question: 'Metres?',
-    options: ['m', 'ft'],
-    task: 'Tides',
-    coordinator: 'a',
-  };
-  const sections = groupRows([row('b', 'waiting-question'), row('c', 'working')], [gate]);
-  expect(sections.map((s) => [s.key, s.data.map((item) => item.id)])).toEqual([
-    ['needs-you', ['g-1', 'b']],
-    ['working', ['c']],
-  ]);
-  expect(sections[0]?.data.map(isGate)).toEqual([true, false]);
-  expect(groupRows([], [gate]).map((s) => s.key)).toEqual(['needs-you']);
 });
 
 test("updates change rows, drop gone ones, add new ones, and take the Mac's order", () => {
@@ -130,10 +63,22 @@ test('the filter matches title, project or ask, one project, and unread only', (
     filterRows(rows, { query: '', project: 'cinder', unreadOnly: false }).map((r) => r.id),
   ).toEqual(['b']);
   expect(filterRows(rows, { query: '', unreadOnly: true }).map((r) => r.id)).toEqual(['a']);
-  expect(projectsOf([...rows.slice(0, 2), row('c', 'idle', { project: null })])).toEqual([
-    'cinder',
-    'mesa',
+});
+
+test('the project picker lists each project by its label with its count, General in words', () => {
+  const rows = [
+    row('a', 'idle'),
+    row('b', 'idle', { project: 'cinder' }),
+    row('c', 'idle', { project: '__mesa_general__' }),
+    row('d', 'idle', { project: null }),
+    row('e', 'idle'),
+  ];
+  expect(projectChoices(rows)).toEqual([
+    { value: 'cinder', label: 'cinder', count: 1 },
+    { value: '__mesa_general__', label: 'General', count: 1 },
+    { value: 'mesa', label: 'mesa', count: 2 },
   ]);
+  expect(filterRows(rows, { query: 'general', unreadOnly: false }).map((r) => r.id)).toEqual(['c']);
 });
 
 test("several Macs' rows merge in pairing order, each with its own updates, and the Mac filter keeps one", () => {
@@ -170,24 +115,14 @@ test("several Macs' rows merge in pairing order, each with its own updates, and 
 });
 
 test('a row names its Mac only among several', () => {
-  expect(placeOf('mesa', 'Studio')).toBe('mesa on Studio');
-  expect(placeOf(null, 'Studio')).toBe('Studio');
-  expect(placeOf('mesa')).toBe('mesa');
+  expect(placeOf('mesa', 'Studio')).toEqual(['mesa on Studio']);
+  expect(placeOf(null, 'Studio')).toEqual(['Studio']);
+  expect(placeOf('mesa')).toEqual(['mesa']);
+  expect(placeOf(null)).toEqual([]);
+  expect(placeOf('__mesa_general__')).toEqual(['General']);
 });
 
-test('Needs you counts every open gate and every waiting session, whatever the filter', () => {
-  const gate = { id: 'g-1', question: 'Metres?', options: ['m'], task: 'Tides', coordinator: 'a' };
-  const rows = [
-    row('a', 'waiting-question'),
-    row('b', 'waiting-permission', { project: 'other' }),
-    row('c', 'working'),
-    row('d', 'done', { unread: true }),
-  ];
-  expect(needsYouCount(rows, [gate])).toBe(3);
-  expect(needsYouCount([], [])).toBe(0);
-});
-
-test('a filter keeps only the chips still offered: a known project, a Mac among several', () => {
+test('a filter keeps only the choices still offered: a known project, a Mac among several', () => {
   const filter = { query: 'x', unreadOnly: true, project: 'tide-pool', mac: 'm1' };
   const macs = [{ id: 'm1' }, { id: 'm2' }];
   expect(offeredFilter(filter, ['tide-pool'], macs)).toEqual(filter);

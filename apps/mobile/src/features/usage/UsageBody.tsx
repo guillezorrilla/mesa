@@ -4,6 +4,7 @@ import { ErrorNote } from '@/components/ErrorNote';
 import { Screen } from '@/components/Screen';
 import { Section } from '@/components/Section';
 import { Text } from '@/components/ui/text';
+import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import type { MacRead } from '../mac/tryCall';
 import { CostAlert } from './CostAlert';
 import { CostTiles } from './CostTiles';
@@ -22,10 +23,10 @@ export function UsageBody({
   answer: Promise<MacRead<CallResult<'usage'>>>;
   header?: ReactNode;
 }) {
-  const { result, error } = use(answer);
+  const { result, error, keptAt } = use(answer);
   return (
     <Screen className="gap-6" header={header}>
-      {error ? <ErrorNote text={error} /> : null}
+      {error ? <ErrorNote text={error} /> : <UpdatedLine at={keptAt} />}
       {result ? (
         <>
           {result.alerts.map((alert) => (

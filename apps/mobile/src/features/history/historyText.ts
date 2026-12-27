@@ -1,8 +1,10 @@
-import { agentLabel, type PhoneConversation, shortAgo } from '@mesa/core/phone';
+import { agentLabel, type PhoneConversation, projectLabel, shortAgo } from '@mesa/core/phone';
 
 /** A conversation's second line: its project, agent and age. */
 export function conversationDetail(c: PhoneConversation, now: number) {
-  return [c.project, agentLabel(c.agent), c.at && shortAgo(c.at, now)].filter(Boolean).join(' · ');
+  return [c.project && projectLabel(c.project), agentLabel(c.agent), c.at && shortAgo(c.at, now)]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** What a tap does: open the Mesa session it already is, resume it, or nothing (another profile's). */

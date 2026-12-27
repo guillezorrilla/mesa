@@ -3,13 +3,12 @@ import { View } from 'react-native';
 import { BusyLine } from '@/components/BusyLine';
 import { Section } from '@/components/Section';
 import { Text } from '@/components/ui/text';
-import { CrewSection } from '../crew/CrewSection';
 import { SessionHeader } from './SessionHeader';
 import { SessionLinks } from './SessionLinks';
 
 /**
  * The top of a session's conversation, where scrolling up ends: older replies loading, or where
- * the conversation the Mac sends begins; then its state, links, goal and crew.
+ * the conversation the Mac sends begins; then its state, links and goal.
  */
 export function ChatTop({
   detail,
@@ -38,7 +37,6 @@ export function ChatTop({
           <Text selectable>{detail.goal}</Text>
         </Section>
       ) : null}
-      <CrewSection id={detail.row.id} />
     </View>
   );
 }

@@ -8,7 +8,7 @@ import { useAgents } from './useAgents';
 
 /**
  * The Agents tab: every session on every paired Mac, searched and filtered, live while it is open;
- * the Mac, project and unread chips picked are kept across visits, the search is not.
+ * the project, Mac and Unread picked are kept across visits, the search is not.
  */
 export function AgentsScreen() {
   const agents = useAgents();

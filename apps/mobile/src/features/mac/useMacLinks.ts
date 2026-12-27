@@ -2,6 +2,7 @@ import type { PhonePairing } from '@mesa/core/phone';
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { pairingStore } from '../pairing/pairingStore';
+import { macAnswers } from './kept/macAnswers';
 import { type MacLink, macLink } from './macLink';
 
 /**
@@ -17,7 +18,11 @@ export function useMacLinks(pairings: PhonePairing[]) {
       pairings.map((pairing) => [
         pairing.pairingId,
         held.get(pairing.pairingId) ??
-          macLink(pairing, (takenSeq) => void pairingStore.write({ ...pairing, takenSeq })),
+          macLink(
+            pairing,
+            (takenSeq) => void pairingStore.write({ ...pairing, takenSeq }),
+            macAnswers,
+          ),
       ]),
     );
     setHeld(links);

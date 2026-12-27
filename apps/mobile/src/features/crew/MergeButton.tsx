@@ -22,6 +22,7 @@ export function MergeButton({
       <Button
         size="sm"
         variant="outline"
+        className="self-start"
         disabled={merging || inTurn}
         accessibilityLabel={`Merge ${branch} into this session`}
         onPress={() => startTransition(merge)}

@@ -2,8 +2,11 @@ import { MacCallError } from '@mesa/core/phone';
 import { offlineText } from '../sessions/offlineText';
 import type { MacLink } from './macLink';
 
-/** A call's answer, or why there is none in words; a read that failed keeps the last answer. */
-export type MacRead<T> = { result?: T; error?: string };
+/**
+ * A call's answer, or why there is none in words; a read that failed keeps the last answer. One
+ * kept from before this run of the app says when it was given (`keptAt`).
+ */
+export type MacRead<T> = { result?: T; error?: string; keptAt?: number };
 
 /**
  * Runs `run` against the Mac and says why it failed: a Mac that does not answer is offline, as

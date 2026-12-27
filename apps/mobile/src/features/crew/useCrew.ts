@@ -26,7 +26,7 @@ export function useCrew(id: string) {
     startTransition(() => setCrew(next));
   };
   useRepeatWhileActive(REWATCH_MS, () => {
-    // ponytail: a session with no crew when opened is not asked again; reopen it to see one.
+    // A session with no crew is not asked again on the clock: its first worker comes in an update.
     void crew.then((last) => {
       if (last?.workers.length || last?.tasks.length) again();
     });

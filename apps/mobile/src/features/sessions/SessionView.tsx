@@ -6,7 +6,7 @@ import { PromptDock } from '../prompt/PromptDock';
 import { TerminalBar } from '../terminal/TerminalBar';
 import { TerminalBody } from '../terminal/TerminalBody';
 import { SessionBody } from './SessionBody';
-import { groupOf } from './sessionState';
+import { needsYou } from './sessionState';
 import { useReadWhileOpen } from './useReadWhileOpen';
 import type { SessionDetail } from './useSessionDetail';
 
@@ -24,12 +24,12 @@ export function SessionView({
   session: SessionDetail;
   reply: Reply;
 }) {
-  const { detail, error } = use(session.read);
+  const { detail, error, keptAt } = use(session.read);
   useReadWhileOpen(id, detail?.row.unread === true);
   if (detail?.row.terminal)
     return (
       <KeyboardScreen bar={<TerminalBar id={id} />}>
-        <TerminalBody detail={detail} error={error} onChange={session.again} />
+        <TerminalBody detail={detail} error={error} keptAt={keptAt} onChange={session.again} />
       </KeyboardScreen>
     );
   const row = detail?.row;
@@ -39,7 +39,7 @@ export function SessionView({
         <PromptDock
           id={id}
           title={row?.title ?? ''}
-          waiting={row !== undefined && groupOf(row.state) === 'needs-you'}
+          waiting={row !== undefined && needsYou(row.state)}
           since={row?.since ?? ''}
         >
           <Composer reply={reply} />

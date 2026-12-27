@@ -108,6 +108,20 @@ test('a pairing link round-trips, and a link with a bad broker, key or version i
   expect(parsePairingLink(formatPairingLink(named))).toEqual(named);
 });
 
+test("a listed row's agent and parent are optional, so an older Mac's row still reads", () => {
+  const row = {
+    id: 'w1',
+    title: 'Show the tide legend',
+    project: null,
+    state: 'working',
+    since: '2026-12-01T10:00:00.000Z',
+    context: null,
+    unread: false,
+  };
+  const crewed = { ...row, agent: 'codex', parent: 'c1' };
+  expect(callResults.sessions.parse({ rows: [row, crewed] }).rows).toEqual([row, crewed]);
+});
+
 test('every phone call has its own method name, as each family adds its calls to one union', () => {
   const methods = phoneCall.options.map((call) => call.shape.method.value);
   expect(methods.filter((m, i) => methods.indexOf(m) !== i)).toEqual([]);

@@ -1,53 +1,56 @@
-import { ScrollView, View } from 'react-native';
+import type { PhoneRow } from '@mesa/core/phone';
+import Folder from 'lucide-react-native/icons/folder';
+import Monitor from 'lucide-react-native/icons/monitor';
+import { View } from 'react-native';
 import { Chip } from '@/components/Chip';
+import { SheetPicker } from '@/components/SheetPicker';
 import type { Mac } from '../mac/macsContext';
-import type { RowFilter } from './agentRows';
+import { type OnMac, projectChoices, type RowFilter } from './agentRows';
 
-/**
- * One chip per Mac when several are paired, then Unread only and one chip per project; the
- * chosen ones filled; each press changes the filter, with selection feedback.
- */
+/** What the list shows of `rows`: a project, a Mac when several are paired, and Unread only. */
 export function AgentFilters({
   macs,
-  projects,
+  rows,
   filter,
   onChange,
 }: {
   macs: Pick<Mac, 'id' | 'name'>[];
-  projects: string[];
+  rows: OnMac<PhoneRow>[];
   filter: RowFilter;
   onChange: (filter: RowFilter) => void;
 }) {
-  const chip = (key: string, label: string, on: boolean, change: Partial<RowFilter>) => (
-    <Chip
-      key={key}
-      label={label}
-      selected={on}
-      onPress={() => onChange({ ...filter, ...change })}
-    />
-  );
+  // Each picker counts what the other one leaves.
+  const count = (mac?: string, project?: string) =>
+    rows.filter((row) => (!mac || row.mac === mac) && (!project || row.project === project)).length;
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerClassName="items-center gap-2 px-4 py-2"
-    >
+    <View className="flex-row flex-wrap items-center gap-2 px-4 py-2">
+      <SheetPicker
+        label="Project"
+        icon={Folder}
+        all={{ label: 'All projects', count: count(filter.mac) }}
+        choices={projectChoices(rows, filter.mac)}
+        value={filter.project}
+        onChange={(project) => onChange({ ...filter, project })}
+      />
       {macs.length > 1 ? (
-        <>
-          {macs.map((mac) =>
-            chip(`mac:${mac.id}`, mac.name, filter.mac === mac.id, {
-              mac: filter.mac === mac.id ? undefined : mac.id,
-            }),
-          )}
-          <View className="mx-1 h-5 w-px bg-border" />
-        </>
+        <SheetPicker
+          label="Mac"
+          icon={Monitor}
+          all={{ label: 'All Macs', count: count(undefined, filter.project) }}
+          choices={macs.map((mac) => ({
+            value: mac.id,
+            label: mac.name,
+            count: count(mac.id, filter.project),
+          }))}
+          value={filter.mac}
+          onChange={(mac) => onChange({ ...filter, mac })}
+        />
       ) : null}
-      {chip('unread', 'Unread', filter.unreadOnly, { unreadOnly: !filter.unreadOnly })}
-      {projects.map((project) =>
-        chip(`project:${project}`, project, filter.project === project, {
-          project: filter.project === project ? undefined : project,
-        }),
-      )}
-    </ScrollView>
+      <Chip
+        label="Unread"
+        selected={filter.unreadOnly}
+        onPress={() => onChange({ ...filter, unreadOnly: !filter.unreadOnly })}
+      />
+    </View>
   );
 }

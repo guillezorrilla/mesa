@@ -12,7 +12,7 @@ export function PrRow({ pr, now, onPress }: { pr: PhonePr; now: number; onPress:
       accessibilityRole="button"
       accessibilityLabel={`${pr.title}, ${meta}`}
       onPress={onPress}
-      className="min-h-16 flex-row items-center gap-3 bg-background px-4 py-3 active:bg-accent"
+      className="min-h-16 flex-row items-center gap-3 bg-card px-4 py-3 active:bg-accent"
     >
       <StateDot color={bucketColor(pr.bucket)} />
       <View className="flex-1 gap-0.5">
