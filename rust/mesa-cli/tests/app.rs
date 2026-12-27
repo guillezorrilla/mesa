@@ -47,6 +47,7 @@ mod app_config;
 mod app_daily;
 mod app_decide;
 mod app_decisions;
+mod app_decisions_jev;
 mod app_dependency;
 mod app_diagnostics;
 mod app_diff;

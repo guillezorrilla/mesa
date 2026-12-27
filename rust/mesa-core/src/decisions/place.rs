@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::decisions::systemone::model_id;
 use crate::shared::formats::js_json::{number, object_order, to_fixed};
 use crate::shared::formats::schema::{iso_datetime, iso_ms};
 use crate::shared::state::{Change, change_json, iso, now_ms};
@@ -43,14 +44,6 @@ const HOUR_MS: i64 = 3_600_000;
 const ABANDONED_MS: i64 = 6_000;
 /** PER_TURN_MS, in the seconds decisions/systemone.rs waits. */
 const PER_TURN_S: u64 = 3;
-
-fn model_id(provider: &str) -> &'static str {
-    if provider == "clef" {
-        "clef"
-    } else {
-        "jev-1.13.0"
-    }
-}
 
 /// The supervision Choice with its site's wording (`siteQuestion`).
 fn question() -> Value {
@@ -592,7 +585,7 @@ mod tests {
             want["key"]
                 .as_str()
                 .unwrap()
-                .ends_with(":jev-1.13.0:supervision-1")
+                .ends_with(":jev-1.16.0:supervision-1")
         );
         assert_eq!(look(&file, "abcd1234", Some(&want)), None);
         let saved = crate::shared::state::read_json(&file).unwrap().unwrap();
@@ -600,7 +593,7 @@ mod tests {
         // A reply for that key comes back; a look that wants nothing drops the want.
         let mut all = saved.clone();
         all["abcd1234"]["reply"] = json!({"key": want["key"], "at": "2026-01-01T00:00:00.000Z",
-            "placed": {"state": "idle", "confidence": 0.9, "source": "jev"}, "ask": {"model": "jev-1.13.0"}});
+            "placed": {"state": "idle", "confidence": 0.9, "source": "jev"}, "ask": {"model": "jev-1.16.0"}});
         std::fs::write(&file, all.to_string()).unwrap();
         assert_eq!(
             look(&file, "abcd1234", Some(&want)).unwrap()["placed"]["state"],

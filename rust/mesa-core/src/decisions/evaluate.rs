@@ -355,6 +355,29 @@ fn packet(
     ))
 }
 
+/// The wording used to fit Jev 1.16's thresholds (archived sites.ts `siteQuestion`).
+fn jev_wording(site: &str, question: &mut Value) {
+    match site {
+        "relevance" => {
+            question["instructions"] =
+                json!("Which candidate source is most relevant to the query?");
+            question["criteria"] = json!({"none": "No candidate is relevant to the query."});
+        }
+        "next-step" => {
+            question["instructions"] =
+                json!("Which candidate step should the session take next toward its goal?");
+            question["criteria"] = json!({"defer": "No candidate is clearly right: evidence is missing, every candidate repeats a failed attempt, or a human must decide."});
+        }
+        "evidence" => {
+            question["criteria"] = json!({
+                "true": "The evidence directly shows the claimed work is complete and verified.",
+                "false": "The evidence is missing, unrelated, stale, contradictory or only asserts success.",
+            });
+        }
+        _ => {}
+    }
+}
+
 /// sites.ts `margin`: how decisively an answer leans, 0 to 1.
 pub(crate) fn margin(answer: &Value) -> f64 {
     let ps: Vec<f64> = match &answer["probabilities"] {
@@ -609,7 +632,7 @@ pub fn evaluate_with(
         Option<Value>,
         Vec<crate::decisions::context::Source>,
     )> = None;
-    let (site, text, question, revision) = if request["site"] == "relevance" {
+    let (site, text, mut question, revision) = if request["site"] == "relevance" {
         let query = request
             .get("query")
             .and_then(Value::as_str)
@@ -671,7 +694,11 @@ pub fn evaluate_with(
         let experimental =
             how.automatic && crate::decisions::status::site_mode(&model, &site, opted).1;
         let accept_at = crate::decisions::status::accept_at(&model, &site);
-        let keyed = json!([site, model, number(accept_at), revision, text, question]);
+        if model == "jev" {
+            jev_wording(&site, &mut question);
+        }
+        let model_id = crate::decisions::systemone::model_id(&model);
+        let keyed = json!([site, model_id, number(accept_at), revision, text, question]);
         let key: String =
             Sha256::digest(crate::shared::formats::js_json::compact(&keyed).as_bytes())
                 .iter()
@@ -685,6 +712,7 @@ pub fn evaluate_with(
             .map(|r| r["evaluation"].clone());
         let mut made = match ready {
             Some(mut e) => {
+                e.as_object_mut()?.remove("experimental");
                 e["mode"] = json!(mode);
                 e["latencyMs"] = json!(0);
                 e["cached"] = json!(true);

@@ -22,10 +22,12 @@ fn secrets(live: &Live) -> PathBuf {
 /// A case whose Decision model answers, on Linux, with an osascript that would log a call.
 fn linux() -> (Live, String) {
     let live = Live::linux();
-    let base = http::serve(&live, |_| {
+    let base = http::serve(&live, |request| {
+        let sent: Value = serde_json::from_slice(&request.body).unwrap();
+        assert_eq!(sent["model"], "jev-1.16.0");
         let answer = json!({"type": "choice", "choice": "idle",
             "probabilities": {"working": 0.1, "idle": 0.9}, "confidence": 0.9});
-        let body = json!({"model": "jev-1.13.0", "answers": {"state": answer}});
+        let body = json!({"model": "jev-1.16.0", "answers": {"state": answer}});
         Some((200, String::new(), body.to_string().into_bytes()))
     });
     live.tool(

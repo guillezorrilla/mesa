@@ -76,7 +76,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             )
         }
         "decisions prepare" => {
-            let (model, _) = crate::decisions::status::model_of(call)?;
+            let (model, opted) = crate::decisions::status::model_of(call)?;
             let dir = crate::profile::context::path_of(call, "decisions");
             let turned_off = matches!(crate::decisions::session_decisions::read(&dir, &id),
                 Some(Ok(state)) if state.get("off") == Some(&Value::Bool(true)));
@@ -84,6 +84,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Some(crate::decisions::evaluate::NO_MODEL.to_owned())
             } else if turned_off {
                 Some(format!("decision assistance is off for session {id}"))
+            } else if crate::decisions::status::site_mode(&model, "relevance", opted).0
+                != "automatic"
+            {
+                Some(format!(
+                    "{model} is not proven for automatic relevance advice"
+                ))
             } else {
                 None
             };

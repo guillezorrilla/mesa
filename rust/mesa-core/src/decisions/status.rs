@@ -18,7 +18,10 @@ pub const REQUEST_SITES: [&str; 3] = ["relevance", "next-step", "evidence"];
 /// sites.ts ACCEPT_AT: each model's threshold on margin, per site.
 pub fn accept_at(model: &str, site: &str) -> f64 {
     match (model, site) {
-        ("jev", "supervision") => 0.568,
+        ("jev", "supervision") => 0.724,
+        ("jev", "relevance") => 0.813,
+        ("jev", "next-step") => 0.6,
+        ("jev", "evidence") => 0.8,
         ("clef", "supervision") => 0.762,
         ("clef", "next-step") => 0.684,
         ("clef", "evidence") => 0.509,
@@ -30,7 +33,6 @@ pub fn accept_at(model: &str, site: &str) -> f64 {
 fn paired_arms(model: &str, site: &str) -> Option<[(f64, f64, f64); 2]> {
     const OFF: (f64, f64, f64) = (12.0, 0.0, 291_953.0);
     match (model, site) {
-        ("jev", "relevance") => Some([(12.0, 12.0, 221_389.0), OFF]),
         ("clef", "relevance") => Some([(12.0, 12.0, 221_507.0), OFF]),
         ("clef", "supervision") => Some([(12.0, 8.0, 1_504_694.0), (12.0, 6.0, 2_017_195.0)]),
         _ => None,
@@ -52,10 +54,9 @@ fn paired(model: &str, site: &str) -> Option<Value> {
 /// measured.ts QUALITY: accepted and right of 30 held-out cases.
 fn quality(model: &str, site: &str) -> Value {
     let (accepted, right) = match (model, site) {
-        ("jev", "supervision") | ("jev", "evidence") => (26, 26),
-        ("jev", "relevance") => (28, 28),
-        ("clef", "supervision") => (30, 30),
-        ("clef", "relevance") => (27, 27),
+        ("jev" | "clef", "supervision") => (30, 30),
+        ("jev" | "clef", "relevance") => (27, 27),
+        ("jev", "evidence") => (28, 28),
         ("clef", "evidence") => (26, 25),
         _ => (29, 29),
     };
@@ -209,7 +210,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .rev()
         .map(crate::decisions::session_decisions::use_data)
         .collect();
-    let ready = state["ready"].as_array().map_or(0, Vec::len);
+    // Jev's old provider-keyed answers cannot satisfy a request for the current pin.
+    let ready = state["ready"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| {
+            model != "jev"
+                || r["evaluation"]["model"] == crate::decisions::systemone::model_id(&model)
+        })
+        .count();
     let data = json!({
         "session": id, "project": project, "model": model, "off": off, "sites": sites,
         "deadlines": {"automatic": 3000, "on-demand": 10000}, "packetChars": 4096,

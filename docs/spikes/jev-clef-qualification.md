@@ -2,6 +2,21 @@
 
 > Retired 2026-12-15: the harness below (`scripts/decisions/`, the `pnpm decisions:*` scripts) was retired with the TypeScript decisions code (ADR-0037, 2026-12-15 amendment). Faro runs in Rust; the numbers here stand as recorded.
 
+## Jev 1.16.0 qualification
+
+On 2026-12-26 we evaluated TypeSafe's [long-term support release](https://typesafe.ai/blog/jev-1-16) with the archived harness from `1340e3bca`. The run used the original invented corpus, rules baseline, `fitAcceptAt` and `meetsGate`. We pinned the request to `jev-1.16.0`, the model returned on every call. We fitted thresholds on 15 calibration cases per site and committed them in `39f4a3aa0` before the single held-out run of 30 cases per site. No call was unavailable. The Rust Jev path uses the same site instructions and criteria as the archived `siteQuestion`. The CLI fixtures check what the fake server receives.
+
+| Site | Margin threshold | Accepted | Correct among accepted | Rules correct and accepted | p95 for packets up to 1,024 input tokens |
+| --- | --- | --- | --- | --- | --- |
+| Supervision | 0.724 | 30/30 | 30/30 | 10 | 142 ms (29 packets) |
+| Relevance | 0.813 | 27/30 | 27/27 | 0 | 144 ms (30 packets) |
+| Next step | 0.600 | 29/30 | 29/29 | 0 | 129 ms (29 packets) |
+| Evidence | 0.800 | 28/30 | 28/28 | 0 | 134 ms (29 packets) |
+
+All four sites passed [ADR-0019](../adr/0019-local-decision-model.md)'s held-out quality and hosted latency checks. The sample is small. We did not rerun paired coding workflows or the concurrency test for 1.16.0. The earlier relevance workflow results apply only to 1.13.0. For 1.16.0, automatic decisions require the experimental setting, which is on by default.
+
+## Original Jev 1.13.0 and CLEF results
+
 Date: 2026-10-05 to 2026-10-06. Mac: Apple M1 Pro, macOS 26.6.2, home broadband. Corpus: #459's invented corpus, unchanged (`packages/core/src/decisions/evaluation/corpus/`): 15 calibration and 30 held-out cases per site, held-out families disjoint from calibration. Only that invented content was sent.
 
 ## Verdict

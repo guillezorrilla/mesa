@@ -15,9 +15,9 @@ export type SiteMeasure = { quality: QualityMeasure; paired?: PairedMeasure };
 
 const held = (accepted: number, right = accepted): QualityMeasure => ({ n: 30, accepted, right });
 
-/** jev-1.13.0 and clef (27B) on the held-out split, 2026-10-05 (docs/spikes/jev-clef-qualification.md). */
+/** Jev 1.16.0 (2026-12-26) and CLEF (2026-10-05) on the held-out split (docs/spikes/jev-clef-qualification.md). */
 const QUALITY: Record<SystemOneProvider, Record<DecisionSite, QualityMeasure>> = {
-  jev: { supervision: held(26), relevance: held(28), 'next-step': held(29), evidence: held(26) },
+  jev: { supervision: held(30), relevance: held(27), 'next-step': held(29), evidence: held(28) },
   clef: {
     supervision: held(30),
     relevance: held(27),
@@ -41,7 +41,7 @@ const PAIRED_ARMS: Record<
   SystemOneProvider,
   Partial<Record<DecisionSite, { on: MeasuredArm; off: MeasuredArm }>>
 > = {
-  jev: { relevance: { on: { runs: 12, successes: 12, wallMs: 221389 }, off: OFF } },
+  jev: {},
   clef: {
     relevance: { on: { runs: 12, successes: 12, wallMs: 221507 }, off: OFF },
     // Supervision, seed 1488018697, 2026-10-08: 6 tasks x 2 repetitions per arm, Codex CLI 0.160.0

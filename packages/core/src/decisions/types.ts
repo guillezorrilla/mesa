@@ -102,7 +102,7 @@ export type Decision = {
    * The call's price as the backend reports it, for information only.
    */
   costUsd?: number;
-  /** The model id that answered, as a hosted model's response names it (`jev-1.13.0`). */
+  /** The model id that answered, as a hosted model's response names it (`jev-1.16.0`). */
   model?: string;
   /** The input tokens the hosted model counted for the call, when it reports them. */
   inputTokens?: number;

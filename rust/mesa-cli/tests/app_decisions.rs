@@ -387,7 +387,7 @@ fn relevance_uses_the_matching_passage() {
         assert!(packet["state"].as_str().unwrap().encode_utf16().count() <= 4096);
         let answer = json!({"type":"choice", "choice":note, "confidence":1,
             "probabilities":{(note):1, "none":0}});
-        let body = json!({"model":"jev-1.13.0", "answers":{"source":answer}});
+        let body = json!({"model":"jev-1.16.0", "answers":{"source":answer}});
         Some((200, String::new(), body.to_string().into_bytes()))
     });
     let env = [

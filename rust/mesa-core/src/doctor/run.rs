@@ -494,8 +494,7 @@ fn decisions(config: &Value) -> Option<Vec<Value>> {
         ]);
     }
     let label = match model {
-        "jev" => "jev-1.13.0",
-        "clef" => "clef",
+        "jev" | "clef" => crate::decisions::systemone::model_id(model),
         _ => return None,
     };
     let threshold =
