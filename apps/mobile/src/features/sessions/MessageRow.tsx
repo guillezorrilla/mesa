@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { CodeBlock } from '@/components/CodeBlock';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
@@ -48,6 +49,7 @@ export function MessageRow({
               ))}
             </View>
           )}
+          {item.commandOutput ? <CodeBlock code={item.commandOutput} /> : null}
           {item.footer?.error && item.footer.error.trim() !== messageText(item).trim() ? (
             <ErrorNote text={item.footer.error} />
           ) : null}

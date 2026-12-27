@@ -42,7 +42,7 @@ export function SessionView({
           waiting={row !== undefined && needsYou(row.state)}
           since={row?.since ?? ''}
         >
-          <Composer reply={reply} />
+          <Composer id={id} reply={reply} />
         </PromptDock>
       }
     >

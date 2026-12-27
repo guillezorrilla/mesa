@@ -11,6 +11,7 @@ export type ChatItem = {
   reply?: string;
   footer?: Reply['footer'];
   streaming?: boolean;
+  commandOutput?: string;
   /** Sent from this screen and still on its way. */
   sending?: boolean;
   /** What the agent did in one gap between messages, oldest first: a run of steps, not a reply. */
@@ -34,7 +35,7 @@ type Reply = PhoneDetail['replies'][number];
 type Run = { run: PhoneStep[]; at: string | null };
 
 /**
- * Structured runs can fall between prompts. Without a message count, place a run by agent
+ * Work can fall between prompts or commands. Without a message count, place a run by agent
  * replies alone, after the prompts that led to it in the oldest-first conversation.
  */
 function withSteps(replies: Reply[], steps: PhoneStep[]): (Reply | Run)[] {
@@ -92,6 +93,7 @@ export function chatItems(
               segments: r.segments,
               footer: r.footer,
               streaming: r.streaming,
+              commandOutput: r.commandOutput,
               ...(r.from === 'agent' ? { reply: r.id } : {}),
             },
       ),

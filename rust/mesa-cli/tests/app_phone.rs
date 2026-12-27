@@ -87,11 +87,9 @@ esac"#,
     live.write(log, &format!("{start}\n"));
 
     let started = std::time::Instant::now();
-    let mut phone = Phone::sessions(&live);
-    let reply = phone.read();
-    assert_eq!(reply["kind"], "response", "{reply}");
-    assert_eq!(reply["id"], "list");
-    let rows = reply["result"]["rows"].as_array().unwrap();
+    let mut phone = Phone::connect(&live);
+    let reply = phone.call(json!({"method":"sessions"}));
+    let rows = reply["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 2, "{reply}");
     assert!(rows.iter().any(|row| row["id"] == "crew1234"));
     let worker = rows.iter().find(|row| row["id"] == "tide1234").unwrap();
@@ -135,4 +133,115 @@ esac"#,
     assert_eq!(changed["state"], "waiting-question", "{changed}");
     assert_eq!(changed["since"], ask["at"]);
     assert!(listings() > before, "a wait needs a fresh process list");
+}
+
+#[test]
+fn phone_serve_searches_beyond_the_live_chat_window() {
+    use common::phone::Phone;
+    use serde_json::json;
+
+    let live = common::Live::new();
+    let id = "tide1234";
+    let native = "aabbaabb-0000-4000-a000-aabbccddeeff";
+    live.tool("claude", "echo '[]'");
+    live.tool(
+        "tmux",
+        r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@tide1234\t123\tclaude\t/\t1\t0\t\t\tlatest\n' ;;
+esac"#,
+    );
+    live.session(id, json!({"agentSessionId":native}));
+    let mut transcript = String::new();
+    // Both prompts lack timestamps. Transcript order alone places the work between them.
+    let mut say = |role: &str, content: serde_json::Value| {
+        let line = json!({"type":role,"message":{"role":role,"content":content}});
+        transcript += &format!("{line}\n");
+    };
+    for n in 0..19 {
+        say("assistant", json!(format!("Route {n}")));
+    }
+    say(
+        "assistant",
+        json!([{"type":"tool_use","id":"failed","name":"Bash","input":{"command":"mesa worker missing"}}]),
+    );
+    say(
+        "user",
+        json!([{"type":"tool_result","tool_use_id":"failed","is_error":true,"content":"no project"}]),
+    );
+    say(
+        "assistant",
+        json!([{"type":"tool_use","id":"read","name":"Read","input":{"file_path":"notes"}}]),
+    );
+    say(
+        "user",
+        json!([{"type":"tool_result","tool_use_id":"read","content":"worker zz99zz99"}]),
+    );
+    say("assistant", json!("Route 19"));
+    say("user", json!("Check the route marker"));
+    say(
+        "assistant",
+        json!([{"type":"tool_use","id":"check","name":"Bash","input":{"command":"mesa worker marker"}}]),
+    );
+    say(
+        "user",
+        json!([{"type":"tool_result","tool_use_id":"check","content":"dispatched"}]),
+    );
+    say("user", json!("<command-name>/usage</command-name>"));
+    say(
+        "user",
+        json!("<local-command-stdout>42 tokens marker</local-command-stdout>"),
+    );
+    say(
+        "assistant",
+        json!([{"type":"tool_use","id":"poll","name":"Bash","input":{"command":"poll"}}]),
+    );
+    say(
+        "user",
+        json!([{"type":"tool_result","tool_use_id":"poll","content":"worker aa11bb22"}]),
+    );
+    transcript += r#"{"timestamp":"2026-01-01T10:10:00.000Z","type":"assistant","message":{"role":"assistant","content":"Route 20"}}
+"#;
+    live.write(
+        &format!(".claude/projects/fixture/{native}.jsonl"),
+        &transcript,
+    );
+
+    let chat = live.json(&["chat", id, "--count", "all", "--json"], &[]);
+    let rows = chat["data"]["messages"].as_array().unwrap();
+    let failed = &rows[rows.len() - 7]["steps"][0];
+    assert_eq!(failed["status"], "failed", "{failed}");
+    assert!(failed.get("workers").is_none(), "{failed}");
+    let launch = &rows[rows.len() - 4];
+    assert!(launch["at"].is_null(), "{launch}");
+    assert_eq!(rows[rows.len() - 2]["at"], "2026-01-01T10:10:00.000Z");
+    assert_eq!(launch["steps"][0]["workers"], json!(["aa11bb22"]));
+
+    let mut phone = Phone::connect(&live);
+    let detail = phone.call(json!({"method":"session","id":id,"replies":20}));
+    assert_eq!(detail["chatSearch"], true, "{detail}");
+    assert_eq!(detail["more"], true, "{detail}");
+    let replies = detail["replies"].as_array().unwrap();
+    assert_eq!(replies.len(), 22);
+    assert_eq!(replies[21]["segments"][0]["text"], "Route 1");
+    assert_eq!(replies[2]["segments"][0]["text"], "Check the route marker");
+    assert_eq!(detail["steps"][0]["newerMessages"], 1, "{detail}");
+    assert_eq!(detail["steps"][1]["newerMessages"], 2, "{detail}");
+    assert_eq!(replies[1]["from"], "you");
+    assert_eq!(replies[1]["segments"][0]["text"], "/usage");
+    assert_eq!(replies[1]["commandOutput"], "42 tokens marker");
+    assert_eq!(replies[0]["segments"][0]["text"], "Route 20");
+
+    let ordered = phone.call(json!({"method":"chat-search","id":id,"query":"marker"}));
+    let authors: Vec<_> = ordered["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| hit["from"].as_str().unwrap())
+        .collect();
+    assert_eq!(authors, ["command", "steps", "you"], "{ordered}");
+
+    let found = phone.call(json!({"method":"chat-search","id":id,"query":"route 0"}));
+    assert_eq!(found["hits"].as_array().unwrap().len(), 1, "{found}");
+    assert_eq!(found["hits"][0]["from"], "agent");
+    assert_eq!(found["hits"][0]["text"], "Route 0");
 }

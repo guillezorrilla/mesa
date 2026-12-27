@@ -46,7 +46,8 @@ pub struct Said {
 pub struct Responses {
     pub rows: Vec<Reply>,
     pub said: Vec<Said>,
-    pub steps: Vec<(Step, usize)>,
+    /// Each step, the newer replies, and the newer messages including prompts and commands.
+    pub steps: Vec<(Step, usize, usize)>,
     pub current: Option<String>,
     pub truncated: bool,
     pub unavailable: Option<&'static str>,
@@ -173,7 +174,7 @@ pub fn read_last(
         // The steps after message i, before the replies read so far.
         while next > 0 && placed[next - 1].1 > i {
             next -= 1;
-            steps.push((placed[next].0.clone(), rows.len()));
+            steps.push((placed[next].0.clone(), rows.len(), rows.len() + said.len()));
         }
         let message = &messages[i];
         let person = message.role == "user" && !message.tool;
@@ -229,7 +230,7 @@ pub fn read_last(
     if rows.len() < limit {
         while next > 0 {
             next -= 1;
-            steps.push((placed[next].0.clone(), rows.len()));
+            steps.push((placed[next].0.clone(), rows.len(), rows.len() + said.len()));
         }
     }
     let truncated = turns.truncated || rows.len() == limit;
@@ -326,7 +327,7 @@ fn reply_blocks(text: &str, cut: bool) -> Vec<String> {
 }
 
 /// A step as TranscriptStep's JSON, with how many replies are newer.
-fn step_json(step: &Step, newer: usize) -> Value {
+fn step_json(step: &Step, newer: usize, newer_messages: usize) -> Value {
     let mut v = match &step.kind {
         StepKind::Tool {
             kind,
@@ -345,6 +346,7 @@ fn step_json(step: &Step, newer: usize) -> Value {
         StepKind::Thought { text } => json!({"type": "thought", "id": step.id, "text": text}),
     };
     v["newer"] = json!(newer);
+    v["newerMessages"] = json!(newer_messages);
     v
 }
 
@@ -405,8 +407,9 @@ pub fn list(call: &Call) -> Option<ExitCode> {
     let said = |command: bool| -> Vec<Value> {
         read.said
             .iter()
-            .filter(|s| s.command == command)
-            .map(|s| {
+            .enumerate()
+            .filter(|(_, s)| s.command == command)
+            .map(|(index, s)| {
                 let mut v = json!({"revision": s.revision});
                 v[if command { "command" } else { "text" }] = json!(s.text);
                 if let Some(output) = &s.output {
@@ -419,11 +422,16 @@ pub fn list(call: &Call) -> Option<ExitCode> {
                     v["at"] = json!(at);
                 }
                 v["newer"] = json!(s.newer);
+                v["newerMessages"] = json!(s.newer + index);
                 v
             })
             .collect()
     };
-    let steps: Vec<Value> = read.steps.iter().map(|(s, n)| step_json(s, *n)).collect();
+    let steps: Vec<Value> = read
+        .steps
+        .iter()
+        .map(|(s, n, messages)| step_json(s, *n, *messages))
+        .collect();
     let mut data = json!({"rows": rows, "prompts": said(false), "commands": said(true),
         "steps": steps});
     if let Some(current) = &read.current {

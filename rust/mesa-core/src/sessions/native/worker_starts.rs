@@ -52,17 +52,17 @@ pub fn started(target: &str, output: &str) -> Vec<String> {
 
 /// The worker ids each step of one turn started: a `mesa worker` step's own, or, when it printed
 /// none (a script tool's dispatch receipt), the receipts in the first later step that has any and
-/// runs no other mesa command (a poll's result), before the next `mesa worker` step. `steps` are each tool step's command and output.
-pub fn by_step(steps: &[Option<(&str, &str)>]) -> Vec<Vec<String>> {
+/// runs no other mesa command (a poll's result), before the next `mesa worker` step. `steps` are each tool step's command, output and status.
+pub fn by_step(steps: &[Option<(&str, &str, &str)>]) -> Vec<Vec<String>> {
     let mut found = vec![Vec::new(); steps.len()];
     let mut waiting = None;
-    for (at, step) in steps.iter().enumerate() {
-        let Some((target, output)) = step else {
+    for (at, &step) in steps.iter().enumerate() {
+        let Some((target, output, status)) = step else {
             continue;
         };
         if runs_worker(target) {
             found[at] = started(target, output);
-            waiting = found[at].is_empty().then_some(at);
+            waiting = (status != "failed" && found[at].is_empty()).then_some(at);
         } else if let Some(start) = waiting.filter(|_| !target.contains("mesa ")) {
             found[start] = receipts(output);
             if !found[start].is_empty() {
@@ -167,14 +167,21 @@ mod tests {
         let later = r#"<result>[{"ok":true,"data":{"worker":"aa11bb22"}},{"ok":true,"data":{"worker":"cc33dd44"}}]</result>"#;
         let tasks = r#"{"ok":true,"data":{"tasks":[{"id":"t-x","worker":"ee55ff66"}]}}"#;
         let steps = [
-            Some((script, "(dispatched #4)")),
+            Some((script, "(dispatched #4)", "done")),
             None,
-            Some(("Poll", later)),
-            Some(("mesa tasks --json", tasks)),
+            Some(("Poll", later, "done")),
+            Some(("mesa tasks --json", tasks, "done")),
         ];
         let found = by_step(&steps);
         assert_eq!(found[0], ["aa11bb22", "cc33dd44"]);
         assert!(found[1..].iter().all(Vec::is_empty));
+        let failed = Some((script, "no project", "failed"));
+        let unrelated = Some(("Read", "worker aa11bb22", "done"));
+        assert!(
+            by_step(&[steps[0], failed, unrelated])
+                .iter()
+                .all(Vec::is_empty)
+        );
     }
 
     #[test]

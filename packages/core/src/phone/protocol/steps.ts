@@ -14,7 +14,7 @@ const placed = {
     .optional(),
   /** How many of the detail's agent replies are newer, which places it among them. */
   newer: z.number().int().nonnegative(),
-  /** Structured chat also counts newer prompts, so a mid-turn message separates two runs. */
+  /** Newer Macs count prompts and commands too, so each turn keeps its own work. */
   newerMessages: z.number().int().nonnegative().optional(),
 };
 

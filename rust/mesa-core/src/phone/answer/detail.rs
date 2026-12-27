@@ -101,6 +101,12 @@ fn session_response(row: &Value, mut read: Value, count: usize, newer: bool) -> 
         };
         messages.reverse();
         if newer {
+            // Commands start their own turns and count toward step placement like prompts.
+            for message in &mut messages {
+                if message["from"] == "command" {
+                    message["from"] = json!("you");
+                }
+            }
             let steps = super::chat::work(&messages, MAX_STEPS);
             // As in native::responses, only the last step can be current, until someone speaks.
             if messages.first().is_some_and(|m| m["from"] == "steps")
@@ -123,6 +129,9 @@ fn session_response(row: &Value, mut read: Value, count: usize, newer: bool) -> 
         "replies": replies,
         "more": more,
     });
+    if row["agent"] != "terminal" {
+        detail["chatSearch"] = json!(true);
+    }
     if newer {
         detail["steps"] = if structured {
             read["steps"].take()
@@ -185,25 +194,23 @@ pub fn queued(call: &Call, id: &str) -> Result<Vec<Value>, String> {
         .collect())
 }
 
-/// chat.ts `chatMessages` over the replies and prompts alone: the newest `count` replies, newest
+/// chat.ts `chatMessages` over replies, prompts and commands: the newest `count` replies, newest
 /// first, the person's prompts among them when `with_prompts`, and whether older ones exist.
 fn chat_messages(read: &Value, count: usize, with_prompts: bool) -> (Vec<Value>, bool) {
     let message = |m: &Value, from: &str| {
         json!({"id": m["revision"], "at": m.get("at").cloned().unwrap_or(Value::Null),
-            "text": m["text"], "from": from})
+            "text": m.get("command").unwrap_or(&m["text"]), "from": from, "output": m["output"]})
     };
     let prompts_before = |newer: usize| -> Vec<Value> {
         if !with_prompts {
             return Vec::new();
         }
-        let mut said: Vec<&Value> = read["prompts"]
-            .as_array()
+        let mut said: Vec<&Value> = ["prompts", "commands"]
             .into_iter()
-            .flatten()
+            .flat_map(|field| read[field].as_array().into_iter().flatten())
             .filter(|p| p["newer"].as_u64() == Some(newer as u64))
             .collect();
-        let at = |p: &Value| p["at"].as_str().unwrap_or_default().to_owned();
-        said.sort_by(|a, b| crate::shared::text::collate::locale_cmp(&at(b), &at(a)));
+        said.sort_by_key(|m| m["newerMessages"].as_u64());
         said.into_iter().map(|p| message(p, "you")).collect()
     };
     let rows = read["rows"].as_array().cloned().unwrap_or_default();
@@ -229,6 +236,11 @@ fn to_replies(messages: &[Value]) -> Vec<Value> {
             };
             let mut reply =
                 json!({"id": m["id"], "at": m["at"], "from": m["from"], "segments": segments});
+            if m["from"] == "you"
+                && let Some(output) = m["output"].as_str().filter(|s| !s.trim().is_empty())
+            {
+                reply["commandOutput"] = json!(crate::vault::map::clip(output, 600));
+            }
             for key in ["footer", "streaming"] {
                 if let Some(value) = m.get(key) {
                     reply[key] = value.clone();
@@ -282,7 +294,7 @@ fn phone_steps(steps: &Value, count: usize) -> Vec<Value> {
         .take(MAX_STEPS)
         .map(|s| {
             let text = |k: &str| s[k].as_str().unwrap_or_default();
-            match s["type"].as_str() {
+            let mut row = match s["type"].as_str() {
                 Some("thought") => json!({"type": "thought", "id": s["id"], "newer": s["newer"],
                     "line": crate::vault::map::clip(&crate::agents::reading::turns::first_line_of(text("text")), LINE)}),
                 Some("edit") => json!({"type": "edit", "id": s["id"], "newer": s["newer"],
@@ -291,7 +303,9 @@ fn phone_steps(steps: &Value, count: usize) -> Vec<Value> {
                 _ => json!({"type": "tool", "id": s["id"], "newer": s["newer"], "kind": s["kind"],
                     "name": s["name"], "target": crate::vault::map::clip(text("target"), LINE),
                     "status": s["status"]}),
-            }
+            };
+            row["newerMessages"] = s["newerMessages"].clone();
+            row
         })
         .collect()
 }
@@ -346,6 +360,23 @@ pub(crate) mod tests {
         assert_eq!(steps[1]["newerMessages"], 1);
         assert_eq!(steps[2]["id"], "a");
         assert_eq!(steps[2]["newerMessages"], 2);
+        let commands = json!({"messages":[
+            {"id":"a","from":"steps","steps":[{"id":"s","kind":"command","status":"done"}]},
+            {"id":"b","from":"command","text":"/review","output":"Review ready"},
+            {"id":"c","from":"agent","text":"Looks good"}
+        ]});
+        let row = json!({"view":"structured"});
+        let turns = session_response(&row, commands.clone(), 5, true);
+        assert_eq!(turns["replies"][1]["from"], "you");
+        assert_eq!(turns["steps"][0]["newerMessages"], 2);
+        assert_eq!(turns["replies"][1]["commandOutput"], "Review ready");
+        assert_eq!(
+            session_response(&row, commands, 5, false)["replies"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
         let old = response(journal.len(), false);
         assert_eq!(old["replies"].as_array().unwrap().len(), 1);
         assert!(old.get("steps").is_none());
@@ -369,11 +400,14 @@ pub(crate) mod tests {
     fn messages_place_prompts_among_replies() {
         let read = json!({
             "rows": [{"revision": "r2", "text": "two", "at": "2"}, {"revision": "r1", "text": "one"}],
-            "prompts": [{"revision": "p1", "text": "go", "at": "1", "newer": 1}],
+            "prompts": [{"revision": "p1", "text": "go", "at": "1", "newer": 1, "newerMessages": 2}],
+            "commands": [{"revision": "c1", "command": "/compact", "at": "1.5", "newer": 1, "newerMessages": 1}],
         });
         let (messages, more) = chat_messages(&read, 1, true);
         let ids: Vec<&str> = messages.iter().filter_map(|m| m["id"].as_str()).collect();
-        assert_eq!(ids, ["r2", "p1"]);
+        assert_eq!(ids, ["r2", "c1", "p1"]);
+        assert_eq!(messages[1]["from"], "you");
+        assert_eq!(messages[1]["text"], "/compact");
         assert!(more);
         assert_eq!(chat_messages(&read, 5, false).0.len(), 2);
     }

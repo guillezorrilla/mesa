@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
-import { EditLine } from './EditLine';
+import { useMac } from '../mac/useMac';
 import { StepLine } from './StepLine';
 import { stepIcon } from './stepIcon';
 import { failed as hasFailed, running, runSentence } from './stepWords';
@@ -17,6 +17,7 @@ import { failed as hasFailed, running, runSentence } from './stepWords';
  * its own line along a rail.
  */
 export function StepRun({ id, steps }: { id: string; steps: PhoneStep[] }) {
+  const { pairingId } = useMac();
   const [open, setOpen] = useState(false);
   const first = steps[0];
   const failed = steps.filter(hasFailed).length;
@@ -52,13 +53,9 @@ export function StepRun({ id, steps }: { id: string; steps: PhoneStep[] }) {
       </Pressable>
       {visible.length ? (
         <View className="ml-[7px] gap-0.5 border-l border-border pl-[13px]">
-          {visible.map((step) =>
-            step.type === 'edit' ? (
-              <EditLine key={step.id} id={id} step={step} />
-            ) : (
-              <StepLine key={step.id} id={id} step={step} />
-            ),
-          )}
+          {visible.map((step) => (
+            <StepLine key={JSON.stringify([pairingId, id, step.id])} id={id} step={step} />
+          ))}
         </View>
       ) : null}
     </View>

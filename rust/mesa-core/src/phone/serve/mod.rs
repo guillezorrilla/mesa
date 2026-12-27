@@ -591,7 +591,14 @@ fn reply(
     };
     // listen.ts READS: any other call may change a row, so the next read looks again.
     let reads = [
-        "sessions", "session", "bots", "usage", "prompt", "watch", "unwatch",
+        "sessions",
+        "session",
+        "chat-search",
+        "bots",
+        "usage",
+        "prompt",
+        "watch",
+        "unwatch",
     ];
     if !reads.iter().any(|m| asked["method"] == *m) {
         live.kept.stale();
