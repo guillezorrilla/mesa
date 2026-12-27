@@ -22,7 +22,7 @@ export {
 export type { PromptQuestion } from '../../sessions/answer/pending.js';
 export { promptTitle, typedAnswerHint } from '../../sessions/answer/title.js';
 export { projectLabel } from '../../sessions/record/general.js';
-export { reportedWorkerState } from '../../sessions/record/labels.js';
+export { botLabel, reportedWorkerState } from '../../sessions/record/labels.js';
 export { BUSY_STATES, FINAL_STATES, WAITING_STATES } from '../../sessions/record/states.js';
 export { withoutChrome } from '../../sessions/window/screen-chrome.js';
 export { groupByStatus } from '../../tickets/status-groups.js';
@@ -30,6 +30,7 @@ export type { AgentLimits } from '../../usage/limits.js';
 export { limitStatusText, limitTone, spanText } from '../../usage/limits.js';
 export { PHONE_PUSH_LABELS, PHONE_PUSH_MODES } from '../away.js';
 export type { PhoneAutomation } from './automations.js';
+export type { PhoneBot } from './bots.js';
 export type { ChangedFile, NoteDelivery, StatusFile } from './changes.js';
 export { type Fetch, PairingError, type PairingInfo, pairingClient } from './client.js';
 export type {

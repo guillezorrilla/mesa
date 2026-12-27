@@ -32,6 +32,15 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         }
         "step" => crate::phone::answer::detail::step(call, kept, text("id"), text("step")),
         "worktrees" => worktrees(call, text("project")),
+        "bots" => {
+            let bots = crate::bots::store::list(call).map_err(|e| e.message)?;
+            if bots.is_empty() {
+                return Ok(json!({"bots": []}));
+            }
+            let homes = crate::bots::items::view::home::list(call, &bots, kept.board(call)?)
+                .map_err(|e| e.message)?;
+            Ok(json!({"bots": homes}))
+        }
         "inbox" => inbox(call),
         "prompt" => prompt(call, text("id"), asked["questions"] == true),
         "prompts" => prompts(call),

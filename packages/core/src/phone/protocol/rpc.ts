@@ -4,6 +4,7 @@
 // cut into parts when it does not fit one box (chunk.ts).
 import { z } from 'zod';
 import { automationCalls, automationResults } from './automations.js';
+import { botCalls, botResults } from './bots.js';
 import { changesCalls, changesResults } from './changes.js';
 import { crewCalls, crewResults, phoneReport } from './crew.js';
 import { inboxCalls, inboxResults } from './inbox.js';
@@ -173,6 +174,7 @@ export const phoneCall = z.discriminatedUnion('method', [
       .optional(),
   }),
   ...automationCalls,
+  ...botCalls,
   ...crewCalls,
   ...inboxCalls,
   ...usageCalls,
@@ -197,6 +199,7 @@ export const callResults = {
   /** Answered, or stale: the session no longer waits on that prompt. */
   answer: z.object({ status: z.enum(['answered', 'stale']) }),
   ...automationResults,
+  ...botResults,
   ...crewResults,
   ...inboxResults,
   ...usageResults,

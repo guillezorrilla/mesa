@@ -80,6 +80,7 @@ const CALLS: &[(&str, Fields)] = &[
         ],
     ),
     ("crew", ID),
+    ("bots", NONE),
     ("gates", NONE),
     ("gate", ID),
     ("resolve", &[("id", ANY, false), ("option", ANY, false)]),

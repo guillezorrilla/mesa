@@ -1,6 +1,8 @@
 //! `mesa bots items` and `mesa bots items show`: a bot's items as the person reads them, by what
 //! each needs, and one with everything that happened to it.
 
+pub(crate) mod home;
+
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -65,6 +67,12 @@ impl View {
         })
     }
 
+    fn items(&self, graph: &str) -> impl Iterator<Item = &Value> {
+        self.tasks
+            .iter()
+            .filter(move |t| is_item(t) && t["graph"] == graph)
+    }
+
     /// Session `id` as its board row, else as its record.
     fn session(&self, id: &Value) -> Option<&Value> {
         let row = self.board.iter().find(|r| r["id"] == *id);
@@ -111,7 +119,8 @@ impl View {
         .collect()
     }
 
-    fn row(&self, item: &Value) -> Value {
+    /// The Home groups on desktop and phone, with the reasons each item needs the person.
+    fn group(&self, item: &Value) -> (&'static str, Vec<Value>) {
         let needs = self.needs(item);
         let group = match item["state"].as_str() {
             _ if is_closed(item) => "closed",
@@ -119,6 +128,11 @@ impl View {
             Some("running") => "inProgress",
             _ => "planned",
         };
+        (group, needs)
+    }
+
+    fn row(&self, item: &Value) -> Value {
+        let (group, needs) = self.group(item);
         let mut row = json!({"id": item["id"], "number": item["number"], "title": item["title"],
             "group": group, "state": item["state"], "doneMeans": item["doneMeans"],
             "deps": item["deps"], "links": item.get("links").unwrap_or(&json!([])),
@@ -160,10 +174,7 @@ fn line(row: &Value) -> String {
 /// items, the closed ones the list shows among them.
 pub(crate) fn glance(view: &View, bot: &Value, others: usize) -> (Value, Vec<Value>) {
     let graph = items::graph(bot);
-    let own = view
-        .tasks
-        .iter()
-        .filter(|t| is_item(t) && t["graph"] == graph);
+    let own = view.items(&graph);
     let (mut closed, open): (Vec<&Value>, Vec<&Value>) = own.partition(|t| is_closed(t));
     closed.sort_by_key(|t| std::cmp::Reverse(closed_at(t).as_str().unwrap_or_default().to_owned()));
     let mut count = others;
@@ -213,11 +224,7 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     let bot = store::get(call, call.arg("name"))?;
     let graph = items::graph(&bot);
     let view = View::load(call, |t| t["graph"] == graph)?;
-    let own = view.tasks.iter();
-    let mut rows: Vec<Value> = own
-        .filter(|t| is_item(t) && t["graph"] == graph)
-        .map(|t| view.row(t))
-        .collect();
+    let mut rows: Vec<Value> = view.items(&graph).map(|t| view.row(t)).collect();
     let mut data = json!({"bot": bot["name"]});
     let mut lines = Vec::new();
     for (group, said) in GROUPS {
