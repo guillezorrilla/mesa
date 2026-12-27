@@ -99,11 +99,15 @@ pub struct Filter<'a> {
 /// file (the folder made 0700, a new file 0600). Best effort: a log that cannot be written never
 /// fails the decision.
 pub fn append(dir: &Path, entry: Map<String, Value>) {
-    let _ = write_entry(dir, entry, false);
+    let _ = write_entry(dir, entry, false, None);
 }
 
-pub(crate) fn try_append(dir: &Path, entry: Map<String, Value>) -> Option<()> {
-    write_entry(dir, entry, true)
+pub(crate) fn try_append(
+    dir: &Path,
+    entry: Map<String, Value>,
+    expected_len: Option<u64>,
+) -> Option<()> {
+    write_entry(dir, entry, true, expected_len)
 }
 
 // Keep new feedback and lesson deliveries together so prompt hooks never scan model history.
@@ -119,7 +123,12 @@ pub(crate) fn can_append_impact(dir: &Path) -> bool {
             .is_ok()
 }
 
-fn write_entry(dir: &Path, entry: Map<String, Value>, impact: bool) -> Option<()> {
+fn write_entry(
+    dir: &Path,
+    entry: Map<String, Value>,
+    impact: bool,
+    expected_len: Option<u64>,
+) -> Option<()> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let ms = crate::shared::state::now_ms();
@@ -151,6 +160,15 @@ fn write_entry(dir: &Path, entry: Map<String, Value>, impact: bool) -> Option<()
         })
         .and_then(|mut file| {
             use std::os::unix::fs::FileExt;
+            // Serialize feedback and delivery. Any intervening append invalidates the hook snapshot.
+            if impact {
+                file.try_lock().map_err(std::io::Error::from)?;
+                if let Some(len) = expected_len
+                    && file.metadata()?.len() != len
+                {
+                    return Err(std::io::ErrorKind::WouldBlock.into());
+                }
+            }
             // Isolate a torn final entry from the next mark, especially an undo.
             if impact && let Some(last) = file.metadata()?.len().checked_sub(1) {
                 let mut byte = [0];
@@ -192,11 +210,9 @@ pub(crate) fn prompt_history(
     dir: &Path,
     project: &str,
     deadline: std::time::Instant,
-) -> Option<Vec<Entry>> {
-    if !dir.join(IMPACT).is_file() {
-        return None;
-    }
-    read_matching(
+) -> Option<(Vec<Entry>, u64)> {
+    let len = dir.join(IMPACT).metadata().ok()?.len();
+    let entries = read_matching(
         dir,
         &Filter {
             since: None,
@@ -205,7 +221,8 @@ pub(crate) fn prompt_history(
         },
         History::Prompt(deadline),
     )
-    .ok()
+    .ok()?;
+    Some((entries, len))
 }
 
 enum History {

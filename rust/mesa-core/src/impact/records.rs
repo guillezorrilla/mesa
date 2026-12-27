@@ -49,7 +49,6 @@ pub fn gather(
     if ids.is_empty() {
         return Some(found);
     }
-    let records = crate::sessions::record::store::readable(sessions)?;
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     let mut roots: Vec<String> = Vec::new();
     if let Some(vault) = vault {
@@ -64,15 +63,15 @@ pub fn gather(
         }
     }
     for id in ids {
-        if found.contains_key(*id) {
+        if found.contains_key(*id) || !crate::profile::context::is_session_id(id) {
             continue;
         }
-        let Some(record) = records.iter().find(|r| r["id"] == *id) else {
+        let Some(record) = crate::sessions::record::store::get(sessions, id) else {
             continue;
         };
         found.insert(
             id.to_string(),
-            impact_record(record, &crate::hooks::events::read(events, id)?, &roots)?,
+            impact_record(&record, &crate::hooks::events::read(events, id)?, &roots)?,
         );
     }
     Some(found)

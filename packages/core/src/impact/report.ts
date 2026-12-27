@@ -91,7 +91,13 @@ export type ImpactReport = {
   sentence: string;
   /** Newest activity first. */
   sessions: SessionImpact[];
-  lessons?: { source: string; project: string; when: string; lesson: string }[];
+  lessons?: {
+    source: string;
+    project: string;
+    when: string;
+    lesson: string;
+    unavailable?: boolean;
+  }[];
   failures?: {
     id: string;
     project: string;

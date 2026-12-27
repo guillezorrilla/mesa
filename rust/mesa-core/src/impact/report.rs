@@ -671,8 +671,9 @@ pub fn report(call: &Call) -> Option<ExitCode> {
                 && session.is_none_or(|s|m.text("session")==Some(s))
                 && !failures.iter().any(|f|f["remembered"]==*id)
                 && !groups.iter().flat_map(|g|&g.moments).any(|moment|moment["id"]==*id)
-                && super::lessons::current(vault,m).is_some())
-            .map(|(id,m)|json!({"source":id,"project":m.text("project"),"when":m.text("when"),"lesson":m.text("lesson")})).collect();
+            )
+            .map(|(id,m)|json!({"source":id,"project":m.text("project"),"when":m.text("when"),"lesson":m.text("lesson"),
+                "unavailable":super::lessons::current(vault,m).is_none()})).collect();
         if !retained.is_empty() {
             data.insert("lessons".into(), Value::Array(retained));
         }

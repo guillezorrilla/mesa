@@ -202,7 +202,7 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
     let mut row =
         json!({"session":session,"project":project,"status":"marked","moment":moment,"mark":mark});
     let append = |row: Value| {
-        log::try_append(Path::new(&dir), row.as_object().unwrap().clone())
+        log::try_append(Path::new(&dir), row.as_object().unwrap().clone(), None)
             .ok_or_else(|| Failure::internal("Could not record Impact feedback"))
     };
     if context::agent().is_some() && (lesson || prior.is_some_and(|m| m.text("lesson").is_some())) {

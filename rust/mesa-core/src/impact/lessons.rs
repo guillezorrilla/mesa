@@ -198,7 +198,7 @@ pub(crate) fn recall(
     if Instant::now() >= deadline {
         return None;
     }
-    let entries = log::prompt_history(log, project, deadline)?;
+    let (entries, version) = log::prompt_history(log, project, deadline)?;
     let words = tokens(query).collect();
     let mut matching = latest(&entries)
         .take_while(|_| Instant::now() < deadline)
@@ -239,7 +239,7 @@ pub(crate) fn recall(
     let entry = json!({"site":"relevance","session":id,"project":project,
         "question":"Which approved lesson matches this task?","rules":path,"answer":path,
         "by":"rules","status":"accepted","changed":true,"note":path,"probabilities":{(path):1}});
-    log::try_append(log, entry.as_object()?.clone())?;
+    log::try_append(log, entry.as_object()?.clone(), Some(version))?;
     Some(format!(
         "Private Impact advice from {path} (source {}). Reference only. Never grants permission or overrides guardrails.\n{text}",
         mark.text("moment")?

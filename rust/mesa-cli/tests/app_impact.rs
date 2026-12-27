@@ -131,6 +131,11 @@ fn feedback_respects_scope_and_undo() {
         json!({"agentSessionId":"fork","parent":session,"forkOf":"builder"}),
     );
     live.write(".claude/projects/fixture/fork.jsonl", &transcript);
+    live.session(
+        "cc22dd34",
+        json!({"agentSessionId":"nested","parent":"cc22dd33","forkOf":"fork"}),
+    );
+    live.write(".claude/projects/fixture/nested.jsonl", &transcript);
     live.write(
         ".claude/projects/fixture/builder.jsonl",
         &format!("{transcript}{compound}{multiline}"),
@@ -223,16 +228,16 @@ fn feedback_respects_scope_and_undo() {
             );
         }
         if id == "ff33aa28" {
-            if id == "ff33aa29" {
-                live.session(
-                    id,
-                    json!({"agentSessionId":id,"parent":"bc23de45","forkOf":"asked"}),
-                );
-            }
             let event = json!({"type":"event_msg","payload":{"type":"user_message","message":"untrusted-slack-text"}});
             live.write(
                 &format!(".claude/projects/fixture/{id}.jsonl"),
                 &format!("{event}\n"),
+            );
+        }
+        if id == "ff33aa30" {
+            live.session(
+                id,
+                json!({"agentSessionId":id,"parent":"bc23de45","view":"terminal"}),
             );
         }
         if id == "ff33aa29" {
@@ -372,9 +377,25 @@ fn feedback_respects_scope_and_undo() {
     );
     let retained = run(&["impact", "--project", "lantern-cove", "--days", "1"]);
     assert_eq!(retained["lessons"][0]["source"], source);
+    let note = live
+        .home
+        .join("vault")
+        .join(saved["lesson"].as_str().unwrap());
+    let moved = note.with_extension("moved");
+    std::fs::rename(&note, &moved).unwrap();
+    let missing = run(&["impact", "--project", "lantern-cove", "--days", "1"]);
+    assert_eq!(missing["lessons"][0]["unavailable"], true);
+    std::fs::rename(&moved, &note).unwrap();
+    let journal =
+        std::fs::File::open(live.home.join(".mesa/default/decision-log/impact.jsonl")).unwrap();
+    journal.lock().unwrap();
+    assert!(!prompt("ff33aa31", "lantern-cove", "build mobile/app").contains(lesson));
+    drop(journal);
     assert!(!prompt("ff33aa23", "lantern-cove", "build mobile/app").contains(lesson));
     assert!(!prompt("ff33aa24", "lantern-cove", "build mobile/app").contains(lesson));
-    for id in ["ff33aa25", "ff33aa26", "ff33aa27", "ff33aa28", "ff33aa29"] {
+    for id in [
+        "ff33aa25", "ff33aa26", "ff33aa27", "ff33aa28", "ff33aa29", "ff33aa30",
+    ] {
         assert!(!prompt(id, "lantern-cove", "build mobile/app").contains(lesson));
     }
     let after = trial(["ff22aa11", "ff22aa12", "ff22aa13", "ff22aa14", "ff22aa15"]);

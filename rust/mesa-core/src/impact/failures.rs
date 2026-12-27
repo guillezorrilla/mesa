@@ -97,7 +97,11 @@ pub(super) fn groups(
     let dir = context::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let home = context::home();
-    let mut records = store::readable(dir).unwrap_or_default();
+    let deadline = Instant::now() + Duration::from_millis(700);
+    let mut records = match filter.session {
+        Some(id) => store::get(dir, id).into_iter().collect(),
+        None => store::readable(dir).unwrap_or_default(),
+    };
     records.retain(|r| {
         target_id.is_none_or(|id| {
             r["project"]
@@ -117,7 +121,6 @@ pub(super) fn groups(
     let mut counts = BTreeMap::new();
     let mut seen = HashSet::new();
     let mut attempts = HashSet::new();
-    let deadline = Instant::now() + Duration::from_millis(700);
     // Approval can come from a project or a single older session. Recheck just that
     // project until the two matching steps are found, independent of the report window.
     let limit = if let Some(id) = target_id {
@@ -149,12 +152,8 @@ pub(super) fn groups(
         else {
             continue;
         };
-        // Only Claude forks include their parent's tool calls in the new transcript.
-        let conversation = if agent == "claude" {
-            r.get("forkOf").and_then(Value::as_str).unwrap_or(native)
-        } else {
-            native
-        };
+        // Claude copies globally identified calls across nested forks. Other agents use local IDs.
+        let conversation = (agent != "claude").then_some(native);
         for (step, _) in turns.steps {
             if step.status == "failed"
                 && filter.session.is_none_or(|_| {

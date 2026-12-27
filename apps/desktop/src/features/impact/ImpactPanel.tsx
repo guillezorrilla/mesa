@@ -153,10 +153,12 @@ export function ImpactPanel(props: {
             >
               <span className="mr-auto">
                 {l.project} · {l.when}
+                {l.unavailable && ' (changed or unavailable)'}
               </span>
               <Button
                 size="sm"
                 variant="link"
+                disabled={l.unavailable}
                 onClick={() => navigate?.({ kind: 'vault', path: l.lesson })}
               >
                 Open lesson
