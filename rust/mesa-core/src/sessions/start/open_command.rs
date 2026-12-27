@@ -330,15 +330,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     match &task {
         Some((file, id, _)) => {
-            let sessions = crate::profile::context::path(call, "sessions")?;
-            crate::tasks::start::start(
-                call,
-                Path::new(file),
-                Path::new(&sessions),
-                id,
-                reused.as_deref(),
-                || crate::sessions::start::open::opened(call, config, &open),
-            )
+            crate::tasks::start::start(call, Path::new(file), id, reused.as_deref(), || {
+                crate::sessions::start::open::opened(call, config, &open)
+            })
         }
         None => crate::sessions::start::open::open(call, config, &open, notes_warning),
     }

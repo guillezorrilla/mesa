@@ -6,6 +6,7 @@ Subcommands:
   tasks evidence <id> <results>  Add or replace checks for a task after testing or independent review. Pass the JSON array used by report --evidence
   tasks retry <id>               Return a failed or cancelled task to ready or pending, clearing its worker, reason and failed starts
   tasks cancel <id>              Cancel a pending or ready task; a running one needs its worker stopped first
+  tasks pins <id>                Show the current project decisions for a task, or pin or unpin one by vault path
 
 List the planned tasks, oldest first, with their graph and state; --ready only those ready to start; in a Mesa window, your open ones as short rows
 

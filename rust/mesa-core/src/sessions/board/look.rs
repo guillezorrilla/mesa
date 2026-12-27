@@ -512,6 +512,9 @@ fn look(
         .into_iter()
         .map(|mut row| {
             if row["managed"] == true {
+                if let Some(fields) = row.as_object_mut() {
+                    crate::reports::delivery::filter_replies(&sessions, fields, None);
+                }
                 let log = logs_dir.join(format!("{}.log", row["id"].as_str().unwrap_or_default()));
                 row["hasOutputLog"] = json!(log.exists());
                 if chat_reads_transcript(&row, &installed) {
@@ -547,6 +550,11 @@ fn look(
                     };
                     let mut next = raw.clone();
                     merge_into(&mut next, before, &value);
+                    if raw.get("agentSessionId") != next.get("agentSessionId")
+                        && crate::sessions::record::privacy::remember(&sessions, &next).is_none()
+                    {
+                        return crate::shared::state::Change::Fail(());
+                    }
                     crate::shared::state::Change::Next(Value::Object(next), ())
                 });
             }

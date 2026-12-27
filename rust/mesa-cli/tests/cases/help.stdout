@@ -307,6 +307,7 @@ Commands:
   tasks evidence <id> <results>                   Add or replace checks for a task after testing or independent review. Pass the JSON array used by report --evidence
   tasks retry <id>                                Return a failed or cancelled task to ready or pending, clearing its worker, reason and failed starts
   tasks cancel <id>                               Cancel a pending or ready task; a running one needs its worker stopped first
+  tasks pins <id>                                 Show the current project decisions for a task, or pin or unpin one by vault path
   gates                                           List the open decision gates, oldest first; only a person resolves one
   gates create <question>                         Put a decision only a person may make on a task: it reads blocked until they pick an option, and its coordinator gets the answer as a report
   gates advise <id>                               The Decision model's advice on an open gate's options, asked for its task's coordinator: advice only, a person still resolves it

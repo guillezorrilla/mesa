@@ -7,6 +7,7 @@ pub(crate) mod criteria;
 pub mod file;
 pub mod follow;
 pub mod gate_advice;
+pub(crate) mod pins;
 pub mod ready;
 pub mod reuse;
 pub mod spec_file;

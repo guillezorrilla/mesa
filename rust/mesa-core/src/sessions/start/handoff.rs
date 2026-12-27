@@ -205,7 +205,32 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         agents::start_command(&agent, &launch, &start)
     };
     // Checked before anything is written, with a note path as long as the successor's will be.
-    let placeholder = handoff_goal(&goal, &format!("{handoffs}/xxxxxxxx.md"));
+    let active = match text("task")
+        .map(|task| crate::tasks::start::active(call, task))
+        .transpose()
+    {
+        Ok(found) => found.flatten().filter(|t| t["worker"] == id),
+        Err(failure) => return Some(failure.answer(json)),
+    };
+    let task = active.as_ref().and_then(|t| t["id"].as_str());
+    // A follow-up has its own spec, even on resume. Retries keep their saved reuse paragraph.
+    let goal = active
+        .as_ref()
+        .filter(|t| !t["attempts"].is_array())
+        .map(crate::tasks::criteria::goal)
+        .unwrap_or(goal);
+    let brief = task
+        .filter(|_| from.get("brief").is_some())
+        .and_then(|_| crate::sessions::board::successors::parent_now(&records, id))
+        .map(|parent| crate::sessions::start::open::worker_brief(&parent));
+    let prepare_goal = |path: &str| {
+        let next = handoff_goal(&goal, path);
+        match &brief {
+            Some(words) => format!("{next}\n\n{words}"),
+            None => next,
+        }
+    };
+    let placeholder = prepare_goal(&format!("{handoffs}/xxxxxxxx.md"));
     if let Some(message) = agents::goal_command_refusal(Some(&placeholder), &agent) {
         return refuse(message);
     }
@@ -242,6 +267,15 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if let Some(reads) = from.get("reads") {
         fields.insert("reads".into(), reads.clone());
     }
+    if let Some(task) = task {
+        fields.insert("task".into(), json!(task));
+    }
+    if brief.is_some() {
+        fields.insert("brief".into(), json!(true));
+    }
+    if from.contains_key("pinContext") {
+        fields.insert("pinContext".into(), json!("private"));
+    }
     fields.extend(carried);
     fields.insert("parent".into(), json!(id));
     if let Some(w) = from.get("worktree") {
@@ -260,7 +294,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             .ok()?;
         std::fs::copy(&note, &path).ok()?;
         *copied.borrow_mut() = Some(path.clone());
-        let goal = handoff_goal(&goal, &path);
+        let goal = prepare_goal(&path);
         crate::sessions::record::store::edit(Path::new(&sessions), &sid, |r| {
             r.insert("goal".into(), json!(goal));
             r.insert("handoffFrom".into(), json!(id));
@@ -299,6 +333,40 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     // A started successor has had its note copied (`prepare`).
     let path = path.unwrap_or_default();
     let to_id = to["id"].as_str().unwrap_or_default().to_owned();
+    if let Some(task) = task
+        && let Err(why) = crate::tasks::start::handoff(call, task, id, &to_id)
+    {
+        // Keep the original worker and its checkout if the attempt could not move.
+        let (_, stopped) = stop_handed_off(call, &ctx, &to_id, false, false);
+        let recovery = match stopped {
+            Some(message) => message,
+            None => {
+                let detached = crate::sessions::record::store::update(
+                    Path::new(&ctx.sessions),
+                    &to_id,
+                    |_| {
+                        vec![
+                            ("task", None),
+                            ("worktree", None),
+                            ("handoffFrom", None),
+                            ("parent", None),
+                            ("brief", None),
+                        ]
+                    },
+                );
+                if matches!(detached, Some(Ok(_))) {
+                    format!("stopped successor {to_id}")
+                } else {
+                    format!("successor {to_id} stopped but still holds its worktree")
+                }
+            }
+        };
+        return Some(fail(
+            json,
+            "internal",
+            &format!("{}; kept {id}, {recovery}", why.message),
+        ));
+    }
     // The successor runs now, so marking the session is best effort: a failure is a warning.
     let marked = crate::sessions::record::store::edit(Path::new(&ctx.sessions), id, |r| {
         if let Some(Value::Array(events)) = r.get_mut("events") {
@@ -431,6 +499,7 @@ fn stop_handed_off(
 /// note's line.
 fn handoff_goal(goal: &str, note: &str) -> String {
     // NOTE_LINE: /\n\nRead the handoff note at .+ first\.$/, `.` never a line end.
+    let goal = crate::sessions::start::open::without_brief(goal);
     let mut own = goal;
     if let Some(at) = goal.rfind("\n\nRead the handoff note at ") {
         let rest = &goal[at + "\n\nRead the handoff note at ".len()..];
@@ -441,8 +510,5 @@ fn handoff_goal(goal: &str, note: &str) -> String {
             own = &goal[..at];
         }
     }
-    format!(
-        "{}\n\nRead the handoff note at {note} first.",
-        crate::sessions::start::open::without_brief(own)
-    )
+    format!("{own}\n\nRead the handoff note at {note} first.")
 }

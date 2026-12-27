@@ -2690,6 +2690,15 @@ Cancel a pending or ready task; a running one needs its worker stopped first
 
 Example: `mesa tasks cancel t-1a2b3c4d`
 
+### `mesa tasks pins <id> [--pin <string>] [--unpin <string>]`
+
+Show the current project decisions for a task, or pin or unpin one by vault path
+
+- `--pin <string>`: Pin this project decision
+- `--unpin <string>`: Stop delivering this decision
+
+Example: `mesa tasks pins t-1a2b3c4d`
+
 ## gates
 
 ### `mesa gates [--task <string>]`

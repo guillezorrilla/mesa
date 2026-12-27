@@ -4940,6 +4940,24 @@
       "example": "mesa tasks cancel t-1a2b3c4d"
     },
     {
+      "name": "tasks pins",
+      "summary": "Show the current project decisions for a task, or pin or unpin one by vault path",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "pin": {
+          "type": "string",
+          "description": "Pin this project decision"
+        },
+        "unpin": {
+          "type": "string",
+          "description": "Stop delivering this decision"
+        }
+      },
+      "example": "mesa tasks pins t-1a2b3c4d"
+    },
+    {
       "name": "gates",
       "summary": "List the open decision gates, oldest first; only a person resolves one",
       "flags": {

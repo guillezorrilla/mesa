@@ -72,7 +72,7 @@ pub(super) fn create(raw: &str) -> Result<Value, Failure> {
     Ok(Value::Array(rows))
 }
 
-pub(super) fn goal(task: &Value) -> String {
+pub(crate) fn goal(task: &Value) -> String {
     let mut goal = task["spec"].as_str().unwrap_or_default().to_owned();
     if task.get("criteria").is_some() && crate::sessions::start::open::can_brief(&goal) {
         let id = task["id"].as_str().unwrap_or_default();

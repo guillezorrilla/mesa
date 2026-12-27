@@ -861,6 +861,12 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     if let Some(g) = &goal {
         fields.insert("goal".into(), json!(g));
     }
+    // A worker can reach its start hook before the launch returns.
+    if o.worker
+        && let Some(task) = call.values.value("task")
+    {
+        fields.insert("task".into(), json!(task));
+    }
     if brief {
         fields.insert("brief".into(), json!(true));
     }

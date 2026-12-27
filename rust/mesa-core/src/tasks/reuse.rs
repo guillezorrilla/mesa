@@ -45,9 +45,13 @@ pub fn last_worktree(
         Err((_, message)) => return Some(Err(message)),
     };
     let reports = crate::profile::context::path_of(call, "reports");
-    let report = match crate::reports::ledger::read(Path::new(&reports)) {
-        Some(Ok(Some(ledger))) => ledger["explicit"][worker].clone(),
-        _ => Value::Null,
+    let report = if crate::sessions::record::privacy::protected(Path::new(&dir), worker) {
+        Value::Null
+    } else {
+        match crate::reports::ledger::read(Path::new(&reports)) {
+            Some(Ok(Some(ledger))) => ledger["explicit"][worker].clone(),
+            _ => Value::Null,
+        }
     };
     Some(Ok((worktree, paragraph(worker, attempt, &report))))
 }

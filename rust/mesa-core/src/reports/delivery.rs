@@ -298,6 +298,45 @@ pub fn due_dry(
     Some(due_now(&mine))
 }
 
+/// A child can quote a decision in an explicit report or in its final reply.
+pub(super) fn protect_parent(dir: &Path, parent: &str, reports: &[Value]) -> Option<()> {
+    if reports.iter().any(|report| {
+        report["child"]
+            .as_str()
+            .is_some_and(|id| crate::sessions::record::privacy::protected(dir, id))
+    }) {
+        crate::sessions::record::privacy::protect(dir, parent)?;
+    }
+    Some(())
+}
+
+/// Manual reads outside a Mesa window are the person's. Only the intended agent may see private news.
+pub(crate) fn visible(dir: &Path, child: &str, parent: Option<&str>) -> bool {
+    let Some(agent) = crate::profile::context::agent() else {
+        return true;
+    };
+    !crate::sessions::record::privacy::protected(dir, child)
+        || (parent == Some(&agent)
+            && crate::sessions::record::privacy::protect(dir, &agent).is_some())
+}
+
+/// Reports and terminal output can carry the same worker reply.
+pub(crate) fn filter_replies(
+    dir: &Path,
+    row: &mut serde_json::Map<String, Value>,
+    parent: Option<&str>,
+) {
+    const FIELDS: [&str; 4] = ["report", "lastReply", "finalReply", "lastOutput"];
+    if FIELDS.iter().any(|key| row.contains_key(*key))
+        && let Some(child) = row.get("id").and_then(Value::as_str)
+        && !visible(dir, child, parent)
+    {
+        for key in FIELDS {
+            row.shift_remove(key);
+        }
+    }
+}
+
 /// The parent's own hook or native queue takes the same guarded batch, once.
 pub(crate) fn handoff(
     call: &crate::cli::dispatch::Call,
@@ -320,8 +359,8 @@ pub(crate) fn handoff(
         &turn.records,
         turn.hold,
         parent,
-        |text, ids| {
-            if allowed(call, project, text) {
+        |text, ids, claimed| {
+            if allowed(call, project, text) && protect_parent(dir, parent, claimed).is_some() {
                 write(text, ids)
             } else {
                 Outcome::Retry
@@ -398,7 +437,7 @@ fn claim_at_hook(
     records: &[Value],
     hold: f64,
     parent: &str,
-    write: impl FnOnce(&str, &[&str]) -> Outcome,
+    write: impl FnOnce(&str, &[&str], &[Value]) -> Outcome,
 ) -> Option<Vec<Value>> {
     let Ok((pending, _)) = collect_all(file, events, records, hold)? else {
         return Some(Vec::new());
@@ -407,7 +446,8 @@ fn claim_at_hook(
         .into_iter()
         .filter(|r| r["parent"] == parent)
         .collect();
-    let ids: Vec<String> = fitting(due_now(&mine))?
+    let due = fitting(due_now(&mine))?;
+    let ids: Vec<String> = due
         .iter()
         .filter_map(|r| r["id"].as_str().map(str::to_owned))
         .collect();
@@ -424,7 +464,7 @@ fn claim_at_hook(
         if !handoff::checkpoint(file, state.clone(), &ids) {
             return None;
         }
-        match write(&text, &ids) {
+        match write(&text, &ids, &claimed) {
             Outcome::Accepted => Some((next, claimed)),
             Outcome::Retry => Some((state, Vec::new())),
             Outcome::Uncertain => None,

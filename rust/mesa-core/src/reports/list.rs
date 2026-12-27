@@ -51,7 +51,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
     let pending = crate::reports::delivery::due_now(&collected);
     let held: Vec<Value> = collected
         .into_iter()
-        .filter(|r| !pending.contains(r))
+        .filter(|r| !pending.contains(r) && visible(dir, r))
         .collect();
     let mut deliveries: Vec<Value> = Vec::new();
     if !pending.is_empty() {
@@ -220,6 +220,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
             };
             // A send refused as it said so itself (a view that could not open) typed nothing.
             let delivered = crate::cli::output::quietly(|| {
+                super::delivery::protect_parent(dir, parent, &claimed)?;
                 crate::sessions::input::idle_delivery::deliver_idle(call, row, &placement, what)
             });
             let mut delivery = delivered.unwrap_or_else(|| {
@@ -318,6 +319,14 @@ fn line(r: &Value) -> String {
     )
 }
 
+fn visible(dir: &Path, report: &Value) -> bool {
+    super::delivery::visible(
+        dir,
+        report["child"].as_str().unwrap_or_default(),
+        report["parent"].as_str(),
+    )
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let dir = PathBuf::from(crate::profile::context::path_of(call, "sessions"));
     if call.values.given("deliver") {
@@ -370,7 +379,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(read) => read,
         Err(failure) => return Some(failure.answer(call.json)),
     };
-    let mine = |r: &&Value| parent.is_none_or(|p| r["parent"] == p);
+    let mine = |r: &&Value| parent.is_none_or(|p| r["parent"] == p) && visible(&dir, r);
     let reports: Vec<Value> = reports.iter().filter(mine).cloned().collect();
     let mut questions: Vec<Value> = crate::reports::ledger::open_questions(&state)
         .filter(mine)
