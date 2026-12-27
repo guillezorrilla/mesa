@@ -86,7 +86,7 @@ export function RequirementsStep(props: {
                 <Button
                   size="sm"
                   data-testid="onboarding-install-hooks"
-                  disabled={acting || !hooks.data}
+                  disabled={acting || hooks.busy || !!hooks.error || !hooks.data}
                   onClick={() => void install()}
                 >
                   Install hooks

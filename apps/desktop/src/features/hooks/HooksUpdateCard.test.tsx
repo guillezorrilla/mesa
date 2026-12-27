@@ -60,6 +60,7 @@ async function render(needsUpdate: boolean, codexChanged = false) {
   const byTestId = await renderWithMesa(<App />, bridge);
   return {
     calls,
+    state,
     card: () => byTestId('hooks-update-card')[0],
     byTestId,
     dialog: () => byTestId('hooks-update-dialog')[0],
@@ -98,6 +99,18 @@ test('the card and Doctor preview outdated hooks and only confirmation installs 
 test('no card for hooks never installed or current ones (needsUpdate false)', async () => {
   const { card } = await render(false);
   expect(card()).toBeUndefined();
+});
+
+test('an update from the CLI clears the card and rechecks Doctor without installing', async () => {
+  const { card, dialog, calls, state } = await render(true);
+  state.needsUpdate = false;
+  const before = calls.length;
+  await click(button(card(), 'Update hooks'));
+  expect(dialog()?.textContent).toContain('Session hooks are up to date');
+  await click(button(dialog(), 'Done'));
+  expect(card()).toBeUndefined();
+  expect(calls.slice(before).some((args) => args[1] === 'doctor')).toBe(true);
+  expect(calls.some((args) => args[1] === 'hooks' && args[2] === 'install')).toBe(false);
 });
 
 test('closing the card hides it', async () => {

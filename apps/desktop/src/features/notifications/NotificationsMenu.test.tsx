@@ -77,10 +77,14 @@ test('an automation notice retains reconnect guidance and opens Automations', as
 });
 
 test('a Doctor notice explains itself and its fix runs, then Doctor rechecks', async () => {
+  const { data } = (await fakeBridge().bridge(['--json', 'hooks', 'status'])) as {
+    data: HooksStatus;
+  };
   let installed = false;
   let rechecks = 0;
   const { bridge, calls } = fakeBridge({
     notifications: () => envelope(installed ? [finished] : [hooks, finished]),
+    'hooks status': () => envelope({ ...data, installed }),
     'notifications read': (args) =>
       envelope(args.at(-1) === '--all' ? { count: 1 } : { id: args.at(-1), read: true }),
     'hooks install': () => {
@@ -115,6 +119,49 @@ test('a Doctor notice explains itself and its fix runs, then Doctor rechecks', a
   expect(calls.some((args) => args[2] === 'read' && args.at(-1) === '--all')).toBe(true);
   await click(button('Session turn finished'));
   expect(opened).toEqual(['aaaaaaaa']);
+});
+
+test('an install notice previews MCP cleanup and reconciles a CLI fix without writing', async () => {
+  const { data } = (await fakeBridge().bridge(['--json', 'hooks', 'status'])) as {
+    data: HooksStatus;
+  };
+  let fixed = false;
+  let rechecks = 0;
+  const { bridge, calls } = fakeBridge({
+    notifications: () => envelope(rechecks ? [] : [hooks]),
+    'hooks status': () =>
+      envelope(
+        fixed
+          ? data
+          : {
+              ...data,
+              antigravityMounts: { ...data.antigravityMounts, left: true },
+              needsUpdate: true,
+            },
+      ),
+  });
+  const byTestId = await renderWithMesa(
+    <NotificationsMenu
+      open
+      onOpenChange={() => {}}
+      onSession={() => {}}
+      onDoctor={() => {}}
+      onAutomations={() => {}}
+      onSettings={() => {}}
+      onRecheck={async () => {
+        rechecks++;
+      }}
+    />,
+    bridge,
+  );
+  await click(button('Enable hooks'));
+  expect(byTestId('hooks-update-dialog')[0]?.textContent).toContain('old MCP entries');
+  await click(button('Not now'));
+  fixed = true;
+  await click(button('Enable hooks'));
+  expect(rechecks).toBe(1);
+  expect(button('Enable hooks')).toBeUndefined();
+  expect(calls.some((args) => args[1] === 'hooks' && args[2] === 'install')).toBe(false);
 });
 
 test('a hook update notice keeps failures actionable and retries a failed recheck without reinstalling', async () => {

@@ -142,7 +142,7 @@ export function DoctorScreen({ doctor }: { doctor: CommandState<DoctorReport> })
                   onClick={() =>
                     hookAction === 'update' ? setUpdating(true) : change(`hooks.${hookAction}`)
                   }
-                  disabled={hooks.busy || acting}
+                  disabled={hooks.busy || acting || (hookAction === 'install' && !!hooks.error)}
                 >
                   {hookAction === 'update'
                     ? 'Update hooks'

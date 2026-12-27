@@ -1,6 +1,7 @@
 import type { DoctorReport, InboxFix, InboxItem } from '@mesa/core';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useToast, warningOf } from '@/components/status/Toast';
+import { hooksReady } from '@/features/hooks/hookAgents';
 import { codexReviewMessage, useUpdateHooks } from '@/features/hooks/useUpdateHooks';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand, useRun } from '@/lib/calls/useCommand';
@@ -66,7 +67,20 @@ export function useInbox(props: {
     await props.onRecheck();
     await inbox.refresh();
   };
-  const updateHooks = async () => {
+  const preview = async () => {
+    props.onOpenChange(false);
+    setUpdating(true);
+    return undefined;
+  };
+  const installHooks = async () => {
+    // The notice may predate a CLI change or describe an old MCP entry as an install.
+    const status = await run('hooks.status');
+    if (!status) return undefined;
+    if (status.needsUpdate) return preview();
+    if (hooksReady(status)) {
+      await recheck();
+      return undefined;
+    }
     const updated = await update();
     return updated && { data: updated.result, note: updated.codexReview };
   };
@@ -75,12 +89,8 @@ export function useInbox(props: {
     InboxFix,
     () => Promise<{ data: { warning?: string }; note?: string } | undefined>
   > = {
-    'hooks install': updateHooks,
-    'hooks update': async () => {
-      props.onOpenChange(false);
-      setUpdating(true);
-      return undefined;
-    },
+    'hooks install': installHooks,
+    'hooks update': preview,
     'vault init': async () => {
       const data = await run('vault.init');
       return data && { data };

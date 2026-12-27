@@ -247,7 +247,7 @@ export function SharedContents(props: {
             variant="outline"
             className="justify-self-start"
             data-testid="shared-install-hooks"
-            disabled={starting || hooks.busy || !hooks.data}
+            disabled={starting || hooks.busy || !!hooks.error || !hooks.data}
             onClick={() => void installHooks()}
           >
             Install hooks

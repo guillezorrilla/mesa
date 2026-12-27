@@ -1,21 +1,35 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
-import { useCommand, useCommandWhen } from '@/lib/calls/useCommand';
+import { useCommandWhen } from '@/lib/calls/useCommand';
 import { hooksReady } from './hookAgents';
 import { useUpdateHooks } from './useUpdateHooks';
 
 /** Read again on open: an inbox notice can outlive the problem it describes. */
 export function useHooksUpdateDialog(onRecheck?: () => Promise<void>) {
-  const hooks = useCommand('hooks.status');
+  const hooks = useCommandWhen(false, 'hooks.status');
+  const [opening, setOpening] = useState(true);
+  const { refreshEverywhere } = hooks;
+  useEffect(() => {
+    void refreshEverywhere().then(() => setOpening(false));
+  }, [refreshEverywhere]);
   const doctor = useCommandWhen(false, 'doctor.run');
   const update = useUpdateHooks();
   const { acting, act } = useAct();
   const [failure, setFailure] = useState<string>();
   const [installed, setInstalled] = useState<{ review?: string; warning?: string }>();
-  const busy = acting || hooks.busy;
+  const busy = opening || acting || hooks.busy;
   const current = hooksReady(hooks.data);
   const finished =
     !busy && !hooks.error && !!hooks.data && !hooks.data.needsUpdate && (!installed || current);
+  const recheck = () => {
+    doctor.forget();
+    return onRecheck ? onRecheck() : doctor.refreshEverywhere();
+  };
+  // A CLI update can have fixed the problem while the notice was visible.
+  const reconcile = useEffectEvent(recheck);
+  useEffect(() => {
+    if (finished && !installed) void reconcile();
+  }, [finished, installed]);
   const submit = () =>
     act(async () => {
       if (busy || finished) return;
@@ -31,11 +45,8 @@ export function useHooksUpdateDialog(onRecheck?: () => Promise<void>) {
       }
       // A read started before the write cannot verify it.
       hooks.forget();
-      doctor.forget();
-      await Promise.all([
-        hooks.refreshEverywhere(),
-        onRecheck ? onRecheck() : doctor.refreshEverywhere(),
-      ]);
+      if (hooks.error && !installed) await refreshEverywhere();
+      else await Promise.all([refreshEverywhere(), recheck()]);
     });
   return {
     status: hooks.data,

@@ -25,7 +25,7 @@ export function SessionHooks() {
           <Button
             size="sm"
             variant={ready ? 'ghost' : 'secondary'}
-            disabled={acting || !hooks.data}
+            disabled={acting || hooks.busy || !!hooks.error || !hooks.data}
             onClick={() =>
               void act(async () => {
                 const result = await run('hooks.install');

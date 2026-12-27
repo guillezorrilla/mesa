@@ -5,8 +5,7 @@ import type {
   SessionRecord,
 } from '@mesa/core';
 import { useState } from 'react';
-import { hookAgents } from '@/features/hooks/hookAgents';
-import { useCall, useCommandWhen } from '@/lib/calls/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 
 /** Session `id`'s record, read each time its details `open`. */
 export function useSessionDetails(id: string) {
@@ -35,11 +34,6 @@ export function useSessionDetails(id: string) {
       setLoading(false);
     });
   };
-  const conflict = record?.instructions.state === 'conflicting';
-  const hooks = useCommandWhen(conflict, 'hooks.status');
-  const needsUpdate =
-    conflict &&
-    hooks.data?.needsUpdate &&
-    hookAgents(hooks.data).some(({ agent, file }) => agent === record.agent && file.stale);
+  const needsUpdate = record?.instructions.fix === 'hooks update';
   return { record, error, loading, opened, open, needsUpdate };
 }
