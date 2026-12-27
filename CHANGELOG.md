@@ -2,6 +2,21 @@
 
 Each version's changes, newest first, in the [Keep a Changelog](https://keepachangelog.com/) style: Added, Changed and Fixed. Each user-visible pull request adds a change file under [changes/](changes/README.md), and `pnpm release:version` collects them into the version's section, which the release publishes as its notes and Mesa shows in its Notifications menu ([docs/release.md](docs/release.md)). To reword a note, edit its change file, not the bump pull request. Sections up to 0.2.11 were written from pull request titles and stay as they were.
 
+## 1.6.1 - 2026-12-27
+
+### Added
+
+- Chat can help you refine a draft, set a session goal, ask a side question, and browse MCP tools, memory, sessions, pins and changed files. See all shows the files recorded in a reply, even after the checkout changes. Chat restores the model and effort from a resumed Claude conversation when available. The side pane starts with horizontal tabs, and you can right-click to switch to vertical. (#1842)
+- In Session details, test a question against the project's vault passages without calling a model or changing the session. Open a saved note in Obsidian or try a failed capture again. (#1839)
+- Open a newly captured vault note to check a matching excerpt from the original conversation. Test recall can also find related English words on supported Macs and shows which words matched. (#1840)
+
+### Fixed
+
+- Long sessions open on your phone even when one line of terminal output is several megabytes. Send photos to Claude Code, Codex and Antigravity, and change the model and effort above the reply box in live Chat sessions. These changes need an updated Mac. With an older Mac, you can still send text when history is too large. (#1841)
+- Vault capture keeps another session's decision intact when a title matches. It skips exact repeats and leaves child reports and messages from other sessions out of the conversation it saves. (#1838)
+- Vault capture keeps your answers to Claude Code questions and skips command results so long command output no longer crowds out your messages or triggers capture on its own. The full output stays in session history. (#1837)
+- When you save a new decision or Mesa captures one, its project link now opens a project page even if you have never generated a brief. Existing pages stay untouched. (#1836)
+
 ## 1.6.0 - 2026-12-27
 
 ### Added

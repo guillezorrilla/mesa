@@ -837,10 +837,11 @@
 <li><code>--rationale &lt;string&gt;</code>: Keep this decision as a receipt: why it matters</li>
 </ul>
 <p>Example: <code>echo '{&quot;site&quot;:&quot;evidence&quot;,&quot;claim&quot;:&quot;the tests pass&quot;,&quot;evidence&quot;:&quot;Tests 12 passed (12)&quot;}' | mesa decisions evaluate</code></p>
-<h3 id="mesa-decisions-context"><code>mesa decisions context [query] [--session &lt;string&gt;]</code></h3>
+<h3 id="mesa-decisions-context"><code>mesa decisions context [query] [--session &lt;string&gt;] [--local]</code></h3>
 <p>A Mesa session's scoped context: its project's vault sources for the query (default: its goal), ranked when the Decision model is sure</p>
 <ul>
 <li><code>--session &lt;string&gt;</code>: The Mesa session, from outside its window; inside one, only its own</li>
+<li><code>--local</code>: Test exact and related terms locally without a network request or feedback</li>
 </ul>
 <p>Example: <code>mesa decisions context &quot;retry policy for the feed&quot;</code></p>
 <h3 id="mesa-decisions-advise"><code>mesa decisions advise &lt;site&gt; [--session &lt;string&gt;]</code></h3>
@@ -3334,8 +3335,11 @@
 <li><code>--cli</code>: Use the Obsidian CLI for a note when it is registered</li>
 </ul>
 <p>Example: <code>mesa vault open daily/2026-09-25</code></p>
-<h3 id="mesa-vault-read"><code>mesa vault read &lt;path&gt;</code></h3>
+<h3 id="mesa-vault-read"><code>mesa vault read &lt;path&gt; [--source]</code></h3>
 <p>Read one vault item: a note with its properties, links, and backlinks, or its preview; org:&lt;path&gt; is a note of your company's</p>
+<ul>
+<li><code>--source</code>: Show a verified local conversation excerpt for a captured note, outside agent sessions</li>
+</ul>
 <p>Example: <code>mesa vault read wiki/harbour-lights.md</code></p>
 <h3 id="mesa-vault-save-decision"><code>mesa vault save decision [--project &lt;string&gt;] --title &lt;string&gt; --decision &lt;string&gt; --rationale &lt;string&gt; [--probability &lt;string&gt;] [--confidence &lt;string&gt;] [--review &lt;string&gt;] [--supersedes &lt;string&gt;] [--session &lt;string&gt;]</code></h3>
 <p>Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing</p>
