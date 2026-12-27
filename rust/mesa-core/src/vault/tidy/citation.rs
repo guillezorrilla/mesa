@@ -26,10 +26,7 @@ pub(crate) fn preserve(
     body: &str,
 ) -> Result<(), Failure> {
     if let Some((was, original)) = previous
-        && was
-            .get("citations")
-            .and_then(Value::as_array)
-            .is_some_and(|c| !c.is_empty())
+        && super::cited(&Value::Object(was.clone()))
         && (original.trim() != body.trim()
             || was.get("type") != fields.get("type")
             || was.get("project") != fields.get("project"))

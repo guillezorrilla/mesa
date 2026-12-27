@@ -871,6 +871,39 @@ fn conflicting_sources_need_an_explicit_choice() {
     std::fs::remove_file(at(&live, adjacent_note)).unwrap();
     std::fs::remove_file(at(&live, latest)).unwrap();
     std::fs::remove_file(at(&live, repeated_path)).unwrap();
+    let limits = "wiki/decisions/limit.md";
+    let east = rule.replace("12:00", "12:02").replace(
+        "Check every 12 hours.\n\nWest\n\nCheck every 12 hours.",
+        "Limit 12\n\nWest\n\nLimit 6",
+    );
+    put(&live, repeated_path, 3, &east);
+    put(
+        &live,
+        limits,
+        1,
+        &note("decision", "", "# Limit\n\nCheck East.\n"),
+    );
+    run(&["vault", "cite", limits, repeated_path, "2"]);
+    put(
+        &live,
+        latest,
+        4,
+        &east
+            .replace("12:02", "12:03")
+            .replace("Limit 12", "Limit 8")
+            .replace("Limit 6", "Limit 12"),
+    );
+    let edited = reviews();
+    let limit = edited
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["path"] == limits)
+        .unwrap();
+    assert_eq!(limit["after"]["passage"], "Limit 8");
+    for path in [limits, latest, repeated_path] {
+        std::fs::remove_file(at(&live, path)).unwrap();
+    }
     let second = cite(DAILY, "dock", 6);
     let pair = reviews();
     assert_eq!(pair.as_array().unwrap().len(), 1);

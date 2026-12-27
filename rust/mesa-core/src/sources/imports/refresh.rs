@@ -503,7 +503,7 @@ fn import(
     };
     let recorded = match publish(action) {
         Ok(result) => result?,
-        Err(f) => return Some(Err(f)),
+        Err(f) => (Value::Null, Some(format!("no receipt: {}", f.message))),
     };
     // `imported`: a line per item, then how Write notes went.
     let cells: Vec<Vec<&str>> = imported
