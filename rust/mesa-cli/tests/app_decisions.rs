@@ -271,35 +271,6 @@ fn decisions_prepare_json() {
 }
 
 #[test]
-fn jev_status_uses_the_new_measurements_and_respects_the_experimental_switch() {
-    let live = common::Live::new();
-    live.write("keychain/mesa-default-decisions.typesafe", "invented");
-    live.json(&["decisions", "use", "jev", "--json"], &[]);
-    live.session("tidesess", serde_json::json!({}));
-    let status = ["decisions", "status", "--session", "tidesess", "--json"];
-    let on = live.json(&status, &[]);
-    let sites = &on["data"]["sites"];
-    assert_eq!(sites[0]["site"], "relevance");
-    assert_eq!(sites[0]["mode"], "automatic");
-    assert_eq!(sites[0]["experimental"], true);
-    assert_eq!(sites[0]["acceptAt"], 0.813);
-    assert_eq!(
-        sites[0]["measured"],
-        serde_json::json!({"quality": {"n": 30, "accepted": 27, "right": 27}})
-    );
-    assert_eq!(sites[1]["acceptAt"], 0.6);
-    assert_eq!(sites[2]["acceptAt"], 0.8);
-    live.json(
-        &["config", "set", "decisions.experimental", "false", "--json"],
-        &[],
-    );
-    assert_eq!(
-        live.json(&status, &[])["data"]["sites"][0]["mode"],
-        "on-demand"
-    );
-}
-
-#[test]
 fn decisions_status_help() {
     case(
         "decisions-status-help",

@@ -663,6 +663,7 @@ pub fn evaluate_with(
             .map(|r| r["evaluation"].clone());
         let mut made = match ready {
             Some(mut e) => {
+                e.as_object_mut()?.remove("experimental");
                 e["mode"] = json!(mode);
                 e["latencyMs"] = json!(0);
                 e["cached"] = json!(true);

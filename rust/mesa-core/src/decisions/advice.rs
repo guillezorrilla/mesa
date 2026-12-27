@@ -34,14 +34,14 @@ fn turn_seconds() -> u64 {
 }
 
 /// The model in use, or `None` when assistance is off for `session` (`off`).
-fn model_for(call: &Call, session: &Map<String, Value>) -> Option<String> {
-    let (model, _) = crate::decisions::status::model_of(call)?;
+fn model_for(call: &Call, session: &Map<String, Value>) -> Option<(String, bool)> {
+    let (model, opted) = crate::decisions::status::model_of(call)?;
     if model == "none" {
         return None;
     }
     let dir = crate::profile::context::path_of(call, "decisions");
     let state = crate::decisions::session_decisions::read(&dir, session["id"].as_str()?)?.ok()?;
-    (state.get("off") != Some(&Value::Bool(true))).then_some(model)
+    (state.get("off") != Some(&Value::Bool(true))).then_some((model, opted))
 }
 
 /// A JS string's last `n` UTF-16 units (`slice(-n)`).
@@ -64,7 +64,10 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
         .flatten()
         .map(crate::shared::formats::schema::js_trim)
         .find(|s| !s.is_empty())?;
-    let model = model_for(call, session)?;
+    let (model, opted) = model_for(call, session)?;
+    if crate::decisions::status::site_mode(&model, "relevance", opted).0 != "automatic" {
+        return None;
+    }
     let how = How {
         automatic: true,
         seconds,
@@ -81,8 +84,13 @@ pub fn advise(call: &Call, session: &Map<String, Value>, query: Option<&str>) ->
     let advice = top
         .filter(|_| evaluation["status"] == "accepted" && evaluation["answer"] != "none")
         .map(|top| {
+            let mode = if evaluation["experimental"] == true {
+                "automatic, experimental"
+            } else {
+                "automatic"
+            };
             let words = format!(
-                "Mesa decision advice for this prompt (automatic; advice only, it never acts): {}\n{} \"{}\": {}",
+                "Mesa decision advice for this prompt ({mode}; advice only, it never acts): {}\n{} \"{}\": {}",
                 context["advice"].as_str().unwrap_or_default(),
                 top["id"].as_str().unwrap_or_default(),
                 top["title"].as_str().unwrap_or_default(),
@@ -177,7 +185,7 @@ pub fn check_done(call: &Call, session: &Map<String, Value>, reply: &str) -> Opt
     if !crate::hooks::due::claims_done(reply) || agent == "terminal" {
         return None;
     }
-    let model = model_for(call, session)?;
+    let (model, _) = model_for(call, session)?;
     // sessionTranscript: an interactive session's native transcript.
     let native = session.get("agentSessionId").and_then(Value::as_str)?;
     if session.get("kind") != Some(&json!("interactive")) {
