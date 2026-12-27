@@ -4,6 +4,8 @@
 //! stopped by a signal, as the CLI passes no stop. One runs per profile (the lock), marked as the
 //! profile's listener with its version (phone-listener.json).
 
+#[cfg(test)]
+mod board_test;
 pub mod direct;
 pub mod row_files;
 pub mod rows;
@@ -29,7 +31,7 @@ use crate::profile::managed::rules;
 const FALLBACK_MS: i64 = 15_000;
 /// Changes come in bursts: one look for each.
 const DEBOUNCE_MS: i64 = 200;
-/// The least time between two looks the loop starts.
+/// Keep the slower pace for queue delivery and session detail when nobody watches the board.
 const GAP_MS: i64 = 2500;
 /// How long one wait of a rest lasts.
 const WAIT_MS: i64 = 250;
@@ -62,6 +64,53 @@ impl Live {
     /// What the rest compares: changes heard, and prompts not read yet.
     fn heard(&self) -> u64 {
         self.heard.load(SeqCst) + self.kept.nudges.load(SeqCst)
+    }
+
+    fn watching_board(&self) -> bool {
+        now() <= self.watch_until.load(SeqCst)
+    }
+
+    fn row_changed(&self, wake: impl FnOnce()) {
+        self.kept.stale();
+        self.heard.fetch_add(1, SeqCst);
+        if self.watching_board() {
+            wake();
+        }
+    }
+
+    /// A file event wakes a watching phone even just after a look. Check prompt nudges
+    /// and newly started watches on the usual short waits, measuring actual time elapsed.
+    fn wait_for_board(
+        &self,
+        seen: u64,
+        mut park: impl FnMut(Duration) -> Duration,
+        rest: impl FnOnce(i64),
+    ) {
+        let mut elapsed = Duration::ZERO;
+        while elapsed < Duration::from_millis(FALLBACK_MS as u64) {
+            if self.heard() != seen
+                && (self.watching_board() || elapsed >= Duration::from_millis(GAP_MS as u64))
+            {
+                break;
+            }
+            elapsed = park(Duration::from_millis(WAIT_MS as u64));
+        }
+        if self.heard() != seen {
+            rest(DEBOUNCE_MS);
+        }
+    }
+
+    /// Only read for a phone that listed rows lately, and only send what changed.
+    fn update(&self, read: impl FnOnce() -> Result<Vec<Value>, String>) -> Option<Value> {
+        let mut listed = self.listed.lock().ok()?;
+        let before = listed.as_ref()?;
+        if !self.watching_board() {
+            return None;
+        }
+        let rows = read().ok()?;
+        let changes = row_changes(before, &rows);
+        *listed = Some(rows);
+        changes
     }
 }
 
@@ -294,6 +343,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
     }
 
     let watching = {
+        let listener = std::thread::current();
         let (live, watches) = (live.clone(), watches.clone());
         crate::phone::serve::row_files::watch(
             &paths.events,
@@ -309,19 +359,15 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
                 if let Some(id) = &change.hooked {
                     live.kept.forget(id);
                 }
-                live.kept.stale();
-                live.heard.fetch_add(1, SeqCst);
+                live.row_changed(|| listener.unpark());
             },
         )
     };
 
-    let rest = |ms: i64, on_change: bool, seen: u64| {
+    let rest = |ms: i64| {
         // By the clock: on a busy Mac each short sleep runs over, and the sum far over.
         let started = Instant::now();
         while started.elapsed() < Duration::from_millis(ms as u64) {
-            if on_change && live.heard() != seen {
-                return;
-            }
             std::thread::sleep(Duration::from_millis(WAIT_MS.min(ms) as u64));
         }
     };
@@ -361,7 +407,9 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
             mailbox.connect();
         }
         let seen = live.heard();
-        watch(call, &live, &mailbox);
+        if let Some(update) = live.update(|| crate::phone::answer::board_rows(call, &live.kept)) {
+            let _ = mailbox.send(&update);
+        }
         // A look first, so a watched session's row is pushed as the board has it now.
         if watches.any() {
             let _ = live.kept.board(call);
@@ -376,13 +424,17 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
             FALLBACK_MS
         };
         if misses > 0 {
-            rest(longest, false, seen);
+            rest(longest);
         } else {
-            rest(GAP_MS, false, seen);
-            rest(FALLBACK_MS - GAP_MS, true, seen);
-            if live.heard() != seen {
-                rest(DEBOUNCE_MS, false, seen);
-            }
+            let started = Instant::now();
+            live.wait_for_board(
+                seen,
+                |timeout| {
+                    std::thread::park_timeout(timeout);
+                    started.elapsed()
+                },
+                rest,
+            );
         }
         slept = now() - rest_at > longest + DEBOUNCE_MS + WOKE_MS;
     };
@@ -413,28 +465,6 @@ fn row_changes(before: &[Value], after: &[Value]) -> Option<Value> {
     let moved = order != before.iter().map(id).collect::<Vec<_>>();
     (!rows.is_empty() || !gone.is_empty() || moved)
         .then(|| json!({"kind": "update", "rows": rows, "gone": gone, "order": order}))
-}
-
-/// The loop's `watch`: the rows that changed, to a phone that listed them lately.
-fn watch(call: &Call, live: &Live, mailbox: &Mailbox) {
-    let Ok(mut listed) = live.listed.lock() else {
-        return;
-    };
-    let Some(before) = listed.as_ref() else {
-        return;
-    };
-    if now() > live.watch_until.load(SeqCst) {
-        return;
-    }
-    let Ok(rows) = crate::phone::answer::board_rows(call, &live.kept) else {
-        return;
-    };
-    let changes = row_changes(before, &rows);
-    *listed = Some(rows);
-    drop(listed);
-    if let Some(update) = changes {
-        let _ = mailbox.send(&update);
-    }
 }
 
 /// Deliver one queued reply per session per pass. A session at work or waiting on a
