@@ -136,11 +136,8 @@ struct Model {
 }
 
 fn fetch(url: &str) -> Option<BTreeMap<String, Price>> {
-    let response = http::binary("GET", url, &[], None, 24 * 1024 * 1024, 5)?;
-    if response.status != 200 {
-        return None;
-    }
-    let providers: Providers = serde_json::from_slice(&response.body).ok()?;
+    let body = http::public_file(url, 24 * 1024 * 1024, 5)?;
+    let providers: Providers = serde_json::from_slice(&body).ok()?;
     let mut prices = BTreeMap::new();
     for (provider, anthropic) in [
         (providers.anthropic, true),

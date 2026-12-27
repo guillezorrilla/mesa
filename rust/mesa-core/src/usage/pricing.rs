@@ -214,8 +214,10 @@ impl Pricing {
         let downloaded = || {
             let price = self.catalog.prices.get(&alias)?;
             let rate = price.rate(size);
+            // One-hour writes use the input rate alone.
+            let short_writes = five.zip(hour).map_or(cache_write, |(five, _)| five);
             if (cache_read > 0.0 && rate.cache_read.is_none())
-                || (cache_write > 0.0 && rate.cache_write.is_none())
+                || (short_writes > 0.0 && rate.cache_write.is_none())
             {
                 return None;
             }

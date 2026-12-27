@@ -56,7 +56,7 @@ fn usage_prices_all_agents_from_one_catalog() {
         let mut feed = json!({
             "anthropic": {"models": {
                 "claude-tide-20261101": {"cost": {"input": 5, "output": 25}},
-                "claude-tide-20261201": {"cost": {"input": 3, "output": 15, "cache_read": 0.3, "cache_write": 4}}
+                "claude-tide-20261201": {"cost": {"input": 3, "output": 15, "cache_read": 0.3}}
             }},
             "openai": {"models": {"gpt-6.3-astra": {"cost": {"input": 7, "output": 35,
                 "tiers": [{"tier": {"type": "context", "size": 272000}, "input": 14, "output": 50}]}}}},
@@ -71,6 +71,7 @@ fn usage_prices_all_agents_from_one_catalog() {
         }
         Some((200, String::new(), feed.to_string().into_bytes()))
     });
+    common::prs::also(&live, "curl", "-q*) ;; *) exit 1 ;;");
     live.session(
         "tide0001",
         json!({"agent": "antigravity", "agentSessionId": "tide"}),
@@ -86,8 +87,12 @@ fn usage_prices_all_agents_from_one_catalog() {
             "nativeSessionId": "tide", "at": now, "tokens": {"input": 500000, "output": 0, "cacheRead": 0, "cacheWrite": 0}
         })
     };
+    // One-hour writes cost twice the input rate even without a short-write price.
+    let mut claude = row("claude", "claude-tide-20261201", "claude-transcript");
+    claude["tokens"] = json!({"input": 300000, "output": 0, "cacheRead": 0,
+        "cacheWrite": 100000, "cacheWrite5m": 0, "cacheWrite1h": 100000});
     let rows = [
-        row("claude", "claude-tide-20261201", "claude-transcript"),
+        claude,
         row("codex", "openai/gpt-6.3-astra", "codex-rollout"),
     ];
     live.write(
@@ -150,6 +155,14 @@ fn usage_prices_all_agents_from_one_catalog() {
     assert_eq!(partial["periods"]["7d"]["estimatedCostUsd"], 9.08);
     assert_eq!(partial["periods"]["7d"]["excluded"], 1);
     assert_eq!(usage(), partial);
+
+    let mut incomplete: Value =
+        serde_json::from_str(live.read(transcript).lines().next().unwrap()).unwrap();
+    incomplete["output_tokens"] = Value::Null;
+    live.write(transcript, &incomplete.to_string());
+    let reread = usage();
+    assert_eq!(reread["periods"]["7d"]["estimatedCostUsd"], 9.08);
+    assert_eq!(reread["periods"]["7d"]["excluded"], 1);
 }
 
 #[test]

@@ -180,6 +180,15 @@ fn antigravity<'a>(
             continue;
         };
         let tokens = |key: &str| count(entry.get(key)).map(|n| n as u64);
+        // A partial rewrite must not replace a good reading already in the ledger.
+        let (Some(input), Some(output), Some(cached)) = (
+            tokens("input_tokens"),
+            tokens("output_tokens"),
+            tokens("cache_read_tokens"),
+        ) else {
+            complete = false;
+            continue;
+        };
         rows.push(Row {
             id: format!("antigravity:{native}:{step}"),
             session: session.into(),
@@ -190,9 +199,9 @@ fn antigravity<'a>(
             source: "antigravity-transcript".into(),
             tier: None,
             tokens: Tokens {
-                input: tokens("input_tokens"),
-                output: tokens("output_tokens"),
-                cache_read: tokens("cache_read_tokens"),
+                input: Some(input),
+                output: Some(output),
+                cache_read: Some(cached),
                 cache_write: Some(0),
                 ..Tokens::default()
             },

@@ -210,7 +210,7 @@ pub fn binary(
         let from = format!("@{}", file.display());
         config.push(format!("data-binary = {}", quoted(&from)));
     }
-    bytes(config, max, seconds)
+    bytes(config, max, seconds, false)
 }
 
 /// The file at `url`, of at most `max` bytes and within `seconds`, wherever over https it is redirected.
@@ -221,17 +221,25 @@ pub fn download(url: &str, max: usize, seconds: u64) -> Option<Vec<u8>> {
         config.push(format!("proto = {}", quoted("=https")));
         config.push(format!("proto-redir = {}", quoted("=https")));
     }
-    bytes(config, max, seconds)
+    bytes(config, max, seconds, false)
+        .filter(|answer| answer.status == 200)
+        .map(|answer| answer.body)
+}
+
+/// A public download without redirects or credentials from the person's curl configuration.
+pub fn public_file(url: &str, max: usize, seconds: u64) -> Option<Vec<u8>> {
+    let config = options("GET", url, &[], "no-location");
+    bytes(config, max, seconds, true)
         .filter(|answer| answer.status == 200)
         .map(|answer| answer.body)
 }
 
 /// The answer to a request of `config`'s options, of at most `max` bytes and within `seconds`.
-fn bytes(mut config: Vec<String>, max: usize, seconds: u64) -> Option<Binary> {
+fn bytes(mut config: Vec<String>, max: usize, seconds: u64, ignore_config: bool) -> Option<Binary> {
     config.push(format!("max-filesize = {max}"));
     config.push(format!("max-time = {seconds}"));
     let input = config.join("\n") + "\n";
-    let (true, out) = curl(&input, seconds + 5, max as u64 + HEADS)?.ok()?? else {
+    let (true, out) = curl(&input, seconds + 5, max as u64 + HEADS, ignore_config)?.ok()?? else {
         return None;
     };
     let (status, headers, body) = parts(&out)??;
@@ -249,10 +257,15 @@ type Exit = Option<(bool, Vec<u8>)>;
 /// curl run with `options` on its stdin, for at most `seconds` and `most` bytes of output. While there is a Managed config the
 /// person's ~/.curlrc is not read, as it can name a proxy or turn certificate checks off; while that
 /// config is broken nothing is sent, and the error says why.
-fn curl(options: &str, seconds: u64, most: u64) -> Option<Result<Exit, String>> {
+fn curl(
+    options: &str,
+    seconds: u64,
+    most: u64,
+    ignore_config: bool,
+) -> Option<Result<Exit, String>> {
     let args: &[&str] = match crate::profile::managed::current() {
-        Ok(None) => &["-K", "-"],
-        Ok(Some(_)) => &["-q", "-K", "-"],
+        Ok(None) if !ignore_config => &["-K", "-"],
+        Ok(_) => &["-q", "-K", "-"],
         Err(broken) => return Some(Err(broken.message)),
     };
     crate::shared::process::run_bytes_at_most(CURL, args, seconds, Some(options), most).map(Ok)
@@ -308,7 +321,7 @@ fn sent(
     }
     let input = config.join("\n") + "\n";
     // undici gives up on a server silent for 300 s (headersTimeout, bodyTimeout): fetch failed.
-    let ran = match curl(&input, 300, u64::MAX)? {
+    let ran = match curl(&input, 300, u64::MAX, false)? {
         Ok(ran) => ran,
         Err(why) => return Some(Err(why)),
     };
