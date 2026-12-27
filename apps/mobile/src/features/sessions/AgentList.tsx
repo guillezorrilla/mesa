@@ -8,6 +8,7 @@ import { GroupHeader } from '@/components/GroupHeader';
 import { SessionRow } from '@/components/SessionRow';
 import { SwipeRow } from '@/components/SwipeRow';
 import { GateRow } from '../gates/GateRow';
+import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import type { Mac } from '../mac/macsContext';
 import { AgentFilters } from './AgentFilters';
 import {
@@ -87,7 +88,14 @@ export function AgentList({
                   name={several ? nameOf(one.mac) : undefined}
                 />
               </View>
-            ) : null,
+            ) : (
+              <UpdatedLine
+                key={one.mac}
+                at={one.keptAt}
+                name={several ? nameOf(one.mac) : undefined}
+                className="px-4"
+              />
+            ),
           )}
           <AgentFilters macs={macs} projects={projects} filter={shown} onChange={onFilter} />
         </View>

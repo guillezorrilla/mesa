@@ -1,14 +1,20 @@
 import { type PhoneDetail, REWATCH_MS, SESSION_REPLIES } from '@mesa/core/phone';
-import { startTransition, useState, useTransition } from 'react';
+import { startTransition, useEffect, useState, useTransition } from 'react';
+import { settled } from '@/lib/settled';
+import { useOnFocus } from '@/lib/useOnFocus';
 import { useRepeatWhileActive } from '@/lib/useRepeatWhileActive';
+import { useAskKept } from '../mac/kept/useAskKept';
 import type { MacLink } from '../mac/macLink';
-import { keepLast, tryCall } from '../mac/tryCall';
+import { keepLast, readQueue, tryCall } from '../mac/tryCall';
 import { useMac } from '../mac/useMac';
 import { useMacUpdates } from '../mac/useMacUpdates';
 import { useSessionWatch } from './useSessionWatch';
 
-/** A session's screen data as last read, and why the latest read failed: the last detail stays shown. */
-export type DetailRead = { detail?: PhoneDetail; error?: string };
+/**
+ * A session's screen data as last read, and why the latest read failed: the last detail stays
+ * shown. One kept from before this run of the app says when it was read (`keptAt`).
+ */
+export type DetailRead = { detail?: PhoneDetail; error?: string; keptAt?: number };
 
 /** How often an open session screen asks again when its Mac does not push it (an older Mac). */
 const EVERY_MS = 5000;
@@ -29,20 +35,30 @@ const read = async (
 /**
  * One session's detail as a promise to `use()`, as the Mac pushes it while the screen is open
  * (useSessionWatch), read again every minute; from an older Mac, read every 5 s and on its row's
- * update. `again` reads it now, after the phone changed it, `older` asks for more of its replies,
- * and `pushed` says whether the Mac pushes it.
+ * update. The session opened last shows its kept detail at once. `again` reads it now, after the
+ * phone changed it, `older` asks for more of its replies, and `pushed` says whether the Mac
+ * pushes it.
  */
 export function useSessionDetail(id: string) {
   const link = useMac();
+  useOnFocus(() => link.opened(id));
+  const [refresh] = useState(readQueue<DetailRead>);
+  useEffect(() => refresh.clear, [refresh]);
   const [count, setCount] = useState(PAGE);
-  const [detail, setDetail] = useState(() => read(link, id, PAGE));
+  const [kept] = useState(() => link.kept({ method: 'session', id }));
+  const [detail, setDetail] = useState(() =>
+    kept ? settled<DetailRead>({ detail: kept.result, keptAt: kept.at }) : read(link, id, PAGE),
+  );
   const [loadingOlder, startOlder] = useTransition();
   // The promise is made here, not in an updater: React may run an updater again while it
   // suspends, and each run would ask the Mac again.
-  const again = () => {
-    const next = read(link, id, count, detail);
-    startTransition(() => setDetail(next));
-  };
+  const again = () =>
+    refresh.ask(detail, (last) => {
+      const next = read(link, id, count, last);
+      startTransition(() => setDetail(next));
+      return next;
+    });
+  useAskKept(kept !== undefined, again);
   const older = () => {
     const more = Math.min(count + PAGE, SESSION_REPLIES.most);
     if (more === count || loadingOlder) return;
