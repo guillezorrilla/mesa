@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { FactList } from '@/components/lists/FactList';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import { Notice } from '@/components/status/Notice';
 import { said } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { useAct } from '@/lib/calls/useAct';
@@ -126,6 +127,7 @@ export function JoinLibraryDialog(props: {
         />
         <Muted size="xs">{about.means}</Muted>
       </div>
+      {about.missing && <Notice tone="warning" title={about.missing} />}
       {replaces && (
         <Muted size="xs">
           It is not a first invitation. Ask someone you know there, in person or by phone. Then join

@@ -25,10 +25,14 @@ const at = (tree: unknown, path: string) =>
     .split('.')
     .reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], tree);
 
-/** Whether the company's rules stop Mesa from asking Claude Code for a session's name. */
+/** Whether the company's rules stop Mesa from asking any agent for a session's name. */
 export function noNaming(company: Company | undefined) {
   const agents = company?.value('agents.allowed') as readonly string[] | undefined;
-  return company?.value('headless.enabled') === false || agents?.includes('claude') === false;
+  return (
+    company?.value('headless.enabled') === false ||
+    (agents !== undefined &&
+      !agents.some((agent) => ['claude', 'codex', 'antigravity'].includes(agent)))
+  );
 }
 
 /** The company, when it has a Managed config on this Mac. */

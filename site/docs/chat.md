@@ -1,0 +1,27 @@
+# Chat and Terminal
+
+Search a long conversation, open a tool call and inspect the file edits. Switch to Terminal when you want to drive the agent directly.
+
+## Inspect the work
+
+Use the Chat and Terminal controls or Cmd+Shift+J. If the agent is busy, wait for the turn to finish or confirm the interruption. In Chat, expand a group of steps, then a command to inspect the input and output the agent recorded. Review file changes in the side pane.
+
+## Check queued messages
+
+Open **Session actions** to check messages waiting for an agent hook. You can remove a message before delivery. If you see **Check delivery**, inspect the conversation before sending again.
+
+Messages and worker reports leave your Terminal draft untouched. Supported Codex terminals can receive messages while idle. Update the session hooks for delivery during a turn.
+
+## Keep your place
+
+Pin a message, quote the part you want to change or edit a queued prompt before delivery. Drafts and attachments stay with their session. On supported turns, start a new session from that point.
+
+## Search and navigate
+
+Use the magnifier or Cmd+F in Chat. Find searches the conversation, including earlier pages, Markdown source and tool text. Enter moves forward and Shift+Enter moves back. The count wraps at either end. A short excerpt shows a match even when the text is inside a closed step. Escape closes Find.
+
+The right margin shows the loaded turns. Hover or focus a mark to preview the prompt and reply. Long chats group turns into at most 45 marks. Move within a mark or use the arrow keys to visit individual turns. Use Up, Down, Home or End to choose a mark and Enter to jump. When a prompt scrolls above the window, the top line previews it. Click the prompt to jump back or use the chevron to read it without moving. Where you left off appears after your previous reading position when there is more to read.
+
+Open Chat settings beside Find to change the reading width, text size, timestamps, turn stats, expansion of steps and thinking, or any of the three navigation aids. Smooth streaming text shades the newest words as they arrive and respects Reduce Motion. Expand a reply's token count to inspect its usage breakdown. Choose Enter or Cmd+Enter to send. Shift+Enter always inserts a line break. Spellcheck follows its own switch.
+
+A Mermaid fence draws a diagram. Surround inline math with dollar signs or use a pair of dollar signs on each side of a display equation. Wrap lines on a code block applies to other blocks too. Widen table gives long cells room to scroll horizontally. The width choice applies to all tables in this profile on this device. Focus a link to inspect its destination. Open a local picture to enlarge it or open it in Files. Remote pictures stay links.

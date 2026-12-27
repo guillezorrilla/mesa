@@ -45,6 +45,7 @@ fn clip(text: &str, max: usize) -> String {
 /// stepLine: a step as its run lists it, with the workers its `mesa worker` call started.
 fn step_line(step: &Step, workers: Vec<String>) -> Value {
     let mut line = plain_step_line(step);
+    super::work::inspect(step, &mut line);
     if !workers.is_empty() {
         line["workers"] = json!(workers);
     }
@@ -53,7 +54,10 @@ fn step_line(step: &Step, workers: Vec<String>) -> Value {
 
 fn plain_step_line(step: &Step) -> Value {
     let (status, line) = match &step.kind {
-        StepKind::Thought { text } => ("done", crate::agents::reading::turns::first_line_of(text)),
+        StepKind::Thought { text } => (
+            step.status,
+            crate::agents::reading::turns::first_line_of(text),
+        ),
         StepKind::Edit {
             path,
             added,
@@ -123,6 +127,8 @@ fn run_sentence(steps: &[&Step]) -> String {
         .iter()
         .map(|&(key, n)| match key {
             "edit" => counted("Edited", edited.len(), "file", "files"),
+            "notice" => counted("Shared", n, "update", "updates"),
+            "answer" => counted("Answered", n, "question", "questions"),
             "thought" if n == 1 => "Thought".to_owned(),
             "thought" => format!("Thought {n} times"),
             "plan" if n == 1 => "Updated the plan".to_owned(),
@@ -160,7 +166,7 @@ fn run_sentence(steps: &[&Step]) -> String {
 }
 
 /// chatRun: a run of steps (time order) as one item, none when there are none.
-pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
+pub fn chat_run(steps: &[&Step], at: Option<&str>, live: bool) -> Option<Value> {
     let first = steps.first()?;
     let tools: Vec<Option<(&str, &str)>> = steps
         .iter()
@@ -170,12 +176,18 @@ pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
         })
         .collect();
     let workers = crate::sessions::native::worker_starts::by_step(&tools);
+    let mut lines = steps
+        .iter()
+        .zip(workers)
+        .map(|(s, w)| step_line(s, w))
+        .collect::<Vec<_>>();
+    super::work::group(&mut lines, live);
     let mut run = json!({
         "id": format!("steps:{}", first.id),
         "at": at,
         "text": run_sentence(steps),
         "from": "steps",
-        "steps": steps.iter().zip(workers).map(|(s, w)| step_line(s, w)).collect::<Vec<_>>(),
+        "steps": lines,
     });
     // sumFileEdits: one per file, its lines summed, in first-edit order.
     let mut edits: Vec<(String, usize, usize)> = Vec::new();
@@ -186,6 +198,7 @@ pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
             removed,
             ..
         } = &step.kind
+            && step.status != "failed"
         {
             match edits.iter_mut().find(|e| &e.0 == path) {
                 Some(e) => {
@@ -210,24 +223,29 @@ pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
 /// of the reply it led to, or `dated` by its own last step.
 fn chat_messages(read: &Responses, count: usize, dated: bool) -> Option<(Vec<Value>, bool)> {
     let run_before = |newer: usize, at: Option<&str>| {
-        let mut steps: Vec<&Step> = read
-            .steps
+        // Responses groups steps and prompts by increasing number of newer replies.
+        let start = read.steps.partition_point(|(_, n)| *n < newer);
+        let mut steps: Vec<&Step> = read.steps[start..]
             .iter()
-            .filter(|(_, n)| *n == newer)
+            .take_while(|(_, n)| *n == newer)
             .map(|(s, _)| s)
             .collect();
         steps.reverse();
         let own = steps.last().and_then(|step| step.at.as_deref());
-        chat_run(&steps, if dated { own } else { at })
+        chat_run(
+            &steps,
+            if dated { own } else { at },
+            newer == 0 && steps.iter().any(|s| s.status == "running"),
+        )
     };
     let said_before = |newer: usize| -> Option<Vec<Value>> {
         // Prompts first, then commands, as the two lists are; then by time, newest first.
-        let mut said: Vec<&Said> = read
-            .said
+        let start = read.said.partition_point(|s| s.newer < newer);
+        let mut said: Vec<&Said> = read.said[start..]
             .iter()
-            .filter(|s| s.newer == newer && !s.command)
-            .chain(read.said.iter().filter(|s| s.newer == newer && s.command))
+            .take_while(|s| s.newer == newer)
             .collect();
+        said.sort_by_key(|s| s.command);
         said.sort_by(|a, b| {
             let (a, b) = (a.at.as_deref().unwrap_or(""), b.at.as_deref().unwrap_or(""));
             crate::shared::text::collate::locale_cmp(b, a)
@@ -236,7 +254,7 @@ fn chat_messages(read: &Responses, count: usize, dated: bool) -> Option<(Vec<Val
             said.into_iter()
                 .map(|s| {
                     let from = if s.command { "command" } else { "you" };
-                    let mut m = message(&s.revision, s.at.as_deref(), &s.text, from);
+                    let mut m = message(&s.source, s.at.as_deref(), &s.text, from);
                     if let Some(output) = &s.output {
                         if let Some(report) = s
                             .command
@@ -260,16 +278,42 @@ fn chat_messages(read: &Responses, count: usize, dated: bool) -> Option<(Vec<Val
     let mut items: Vec<Value> = run_before(0, None).into_iter().collect();
     items.extend(said_before(0)?);
     for (index, row) in read.rows.iter().take(count).enumerate() {
-        items.push(message(
-            &row.revision,
-            row.at.as_deref(),
-            &row.text,
-            "agent",
-        ));
+        let mut item = message(&row.source, row.at.as_deref(), &row.text, "agent");
+        if !row.footer.is_null() {
+            item["footer"] = row.footer.clone();
+        }
+        items.push(item);
         items.extend(run_before(index + 1, row.at.as_deref()));
         items.extend(said_before(index + 1)?);
     }
     Some((items, read.rows.len() > count))
+}
+
+/// The prompt owns its turn, even if several replies follow. At a page boundary the prompt
+/// can be outside the window, in which case keep the item's own stable key.
+pub(crate) fn identify(items: &mut Vec<Value>) {
+    // Repeated terminal errors can arrive without a new prompt. Never fold across work or input.
+    items.dedup_by(|next, first| {
+        if first["from"] != "agent"
+            || next["from"] != "agent"
+            || !first["footer"]["error"].is_string()
+            || first["footer"]["error"] != next["footer"]["error"]
+            || first["text"] != next["text"]
+        {
+            return false;
+        }
+        let count = first["footer"]["repeated"].as_u64().unwrap_or(1) + 1;
+        first["footer"] = next["footer"].clone();
+        first["footer"]["repeated"] = json!(count);
+        true
+    });
+    let mut turn = None;
+    for item in items {
+        if matches!(item["from"].as_str(), Some("you" | "command")) {
+            turn = Some(item["id"].clone());
+        }
+        item["turnId"] = turn.clone().unwrap_or_else(|| item["id"].clone());
+    }
 }
 
 /// What `mesa chat` read: the session's record, its transcript's chat (oldest first, before any
@@ -301,6 +345,35 @@ fn unread(json: bool, id: &str, what: &str) -> ExitCode {
     crate::cli::output::fail(json, "internal", &message)
 }
 
+/// Read through one extra reply to tell whether there is another page. A long tool result
+/// or post-fork traffic can fill the initial tail. Without a page size keep the caller's
+/// byte limit (a bounded share, or the whole transcript for Find).
+fn read_page(
+    record: &Map<String, Value>,
+    id: &str,
+    count: Option<usize>,
+    json: bool,
+    mut bytes: u64,
+    before: Option<&str>,
+) -> Option<Result<Responses, ExitCode>> {
+    let limit = match (count, before) {
+        (Some(n), None) => n + 1,
+        _ => usize::MAX,
+    };
+    loop {
+        let page = crate::sessions::native::responses::read_last(record, id, limit, json, bytes)?;
+        let Ok(read) = &page else { return Some(page) };
+        let mut replies = read
+            .rows
+            .iter()
+            .filter(|row| before.is_none_or(|cut| row.at.as_deref().is_some_and(|at| at < cut)));
+        if !read.truncated || count.is_none_or(|n| replies.nth(n).is_some()) {
+            return Some(page);
+        }
+        bytes = bytes.saturating_mul(2);
+    }
+}
+
 /// The newest `count` replies of session `id` and what is among them, from the last `bytes` of its
 /// transcript; `Err` when refused, printed.
 pub(crate) fn chat_of(
@@ -312,9 +385,9 @@ pub(crate) fn chat_of(
 ) -> Result<Chat, ExitCode> {
     let json = call.json;
     let unread = |what: &str| unread(json, id, what);
-    let limit = count.saturating_add(1);
-    let mut read = crate::sessions::native::responses::read_last(record, id, limit, json, bytes)
-        .ok_or_else(|| unread("transcript"))??;
+    let size = (count != usize::MAX).then_some(count);
+    let mut read =
+        read_page(record, id, size, json, bytes, None).ok_or_else(|| unread("transcript"))??;
     let structured = record.get("view") == Some(&json!("structured"));
     let journal = if structured {
         let file = crate::sessions::host::session::journal_file(call, id);
@@ -335,9 +408,12 @@ pub(crate) fn chat_of(
     let mut unavailable = read.unavailable;
     if !more && let Some(from) = forked_from(call, record) {
         let first = messages.iter().find_map(|m| m["at"].as_str());
-        let started = record.get("startedAt").and_then(Value::as_str);
+        let started = record
+            .get("forkCut")
+            .or_else(|| record.get("startedAt"))
+            .and_then(Value::as_str);
         let cut = first.into_iter().chain(started).min().unwrap_or_default();
-        let left = count.saturating_sub(read.rows.len());
+        let left = size.map(|n| n.saturating_sub(read.rows.len()));
         let (mut earlier, older) =
             before_fork(call, &from, cut, left, bytes).ok_or_else(|| unread("transcript"))??;
         if !earlier.is_empty() {
@@ -358,6 +434,9 @@ pub(crate) fn chat_of(
         (messages, suggestion) =
             crate::sessions::host::live_chat::fold(call, record, &lines, &history)
                 .ok_or_else(|| unread("journal"))??;
+    }
+    if !structured {
+        identify(&mut messages);
     }
     let nothing = messages.is_empty();
     Ok(Chat {
@@ -398,13 +477,11 @@ fn before_fork(
     call: &Call,
     from: &Map<String, Value>,
     cut: &str,
-    count: usize,
+    count: Option<usize>,
     bytes: u64,
 ) -> Option<Result<(Vec<Value>, bool), ExitCode>> {
     let id = from.get("id").and_then(Value::as_str).unwrap_or_default();
-    let read =
-        crate::sessions::native::responses::read_last(from, id, usize::MAX, call.json, bytes)?;
-    let read = match read {
+    let read = match read_page(from, id, count, call.json, bytes, Some(cut))? {
         Ok(read) => read,
         Err(code) => return Some(Err(code)),
     };
@@ -412,7 +489,9 @@ fn before_fork(
     items.reverse();
     items.retain(|m| m["at"].as_str().is_some_and(|at| at < cut));
     let replies = items.iter().filter(|m| m["from"] == "agent").count();
-    if replies > count {
+    if let Some(count) = count
+        && replies > count
+    {
         let mut drop = replies - count;
         let kept = items.iter().position(|m| {
             let past = drop == 0;
@@ -426,9 +505,18 @@ fn before_fork(
         return Some(Ok((items, read.truncated && bytes < u64::MAX)));
     };
     let first = items.first().and_then(|m| m["at"].as_str());
-    let started = from.get("startedAt").and_then(Value::as_str);
+    let started = from
+        .get("forkCut")
+        .or_else(|| from.get("startedAt"))
+        .and_then(Value::as_str);
     let cut = first.into_iter().chain(started).min().unwrap_or_default();
-    let (mut all, older) = match before_fork(call, &further, cut, count - replies, bytes)? {
+    let (mut all, older) = match before_fork(
+        call,
+        &further,
+        cut,
+        count.map(|limit| limit - replies),
+        bytes,
+    )? {
         Ok(earlier) => earlier,
         Err(code) => return Some(Err(code)),
     };
@@ -443,6 +531,7 @@ fn read_chat(call: &Call) -> Result<Read, ExitCode> {
     let id = call.arg("session");
     let unread = |what: &str| unread(json, id, what);
     let count = match call.values.value("count") {
+        Some("all") => usize::MAX,
         // wholeNumber: a safe integer of digits.
         Some(value) => match crate::sessions::record::lookups::whole(value) {
             Some(n) => usize::try_from(n).unwrap_or(usize::MAX - 1),
@@ -469,9 +558,27 @@ fn read_chat(call: &Call) -> Result<Read, ExitCode> {
         &record,
         id,
         count,
-        crate::agents::reading::turns::TAIL,
+        if count == usize::MAX {
+            u64::MAX
+        } else {
+            crate::agents::reading::turns::TAIL
+        },
     )?;
     let mut data = json!({"messages": messages, "count": messages.len(), "more": more});
+    if record.get("view").and_then(Value::as_str) == Some("structured") {
+        let queue =
+            crate::sessions::input::chat::queue(&crate::sessions::input::chat::path(call, id))
+                .map_err(|e| e.answer(json))?;
+        if queue.as_array().is_some_and(|q| !q.is_empty()) {
+            data["queue"] = queue;
+        }
+        data["delivery"] = match record["agent"].as_str() {
+            Some("codex") => json!("steer"),
+            Some("claude") => json!("midTurn"),
+            _ => json!("next"),
+        };
+        data["profile"] = json!(crate::profile::context::current(call));
+    }
     if let Some(why) = unavailable {
         data["unavailable"] = json!(why);
     }
@@ -550,6 +657,7 @@ mod tests {
                 target: String::new(),
                 output: String::new(),
             },
+            inspect: Default::default(),
             at: None,
         };
         let script = tool("script");

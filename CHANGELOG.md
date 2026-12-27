@@ -2,6 +2,42 @@
 
 Each version's changes, newest first, in the [Keep a Changelog](https://keepachangelog.com/) style: Added, Changed and Fixed. Each user-visible pull request adds a change file under [changes/](changes/README.md), and `pnpm release:version` collects them into the version's section, which the release publishes as its notes and Mesa shows in its Notifications menu ([docs/release.md](docs/release.md)). To reword a note, edit its change file, not the bump pull request. Sections up to 0.2.11 were written from pull request titles and stay as they were.
 
+## 1.5.0 - 2026-12-27
+
+### Added
+
+- Chat keeps drafts and attachments between sessions and lets you edit or cancel queued prompts. You can copy, quote and pin messages, see reply details and start a new session from a supported turn. (#1776)
+- Use Cmd+F to find earlier messages in Chat, jump between prompts in the margin and pick up where you left off. Chat settings let you change the reading width, text size and send shortcut, and replies now show diagrams and math inline. (#1775)
+- In Chat, open a tool call to inspect its input, output and file changes. Follow the agent's thinking and checklist when available, and see when a command has gone quiet. (#1772)
+- Cloud logs follows your Mesa default agent. Use the menu beside Query library to choose Claude Code, Codex or Antigravity for questions, summaries, query drafts and fixes without changing your default. (#1792)
+- Session agent icons: session cards, worker rows, archived sessions, project session lists, the session header, and the session switcher now show a subtle Claude, Codex, or Antigravity icon so you can tell which agent each session runs at a glance. (#1758)
+
+### Changed
+
+- Automations now shows each rule beside its run history. Use Needs you to find approvals, failures and held runs, then open a bot's schedule or resume it from the same screen. (#1770)
+- Chat previews prompts and replies in the turn minimap. Expand a pinned prompt without leaving your place, inspect token usage under a reply, and keep your table width and streaming preferences across chats. (#1787)
+- Cloud logs now has two tabs above the shared filters. Open Error Reporting for grouped failures or Logs Explorer for individual entries. The Query library keeps saved views and recent Asks together. (#1774)
+- Joining a Company library with signed approvals and taking new versions are faster, especially when several versions arrive together. (#1777)
+- Error Reporting shows the first and last time each error appeared alongside its event count. View in Logs Explorer opens the matching entries directly from the error heading. (#1781)
+- Ask Claude about an error and read the answer in Error Reporting. When you open its entries in Logs Explorer, Back to error returns to the same group and filters. (#1783)
+- Cloud logs spells out Environment in setup and filters. Logs Explorer explains when a question goes to Claude and how to search for the same words literally. (#1786)
+- Logs Explorer labels the timeline, fields and results and shows the number of errors in the chart. Select one or more entries and choose Explain selection to draft a question in the search field. (#1782)
+- Cloud logs now offers Google Cloud sign-in during project selection and distinguishes missing access from a signed-out account. Empty results suggest which filters to change. (#1784)
+- Logs Explorer now lets you search by text, set a minimum severity or ask Claude a question in one place. Open Show query for the exact filter, or use the Query library to run a recent or suggested query. (#1779)
+- PR reviews now ask for the project's review skill using the selected agent's syntax. If the skill is absent, Mesa asks for native review. The agent is asked to report an incomplete review before leaving any comments. (#1795)
+- Explore Mesa with new screenshots, search the guides and CLI commands at mesaai.dev/docs, and read the notes for each release at mesaai.dev/changelog. (#1794)
+
+### Fixed
+
+- Automatic session naming now asks the session's own agent (Claude Code, Codex or Antigravity CLI) using a fast low-cost configuration, and falls back to another allowed agent when that one is not installed or fails. (#1761)
+- Company library history now keeps the links and confirmed approvals for the pull requests Bitbucket returned and lists any it could not read. (#1780)
+- Chat keeps your agent's permission mode, model and effort when you switch views, wake or resume a session. If Codex asks a question while an approval is waiting, answering it brings the approval back. (#1773)
+- Child sessions and workers now use the parent's coding agent by default. The New worker dialog shows its models. Explicit agent choices and bot settings still take priority. (#1771)
+- The Session Board now follows renames in Codex. A name you set in Mesa still takes priority. (#1762)
+- Messages and child reports no longer type into your agent's Terminal or submit your draft. Supported Codex Terminals can receive messages while idle. Update Mesa's hooks for mid-turn delivery. Session actions shows messages waiting for a turn or needing a delivery check. (#1785)
+- Mesa skips GitHub pull request lookups when you open session details or check session states in the ticket list. Overlapping Session Board refreshes share one lookup. (#1791)
+- Switching to Chat works right after starting an Antigravity or Codex session, before sending the first message, and switching back to Terminal works before any message is sent too. (#1759)
+
 ## 1.4.2 - 2026-12-26
 
 ### Added

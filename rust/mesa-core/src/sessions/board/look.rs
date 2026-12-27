@@ -17,6 +17,7 @@ use crate::sessions::board::faro::{self, Signals, Window, ms};
 use crate::sessions::board::line_counts::{keep_line_counts, line_counts};
 use crate::sessions::board::pull_requests::pull_requests;
 use crate::sessions::board::successors::parents_now;
+use crate::sessions::native::history;
 use crate::sessions::window::tmux::Failed;
 
 const RECENT_MS: i64 = 24 * 60 * 60 * 1000;
@@ -31,18 +32,37 @@ enum Write {
     Record(String, Value),
     /// sessions/listing.json, as keptListing writes it.
     Listing(String),
-    /// pr-branches.json's value (withPullRequests' saveCache).
-    Prs(Value),
+}
+
+enum View {
+    Cards,
+    States,
+    Delivery,
 }
 
 /// The rows of `mesa sessions` in `scope` (board, all or archived), as boardLook gives them, or
 /// the tmux failure that fails the look.
 pub fn rows(call: &Call, scope: &str) -> Option<Result<Vec<Value>, Failed>> {
-    look(call, scope, true)
+    look(call, scope, true, View::Cards)
+}
+
+/// All sessions for callers that need their current state but never display a PR.
+pub(crate) fn states(call: &Call) -> Option<Result<Vec<Value>, Failed>> {
+    look(call, "all", true, View::States)
+}
+
+/// Delivery must never read pane contents or save a placement based on incomplete signals.
+pub fn delivery(call: &Call) -> Option<Result<Vec<Value>, Failed>> {
+    look(call, "board", false, View::Delivery)
 }
 
 /// One look; with `reconcile`, the exits and queued starts it finds due follow it.
-fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, Failed>> {
+fn look(
+    call: &Call,
+    scope: &str,
+    reconcile: bool,
+    view: View,
+) -> Option<Result<Vec<Value>, Failed>> {
     let registry_file = crate::profile::context::path(call, "registry")?;
     let registry = match crate::projects::registry::registry_read(Path::new(&registry_file)) {
         Ok(registry) => registry,
@@ -259,6 +279,9 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             || ["done", "failed", "stopped"]
                 .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
     };
+    let codex_index = history::codex_home(&home).join("session_index.jsonl");
+    // A delivery must never capture a pane, including other sessions in this look.
+    let screens = (!matches!(view, View::Delivery)).then_some(socket.as_str());
     let mut managed = Vec::new();
     for found in &in_scope {
         let id = found["id"].as_str()?.to_owned();
@@ -269,9 +292,10 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
             .map(|(_, k)| k.clone())
             .unwrap_or_default();
         let (mut row, saved) = if found["agent"] == "terminal" {
-            terminal_row(found, window, &kids, &now, now_ms, &socket, &mut events)?
+            terminal_row(found, window, &kids, &now, now_ms, screens, &mut events)?
         } else {
             let seen = Seen {
+                codex_index: &codex_index,
                 listed_as: listed_as.get(&id),
                 read: read.get(&id).map(String::as_str),
                 supervise,
@@ -282,7 +306,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
                 &kids,
                 &now,
                 now_ms,
-                &socket,
+                screens,
                 &mut events,
                 &priority,
                 seen,
@@ -367,6 +391,10 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         }
         managed.push(row);
     }
+    if matches!(view, View::Delivery) {
+        // Placements without screen signals must never replace the board's own state.
+        return Some(Ok(managed));
+    }
     // ends.board: a row over by this look records its exit (receipts, the pane-died signal), and a
     // queued session whose wait is over starts, once this look's writes are done.
     // Rows this look found over, their exits recorded once its writes are done.
@@ -428,10 +456,11 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         });
     }
     let (rows, counted) = line_counts(call, &root, &registry, config.is_some(), managed)?;
-    let (rows, prs) = pull_requests(&root, &registry, rows, now_ms);
-    if let Some(prs) = prs {
-        writes.push(Write::Prs(prs));
-    }
+    let rows = if matches!(view, View::Cards) {
+        pull_requests(&root, &registry, rows, now_ms)
+    } else {
+        rows
+    };
     let (latest, asking) = match crew_reports(call)? {
         Ok(reports) => reports,
         Err(failure) => return Some(Err(failure.into())),
@@ -456,7 +485,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         *row = crate::shared::formats::js_json::normalize(row);
     }
     if late.is_some() {
-        writes.retain(|write| matches!(write, Write::Prs(_)));
+        writes.clear();
     }
     // Every write. A file another process holds locked is not waited for or written (store.update
     // with wait: false): this look still shows what it learned, and the next one tries again.
@@ -464,7 +493,6 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         let file = match &write {
             Write::Record(id, _) => sessions.join(format!("{id}.json")),
             Write::Listing(_) => listing_file.clone(),
-            Write::Prs(_) => root.join("pr-branches.json"),
         };
         match write {
             Write::Listing(text) => {
@@ -480,12 +508,6 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
                     let mut next = raw.clone();
                     merge_into(&mut next, before, &value);
                     crate::shared::state::Change::Next(Value::Object(next), ())
-                });
-            }
-            Write::Prs(value) => {
-                let value = crate::shared::formats::js_json::normalize(&value);
-                let _ = crate::shared::state::change_json_now::<(), ()>(&file, |_| {
-                    crate::shared::state::Change::Next(value, ())
                 });
             }
         }
@@ -513,7 +535,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         }
     }
     if changed {
-        look(call, scope, false)
+        look(call, scope, false, view)
     } else {
         Some(Ok(rows))
     }
@@ -751,6 +773,7 @@ struct Learned<'a> {
 /// What one look saw of a session beside its window: the process the listing names for it, and
 /// the agent session id read for an agent that picks its own.
 struct Seen<'a> {
+    codex_index: &'a Path,
     listed_as: Option<&'a Value>,
     read: Option<&'a str>,
     /// The supervising model and the placements file, when a model places unsure rows.
@@ -852,44 +875,71 @@ fn own_session_ids(
         let Ok(folder) = crate::sessions::start::launch::folder_of(r.as_object()?, path) else {
             continue;
         };
-        if r["agent"] == "antigravity" {
-            let log = logs.join(format!("{}.agy.log", r["id"].as_str()?));
-            let found = crate::hooks::antigravity::first_conversation(log.to_str()?)
-                .filter(|id| !held.contains(id));
-            if let Some(id) = found {
-                held.insert(id.clone());
-                read.insert(r["id"].as_str()?.to_owned(), id);
-            }
-            continue;
-        }
-        let since = ms(r["startedAt"].as_str()?)?;
-        let until = match r["endedAt"].as_str() {
-            Some(at) => ms(at)?,
-            None => i64::MAX,
-        };
-        let mut best: Option<(i64, String)> = None;
-        for t in crate::sessions::native::history::conversations_codex(home, since)? {
-            let (Some(start), Some(Some(cwd))) = (
-                ms(&t.started_at),
-                crate::sessions::native::history::plain(Some(t.cwd)),
-            ) else {
-                continue;
-            };
-            let within = start >= since && start < until;
-            if cwd == folder
-                && within
-                && !held.contains(&t.id)
-                && best.as_ref().is_none_or(|(b, _)| start > *b)
-            {
-                best = Some((start, t.id));
-            }
-        }
-        if let Some((_, id)) = best {
+        if let Some(id) = find_own_id(home, logs, r.as_object()?, &folder, &held) {
             held.insert(id.clone());
             read.insert(r["id"].as_str()?.to_owned(), id);
         }
     }
     Some(read)
+}
+
+/// The unrecorded conversation id of one Codex or Antigravity session `r` in `folder`, skipping
+/// every id in `held`.
+fn find_own_id(
+    home: &str,
+    logs: &Path,
+    r: &Map<String, Value>,
+    folder: &str,
+    held: &HashSet<String>,
+) -> Option<String> {
+    let text = |k: &str| r.get(k).and_then(Value::as_str);
+    if text("agent") == Some("antigravity") {
+        let log = logs.join(format!("{}.agy.log", text("id")?));
+        return crate::hooks::antigravity::first_conversation(log.to_str()?)
+            .filter(|id| !held.contains(id));
+    }
+    if text("agent") != Some("codex") {
+        return None;
+    }
+    let since = ms(text("startedAt")?)?;
+    let until = match text("endedAt") {
+        Some(at) => ms(at)?,
+        None => i64::MAX,
+    };
+    let mut best: Option<(i64, String)> = None;
+    for t in crate::sessions::native::history::conversations_codex(home, since)? {
+        let (Some(start), Some(Some(cwd))) = (
+            ms(&t.started_at),
+            crate::sessions::native::history::plain(Some(t.cwd)),
+        ) else {
+            continue;
+        };
+        let within = start >= since && start < until;
+        if cwd == folder
+            && within
+            && !held.contains(&t.id)
+            && best.as_ref().is_none_or(|(b, _)| start > *b)
+        {
+            best = Some((start, t.id));
+        }
+    }
+    best.map(|(_, id)| id)
+}
+
+/// The unrecorded conversation id of one Codex or Antigravity session `record` in `folder`,
+/// skipping any id already held by another record in `sessions`.
+pub(crate) fn own_session_id(
+    home: &str,
+    logs: &Path,
+    sessions: &Path,
+    record: &Map<String, Value>,
+    folder: &str,
+) -> Option<String> {
+    let held: HashSet<String> = crate::sessions::record::store::readable(sessions)?
+        .into_iter()
+        .filter_map(|r| r.get("agentSessionId")?.as_str().map(str::to_owned))
+        .collect();
+    find_own_id(home, logs, record, folder, &held)
 }
 
 /// foreign.ts `foreignRow`: a listed session no record runs, its project from its folder and its
@@ -963,7 +1013,7 @@ fn terminal_row(
     kids: &[String],
     now: &str,
     now_ms: i64,
-    socket: &str,
+    socket: Option<&str>,
     events: &mut Events,
 ) -> Option<(Value, Option<Value>)> {
     let id = found["id"].as_str()?;
@@ -997,7 +1047,7 @@ fn terminal_row(
         (next, Some(saved))
     };
     let tail = if window.is_some() && !ended {
-        capture(socket, found)
+        socket.and_then(|socket| capture(socket, found))
     } else {
         None
     };
@@ -1039,7 +1089,7 @@ fn agent_row(
     kids: &[String],
     now: &str,
     now_ms: i64,
-    socket: &str,
+    socket: Option<&str>,
     events: &mut Events,
     priority: &Priority,
     seen: Seen,
@@ -1066,7 +1116,7 @@ fn agent_row(
     let event = hooks::state_event(agent, &recent)?;
     let quitting = found.get("sleeping").is_some() || found.get("switching").is_some();
     let tail = if window.is_some() && !ended {
-        capture(socket, found)
+        socket.and_then(|socket| capture(socket, found))
     } else {
         None
     };
@@ -1156,8 +1206,19 @@ fn agent_row(
         .and_then(|l| l["agentSessionId"].as_str())
         .filter(|m| Some(*m) != found["agentSessionId"].as_str());
     let agent_session_id = moved.or(seen.read);
-    let agent_name = listed
-        .and_then(|l| l["name"].as_str())
+    // Codex records /rename in its thread index even when no process is listed.
+    let thread_name = if agent == "codex" && !ended {
+        agent_session_id
+            .or_else(|| found["agentSessionId"].as_str())
+            .and_then(|id| history::codex_name(seen.codex_index, id))
+            .and_then(history::plain)
+            .flatten()
+    } else {
+        None
+    };
+    let agent_name = thread_name
+        .as_deref()
+        .or_else(|| listed.and_then(|l| l["name"].as_str()))
         .filter(|n| !n.is_empty() && Some(*n) != found["agentName"].as_str());
     let saved = if changed || agent_session_id.is_some() || agent_name.is_some() {
         let learned = Learned {
@@ -1236,6 +1297,11 @@ fn agent_row(
     }
     if conversation {
         map.insert("conversation".into(), json!(true));
+    } else if map["alive"] == false
+        && !map.contains_key("agentSessionId")
+        && crate::sessions::start::restart::empty(map)
+    {
+        map.insert("resumeEmpty".into(), json!(true));
     }
     if window.is_some_and(|w| w["held"] == true) {
         map.insert("held".into(), json!(true));

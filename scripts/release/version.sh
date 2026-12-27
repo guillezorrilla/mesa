@@ -59,6 +59,7 @@ if (arg === '--check') {
   writeFileSync(table, `${JSON.stringify({ ...JSON.parse(read(table)), version: arg }, null, 2)}\n`);
   console.log(`version ${arg} written`);
   execFileSync(process.execPath, ['scripts/release/notes.mjs', arg, '--write'], { stdio: 'inherit' });
+  execFileSync(process.execPath, ['scripts/site/build.mjs'], { stdio: 'inherit' });
 } else {
   console.log(want);
 }

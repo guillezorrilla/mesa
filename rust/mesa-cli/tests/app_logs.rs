@@ -25,6 +25,20 @@ fn logs_add_text() {
 }
 
 #[test]
+fn logs_rejects_unknown_agents_before_a_read() {
+    let live = common::Live::new();
+    for action in ["ask", "query", "session"] {
+        let (code, out, _) = live.run(
+            &["logs", action, "sample", "--agent=missing", "--json"],
+            "",
+            &[],
+        );
+        assert_eq!(code, Some(2));
+        assert!(out.contains("--agent must be"), "{out}");
+    }
+}
+
+#[test]
 fn logs_ask_json() {
     case(
         "logs-ask-json",
@@ -45,6 +59,11 @@ fn logs_asking_json() {
         &["logs", "asking", "tok-12345", "--json"],
         0,
     );
+}
+
+#[test]
+fn logs_queries_json() {
+    case("logs-queries-json", &["logs", "queries", "--json"], 0);
 }
 
 #[test]
@@ -359,6 +378,15 @@ fn logs_projects_help() {
 #[test]
 fn logs_projects_json() {
     case("logs-projects-json", &["logs", "projects", "--json"], 3);
+}
+
+#[test]
+fn logs_projects_denied() {
+    let live = common::Live::new();
+    live.tool("gcloud", "echo PERMISSION_DENIED >&2; exit 1\n");
+    let reply = live.said(&["logs", "projects", "--json"], "", &[]);
+    assert!(common::message(&reply).contains("request project access"));
+    assert_eq!(reply["error"]["details"]["action"], "login");
 }
 
 #[test]

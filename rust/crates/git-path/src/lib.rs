@@ -2,4 +2,3 @@
 //! it to the TypeScript's recorded answers.
 
 pub mod port;
-pub mod utf16;

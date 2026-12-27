@@ -41,4 +41,4 @@ S (under 2 agent hours) or M (under 4).
 
 ## Review
 
-Claude runs `/code-review` against this issue before merge; the Spec axis checks every acceptance criterion.
+Run the project's `code-review` skill with the current agent before merge. Report Standards and check every acceptance criterion under Spec.

@@ -135,7 +135,9 @@ pub fn request(line: &str) -> Result<Value, String> {
         }
     };
     let checked = match kind {
-        "send" => string("text", true, false),
+        "send" => string("text", true, false)
+            .and_then(|()| string("sendId", true, true))
+            .and_then(|()| string("delivery", true, true)),
         "deny" => string("requestId", true, false).and_then(|()| string("message", false, false)),
         "model" => string("model", true, true).and_then(|()| string("effort", true, true)),
         "allow" => string("requestId", true, false),

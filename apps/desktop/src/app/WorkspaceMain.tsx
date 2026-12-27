@@ -1,7 +1,6 @@
 import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
 import { useState } from 'react';
 import { KeptScreen } from '@/components/layout/KeptScreen';
-import { ListPane } from '@/components/layout/ListPane';
 import { Muted } from '@/components/text/Muted';
 import { AboutScreen } from '@/features/about/AboutScreen';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
@@ -14,7 +13,6 @@ import { HelpScreen } from '@/features/help/HelpScreen';
 import { HooksUpdateCard } from '@/features/hooks/HooksUpdateCard';
 import { ImpactScreen } from '@/features/impact/ImpactScreen';
 import { CloudLogsKeptScreen } from '@/features/logs/cloud/CloudLogsKeptScreen';
-import { CloudLogsSection } from '@/features/logs/cloud/views/CloudLogsSection';
 import { MachineNotSetUp } from '@/features/machines/MachineNotSetUp';
 import { MapScreen } from '@/features/map/MapScreen';
 import { OfficeScreen } from '@/features/office/OfficeScreen';
@@ -159,11 +157,6 @@ export function WorkspaceMain(props: {
           <Muted>Project unavailable. Choose another project from the sidebar.</Muted>
         ))}
       {view.kind === 'doctor' && <DoctorScreen doctor={props.doctor} />}
-      {logsView && (
-        <ListPane label="Logs">
-          <CloudLogsSection view={view} onView={navigate} />
-        </ListPane>
-      )}
       {/* Logs stays mounted, hidden, once visited, so it is as left when shown again. */}
       <div className={logsView ? 'flex min-w-0 flex-1 flex-col px-6 py-5' : 'hidden'}>
         <CloudLogsKeptScreen

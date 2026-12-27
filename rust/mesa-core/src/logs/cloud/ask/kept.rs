@@ -180,6 +180,7 @@ pub(crate) fn asks_schema() -> S {
         ("queries", list(query)),
         ("session", text()),
         ("code", opt(text())),
+        ("agent", opt(text())),
         ("model", opt(text())),
         ("durationMs", opt(any())),
         ("costUsd", opt(any())),

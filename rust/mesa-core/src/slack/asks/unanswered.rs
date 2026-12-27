@@ -12,6 +12,7 @@ use crate::sessions::input::send::waiting;
 use crate::shared::formats::schema::iso_ms;
 use crate::shared::state::now_ms;
 use crate::slack::asks;
+use crate::slack::posting::reply;
 use crate::slack::posting::tell::tell;
 
 /// How long a Home that ended a turn must stay so: a prompt it had queued starts the next at once.
@@ -40,7 +41,9 @@ pub(crate) fn look(call: &Call, file: &Path) -> Result<bool, Failure> {
         let row = home.and_then(|id| rows.iter().find(|r| r["id"] == id));
         let sent = ask["sentAt"].as_str().and_then(iso_ms).unwrap_or_default();
         let id = ask["id"].as_str().unwrap_or_default();
+        // Serialize this notice and its retries with the reply. A busy ask gets another look.
         if over(row, sent, now_ms())
+            && let Some(_lock) = reply::lock_ask(file, id, 0)
             && asks::fail(file, id, &[asks::SENT], "no-answer") == Some(true)
         {
             tell(call, file, id, |_, _, owner| {

@@ -45,10 +45,23 @@ impl Modes {
             }
         }
         let mut modes = Modes::read(&said);
-        if record.contains_key("permissionMode") {
+        // A switch or wake can have a newer preset than the journal. Never grant full
+        // access to a fork or handoff just because the source chose it.
+        if let Some(mode) = text(record, "agentMode") {
+            modes.preset = CODEX_PRESETS.iter().any(|p| p.0 == mode).then_some(mode);
+        }
+        if record.contains_key("permissionMode")
+            || modes.preset.as_deref().is_some_and(|mode| {
+                (mode == "full-access" && carried && !record.contains_key("resumedFrom"))
+                    || crate::profile::managed::agents::mode("codex", mode).is_err()
+            })
+        {
             modes.preset = None;
         }
-        (modes, carried)
+        (
+            modes,
+            carried || !super::mode_kept::started_at(record).is_empty(),
+        )
     }
 
     fn read(journal: &str) -> Modes {
@@ -64,10 +77,7 @@ impl Modes {
                 continue;
             }
             modes.plans = modes.plans.map(|_| false);
-            // One that skips the checks is the start's to give, as for the other agents.
-            let keeps = mode != "full-access"
-                && CODEX_PRESETS.iter().any(|p| p.0 == mode)
-                && crate::profile::managed::agents::mode("codex", mode).is_ok();
+            let keeps = CODEX_PRESETS.iter().any(|p| p.0 == mode);
             modes.preset = keeps.then(|| mode.to_owned());
         }
         modes
@@ -109,7 +119,7 @@ mod tests {
         };
         assert_eq!(given(&["read-only", "auto", "plan"]), "auto plan");
         assert_eq!(given(&["plan", "auto", "read-only"]), "plan read-only");
-        assert_eq!(given(&["auto", "full-access"]), "");
+        assert_eq!(given(&["auto", "full-access"]), "full-access");
         assert_eq!(given(&[]), "");
     }
 }

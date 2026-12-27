@@ -11,10 +11,11 @@ pub(crate) fn voice(call: &Call) -> Option<String> {
 }
 
 /// review-prompt.ts `reviewGoal`: the prompt, in the Review voice when set.
-pub(crate) fn goal(call: &Call, pr: f64, mode: &str, rereview: bool) -> String {
+pub(crate) fn goal(call: &Call, agent: &str, pr: f64, mode: &str, rereview: bool) -> String {
+    let prefix = crate::agents::command::skill_prefix(agent);
     let n = crate::shared::formats::js_json::number_text(pr);
     let mut lines = vec![
-        format!("Run /code-review on PR #{n}."),
+        format!("Review PR #{n} with {prefix}code-review if available, otherwise use your native code review. If review is unavailable or incomplete, report why and stop before drafting or publishing."),
         "Besides bugs, look for code the PR could reuse from the codebase, simpler forms, duplication, and modules doing more than one job.".to_owned(),
         format!("Score each finding 1-10 on how sure you are and how much it matters, and add it as a draft comment with `mesa prs draft {n} --score <1-10> --path <file> --line <n> --text \"...\"`; Mesa drops any under 7. Add a summary with `mesa prs draft {n} --text \"...\"`."),
     ];

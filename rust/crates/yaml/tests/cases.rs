@@ -23,7 +23,7 @@ fn yaml_value(args: &[Value]) -> Result<String, String> {
     let file = recorded_cases::string(args, 0)?;
     let text = recorded_cases::string(args, 1)?;
     let out = yaml::port::yaml_value(file, text)?;
-    yaml::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }
 
 /// `setYamlText`.
@@ -32,16 +32,16 @@ fn set_yaml_text(args: &[Value]) -> Result<String, String> {
     let text = recorded_cases::string(args, 1)?;
     let dotted = recorded_cases::string(args, 2)?;
     let value = recorded_cases::json(args, 3);
-    let value = yaml::js::from_json(&value)?;
+    let value = recorded_cases::from_json(&value)?;
     let out = yaml::port::set_yaml_text(file, text, dotted, value)?;
-    yaml::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }
 
 /// `yamlText`.
 fn yaml_text(args: &[Value]) -> Result<String, String> {
     let data = recorded_cases::json(args, 0);
     let header = recorded_cases::opt_string(args, 1)?;
-    let data = yaml::js::from_json(&data)?;
+    let data = recorded_cases::from_json(&data)?;
     let out = yaml::port::yaml_text(data, header)?;
     Ok(out)
 }

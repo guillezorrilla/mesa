@@ -26,33 +26,33 @@ fn call(name: &str, args: &[Value]) -> Result<Value, String> {
 fn flag_word(args: &[Value]) -> Result<String, String> {
     let name = recorded_cases::string(args, 0)?;
     let r#type = recorded_cases::json(args, 1);
-    let r#type = cli_help::js::from_json(&r#type)?;
+    let r#type = recorded_cases::from_json(&r#type)?;
     let out = cli_help::port::flag_word(name, r#type)?;
-    cli_help::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }
 
 /// `argWords`.
 fn arg_words(args: &[Value]) -> Result<String, String> {
     let command = recorded_cases::json(args, 0);
-    let command = cli_help::js::from_json(&command)?;
+    let command = recorded_cases::from_json(&command)?;
     let out = cli_help::port::arg_words(command)?;
-    cli_help::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }
 
 /// `usage`.
 fn usage(args: &[Value]) -> Result<String, String> {
     let command = recorded_cases::json(args, 0);
-    let command = cli_help::js::from_json(&command)?;
+    let command = recorded_cases::from_json(&command)?;
     let out = cli_help::port::usage(command)?;
-    cli_help::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }
 
 /// `mainHelp`.
 fn main_help(args: &[Value]) -> Result<String, String> {
     let commands = recorded_cases::json(args, 0);
     let globals = recorded_cases::json(args, 1);
-    let commands = cli_help::js::from_json(&commands)?;
-    let globals = cli_help::js::from_json(&globals)?;
+    let commands = recorded_cases::from_json(&commands)?;
+    let globals = recorded_cases::from_json(&globals)?;
     let out = cli_help::port::main_help(commands, globals)?;
     Ok(out)
 }
@@ -61,8 +61,8 @@ fn main_help(args: &[Value]) -> Result<String, String> {
 fn usage_with_subcommands(args: &[Value]) -> Result<String, String> {
     let command = recorded_cases::json(args, 0);
     let commands = recorded_cases::json(args, 1);
-    let command = cli_help::js::from_json(&command)?;
-    let commands = cli_help::js::from_json(&commands)?;
+    let command = recorded_cases::from_json(&command)?;
+    let commands = recorded_cases::from_json(&commands)?;
     let out = cli_help::port::usage_with_subcommands(command, commands)?;
     Ok(out)
 }
@@ -72,9 +72,9 @@ fn command_help(args: &[Value]) -> Result<String, String> {
     let command = recorded_cases::json(args, 0);
     let commands = recorded_cases::json(args, 1);
     let globals = recorded_cases::json(args, 2);
-    let command = cli_help::js::from_json(&command)?;
-    let commands = cli_help::js::from_json(&commands)?;
-    let globals = cli_help::js::from_json(&globals)?;
+    let command = recorded_cases::from_json(&command)?;
+    let commands = recorded_cases::from_json(&commands)?;
+    let globals = recorded_cases::from_json(&globals)?;
     let out = cli_help::port::command_help(command, commands, globals)?;
     Ok(out)
 }
@@ -83,7 +83,7 @@ fn command_help(args: &[Value]) -> Result<String, String> {
 fn group_usage(args: &[Value]) -> Result<String, String> {
     let word = recorded_cases::string(args, 0)?;
     let commands = recorded_cases::json(args, 1);
-    let commands = cli_help::js::from_json(&commands)?;
+    let commands = recorded_cases::from_json(&commands)?;
     let out = cli_help::port::group_usage(word, commands)?;
     Ok(out)
 }

@@ -571,7 +571,7 @@ Example: `mesa bots chat scout`
 
 ### `mesa bots ask <name> <text> [--yes] [--force]`
 
-Type a prompt into the bot's Home session as mesa send does, opening it first when there is none
+Send a prompt to the bot's Home as mesa send does, opening it first when there is none
 
 - `--yes`: Send it when the guardrail would ask first
 - `--force`: Send it past a guardrail block, or to a session waiting on a person
@@ -1021,12 +1021,13 @@ Example: `mesa browser external https://example.com`
 
 ## chat
 
-### `mesa chat <session> [--count <string>] [--follow]`
+### `mesa chat <session> [--count <string>] [--follow] [--action]`
 
 Print a session's chat: the person's prompts and slash commands and its agent's replies, oldest first
 
-- `--count <string>`: How many of the newest replies, 20 by default
+- `--count <string>`: How many of the newest replies, 20 by default, or all for the whole conversation
 - `--follow`: Then follow a Structured session: one JSON line per new or changed item, and the prompt its agent waits on as it comes and goes, until stdin closes or it ends; a JSON line on stdin runs one of the chat's actions for it in this process
+- `--action`: Read a Chat action as JSON on stdin: send, queue, edit, cancel, steer, convert, deliver, next, attach or fork
 
 Example: `mesa chat a1b2c3d4 --count 5`
 
@@ -1951,7 +1952,7 @@ Example: `mesa help --agent worker`
 
 Record an agent hook payload from stdin (run by the hooks mesa hooks install adds)
 
-- `--continues`: Its stdout reaches the agent, so a Stop may continue the turn (the Stop hook)
+- `--continues`: Its stdout reaches the agent and can carry queued messages or continue a turn
 
 Example: `mesa hook claude < payload.json`
 
@@ -2338,10 +2339,11 @@ Add the views a YAML file holds to the saved views; one of a kept name replaces 
 
 Example: `mesa logs views import views.yaml`
 
-### `mesa logs ask <question> [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>] [--conversation <string>] [--code <string>] [--stream <string>] [--allow-prod]`
+### `mesa logs ask <question> [--agent <string>] [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>] [--conversation <string>] [--code <string>] [--stream <string>] [--allow-prod]`
 
 Answer a question about the Cloud Logs entries with an agent that reads the range's summary, the entries and the code of the project the services map to (read-only), may run read-only queries and cites entries by id; --conversation follows up; an env named prod asks once per GCP project first
 
+- `--agent <string>`: Use claude, codex or antigravity (agy) for this run
 - `--env <string>`: One of logs.gcp's envs (default: the first)
 - `--service <string>`: Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
 - `--trace <string>`: Only entries of this trace id, in any of the projects
@@ -2360,10 +2362,11 @@ Answer a question about the Cloud Logs entries with an agent that reads the rang
 
 Example: `mesa logs ask "what errors happen most?" --env beta --severity error`
 
-### `mesa logs query <sentence> [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>]`
+### `mesa logs query <sentence> [--agent <string>] [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>]`
 
 Turn a sentence into a Cloud Logging query with an agent in General (Ask in words): it reads the query shown and the context field names, never their values
 
+- `--agent <string>`: Use claude, codex or antigravity (agy) for this run
 - `--env <string>`: One of logs.gcp's envs (default: the first)
 - `--service <string>`: Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
 - `--trace <string>`: Only entries of this trace id, in any of the projects
@@ -2378,6 +2381,12 @@ Turn a sentence into a Cloud Logging query with an agent in General (Ask in word
 
 Example: `mesa logs query "checkout errors for Lantern Cove since the deploy" --env beta`
 
+### `mesa logs queries`
+
+List suggested Cloud Logs queries and the last five distinct searches from an optional JSON array on stdin, newest first
+
+Example: `mesa logs queries --json`
+
 ### `mesa logs asks`
 
 List the kept Ask conversations, newest first, with their questions
@@ -2390,10 +2399,11 @@ What the Ask started with --stream <token> has answered so far, while it runs; n
 
 Example: `mesa logs asking ask-7f3c2a9e`
 
-### `mesa logs session <project> [--conversation <string>] [--env <string>] [--allow-prod] [--yes]`
+### `mesa logs session <project> [--agent <string>] [--conversation <string>] [--env <string>] [--allow-prod] [--yes]`
 
 Start a session in a registered project (or general) that fixes a Cloud Logs error group, read as JSON on stdin, or carries an Ask conversation on (--conversation); its goal fences the log text as data and masks it, a prod group asks first, and the goal passes the guardrail
 
+- `--agent <string>`: Use claude, codex or antigravity (agy) for this session
 - `--conversation <string>`: The Ask conversation to carry on (mesa logs asks)
 - `--env <string>`: The env the group was read in, for the prod check
 - `--allow-prod`: Confirm, once for the GCP project, a group read from prod
@@ -2462,7 +2472,7 @@ Example: `mesa notifications delivered 2026-09-24T12:00:00.000Z:abc123`
 Start an agent session for a project in a new tmux window
 
 - `--general`: Start without a project in the profile home folder
-- `--agent <string>`: claude, codex, or antigravity; default: the project mesa.yaml, else the profile default
+- `--agent <string>`: claude, codex or antigravity; default: the parent's agent, then the project's, then the profile's
 - `--attach`: Attach this terminal to the new window
 - `--terminal`: Start a plain shell session with no coding agent
 - `--run <string>`: With --terminal: a command line the shell runs first, then the shell stays open
@@ -2501,7 +2511,7 @@ Example: `mesa open lantern-cove --goal "Read AGENTS.md, then summarise it"`
 Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
 
 - `--task <string>`: Start this ready task (mesa tasks) in place of a task text: its spec is the goal, and the worker's done or failed report settles it
-- `--agent <string>`: claude, codex or antigravity; default: the project, else the profile
+- `--agent <string>`: claude, codex or antigravity; default: the parent's agent, then the project's, then the profile's
 - `--model <string>`: The agent's model for this session, such as sonnet; default: the agent's own
 - `--effort <string>`: Its effort, such as low, medium or high; default: the agent's own
 - `--view <string>`: terminal (its TUI) or structured (mesa host); default: the profile
@@ -2573,15 +2583,15 @@ Example: `mesa report done "Counted 12 tide tables; none missing" --files docs/t
 
 ### `mesa reports [session] [--deliver]`
 
-List child sessions' reports waiting for their parent; --deliver types them into idle parents
+List pending child reports. With --deliver, send to idle Chat or supported Codex parents and keep other news for agent hooks
 
-- `--deliver`: Type each idle parent's due reports as one prompt; busy parents wait, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report
+- `--deliver`: Send due reports to idle Chat parents. Terminal parents receive news through hooks, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report
 
 Example: `mesa reports --deliver`
 
 ### `mesa reports reply <question> <answer>`
 
-Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered
+Answer a worker's question through mesa send and mark it answered
 
 Example: `mesa reports reply q-7k2m "Metres"`
 
@@ -3018,13 +3028,13 @@ Example: `mesa prompts remove Review`
 
 ### `mesa queue list [session]`
 
-List the replies the phone queued for busy sessions, each typed in when its session's turn ends
+List messages waiting for a Terminal hook, queued from the phone or needing a delivery check
 
 Example: `mesa queue list a1b2c3d4`
 
 ### `mesa queue remove <id>`
 
-Remove a queued reply before its session types it; the phone sees it gone
+Remove a queued message before the agent takes it
 
 Example: `mesa queue remove 01M78Q7TM78DX2RDCQAYHP14CV`
 
@@ -3168,7 +3178,7 @@ Example: `mesa interrupt a1b2c3d4`
 
 Give a session a name; sessions and the Board show it in place of the id
 
-- `--auto`: Name it from what you asked it, with Claude Haiku, when no one has named it
+- `--auto`: Name it from what you asked it, with its agent (or another available agent), when no one has named it
 
 Example: `mesa rename a1b2c3d4 "tide tables"`
 
@@ -3392,7 +3402,7 @@ Example: `mesa search lantern`
 
 ### `mesa send <session> <prompt> [--force] [--yes] [--from <string>] [--no-from]`
 
-Type a prompt into a session's agent, then Enter, once the guardrail allows it; a sleeping session is woken first
+Send a guarded prompt through Chat, the native Codex queue or a Terminal hook. See mesa queue list for pending messages
 
 - `--force`: Send anyway: past a guardrail block or ask, a pane that runs a shell, or, as a person, an agent waiting on one
 - `--yes`: Send past a guardrail ask (a strict project) without asking y/N

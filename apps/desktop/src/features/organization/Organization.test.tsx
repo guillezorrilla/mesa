@@ -138,7 +138,7 @@ test('naming sessions is locked by its own rule, and by one that leaves nobody t
   const rules: Partial<Config>[] = [
     { managed: ['sessions.autoName'], sessions: { ...config.sessions, autoName: false } },
     { managed: ['headless.enabled'], managedOnly: { ...larkfield, headless: { enabled: false } } },
-    { managed: ['agents.allowed'], managedOnly: { ...larkfield, agents: { allowed: ['codex'] } } },
+    { managed: ['agents.allowed'], managedOnly: { ...larkfield, agents: { allowed: [] } } },
   ] as Partial<Config>[];
   for (const rule of rules) {
     const ruled = { ...config, ...rule } as Config;
@@ -149,6 +149,13 @@ test('naming sessions is locked by its own rule, and by one that leaves nobody t
       ?.closest('[data-setting-row]');
     expect(row?.querySelector('[data-testid="set-by"]')?.textContent).toBe('OffSet by Larkfield');
   }
+  expect(
+    namesSessions({
+      ...config,
+      managed: ['agents.allowed'],
+      managedOnly: { ...larkfield, agents: { allowed: ['codex'] } },
+    } as Config),
+  ).toBe(true);
   expect(namesSessions(own())).toBe(true);
 });
 

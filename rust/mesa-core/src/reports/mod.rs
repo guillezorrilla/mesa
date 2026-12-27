@@ -5,5 +5,6 @@ pub mod delivery;
 pub mod ledger;
 pub mod list;
 pub mod prompt;
+pub(crate) mod recovery;
 pub mod reply;
 pub mod report;

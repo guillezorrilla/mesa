@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use crate::library::repo::{MAIN, Repo};
 
+#[derive(Clone)]
 pub struct Commit {
     pub id: String,
     pub parents: Vec<String>,
@@ -34,6 +35,13 @@ impl Repo {
 
     /// Whether the library was started again after `start`.
     pub fn started_again(&self, start: &str) -> bool {
+        if self
+            .history()
+            .and_then(|line| line.first())
+            .is_some_and(|tip| tip.id == start)
+        {
+            return false;
+        }
         let since = format!("{start}..{MAIN}");
         let found = self.log(&["--full-history", "--no-merges", &since, "--", "people"]);
         found.is_none_or(|commits| !commits.is_empty())
@@ -77,12 +85,30 @@ impl Repo {
     }
 
     pub fn follows(&self, before: &str, after: &str) -> bool {
+        if self
+            .history_to(after)
+            .is_some_and(|line| line.iter().any(|c| c.id == before))
+        {
+            return true;
+        }
         self.bytes(&["merge-base", "--is-ancestor", before, after], None)
             .is_some()
     }
 
     /// The commits after `from` up to `to`, the newest first; every one up to `to` without `from`.
     pub fn commits(&self, from: Option<&str>, to: &str) -> Option<Vec<Commit>> {
+        if let Some(line) = self.history_to(to) {
+            let end = match from {
+                Some(id) => line.iter().position(|c| c.id == id),
+                None => line
+                    .last()
+                    .filter(|c| c.parents.is_empty())
+                    .map(|_| line.len()),
+            };
+            if let Some(end) = end {
+                return Some(line[..end].to_vec());
+            }
+        }
         let range = from.map_or(to.to_owned(), |from| format!("{from}..{to}"));
         self.log(&[&range, "--"])
     }
@@ -94,10 +120,20 @@ impl Repo {
         Some(String::from_utf8_lossy(&bytes).into_owned())
     }
 
+    pub(super) fn recent(&self) -> Option<Vec<Commit>> {
+        self.log_limited(&["-256", MAIN, "--"], 8 << 20)
+    }
+
     fn log(&self, of: &[&str]) -> Option<Vec<Commit>> {
+        self.log_limited(of, u64::MAX)
+    }
+
+    fn log_limited(&self, of: &[&str], limit: u64) -> Option<Vec<Commit>> {
         let format = "--format=%H%x00%P%x00%an%x00%ct%x00%s";
         let log = [&["log", "--no-show-signature", format][..], of].concat();
-        self.said(&log)?
+        let bytes = self.limited(&log, None, limit)?;
+        ((bytes.len() as u64) < limit).then_some(())?;
+        String::from_utf8_lossy(&bytes)
             .lines()
             .map(|line| match line.split('\0').collect::<Vec<_>>()[..] {
                 [id, parents, name, at, subject] => Some(Commit {

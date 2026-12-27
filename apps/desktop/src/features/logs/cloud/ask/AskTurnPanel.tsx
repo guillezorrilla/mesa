@@ -1,5 +1,5 @@
 import type { AskOwn, AskTurn as Turn } from '@mesa/core';
-import { duration, modelLabel, money } from '@mesa/core/browser';
+import { agentLabel, duration, modelLabel, money } from '@mesa/core/browser';
 import { BookmarkPlus, Play, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AskAnswerPanel } from './AskAnswerPanel';
@@ -7,7 +7,7 @@ import { AskAnswerPanel } from './AskAnswerPanel';
 /** What a turn's run was: its model, how long it took, what it cost, and the code it read. */
 const runLine = (turn: Turn) =>
   [
-    turn.model && modelLabel(turn.model),
+    turn.model ? modelLabel(turn.model) : turn.agent && agentLabel(turn.agent),
     turn.durationMs !== undefined && duration(Math.round(turn.durationMs / 1000)),
     turn.costUsd !== undefined && money(turn.costUsd),
     turn.code && `read ${turn.code}`,

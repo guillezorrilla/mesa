@@ -35,7 +35,7 @@ fn profiles_dir(args: &[Value]) -> Result<String, String> {
 fn resolve_profile_name(args: &[Value]) -> Result<String, String> {
     let flag = recorded_cases::opt_string(args, 0)?;
     let env = recorded_cases::json(args, 1);
-    let env = profile_paths::js::from_json(&env)?;
+    let env = recorded_cases::from_json(&env)?;
     let out = profile_paths::port::resolve_profile_name(flag, env)?;
     Ok(out)
 }
@@ -65,7 +65,7 @@ fn tmux_socket_of(args: &[Value]) -> Result<String, String> {
 fn profile_of_tmux_socket(args: &[Value]) -> Result<String, String> {
     let socket = recorded_cases::string(args, 0)?;
     let out = profile_paths::port::profile_of_tmux_socket(socket)?;
-    profile_paths::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }
 
 /// `profilePaths`.
@@ -73,5 +73,5 @@ fn profile_paths(args: &[Value]) -> Result<String, String> {
     let home = recorded_cases::string(args, 0)?;
     let profile = recorded_cases::string(args, 1)?;
     let out = profile_paths::port::profile_paths(home, profile)?;
-    profile_paths::js::to_json(&out)
+    recorded_cases::to_json(&out)
 }

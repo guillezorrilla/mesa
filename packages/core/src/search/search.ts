@@ -69,8 +69,8 @@ function commands(
     {
       kind: 'navigation',
       id: 'logs',
-      label: 'Logs',
-      detail: 'Cloud Logs for your GCP projects',
+      label: 'Cloud logs',
+      detail: 'Error Reporting and Logs Explorer for Google Cloud projects',
     },
     {
       kind: 'navigation',

@@ -157,7 +157,7 @@ pub fn start(
         .map(str::to_owned);
     let review = json!({"pr": crate::shared::formats::js_json::number(pr), "round": crate::shared::formats::js_json::number(round), "mode": mode, "head": head});
     let rereview = round > 1.0 && crate::prs::show::my_threads(&detail).next().is_some();
-    let goal = goal(call, pr, mode, rereview);
+    let goal = goal(call, &agent, pr, mode, rereview);
     let opened = match open(
         call,
         &at,

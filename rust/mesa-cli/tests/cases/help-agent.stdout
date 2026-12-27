@@ -48,7 +48,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - init
 - instructions: list, read, write
 - log
-- logs: sources, request, modules, file, run, files, add, remove, gcp, setup, projects, envs, star, login, enable, errors, errors samples, counts, volume, deploys, views import-metrics, views export, views import, ask, query, asks, asking, session
+- logs: sources, request, modules, file, run, files, add, remove, gcp, setup, projects, envs, star, login, enable, errors, errors samples, counts, volume, deploys, views import-metrics, views export, views import, ask, query, queries, asks, asking, session
 - map
 - notifications: read, clear, deliver, delivery, delivered
 - open

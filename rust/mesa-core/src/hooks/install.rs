@@ -22,7 +22,7 @@ const CLAUDE_EVENTS: &[Event] = &[
     ("UserPromptSubmit", None, false),
     ("PermissionRequest", None, false),
     ("PreToolUse", Some("AskUserQuestion|Agent"), false),
-    ("PostToolUse", None, true),
+    ("PostToolUse", None, false),
     ("Notification", None, true),
     ("SubagentStart", None, true),
     ("SubagentStop", None, true),

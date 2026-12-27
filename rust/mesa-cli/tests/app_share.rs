@@ -397,15 +397,17 @@ fn a_shares_id_that_starts_with_a_dash_is_no_option() {
 #[test]
 fn a_company_s_own_store_takes_a_larger_share_when_it_says_so() {
     let (live, store) = Store::with_conversation();
-    // Digits that no compression makes small.
+    // A broad alphabet keeps the compressed share over 500 KB with less text to scan.
     let mut n: u64 = 7;
-    let mut digits = |_| {
+    let mut letter = |_| {
         n = n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(11);
-        format!("{:08} ", (n >> 33) % 100_000_000)
+        char::from(
+            b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ."[(n >> 58) as usize],
+        )
     };
     // One message is cut when it is long, so there are many.
     let turns: Vec<String> = (0..100)
-        .map(|_| (0..1_700).map(&mut digits).collect())
+        .map(|_| (0..7_500).map(&mut letter).collect())
         .collect();
     let lines = turns.iter().map(|text| {
         let line = json!({"type": "user", "timestamp": "2026-01-01T10:02:00.000Z",
