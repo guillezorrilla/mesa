@@ -32,7 +32,12 @@ pub(crate) fn advance(seen: &mut Map<String, Value>, key: &str, schedule: &str, 
     let next = crate::automations::cron::next(schedule, now);
     // A leap day may be beyond the one-year search window. Retry tomorrow without running it.
     let at = crate::shared::state::iso(next.unwrap_or(now + 86_400_000));
-    seen.insert(key.to_owned(), json!(format!("{at}|{schedule}")));
+    let stored = if schedule == ORIGINAL {
+        at
+    } else {
+        format!("{at}|{schedule}")
+    };
+    seen.insert(key.to_owned(), Value::String(stored));
     check && next.is_some()
 }
 
