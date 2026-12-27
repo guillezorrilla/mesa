@@ -32,6 +32,7 @@ export function ImpactPanel(props: {
   const report = useCommand('impact.report', { days, ...(project ? { project } : {}) });
   const feedback = useFeedback(report.refresh);
   const navigate = useNavigate();
+  const lessons = report.data?.lessons ?? [];
   const failures = report.data?.failures ?? [];
   const sessions = [...(report.data?.sessions ?? [])].sort(
     (a, b) => Number(b.id === props.session) - Number(a.id === props.session),
@@ -64,7 +65,7 @@ export function ImpactPanel(props: {
             <WorkingState>Reading what Mesa did</WorkingState>
           )}
         </div>
-      ) : sessions.length === 0 && failures.length === 0 ? (
+      ) : sessions.length === 0 && failures.length === 0 && lessons.length === 0 ? (
         <div className="grid min-h-[50vh]">
           <CenteredState
             icon={Sparkles}
@@ -136,6 +137,36 @@ export function ImpactPanel(props: {
                   Undo
                 </Button>
               )}
+            </div>
+          ))}
+        </section>
+      )}
+      {lessons.length > 0 && (
+        <section className="space-y-2" aria-label="Remembered lessons">
+          <h3 className="font-semibold">Remembered lessons</h3>
+          {lessons.map((l) => (
+            <div
+              className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3 text-sm"
+              key={l.source}
+            >
+              <span className="mr-auto">
+                {l.project} · {l.when}
+              </span>
+              <Button
+                size="sm"
+                variant="link"
+                onClick={() => navigate?.({ kind: 'vault', path: l.lesson })}
+              >
+                Open lesson
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={feedback.busy}
+                onClick={() => feedback.mark(l.source)}
+              >
+                Undo
+              </Button>
             </div>
           ))}
         </section>

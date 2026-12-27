@@ -10,7 +10,7 @@ use crate::cli::dispatch::Call;
 use crate::decisions::log;
 use crate::profile::context;
 use crate::sessions::{native::conversation_search, record::store};
-use crate::vault::reading::{decision::matching_fix, list};
+use crate::vault::reading::{decision::fixes, search};
 use std::time::{Duration, Instant};
 
 fn classify(command: &str, output: &str) -> Option<(&'static str, &'static str)> {
@@ -174,9 +174,18 @@ pub(super) fn groups(
             group["remembered"] = json!(source);
         } else {
             let query = format!("{operation} {reason}");
-            let items = decisions.get_or_init(|| list::decisions(vault).unwrap_or_default());
-            if let Some(path) = matching_fix(vault, project, items, &query) {
-                group["fix"] = json!(path);
+            let Some(items) = decisions.get_or_init(|| fixes(vault, deadline)) else {
+                break;
+            };
+            let words = search::content_words(&query);
+            if let Some(fix) = items
+                .iter()
+                .find(|f| f.project == project && words.iter().all(|w| f.words.contains(w)))
+            {
+                group["fix"] = json!(fix.path);
+            }
+            if Instant::now() >= deadline {
+                break;
             }
         }
         groups.push(group);

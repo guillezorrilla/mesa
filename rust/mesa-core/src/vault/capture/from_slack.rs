@@ -41,7 +41,7 @@ pub(crate) fn asked_before(
                 Some(false)
             };
         }
-        let predecessor = !seen.is_empty();
+
         let file = match (text("agent"), text("agentSessionId")) {
             (Some(agent), Some(conversation)) => {
                 if native.insert((agent.to_owned(), conversation.to_owned())) {
@@ -50,12 +50,7 @@ pub(crate) fn asked_before(
                         agent,
                         conversation,
                     )?;
-                    if deadline.is_some()
-                        && path.is_none()
-                        && (predecessor
-                            || text("resumedFrom").is_some()
-                            || text("handoffFrom").is_some())
-                    {
+                    if deadline.is_some() && path.is_none() {
                         return None;
                     }
                     path
@@ -63,7 +58,7 @@ pub(crate) fn asked_before(
                     None
                 }
             }
-            _ if deadline.is_some() && predecessor => return None,
+            _ if deadline.is_some() => return None,
             _ => None,
         };
         if let Some(file) = file {

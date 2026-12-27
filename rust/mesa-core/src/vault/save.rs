@@ -699,37 +699,29 @@ fn keep(
                 activate(&save.path)?;
                 return Ok(done((Value::Null, None), false));
             }
+            activate(&save.path)?;
             let recorded =
                 record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
             add_to_index(vault, &link, &save.title).ok_or_else(index)?;
-            activate(&save.path)?;
             return Ok(done(recorded, true));
         }
         let before = previous.as_ref().map(|(f, _)| f);
         write_note(vault, &save.path, before, fields, &body, now)
             .ok_or_else(|| unwritten(file.display().to_string()))?;
-        // Finish the receipt before enabling private advice. If the Decision log refuses
-        // the approval, restore the previous source byte for byte under the same vault lock.
-        let mut older = older;
+        // A refused approval must leave neither a retired source nor an index or receipt.
         let retire = |old: crate::vault::tidy::supersede::Older| {
             old.retire(vault, &save.path, now)
                 .ok_or_else(|| unwritten("the decision it supersedes".into()))
         };
-        if call.name != "impact mark"
-            && let Some(old) = older.take()
-        {
-            retire(old)?;
-        }
-        if previous.is_none() {
-            add_to_index(vault, &link, &save.title).ok_or_else(index)?;
-        }
-        let recorded =
-            record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
         let replaced = if let (Some(old), Some(path)) = (older, save.supersedes) {
             let path = vault.join(path);
-            let original = fs::read(&path).map_err(|e| Failure::internal(e.to_string()))?;
+            let original = if call.name == "impact mark" {
+                Some(fs::read(&path).map_err(|e| Failure::internal(e.to_string()))?)
+            } else {
+                None
+            };
             retire(old)?;
-            Some((path, original))
+            original.map(|bytes| (path, bytes))
         } else {
             None
         };
@@ -742,7 +734,25 @@ fn keep(
             }
             return Err(error);
         }
-        Ok(done(recorded, true))
+        let kept = (|| {
+            if previous.is_none() {
+                add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+            }
+            record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)
+        })();
+        match kept {
+            Ok(recorded) => Ok(done(recorded, true)),
+            Err(_) if call.name == "impact mark" => Ok(done(
+                (
+                    Value::Null,
+                    Some(
+                        "Lesson active, but the vault index or receipt could not be written".into(),
+                    ),
+                ),
+                true,
+            )),
+            Err(error) => Err(error),
+        }
     });
     kept.and_then(|k| k).map_err(|failure| failure.answer(json))
 }

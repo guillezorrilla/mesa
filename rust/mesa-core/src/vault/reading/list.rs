@@ -120,7 +120,7 @@ pub(crate) fn inventory(vault: &str) -> Option<Vec<Map<String, Value>>> {
 /// why.
 pub(crate) fn inventory_all(vault: &str) -> Option<Vec<Map<String, Value>>> {
     let mut items = Vec::new();
-    walk(vault, "", &mut items)?;
+    walk(vault, "", &mut items, None)?;
     items.sort_by(|a, b| {
         let key = |i: &Map<String, Value>| i["path"].as_str().unwrap_or_default().to_owned();
         key(a).encode_utf16().cmp(key(b).encode_utf16())
@@ -145,6 +145,13 @@ pub(crate) fn exact_path(vault: &str, path: &str) -> bool {
 
 /// The task picker needs only the decision subtree, never the rest of a large vault.
 pub(crate) fn decisions(vault: &str) -> Option<Vec<Map<String, Value>>> {
+    decisions_before(vault, None)
+}
+
+pub(crate) fn decisions_before(
+    vault: &str,
+    deadline: Option<std::time::Instant>,
+) -> Option<Vec<Map<String, Value>>> {
     let path = "wiki/decisions";
     if crate::vault::scope::out_of_scope(vault, path)?.0.is_some() {
         return None;
@@ -157,7 +164,7 @@ pub(crate) fn decisions(vault: &str) -> Option<Vec<Map<String, Value>>> {
         return None;
     }
     let mut items = Vec::new();
-    walk(vault, path, &mut items)?;
+    walk(vault, path, &mut items, deadline)?;
     if items
         .iter()
         .any(|item| item["path"] == path && item.contains_key("unavailable"))
@@ -170,7 +177,12 @@ pub(crate) fn decisions(vault: &str) -> Option<Vec<Map<String, Value>>> {
 
 /// Every item under `folder`, its internals aside; a folder that does not open is one unreadable
 /// item, the vault's own root an error (`None`).
-fn walk(vault: &str, folder: &str, items: &mut Vec<Map<String, Value>>) -> Option<()> {
+fn walk(
+    vault: &str,
+    folder: &str,
+    items: &mut Vec<Map<String, Value>>,
+    deadline: Option<std::time::Instant>,
+) -> Option<()> {
     let root = Path::new(vault);
     let children = match fs::read_dir(root.join(folder)) {
         Ok(children) => children,
@@ -182,6 +194,9 @@ fn walk(vault: &str, folder: &str, items: &mut Vec<Map<String, Value>>) -> Optio
         Err(_) => return None,
     };
     for child in children {
+        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+            return None;
+        }
         let child = child.ok()?;
         let name = child.file_name().into_string().ok()?;
         if crate::vault::scope::is_internal(&name) {
@@ -194,7 +209,7 @@ fn walk(vault: &str, folder: &str, items: &mut Vec<Map<String, Value>>) -> Optio
         };
         let kind = child.file_type().ok()?;
         if kind.is_dir() {
-            walk(vault, &path, items)?;
+            walk(vault, &path, items, deadline)?;
         } else {
             items.push(entry(vault, path, kind.is_symlink())?);
         }

@@ -40,7 +40,7 @@ export type Moment = {
   outcome: Outcome | null;
   /** Only corrections leave the summary. */
   marked?: Mark;
-  canRemember?: true;
+  lessonProject?: string;
   lesson?: string;
   replaces?: string;
 };
@@ -91,6 +91,7 @@ export type ImpactReport = {
   sentence: string;
   /** Newest activity first. */
   sessions: SessionImpact[];
+  lessons?: { source: string; project: string; when: string; lesson: string }[];
   failures?: {
     id: string;
     project: string;

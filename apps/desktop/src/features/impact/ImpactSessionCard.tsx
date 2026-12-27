@@ -63,10 +63,11 @@ const LABELS = {
   'not-right': 'Not right',
 };
 
-type Row = { moment: Moment; project: string | null; feedback: Feedback };
+type Row = { moment: Moment; feedback: Feedback };
 
-function MarkControl({ moment: m, project, feedback }: Row) {
+function MarkControl({ moment: m, feedback }: Row) {
   const navigate = useNavigate();
+  const project = m.lessonProject;
   if (!m.marked)
     return (
       <DropdownMenu>
@@ -108,8 +109,7 @@ function MarkControl({ moment: m, project, feedback }: Row) {
           Open lesson
         </Button>
       ) : (
-        project &&
-        m.canRemember && (
+        project && (
           <Button
             variant="outline"
             size="xs"
@@ -131,7 +131,7 @@ function MarkControl({ moment: m, project, feedback }: Row) {
   );
 }
 
-function MomentRow({ moment: m, project, feedback }: Row) {
+function MomentRow({ moment: m, feedback }: Row) {
   return (
     <li
       data-testid="impact-moment"
@@ -164,7 +164,7 @@ function MomentRow({ moment: m, project, feedback }: Row) {
             {m.outcome.text}
           </span>
         )}
-        <MarkControl moment={m} project={project} feedback={feedback} />
+        <MarkControl moment={m} feedback={feedback} />
       </div>
     </li>
   );
@@ -210,7 +210,7 @@ export function ImpactSessionCard(props: {
       {shown.length > 0 && (
         <ol>
           {shown.map((m) => (
-            <MomentRow key={m.id} moment={m} project={session.project} feedback={props.feedback} />
+            <MomentRow key={m.id} moment={m} feedback={props.feedback} />
           ))}
         </ol>
       )}

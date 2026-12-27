@@ -149,7 +149,8 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         .ok_or_else(|| broken(format!("the Decision log in {dir}")))?;
     let prior = lessons::latest(&history)
         .find(|(id, _)| *id == moment)
-        .map(|(_, mark)| mark);
+        .map(|(_, mark)| mark)
+        .or_else(|| entries.iter().find(|e| e.text("moment") == Some(moment)));
 
     let undo = call.values.given("undo");
     let failure = moment.starts_with("failure-");

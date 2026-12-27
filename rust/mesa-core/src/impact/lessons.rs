@@ -32,7 +32,9 @@ pub(super) fn can_remember(dir: &Path, session: Option<&str>, project: &str) -> 
 }
 
 pub(super) fn eligible(dir: &Path, record: &Record, deadline: Option<Instant>) -> bool {
-    record.get("kind").is_some_and(|k| k == "interactive")
+    // A bot Home can receive a queued Slack ask after the prompt check.
+    !record.contains_key("bot")
+        && record.get("kind").is_some_and(|k| k == "interactive")
         && record
             .get("project")
             .is_some_and(|p| p != store::GENERAL_PROJECT)

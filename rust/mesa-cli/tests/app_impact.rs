@@ -183,6 +183,18 @@ fn feedback_respects_scope_and_undo() {
             id,
             json!({"agentSessionId":id,"project":project,"goal":"pnpm build mobile/app"}),
         );
+        if id != "ff33aa23" {
+            live.write(
+                &format!(".claude/projects/fixture/{id}.jsonl"),
+                &format!(
+                    "{}\n",
+                    json!({"type":"user","message":{"role":"user","content":words}})
+                ),
+            );
+        }
+        if id == "ff33aa24" {
+            live.session(id, json!({"agentSessionId":id,"bot":"fixture-bot"}));
+        }
         let event = json!({"hook_event_name":"UserPromptSubmit","session_id":id,"prompt":words});
         let (code, out, err) = live.run(
             &["hook", "claude", "--continues"],
@@ -261,6 +273,10 @@ fn feedback_respects_scope_and_undo() {
     );
     let saved = run(&approve);
     assert_eq!(report()["failures"][0]["fix"], saved["lesson"]);
+    let retained = run(&["impact", "--project", "lantern-cove", "--days", "1"]);
+    assert_eq!(retained["lessons"][0]["source"], source);
+    assert!(!prompt("ff33aa23", "lantern-cove", "build mobile/app").contains(lesson));
+    assert!(!prompt("ff33aa24", "lantern-cove", "build mobile/app").contains(lesson));
     let after = trial(["ff22aa11", "ff22aa12", "ff22aa13", "ff22aa14", "ff22aa15"]);
     assert_eq!(after, (0, vec![true, false, false, false, false]));
     let one = || run(&["impact", "--session", "ff22aa11"]);
@@ -323,7 +339,10 @@ fn feedback_respects_scope_and_undo() {
     refused(&live, &replace, &[]);
     feedback("outdated");
     assert_eq!(one()["sessions"][0]["moments"][0]["replaces"], older);
-    assert_eq!(one()["sessions"][0]["moments"][0]["canRemember"], true);
+    assert_eq!(
+        one()["sessions"][0]["moments"][0]["lessonProject"],
+        "lantern-cove"
+    );
     // A failed mark must not retire the existing fix. The same approval can be retried.
     use std::os::unix::fs::PermissionsExt;
     let journal = live.home.join(".mesa/default/decision-log/impact.jsonl");

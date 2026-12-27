@@ -35,30 +35,43 @@ fn read(
     Ok((source, fields, offset))
 }
 
-pub(crate) fn matching_fix<'a>(
-    vault: &str,
-    project: &str,
-    items: &'a [serde_json::Map<String, serde_json::Value>],
-    query: &str,
-) -> Option<&'a str> {
-    use super::{project_context, search};
-    let words = search::content_words(query);
-    items
-        .iter()
+pub(crate) struct Fix {
+    pub path: String,
+    pub project: String,
+    pub words: std::collections::HashSet<String>,
+}
+
+/// Read the project decisions once per report. Unknown coverage cannot justify another lesson.
+pub(crate) fn fixes(vault: &str, deadline: std::time::Instant) -> Option<Vec<Fix>> {
+    use super::{list, search};
+    let mut fixes = Vec::new();
+    for item in list::decisions_before(vault, Some(deadline))?
+        .into_iter()
         .rev()
-        .filter(|item| item.get("project").is_some_and(|p| p == project))
-        .filter_map(|item| item.get("path")?.as_str())
-        .find(|path| {
-            let Ok((source, fields, offset)) = read(vault, project, path, true) else {
-                return false;
-            };
-            if fields.get("impact").is_some() {
-                return false;
-            }
-            let body = &source[offset..];
-            let title = project_context::full_title(path, &fields, body).unwrap_or_default();
-            search::passage(body, &title, &words).is_some_and(|p| p.shared.len() == words.len())
-        })
+    {
+        if std::time::Instant::now() >= deadline || item.contains_key("unavailable") {
+            return None;
+        }
+        let Some(project) = item.get("project").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let path = item["path"].as_str()?;
+        let Ok((source, fields, offset)) = read(vault, project, path, true) else {
+            continue;
+        };
+        if fields.get("impact").is_some() {
+            continue;
+        }
+        let words = search::content_words(&source[offset..])
+            .into_iter()
+            .collect();
+        fixes.push(Fix {
+            path: path.to_owned(),
+            project: project.to_owned(),
+            words,
+        });
+    }
+    Some(fixes)
 }
 
 pub(crate) fn decision(

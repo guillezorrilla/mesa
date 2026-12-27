@@ -172,7 +172,7 @@ test('Feedback marks a Moment and shows the mark after a refresh, undo clears it
         ? [
             {
               ...first,
-              ...(marked ? { marked: 'irrelevant' as const, canRemember: true as const } : {}),
+              ...(marked ? { marked: 'irrelevant' as const, lessonProject: 'lantern-cove' } : {}),
             },
             ...rest,
           ]

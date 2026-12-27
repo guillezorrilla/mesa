@@ -452,7 +452,10 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     let mut groups: Vec<Group> = Vec::new();
     let mut summary = [0usize; 6];
     let history = log::marks(Path::new(&dir), project)?;
-    let marks: HashMap<_, _> = super::lessons::latest(&history).collect();
+    let mut marks: HashMap<_, _> = super::lessons::latest(&history).collect();
+    for (id, legacy) in super::lessons::latest(&entries) {
+        marks.entry(id).or_insert(legacy);
+    }
     let mut eligible = HashMap::new();
     let mut apply = |moment: &mut Map<String, Value>, id: &str| {
         if let Some(mark) = marks.get(id)
@@ -471,7 +474,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
                     })
                 })
             {
-                moment.insert("canRemember".into(), json!(true));
+                moment.insert("lessonProject".into(), json!(mark.text("project")));
             }
             if reason == "outdated"
                 && let Some(path) = moment.get("notes").and_then(|notes| notes[0].as_str())
@@ -651,6 +654,17 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     data.insert("sessions".into(), groups.iter().map(Group::json).collect());
     if let Some(vault) = vault {
         let failures = super::failures::groups(call, vault, &filter, &history, None);
+        // The source can age out of the period or lose its transcript. Keep Undo reachable.
+        let retained:Vec<_>=super::lessons::latest(&history)
+            .filter(|(id,m)|m.text("lesson").is_some()
+                && session.is_none_or(|s|m.text("session")==Some(s))
+                && !failures.iter().any(|f|f["remembered"]==*id)
+                && !groups.iter().flat_map(|g|&g.moments).any(|moment|moment["id"]==*id)
+                && super::lessons::current(vault,m).is_some())
+            .map(|(id,m)|json!({"source":id,"project":m.text("project"),"when":m.text("when"),"lesson":m.text("lesson")})).collect();
+        if !retained.is_empty() {
+            data.insert("lessons".into(), Value::Array(retained));
+        }
         if !failures.is_empty() {
             for f in &failures {
                 text.push(format!(

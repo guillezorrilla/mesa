@@ -230,7 +230,8 @@ fn read_matching(
     {
         let name = entry.file_name().to_string_lossy().into_owned();
         if name == IMPACT
-            || deadline.is_none()
+            || !marks_only
+                && deadline.is_none()
                 && month(&name)
                 && filter
                     .since
