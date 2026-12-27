@@ -94,15 +94,21 @@ fn truthy(v: &Value) -> bool {
     }
 }
 
-/// `coveringNote`: the note the item names to update when its session saved it, else the newest
-/// same-titled wiki note of the project's (a path-named one first), Mesa's and unlocked.
+enum Coverage {
+    Duplicate,
+    Save(Option<String>),
+}
+
+/// Only this session's notes can be rewritten. Another session's exact replay
+/// needs no write, and a title alone never grants ownership.
 fn covering(
     vault: &Path,
     project: &str,
     item: &Item,
     title: &str,
     session: &str,
-) -> Option<Option<String>> {
+    incoming: &str,
+) -> Option<Coverage> {
     if let Some(path) = item.updates.as_deref() {
         let path = if path.ends_with(".md") {
             path.to_string()
@@ -117,7 +123,7 @@ fn covering(
                 && f.get("session") == Some(&json!(session))
                 && f.get("project") == Some(&json!(project))
             {
-                return Some(Some(path));
+                return Some(Coverage::Save(Some(path)));
             }
         }
     }
@@ -152,6 +158,16 @@ fn covering(
         if heading.to_lowercase() != lower {
             continue;
         }
+        if f.get("session").and_then(Value::as_str) != Some(session) {
+            if item.supersedes.is_none()
+                && body == incoming
+                && f.get("probabilities").and_then(Value::as_object) == item.probabilities.as_ref()
+                && f.get("confidence") == item.confidence.as_ref()
+            {
+                return Some(Coverage::Duplicate);
+            }
+            continue;
+        }
         let named = words
             .iter()
             .all(|w| path.to_lowercase().contains(w.as_str()));
@@ -163,10 +179,10 @@ fn covering(
     }
     // Ranked as searchVault ranks them: a path-named one first, then the newest, then by path.
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    Some(found.into_iter().next().map(|f| f.2))
+    Some(Coverage::Save(found.into_iter().next().map(|f| f.2)))
 }
 
-/// `plan`: each item's note and covering note, found before the lock; a failure's message.
+/// `plan`: each item's note and covering note, matched under the vault lock; a failure's message.
 fn plan(
     vault: &Path,
     about: &Record,
@@ -202,7 +218,10 @@ fn plan(
         } else {
             format!("# {title}\n\n{}\n", item.text)
         };
-        let covering = covering(vault, project, &item, &title, session)?;
+        let Coverage::Save(covering) = covering(vault, project, &item, &title, session, &body)?
+        else {
+            continue;
+        };
         let slug = crate::shared::text::slug::word_slug(&title, 80)?;
         if slug.is_empty() {
             let message = format!("the title {title} has no letter or digit to name its note");
@@ -443,7 +462,7 @@ pub fn land(
         .map(String::from);
     let ms = crate::shared::state::now_ms();
     let secrets = crate::decisions::guardrail::secrets(Some(&ctx.config)).unwrap_or_default();
-    let planned: Result<Vec<Planned>, Failure> = if read["ok"] != true {
+    let items = if read["ok"] != true {
         let reason = read["reason"]
             .as_str()
             .unwrap_or("the vault-capture run failed");
@@ -454,13 +473,7 @@ pub fn land(
             &ctx.home,
             &secrets,
         );
-        match crate::vault::capture::items::items(&output) {
-            Err(message) => Err(Failure::internal(message)),
-            Ok(items) => match plan(vault, &about, items, ms) {
-                Some(p) => p,
-                None => Err(Failure::internal("the vault could not be read")),
-            },
-        }
+        crate::vault::capture::items::items(&output).map_err(Failure::internal)
     };
     let at = crate::shared::state::iso(ms);
     let work = || -> Result<(Vec<String>, Vec<Value>, bool), Failure> {
@@ -482,11 +495,14 @@ pub fn land(
             );
             Err(failure)
         };
-        let planned = match &planned {
+        let planned = match items.and_then(|items| {
+            plan(vault, &about, items, ms)
+                .unwrap_or_else(|| Err(Failure::internal("the vault could not be read")))
+        }) {
             Ok(p) => p,
-            Err(f) => return failed(f.clone()),
+            Err(f) => return failed(f),
         };
-        match write(vault, planned, ms) {
+        match write(vault, &planned, ms) {
             Some(Ok((notes, items))) => {
                 let capture = json!({"run": id, "at": at, "state": "done", "notes": notes});
                 settle(

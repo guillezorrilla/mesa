@@ -37,6 +37,19 @@ pub fn find(dir: &Path, id: &str) -> Option<Option<Value>> {
         .map(|r| r.map(Value::Object))
 }
 
+const RELAY: &str = "[mesa] from session ";
+
+pub(crate) fn relayed(text: &str) -> bool {
+    let Some((id, rest)) = text.strip_prefix(RELAY).and_then(|s| s.split_once(" (")) else {
+        return false;
+    };
+    crate::profile::context::is_session_id(id)
+        && rest
+            .lines()
+            .next()
+            .is_some_and(|line| line.contains("), an agent, not the person."))
+}
+
 /// The line a prompt from another session starts with (send.ts `header`).
 pub(crate) fn header(sender: &Value) -> String {
     let id = sender["id"].as_str().unwrap_or_default();
@@ -44,7 +57,7 @@ pub(crate) fn header(sender: &Value) -> String {
         sender["project"].as_str().unwrap_or(GENERAL_PROJECT),
     );
     format!(
-        "[mesa] from session {id} ({project}), an agent, not the person. Reply only if it asks for an answer: mesa send {id} \"<reply>\""
+        "{RELAY}{id} ({project}), an agent, not the person. Reply only if it asks for an answer: mesa send {id} \"<reply>\""
     )
 }
 

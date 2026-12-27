@@ -56,6 +56,13 @@ fn new_messages(home: &str, about: &Value, through: Option<&str>) -> Option<Vec<
     if truncated && !reaches {
         messages = read(&whole_lines(&file)?)?;
     }
+    // These arrive as user messages in native transcripts, but no person sent them.
+    messages.retain(|m| {
+        let text = m.text.trim_start();
+        m.role != "user"
+            || !(text.starts_with(crate::reports::prompt::NEWS)
+                || crate::sessions::input::send::relayed(text))
+    });
     let Some(mark) = mark else {
         return Some(messages);
     };
