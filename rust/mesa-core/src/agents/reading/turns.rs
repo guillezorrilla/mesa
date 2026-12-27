@@ -412,6 +412,29 @@ pub(super) fn message_of(raw: Option<&Value>, at: Option<&Value>, line: &str) ->
     })
 }
 
+/// Only what the person and agent said. Claude stores tool results in user
+/// messages, sometimes alongside typed text. History still reads the full blocks.
+pub(crate) fn conversation(lines: &[String], agent: &str) -> Option<Vec<Message>> {
+    if agent != "claude" {
+        return Some(turns(lines, agent, false)?.0);
+    }
+    let mut messages = Vec::new();
+    for line in lines {
+        let Some(mut entry) = parsed(line)? else {
+            continue;
+        };
+        if let Some(blocks) = entry
+            .get_mut("message")
+            .and_then(|m| m.get_mut("content"))
+            .and_then(Value::as_array_mut)
+        {
+            blocks.retain(|block| block["type"] != "tool_result");
+        }
+        messages.extend(claude_message(&entry, line));
+    }
+    Some(messages)
+}
+
 /// Claude Code's messageIn: a user or assistant line, sidechains and meta lines left out; a
 /// slash command's `system` `local_command` line as the person's.
 fn claude_message(entry: &Map<String, Value>, line: &str) -> Option<Message> {

@@ -555,3 +555,66 @@ fn automatic_capture_uses_the_session_agent() {
         .unwrap_or_else(|| panic!("{session}"));
     assert_eq!(record(&live, run)["agent"], "codex");
 }
+
+const THREAD: &str = "c0ffee00-0000-4000-8000-000000000001";
+
+fn claude_conversation(lines: &str) -> common::Live {
+    let live = common::Live::new();
+    live.session(
+        "a1b2c3d4",
+        json!({"agentSessionId": THREAD, "goal": "Check the tide"}),
+    );
+    live.write(&format!(".claude/projects/cove/{THREAD}.jsonl"), lines);
+    live.tool("claude", r#"case "$1" in
+  --version) echo '2.1.400 (Claude Code)' ;;
+  -p) cat > "$HOME/capture-input"
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"[]","session_id":"s","total_cost_usd":0,"duration_ms":5}' ;;
+esac"#);
+    live
+}
+
+#[test]
+fn capture_keeps_the_correction_after_large_tool_results() {
+    let output = json!({"type":"tool_result","content":format!("RAW_LOG{}", "x".repeat(100_000))});
+    let log = json!({"type":"user","timestamp":"2026-01-01T10:00:01Z",
+        "message":{"role":"user","content":[output]}});
+    let mixed = json!({"type":"user","timestamp":"2026-01-01T10:00:02Z",
+        "message":{"role":"user","content":[{"type":"tool_result","content":"RAW_LOG"},
+            {"type":"text","text":"Use the daily tide feed."}]}});
+    let reply = json!({"type":"assistant","timestamp":"2026-01-01T10:00:03Z",
+        "message":{"role":"assistant","content":"Daily it is."}});
+    let live = claude_conversation(&format!("{log}\n{mixed}\n{reply}\n"));
+    let done = mesa(&live, &["vault", "capture", "a1b2c3d4"], &[]);
+    assert_eq!(done["ok"], true, "{done}");
+    let input = live.read("capture-input");
+    assert!(!input.contains("RAW_LOG"));
+    assert!(input.contains("oldest 2 of 2 messages"));
+    assert!(input.contains("[user] Use the daily tide feed."));
+    assert!(input.contains("[assistant] Daily it is."));
+    assert_eq!(
+        record(&live, "a1b2c3d4")["capture"]["through"],
+        "2026-01-01T10:00:03.000Z"
+    );
+}
+
+#[test]
+fn tool_results_do_not_trigger_automatic_capture() {
+    let log = json!({"type":"user","timestamp":"2026-01-01T10:00:01Z",
+        "message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}});
+    let message = json!({"type":"user","timestamp":"2026-01-01T10:00:02Z",
+        "message":{"role":"user","content":"Read the tide tables."}});
+    for (row, expected) in [(message, true), (log, false)] {
+        let live = claude_conversation(&format!("{row}\n").repeat(10));
+        let event = json!({"session_id":THREAD,"hook_event_name":"Stop"});
+        let (status, out, err) = live.run(
+            &["hook", "claude"],
+            &event.to_string(),
+            &[("MESA_SESSION_ID", "a1b2c3d4")],
+        );
+        assert_eq!(status, Some(0), "{out}{err}");
+        assert_eq!(
+            record(&live, "a1b2c3d4")["capture"]["run"].is_string(),
+            expected
+        );
+    }
+}

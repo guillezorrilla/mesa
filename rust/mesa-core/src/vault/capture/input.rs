@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::agents::reading::turns::Message;
+use crate::agents::reading::turns::{Message, conversation};
 use crate::vault::map::clip;
 
 /// CONVERSATION_CHARS, in UTF-16 units as JS counts a string.
@@ -40,8 +40,7 @@ fn new_messages(home: &str, about: &Value, through: Option<&str>) -> Option<Vec<
     else {
         return Some(Vec::new());
     };
-    let read =
-        |lines: &[String]| Some(crate::agents::reading::turns::turns(lines, agent, false)?.0);
+    let read = |lines: &[String]| conversation(lines, agent);
     let mark = match through {
         Some(t) => Some(crate::shared::formats::schema::iso_ms(t)?),
         None => None,
