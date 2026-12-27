@@ -1,6 +1,8 @@
 import { callResults, type PhoneDetail, type PhoneRow } from '@mesa/core/phone';
 import { memoryFiles } from '@mesa/core/testing';
 import { expect, test } from 'vitest';
+import { type MacRead, readQueue } from '../tryCall';
+import { refreshRead } from '../useMacRead';
 import { keptAnswers } from './keptAnswers';
 
 const row: PhoneRow = {
@@ -25,6 +27,40 @@ test('a kept answer is read back with its time by the next run, each Mac its own
   const next = run(texts);
   expect(next.get('mac-a', { method: 'sessions' })).toEqual({ at: 1000, result: { rows: [row] } });
   expect(next.get('mac-b', { method: 'sessions' })).toBeUndefined();
+});
+
+test('a saved refresh uses the latest answer and ignores a slower superseded read', async () => {
+  const refresh = refreshRead<MacRead<number>>(Promise.resolve({ result: 1, keptAt: 10 }));
+  const afterMark = () => refresh(Promise.resolve({ result: 3 }));
+  await refresh(Promise.resolve({ result: 2 }));
+  const slow = Promise.withResolvers<MacRead<number>>();
+  const older = refresh(slow.promise);
+  const fresh = await afterMark();
+  expect(fresh?.answer).toMatchObject({ status: 'fulfilled', value: { result: 3 } });
+  slow.resolve({ result: 2 });
+  expect(await older).toBeUndefined();
+  const failed = await refresh(Promise.resolve({ error: 'offline' }));
+  expect(await failed?.answer).toEqual({ result: 3, error: 'offline' });
+});
+
+test('changes during a session read share one trailing read with the latest fallback', async () => {
+  const queue = readQueue<number>();
+  const kept = Promise.resolve(1);
+  const active = Promise.withResolvers<number>();
+  const seen: Promise<number>[] = [];
+  queue.ask(kept, () => active.promise);
+  const again = () =>
+    queue.ask(kept, (last) => {
+      seen.push(last);
+      return Promise.resolve(3);
+    });
+  again();
+  again();
+  expect(seen).toHaveLength(0);
+  active.resolve(2);
+  await active.promise;
+  expect(seen).toHaveLength(1);
+  expect(await seen[0]).toBe(2);
 });
 
 test('only the session opened last is kept, and no call outside the tabs', () => {
@@ -61,6 +97,7 @@ test('an invalid or unreadable answer does not block a fresh read', () => {
   for (const text of [old, 'not json', 'null']) {
     const texts = new Map([['answer-mac-a-sessions.json', text]]);
     expect(run(texts).get('mac-a', { method: 'sessions' })).toBeUndefined();
+    expect(texts.size).toBe(0);
   }
   const broken = keptAnswers(
     () => {
@@ -69,6 +106,31 @@ test('an invalid or unreadable answer does not block a fresh read', () => {
     () => 1,
   );
   expect(broken.get('mac-a', { method: 'sessions' })).toBeUndefined();
+  expect(() => broken.drop('mac-a')).toThrow('unavailable');
+});
+
+test('failed removal allows a fresh answer but unpairing must retry cleanup', () => {
+  const texts = new Map([['answer-mac-a-sessions.json', 'invalid']]);
+  const files = memoryFiles(texts);
+  let locked = true;
+  const answers = keptAnswers(
+    (name) => {
+      const file = files.open(name);
+      if (locked)
+        file.delete = () => {
+          throw new Error('locked');
+        };
+      return file;
+    },
+    () => 1,
+  );
+  expect(answers.get('mac-a', { method: 'sessions' })).toBeUndefined();
+  answers.keep('mac-a', { method: 'sessions' }, { rows: [row] });
+  expect(run(texts).get('mac-a', { method: 'sessions' })?.result.rows).toEqual([row]);
+  expect(() => answers.drop('mac-a')).toThrow('locked');
+  locked = false;
+  answers.drop('mac-a');
+  expect(texts.size).toBe(0);
 });
 
 test('one Mac keeps at most 1 MB: an answer over its part leaves no file', () => {

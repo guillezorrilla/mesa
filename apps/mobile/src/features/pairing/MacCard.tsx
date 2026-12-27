@@ -2,7 +2,7 @@ import type { PhonePairing } from '@mesa/core/phone';
 import { router } from 'expo-router';
 import Monitor from 'lucide-react-native/icons/monitor';
 import { Suspense } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { BusyLine } from '@/components/BusyLine';
 import { CardGroup } from '@/components/CardGroup';
 import { InfoRow } from '@/components/InfoRow';
@@ -28,6 +28,13 @@ export function MacCard({ pairing }: { pairing: PhonePairing }) {
   const { info, refresh, checking } = useMacInfo(pairing);
   const name = macLabel(pairing);
   const path = useMacPath(pairing.pairingId);
+  const unpair = () =>
+    forget(pairing.pairingId).catch(() =>
+      Alert.alert(
+        'Unpairing incomplete',
+        'Your phone could not remove all local data. Try Unpair again.',
+      ),
+    );
   return (
     <CardGroup>
       <View className="gap-2 px-4 py-3">
@@ -57,7 +64,7 @@ export function MacCard({ pairing }: { pairing: PhonePairing }) {
           <Button size="sm" variant="secondary" disabled={checking} onPress={refresh}>
             <Text>{checking ? 'Checking...' : 'Check again'}</Text>
           </Button>
-          <UnpairButton name={name} onUnpair={() => forget(pairing.pairingId)} />
+          <UnpairButton name={name} onUnpair={unpair} />
         </View>
       </View>
     </CardGroup>

@@ -7,6 +7,7 @@ import { timeParts, usualTime } from './usualTime';
 const OUTCOMES: Record<LoggedCall['outcome'], string> = {
   answered: 'answered',
   failed: 'the Mac answered with an error',
+  local: 'the call failed on the phone',
   timeout: 'no answer in time',
   lost: 'part of the answer was lost',
 };
