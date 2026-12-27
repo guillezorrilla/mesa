@@ -139,7 +139,9 @@ fn the_active_agent_chooses_its_subagent_model() {
     let id = "c0ffee00-0000-4000-8000-000000000001";
     live.session(
         "ab12cd34",
-        json!({"agentSessionId": id, "cwd": "/work/lantern-cove"}),
+        json!({"agentSessionId": id,
+            "worktree": {"path": "/work/lantern-cove", "branch": "test"},
+            "additional": [{"project": "tide-pool", "worktree": {"path": "/work/pool", "branch": "test"}}]}),
     );
     let hook = |event: serde_json::Value| {
         let (code, out, err) = live.run(
@@ -152,6 +154,7 @@ fn the_active_agent_chooses_its_subagent_model() {
     };
     let start =
         hook(json!({"hook_event_name": "SessionStart", "source": "startup", "session_id": id}));
+    assert!(start.contains("Also in projects tide-pool."), "{start}");
     assert!(start.contains("choose a supported model"), "{start}");
     for input in [
         json!({"subagent_type": "Explore"}),
