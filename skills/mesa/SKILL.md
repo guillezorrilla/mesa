@@ -1,11 +1,9 @@
 ---
 name: mesa
-description: Drives Mesa, which runs many agent sessions across projects. Use when starting a session (with a goal or its own branch), running a skill headlessly for its result, messaging another session or replying to one, starting a child session, orchestrating workers that report back, queueing work after a session, adopting a session started outside Mesa, handing off, checking what other sessions are doing, or asking the Decision model (Jev or CLEF) for advice on a choice or a done claim.
+description: Use the mesa CLI to manage sessions, messages, workers, skill runs, handoffs, bots and Slack, or ask Faro for decision advice.
 ---
 
 # Mesa
-
-Mesa runs agent sessions in tmux windows, one per session, across many projects, and shows them on one Board. You drive it with the `mesa` command.
 
 ## Where you are
 
@@ -52,13 +50,13 @@ mesa send a1b2c3d4 "The tide-table test; it needed a fixed clock"
 Every prompt you send, and every skill you run, passes Mesa's guardrail first. It blocks a prompt that holds a secret or a destructive command (`rm -rf /`, `git push --force`, `DROP TABLE`, and the like), and in a project set to `guardrail: strict` it asks first. Either way `mesa send` or `mesa run` exits 5 (`guardrail_blocked`) and nothing is typed or started, and with `--json` the error says which (`error.details.verdict`: `ask` or `block`) and why (`error.details.reason`). Check a prompt beforehand with `mesa guardrail check "<prompt>" --project <project> --json`.
 
 - On `ask`, run the same command again with `--yes` once you are sure it is the prompt you mean.
-- On `block`, use a prompt without the secret or the command. `--force` sends or runs the original anyway, and its receipt records the override, so keep it for a prompt a person asked you to use as it is.
+- On `block`, report the reason. Never bypass a block without the person. `--force` records an override in the receipt.
 
 ```sh
 mesa send b2c3d4e5 "Rebase onto main and rerun the tide tests" --yes
 ```
 
-Check state before you act: `waiting-permission` or `waiting-question` means a person must answer that session, and Mesa refuses a prompt from you into it.
+Check state before sending. Mesa refuses a prompt into `waiting-permission` or `waiting-question`. Leave the answer to the person except for the direct coordinator permissions below.
 
 ```sh
 mesa sessions --tree            # every session, children under their parent, most urgent first
@@ -68,19 +66,18 @@ mesa logs b2c3d4e5 --tail 50    # the last lines it printed, as plain text
 mesa chat b2c3d4e5 --count 5    # its prompts and newest replies, oldest first (Claude Code, Codex)
 ```
 
-Orchestrate: hand parts of a big task to workers and gather what they report. Start each independent part as a worker, a child of yours in its own worktree, then end your turn:
+Use workers for independent tasks that need their own worktrees. Start the ready ones together, then end your turn.
 
 ```sh
 mesa worker lantern-cove "Parse the tide tables into JSON; add tests"
 mesa worker lantern-cove "Draw the tide chart from the JSON shape in docs/tides.md"
-mesa worker lantern-cove "Rename tideTable to tideChart; fix the tests" --model sonnet
 ```
 
 Each start prints a short receipt, the worker's id, branch and state with `next` last; `--full` gives its whole record.
 
-Keep the parent's agent unless the person requests another. Use model names for that agent only. Pick each Claude Code worker's model by its job, not by the person's default, which may be a smaller model: a worker that writes or changes code, designs, debugs, or decides a direction gets `--model opus`; `--model sonnet` only for routine, fully specified work (renames, mechanical test fixes, docs, data shuffles); `--model haiku` for lookups and short text. `--effort low|medium|high` lowers or raises its effort (Claude Code and Codex only); tune effort before dropping a model, and use `high` where checking matters, such as a bug fix.
+Keep the parent's agent unless the person requests another. Use only models and effort levels that agent supports. Follow the project's model policy.
 
-Coordinator rules, each to save turns: start every independent worker, then end your turn; never poll or sleep for a worker, since Mesa brings its news; use your own subagents for small or same-agent work, and workers only for parts that need their own worktree; read this skill once per task, not before each command; take a worker's report and evidence as given, and rerun its checks only where the evidence has a gap; when a report wakes you, run everything it needs as one batch of commands and end your turn in a line or two, since each extra step rereads your whole context; leave a finished worker as it is (it sleeps by itself a few minutes after it reports, freeing its process, and wakes when sent anything; `mesa worker --keep-awake <id>` keeps one awake) and stop or remove workers once, when the work is over; write rules every worker shares to one file and name it in each task rather than repeating them. A worker starts no workers of its own unless its task asks, and workers nest at most 4 deep: a session 4 workers deep cannot start another.
+Check reports against the task. Verify gaps or conflicting evidence. A finished worker sleeps automatically and wakes on a message (`mesa worker --keep-awake <id>` keeps it awake). Stop or remove workers once the work is over. A worker starts no workers unless its task asks. Workers nest at most four deep.
 
 A task spec stands alone, since the worker sees nothing of your context: the target (the files or function), the change, the constraints (what must stay as it is), what the worker may edit, and the evidence that proves it done (the check to run and what to paste). For example:
 
@@ -98,11 +95,11 @@ mesa tasks create "Draw the tide chart from the JSON" --graph tides --deps t-a1 
 mesa worker lantern-cove --ready --graph tides                          # starts every ready task at once, one line each
 ```
 
-A worker waiting on a permission prompt comes as `waiting` news naming the prompt's id, tool and command; only a person allows it. When it holds up the task, turn it down with a reason and the worker goes another way: `mesa reports deny <worker> --prompt <id> --reason "<what to do instead>"`. The person may answer first, and then yours is stale. With `sessions.coordinatorAllows` on (Settings > Sessions), `mesa reports allow <worker> --prompt <id> --reason "<why>"` allows it once: allow only what the task plainly needs, and deny or leave the rest; the guardrail still refuses what it blocks or asks about, and a project's `coordinatorAllows: false` refuses every allow.
+A worker's `waiting` report names the prompt id, tool and command. Only the direct parent can act for a worker. Leave questions, plans and trust to the person. When it holds up the task, turn it down with a reason and the worker goes another way: `mesa reports deny <worker> --prompt <id> --reason "<what to do instead>"`. The person may answer first, and then yours is stale. With `sessions.coordinatorAllows` on (Settings > Sessions), `mesa reports allow <worker> --prompt <id> --reason "<why>"` allows it once: allow only what the task plainly needs, and deny or leave the rest; the guardrail still refuses what it blocks or asks about, and a project's `coordinatorAllows: false` refuses every allow.
 
-Recover a worker by what you see. Silent 15 minutes (its idle news comes alone): read `mesa chat <id> --count 3`, then send what it needs with `mesa worker --follow <id> "<what to do>"`. Ended without a report: read `mesa review responses <id>` and its branch, then follow up or retry. On a prompt: deny it as above, or leave it for the person. Failed: retry only after the cause changed, in its worktree (`--reuse`) or fresh. To stop a worker and every helper under it, `mesa stop <id> --descendants --expect <ids>`, the ids `mesa sessions <id> --children` listed, comma separated; it refuses when the tree changed.
+Recover a worker by what you see. Silent 15 minutes (its idle news comes alone): read `mesa chat <id> --count 3`, then send what it needs with `mesa worker --follow <id> "<what to do>"`. Ended without a report: read `mesa review responses <id>` and its branch, then follow up or retry. To stop a worker and every helper under it, `mesa stop <id> --descendants --expect <ids>`, the ids `mesa sessions <id> --children` listed, comma separated; it refuses when the tree changed.
 
-End your turn. A worker's `done` report settles its task `succeeded` and readies the tasks that waited on it; `failed` fails it with the report's text. On each report, run `mesa worker <project> --ready` once: it starts what became ready (at most `--max`, default 4) and exits 1 when any start failed. `mesa tasks show <id>` names the dep holding a pending task and lists each earlier attempt; `mesa tasks cancel <id>` drops one not started.
+A worker's `done` report settles its task `succeeded` and readies the tasks that waited on it; `failed` fails it with the report's text. On each report, run `mesa worker <project> --ready` once: it starts what became ready (at most `--max`, default 4) and exits 1 when any start failed. `mesa tasks show <id>` names the dep holding a pending task and lists each earlier attempt; `mesa tasks cancel <id>` drops one not started.
 
 Send a fix to the worker that made the change with `mesa worker --follow <worker> "<what to fix>"`, not to a new worker, unless the person gave the fix to you: it reaches the worker in any state (queued for a hook, sent through Chat, woken, or resumed in its worktree when it ended), as a new task its next report settles; `--interrupt` stops a working Structured worker's turn for it. Retry a failed task only after the cause changed (a fixed dependency, a clearer spec): `mesa tasks retry <id>`, then `mesa worker <project> --task <id> --reuse` to continue in the failed worker's worktree and branch, keeping its commits; without `--reuse` it starts fresh.
 

@@ -247,7 +247,7 @@ fn start(
         },
     };
     let args = input.args;
-    let prefix = if agent == "codex" { "$" } else { "/" };
+    let prefix = crate::agents::command::skill_prefix(&agent);
     let prompt = std::iter::once(format!("{prefix}{skill}"))
         .chain(args.iter().cloned())
         .collect::<Vec<_>>()
