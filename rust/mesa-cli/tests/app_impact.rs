@@ -126,7 +126,10 @@ fn feedback_respects_scope_and_undo() {
     let multiline = compound
         .replace(" && ", "\\n")
         .replace("pnpm build", "cargo test");
-    live.session("cc22dd33", json!({"agentSessionId":"fork"}));
+    live.session(
+        "cc22dd33",
+        json!({"agentSessionId":"fork","parent":session,"forkOf":"builder"}),
+    );
     live.write(".claude/projects/fixture/fork.jsonl", &transcript);
     live.write(
         ".claude/projects/fixture/builder.jsonl",
@@ -160,6 +163,14 @@ fn feedback_respects_scope_and_undo() {
     live.write(
         ".claude/projects/fixture/orphan.jsonl",
         &transcript.replace("pnpm build", "cargo test"),
+    );
+    live.session("bc44de55", json!({"agentSessionId":"assertions"}));
+    live.write(
+        ".claude/projects/fixture/assertions.jsonl",
+        &transcript.replace("pnpm build", "cargo test").replace(
+            "not found",
+            "test network_timeout ... ok\\ncompiled successfully",
+        ),
     );
     let grouped = report();
     assert_eq!(
@@ -318,6 +329,30 @@ fn feedback_respects_scope_and_undo() {
     );
     let saved = run(&approve);
     assert_eq!(report()["failures"][0]["fix"], saved["lesson"]);
+    live.session(
+        "ce11ff22",
+        json!({"agentSessionId":"docs","goal":"build docs"}),
+    );
+    live.write(".claude/projects/fixture/docs.jsonl", &transcript);
+    let docs = run(&["impact", "--session", "ce11ff22", "--days", "3650"]);
+    assert_eq!(docs["failures"][0]["count"], 2);
+    assert!(docs["failures"][0].get("fix").is_none());
+    assert_ne!(docs["failures"][0]["id"], source);
+    let docs_id = docs["failures"][0]["id"].as_str().unwrap();
+    run(&[
+        "impact",
+        "mark",
+        docs_id,
+        "--lesson",
+        "Check the docs package.",
+        "--when",
+        "build",
+        "--path",
+        "docs",
+        "--approve",
+    ]);
+    run(&["impact", "mark", docs_id, "--undo"]);
+    live.write(".claude/projects/fixture/docs.jsonl", "");
     let task = mesa(
         &live,
         &["tasks", "create", "Write the guide"],
@@ -379,7 +414,10 @@ fn feedback_respects_scope_and_undo() {
         .collect::<Vec<_>>()
         .join("\n");
     live.write(log, &format!("{future}\n{{"));
+    let unreadable = live.home.join(".mesa/default/decision-log/2000-01.jsonl");
+    std::fs::create_dir(&unreadable).unwrap();
     run(&["impact", "mark", source, "--undo"]);
+    std::fs::remove_dir(unreadable).unwrap();
     assert!(!prompt("ff33aa11", "lantern-cove", "build mobile/app").contains(lesson));
     let saved = run(&approve);
     let older = saved["lesson"].as_str().unwrap();

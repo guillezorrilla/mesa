@@ -43,20 +43,37 @@ fn classify(command: &str, output: &str) -> Option<(&'static str, &'static str)>
         _ => return None,
     };
     let lower = output.to_ascii_lowercase();
-    let reason = if lower.contains("permission denied") {
-        "permission denied"
-    } else if lower.contains("not found")
-        || lower.contains("no such file")
-        || lower.contains("cannot find")
-    {
-        "missing dependency"
-    } else if lower.contains("timed out") || lower.contains("timeout") {
-        "timeout"
-    } else if lower.contains("compile") || lower.contains("compilation") {
-        "compilation error"
-    } else {
-        return None;
-    };
+    let reason = lower.lines().find_map(|line| {
+        let line = line.trim();
+        if line.ends_with("... ok") {
+            None
+        } else if line.contains("permission denied") {
+            Some("permission denied")
+        } else if line.starts_with("not found")
+            || line.contains(" not found")
+            || line.contains("no such file")
+            || line.contains("cannot find")
+        {
+            Some("missing dependency")
+        } else if line.contains("timed out")
+            || line.starts_with("timeout")
+            || line.contains("error: timeout")
+        {
+            Some("timeout")
+        } else if [
+            "could not compile",
+            "compilation failed",
+            "compilation error",
+            "compile error",
+        ]
+        .iter()
+        .any(|s| line.contains(s))
+        {
+            Some("compilation error")
+        } else {
+            None
+        }
+    })?;
     Some((operation, reason))
 }
 
@@ -103,7 +120,10 @@ pub(super) fn groups(
     let deadline = Instant::now() + Duration::from_millis(700);
     // Approval can come from a project or a single older session. Recheck just that
     // project until the two matching steps are found, independent of the report window.
-    let limit = if target_id.is_some() {
+    let limit = if let Some(id) = target_id {
+        // Check the selected session before a newer resume or fork with the same calls.
+        let source = id.rsplit('-').next().unwrap_or_default();
+        records.sort_by_key(|r| r["id"] == source);
         records.len()
     } else {
         40
@@ -129,6 +149,12 @@ pub(super) fn groups(
         else {
             continue;
         };
+        // Only Claude forks include their parent's tool calls in the new transcript.
+        let conversation = if agent == "claude" {
+            r.get("forkOf").and_then(Value::as_str).unwrap_or(native)
+        } else {
+            native
+        };
         for (step, _) in turns.steps {
             if step.status == "failed"
                 && filter.session.is_none_or(|_| {
@@ -150,13 +176,16 @@ pub(super) fn groups(
                 } = step.kind
                 && step.inspect.single_command
                 && let Some((operation, reason)) = classify(&target, &output)
-                // A fork can inherit its parent's tool calls under a different native ID.
-                && attempts.insert((project,agent,step.id,step.at))
+                && attempts.insert((project, agent, conversation, step.id, step.at))
             {
-                let row = counts.entry((project, operation, reason)).or_insert(0);
-                *row += 1;
-                if *row == 2
-                    && target_id.is_some_and(|id| id == group_id(project, operation, reason))
+                // Count by failure, but keep independent approvals for different source sessions.
+                let (count, source) = counts.entry((project, operation, reason)).or_insert((0, r));
+                *count += 1;
+                if *count == 2
+                    && let Some(id) = target_id
+                    && let Some((key, session)) = id.rsplit_once('-')
+                    && source["id"] == session
+                    && key == group_id(project, operation, reason)
                 {
                     break 'records;
                 }
@@ -167,29 +196,36 @@ pub(super) fn groups(
     let deadline = deadline + Duration::from_millis(300);
     let mut groups = Vec::new();
     let decisions = std::cell::OnceCell::new();
-    for ((project, operation, reason), count) in counts {
+    for ((project, operation, reason), (count, source)) in counts {
         if count < 2 {
             continue;
         }
-        let id = group_id(project, operation, reason);
+        let key = format!("{}-", group_id(project, operation, reason));
+        let id = format!("{key}{}", source["id"].as_str().unwrap_or_default());
         if target_id.is_some_and(|wanted| wanted != id) {
             continue;
         }
         let mut group =
             json!({"id":id,"project":project,"operation":operation,"reason":reason,"count":count});
         let query = format!("{operation} {reason}");
-        if let Some((source, mark)) = lessons::latest(entries).find(|(_, m)| {
-            m.text("failure") == Some(id.as_str()) && lessons::current(vault, m).is_some()
-        }) {
-            group["fix"] = json!(mark.text("lesson"));
-            group["remembered"] = json!(source);
-        } else if let Some((_, mark)) = lessons::latest(entries)
+        let goal = source
+            .get("goal")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let task = format!("{operation} {goal}");
+        if let Some((source, mark)) = lessons::latest(entries)
             .take_while(|_| Instant::now() < deadline)
             .find(|(_, m)| {
-                m.text("lesson").is_some() && lessons::applicable_fix(vault, project, &query, m)
+                let linked = m.text("failure").is_some_and(|f| f.starts_with(&key));
+                m.text("lesson").is_some()
+                    && (m.text("failure") == Some(&id) && lessons::current(vault, m).is_some()
+                        || lessons::applicable_fix(vault, project, &query, &task, linked, m))
             })
         {
             group["fix"] = json!(mark.text("lesson"));
+            if mark.text("failure").is_some_and(|f| f.starts_with(&key)) {
+                group["remembered"] = json!(source);
+            }
         } else {
             let words = search::content_words(&query);
             if let Some(items) = decisions.get_or_init(|| fixes(vault, deadline))

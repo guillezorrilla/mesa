@@ -158,16 +158,23 @@ pub(super) fn current(vault: &str, mark: &log::Entry) -> Option<String> {
     (digest == mark.text("digest")?).then_some(text)
 }
 
-pub(super) fn applicable_fix(vault: &str, project: &str, query: &str, mark: &log::Entry) -> bool {
-    if mark.text("project") != Some(project)
-        || mark.text("path").is_some()
-        || !matches_task(mark, &tokens(query).collect())
-    {
+pub(super) fn applicable_fix(
+    vault: &str,
+    project: &str,
+    query: &str,
+    task: &str,
+    linked: bool,
+    mark: &log::Entry,
+) -> bool {
+    if mark.text("project") != Some(project) || !matches_task(mark, &tokens(task).collect()) {
         return false;
     }
     let Some(text) = current(vault, mark) else {
         return false;
     };
+    if linked {
+        return true;
+    }
     let words = crate::vault::reading::search::content_words(&format!(
         "{} {text}",
         mark.text("when").unwrap_or_default()

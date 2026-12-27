@@ -722,31 +722,41 @@ fn keep(
                     }),
             );
         }
+        // Back up both sides before writing. A refused lesson must leave no replacement.
+        let impact = call.name == "impact mark";
+        let backup = |path: &Path| fs::read(path).map_err(|e| Failure::internal(e.to_string()));
+        let destination = (impact && previous.is_some())
+            .then(|| backup(&file))
+            .transpose()?;
+        let replaced = save
+            .supersedes
+            .as_ref()
+            .filter(|_| impact && older.is_some())
+            .map(|path| {
+                let path = vault.join(path);
+                backup(&path).map(|bytes| (path, bytes))
+            })
+            .transpose()?;
         let before = previous.as_ref().map(|(f, _)| f);
         write_note(vault, &save.path, before, fields, &body, now)
             .ok_or_else(|| unwritten(file.display().to_string()))?;
-        // A refused approval must leave neither a retired source nor an index or receipt.
-        let retire = |old: crate::vault::tidy::supersede::Older| {
-            old.retire(vault, &save.path, now)
-                .ok_or_else(|| unwritten("the decision it supersedes".into()))
-        };
-        let replaced = if let (Some(old), Some(path)) = (older, save.supersedes) {
-            let path = vault.join(path);
-            let original = if call.name == "impact mark" {
-                Some(fs::read(&path).map_err(|e| Failure::internal(e.to_string()))?)
-            } else {
-                None
-            };
-            retire(old)?;
-            original.map(|bytes| (path, bytes))
-        } else {
-            None
-        };
-        if let Err(error) = activate(&save.path) {
-            if let Some((path, original)) = replaced {
-                crate::shared::state::written(&path, &original, 0o600)?;
+        let result = (|| {
+            if let Some(old) = older {
+                old.retire(vault, &save.path, now)
+                    .ok_or_else(|| unwritten("the decision it supersedes".into()))?;
             }
-            if previous.is_none() {
+            if let Err(error) = activate(&save.path) {
+                if let Some((path, original)) = replaced {
+                    crate::shared::state::written(&path, &original, 0o600)?;
+                }
+                return Err(error);
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            if let Some(original) = destination {
+                crate::shared::state::written(&file, &original, 0o600)?;
+            } else if impact {
                 fs::remove_file(&file).map_err(|e| Failure::internal(e.to_string()))?;
             }
             return Err(error);

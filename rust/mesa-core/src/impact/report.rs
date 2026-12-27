@@ -458,6 +458,24 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     }
     let mut eligible = HashMap::new();
     let mut scan = super::lessons::Eligibility::default();
+    // The UI renders Moments oldest first. Spend the privacy budget on recent feedback first.
+    let mut check = |mark: &Entry| {
+        mark.text("mark").is_some_and(|reason| reason != "helpful")
+            && mark.text("lesson").is_none()
+            && mark.text("project").is_some_and(|p| {
+                let session = mark.text("session");
+                *eligible
+                    .entry((session.map(str::to_owned), p.to_owned()))
+                    .or_insert_with(|| {
+                        super::lessons::can_remember(Path::new(&sessions), session, p, &mut scan)
+                    })
+            })
+    };
+    for (_, mark) in super::lessons::latest(&history) {
+        if session.is_none_or(|s| mark.text("session") == Some(s)) {
+            check(mark);
+        }
+    }
     let mut apply = |moment: &mut Map<String, Value>, id: &str| {
         if let Some(mark) = marks.get(id)
             && let Some(reason) = mark.text("mark")
@@ -466,15 +484,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
             if let Some(path) = mark.text("lesson") {
                 moment.insert("lesson".into(), json!(path));
             }
-            if reason != "helpful"
-                && mark.text("lesson").is_none()
-                && mark.text("project").is_some_and(|p| {
-                    let session = mark.text("session");
-                    *eligible.entry((session, p)).or_insert_with(|| {
-                        super::lessons::can_remember(Path::new(&sessions), session, p, &mut scan)
-                    })
-                })
-            {
+            if check(mark) {
                 moment.insert("lessonProject".into(), json!(mark.text("project")));
             }
             if reason == "outdated"

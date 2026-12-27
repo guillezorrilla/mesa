@@ -149,17 +149,19 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         session: None,
         project: None,
     };
-    let entries = log::read(Path::new(&dir), &none)
-        .ok_or_else(|| broken(format!("the Decision log in {dir}")))?;
-
+    let undo = call.values.given("undo");
     let history = log::marks(Path::new(&dir), None)
         .ok_or_else(|| broken(format!("the Decision log in {dir}")))?;
-    let prior = lessons::latest(&history)
-        .find(|(id, _)| *id == moment)
-        .map(|(_, mark)| mark)
-        .or_else(|| entries.iter().find(|e| e.text("moment") == Some(moment)));
+    let saved = history.iter().find(|e| e.text("moment") == Some(moment));
+    // A broken monthly model log must not block revocation of an approved lesson.
+    let entries = if undo && saved.is_some() {
+        Vec::new()
+    } else {
+        log::read(Path::new(&dir), &none)
+            .ok_or_else(|| broken(format!("the Decision log in {dir}")))?
+    };
+    let prior = saved.or_else(|| entries.iter().find(|e| e.text("moment") == Some(moment)));
 
-    let undo = call.values.given("undo");
     let failure = moment.starts_with("failure-");
     let Source {
         session,
