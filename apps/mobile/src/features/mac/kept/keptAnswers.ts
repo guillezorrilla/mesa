@@ -41,8 +41,16 @@ const parse = (method: KeptMethod) => (text: string) => {
 export function keptAnswers(open: (name: string) => TextFile, now: () => number) {
   const files = new Map<string, ReturnType<typeof load>>();
   const dropped = new Set<string>();
-  const load = (name: string, method: KeptMethod) =>
-    keptFile(open(name), parse(method), undefined, MAX_BYTES[method]);
+  const load = (name: string, method: KeptMethod) => {
+    const file = keptFile(open(name), parse(method), undefined, MAX_BYTES[method]);
+    if (!file.get()) {
+      // A fresh answer can overwrite an incompatible file even if removal fails.
+      try {
+        file.remove();
+      } catch {}
+    }
+    return file;
+  };
   const filename = (mac: string, method: KeptMethod) => `answer-${mac}-${method}.json`;
   const fileOf = (mac: string, method: KeptMethod) => {
     const name = filename(mac, method);
@@ -84,12 +92,8 @@ export function keptAnswers(open: (name: string) => TextFile, now: () => number)
       for (const method of KEPT) {
         const name = filename(mac, method);
         files.delete(name);
-        try {
-          const file = open(name);
-          if (file.exists) file.delete();
-        } catch {
-          // A missing or inaccessible cache must not prevent the pairing from being removed.
-        }
+        const file = open(name);
+        if (file.exists) file.delete();
       }
     },
   };
