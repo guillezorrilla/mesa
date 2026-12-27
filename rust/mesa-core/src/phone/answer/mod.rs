@@ -7,6 +7,7 @@
 //! its flags parsed again; give each owner a function returning data when it is next touched.
 
 pub mod changes;
+mod chat;
 pub mod crew;
 pub mod detail;
 pub mod history;

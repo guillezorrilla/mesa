@@ -66,14 +66,28 @@ pub fn chat_file(call: &Call, id: &str) -> Option<std::path::PathBuf> {
 
 pub fn session(call: &Call, kept: &Kept, id: &str, replies: Option<u64>) -> Result<Value, String> {
     let row = crate::phone::answer::managed_row(call, kept, id)?;
-    let read = responses(call, &row, id)?;
     let count = replies.unwrap_or(FIRST_REPLIES) as usize;
     let newer = replies.is_some();
     let structured = row["view"] == "structured";
+    let mut read = if structured {
+        json!({})
+    } else {
+        responses(call, &row, id)?
+    };
     let (replies, more) = if structured {
         let chat = command(call, &["chat", &format!("--count={count}")], &[id])?;
         let mut messages: Vec<Value> = chat["messages"].as_array().cloned().unwrap_or_default();
         messages.reverse();
+        if newer {
+            let steps = super::chat::work(&messages, MAX_STEPS);
+            if let Some(active) = steps
+                .iter()
+                .find(|s| s["status"] == "running" && s["newer"] == 0)
+            {
+                read["current"] = active["id"].clone();
+            }
+            read["steps"] = json!(steps);
+        }
         messages.retain(|m| newer || m["from"] != "you");
         (to_replies(&messages), chat["more"] == true)
     } else {
@@ -87,7 +101,11 @@ pub fn session(call: &Call, kept: &Kept, id: &str, replies: Option<u64>) -> Resu
         "more": more,
     });
     if newer {
-        detail["steps"] = json!(phone_steps(&read["steps"], count));
+        detail["steps"] = if structured {
+            read["steps"].take()
+        } else {
+            json!(phone_steps(&read["steps"], count))
+        };
         if crate::shared::formats::js_json::truthy(&read["current"]) {
             detail["current"] = read["current"].clone();
         }
@@ -105,6 +123,12 @@ pub fn session(call: &Call, kept: &Kept, id: &str, replies: Option<u64>) -> Resu
 /// answer.ts `step`: one step's whole text, as its opened row shows it.
 pub fn step(call: &Call, kept: &Kept, id: &str, step: &str) -> Result<Value, String> {
     let row = crate::phone::answer::managed_row(call, kept, id)?;
+    if row["view"] == "structured" {
+        let chat = command(call, &["chat", "--count=20"], &[id])?;
+        if let Some(result) = super::chat::opened(&chat["messages"], step) {
+            return Ok(result);
+        }
+    }
     let read = responses(call, &row, id)?;
     let found = read["steps"]
         .as_array()
@@ -186,7 +210,14 @@ fn to_replies(messages: &[Value]) -> Vec<Value> {
             } else {
                 reply_segments(text)
             };
-            json!({"id": m["id"], "at": m["at"], "from": m["from"], "segments": segments})
+            let mut reply =
+                json!({"id": m["id"], "at": m["at"], "from": m["from"], "segments": segments});
+            for key in ["footer", "streaming"] {
+                if let Some(value) = m.get(key) {
+                    reply[key] = value.clone();
+                }
+            }
+            reply
         })
         .collect()
 }
