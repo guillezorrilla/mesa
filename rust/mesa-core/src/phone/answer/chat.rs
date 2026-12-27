@@ -6,16 +6,20 @@ use crate::vault::map::clip;
 pub(super) fn work(messages: &[Value], limit: usize) -> Vec<Value> {
     let mut steps = Vec::new();
     let mut newer = 0;
+    let mut prompts = 0;
     let mut planned = false;
     for message in messages {
         if message["from"] == "agent" {
             newer += 1;
+        } else if message["from"] == "you" {
+            prompts += 1;
         }
         for step in message["steps"].as_array().into_iter().flatten().rev() {
             if steps.len() == limit {
                 return steps;
             }
-            let mut row = json!({"id":step["id"], "newer":newer, "status":step["status"]});
+            let mut row = json!({"id":step["id"], "newer":newer, "newerMessages":newer + prompts,
+                "status":step["status"]});
             let target = step["target"].as_str().unwrap_or_default();
             match step["kind"].as_str() {
                 Some("thought") => {

@@ -67,35 +67,49 @@ pub fn chat_file(call: &Call, id: &str) -> Option<std::path::PathBuf> {
 pub fn session(call: &Call, kept: &Kept, id: &str, replies: Option<u64>) -> Result<Value, String> {
     let row = crate::phone::answer::managed_row(call, kept, id)?;
     let count = replies.unwrap_or(FIRST_REPLIES) as usize;
-    let newer = replies.is_some();
     let structured = row["view"] == "structured";
-    let mut read = if structured {
-        json!({})
+    let read = if structured {
+        command(call, &["chat", &format!("--count={count}")], &[id])?
     } else {
         responses(call, &row, id)?
     };
+    let mut detail = session_response(&row, read, count, replies.is_some());
+    detail["tail"] = if structured {
+        json!([])
+    } else {
+        command(call, &["logs", &format!("--tail={TAIL}")], &[id])?["lines"].clone()
+    };
+    detail["queued"] = json!(queued(call, id)?);
+    Ok(detail)
+}
+
+fn session_response(row: &Value, mut read: Value, count: usize, newer: bool) -> Value {
+    let structured = row["view"] == "structured";
     let (replies, more) = if structured {
-        let chat = command(call, &["chat", &format!("--count={count}")], &[id])?;
-        let mut messages: Vec<Value> = chat["messages"].as_array().cloned().unwrap_or_default();
+        let mut messages = match read["messages"].take() {
+            Value::Array(messages) => messages,
+            _ => Vec::new(),
+        };
         messages.reverse();
         if newer {
             let steps = super::chat::work(&messages, MAX_STEPS);
-            if let Some(active) = steps
-                .iter()
-                .find(|s| s["status"] == "running" && s["newer"] == 0)
+            // As in native::responses, only the last step can be current, until someone speaks.
+            if messages.first().is_some_and(|m| m["from"] == "steps")
+                && let Some(active) = steps.first()
+                && (active["status"] == "running" || active["type"] == "thought")
             {
                 read["current"] = active["id"].clone();
             }
-            read["steps"] = json!(steps);
+            read["steps"] = Value::Array(steps);
         }
         messages.retain(|m| newer || m["from"] != "you");
-        (to_replies(&messages), chat["more"] == true)
+        (to_replies(&messages), read["more"] == true)
     } else {
         let (messages, more) = chat_messages(&read, count, newer);
         (to_replies(&messages), more)
     };
     let mut detail = json!({
-        "row": crate::phone::serve::rows::to_phone_row(&row),
+        "row": crate::phone::serve::rows::to_phone_row(row),
         "goal": row.get("goal").cloned().unwrap_or(Value::Null),
         "replies": replies,
         "more": more,
@@ -110,14 +124,8 @@ pub fn session(call: &Call, kept: &Kept, id: &str, replies: Option<u64>) -> Resu
             detail["current"] = read["current"].clone();
         }
     }
-    detail["tail"] = if structured {
-        json!([])
-    } else {
-        command(call, &["logs", &format!("--tail={TAIL}")], &[id])?["lines"].clone()
-    };
-    detail["queued"] = json!(queued(call, id)?);
     detail["archived"] = json!(crate::shared::formats::js_json::truthy(&row["archivedAt"]));
-    Ok(detail)
+    detail
 }
 
 /// answer.ts `step`: one step's whole text, as its opened row shows it.
@@ -282,6 +290,56 @@ fn phone_steps(steps: &Value, count: usize) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn structured_session_keeps_runs_between_messages_and_only_the_latest_step_current() {
+        let journal = [
+            r#"{"sent":{"type":"user","text":"Start"}}"#,
+            r#"{"event":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"ls"}}]}}}"#,
+            r#"{"sent":{"type":"user","text":"Check too"}}"#,
+            r#"{"event":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"pwd"}}]}}}"#,
+            r#"{"event":{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"garden"}]}}}"#,
+            r#"{"event":{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Checking"}]}}}"#,
+            r#"{"event":{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}}"#,
+        ];
+        let response = |end, newer| {
+            let (messages, _) = crate::sessions::host::live_chat::folded(
+                &journal[..end],
+                "/w",
+                "claude",
+                &Default::default(),
+            )
+            .unwrap();
+            session_response(
+                &json!({"view":"structured"}),
+                json!({"messages":messages}),
+                5,
+                newer,
+            )
+        };
+        assert_eq!(response(2, true)["current"], "a");
+        assert!(response(3, true).get("current").is_none());
+        assert_eq!(response(4, true)["current"], "b");
+        let finished = response(5, true);
+        assert_eq!(finished["steps"][1]["status"], "running");
+        assert!(finished.get("current").is_none());
+        let thinking = response(6, true);
+        assert_eq!(thinking["steps"][0]["status"], "done");
+        assert_eq!(thinking["current"], thinking["steps"][0]["id"]);
+
+        let detail = response(journal.len(), true);
+        assert!(detail.get("current").is_none());
+        assert_eq!(detail["replies"][1]["segments"][0]["text"], "Check too");
+        let steps = detail["steps"].as_array().unwrap();
+        assert!(steps.iter().all(|step| step["newer"] == 1));
+        assert_eq!(steps[1]["id"], "b");
+        assert_eq!(steps[1]["newerMessages"], 1);
+        assert_eq!(steps[2]["id"], "a");
+        assert_eq!(steps[2]["newerMessages"], 2);
+        let old = response(journal.len(), false);
+        assert_eq!(old["replies"].as_array().unwrap().len(), 1);
+        assert!(old.get("steps").is_none());
+    }
 
     #[test]
     fn segments_cut_prose_and_code() {
