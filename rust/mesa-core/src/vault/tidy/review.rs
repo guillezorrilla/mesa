@@ -93,6 +93,15 @@ pub(crate) fn with_receipt(
     result
 }
 
+pub(crate) fn evidence(review: &Value) -> Value {
+    json!({
+        "review": review["id"], "decision": review["path"], "other": review["other"],
+        "reason": review["reason"], "before": review["before"]["snapshot"],
+        "after": review["after"]["snapshot"], "beforeParagraph": review["before"]["paragraph"],
+        "afterParagraph": review["after"]["paragraph"]
+    })
+}
+
 fn apply(call: &Call, vault: &Path, review: &Value) -> Result<ExitCode, Failure> {
     let root = &vault.to_string_lossy();
     let now = crate::shared::state::now_ms();
@@ -135,16 +144,13 @@ fn apply(call: &Call, vault: &Path, review: &Value) -> Result<ExitCode, Failure>
                 ));
             }
         };
+        let mut outputs = evidence(review);
+        outputs["action"] = json!(action);
+        outputs["by"] = json!(by);
         (
             format!("{verb} source review for {path}"),
             project.to_owned(),
-            json!({
-                "review": review["id"], "action": action, "decision": path, "other": review["other"],
-                "by": by, "reason": review["reason"], "before": review["before"]["snapshot"],
-                "after": review["after"]["snapshot"],
-                "beforeParagraph": review["before"]["paragraph"],
-                "afterParagraph": review["after"]["paragraph"]
-            }),
+            outputs,
         )
     };
     let action = crate::receipts::write::Action {

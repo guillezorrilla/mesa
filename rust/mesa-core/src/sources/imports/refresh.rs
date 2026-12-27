@@ -211,9 +211,9 @@ fn import(
     step: impl Fn(&str, usize, usize) -> Option<()>,
 ) -> Option<Result<Refreshed, Failure>> {
     let changed = o.changed_only;
-    // A changed-only refresh compares each item's latest snapshot revision.
+    // A failed batch can still establish which earlier fetches matched their snapshots.
     let mut revisions = std::collections::HashMap::new();
-    if changed {
+    if changed || (urls.len() > 1 && (call.name == "import refresh" || o.automation.is_some())) {
         for row in crate::sources::imports::snapshots::list(vault, project)? {
             let fields =
                 crate::sources::imports::snapshots::frontmatter(vault, row["snapshot"].as_str()?)?;
@@ -278,25 +278,42 @@ fn import(
     for (at, r) in refs.iter().enumerate() {
         let key = super::snapshots::identity(&super::snapshots::reference(r))?;
         let previous = revisions.get(&key);
-        match fetch(&src, r, previous.map(|(revision, _)| revision.as_str()))
-            .unwrap_or_else(|| Err(Failure::internal("Could not read the imported source")))
+        let checked = |(revision, path): &(String, Value)| {
+            let mut checked = super::snapshots::reference(r);
+            checked["snapshot"] = path.clone();
+            checked["revision"] = json!(revision);
+            checked
+        };
+        match fetch(
+            &src,
+            r,
+            previous
+                .filter(|_| changed)
+                .map(|(revision, _)| revision.as_str()),
+        )
+        .unwrap_or_else(|| Err(Failure::internal("Could not read the imported source")))
         {
             Err(f) => {
                 // No new snapshots have been published. Only unchanged checks are conclusive.
-                let mut unresolved: Vec<_> =
-                    items.iter().map(|(item, _)| item.url.clone()).collect();
+                let mut unresolved: Vec<_> = items
+                    .iter()
+                    .filter(|(item, _)| !unchanged.iter().any(|v: &Value| v["url"] == item.url))
+                    .map(|(item, _)| item.url.clone())
+                    .collect();
                 unresolved.push(r.url.clone());
                 return unavailable(&unresolved, &unchanged, f);
             }
-            Ok(Some(item)) => items.push((r, item)),
+            Ok(Some(item)) => {
+                if let Some(version) = previous
+                    && item.revision.as_ref() == Some(&version.0)
+                {
+                    unchanged.push(checked(version));
+                }
+                items.push((r, item));
+            }
             Ok(None) => {
                 skipped.push(&r.id);
-                let mut checked = super::snapshots::reference(r);
-                if let Some((revision, path)) = previous {
-                    checked["snapshot"] = path.clone();
-                    checked["revision"] = json!(revision);
-                }
-                unchanged.push(checked);
+                unchanged.push(checked(previous?));
             }
         }
         step("fetching", at + 1, refs.len())?;

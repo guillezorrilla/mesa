@@ -659,7 +659,8 @@ fn source_changes_flag_dependent_decisions() {
     assert_eq!(read(HOURLY)["supersededBy"], saved["path"]);
     assert_eq!(read(HOURLY)["body"], body);
     assert_eq!(read(HOURLY)["evidence"]["sources"][0], source);
-    assert!(get(&live, saved["receipt"]["path"].as_str().unwrap()).contains(id));
+    let receipt = get(&live, saved["receipt"]["path"].as_str().unwrap());
+    assert!(receipt.contains(id) && receipt.contains("afterParagraph"));
     assert_eq!(reviews(), json!([]));
     let search = run(&["vault", "search", "interval", "--project", project]);
     assert_eq!(search["total"], 1);
@@ -783,6 +784,15 @@ fn conflicting_sources_need_an_explicit_choice() {
         "West\n\nCheck every 12 hours.\n\nEast\n\nCheck every 6 hours.",
     );
     put(&live, revised, 2, &swapped);
+    assert_eq!(reviews()[0]["after"]["passage"], "Check every 6 hours.");
+    put(
+        &live,
+        revised,
+        2,
+        &moved
+            .replacen("12 hours", "6 hours", 1)
+            .replace("West", "West revised"),
+    );
     assert_eq!(reviews()[0]["after"]["passage"], "Check every 6 hours.");
     let repeated_value = moved.replace("12 hours", "6 hours");
     put(&live, revised, 2, &repeated_value);

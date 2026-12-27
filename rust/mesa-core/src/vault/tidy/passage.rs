@@ -11,7 +11,8 @@ pub(super) fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
     if was.iter().filter(|p| **p == text).count() == 1 {
         return now.contains(&text);
     }
-    let range = section(was, at, now, &remaining(was, now));
+    let old = remaining(was, now);
+    let range = section(was, at, now, &old);
     if range.start != 0 || range.end != now.len() || range.len() == 1 {
         return now[range].contains(&text);
     }
@@ -70,6 +71,16 @@ fn section(
     {
         end = start + n;
     }
+    // When the next heading changed too, a later section's copy is not the cited one.
+    if left + right == 0
+        && old[text] > 0
+        && was[at + 1..].contains(&text)
+        && let Some(i) = now[start..end]
+            .iter()
+            .position(|p| *p == text || (old[*p] < 0 && similarity(text, p) >= super::BODY))
+    {
+        return start + i..start + i + 1;
+    }
     // Adjacent copies have no anchor between them. Align by position within the run.
     if left + right > 0 {
         let copies = now[start..end].iter().filter(|p| **p == text).count();
@@ -80,6 +91,23 @@ fn section(
         return i..(i + 1).min(end);
     }
     start..end
+}
+
+// Short requirements can consist entirely of tokens omitted from normal search.
+fn words(s: &str) -> HashSet<String> {
+    let content = crate::vault::reading::search::content_words(s);
+    if content.is_empty() {
+        s.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    } else {
+        content.into_iter().collect()
+    }
+}
+
+fn similarity(a: &str, b: &str) -> f64 {
+    super::alike(&words(a), &words(b))
 }
 
 /// Never present a surviving neighbour as the replacement for a deleted paragraph.
@@ -99,11 +127,6 @@ pub(super) fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize
         && candidates.iter().any(|(i, _)| *i == at)
         && (candidates.len() == 1 || was.contains(&now[at])))
     .then_some(at + 1);
-    let words = |s: &str| {
-        crate::vault::reading::search::content_words(s)
-            .into_iter()
-            .collect::<HashSet<_>>()
-    };
     let old = words(was[at]);
     candidates
         .into_iter()

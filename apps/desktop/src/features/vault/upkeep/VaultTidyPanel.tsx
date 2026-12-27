@@ -5,7 +5,6 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SourceReviewPanel } from './SourceReviewPanel';
-import { useSourceReviews } from './useSourceReviews';
 import { useVaultTidy } from './useVaultTidy';
 
 const REASONS: Record<VaultTidy['items'][number]['reason'], string> = {
@@ -24,14 +23,21 @@ export function VaultTidyPanel(props: {
   /** Lists the vault again once notes moved. */
   onMoved: () => Promise<void>;
 }) {
-  const { list, picked, toggle, chosen, archived, said, busy, look, reviewed, archive, undo } =
-    useVaultTidy(props.project, props.onMoved);
-  const automatic = useSourceReviews(props.project, 0, props.cited);
-  const reviews = automatic.reviews;
-  const sync = async (action: () => Promise<void>) => {
-    await action();
-    if (props.cited) await automatic.refresh();
-  };
+  const {
+    list,
+    reviews,
+    pin,
+    picked,
+    toggle,
+    chosen,
+    archived,
+    said,
+    busy,
+    look,
+    reviewed,
+    archive,
+    undo,
+  } = useVaultTidy(props.project, props.cited, props.onMoved);
   const open = (path: string, label = path) => (
     <Button
       data-testid="vault-tidy-open"
@@ -65,7 +71,7 @@ export function VaultTidyPanel(props: {
           variant="outline"
           size="sm"
           disabled={busy}
-          onClick={() => void sync(look)}
+          onClick={() => void look()}
         >
           <RefreshCw aria-hidden /> {busy ? 'Checking...' : list ? 'Look again' : 'Find notes'}
         </Button>
@@ -97,9 +103,9 @@ export function VaultTidyPanel(props: {
         <SourceReviewPanel
           key={review.id}
           review={review}
-          pin={automatic.pin}
+          pin={pin}
           onSelect={props.onSelect}
-          done={(receipt) => sync(() => reviewed(receipt))}
+          done={reviewed}
         />
       ))}
       {list?.total === 0 && !reviews.length && (

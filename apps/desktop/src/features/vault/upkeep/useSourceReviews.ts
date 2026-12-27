@@ -1,12 +1,17 @@
-import type { SourceReview } from '@mesa/core';
+import type { SourceReview, VaultTidy } from '@mesa/core';
 import { useEffect, useState } from 'react';
 import { useCommandWhen } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
 import { useVaultRefresh } from '../useVaultLook';
 
 /** Only reads local evidence. A completed import or a window returning to focus need not wait for the next look. */
-export function useSourceReviews(project: string, revision: number, enabled = true) {
-  const { data, busy, refresh } = useCommandWhen(enabled, 'vault.tidy', {
+export function useSourceReviews(
+  project: string,
+  revision: number,
+  enabled = true,
+  manual?: VaultTidy,
+) {
+  const { data, busy, refresh, mutate } = useCommandWhen(enabled, 'vault.tidy', {
     project,
     reviewsOnly: true,
   });
@@ -21,8 +26,9 @@ export function useSourceReviews(project: string, revision: number, enabled = tr
   // An automatic check must not unmount a draft. Submission revalidates the preview in core.
   const [preview, setPreview] = useState<{ project: string; review: SourceReview }>();
   const pin = (review?: SourceReview) => setPreview(review && { project, review });
-  const pending = enabled ? (data?.reviews ?? []) : [];
+  const adopt = (list: VaultTidy) => mutate(() => list);
+  const pending = (enabled ? (data ?? manual) : manual)?.reviews ?? [];
   const held = preview?.project === project ? preview.review : undefined;
   const reviews = held ? [held, ...pending.filter((r) => r.id !== held.id)] : pending;
-  return { reviews, refresh, pin };
+  return { reviews, refresh, pin, adopt };
 }
