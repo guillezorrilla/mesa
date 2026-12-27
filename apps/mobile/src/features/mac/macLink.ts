@@ -73,6 +73,7 @@ export function macLink(
   };
   return {
     call,
+    pairingId: pairing.pairingId,
     opened: (id: string) => {
       opened = id;
     },

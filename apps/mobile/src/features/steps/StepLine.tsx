@@ -24,7 +24,7 @@ export function StepLine({ id, step }: { id: string; step: PhoneStep }) {
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`${verb} ${target}${failed ? ', failed' : ''}`}
-        className="min-h-[26px] flex-row items-center gap-2 active:opacity-70"
+        className="min-h-11 flex-row items-center gap-2 active:opacity-70"
       >
         <Icon
           as={stepIcon(step)}
@@ -34,6 +34,11 @@ export function StepLine({ id, step }: { id: string; step: PhoneStep }) {
           <Text className="text-sm text-muted-foreground">{verb} </Text>
           {target}
         </Text>
+        {step.elapsedMs !== undefined && step.elapsedMs >= 1000 ? (
+          <Text className="text-xs text-muted-foreground">
+            {Math.round(step.elapsedMs / 1000)}s
+          </Text>
+        ) : null}
         <Icon
           as={ChevronRight}
           className={cn('size-3.5 text-muted-foreground', open && 'rotate-90')}
@@ -41,7 +46,11 @@ export function StepLine({ id, step }: { id: string; step: PhoneStep }) {
       </Pressable>
       {open ? (
         <View className="ml-6">
-          <StepDetail id={id} step={step.id} />
+          <StepDetail
+            key={step.type === 'thought' ? step.line : step.status}
+            id={id}
+            step={step.id}
+          />
         </View>
       ) : null}
     </View>

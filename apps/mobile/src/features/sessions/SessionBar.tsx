@@ -17,16 +17,25 @@ const back = () => (router.canGoBack() ? router.back() : router.replace('/agents
  * A session's own top bar, opaque as orca's (MobileSessionHeader): back, its title over its state,
  * and its actions (`children`); `row` is missing while the session is read.
  */
-export function SessionBar({ row, children }: { row?: PhoneRow; children?: ReactNode }) {
+export function SessionBar({
+  row,
+  children,
+  leading,
+}: {
+  row?: PhoneRow;
+  leading?: ReactNode;
+  children?: ReactNode;
+}) {
   const { top } = useSafeAreaInsets();
   return (
     <View style={{ paddingTop: top }} className="border-b border-border bg-card">
       <View className="h-13 flex-row items-center gap-2 px-3">
-        <View className="flex-1 flex-row">
+        <View className="flex-row gap-2">
           <RoundButton icon={ChevronLeft} label="Back" onPress={back} />
+          {leading}
         </View>
         {row ? (
-          <View className="max-w-[62%] shrink items-center">
+          <View className="flex-1 items-center">
             <Text accessibilityRole="header" numberOfLines={1} className="font-semibold">
               {rowTitle(row.title)}
             </Text>
@@ -38,7 +47,7 @@ export function SessionBar({ row, children }: { row?: PhoneRow; children?: React
             </View>
           </View>
         ) : null}
-        <View className="flex-1 flex-row justify-end gap-2">{children}</View>
+        <View className="flex-row justify-end gap-2">{children}</View>
       </View>
     </View>
   );

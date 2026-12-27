@@ -1,3 +1,4 @@
+import Search from 'lucide-react-native/icons/search';
 import SquareTerminal from 'lucide-react-native/icons/square-terminal';
 import { use, useState } from 'react';
 import { ErrorNote } from '@/components/ErrorNote';
@@ -28,6 +29,7 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
   const { detail, error, keptAt } = use(session.read);
   const [output, setOutput] = useState(false);
   const now = useNow();
+  const [finding, setFinding] = useState(false);
   if (!detail)
     return (
       <>
@@ -39,7 +41,20 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
   const live = liveOf(detail);
   return (
     <>
-      <SessionBar row={detail.row}>
+      <SessionBar
+        row={detail.row}
+        leading={
+          <RoundButton
+            icon={Search}
+            label="Find in chat"
+            selected={finding && !output}
+            onPress={() => {
+              setFinding(output || !finding);
+              setOutput(false);
+            }}
+          />
+        }
+      >
         <RoundButton
           icon={SquareTerminal}
           label="Output"
@@ -59,6 +74,11 @@ export function SessionBody({ session, echoes }: { session: SessionDetail; echoe
       ) : (
         <ChatList
           id={detail.row.id}
+          agent={detail.row.agent}
+          finding={finding}
+          older={
+            detail.more && !session.atMost && !session.loadingOlder ? session.older : undefined
+          }
           items={chatItems(
             detail.replies,
             echoes,

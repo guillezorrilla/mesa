@@ -22,16 +22,25 @@ export function StepRun({ id, steps }: { id: string; steps: PhoneStep[] }) {
   const failed = steps.filter(hasFailed).length;
   const done = !steps.some(running);
   if (!first) return null;
+  const visible = open
+    ? steps
+    : steps.filter(
+        (step, index) =>
+          step.visible ||
+          hasFailed(step) ||
+          step.type === 'edit' ||
+          (!done && index >= steps.length - 5),
+      );
   return (
-    <View className="gap-1">
+    <View className="rounded-2xl border border-border bg-card px-3 py-1">
       <Pressable
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        className="min-h-8 flex-row items-center gap-2 active:opacity-70"
+        className="min-h-11 flex-row items-center gap-2 active:opacity-70"
       >
         <Icon as={stepIcon(first)} className="size-[15px] text-muted-foreground" />
-        <Text numberOfLines={1} className="shrink text-sm text-muted-foreground">
+        <Text numberOfLines={2} className="flex-1 text-sm text-muted-foreground">
           {runSentence(steps)}
         </Text>
         {failed ? <Text className="text-xs text-destructive">{failed} failed</Text> : null}
@@ -41,9 +50,9 @@ export function StepRun({ id, steps }: { id: string; steps: PhoneStep[] }) {
           className={cn('size-3.5 text-muted-foreground', open && 'rotate-90')}
         />
       </Pressable>
-      {open ? (
+      {visible.length ? (
         <View className="ml-[7px] gap-0.5 border-l border-border pl-[13px]">
-          {steps.map((step) =>
+          {visible.map((step) =>
             step.type === 'edit' ? (
               <EditLine key={step.id} id={id} step={step} />
             ) : (

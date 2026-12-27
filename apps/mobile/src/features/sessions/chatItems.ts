@@ -9,6 +9,8 @@ export type ChatItem = {
   segments: ReplySegment[];
   /** The agent's reply's revision, to quote it. */
   reply?: string;
+  footer?: Reply['footer'];
+  streaming?: boolean;
   /** Sent from this screen and still on its way. */
   sending?: boolean;
   /** What the agent did in one gap between messages, oldest first: a run of steps, not a reply. */
@@ -85,6 +87,8 @@ export function chatItems(
               from: r.from,
               at: r.at,
               segments: r.segments,
+              footer: r.footer,
+              streaming: r.streaming,
               ...(r.from === 'agent' ? { reply: r.id } : {}),
             },
       ),

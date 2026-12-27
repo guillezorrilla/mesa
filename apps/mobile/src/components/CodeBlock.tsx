@@ -1,6 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import Check from 'lucide-react-native/icons/check';
 import Copy from 'lucide-react-native/icons/copy';
+import WrapText from 'lucide-react-native/icons/wrap-text';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
@@ -11,6 +12,7 @@ import { Text } from '@/components/ui/text';
  * the code, scrolled sideways rather than wrapped.
  */
 export function CodeBlock({ code }: { code: string }) {
+  const [wrap, setWrap] = useState(false);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await Clipboard.setStringAsync(code);
@@ -18,7 +20,17 @@ export function CodeBlock({ code }: { code: string }) {
   };
   return (
     <View className="overflow-hidden rounded-2xl border border-border bg-muted">
-      <View className="min-h-8 flex-row items-center justify-end border-b border-border px-1">
+      <View className="min-h-11 flex-row items-center justify-between border-b border-border px-1">
+        <Pressable
+          onPress={() => setWrap(!wrap)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: wrap }}
+          accessibilityLabel="Wrap lines"
+          className="min-h-11 flex-row items-center gap-2 px-2"
+        >
+          <Icon as={WrapText} className="size-4 text-muted-foreground" />
+          <Text className="text-xs text-muted-foreground">{wrap ? 'Unwrap' : 'Wrap lines'}</Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={copied ? 'Copied' : 'Copy code'}
@@ -32,11 +44,21 @@ export function CodeBlock({ code }: { code: string }) {
           />
         </Pressable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="p-3">
-        <Text selectable className="font-mono text-sm leading-5">
+      {wrap ? (
+        <Text selectable className="p-3 font-mono text-sm leading-5">
           {code}
         </Text>
-      </ScrollView>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="p-3"
+        >
+          <Text selectable className="font-mono text-sm leading-5">
+            {code}
+          </Text>
+        </ScrollView>
+      )}
     </View>
   );
 }
