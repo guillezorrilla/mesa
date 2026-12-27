@@ -21,7 +21,7 @@ fn state(s: &Value) -> &str {
 }
 
 /// lifecycle.ts `asleep`, `exited`, `queued`.
-fn asleep(s: &Value) -> bool {
+pub(crate) fn asleep(s: &Value) -> bool {
     s["managed"] == true && truthy(&s["sleeping"]) && !truthy(&s["endedAt"])
 }
 fn exited(s: &Value) -> bool {

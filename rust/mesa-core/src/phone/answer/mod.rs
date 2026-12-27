@@ -13,7 +13,9 @@ mod chat_search;
 pub mod crew;
 pub mod detail;
 pub mod history;
+pub(crate) mod photos;
 pub mod prs;
+mod settings;
 pub mod start;
 pub mod usage;
 
@@ -28,6 +30,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
     let text = |k: &str| asked[k].as_str().unwrap_or_default();
     match method {
         "sessions" => Ok(json!({"rows": board_rows(call, kept)?})),
+        "settings" | "set-settings" => settings::answer(call, kept, asked),
         "session" => {
             crate::phone::answer::detail::session(call, kept, text("id"), asked["replies"].as_u64())
         }
@@ -77,9 +80,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
                 .map(|_| json!({}))
                 .map_err(|e| crate::sessions::host::client::js_string(&e["message"]))
         }
-        // answer.ts OUTPUT: a few screens of a phone, as `mesa logs --tail` reads them.
-        "output" => command(call, &["logs", "--tail=120"], &[text("id")])
-            .map(|log| json!({"lines": log["lines"]})),
+        "output" => detail::output(call, text("id")),
         "screen" => screen(call, text("id"), &asked["cols"], &asked["rows"]),
         "usage" => usage(call, kept),
         "projects" => shown(call).map(|rows| {
@@ -156,6 +157,18 @@ pub fn busy(state: &Value) -> bool {
     matches!(state.as_str(), Some("working" | "queued"))
 }
 
+/// Shared by the phone composer capability and the listener's send-time check.
+pub(super) fn supports_photos(row: &Value) -> bool {
+    row["kind"] == "interactive"
+        && row["endedAt"].is_null()
+        && row["archivedAt"].is_null()
+        && (row["alive"] == true || crate::phone::serve::rows::asleep(row))
+        && row["agent"]
+            .as_str()
+            .and_then(crate::agents::command::binary)
+            .is_some()
+}
+
 /// `managed`'s board row, as the board has it.
 pub fn managed_row(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
     let find = |rows: Vec<Value>| rows.into_iter().find(|r| r["id"] == id);
@@ -184,26 +197,29 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         .ok_or("mesa phone serve cannot read the board")?;
     let row = crate::phone::serve::rows::managed(&board)
         .find(|r| r["id"] == id)
-        .map(crate::phone::serve::rows::to_phone_row)
         .ok_or_else(|| format!("no session {id}"))?;
-    let terminal = row["terminal"] == true;
-    let mut text = asked["text"].as_str().unwrap_or_default().to_owned();
-    if !asked["extraImages"].is_null() && asked["image"].as_str().unwrap_or_default().is_empty() {
-        return Err("the first photo is missing".into());
-    }
-    if let Some(image) = asked["image"].as_str().filter(|i| !i.is_empty()) {
-        if terminal {
-            return Err(format!("session {id} is a terminal; it takes no photo"));
-        }
-        // Prepare the whole turn before handing it to either delivery path.
-        text = photo(call, id, image, &text)?;
-        for extra in asked["extraImages"].as_array().into_iter().flatten() {
-            text = photo(call, id, extra.as_str().ok_or("invalid photo")?, &text)?;
-        }
-    }
+    let terminal = row["agent"] == "terminal";
+    let (text, images) = photos::prepare(call, row, asked)?;
     let text = text.as_str();
     let yes = asked["yes"] == true;
-    if !terminal && busy(&row["state"]) {
+    use crate::sessions::input::queue;
+    let file = queue_file(call)?;
+    let send_id = if images.is_empty() {
+        None
+    } else {
+        Some(crate::shared::state::uuid().ok_or("no id")?)
+    };
+    let hold = |send_id: &str| -> Result<Value, String> {
+        queue::hold_photos(&file, id, send_id, text, yes, &images)?;
+        Ok(json!({"status":"queued","sendId":send_id}))
+    };
+    // A previous reply can still be waiting between the hook and the next drain.
+    if !terminal
+        && (busy(&row["lastState"]["state"])
+            || queue::all(&file)?
+                .iter()
+                .any(|m| m["session"] == id && m["uncertain"] != true))
+    {
         let dir = crate::profile::context::path(call, "sessions").ok_or("no profile")?;
         let record = crate::sessions::record::store::get(std::path::Path::new(&dir), id)
             .ok_or_else(|| format!("mesa phone serve does not read session {id} in Rust yet"))?;
@@ -213,20 +229,21 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         let check = crate::decisions::guardrail::check(call, &typed, scope)
             .ok_or("mesa phone serve does not check this reply in Rust yet")?;
         if check.verdict == "allow" || (check.verdict == "ask" && yes) {
-            crate::sessions::input::queue::add(
-                call,
-                &queue_file(call)?,
-                id,
-                text,
-                yes,
-                None,
-                None,
-            )?;
+            if let Some(send_id) = &send_id {
+                return hold(send_id);
+            }
+            queue::add(call, &file, id, text, yes, None, None)?;
             return Ok(json!({"status": "queued"}));
         }
         // The normal send gate records the refusal and its decision in the receipt.
     }
-    let sent = if terminal {
+    let sent = if let Some(send_id) = &send_id {
+        match photos::send(call, row, text, yes, &images, send_id) {
+            Ok(_) => return Ok(json!({"status":"sent", "sendId":send_id})),
+            Err(e) if e["busy"] == true => return hold(send_id),
+            Err(e) => Err(e),
+        }
+    } else if terminal {
         let words: &[&str] = if yes { &["type", "--yes"] } else { &["type"] };
         run(call, words, &[id, text], &[("via", "phone")])
     } else {
@@ -251,55 +268,6 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         }
         Err(e) => Err(crate::sessions::host::client::js_string(&e["message"])),
     }
-}
-
-/// session-steer.ts `image`: the photo kept in phone-images/<sha256, 16>.jpg (a refused one too),
-/// then images.ts `sessionImagePrompt`: the prompt that sends it after `note`, for a live Claude
-/// Code session. The file is read back as just written (its revision cannot have moved).
-fn photo(call: &Call, id: &str, image: &str, note: &str) -> Result<String, String> {
-    use sha2::{Digest, Sha256};
-    use std::os::unix::fs::DirBuilderExt;
-    let jpeg = crate::shared::formats::base64url::node_decode(image);
-    let root = crate::profile::context::path(call, "root").ok_or("no profile")?;
-    let dir = format!("{root}/phone-images");
-    let unsure = || "mesa phone serve does not keep this photo in Rust yet".to_owned();
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir)
-        .map_err(|_| unsure())?;
-    let revision: String = Sha256::digest(&jpeg)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let path = format!("{dir}/{}.jpg", &revision[..16]);
-    crate::shared::state::write_atomic(std::path::Path::new(&path), &jpeg, 0o600)
-        .ok_or_else(unsure)?;
-    known(call, id)?;
-    let sessions = crate::profile::context::path(call, "sessions").ok_or("no profile")?;
-    let record = crate::sessions::record::store::get(std::path::Path::new(&sessions), id)
-        .ok_or_else(unsure)?;
-    if record.get("agent").and_then(Value::as_str) != Some("claude")
-        || record.get("kind").and_then(Value::as_str) != Some("interactive")
-        || record
-            .get("endedAt")
-            .is_some_and(crate::shared::formats::js_json::truthy)
-    {
-        return Err("image delivery requires a live Claude Code session".into());
-    }
-    let png = jpeg.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]);
-    let webp = jpeg.len() >= 12 && &jpeg[..4] == b"RIFF" && &jpeg[8..12] == b"WEBP";
-    if !(png || webp || jpeg.starts_with(&[255, 216, 255])) {
-        return Err("choose a PNG, JPEG, or WebP image".into());
-    }
-    let note = crate::shared::formats::schema::js_trim(note);
-    let head = if note.is_empty() {
-        String::new()
-    } else {
-        format!("{note}\n\n")
-    };
-    let quoted = crate::shared::formats::js_json::compact(&json!(path));
-    Ok(format!("{head}Read this image as visual input: {quoted}"))
 }
 
 /// screen.ts `sessionScreen`: the window held at the phone's size (resizeSession, hold), where

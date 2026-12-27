@@ -153,3 +153,26 @@ test('chat search has bounded queries and an exclusive earlier page', () => {
   expect(phoneCall.safeParse({ ...request, offset: 1 }).success).toBe(false);
   expect(callResults['chat-search'].safeParse({ ...page, offset: 0 }).success).toBe(false);
 });
+
+test('phone model changes carry one selection and keep the confirmed per-model choices', () => {
+  const call = { method: 'set-settings', id: 'tides' };
+  expect(phoneCall.safeParse(call).success).toBe(false);
+  expect(phoneCall.safeParse({ ...call, model: 'neon', effort: 'max' }).success).toBe(false);
+  for (const selection of [{ model: 'neon' }, { effort: 'deep' }]) {
+    expect(phoneCall.parse({ ...call, ...selection })).toEqual({ ...call, ...selection });
+  }
+  for (const agent of ['claude', 'codex', 'antigravity']) {
+    const active = {
+      agent,
+      model: 'neon',
+      models: ['neon', 'argon'],
+      modelLabels: { neon: 'Neon' },
+      effort: 'low',
+      efforts: ['low', 'deep'],
+    };
+    expect(callResults.settings.parse(active)).toEqual(active);
+    expect(
+      callResults['set-settings'].parse({ ...active, effortQueued: 'deep' }).effortQueued,
+    ).toBe('deep');
+  }
+});

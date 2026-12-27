@@ -138,3 +138,16 @@ test('an answer whose part the broker lost is reported lost, with its id, once i
   phoneBox.send({ kind: 'text', text: 'still there?' });
   expect(lost).toEqual(['q9']);
 });
+
+test('photos and a long escaped caption fit in one phone message', async () => {
+  const { photoBudget, IMAGE_MAX } = await import('./steer.js');
+  const text = '🦀\u0000'.repeat(6600);
+  expect(photoBudget('hello')).toBe(IMAGE_MAX);
+  const image = 'a'.repeat(Math.floor(photoBudget(text) / 4));
+  const request = JSON.stringify({
+    kind: 'request',
+    id: 'r',
+    call: { method: 'send', id: 'tides', text, image, extraImages: [image, image, image] },
+  });
+  expect(splitParts('r', request).length).toBeGreaterThan(1);
+});

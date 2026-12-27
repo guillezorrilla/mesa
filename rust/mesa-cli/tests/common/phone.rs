@@ -1,6 +1,8 @@
 //! A paired phone and its loopback broker, using the phone protocol's test vectors.
 
+use std::io::{BufRead, BufReader};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::{Child, Stdio};
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -10,6 +12,36 @@ use serde_json::{Value, json};
 use tungstenite::{Message, WebSocket};
 
 use super::{Live, identity::encode, until};
+
+/// A Structured session's host inside the fixture home.
+pub fn host(live: &Live, id: &str) -> UnixListener {
+    let dir = live.home.join(".mesa/default/hosts");
+    std::fs::create_dir_all(&dir).unwrap();
+    let listener = UnixListener::bind(dir.join(format!("{id}.sock"))).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    listener
+}
+
+/// Read the next host request, leaving the reply to the fixture.
+pub fn request(host: &UnixListener) -> (UnixStream, Value) {
+    let mut next = None;
+    until("a request to the host", || {
+        match host.accept() {
+            Ok((socket, _)) => next = Some(socket),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return false,
+            Err(e) => panic!("accepting the host request: {e}"),
+        }
+        true
+    });
+    let socket = next.unwrap();
+    socket.set_nonblocking(false).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(&socket).read_line(&mut line).unwrap();
+    (socket, serde_json::from_str(&line).unwrap())
+}
 
 pub const PHONE: &str = "keychain/mesa.default.phone.pairing";
 static VECTORS: LazyLock<Value> = LazyLock::new(|| {
@@ -117,8 +149,15 @@ impl Phone {
         phone
     }
 
-    /// One request and its single-box reply through the loopback broker.
+    /// The result of a successful call.
     pub fn call(&mut self, call: Value) -> Value {
+        let mut reply = self.response(call);
+        assert!(reply["error"].is_null(), "{reply}");
+        reply["result"].take()
+    }
+
+    /// One request and its single-box reply through the loopback broker.
+    pub fn response(&mut self, call: Value) -> Value {
         self.seq += 1;
         let id = self.seq.to_string();
         let request = json!({"v": 1, "seq": self.seq, "at": "2026-01-01T10:01:00.000Z",
@@ -133,11 +172,10 @@ impl Phone {
         sealed.extend(body);
         self.send(json!({"t": "msg", "id": self.seq, "box": encode(&sealed)}));
         assert_eq!(self.frame(), json!({"t": "ack", "upTo": self.seq}));
-        let mut reply = self.read();
+        let reply = self.read();
         assert_eq!(reply["kind"], "response", "{reply}");
         assert_eq!(reply["id"], id, "{reply}");
-        assert!(reply["error"].is_null(), "{reply}");
-        reply["result"].take()
+        reply
     }
 
     fn send(&mut self, frame: Value) {

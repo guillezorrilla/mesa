@@ -122,3 +122,24 @@ test("the agent's steps sit in their gap as one run each, after the prompt that 
     ['agent', true],
   ]);
 });
+
+test('a confirmed photo displaces just its own echo even when the caption changed', () => {
+  const echoes = ['first', 'second'].map((sendId) => ({
+    key: sendId,
+    sendId,
+    text: 'Compare',
+    photo: true,
+    sending: false,
+  }));
+  const items = chatItems(
+    [
+      {
+        ...reply('receipt', null, 'you'),
+        sendId: 'first',
+        segments: text('Compare\n\nImage: sample.jpg'),
+      },
+    ],
+    echoes,
+  );
+  expect(items.map((item) => item.key)).toEqual(['you:receipt:null', 'echo:second']);
+});

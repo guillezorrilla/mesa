@@ -9,7 +9,13 @@ import { photoFields } from './pickPhoto';
 import { useDraft } from './useDraft';
 
 /** A reply this screen sent: shown at once while it travels, kept once the Mac typed it. */
-export type Outgoing = { key: string; text: string; photo: boolean; sending: boolean };
+export type Outgoing = {
+  key: string;
+  sendId?: string;
+  text: string;
+  photo: boolean;
+  sending: boolean;
+};
 
 /** What the last send came to: the Mac's answer, or why it failed. */
 type Outcome = { result?: SendResult; error?: string };
@@ -43,11 +49,13 @@ export function useSend(
           id,
           text: input.text,
           yes: input.yes,
-          ...(await photoFields(input.photos)),
+          ...(await photoFields(input.photos, input.text)),
         });
         // After an await, a state update joins the action's transition only inside startTransition.
         if (result.status === 'sent')
-          startTransition(() => setSent((list) => [...list, { ...item, sending: false }]));
+          startTransition(() =>
+            setSent((list) => [...list, { ...item, sendId: result.sendId, sending: false }]),
+          );
         haptic(outcomeFeel(result));
         if (result.status === 'sent' || result.status === 'queued' || result.status === 'uncertain')
           onSent();
@@ -72,7 +80,9 @@ export function useSend(
         return {
           error: unsure
             ? 'Your Mac did not answer, so this may not have been sent. Check the session before sending again.'
-            : (error as Error).message,
+            : (error as Error).message === 'image delivery requires a live Claude Code session'
+              ? 'This Mac only accepts photos in live Claude Code sessions. Remove the photos to send text.'
+              : (error as Error).message,
         };
       }
     },

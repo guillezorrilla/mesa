@@ -42,6 +42,15 @@ const PR: Fields = &[("project", ANY, false), ("number", NUMBER, false)];
 const CALLS: &[(&str, Fields)] = &[
     ("sessions", NONE),
     ("session", &[("id", ANY, false), ("replies", REPLIES, true)]),
+    ("settings", ID),
+    (
+        "set-settings",
+        &[
+            ("id", ANY, false),
+            ("model", F::Str(1, 200), true),
+            ("effort", F::Str(1, 64), true),
+        ],
+    ),
     (
         "chat-search",
         &[
@@ -380,6 +389,9 @@ pub fn call(value: &Value) -> Option<Value> {
     if method == "chat-search" && map.contains_key("offset") && !map.contains_key("before") {
         return None;
     }
+    if method == "set-settings" && map.contains_key("model") == map.contains_key("effort") {
+        return None;
+    }
     map.shift_insert(0, "method".into(), Value::from(method));
     Some(checked)
 }
@@ -388,6 +400,23 @@ pub fn call(value: &Value) -> Option<Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn settings_changes_one_choice_at_a_time() {
+        let mut ask = json!({"method":"set-settings","id":"a","mode":"auto"});
+        assert!(call(&ask).is_none());
+        ask["model"] = json!("opus");
+        assert_eq!(
+            call(&ask).unwrap(),
+            json!({"method":"set-settings","id":"a","model":"opus"})
+        );
+        ask["effort"] = json!("low");
+        assert!(call(&ask).is_none());
+        ask.as_object_mut().unwrap().remove("model");
+        assert!(call(&ask).is_some());
+        ask["effort"] = json!("x".repeat(65));
+        assert!(call(&ask).is_none());
+    }
 
     #[test]
     fn chat_search_checks_utf16_query_and_exclusive_cursor() {

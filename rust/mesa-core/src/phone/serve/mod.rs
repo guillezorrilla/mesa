@@ -552,12 +552,14 @@ fn deliver(call: &Call) {
             continue;
         }
         let _ = crate::sessions::input::queue::forward(&file, id, |item| {
-            crate::phone::answer::send(
-                call,
-                session,
-                item["text"].as_str().unwrap(),
-                item["yes"] == true,
-            )
+            let text = item["text"].as_str().unwrap();
+            let yes = item["yes"] == true;
+            let photos = crate::sessions::input::queue::photos(item);
+            if photos.is_empty() {
+                crate::phone::answer::send(call, session, text, yes)
+            } else {
+                crate::phone::answer::photos::send(call, row, text, yes, &photos, id)
+            }
         });
     }
 }
@@ -593,6 +595,7 @@ fn reply(
     let reads = [
         "sessions",
         "session",
+        "settings",
         "chat-search",
         "bots",
         "usage",

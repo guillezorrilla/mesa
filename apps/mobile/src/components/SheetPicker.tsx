@@ -26,6 +26,7 @@ export function SheetPicker<T extends string | undefined>({
   value,
   onChange,
   searchLabel,
+  placeholder,
   variant = 'chip',
 }: {
   label: string;
@@ -34,11 +35,15 @@ export function SheetPicker<T extends string | undefined>({
   value: T;
   onChange: (value: T) => void;
   searchLabel?: string;
+  /** When the current value is outside the list, do not claim the first option is selected. */
+  placeholder?: string;
   variant?: 'chip' | 'primary' | 'filter';
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const picked = choices.find((choice) => choice.value === value) ?? choices[0];
+  const picked =
+    choices.find((choice) => choice.value === value) ??
+    (placeholder ? { value, label: placeholder } : choices[0]);
   if (!picked) return null;
   const close = () => {
     setOpen(false);

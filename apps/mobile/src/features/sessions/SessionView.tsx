@@ -24,7 +24,7 @@ export function SessionView({
   session: SessionDetail;
   reply: Reply;
 }) {
-  const { detail, error, keptAt } = use(session.read);
+  const { detail, error, keptAt, row: fallback } = use(session.read);
   useReadWhileOpen(id, detail?.row.unread === true);
   if (detail?.row.terminal)
     return (
@@ -32,7 +32,13 @@ export function SessionView({
         <TerminalBody detail={detail} error={error} keptAt={keptAt} onChange={session.again} />
       </KeyboardScreen>
     );
-  const row = detail?.row;
+  const row = detail?.row ?? fallback;
+  // Re-read settings after a queued effort takes effect, without polling streamed tokens.
+  const turn = detail?.settings
+    ? [id, detail.row.state, detail.row.since, detail.replies[0]?.at].join('/')
+    : undefined;
+  const needsPhotoUpdate =
+    !detail?.photos && (row?.agent === 'codex' || row?.agent === 'antigravity');
   return (
     <KeyboardScreen
       bar={
@@ -42,7 +48,7 @@ export function SessionView({
           waiting={row !== undefined && needsYou(row.state)}
           since={row?.since ?? ''}
         >
-          <Composer id={id} reply={reply} />
+          <Composer turn={turn} id={id} reply={reply} needsPhotoUpdate={needsPhotoUpdate} />
         </PromptDock>
       }
     >

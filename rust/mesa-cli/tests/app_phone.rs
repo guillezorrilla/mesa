@@ -1,5 +1,8 @@
 //! The app cases of `mesa phone` (tests/cases), each run by tests/common.
 
+mod photos;
+mod settings;
+
 use crate::common;
 
 use common::case;
@@ -151,6 +154,14 @@ fn phone_serve_searches_beyond_the_live_chat_window() {
 esac"#,
     );
     live.session(id, json!({"agentSessionId":native}));
+    // A terminal redrawing one line can exceed the entire phone budget.
+    let log = "x".repeat(2_520_632);
+    live.write(&format!(".mesa/default/sessions/logs/{id}.log"), &log);
+    let logged = live.json(&["logs", id, "--tail=60", "--json"], &[]);
+    assert_eq!(
+        logged["data"]["lines"][0].as_str().unwrap().len(),
+        log.len()
+    );
     let mut transcript = String::new();
     // Both prompts lack timestamps. Transcript order alone places the work between them.
     let mut say = |role: &str, content: serde_json::Value| {
@@ -218,6 +229,7 @@ esac"#,
 
     let mut phone = Phone::connect(&live);
     let detail = phone.call(json!({"method":"session","id":id,"replies":20}));
+    assert_eq!(detail["tail"], json!([]));
     assert_eq!(detail["chatSearch"], true, "{detail}");
     assert_eq!(detail["more"], true, "{detail}");
     let replies = detail["replies"].as_array().unwrap();

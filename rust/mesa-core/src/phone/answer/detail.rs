@@ -4,6 +4,8 @@
 //! them, its output tail and queued replies. Replies come from `mesa review responses`, a
 //! Structured session's from `mesa chat` (liveChat), the tail from `mesa logs --tail`.
 
+mod budget;
+
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
@@ -41,8 +43,7 @@ pub fn watched(
     if detail["row"]["terminal"] != true || stream {
         return Some(json!({"id": id, "detail": detail}));
     }
-    let asked = json!({"method": "output", "id": id});
-    let output = crate::phone::answer::answer(call, kept, &asked).ok()?;
+    let output = output(call, id).ok()?;
     Some(json!({"id": id, "detail": detail, "output": output["lines"]}))
 }
 
@@ -69,6 +70,15 @@ pub fn session(call: &Call, kept: &Kept, id: &str, replies: Option<u64>) -> Resu
     session_for_row(call, &row, id, replies)
 }
 
+pub(super) fn output(call: &Call, id: &str) -> Result<Value, String> {
+    Ok(json!({"lines": log_lines(call, id, 120)?}))
+}
+
+fn log_lines(call: &Call, id: &str, count: u32) -> Result<Value, String> {
+    let mut log = command(call, &["logs", &format!("--tail={count}")], &[id])?;
+    Ok(budget::lines(log["lines"].take()))
+}
+
 pub(crate) fn session_for_row(
     call: &Call,
     row: &Value,
@@ -83,13 +93,15 @@ pub(crate) fn session_for_row(
         responses(call, row, id)?
     };
     let mut detail = session_response(row, read, count, replies.is_some());
-    detail["tail"] = if structured {
+    // Phones that name a reply count read output separately. A single "line" in a
+    // terminal redrawing in place can be the entire log, even for a short chat.
+    detail["tail"] = if structured || replies.is_some() {
         json!([])
     } else {
-        command(call, &["logs", &format!("--tail={TAIL}")], &[id])?["lines"].clone()
+        log_lines(call, id, TAIL)?
     };
     detail["queued"] = json!(queued(call, id)?);
-    Ok(detail)
+    Ok(budget::detail(detail))
 }
 
 fn session_response(row: &Value, mut read: Value, count: usize, newer: bool) -> Value {
@@ -132,6 +144,12 @@ fn session_response(row: &Value, mut read: Value, count: usize, newer: bool) -> 
     if row["agent"] != "terminal" {
         detail["chatSearch"] = json!(true);
     }
+    if super::supports_photos(row) {
+        detail["photos"] = json!(true);
+    }
+    if super::settings::supported(row) {
+        detail["settings"] = json!(true);
+    }
     if newer {
         detail["steps"] = if structured {
             read["steps"].take()
@@ -152,7 +170,7 @@ pub fn step(call: &Call, kept: &Kept, id: &str, step: &str) -> Result<Value, Str
     if row["view"] == "structured" {
         let chat = command(call, &["chat", "--count=20"], &[id])?;
         if let Some(result) = super::chat::opened(&chat["messages"], step) {
-            return Ok(result);
+            return Ok(budget::opened_step(result));
         }
     }
     let read = responses(call, &row, id)?;
@@ -241,6 +259,9 @@ fn to_replies(messages: &[Value]) -> Vec<Value> {
             {
                 reply["commandOutput"] = json!(crate::vault::map::clip(output, 600));
             }
+            if let Some(send_id) = m["sendId"].as_str() {
+                reply["sendId"] = json!(send_id);
+            }
             for key in ["footer", "streaming"] {
                 if let Some(value) = m.get(key) {
                     reply[key] = value.clone();
@@ -316,7 +337,7 @@ pub(crate) mod tests {
     pub(crate) const JOURNAL: [&str; 7] = [
         r#"{"sent":{"type":"user","text":"Start"}}"#,
         r#"{"event":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"ls"}}]}}}"#,
-        r#"{"sent":{"type":"user","text":"Check too"}}"#,
+        r#"{"sent":{"type":"user","text":"Check too","sendId":"photo1"}}"#,
         r#"{"event":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"pwd"}}]}}}"#,
         r#"{"event":{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"garden"}]}}}"#,
         r#"{"event":{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Checking"}]}}}"#,
@@ -353,6 +374,7 @@ pub(crate) mod tests {
 
         let detail = response(journal.len(), true);
         assert!(detail.get("current").is_none());
+        assert_eq!(detail["replies"][1]["sendId"], "photo1");
         assert_eq!(detail["replies"][1]["segments"][0]["text"], "Check too");
         let steps = detail["steps"].as_array().unwrap();
         assert!(steps.iter().all(|step| step["newer"] == 1));

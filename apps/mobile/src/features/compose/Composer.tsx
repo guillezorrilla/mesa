@@ -1,29 +1,47 @@
 import ArrowUp from 'lucide-react-native/icons/arrow-up';
 import ImagePlus from 'lucide-react-native/icons/image-plus';
 import { Suspense } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { RoundButton } from '@/components/RoundButton';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { SessionLinks } from '../sessions/SessionLinks';
+import { ModelBar } from './ModelBar';
 import { PhotoChip } from './PhotoChip';
 import { PromptMenu } from './PromptMenu';
 import { PHOTO_LIMIT } from './pickPhoto';
 import { SendNote } from './SendNote';
+import { useModelSettings } from './useModelSettings';
 import { usePrompts } from './usePrompts';
 import type { Reply } from './useReply';
 
 /** Keep the writing area full width, with the session's workspace and actions in one row below. */
-export function Composer({ id, reply }: { id: string; reply: Reply }) {
+type Props = {
+  id: string;
+  reply: Reply;
+  needsPhotoUpdate?: boolean;
+  turn?: string;
+};
+
+export function Composer({ id, reply, needsPhotoUpdate, turn }: Props) {
+  const settings = useModelSettings(id, turn);
   const { photos, setPhotos, picking, attach, send } = reply;
   const prompts = usePrompts();
   const empty = !send.draft.trim() && !photos.length;
+  const explainPhotos = () =>
+    Alert.alert(
+      'Photo replies',
+      'This version of Mesa on your Mac only accepts photos in Claude Code. You can still send text.',
+    );
   const submit = (yes = false) => {
+    if (settings.changing) return;
+    if (needsPhotoUpdate && photos.length) return explainPhotos();
     send.submit(photos, yes);
     setPhotos([]);
   };
   return (
     <View className="gap-2.5 bg-background px-3 pt-1.5 pb-2">
+      {turn !== undefined ? <ModelBar settings={settings} /> : null}
       <SendNote outcome={send.outcome} onSendAnyway={() => submit(true)} />
       <View className="rounded-2xl border border-border bg-card">
         {photos.length ? (
@@ -56,7 +74,7 @@ export function Composer({ id, reply }: { id: string; reply: Reply }) {
             icon={ImagePlus}
             label="Attach photos"
             disabled={picking || send.pending || photos.length >= PHOTO_LIMIT}
-            onPress={attach}
+            onPress={needsPhotoUpdate ? explainPhotos : attach}
           />
           <Suspense fallback={null}>
             <PromptMenu id={id} prompts={prompts} />
@@ -67,7 +85,7 @@ export function Composer({ id, reply }: { id: string; reply: Reply }) {
             icon={ArrowUp}
             label="Send"
             bright={!empty}
-            disabled={empty || picking || send.pending}
+            disabled={empty || picking || send.pending || settings.changing}
             onPress={() => submit()}
           />
         </View>

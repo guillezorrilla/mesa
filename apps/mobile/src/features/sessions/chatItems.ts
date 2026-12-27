@@ -72,6 +72,7 @@ export function chatItems(
   steps: PhoneStep[] = [],
 ): ChatItem[] {
   const said = new Set(replies.filter((r) => r.from === 'you').map((r) => r.segments[0]?.text));
+  const confirmed = new Set(replies.map((r) => r.sendId));
   const items: Omit<ChatItem, 'first'>[] = [
     ...withSteps(replies, steps)
       .reverse()
@@ -98,7 +99,10 @@ export function chatItems(
             },
       ),
     ...echoes
-      .filter((echo) => echo.sending || !said.has(echo.text))
+      .filter(
+        (echo) =>
+          echo.sending || (echo.sendId ? !confirmed.has(echo.sendId) : !said.has(echo.text)),
+      )
       .map((echo) => ({
         key: `echo:${echo.key}`,
         from: 'you' as const,

@@ -10,6 +10,7 @@ import { crewCalls, crewResults, phoneReport } from './crew.js';
 import { inboxCalls, inboxResults } from './inbox.js';
 import { prsCalls, prsResults } from './prs.js';
 import { pushesCalls, pushesResults } from './pushes.js';
+import { settingsCalls, settingsResults } from './settings.js';
 import { startCalls, startResults } from './start.js';
 import { queuedMessage, steerCalls, steerResults } from './steer.js';
 import { phoneStep, stepCalls, stepResults } from './steps.js';
@@ -54,6 +55,9 @@ export const SESSION_REPLIES = { first: 5, most: 20 };
 /** What the session screen shows: the row, its goal, its latest replies and its output tail. */
 export const phoneDetail = z.object({
   row: phoneRow,
+  /** Capabilities confirmed for this session by the Mac. */
+  photos: z.literal(true).optional(),
+  settings: z.literal(true).optional(),
   /** This Mac can search beyond the live window, on explicit request. */
   chatSearch: z.literal(true).optional(),
   goal: z.string().nullable(),
@@ -66,6 +70,7 @@ export const phoneDetail = z.object({
       id: z.string(),
       at: z.string().nullable(),
       segments: z.array(replySegment),
+      sendId: z.string().optional(),
       streaming: z.boolean().optional(),
       commandOutput: z.string().optional(),
       footer: z
@@ -200,6 +205,7 @@ export const phoneCall = z.discriminatedUnion('method', [
   ...prsCalls,
   ...terminalCalls,
   ...stepCalls,
+  ...settingsCalls,
   ...startCalls,
 ]);
 export type PhoneCall = z.infer<typeof phoneCall>;
@@ -243,6 +249,7 @@ export const callResults = {
   ...prsResults,
   ...terminalResults,
   ...stepResults,
+  ...settingsResults,
   ...startResults,
 };
 export type CallResult<M extends PhoneCall['method']> = z.infer<(typeof callResults)[M]>;

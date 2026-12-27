@@ -546,7 +546,10 @@ pub fn sent_with(
         if !crate::shared::formats::js_json::truthy(&reply["ok"]) {
             let error = crate::sessions::host::client::js_string(&reply["error"]);
             if !crate::shared::formats::js_json::truthy(&reply["unsure"]) {
-                let details = json!({"safeNoSend": true});
+                let mut details = json!({"safeNoSend": true});
+                if delivery == Some("next") && reply["busy"] == true {
+                    details["busy"] = json!(true);
+                }
                 let message = format!("session {id}: {error}; send again");
                 return Some(Err(Refused::Failed(
                     Failure::new("not_found", &message).with(details),

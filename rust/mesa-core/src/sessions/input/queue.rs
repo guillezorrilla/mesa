@@ -38,6 +38,21 @@ fn parse(file: &Path, read: Option<Option<Value>>) -> Result<Vec<Value>, String>
                     Value::String(m[k].as_str().ok_or_else(invalid)?.into()),
                 );
             }
+            if !file.ends_with(TERMINAL)
+                && let Some(photos) = m.get("photoRevisions")
+            {
+                let items = photos.as_array().ok_or_else(invalid)?;
+                if !(1..=4).contains(&items.len())
+                    || !items.iter().all(|item| {
+                        item.as_str().is_some_and(|hash| {
+                            hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+                        })
+                    })
+                {
+                    return Err(invalid());
+                }
+                out.insert("photoRevisions".into(), photos.clone());
+            }
             if file.ends_with(TERMINAL)
                 && let Some(sender) = m.get("sender")
             {
@@ -151,6 +166,34 @@ pub(crate) fn add(
     }
 }
 
+/// The attachment list belongs to the same locked queue entry as its editable text.
+pub(crate) fn hold_photos(
+    file: &Path,
+    session: &str,
+    id: &str,
+    text: &str,
+    yes: bool,
+    photos: &[String],
+) -> Result<(), String> {
+    change(file, |mut held| {
+        held.push(
+            json!({"id":id, "session":session, "at":crate::shared::state::now_iso(),
+            "text":text,"yes":yes,"photoRevisions":photos}),
+        );
+        (held, ())
+    })
+}
+
+/// Revisions have already been validated by parse.
+pub(crate) fn photos(item: &Value) -> Vec<String> {
+    item["photoRevisions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect()
+}
+
 /// `remove`: message `id` taken out; false when it was no longer queued.
 pub fn remove(file: &Path, id: &str) -> Result<bool, String> {
     change(file, |held| {
@@ -205,6 +248,15 @@ pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
         for mut m in all(&file)? {
             if source == "terminal" && !visible(&m["session"]) {
                 continue;
+            }
+            if m.get("photoRevisions").is_some() {
+                let text = m["text"].as_str().unwrap();
+                m["text"] = json!(crate::phone::answer::photos::quoted(
+                    call,
+                    text,
+                    &photos(&m)
+                ));
+                m.as_object_mut().unwrap().remove("photoRevisions");
             }
             m.as_object_mut().unwrap().remove("yes");
             m.as_object_mut().unwrap().remove("sender");
@@ -358,6 +410,7 @@ pub(crate) fn forward(
                 Ok(_) => {
                     held.remove(index);
                 }
+                Err(e) if e["busy"] == true => {}
                 Err(e) if e["unanswered"] == true => held[index]["uncertain"] = json!(true),
                 Err(e) => {
                     held[index]["error"] =
