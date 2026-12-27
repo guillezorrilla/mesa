@@ -26,7 +26,7 @@ mesa open lantern-cove --goal "Fix the flaky tide-table test, then open a PR" --
 
 `--with tide-pool` (repeatable) has the session work in another registered project too: each gets its own worktree on the same branch (one Mesa names, without `--branch`), and your agent gets them as extra folders. `mesa show <id> --json` lists them under `additional`.
 
-`--agent codex` selects Codex CLI. Without `--agent`, a child inherits its parent's coding agent, falling back to the project's `mesa.yaml` agent and then the profile default. A Codex session's `agentSessionId` appears in `mesa show <id> --json` once it has answered its first prompt.
+A child inherits its parent's coding agent, falling back to the project's `mesa.yaml` agent and then the profile default. Use `--agent` only when the person asks for a different agent. A Codex session's `agentSessionId` appears in `mesa show <id> --json` once it has answered its first prompt.
 
 Start a child: the same `mesa open` from inside your window makes the new session your child. `--no-parent` starts one that is not.
 
@@ -75,7 +75,7 @@ mesa worker lantern-cove "Draw the tide chart from the JSON shape in docs/tides.
 
 Each start prints a short receipt, the worker's id, branch and state with `next` last; `--full` gives its whole record.
 
-Keep the parent's agent unless the person requests another. Use only models and effort levels that agent supports. Follow the project's model policy.
+When delegating to workers or subagents, choose a model and effort the active agent supports for the task. Respect explicit user choices and project policy. Prefer a lower-cost model when it can do the work well. If a specific model is unavailable, use a capable alternative on the same agent when allowed, or report the constraint. Leave the choice to the agent when no model selection is exposed.
 
 Check reports against the task. Verify gaps or conflicting evidence. A finished worker sleeps automatically and wakes on a message (`mesa worker --keep-awake <id>` keeps it awake). Stop or remove workers once the work is over. A worker starts no workers unless its task asks. Workers nest at most four deep.
 
