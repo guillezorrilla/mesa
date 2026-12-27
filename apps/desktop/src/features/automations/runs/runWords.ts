@@ -52,6 +52,8 @@ export function startedBy({ rule, trigger }: AutomationRun): { what: string; on?
   const { author, event } = trigger;
   const on = trigger.pr ? `pull request #${trigger.pr}` : trigger.ticket;
   switch (trigger.kind) {
+    case 'manual':
+      return { what: 'Run from the phone' };
     case 'cron':
       return { what: 'On its schedule' };
     case 'file':

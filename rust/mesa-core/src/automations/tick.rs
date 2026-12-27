@@ -289,6 +289,14 @@ fn claim(
         }
         ledger.get_mut("runs")?.as_array_mut()?.push(run);
     }
+    take_worker(ledger, token)
+}
+
+/// Claim the profile dispatcher, returning the runs that need recovery.
+pub(super) fn take_worker(
+    ledger: &mut Map<String, Value>,
+    token: &str,
+) -> Option<Option<Vec<Value>>> {
     if busy(ledger) {
         return Some(None);
     }
@@ -351,6 +359,41 @@ fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
         }
     }
     Some(stops)
+}
+
+/// Record the action outcome for both scheduled and manual runs.
+pub(super) fn finish(
+    l: &mut Map<String, Value>,
+    id: &Value,
+    outcome: Result<Value, (&'static str, String)>,
+) -> Option<Value> {
+    let ended = crate::shared::state::now_iso();
+
+    // updateRun: a run gone from the ledger is not found.
+    let r = l["runs"]
+        .as_array_mut()?
+        .iter_mut()
+        .find(|r| r["id"] == *id)?;
+    match outcome {
+        Ok(result) => {
+            r.as_object_mut()?.shift_remove("reason");
+            r["status"] = json!("done");
+            r["endedAt"] = json!(ended);
+            r["result"] = result;
+        }
+        Err((status, reason)) => {
+            r["status"] = json!(status);
+            r["reason"] = json!(reason);
+            match status {
+                "failed" | "skipped" => r["endedAt"] = json!(ended),
+                "queued" => {
+                    r.as_object_mut()?.shift_remove("startedAt");
+                }
+                _ => {}
+            }
+        }
+    }
+    Some(r.clone())
 }
 
 /// The tick for the profile's `rules` with its scheduler installed; `None` when the original
@@ -560,33 +603,8 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                 release()?;
                 return Ok(None);
             };
-            let ended = crate::shared::state::now_iso();
             let changed = crate::automations::scheduler::update_runs(file, |l| {
-                // updateRun: a run gone from the ledger is not found.
-                let r = l["runs"]
-                    .as_array_mut()?
-                    .iter_mut()
-                    .find(|r| r["id"] == run["id"])?;
-                match &outcome {
-                    Ok(result) => {
-                        r.as_object_mut()?.shift_remove("reason");
-                        r["status"] = json!("done");
-                        r["endedAt"] = json!(ended);
-                        r["result"] = result.clone();
-                    }
-                    Err((status, reason)) => {
-                        r["status"] = json!(status);
-                        r["reason"] = json!(reason);
-                        match *status {
-                            "failed" | "skipped" => r["endedAt"] = json!(ended),
-                            "queued" => {
-                                r.as_object_mut()?.shift_remove("startedAt");
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                Some(r.clone())
+                finish(l, &run["id"], outcome)
             })
             .ok_or_else(lost)?;
             let Some(changed) = changed else {

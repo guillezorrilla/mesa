@@ -47,6 +47,9 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
         "action": action,
         "approved": approved,
     });
+    if let Some(via) = run.get("via") {
+        inputs["via"] = via.clone();
+    }
     // An event rule's receipt names the event it ran for.
     if let Some(event) = event_of(&run["trigger"]) {
         inputs["event"] = json!(event);

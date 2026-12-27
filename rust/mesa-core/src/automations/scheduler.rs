@@ -61,12 +61,13 @@ fn iso(v: &Value) -> bool {
 }
 
 /// RunSchema's keys, in the order its parse writes them.
-const RUN_KEYS: [&str; 9] = [
+const RUN_KEYS: [&str; 10] = [
     "id",
     "rule",
     "trigger",
     "status",
     "approved",
+    "via",
     "startedAt",
     "endedAt",
     "result",
@@ -84,7 +85,7 @@ fn run_schema() -> S {
             obj(vec![
                 (
                     "kind",
-                    Enum(&["cron", "file", "state", "pr", "ticket", "asked"]),
+                    Enum(&["cron", "file", "state", "pr", "ticket", "asked", "manual"]),
                 ),
                 ("at", Time),
                 ("session", opt(text())),
@@ -127,6 +128,7 @@ fn run_schema() -> S {
             ]),
         ),
         ("approved", def(Bool, json!(false))),
+        ("via", opt(Enum(&["phone"]))),
         ("startedAt", opt(Time)),
         ("endedAt", opt(Time)),
         ("reason", opt(text())),
@@ -321,7 +323,10 @@ pub fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
 }
 
 /// `save`, or what parseWith or writeFileAtomic throws.
-fn saved(file: &Path, ledger: &Map<String, Value>) -> Result<(), crate::cli::output::Failure> {
+pub(super) fn saved(
+    file: &Path,
+    ledger: &Map<String, Value>,
+) -> Result<(), crate::cli::output::Failure> {
     let mut ordered: Map<String, Value> = KEYS
         .iter()
         .filter_map(|k| Some((k.to_string(), ledger.get(*k)?.clone())))
@@ -333,7 +338,7 @@ fn saved(file: &Path, ledger: &Map<String, Value>) -> Result<(), crate::cli::out
 }
 
 /// `state.update`: the ledger changed under its lock (withFileLock), or core's error.
-fn update<R>(
+pub(super) fn update<R>(
     file: &Path,
     change: impl FnOnce(&mut Map<String, Value>) -> R,
 ) -> Result<R, crate::cli::output::Failure> {
@@ -346,7 +351,7 @@ fn update<R>(
 }
 
 /// As `update`, over a ledger with runs; `None` when it fails.
-pub fn update_runs<R>(file: &Path, change: impl FnMut(&mut Map<String, Value>) -> R) -> Option<R> {
+pub fn update_runs<R>(file: &Path, change: impl FnOnce(&mut Map<String, Value>) -> R) -> Option<R> {
     update(file, change).ok()
 }
 

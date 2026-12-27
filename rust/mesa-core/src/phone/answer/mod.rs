@@ -6,6 +6,7 @@
 //! shortcut: most calls go through their command's whole answer in this process (`command`),
 //! its flags parsed again; give each owner a function returning data when it is next touched.
 
+mod automations;
 pub mod changes;
 mod chat;
 pub mod crew;
@@ -97,7 +98,8 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
             };
             command(call, &[how], &[text("id")]).map(|_| json!({}))
         }
-        _ => crate::phone::answer::changes::answer(call, asked)
+        _ => automations::answer(call, asked)
+            .or_else(|| crate::phone::answer::changes::answer(call, asked))
             .or_else(|| crate::phone::answer::crew::answer(call, asked))
             .or_else(|| crate::phone::answer::start::answer(call, asked))
             .or_else(|| crate::phone::answer::prs::answer(call, asked))

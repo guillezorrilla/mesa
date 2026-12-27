@@ -206,6 +206,7 @@ pub(crate) fn when_words(rule: &Value) -> String {
     match s("when") {
         "cron" => cron_words(s("cron")),
         "file" => format!("When {} changes", s("file")),
+        "asked" => format!("When someone asks {}", s("bot")),
         "pr" => pr_words(s("pr"), s("project")),
         "ticket" => ticket_words(rule["view"].as_str(), s("project")),
         _ => format!("When a session becomes {}", s("state")),

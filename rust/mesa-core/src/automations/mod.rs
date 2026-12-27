@@ -3,6 +3,7 @@
 pub mod action;
 pub mod cron;
 pub mod holder;
+pub(crate) mod manual;
 pub mod rules;
 pub mod run_event;
 pub mod scheduler;

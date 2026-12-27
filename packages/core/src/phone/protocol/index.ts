@@ -29,6 +29,7 @@ export { groupByStatus } from '../../tickets/status-groups.js';
 export type { AgentLimits } from '../../usage/limits.js';
 export { limitStatusText, limitTone, spanText } from '../../usage/limits.js';
 export { PHONE_PUSH_LABELS, PHONE_PUSH_MODES } from '../away.js';
+export type { PhoneAutomation } from './automations.js';
 export type { ChangedFile, NoteDelivery, StatusFile } from './changes.js';
 export { type Fetch, PairingError, type PairingInfo, pairingClient } from './client.js';
 export type {
