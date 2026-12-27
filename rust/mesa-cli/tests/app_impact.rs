@@ -204,6 +204,13 @@ fn feedback_respects_scope_and_undo() {
         if id == "ff33aa26" {
             live.write(&format!(".claude/projects/fixture/{id}.jsonl"), "");
         }
+        if id == "ff33aa27" {
+            let mixed = json!({"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"ok"},{"type":"text","text":"untrusted-slack-text"}]}});
+            live.write(
+                &format!(".claude/projects/fixture/{id}.jsonl"),
+                &format!("{mixed}\n"),
+            );
+        }
         let event = json!({"hook_event_name":"UserPromptSubmit","session_id":id,"prompt":words});
         let (code, out, err) = live.run(
             &["hook", "claude", "--continues"],
@@ -282,11 +289,28 @@ fn feedback_respects_scope_and_undo() {
     );
     let saved = run(&approve);
     assert_eq!(report()["failures"][0]["fix"], saved["lesson"]);
+    let task = mesa(
+        &live,
+        &["tasks", "create", "Write the guide"],
+        &inside(session),
+    );
+    let pin = [
+        "tasks",
+        "pins",
+        task["id"].as_str().unwrap(),
+        "--pin",
+        saved["lesson"].as_str().unwrap(),
+    ];
+    assert!(
+        refused(&live, &pin, &inside(session))
+            .1
+            .contains("approved scope")
+    );
     let retained = run(&["impact", "--project", "lantern-cove", "--days", "1"]);
     assert_eq!(retained["lessons"][0]["source"], source);
     assert!(!prompt("ff33aa23", "lantern-cove", "build mobile/app").contains(lesson));
     assert!(!prompt("ff33aa24", "lantern-cove", "build mobile/app").contains(lesson));
-    for id in ["ff33aa25", "ff33aa26"] {
+    for id in ["ff33aa25", "ff33aa26", "ff33aa27"] {
         assert!(!prompt(id, "lantern-cove", "build mobile/app").contains(lesson));
     }
     let after = trial(["ff22aa11", "ff22aa12", "ff22aa13", "ff22aa14", "ff22aa15"]);
@@ -411,6 +435,19 @@ fn feedback_respects_scope_and_undo() {
     );
     run(&["impact", "mark", &id, "--undo"]);
     assert!(!prompt("ff33aa17", "lantern-cove", "pnpm build mobile/app").contains(next));
+    feedback("wrong");
+    let correction = run(&[
+        "impact",
+        "mark",
+        &id,
+        "--lesson",
+        "For a missing dependency run pnpm install.",
+        "--when",
+        "pnpm build",
+        "--approve",
+    ]);
+    assert_eq!(report()["failures"][0]["fix"], correction["lesson"]);
+    run(&["impact", "mark", &id, "--undo"]);
     let fix = run(&[
         "vault",
         "save",

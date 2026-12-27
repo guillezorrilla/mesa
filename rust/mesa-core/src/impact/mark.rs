@@ -14,7 +14,7 @@ use crate::decisions::log::{self, Filter};
 use crate::impact::report::written_notes;
 use crate::profile::context;
 
-use crate::vault::{reading::decision::decision, save};
+use crate::vault::{reading::decision, save};
 
 /// `impact mark`: `momentOf`, then one `marked` line appended to the Decision log.
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -269,7 +269,8 @@ fn mark(call: &Call) -> Result<ExitCode, ExitCode> {
         return Err(Failure::internal("Could not record Impact feedback").answer(json));
     }
     let saved = save::lesson(call, &project, &title, &rationale, |path| {
-        let (text, digest) = decision(vault, &project, path, false).map_err(Failure::usage)?;
+        let (text, digest) =
+            decision::lesson(vault, &project, path, moment).map_err(Failure::usage)?;
         if draft["lesson"] != text {
             return Err(Failure::usage(
                 "The saved decision differs from the preview. It was not activated",

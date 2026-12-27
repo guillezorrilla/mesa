@@ -31,7 +31,10 @@ fn classify(command: &str, output: &str) -> Option<(&'static str, &'static str)>
         ("pnpm", "test") => "pnpm test",
         ("cargo", "test") => "cargo test",
         ("pnpm", "install") => "pnpm install",
-        ("gradle" | "./gradlew", "build" | "assembleDebug") => "gradle build",
+        ("gradle", "build") => "gradle build",
+        ("gradle", "assembleDebug") => "gradle assembleDebug",
+        ("./gradlew" | "gradlew", "build") => "gradlew build",
+        ("./gradlew" | "gradlew", "assembleDebug") => "gradlew assembleDebug",
         ("xcodebuild", "build") => "xcodebuild build",
         _ => return None,
     };
@@ -89,6 +92,7 @@ pub(super) fn groups(
             })
     });
     // store::readable is oldest first. Bound the number of transcript tails per report.
+    let mut paths = conversation_search::Transcripts::default();
     let mut counts = BTreeMap::new();
     let mut seen = HashSet::new();
     let mut attempts = HashSet::new();
@@ -111,10 +115,11 @@ pub(super) fn groups(
         ) else {
             continue;
         };
-        if !seen.insert((agent, native)) || !lessons::eligible(dir, r, Some(deadline)) {
+        if !seen.insert((agent, native)) || !lessons::eligible(dir, r, Some(deadline), &mut paths) {
             continue;
         }
-        let Some(turns) = conversation_search::transcript(&home, agent, native)
+        let Some(turns) = paths
+            .resolve(&home, agent, native)
             .flatten()
             .and_then(|file| turns::read(&file, agent))
         else {
@@ -167,13 +172,20 @@ pub(super) fn groups(
         }
         let mut group =
             json!({"id":id,"project":project,"operation":operation,"reason":reason,"count":count});
+        let query = format!("{operation} {reason}");
         if let Some((source, mark)) = lessons::latest(entries).find(|(_, m)| {
             m.text("failure") == Some(id.as_str()) && lessons::current(vault, m).is_some()
         }) {
             group["fix"] = json!(mark.text("lesson"));
             group["remembered"] = json!(source);
+        } else if let Some((_, mark)) = lessons::latest(entries)
+            .take_while(|_| Instant::now() < deadline)
+            .find(|(_, m)| {
+                m.text("lesson").is_some() && lessons::applicable_fix(vault, project, &query, m)
+            })
+        {
+            group["fix"] = json!(mark.text("lesson"));
         } else {
-            let query = format!("{operation} {reason}");
             let words = search::content_words(&query);
             if let Some(items) = decisions.get_or_init(|| fixes(vault, deadline))
                 && Instant::now() < deadline

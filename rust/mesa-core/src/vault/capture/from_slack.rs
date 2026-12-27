@@ -13,7 +13,7 @@ type Record = Map<String, Value>;
 /// Whether Slack's words were typed into `s`, or into a session it carries on; `None` when one of
 /// them does not read.
 pub(crate) fn asked(dir: &Path, home: &str, s: &Record) -> Option<bool> {
-    asked_before(dir, home, s, None)
+    asked_before(dir, home, s, None, &mut Default::default())
 }
 
 pub(crate) fn asked_before(
@@ -21,6 +21,7 @@ pub(crate) fn asked_before(
     home: &str,
     s: &Record,
     deadline: Option<std::time::Instant>,
+    paths: &mut crate::sessions::native::conversation_search::Transcripts,
 ) -> Option<bool> {
     use std::io::{BufRead, BufReader};
     // Impact must establish exclusion over the whole conversation, even if only the tail is displayed.
@@ -45,11 +46,7 @@ pub(crate) fn asked_before(
         let file = match (text("agent"), text("agentSessionId")) {
             (Some(agent), Some(conversation)) => {
                 if native.insert((agent.to_owned(), conversation.to_owned())) {
-                    let path = crate::sessions::native::conversation_search::transcript(
-                        home,
-                        agent,
-                        conversation,
-                    )?;
+                    let path = paths.resolve(home, agent, conversation)?;
                     if deadline.is_some() && path.is_none() {
                         return None;
                     }
@@ -126,7 +123,17 @@ fn slack_prompt(entry: &Value) -> bool {
             _ => false,
         }
     }
-    prompt(entry) && fenced(entry)
+    if entry["source"] == "USER_EXPLICIT" || entry["attachment"]["type"] == "queued_command" {
+        return fenced(entry);
+    }
+    let message = entry.get("payload").unwrap_or(&entry["message"]);
+    message["role"] == "user"
+        && match message["content"].as_array() {
+            Some(blocks) => blocks
+                .iter()
+                .any(|block| block["type"] != "tool_result" && fenced(block)),
+            None => fenced(&message["content"]),
+        }
 }
 
 fn prompt(entry: &Value) -> bool {

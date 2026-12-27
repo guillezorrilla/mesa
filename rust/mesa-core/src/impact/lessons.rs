@@ -11,7 +11,7 @@ use crate::decisions::{guardrail, log, session_decisions};
 use crate::profile::context;
 use crate::sessions::record::{privacy, store};
 use crate::shared::text::untrusted;
-use crate::vault::{capture::from_slack, reading::decision::decision};
+use crate::vault::{capture::from_slack, reading::decision::lesson};
 
 type Record = Map<String, Value>;
 
@@ -26,12 +26,18 @@ pub(super) fn can_remember(dir: &Path, session: Option<&str>, project: &str) -> 
                             dir,
                             &r,
                             Some(Instant::now() + std::time::Duration::from_millis(500)),
+                            &mut Default::default(),
                         )
                 })
         })
 }
 
-pub(super) fn eligible(dir: &Path, record: &Record, deadline: Option<Instant>) -> bool {
+pub(super) fn eligible(
+    dir: &Path,
+    record: &Record,
+    deadline: Option<Instant>,
+    paths: &mut crate::sessions::native::conversation_search::Transcripts,
+) -> bool {
     // A bot Home can receive a queued Slack ask after the prompt check.
     !record.contains_key("bot")
         && record.get("kind").is_some_and(|k| k == "interactive")
@@ -40,7 +46,7 @@ pub(super) fn eligible(dir: &Path, record: &Record, deadline: Option<Instant>) -
             .is_some_and(|p| p != store::GENERAL_PROJECT)
         && record.get("permissionMode").is_none_or(|m| m != SHARED)
         && !record.contains_key("fromShare")
-        && from_slack::asked_before(dir, &context::home(), record, deadline) == Some(false)
+        && from_slack::asked_before(dir, &context::home(), record, deadline, paths) == Some(false)
 }
 
 pub(super) fn latest(entries: &[log::Entry]) -> impl Iterator<Item = (&str, &log::Entry)> {
@@ -128,9 +134,33 @@ fn matches_task(mark: &log::Entry, words: &HashSet<&str>) -> bool {
 
 pub(super) fn current(vault: &str, mark: &log::Entry) -> Option<String> {
     mark.text("mark")?;
-    let (text, digest) =
-        decision(vault, mark.text("project")?, mark.text("lesson")?, false).ok()?;
+    let (text, digest) = lesson(
+        vault,
+        mark.text("project")?,
+        mark.text("lesson")?,
+        mark.text("moment")?,
+    )
+    .ok()?;
     (digest == mark.text("digest")?).then_some(text)
+}
+
+pub(super) fn applicable_fix(vault: &str, project: &str, query: &str, mark: &log::Entry) -> bool {
+    if mark.text("project") != Some(project)
+        || mark.text("path").is_some()
+        || !matches_task(mark, &tokens(query).collect())
+    {
+        return false;
+    }
+    let Some(text) = current(vault, mark) else {
+        return false;
+    };
+    let words = crate::vault::reading::search::content_words(&format!(
+        "{} {text}",
+        mark.text("when").unwrap_or_default()
+    ));
+    crate::vault::reading::search::content_words(query)
+        .iter()
+        .all(|w| words.contains(w))
 }
 
 /// The same verified prompt hook as relevance. The private text never enters a model packet.
@@ -158,7 +188,7 @@ pub(crate) fn recall(
     let sessions = context::path_of(call, "sessions");
     let sessions = Path::new(&sessions);
     if query.contains(untrusted::SLACK_FENCE)
-        || !eligible(sessions, session, Some(deadline))
+        || !eligible(sessions, session, Some(deadline), &mut Default::default())
         || session_decisions::read(&context::path_of(call, "decisions"), id)?.ok()?["off"] == true
     {
         return None;
@@ -178,7 +208,7 @@ pub(crate) fn recall(
             (guardrail::secret(call, &text).is_none() && !sent.contains(path))
                 .then_some((mark, path, text))
         })?;
-    if Instant::now() >= deadline {
+    if !log::can_append_impact(log) || Instant::now() >= deadline {
         return None;
     }
     privacy::protect_with_lock(sessions, id, true)?;

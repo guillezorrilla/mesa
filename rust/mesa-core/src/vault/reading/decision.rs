@@ -80,7 +80,27 @@ pub(crate) fn decision(
     path: &str,
     listed: bool,
 ) -> Result<(String, String), &'static str> {
-    let (source, _, offset) = read(vault, project, path, listed)?;
+    let (source, fields, offset) = read(vault, project, path, listed)?;
+    if fields.get("impact").is_some() {
+        return Err("Impact lessons can only be delivered within their approved scope");
+    }
+    extract(&source, offset)
+}
+
+pub(crate) fn lesson(
+    vault: &str,
+    project: &str,
+    path: &str,
+    moment: &str,
+) -> Result<(String, String), &'static str> {
+    let (source, fields, offset) = read(vault, project, path, false)?;
+    if fields["impact"] != moment {
+        return Err(UNAVAILABLE);
+    }
+    extract(&source, offset)
+}
+
+fn extract(source: &str, offset: usize) -> Result<(String, String), &'static str> {
     let body = source[offset..].trim();
     let body = body
         .strip_prefix("# ")
