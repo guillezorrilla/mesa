@@ -339,7 +339,7 @@ Not: ticket (it is in no tracker), Inbox notice, Task (an item is one, with thes
 
 ## Bot monitor
 
-An Automation that asks a Bot to check a source with its agent's own tools, on a schedule or a change of a project file containing a relay event ID. In the Bot's Schedule, Add monitor chooses the source, scope, optional MCP server or Slack channel, response and timing. The Automation ledger records delivery, the Bot's Home and Items hold investigations. See [Bot monitors](docs/bot-monitors.md).
+An Automation that asks a Bot to check one or more sources together with its agent's own tools, on a schedule or a change of a project file containing a relay event ID. In the Bot's Schedule, Add monitor chooses each source's scope and optional MCP server or Slack channel, plus a shared response and timing. The Automation ledger records delivery, the Bot's Home and Items hold investigations. See [Bot monitors](docs/bot-monitors.md).
 
 ## Bot template
 

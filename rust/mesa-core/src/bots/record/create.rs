@@ -151,6 +151,7 @@ pub(crate) fn create(call: &Call) -> Result<ExitCode, Failure> {
         "advisor-mode",
         "view",
         "watch",
+        "sources",
         "channel",
     ]
     .iter()

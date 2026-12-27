@@ -145,6 +145,40 @@ test('it opens on a template that fills the bot in, its work on and its check-in
   expect(asked('bots create')).toEqual([]);
 });
 
+test('a monitoring starter checks the chosen sources together on its default schedule', async () => {
+  const triage = template('incident-triage', {
+    group: 'Monitoring',
+    name: 'Incident Triage',
+    needs: [],
+    rules: [
+      {
+        name: 'sentry',
+        note: 'Check errors',
+        says: 'Every 15 minutes',
+        checkIn: false,
+        when: 'cron',
+        monitor: { source: 'Sentry', response: 'investigate' },
+      },
+    ],
+  });
+  const { start, create, asked } = await opened({
+    'bots templates': () => envelope({ templates: [triage], broken: [] }),
+  });
+  await start(triage.id);
+  await pick(document.getElementById('monitor-source'), 'Datadog');
+  await fill('monitor-scope', 'env:prod');
+  await pick(document.getElementById('monitor-add'), 'Slack');
+  await fill('monitor-channel-1', '#ops');
+  await click(create());
+  const args = asked('bots create')[0];
+  expect(args).toContain('--enable=sentry');
+  const sources = args?.find((arg) => arg.startsWith('--sources='));
+  expect(JSON.parse(sources?.slice('--sources='.length) ?? 'null')).toEqual([
+    { source: 'Datadog', scope: 'env:prod' },
+    { source: 'Slack', channel: '#ops' },
+  ]);
+});
+
 test('a rule that is on with no scheduler installs it on Create, and a failed install makes no bot', async () => {
   let fails = true;
   const { byTestId, asked } = await opened(

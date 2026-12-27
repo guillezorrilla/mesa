@@ -16,13 +16,13 @@ goals:
         target: "0"
 rules:
   - name: bitrise
-    note: Check Bitrise using the selected agent's connection
+    note: Check scheduled end-to-end tests
     when: cron
     cron: '0 6 * * 1-5'
     monitor:
       source: Bitrise
       response: investigate
     prompt: >-
-      Check today's scheduled mobile E2E workflows for iOS and Android. Ignore weekend runs, including on Monday. Read the test step and summary separately from the build and snapshot results. Flag missing or aborted runs. For a reproducible regression propose the smallest fix and a verification plan. Never weaken tests or update baselines to get a pass.
+      Check today's scheduled E2E workflows across the configured platforms. Ignore weekend runs, including on Monday. Read the test step and summary separately from the build and snapshot results. Flag missing or aborted runs. For a reproducible regression propose the smallest fix and a verification plan. Never weaken tests or update baselines to get a pass.
 permissionMode: trust
 avatar: rabbit-blue

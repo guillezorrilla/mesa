@@ -13,6 +13,7 @@ import type {
   BotUsage,
   SessionRecord,
 } from '@mesa/core';
+import type { MonitorSource } from '@mesa/core/browser';
 import { command, commandWith, type Recorded } from '../spec';
 
 /** A bot's fields as `mesa bots set` takes them: its words, an empty one clearing the field. */
@@ -91,7 +92,7 @@ export const botsCommands = {
       view?: string;
       monitor?: boolean;
       watch?: string;
-      channel?: string;
+      sources?: MonitorSource[];
     },
     Recorded<BotDetail>
   >((args) => [
@@ -101,7 +102,7 @@ export const botsCommands = {
     ...(args.advisorMode ? [`--advisor-mode=${args.advisorMode}`] : []),
     ...(args.monitor && !args.enable.length ? ['--enable='] : []),
     ...(args.watch ? [`--watch=${args.watch}`] : []),
-    ...(args.channel !== undefined ? [`--channel=${args.channel}`] : []),
+    ...(args.sources ? [`--sources=${JSON.stringify(args.sources)}`] : []),
     ...(args.advises !== undefined ? [`--advises=${args.advises}`] : []),
     ...(args.view ? [`--view=${args.view}`] : []),
     ...start(args),

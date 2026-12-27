@@ -118,10 +118,13 @@ pub(crate) fn rules_of(template: &Value, bot: &Value) -> Vec<Value> {
         {
             rule["project"] = json!(crate::bots::advisor::advises::PROJECTS);
         }
-        rule["name"] = json!(rules::preset_name(
-            name,
+        // Keep the original short name for --enable, even when the selected tools change.
+        let suffix = if template["source"] == "shipped" && given["monitor"]["sources"].is_array() {
+            "monitor"
+        } else {
             given["name"].as_str().unwrap_or_default()
-        ));
+        };
+        rule["name"] = json!(rules::preset_name(name, suffix));
         rule
     });
     let (checkins, _) = bot_file::checkins(template);

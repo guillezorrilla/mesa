@@ -849,6 +849,10 @@
           "type": "string",
           "description": "What to watch with a monitor template, such as a job, workflow or service"
         },
+        "sources": {
+          "type": "string",
+          "description": "Replace the monitor sources with a JSON array of objects, each with source and optional scope, server or channel"
+        },
         "channel": {
           "type": "string",
           "description": "Read a monitor template's alerts from this Slack channel through the agent"

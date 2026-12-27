@@ -5,7 +5,7 @@ import { relativeFilePath } from '../git/path.js';
 import { GENERAL_PROJECT } from '../sessions/record/general.js';
 import { SESSION_ID_PATTERN } from '../sessions/record/id.js';
 import { cronFields } from './cron.js';
-import { MONITOR_SERVER } from './monitor.js';
+import { MONITOR_CHANNEL, MONITOR_NAME, MONITOR_SERVER, monitorSources } from './monitor.js';
 
 const text = z.string().trim().min(1);
 const TRIGGER_FIELDS = {
@@ -49,6 +49,17 @@ const REQUIRED_ACTION = {
   ask: ['bot'],
 } as const;
 
+const sourceFields = {
+  source: z
+    .string()
+    .regex(MONITOR_NAME)
+    .refine((name) => name === name.trim()),
+  scope: text.max(500).optional(),
+  server: z.string().regex(MONITOR_SERVER).optional(),
+  channel: z.string().regex(MONITOR_CHANNEL).optional(),
+};
+const response = z.enum(['report', 'investigate', 'ticket', 'pr']);
+
 /** Profile-local rules. Trigger and action details exist only for the selected kinds. */
 export const AutomationRuleSchema = z
   .strictObject({
@@ -81,15 +92,10 @@ export const AutomationRuleSchema = z
     session: z.string().regex(SESSION_ID_PATTERN).optional(),
     prompt: z.string().min(1).max(20_000).optional(),
     monitor: z
-      .strictObject({
-        source: z.enum(['Bitrise', 'Jenkins', 'Sentry', 'GCP', 'Slack', 'Webhook', 'Other']),
-        response: z.enum(['report', 'investigate', 'ticket', 'pr']),
-        server: z.string().regex(MONITOR_SERVER).optional(),
-        channel: z
-          .string()
-          .regex(/^#?[A-Za-z0-9_.-]{1,100}$/)
-          .optional(),
-      })
+      .union([
+        z.strictObject({ ...sourceFields, response }),
+        z.strictObject({ sources: z.array(z.strictObject(sourceFields)).min(1), response }),
+      ])
       .optional(),
     // A bot's Heartbeat or check-in, whose prompt is built from its goals when one is due.
     preset: z.enum(['heartbeat', 'daily', 'weekly', 'monthly']).optional(),
@@ -141,7 +147,11 @@ export const AutomationRuleSchema = z
         path: ['project'],
         message: 'Choose a project for a draft PR',
       });
-    if (rule.monitor?.source === 'Webhook' && rule.when !== 'file')
+    if (
+      rule.monitor &&
+      rule.when !== 'file' &&
+      monitorSources(rule.monitor).some((row) => row.source === 'Webhook')
+    )
       ctx.addIssue({
         code: 'custom',
         path: ['monitor'],

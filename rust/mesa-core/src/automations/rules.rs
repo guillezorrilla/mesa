@@ -530,7 +530,11 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
             "A monitor needs a schedule or event file and something to watch".into(),
         ));
     }
-    if rule["monitor"]["source"] == "Webhook" && when != "file" {
+    if when != "file"
+        && super::monitor::sources(&rule["monitor"])
+            .iter()
+            .any(|row| row["source"] == "Webhook")
+    {
         issues.push(("monitor", "A webhook needs a local relay file".into()));
     }
     if rule["monitor"]["response"] == "pr" && rule["project"] == GENERAL_PROJECT {

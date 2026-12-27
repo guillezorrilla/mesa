@@ -80,6 +80,48 @@ fn monitoring_starters_and_a_scheduled_check_through_the_bots_agent() {
         );
         assert_eq!(dry["data"]["permissionMode"], "trust");
     }
+    let sources = json!([{"source":"Datadog","scope":"production"}, {"source":"Night Watch","server":"night-watch"}, {"source":"Slack","channel":"#ops"}]);
+    let selection = sources.to_string();
+    let dry = live.json(
+        &[
+            "bots",
+            "create",
+            "watch",
+            "--template",
+            "incident-triage",
+            "--sources",
+            &selection,
+            "--dry-run",
+            "--json",
+        ],
+        &[],
+    );
+    let chosen = &dry["data"]["rules"][0];
+    assert_eq!(chosen["monitor"]["sources"], sources, "{dry}");
+    assert_eq!(chosen["enabled"], true);
+    assert_eq!(chosen["cron"], "*/15 * * * *");
+    assert!(!dry["data"].to_string().contains("Sentry"), "{dry}");
+    for bad in [
+        "[]",
+        r#"[{"source":"https://example.com"}]"#,
+        r#"[{"source":"Slack","channel":"bad value"}]"#,
+        r#"[{"source":"Webhook"}]"#,
+    ] {
+        refused(
+            &live,
+            &[
+                "bots",
+                "create",
+                "watch",
+                "--template",
+                "incident-triage",
+                "--sources",
+                bad,
+                "--dry-run",
+            ],
+            &[],
+        );
+    }
     let off = live.json(
         &[
             "bots",
@@ -147,7 +189,7 @@ rules: [{name: ci, note: Check builds, when: cron, cron: '0 9 * * *', prompt: Ch
     let allowed = ticket.replace("name: ticket", "name: allowed, guardrail: allow");
     assert_eq!(add(&relay, &allowed)["guardrail"], "allow");
     scheduled(&live);
-    let rule = RULE.replace("prompt: 'Read the tides'", "prompt: 'Check the tide job', monitor: {source: Jenkins, server: plugin:jenkins:jenkins, response: investigate}");
+    let rule = RULE.replace("prompt: 'Read the tides'", "prompt: 'Check the tide job', monitor: {sources: [{source: Jenkins, server: plugin:jenkins:jenkins}, {source: Night Watch, scope: production}, {source: Slack, channel: '#ops'}], response: investigate}");
     for bad in [
         rule.replace("plugin:jenkins:jenkins", "https://user@server"),
         rule.replace("investigate", "deploy"),
@@ -159,7 +201,7 @@ rules: [{name: ci, note: Check builds, when: cron, cron: '0 9 * * *', prompt: Ch
         );
     }
     assert_eq!(
-        add(&live, &rule)["monitor"]["server"],
+        add(&live, &rule)["monitor"]["sources"][0]["server"],
         "plugin:jenkins:jenkins"
     );
     let run = tick(&live)[0].clone();
@@ -167,7 +209,11 @@ rules: [{name: ci, note: Check builds, when: cron, cron: '0 9 * * *', prompt: Ch
     let typed = format!("typed-{}", run["result"]["session"].as_str().unwrap());
     let prompt = once(&live, &typed, "plugin:jenkins:jenkins");
     assert!(
-        prompt.contains("Monitor Jenkins for lantern-cove. Check the tide job"),
+        prompt.contains("Night Watch. Scope: production") && prompt.contains("Slack channel #ops"),
+        "{prompt}"
+    );
+    assert!(
+        prompt.contains("Monitor Jenkins, Night Watch, Slack for lantern-cove. Check the tide job"),
         "{prompt}"
     );
     assert!(

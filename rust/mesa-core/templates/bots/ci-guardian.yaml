@@ -1,22 +1,22 @@
 id: ci-guardian
 group: Monitoring
 name: CI Guardian
-pitch: Finds the first failing Jenkins stage and the change that likely broke it.
+pitch: Finds the first failing build stage and the change that likely broke it.
 purpose: >-
-  Use the Jenkins MCP server to investigate failed jobs for this project. Identify the first actionable error and compare with the last good build.
+  Investigate failed jobs for this project. Identify the first actionable error and compare with the last good build.
 does:
   - Finds failed and unstable builds
   - Compares the first failing stage with the last green build
   - Links the likely change or explains an infrastructure failure
 goals:
-  - text: Every new Jenkins failure has a clear next step
+  - text: Every failed build has a clear next step
     milestones:
       - text: Each failing job has a diagnosis
         measure: unexplained failing jobs
         target: "0"
 rules:
   - name: jenkins
-    note: Check Jenkins using the selected agent's connection
+    note: Check failed or unstable builds
     when: cron
     cron: '*/15 * * * *'
     monitor:

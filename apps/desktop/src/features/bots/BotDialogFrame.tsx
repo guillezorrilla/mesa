@@ -9,6 +9,7 @@ import { useTypedGuard } from '@/lib/window/useTypedGuard';
 export function BotDialogFrame(props: {
   testId: string;
   title: string;
+  panelKey?: string;
   /** What the dialog does, for a screen reader. */
   description: string;
   left: ReactNode;
@@ -31,7 +32,7 @@ export function BotDialogFrame(props: {
         data-testid={props.testId}
         {...guard.watch}
         size="window"
-        className="h-[min(42rem,calc(100dvh-2rem))] gap-0 overflow-hidden p-0"
+        className="h-[min(48rem,calc(100dvh-2rem))] gap-0 overflow-hidden p-0"
       >
         <form
           className="grid min-h-0 grid-cols-[minmax(11rem,16rem)_minmax(0,1fr)]"
@@ -48,15 +49,20 @@ export function BotDialogFrame(props: {
             props.onSubmit();
           }}
         >
-          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto border-r bg-panel p-5">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain border-r bg-panel px-5 py-4">
             <DialogTitle>{props.title}</DialogTitle>
             <DialogDescription className="sr-only">{props.description}</DialogDescription>
             {props.left}
           </div>
-          <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto]">
-            <div className="min-h-0 overflow-y-auto p-6 pr-12">{props.children}</div>
+          <div className="@container grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto]">
+            <div
+              key={props.panelKey}
+              className="min-h-0 overflow-y-auto overscroll-contain py-5 pr-12 pl-6"
+            >
+              {props.children}
+            </div>
             {(props.footer || props.buttons) && (
-              <div className="flex flex-wrap items-center gap-2 border-t px-6 py-3">
+              <div className="flex flex-wrap items-center gap-1.5 border-t bg-panel px-6 py-3">
                 {props.footer}
                 {props.buttons?.(cancel)}
               </div>

@@ -1,4 +1,4 @@
-import { GENERAL_PROJECT, MONITOR_SERVER } from '@mesa/core/browser';
+import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { StepStack } from '@/components/steps/StepStack';
@@ -11,42 +11,18 @@ import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { InstallFailure } from '../../scheduler/SchedulerStep';
 import { ScheduleField } from '../ScheduleField';
 import { MonitorScope } from './MonitorScope';
-import { type Monitor, responses, sources } from './sources';
+import { type Monitor, responses, sourcesReady } from './sources';
 import { type MonitorProps, useMonitor } from './useMonitor';
 
 export function MonitorDialog(props: MonitorProps) {
   const state = useMonitor(props);
-  const {
-    step,
-    go,
-    source,
-    watch,
-    channel,
-    project,
-    detail,
-    servers,
-    acting,
-    installs,
-    scheduler,
-  } = state;
+  const { step, go, source, watch, rows, project, detail, servers, acting, installs, scheduler } =
+    state;
   const { rule } = props;
-  const configured = new Map(
-    servers.data?.filter((row) => MONITOR_SERVER.test(row.name)).map((row) => [row.name, row]),
-  );
-  const target = channel ? 'Slack' : source;
-  const match = [...configured.values()].find(
-    (row) =>
-      !row.disabled &&
-      row.name
-        .toLowerCase()
-        .split(/[-_.:]/)
-        .includes(target.toLowerCase()),
-  );
-  const selected = configured.get(state.server) || (!state.server && match);
   const needsProject = state.file || state.response === 'pr';
   const ready =
     step === 0
-      ? !!watch.trim()
+      ? !!watch.trim() && sourcesReady(rows)
       : step === 1
         ? !!state.title.trim() && (!needsProject || project !== GENERAL_PROJECT)
         : true;
@@ -64,7 +40,7 @@ export function MonitorDialog(props: MonitorProps) {
       setup
       testId="monitor-dialog"
       title={rule ? 'Edit monitor' : 'Add monitor'}
-      description={`Ask ${props.bot} to check a source using its agent’s connections. Keep credentials out of these fields.`}
+      description={`Ask ${props.bot} to check these sources together. Keep credentials out of these fields.`}
       size="medium"
       aside={
         step > 0 && (
@@ -83,55 +59,22 @@ export function MonitorDialog(props: MonitorProps) {
         parts={[
           {
             id: 'source',
-            title: step ? `Source · ${source}` : 'Choose a source',
+            title: step ? `${rows.map((row) => row.source).join(', ')}` : 'Choose sources',
             done: step > 0,
             opens: step > 0 && !acting,
             body: (
               <>
-                <div className="space-y-1">
-                  <Label htmlFor="monitor-source">Source</Label>
-                  <NativeSelect
-                    id="monitor-source"
-                    value={source}
-                    onChange={(e) => state.chooseSource(e.target.value as Monitor['source'])}
-                  >
-                    {Object.keys(sources).map((key) => (
-                      <option key={key} value={key}>
-                        {key === 'GCP' ? 'Google Cloud (GCP)' : key}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
                 <MonitorScope
-                  source={source}
+                  rows={rows}
+                  onChange={state.setRows}
                   watch={watch}
                   onWatch={state.setWatch}
-                  channel={channel}
-                  onChannel={state.setChannel}
+                  servers={servers.data}
                 />
                 <div className="space-y-1">
-                  <Label htmlFor="monitor-server">Agent connection</Label>
-                  <NativeSelect
-                    id="monitor-server"
-                    value={state.server}
-                    onChange={(e) => state.setServer(e.target.value)}
-                  >
-                    <option value="">Automatic{match ? ` · ${match.name}` : ''}</option>
-                    {state.server && !configured.has(state.server) && (
-                      <option value={state.server}>{state.server} (saved)</option>
-                    )}
-                    {[...configured.values()].map((row) => (
-                      <option key={row.name} value={row.name} disabled={row.disabled}>
-                        {row.name} · {row.status ?? (row.disabled ? 'Disabled' : 'Configured')}
-                      </option>
-                    ))}
-                  </NativeSelect>
                   <Muted size="xs">
-                    {selected
-                      ? `${selected.status ?? (selected.disabled ? 'Disabled' : 'Configured')}. `
-                      : ''}
-                    Automatic uses the agent’s available tools. Open the bot’s chat to load its MCP
-                    servers. Use Run now after saving to verify access.
+                    Open the bot’s chat to load its MCP connections. Use Run now after saving to
+                    verify access.
                   </Muted>
                   {servers.error && <ErrorLine>{servers.error.message}</ErrorLine>}
                   {detail.data?.permissionMode === 'read' && (
@@ -205,7 +148,7 @@ export function MonitorDialog(props: MonitorProps) {
             opens: false,
             body: (
               <>
-                {source !== 'Webhook' && (
+                {!state.relay && (
                   <div className="space-y-1">
                     <Label htmlFor="monitor-trigger">Check</Label>
                     <NativeSelect

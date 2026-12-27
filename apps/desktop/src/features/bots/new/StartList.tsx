@@ -22,7 +22,7 @@ export function StartList({ bot }: { bot: NewBot }) {
         aria-current={current || undefined}
         onClick={() => bot.choose(to)}
         className={cn(
-          'flex min-h-9 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/80',
+          'flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/80',
           current && 'bg-picked font-semibold hover:bg-picked',
         )}
       >
@@ -34,7 +34,7 @@ export function StartList({ bot }: { bot: NewBot }) {
   };
   const glyph = 'mx-1 size-4 shrink-0';
   return (
-    <nav aria-label="Start from" className="-mx-2 space-y-1">
+    <nav aria-label="Start from" className="-mx-2 space-y-0.5">
       {entry({ kind: 'scratch' }, <PencilLine aria-hidden className={glyph} />, 'From scratch')}
       {entry({ kind: 'sessions' }, <Sparkles aria-hidden className={glyph} />, 'From my sessions')}
       {suggestions.length > 0 && (
@@ -57,12 +57,12 @@ export function StartList({ bot }: { bot: NewBot }) {
           `From ${company.company}`,
         )}
       {templates.length > 0 && (
-        <section aria-label="Templates" className="!mt-3 border-t pt-3">
+        <section aria-label="Templates" className="!mt-2 border-t pt-2">
           <h3 className="px-2 font-semibold text-[13px]">Templates</h3>
           {templates.map((template, at) => (
             <Fragment key={template.id}>
               {template.group !== templates[at - 1]?.group && (
-                <Muted size="xs" className="px-2 pt-2 pb-1">
+                <Muted size="xs" className="px-2 pt-1.5 pb-0.5">
                   {template.group}
                 </Muted>
               )}

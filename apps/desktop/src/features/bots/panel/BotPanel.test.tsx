@@ -10,6 +10,7 @@ import {
   managedRow,
   NO_RUNS,
   PROJECTS,
+  pick,
   press,
   testItem,
 } from '@/lib/testing';
@@ -314,7 +315,19 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   await openTab('Schedule');
   const next = () => click(byTestId('monitor-submit')[0]);
   await click(button('Add monitor'));
-  await choose(document.getElementById('monitor-source') ?? undefined, 'GCP');
+  await pick(document.getElementById('monitor-source'), 'Google Cloud');
+  await click(document.getElementById('monitor-add') ?? undefined);
+  await fill(document.querySelector<HTMLInputElement>('[cmdk-input]'), 'Night Watch');
+  const custom = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find(
+    (item) => item.textContent === 'Night Watch',
+  );
+  expect(custom).toBeDefined();
+  await click(custom);
+  await fill('monitor-scope-1', 'prod');
+  await pick(document.getElementById('monitor-add'), 'Slack');
+  await click(
+    document.querySelector<HTMLElement>('[aria-label="Remove Slack source"]') ?? undefined,
+  );
   await fill('monitor-watch', 'Check new incidents');
   await fill('monitor-channel', '#ops');
   expect(document.getElementById('monitor-server')?.textContent).not.toContain('invalid/server');
@@ -340,7 +353,13 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
     bot: 'scout',
     prompt: 'Check new incidents',
     guardrail: 'allow',
-    monitor: { source: 'GCP', response: 'investigate', channel: '#ops' },
+    monitor: {
+      sources: [
+        { source: 'GCP', channel: '#ops' },
+        { source: 'Night Watch', scope: 'prod' },
+      ],
+      response: 'investigate',
+    },
   });
   await click(button('scout Jenkins'));
   await click(button('Edit monitor'));
