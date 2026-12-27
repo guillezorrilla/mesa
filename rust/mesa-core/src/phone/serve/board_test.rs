@@ -97,6 +97,12 @@ fn phone_board_change_wakes_watcher() {
 #[test]
 fn phone_board_permission_hook_rechecks_placement_once() {
     let live = Live::default();
+    let event = |name| json!({"event": name}).as_object().unwrap().clone();
+    assert!(live.permission_pending(
+        "tide1234",
+        vec![event("PermissionRequest"), event("SubagentStop")]
+    ));
+    assert!(!live.permission_pending("tide1234", vec![event("PermissionRequest"), event("Stop")]));
     live.check_dialog.store(now() + GAP_MS, SeqCst);
     assert!(!live.retry_due());
     live.check_dialog.store(1, SeqCst);

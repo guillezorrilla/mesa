@@ -76,6 +76,20 @@ impl Live {
 
     // A permission hook can precede the dialog. The first look may still see "working",
     // so retry placement once even if there is no waiting row to ask about yet.
+    fn permission_pending(&self, id: &str, log: Vec<Map<String, Value>>) -> bool {
+        let events: Vec<_> = log.into_iter().map(Value::Object).collect();
+        let listed = self.listed.lock().ok();
+        let agent = listed
+            .as_deref()
+            .and_then(Option::as_ref)
+            .and_then(|rows| rows.iter().find(|row| row["id"] == id))
+            .and_then(|row| row["agent"].as_str())
+            .unwrap_or("codex");
+        crate::hooks::signals::state_event(agent, &events)
+            .flatten()
+            .is_some_and(|e| e["event"] == "PermissionRequest")
+    }
+
     fn retry_due(&self) -> bool {
         let due = self.check_dialog.load(SeqCst);
         let dialog = due != 0
@@ -109,7 +123,7 @@ impl Live {
                 *seen = self.heard.load(SeqCst);
             }
             let retry = watching && self.retry_due();
-            if retry {
+            if retry || (fallback && watching) {
                 self.kept.stale();
             }
             if (changed || fallback || retry)
@@ -385,12 +399,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
                     live.kept.forget(id);
                     if live.watching_board()
                         && crate::hooks::events::read_tail(&events, id, Some(32 * 1024))
-                            .is_some_and(|log| {
-                                log.last().is_some_and(|e| {
-                                    e.get("event").and_then(Value::as_str)
-                                        == Some("PermissionRequest")
-                                })
-                            })
+                            .is_some_and(|log| live.permission_pending(id, log))
                     {
                         live.check_dialog.store(now() + GAP_MS, SeqCst);
                     }
