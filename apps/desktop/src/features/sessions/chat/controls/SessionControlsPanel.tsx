@@ -33,7 +33,7 @@ export function SessionControlsPanel(props: {
   );
   const onCommand = (prompt: string) => {
     const button =
-      prompt.trim() === '/context'
+      prompt.trim() === '/context' && props.row.agent !== 'claude'
         ? context.current
         : prompt.trim() === '/usage'
           ? usage.current

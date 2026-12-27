@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { PendingPromptCard } from '../answer/PendingPromptCard';
 import { awaitsAnswer, PromptCard } from '../answer/PromptCard';
 import type { CrewActions } from '../crew/CrewPanel';
+import { GuardrailDialog } from '../dialogs/GuardrailDialog';
 import type { SentPrompt } from '../selected/prompt/useSessionPrompt';
 import { MessageTools } from './actions/MessageTools';
 import { MessageContext, type OnForked, useMessageActions } from './actions/useMessageActions';
@@ -124,7 +125,11 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
   const shared = Boolean(props.row?.managed && props.row.shareFiles) && !props.run;
   const composer = useRef<HTMLTextAreaElement>(null);
   const focusComposer = () => composer.current?.focus();
-  const tools = useChatTools(props.sessionId, props.workspaceTools);
+  const tools = useChatTools(
+    props.sessionId,
+    props.row?.agent === 'claude' || props.row?.agent === 'codex',
+    props.workspaceTools,
+  );
   const actions = useMessageActions(
     props.sessionId,
     { ...read, chat },
@@ -253,6 +258,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
   return (
     <MessageContext value={actions}>
       {panel}
+      {tools.guard && <GuardrailDialog action="send" {...tools.guard} />}
       {props.workspaceTools?.host && (
         <ChatToolsPanel
           workspace={props.workspaceTools}

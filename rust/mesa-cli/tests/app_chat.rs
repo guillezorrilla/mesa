@@ -625,6 +625,14 @@ echo 'Illuminate the lamp.'
         ask("mcp"),
         json!([{"name":"lamp","source":"User","disabled":false}])
     );
+    live.write(
+        &format!(".mesa/default/sessions/journals/{id}.jsonl"),
+        &format!("{}\n",json!({"at":"2026-12-01T00:00:00.000Z","event":{"type":"system","subtype":"init","mcp_servers":[{"name":"lamp","status":"needs-auth","error":"private"}]}}))
+    );
+    assert_eq!(
+        ask("mcp")[1],
+        json!({"source":"Session","name":"lamp","status":"Sign-in required","disabled":false})
+    );
     for action in ["rewrite", "summary", "aside"] {
         assert_eq!(ask(action), json!({"text":"Illuminate the lamp."}));
     }

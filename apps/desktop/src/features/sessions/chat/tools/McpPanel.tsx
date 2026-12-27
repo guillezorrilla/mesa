@@ -18,13 +18,16 @@ export function McpPanel({ session, messages }: { session: string; messages: Cha
   return (
     <>
       <div className="flex items-center justify-between">
-        <SectionLabel>Configured servers</SectionLabel>
+        <SectionLabel>MCP servers</SectionLabel>
         <Button variant="outline" size="sm" disabled={servers.busy} onClick={servers.refresh}>
           Refresh
         </Button>
       </div>
       {servers.error && <ErrorLine>{servers.error.message}</ErrorLine>}
       {servers.data?.length === 0 && <Muted>No configured servers found.</Muted>}
+      {servers.data?.some((s) => s.status) && (
+        <Muted>Session status comes from the latest agent startup report.</Muted>
+      )}
       {servers.data?.map((s) => (
         <div
           key={`${s.source}:${s.name}`}
@@ -32,7 +35,7 @@ export function McpPanel({ session, messages }: { session: string; messages: Cha
         >
           <span className="break-all">{s.name}</span>
           <Muted size="xs">
-            {s.source} · {s.disabled ? 'Disabled' : 'Configured'}
+            {s.source} · {s.status ?? (s.disabled ? 'Disabled' : 'Configured')}
           </Muted>
         </div>
       ))}

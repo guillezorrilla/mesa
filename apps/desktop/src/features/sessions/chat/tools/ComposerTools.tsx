@@ -43,6 +43,7 @@ export function ComposerTools({
   disabled,
   goal,
   children,
+  send,
   focus,
 }: {
   state: ReturnType<typeof useDraft>;
@@ -53,6 +54,7 @@ export function ComposerTools({
   disabled: boolean;
   goal?: ReturnType<typeof useChatGoal>;
   children: ReactNode;
+  send: ReactNode;
   focus: () => void;
 }) {
   const tools = use(MessageContext)?.tools;
@@ -90,6 +92,7 @@ export function ComposerTools({
     focus();
   };
   const voice = () => show('voice');
+  const unavailable = !tools?.supported;
   const rewrite = () => show('rewrite');
   return (
     <>
@@ -165,9 +168,9 @@ export function ComposerTools({
             <Mic />
             Dictation
           </DropdownMenuItem>
-          <DropdownMenuItem disabled={disabled} onSelect={rewrite}>
+          <DropdownMenuItem disabled={disabled || unavailable} onSelect={rewrite}>
             <Sparkles />
-            Optimize prompt
+            Optimize prompt{unavailable && ' (Claude or Codex)'}
           </DropdownMenuItem>
           {goal && (
             <DropdownMenuItem onSelect={() => goal.setOpen(true)}>
@@ -199,9 +202,15 @@ export function ComposerTools({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <div className="ml-auto flex items-center gap-0.5">
+      <div className="ml-auto flex flex-wrap justify-end items-center gap-0.5">
         <IconButton icon={Mic} label="Dictation" disabled={disabled} onClick={voice} />
-        <IconButton icon={Sparkles} label="Optimize prompt" disabled={disabled} onClick={rewrite} />
+        <IconButton
+          icon={Sparkles}
+          label="Optimize prompt"
+          disabled={disabled || unavailable}
+          onClick={rewrite}
+        />
+        {send}
       </div>
       {dialog === 'sketch' ? (
         <SketchDialog close={close} add={files.add} />

@@ -9,10 +9,10 @@ import {
   PanelsTopLeft,
   Pin,
 } from 'lucide-react';
-import { useState, useTransition } from 'react';
-import { useCall } from '@/lib/calls/useCommand';
+import { useState } from 'react';
 import type { Passage } from '../actions/useMessageActions';
 import type { TurnFile } from '../messages/turnEdits';
+import { useChatAssist } from './useChatAssist';
 
 export const destinations = [
   ['Sessions', PanelsTopLeft],
@@ -34,7 +34,7 @@ export type WorkspaceTools = {
   crew: () => void;
 };
 
-export function useChatTools(session: string, workspace?: WorkspaceTools) {
+export function useChatTools(session: string, supported: boolean, workspace?: WorkspaceTools) {
   const [active, setActive] = useState<Destination>('Sessions');
   const [changes, selectChanges] = useState<{ turn: string; files: TurnFile[] }>();
   const [settings, showSettings] = useState(false);
@@ -42,9 +42,7 @@ export function useChatTools(session: string, workspace?: WorkspaceTools) {
   const [question, change] = useState('');
   const [history, save] = useState<{ id: string; text: string }[]>([]);
   const [summary, setSummary] = useState('');
-  const [error, fail] = useState<{ action: string; message: string }>();
-  const [pending, start] = useTransition();
-  const call = useCall();
+  const { error, pending, guard, send, reset } = useChatAssist(session);
   const open = workspace
     ? (next: Destination, passage?: Passage) => {
         if (passage) setQuote(passage);
@@ -59,19 +57,13 @@ export function useChatTools(session: string, workspace?: WorkspaceTools) {
       .join('\n');
     const body =
       action === 'aside' ? [...history.map((line) => line.text), entry].join('\n\n') : text;
-    fail(undefined);
-    start(async () => {
-      const result = await call('chat.assist', { session, action, text: body });
-      if (!result.ok) {
-        fail({ action, message: result.error.message });
-        return;
-      }
-      if (action === 'summary') setSummary(result.data.text);
+    send(action, body, (reply) => {
+      if (action === 'summary') setSummary(reply);
       else {
         save([
           ...history,
           { id: crypto.randomUUID(), text: entry },
-          { id: crypto.randomUUID(), text: `Answer: ${result.data.text}` },
+          { id: crypto.randomUUID(), text: `Answer: ${reply}` },
         ]);
         change((last) => (last === question ? '' : last));
         setQuote((last) => (last === quote ? undefined : last));
@@ -80,6 +72,8 @@ export function useChatTools(session: string, workspace?: WorkspaceTools) {
   };
   return {
     active,
+    supported,
+    guard,
     open,
     changes,
     seeAll: open
@@ -103,7 +97,7 @@ export function useChatTools(session: string, workspace?: WorkspaceTools) {
       save([]);
       setQuote(undefined);
       change('');
-      fail(undefined);
+      reset();
     },
   };
 }

@@ -1,7 +1,8 @@
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Textarea } from '@/components/ui/textarea';
-import { useCall } from '@/lib/calls/useCommand';
+import { GuardrailDialog } from '../../dialogs/GuardrailDialog';
+import { useChatAssist } from './useChatAssist';
 
 export function PromptReviewDialog(props: {
   session: string;
@@ -13,19 +14,11 @@ export function PromptReviewDialog(props: {
   const [original] = useState(props.draft);
   const [text, set] = useState(props.voice ? '' : original);
   const [ready, review] = useState(props.voice);
-  const [error, fail] = useState('');
-  const [busy, start] = useTransition();
-  const call = useCall();
+  const { pending: busy, error, send, guard } = useChatAssist(props.session);
   const changed = props.draft !== original;
   const request = () =>
-    start(async () => {
-      fail('');
-      const result = await call('chat.assist', { session: props.session, action: 'rewrite', text });
-      if (!result.ok) {
-        fail(result.error.message);
-        return;
-      }
-      set(result.data.text);
+    send('rewrite', text, (reply) => {
+      set(reply);
       review(true);
     });
   const title = props.voice ? 'Dictation' : ready ? 'Review rewrite' : 'Optimize prompt';
@@ -41,7 +34,7 @@ export function PromptReviewDialog(props: {
             ? 'Edit the suggestion or cancel to keep the original.'
             : 'Send this text alone to your session agent in a separate request. Review the rewrite before using it.'
       }
-      error={changed ? 'Your draft changed. Close this preview and try again.' : error}
+      error={changed ? 'Your draft changed. Close this preview and try again.' : error?.message}
       submit={{
         label: props.voice
           ? 'Insert transcript'
@@ -65,6 +58,7 @@ export function PromptReviewDialog(props: {
           );
       }}
     >
+      {guard && <GuardrailDialog action="send" {...guard} />}
       {ready && !props.voice && (
         <p className="mb-3 max-h-32 overflow-auto whitespace-pre-wrap break-words text-sm text-muted-foreground">
           {original}

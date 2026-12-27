@@ -160,15 +160,15 @@ export const sessionsCommands = {
     ({ name, image, data }) => JSON.stringify({ action: 'attach', name, image, data }),
   ),
   'chat.assist': commandWithStdin<
-    { session: string; action: 'rewrite' | 'summary' | 'aside'; text: string },
+    { session: string; action: 'rewrite' | 'summary' | 'aside'; text: string; yes?: boolean },
     { text: string }
   >(
     ({ session }) => ['chat', '--action', '--', session],
-    ({ action, text }) => JSON.stringify({ action, text }),
+    ({ action, text, yes }) => JSON.stringify({ action, text, yes }),
   ),
   'chat.mcp': commandWithStdin<
     { session: string },
-    { name: string; source: string; disabled: boolean }[]
+    { name: string; source: string; disabled: boolean; status?: string }[]
   >(
     ({ session }) => ['chat', '--action', '--', session],
     () => JSON.stringify({ action: 'mcp' }),

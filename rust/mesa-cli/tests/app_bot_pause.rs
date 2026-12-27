@@ -59,6 +59,12 @@ fn a_paused_bot_starts_nothing_and_gets_what_waited_in_order() {
     assert_eq!(paused["running"][0]["id"], other.as_str(), "{paused}");
     assert!(record(&live, &other).get("endedAt").is_none());
 
+    let (status, _, _) = live.run(
+        &["chat", &home, "--action", "--json"],
+        r#"{"id":"goal-1","action":"remind","text":"Check progress"}"#,
+        &[],
+    );
+    assert_ne!(status, Some(0));
     // Held however it is sent, and the sender is told.
     let asked = live.json(&["bots", "ask", "scout", "first", "--json"], &[])["data"].clone();
     assert_eq!(

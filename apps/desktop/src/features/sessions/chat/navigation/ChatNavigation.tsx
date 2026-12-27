@@ -138,8 +138,7 @@ export function ChatNavigation(props: {
             variant="ghost"
             size="sm"
             onClick={() => {
-              if (actions.unread) jump(actions.unread);
-              actions.markUnread(undefined);
+              if (actions.unread) actions.jump(actions.unread, () => actions.markUnread(undefined));
             }}
           >
             Jump to unread

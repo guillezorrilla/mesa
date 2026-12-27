@@ -165,7 +165,8 @@ export function ChatComposer(props: {
         }}
       >
         <ChevronUp aria-hidden />
-        Show composer{state.occupied ? ' (draft)' : ''}
+        Show composer{props.goal?.running && ' · Goal active'}
+        {state.occupied ? ' (draft)' : ''}
       </Button>
     );
   return (
@@ -271,6 +272,48 @@ export function ChatComposer(props: {
             pick={props.onPickImage}
             disabled={Boolean(busy)}
             goal={props.goal}
+            send={
+              <>
+                <DraftButtons state={state} />
+                {duringTurn && duringTurn.action !== 'queue' && state.occupied && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={(e) => {
+                      if (e.currentTarget.form) submit(e.currentTarget.form, true);
+                    }}
+                  >
+                    Queue
+                  </Button>
+                )}
+                {stopping ? (
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    className="rounded-full bg-ring text-background hover:bg-ring/90"
+                    disabled={stopping.stopping}
+                    aria-label={stopping.stopping ? 'Stopping' : 'Stop'}
+                    title="Stop (Esc)"
+                    // A double click's second press would cut the turn that starts next.
+                    onClick={(event) => event.detail < 2 && stopping.onStop()}
+                  >
+                    <Square aria-hidden className="size-3 fill-current" />
+                  </Button>
+                ) : (
+                  <Button
+                    type="submit"
+                    size="icon-sm"
+                    className="rounded-full bg-ring text-background hover:bg-ring/90"
+                    disabled={busy}
+                    aria-label={duringTurn?.label ?? 'Send'}
+                  >
+                    <ArrowUp aria-hidden />
+                  </Button>
+                )}
+              </>
+            }
             focus={() => field.current?.focus()}
           >
             {props.tools}
@@ -278,46 +321,6 @@ export function ChatComposer(props: {
               <IconButton icon={Target} label="Set or manage bot goals" onClick={props.onGoals} />
             )}
           </ComposerTools>
-          <div className="flex flex-wrap items-center justify-end gap-0.5">
-            <DraftButtons state={state} />
-            {duringTurn && duringTurn.action !== 'queue' && state.occupied && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={(e) => {
-                  if (e.currentTarget.form) submit(e.currentTarget.form, true);
-                }}
-              >
-                Queue
-              </Button>
-            )}
-            {stopping ? (
-              <Button
-                type="button"
-                size="icon-sm"
-                className="rounded-full bg-ring text-background hover:bg-ring/90"
-                disabled={stopping.stopping}
-                aria-label={stopping.stopping ? 'Stopping' : 'Stop'}
-                title="Stop (Esc)"
-                // A double click's second press would cut the turn that starts next.
-                onClick={(event) => event.detail < 2 && stopping.onStop()}
-              >
-                <Square aria-hidden className="size-3 fill-current" />
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                size="icon-sm"
-                className="rounded-full bg-ring text-background hover:bg-ring/90"
-                disabled={busy}
-                aria-label={duringTurn?.label ?? 'Send'}
-              >
-                <ArrowUp aria-hidden />
-              </Button>
-            )}
-          </div>
         </div>
         {asksOthers && (
           <Muted size="xs" className="px-2 pt-1">

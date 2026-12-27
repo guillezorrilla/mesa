@@ -83,7 +83,7 @@ export function useDraft(
     recall(-1);
     const next = { ...parse(readKept(key)), ...change, id: undefined };
     next.pastes = next.pastes.filter((p) => next.text.includes(p.token));
-    put(next);
+    return put(next);
   };
   const setText = (text: string) => update({ text });
   const prompt = draft.pastes.reduce(
@@ -191,7 +191,7 @@ export function useDraft(
   };
   const attach = (files: ChatAttachment[]) => {
     const current = parse(readKept(key));
-    update({
+    return update({
       files: [
         ...current.files,
         ...files.filter((f) => !current.files.some((c) => c.path === f.path)),

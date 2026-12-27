@@ -46,13 +46,18 @@ function GoalForm({ control: g }: { control: Control }) {
   const [now, first] = useState(!g.goal);
   const done = Boolean(g.goal?.cycles && g.goal.sent >= g.goal.cycles);
   const sent = done ? 0 : (g.goal?.sent ?? 0);
+  const invalid =
+    g.sending ||
+    !text.trim() ||
+    text.trimStart().startsWith('/') ||
+    Boolean(Number(cycles) && Number(cycles) <= sent);
   return (
     <form
       className="space-y-3 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (text.trim())
+        if (!invalid)
           g.start({ text: text.trim(), delay: Number(delay), cycles: Number(cycles), sent }, now);
       }}
     >
@@ -120,19 +125,12 @@ function GoalForm({ control: g }: { control: Control }) {
         <Button
           type="button"
           variant="outline"
+          disabled={g.sending}
           onClick={g.running ? g.pause : () => g.setOpen(false)}
         >
           {g.running ? 'Pause' : 'Close'}
         </Button>
-        <Button
-          type="submit"
-          disabled={
-            g.sending ||
-            !text.trim() ||
-            text.trimStart().startsWith('/') ||
-            Boolean(Number(cycles) && Number(cycles) <= sent)
-          }
-        >
+        <Button type="submit" disabled={invalid}>
           {g.running ? 'Save changes' : done ? 'Restart goal' : g.goal ? 'Resume' : 'Start goal'}
         </Button>
       </div>

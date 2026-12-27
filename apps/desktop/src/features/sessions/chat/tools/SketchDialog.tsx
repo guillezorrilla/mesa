@@ -6,10 +6,11 @@ export function SketchDialog({
   add,
 }: {
   close: () => void;
-  add: (files: File[]) => Promise<void>;
+  add: (files: File[]) => Promise<boolean>;
 }) {
   const pad = useRef<HTMLCanvasElement>(null);
   const [empty, setEmpty] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');
   return (
     <ActionDialog
@@ -18,7 +19,7 @@ export function SketchDialog({
       testId="sketch"
       size="medium"
       dirty={!empty}
-      submit={{ label: 'Attach sketch', disabled: empty, testId: 'attach-sketch' }}
+      submit={{ label: 'Attach sketch', disabled: empty || busy, testId: 'attach-sketch' }}
       onCancel={close}
       error={error}
       aside={
@@ -35,20 +36,24 @@ export function SketchDialog({
       }
       onSubmit={() => {
         const canvas = pad.current;
-        if (!canvas) return;
+        if (!canvas || empty || busy) return;
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         ctx.globalCompositeOperation = 'destination-over';
         ctx.fillStyle = 'white';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.globalCompositeOperation = 'source-over';
-        canvas.toBlob((blob) => {
+        setBusy(true);
+        canvas.toBlob(async (blob) => {
           if (!blob) {
+            setBusy(false);
             fail('Could not read this sketch.');
             return;
           }
-          void add([new File([blob], 'Sketch.png', { type: blob.type })]);
-          close();
+          const staged = await add([new File([blob], 'Sketch.png', { type: blob.type })]);
+          setBusy(false);
+          if (staged) close();
+          else fail('Could not attach the sketch. Try again.');
         });
       }}
     >

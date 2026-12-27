@@ -9,7 +9,7 @@ import { usePlace } from '@/lib/place/usePlace';
 export function useAttachments(
   session: string,
   profile: string | undefined,
-  attach: (files: ChatAttachment[]) => void,
+  attach: (files: ChatAttachment[]) => boolean,
 ) {
   const form = useRef<HTMLFormElement>(null);
   const { pickFile } = usePlatform();
@@ -51,8 +51,9 @@ export function useAttachments(
       if (result.status === 'fulfilled') ready.push(result.value);
       else toast(String(result.reason), 'alert');
     }
-    if (ready.length) attach(ready);
+    const staged = ready.length > 0 && attach(ready);
     setPending((n) => n - 1);
+    return staged;
   };
   useFileDrops(form, (_, paths) => {
     if (profile) void add(paths);

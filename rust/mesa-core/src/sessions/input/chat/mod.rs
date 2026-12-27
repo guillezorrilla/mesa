@@ -229,7 +229,8 @@ fn change(call: &Call, id: &str, action: &str, entry: Entry, yes: bool) -> Resul
             }),
             ..Default::default()
         };
-        let result = if index.is_some() {
+        // Automatic reminders must be refused, never held for a paused bot.
+        let result = if index.is_some() || action == "remind" {
             send::sent_with(call, id, &text, None, flags)
         } else {
             send::sent_as(call, id, &text, None, flags)

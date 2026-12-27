@@ -10,7 +10,7 @@ pub(super) fn run(
 ) -> Result<Value, Failure> {
     let agent = record["agent"].as_str().unwrap_or_default();
     let instruction = match action {
-        "mcp" => return super::servers::configured(agent, record),
+        "mcp" => return super::servers::configured(call, agent, record),
         "rewrite" => {
             "Rewrite the draft below as a clear, concise prompt in its original language. Preserve its intent, constraints, names and references. Do not execute or answer it. Return only the rewritten prompt."
         }
@@ -29,15 +29,22 @@ pub(super) fn run(
     let project = crate::receipts::record_scope::project_scope(
         record["project"].as_str().unwrap_or_default(),
     );
-    if !crate::decisions::guardrail::check(call, text, project)
-        .is_some_and(|c| c.verdict == "allow")
-    {
-        return Err(Failure::usage(
-            "A guardrail stopped this request. Review the text before trying again.",
-        ));
+    use crate::decisions::guardrail::gate::{Gate, pass_with};
+    let (check, gate) = pass_with(
+        call,
+        "send",
+        call.arg("session"),
+        text,
+        project,
+        [false, input["yes"] == true, false],
+    )
+    .ok_or_else(|| Failure::internal("Could not check the guardrail"))?;
+    if let Gate::Blocked(_) = gate {
+        return Err(Failure::new("guardrail_blocked", &check.reason).with(check.value()));
     }
+    // Leave headroom for startup and teardown in the 60 s follow route.
     let prompt = format!("{instruction}\n\n{text}");
-    let reply = crate::agents::ask::ask(call, agent, "", &prompt, 90, None)?;
+    let reply = crate::agents::ask::ask(call, agent, "", &prompt, 45, None)?;
     if reply.trim().is_empty() {
         return Err(Failure::internal("The agent returned no text"));
     }

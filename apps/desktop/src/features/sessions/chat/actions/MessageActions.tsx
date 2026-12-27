@@ -108,7 +108,7 @@ export function MessageActions({
       label: 'Ask in side chat',
       icon: MessagesSquare,
       run: () => a?.tools?.open?.('Side chat', passage),
-      hidden: !a?.tools?.open,
+      hidden: !a?.tools?.open || !a.tools.supported,
     },
     {
       label: 'Regenerate reply',

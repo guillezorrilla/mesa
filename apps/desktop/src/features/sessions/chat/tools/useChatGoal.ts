@@ -37,6 +37,7 @@ export function useChatGoal(session: string, key: string | undefined, idle: bool
   const finish = useEffectEvent((attempt: typeof active, error?: string) => {
     if (!attempt || running !== attempt) return;
     if (error) {
+      save(JSON.stringify(attempt.goal));
       fail(error);
       activate(undefined);
       return;
@@ -47,6 +48,9 @@ export function useChatGoal(session: string, key: string | undefined, idle: bool
       next.cycles && next.sent >= next.cycles ? undefined : { ...attempt, goal: next, now: false },
     );
   });
+  const reserve = useEffectEvent((goal: Goal) =>
+    save(JSON.stringify({ ...goal, sent: goal.sent + 1 })),
+  );
   const [sending, setSending] = useState(false);
   useEffect(() => {
     if (!running || !idle || sending) return;
@@ -54,6 +58,8 @@ export function useChatGoal(session: string, key: string | undefined, idle: bool
 
     const timer = setTimeout(
       async () => {
+        // Reserve this cycle before leaving the view could lose its acknowledgement.
+        reserve(goal);
         setSending(true);
         const id = crypto.randomUUID();
         const result = await call('chat.submit', {

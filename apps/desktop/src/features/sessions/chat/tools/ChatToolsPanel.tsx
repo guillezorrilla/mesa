@@ -67,8 +67,16 @@ export function ChatToolsPanel(props: {
       {active === 'MCP tools' && <McpPanel session={props.session} messages={props.messages} />}
       {active === 'Pins' && <PinList onJump={props.workspace.back} />}
       {active === 'Artifacts' && <Artifacts messages={props.messages} onSeeAll={props.onSeeAll} />}
-      {active === 'Summary' && <Summary tools={tools} messages={props.messages} />}
-      {active === 'Side chat' && <SideChat tools={tools} />}
+      {!tools.supported && (active === 'Side chat' || active === 'Summary') && (
+        <Muted>
+          Separate requests require Claude Code or Codex. This agent cannot restrict tool access for
+          them.
+        </Muted>
+      )}
+      {tools.supported && active === 'Summary' && (
+        <Summary tools={tools} messages={props.messages} />
+      )}
+      {tools.supported && active === 'Side chat' && <SideChat tools={tools} />}
     </section>,
     props.host,
   );
