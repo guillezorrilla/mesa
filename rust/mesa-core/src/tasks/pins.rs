@@ -31,20 +31,10 @@ fn decision(
     {
         return Err(UNAVAILABLE);
     }
-    // vault read requires exact spelling, including after case-only renames on macOS.
-    let mut file = Path::new(vault).to_owned();
-    for part in path.split('/') {
-        if !listed
-            && !std::fs::read_dir(&file)
-                .map_err(|_| UNAVAILABLE)?
-                .flatten()
-                .any(|e| e.file_name() == part)
-        {
-            return Err(UNAVAILABLE);
-        }
-        file.push(part);
+    if !listed && !crate::vault::reading::list::exact_path(vault, path) {
+        return Err(UNAVAILABLE);
     }
-    let source = std::fs::read_to_string(file).map_err(|_| UNAVAILABLE)?;
+    let source = std::fs::read_to_string(Path::new(vault).join(path)).map_err(|_| UNAVAILABLE)?;
     let (fields, body) = note::parse_note(&source).ok_or(UNAVAILABLE)?;
     if fields["type"] != "decision" || fields["project"] != project {
         return Err(UNAVAILABLE);

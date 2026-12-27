@@ -282,6 +282,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(report) = kept_report(call, id)? {
         shown.insert("report".into(), report);
     }
+    crate::reports::delivery::filter_replies(dir, &mut shown, up_of(id).as_deref());
     if shown.contains_key("parent") {
         let parent_now = up_of(id).map_or(Value::Null, Value::from);
         shown.insert("parentNow".into(), parent_now);

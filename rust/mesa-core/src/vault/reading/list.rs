@@ -128,6 +128,21 @@ pub(crate) fn inventory_all(vault: &str) -> Option<Vec<Map<String, Value>>> {
     Some(items)
 }
 
+/// Inventory and vault read use exact names even on case-insensitive filesystems.
+pub(crate) fn exact_path(vault: &str, path: &str) -> bool {
+    let mut file = Path::new(vault).to_owned();
+    for part in path.split('/') {
+        let Ok(entries) = fs::read_dir(&file) else {
+            return false;
+        };
+        if !entries.flatten().any(|e| e.file_name() == part) {
+            return false;
+        }
+        file.push(part);
+    }
+    true
+}
+
 /// The task picker needs only the decision subtree, never the rest of a large vault.
 pub(crate) fn decisions(vault: &str) -> Option<Vec<Map<String, Value>>> {
     let path = "wiki/decisions";
@@ -137,6 +152,9 @@ pub(crate) fn decisions(vault: &str) -> Option<Vec<Map<String, Value>>> {
     let folder = Path::new(vault).join(path);
     if !folder.try_exists().ok()? {
         return Some(Vec::new());
+    }
+    if !exact_path(vault, path) {
+        return None;
     }
     let mut items = Vec::new();
     walk(vault, path, &mut items)?;

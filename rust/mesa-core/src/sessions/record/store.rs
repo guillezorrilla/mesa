@@ -742,8 +742,13 @@ fn changed(
 pub fn remove(dir: &Path, id: &str) -> Option<()> {
     let file = dir.join(format!("{id}.json"));
     crate::shared::state::locked(&file, || {
+        // Profile moves can bring a private record here before its first local update.
+        if let Some(record) = get(dir, id) {
+            super::privacy::remember(dir, &record)?;
+        }
         let _ = std::fs::remove_file(&file);
-    })
+        Some(())
+    })?
 }
 
 /// labels.ts `sessionLabel`: its name, a review's `Review #12`, its agent's name, else its id.

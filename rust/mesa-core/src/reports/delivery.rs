@@ -311,15 +311,30 @@ pub(super) fn protect_parent(dir: &Path, parent: &str, reports: &[Value]) -> Opt
 }
 
 /// Manual reads outside a Mesa window are the person's. Only the intended agent may see private news.
-pub(crate) fn visible(dir: &Path, report: &Value) -> bool {
+pub(crate) fn visible(dir: &Path, child: &str, parent: Option<&str>) -> bool {
     let Some(agent) = crate::profile::context::agent() else {
         return true;
     };
-    !report["child"]
-        .as_str()
-        .is_some_and(|id| crate::sessions::record::privacy::protected(dir, id))
-        || (report["parent"] == agent
+    !crate::sessions::record::privacy::protected(dir, child)
+        || (parent == Some(&agent)
             && crate::sessions::record::privacy::protect(dir, &agent).is_some())
+}
+
+/// Reports and terminal output can carry the same worker reply.
+pub(crate) fn filter_replies(
+    dir: &Path,
+    row: &mut serde_json::Map<String, Value>,
+    parent: Option<&str>,
+) {
+    const FIELDS: [&str; 4] = ["report", "lastReply", "finalReply", "lastOutput"];
+    if FIELDS.iter().any(|key| row.contains_key(*key))
+        && let Some(child) = row.get("id").and_then(Value::as_str)
+        && !visible(dir, child, parent)
+    {
+        for key in FIELDS {
+            row.shift_remove(key);
+        }
+    }
 }
 
 /// The parent's own hook or native queue takes the same guarded batch, once.

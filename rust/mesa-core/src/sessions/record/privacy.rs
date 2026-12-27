@@ -13,7 +13,18 @@ fn marker(dir: &Path, kind: &str, id: &str) -> PathBuf {
 }
 
 pub(crate) fn protected(dir: &Path, id: &str) -> bool {
-    marker(dir, "session", id).try_exists().unwrap_or(true)
+    if marker(dir, "session", id).try_exists().unwrap_or(true) {
+        return true;
+    }
+    // A moved record may arrive before this profile has a marker.
+    match store::find(dir, id) {
+        Some(Ok(Some(record))) if private(dir, &record) => {
+            let _ = remember(dir, &record);
+            true
+        }
+        Some(Ok(_)) => false,
+        _ => true,
+    }
 }
 
 pub(crate) fn private(dir: &Path, record: &Map<String, Value>) -> bool {
@@ -30,7 +41,7 @@ fn native(dir: &Path, record: &Map<String, Value>) -> Option<PathBuf> {
 }
 
 /// The native identity can arrive after a private fork or handoff starts.
-pub(super) fn remember(dir: &Path, record: &Map<String, Value>) -> Option<()> {
+pub(crate) fn remember(dir: &Path, record: &Map<String, Value>) -> Option<()> {
     if record.contains_key("pinContext") {
         std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
             .create(dir.join("private"))
@@ -46,7 +57,7 @@ pub(super) fn remember(dir: &Path, record: &Map<String, Value>) -> Option<()> {
 }
 
 pub(crate) fn protect(dir: &Path, id: &str) -> Option<()> {
-    store::edit(dir, id, |record| {
+    let current = store::edit(dir, id, |record| {
         if record.contains_key("fromShare")
             || record
                 .get("permissionMode")
@@ -57,5 +68,5 @@ pub(crate) fn protect(dir: &Path, id: &str) -> Option<()> {
         record.entry("pinContext").or_insert(json!("private"));
         true
     })?;
-    Some(())
+    remember(dir, &current)
 }

@@ -532,6 +532,22 @@ fn pins_follow_authorized_successors() {
     assert!(pins(&[])["pins"][0]["warning"].is_string());
     assert!(!hook(&successor, "compact").contains("Use fathoms"));
 
+    // An ended worker's cached Stop reply and last terminal line are also private.
+    let mut ended = record(&worker);
+    ended["finalReply"] = json!({"text":"Private stop reply","at":"2026-01-01T11:00:00.000Z"});
+    ended["lastOutput"] = json!("Private terminal line");
+    live.write(
+        &format!(".mesa/default/sessions/{worker}.json"),
+        &ended.to_string(),
+    );
+    for args in [
+        &["show", &worker, "--json"][..],
+        &["sessions", "--full", "--json"],
+    ] {
+        let view = live.json(args, &inside(&baseline)).to_string();
+        assert!(!view.contains("Private stop reply") && !view.contains("Private terminal line"));
+    }
+
     let retry = |id: &str, project: &str| {
         live.json(
             &["report", "failed", "Private reef detail", "--json"],
@@ -539,8 +555,18 @@ fn pins_follow_authorized_successors() {
         );
         let view = live.json(&["tasks", "show", &task, "--json"], &inside(&baseline));
         assert!(!view.to_string().contains("Private reef detail"));
-        let reports = live.json(&["reports", "--json"], &inside(&baseline));
-        assert!(!reports.to_string().contains("Private reef detail"));
+        for args in [
+            &["reports", "--json"][..],
+            &["show", id, "--json"],
+            &["sessions", "--full", "--json"],
+            &["sessions", "cd34ef56", "--children", "--json"],
+        ] {
+            let data = live.json(args, &inside(&baseline));
+            assert!(
+                !data.to_string().contains("Private reef detail"),
+                "{args:?}"
+            );
+        }
         assert!(!hook(id, "compact").contains("Private task decisions"));
         live.json(&["tasks", "retry", &task, "--json"], &[]);
         start(&task, project)
@@ -603,10 +629,18 @@ fn pins_follow_authorized_successors() {
             &["report", "done", "First chart ready", "--json"],
             &inside(&original),
         );
+        if ad_hoc["data"]["worker"] == original {
+            live.json(&["stop", &original, "--json"], &[]);
+            live.tool("claude", common::bots::CLAUDE);
+        }
         let more = live.json(
             &["worker", "--follow", &original, "Mark buoys", "--json"],
             &inside("cd34ef56"),
         );
+        let worker = more["data"]["worker"].as_str().unwrap();
+        if ad_hoc["data"]["worker"] == original {
+            assert_eq!(record(worker)["resumedFrom"], original);
+        }
         let follow = more["data"]["task"].as_str().unwrap();
         live.json(
             &[
@@ -619,8 +653,8 @@ fn pins_follow_authorized_successors() {
             ],
             &[],
         );
-        assert!(hook(&original, "compact").contains("Use metres"));
-        let next = handoff(&original);
+        assert!(hook(worker, "compact").contains("Use metres"));
+        let next = handoff(worker);
         let next = record(&next);
         assert_eq!(next["task"], follow);
         assert!(next["goal"].as_str().unwrap().starts_with("Mark buoys"));

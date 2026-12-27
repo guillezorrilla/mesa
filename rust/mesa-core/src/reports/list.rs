@@ -51,7 +51,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
     let pending = crate::reports::delivery::due_now(&collected);
     let held: Vec<Value> = collected
         .into_iter()
-        .filter(|r| !pending.contains(r))
+        .filter(|r| !pending.contains(r) && visible(dir, r))
         .collect();
     let mut deliveries: Vec<Value> = Vec::new();
     if !pending.is_empty() {
@@ -319,6 +319,14 @@ fn line(r: &Value) -> String {
     )
 }
 
+fn visible(dir: &Path, report: &Value) -> bool {
+    super::delivery::visible(
+        dir,
+        report["child"].as_str().unwrap_or_default(),
+        report["parent"].as_str(),
+    )
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let dir = PathBuf::from(crate::profile::context::path_of(call, "sessions"));
     if call.values.given("deliver") {
@@ -371,8 +379,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(read) => read,
         Err(failure) => return Some(failure.answer(call.json)),
     };
-    let mine =
-        |r: &&Value| parent.is_none_or(|p| r["parent"] == p) && super::delivery::visible(&dir, r);
+    let mine = |r: &&Value| parent.is_none_or(|p| r["parent"] == p) && visible(&dir, r);
     let reports: Vec<Value> = reports.iter().filter(mine).cloned().collect();
     let mut questions: Vec<Value> = crate::reports::ledger::open_questions(&state)
         .filter(mine)

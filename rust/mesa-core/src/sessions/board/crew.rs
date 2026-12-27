@@ -23,7 +23,11 @@ pub fn answer(call: &Call, id: &str, agent_view: bool) -> Option<ExitCode> {
         Ok(latest) => latest,
         Err(message) => return Some(fail(call.json, "invalid_config", &message)),
     };
-    let crew = crew_of(rows, id, &latest, |child| diff_of(call, child));
+    let mut crew = crew_of(rows, id, &latest, |child| diff_of(call, child));
+    let dir = crate::profile::context::path(call, "sessions")?;
+    for row in &mut crew {
+        crate::reports::delivery::filter_replies(Path::new(&dir), row.as_object_mut()?, Some(id));
+    }
     let text = if crew.is_empty() {
         format!("session {id} has no children; start one with mesa worker")
     } else {
@@ -114,8 +118,6 @@ pub fn latest_reports(call: &Call) -> Option<Result<Map<String, Value>, String>>
     for (child, report) in state["latest"].as_object().into_iter().flatten() {
         latest.insert(child.clone(), report.clone());
     }
-    let dir = crate::profile::context::path(call, "sessions")?;
-    latest.retain(|_, report| crate::reports::delivery::visible(Path::new(&dir), report));
     Some(Ok(latest))
 }
 

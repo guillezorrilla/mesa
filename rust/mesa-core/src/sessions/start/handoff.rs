@@ -213,10 +213,10 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         Err(failure) => return Some(failure.answer(json)),
     };
     let task = active.as_ref().and_then(|t| t["id"].as_str());
-    // A follow-up replaces the active spec, even when the first goal was untracked.
+    // A follow-up has its own spec, even on resume. Retries keep their saved reuse paragraph.
     let goal = active
         .as_ref()
-        .filter(|t| t["startedAt"].as_str() > text("startedAt"))
+        .filter(|t| !t["attempts"].is_array())
         .and_then(|t| t["spec"].as_str())
         .unwrap_or(&goal);
     let brief = task
