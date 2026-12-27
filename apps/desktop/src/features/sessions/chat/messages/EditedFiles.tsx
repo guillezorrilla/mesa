@@ -4,13 +4,15 @@ import { Button } from '@/components/ui/button';
 import { fileIcon } from '@/features/files/tree/fileIcon';
 import { nameOf, parentOf } from '@/lib/text/path';
 import { cn } from '@/lib/utils';
+import { useRowChoice } from '../reading/reading';
 import { EditPreview } from '../work/EditPreview';
 import { FileLink } from './FileLink';
 import type { TurnFile } from './turnEdits';
 
 const SHOWN = 3;
 
-function FileRow({ file }: { file: TurnFile }) {
+function FileRow({ file, turn }: { file: TurnFile; turn: string }) {
+  const [open, setOpen] = useRowChoice(`edit:${turn}:${file.path}`, false);
   const [Icon, tone] = fileIcon(file.path);
   const folder = parentOf(file.path).split('/').slice(-2).join('/');
   const name = nameOf(file.path);
@@ -28,7 +30,7 @@ function FileRow({ file }: { file: TurnFile }) {
   return (
     <li title={file.path}>
       {file.preview ? (
-        <details className="group/edit">
+        <details className="group/edit" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
           <summary
             className={cn(
               line,
@@ -41,7 +43,7 @@ function FileRow({ file }: { file: TurnFile }) {
             />
             {row}
           </summary>
-          <EditPreview lines={file.preview} />
+          {open && <EditPreview lines={file.preview} />}
         </details>
       ) : (
         <div className={cn(line, 'pl-[2.125rem]')}>{row}</div>
@@ -51,7 +53,15 @@ function FileRow({ file }: { file: TurnFile }) {
 }
 
 /** A turn's inline previews only show hunks recorded by the agent. See all opens Mesa's full diff. */
-export function EditedFiles({ files, onSeeAll }: { files: TurnFile[]; onSeeAll?: () => void }) {
+export function EditedFiles({
+  files,
+  turn,
+  onSeeAll,
+}: {
+  turn: string;
+  files: TurnFile[];
+  onSeeAll?: () => void;
+}) {
   const title = `Edited ${files.length} ${files.length === 1 ? 'file' : 'files'}`;
   const sum = (key: 'added' | 'removed') => files.reduce((total, file) => total + file[key], 0);
   return (
@@ -76,7 +86,7 @@ export function EditedFiles({ files, onSeeAll }: { files: TurnFile[]; onSeeAll?:
       </div>
       <ul className="divide-y">
         {files.slice(0, onSeeAll ? SHOWN : undefined).map((file) => (
-          <FileRow key={file.path} file={file} />
+          <FileRow turn={turn} key={file.path} file={file} />
         ))}
       </ul>
     </section>

@@ -4,6 +4,7 @@ import { Tabs } from 'radix-ui';
 import { useState } from 'react';
 import { CountPill } from '@/components/figures/CountPill';
 import { ABOVE_TOAST } from '@/components/status/Toast';
+import { PanelBody } from '@/features/sessions/pane/PanelBody';
 import { cn } from '@/lib/utils';
 import { OpenItemContext } from '../activity/openItem';
 import { botLabel } from '../botName';
@@ -77,10 +78,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   const work = useBotWork(bot, row, sessions);
   const [only, setOnly] = useState<readonly ItemGroup[]>([]);
   return (
-    <section
-      aria-label={`${botLabel(bot.name)}'s panel`}
-      className="@container flex min-h-0 flex-1 flex-col"
-    >
+    <PanelBody label={`${botLabel(bot.name)}'s panel`} className="@container">
       {bot.paused && (
         <PausedBanner
           bots={bots}
@@ -151,6 +149,6 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
           </Tabs.Root>
         </OpenItemContext>
       )}
-    </section>
+    </PanelBody>
   );
 }

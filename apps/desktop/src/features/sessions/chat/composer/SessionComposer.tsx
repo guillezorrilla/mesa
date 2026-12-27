@@ -3,6 +3,7 @@ import { sessionFolder, takesImage } from '@mesa/core/browser';
 import type { ComponentProps, RefObject } from 'react';
 import { SessionControlsPanel } from '../controls/SessionControlsPanel';
 import { ChatComposer } from './ChatComposer';
+import { ComposerFooter } from './ComposerFooter';
 import { QueueStack } from './QueueStack';
 import { useInterrupt } from './useInterrupt';
 
@@ -18,7 +19,7 @@ export type SessionInput = Pick<
   | 'fillRef'
 > & {
   row?: TreeRow;
-  workspace?: ComponentProps<typeof SessionControlsPanel>['workspace'];
+  workspace?: ComponentProps<typeof ComposerFooter>['workspace'];
 };
 
 /** Connect the composer and its queue to the selected agent's controls and capabilities. */
@@ -68,7 +69,10 @@ export function SessionComposer(
       {row?.managed && row.view === 'structured' ? (
         <SessionControlsPanel row={row} composer={composer} workspace={props.workspace} />
       ) : (
-        <ChatComposer {...composer} />
+        <>
+          <ChatComposer {...composer} />
+          <ComposerFooter workspace={props.workspace} />
+        </>
       )}
     </>
   );

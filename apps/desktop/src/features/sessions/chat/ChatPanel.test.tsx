@@ -325,6 +325,14 @@ test('a turn that edited files closes with their card, and See all opens the dif
     text: 'Edited 2 files',
     steps: [
       {
+        id: 'rejected',
+        line: 'Edit tides.ts',
+        kind: 'edit',
+        target: '/work/harbour/src/tides.ts',
+        status: 'failed',
+        hunk: ['-old', '+rejected'],
+      },
+      {
         id: 'edit-tides',
         line: 'Edit tides.ts',
         kind: 'edit',
@@ -350,7 +358,10 @@ test('a turn that edited files closes with their card, and See all opens the dif
   expect(card?.textContent).toContain('tides.tsharbour/src+5 -1');
   expect(card?.textContent).toContain('+6 -3');
   expect(card?.querySelectorAll('details')).toHaveLength(1);
+  expect(card?.querySelector('details pre')).toBeNull();
+  await click(card?.querySelector('summary') ?? undefined);
   expect(card?.querySelector('details pre')?.textContent).toContain('+new');
+  expect(card?.textContent).not.toContain('+rejected');
   await click(
     [...(card?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'See all'),
   );

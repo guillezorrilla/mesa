@@ -40,7 +40,8 @@ test("a bot's chat opens with its panel, first in the switch by its name", async
   await show({ sessions: [home, worker] });
   expect(panel()).toBeDefined();
   const first = named('Side panels')?.querySelector('button');
-  expect(first?.textContent).toBe('Scout');
+  expect(first?.getAttribute('aria-label')).toBe('Scout');
+  expect(named('Side pane controls')?.querySelector('h2')?.textContent).toBe('Scout');
   expect(first?.querySelector('[data-testid="bot-avatar"]')).not.toBeNull();
 });
 

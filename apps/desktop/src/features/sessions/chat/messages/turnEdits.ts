@@ -30,7 +30,7 @@ export function turnEdits(messages: readonly ChatItem[]): Map<ChatItem, TurnFile
     if (item.from === 'steps') {
       edits.push(...(item.edits ?? []));
       for (const step of item.steps) {
-        if (!step.target || !step.hunk?.length) continue;
+        if (step.status === 'failed' || !step.target || !step.hunk?.length) continue;
         const lines = previews.get(step.target) ?? [];
         for (const line of step.hunk) lines.push(line);
         previews.set(step.target, lines);
