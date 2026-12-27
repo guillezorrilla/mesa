@@ -419,7 +419,7 @@ test('a done report leaves the checks and the waiting task as the task list says
     assertion: 'Noon labels remain',
     result: 'passed',
   };
-  const criteria = ['passed', 'failed', 'unchecked', 'stale'].map((status) => ({
+  const criteria = ['passed', 'failed', 'unchecked', 'stale'].map((status, index) => ({
     text: 'Check tide chart',
     required: true,
     kind: 'review',
@@ -427,7 +427,7 @@ test('a done report leaves the checks and the waiting task as the task list says
     evidence:
       status === 'unchecked'
         ? undefined
-        : { ...evidence, result: status === 'failed' ? 'failed' : 'passed' },
+        : { ...evidence, criterion: index + 1, result: status === 'failed' ? 'failed' : 'passed' },
   }));
   await crew(
     harbor({

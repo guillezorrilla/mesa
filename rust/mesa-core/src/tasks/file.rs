@@ -179,7 +179,8 @@ pub fn settle(
 ) -> Result<Vec<Value>, crate::cli::output::Failure> {
     let sessions = std::path::PathBuf::from(crate::profile::context::path_of(call, "sessions"));
     let reports = std::path::PathBuf::from(crate::profile::context::path_of(call, "reports"));
-    settle_at(tasks, &sessions, &reports, crate::shared::state::now_ms())
+    let tasks = settle_at(tasks, &sessions, &reports, crate::shared::state::now_ms())?;
+    Ok(super::verification::for_dispatch(call, tasks))
 }
 
 /// `settle` over the profile's `sessions` folder and `reports` ledger at `now`.
@@ -192,8 +193,7 @@ fn settle_at(
     use crate::cli::output::Failure;
     let mut ledger: Option<Value> = None;
     let mut settled = Vec::new();
-    for mut task in tasks {
-        criteria::refresh(&mut task, sessions);
+    for task in tasks {
         if task["state"] != "running" {
             settled.push(task);
             continue;
@@ -234,6 +234,7 @@ fn settle_at(
             report
         };
         let mut next = task;
+        criteria::apply(&mut next, report);
         activity::heard(&mut next, ledger.as_ref().unwrap_or(&Value::Null));
         if report["kind"] == "done" {
             next["state"] = json!("succeeded");
@@ -349,9 +350,6 @@ pub fn with_gates(tasks: &[Value], gates: &[Value]) -> Vec<Value> {
         .iter()
         .map(|t| {
             let mut t = t.clone();
-            if t["state"] == "succeeded" && !criteria::releases(&t) {
-                t["checksPending"] = json!(true);
-            }
             if gated.contains(&&t["id"]) && is_live(&t) {
                 t["state"] = json!("blocked");
             }

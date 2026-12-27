@@ -39,7 +39,7 @@ pub(crate) fn answer(call: &Call) -> Option<ExitCode> {
         "tasks show" => done(show_task(call, file)),
         "tasks evidence" => done(
             super::criteria::attach(call, call.arg("id"), call.arg("results"))
-                .map(|task| say_data(json, &task, &task_line(&task))),
+                .and_then(|_| show_task(call, file)),
         ),
         "tasks retry" | "tasks cancel" => crate::tasks::file::unknown(call, file, call.arg("id")),
         "gates" => done(list_gates(call, file)),
@@ -156,6 +156,7 @@ pub(crate) fn read(call: &Call, file: &Path) -> Result<Seen, Failure> {
 /// caller's open ones (#1447): a coordinator reads its own few, not every graph's specs.
 fn list_tasks(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     let (tasks, _) = read(call, file)?;
+    let tasks = super::verification::for_display(call, tasks, None);
     let graph = call.values.value("graph");
     let window = crate::profile::context::window_id().filter(|_| !call.values.given("full"));
     let mine = window.as_deref().filter(|_| !call.values.given("all"));
@@ -197,6 +198,7 @@ fn short_row(t: &Value) -> Value {
 fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     let id = call.arg("id");
     let (tasks, gates) = read(call, file)?;
+    let tasks = super::verification::for_display(call, tasks, Some(id));
     let Some(task) = tasks.iter().find(|t| t["id"] == id) else {
         return Err(Failure::new(
             "not_found",

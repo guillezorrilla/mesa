@@ -6,26 +6,26 @@ use common::case;
 
 #[test]
 fn criteria_follow_the_tested_revision() {
-    use common::{Live, machine_moves::git};
+    use common::{Live, bots, machine_moves::git};
     use serde_json::{Value, json};
 
     let live = Live::new();
-    let project = live.home.join("chart");
-    std::fs::create_dir(&project).unwrap();
-    git(&project, &["init", "-b", "main"]);
-    let commit = || {
-        git(&project, &["commit", "--allow-empty", "-m", "Chart"]);
-        git(&project, &["rev-parse", "HEAD"]).trim().to_owned()
-    };
-    let first = commit();
-    let worker = &[("MESA_SESSION_ID", "bbbbbbbb")];
+    live.tool("claude", bots::CLAUDE);
+    live.session("aaaaaaaa", json!({}));
     let run = |args: &[&str]| live.json(&[&["--json"], args].concat(), &[])["data"].clone();
-    let criteria = json!([
+    let mut criteria = json!([
         {"text":"Reject empty readings", "required":true},
         {"text":"Keep noon labels", "required":true, "kind":"review"},
         {"text":"Help updated"}
     ]);
-    let mut task = run(&[
+    // More than the terminal command limit if the goal inlines every criterion.
+    for _ in 0..25 {
+        criteria
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"text":"x".repeat(500)}));
+    }
+    let task = run(&[
         "tasks",
         "create",
         "Tide chart",
@@ -38,24 +38,31 @@ fn criteria_follow_the_tested_revision() {
     assert!(legacy.get("criteria").is_none());
     let show = |t: &Value| run(&["tasks", "show", t["id"].as_str().unwrap()]);
     let pending = || assert_eq!(show(&dep)["heldBy"], id);
-    live.session("aaaaaaaa", json!({}));
-    live.session(
-        "bbbbbbbb",
-        json!({"parent":"aaaaaaaa","task":id,"worktree":{"path":project,"branch":"main"}}),
+    let started = run(&[
+        "worker",
+        "lantern-cove",
+        "--task",
+        &id,
+        "--parent",
+        "aaaaaaaa",
+        "--view",
+        "terminal",
+    ]);
+    let worker_id = started["worker"].as_str().unwrap();
+    let worker = &bots::inside(worker_id);
+    let record = bots::record(&live, worker_id);
+    assert!(
+        record["goal"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("tasks show {id}"))
     );
-    // Skip launching an agent. Only the worker claim and its record are fixtures.
-    task.as_object_mut().unwrap().shift_remove("next");
-    task["worker"] = json!("bbbbbbbb");
-    task["state"] = json!("running");
-    let path = ".mesa/default/tasks.json";
-    let mut file: Value = serde_json::from_str(&live.read(path)).unwrap();
-    *file["tasks"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|t| t["id"] == id)
-        .unwrap() = task.clone();
-    live.write(path, &file.to_string());
+    let project = std::path::PathBuf::from(record["worktree"]["path"].as_str().unwrap());
+    let commit = || {
+        git(&project, &["commit", "--allow-empty", "-m", "Chart"]);
+        git(&project, &["rev-parse", "HEAD"]).trim().to_owned()
+    };
+    let first = commit();
     live.write("checks.txt", "Empty input rejected. Noon labels remain.");
     live.write("chart.png", "image");
     let evidence = |n: u8, rev: &str, outcome: &str| {
@@ -162,7 +169,24 @@ fn criteria_follow_the_tested_revision() {
     refuse(pass(2, &next), reviewer);
     add(json!([pass(1, &next), pass(2, &next)]));
     assert_eq!(show(&dep)["state"], "ready");
-    live.write("chart/untracked", "dirty");
+    let other = live.home.join("other");
+    git(
+        &project,
+        &["clone", "--quiet", ".", other.to_str().unwrap()],
+    );
+    std::fs::write(project.join("untracked"), "dirty").unwrap();
+    let env = [
+        ("GIT_DIR", other.join(".git")),
+        ("GIT_WORK_TREE", other.clone()),
+    ];
+    let foreign = env
+        .each_ref()
+        .map(|(key, path)| (*key, path.to_str().unwrap()));
+    refuse(pass(1, &next), &foreign);
+    assert_eq!(
+        live.json(&["tasks", "show", &id, "--json"], &foreign)["data"]["criteria"][0]["status"],
+        "stale"
+    );
     pending();
     std::fs::rename(&project, live.home.join("gone")).unwrap();
     pending();

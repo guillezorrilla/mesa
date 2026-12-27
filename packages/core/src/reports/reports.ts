@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SESSION_STATES } from '../sessions/record/states.js';
+import { CriterionEvidenceSchema } from '../tasks/task-file.js';
 
 /** What a worker says of its work with `mesa report`: done, failed, or blocked on its parent. */
 export const EXPLICIT_KINDS = ['done', 'failed', 'blocked'] as const;
@@ -29,6 +30,7 @@ export const ChildReportSchema = z.object({
   task: z.string().optional(),
   option: z.string().optional(),
   files: z.array(z.string()).optional(),
+  evidence: z.array(CriterionEvidenceSchema).optional(),
   /** An explicit report's details file (`--details`): its absolute path, never its content. */
   details: z.string().optional(),
   tool: z.string().optional(),

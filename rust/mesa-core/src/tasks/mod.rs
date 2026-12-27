@@ -11,3 +11,4 @@ pub mod ready;
 pub mod reuse;
 pub mod spec_file;
 pub mod start;
+mod verification;

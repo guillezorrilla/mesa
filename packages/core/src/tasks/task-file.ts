@@ -47,6 +47,16 @@ const ItemActivitySchema = z.strictObject({
 });
 export type ItemActivity = z.infer<typeof ItemActivitySchema>;
 
+export const CriterionEvidenceSchema = z.strictObject({
+  criterion: z.number(),
+  result: z.enum(['passed', 'failed']),
+  revision: z.string(),
+  source: z.string(),
+  assertion: z.string(),
+  by: z.string(),
+  digest: z.string(),
+});
+
 /** A unit of planned work a worker session may do, in a Task graph (CONTEXT.md, Task). */
 const TaskSchema = z.strictObject({
   id: z.string(),
@@ -66,16 +76,7 @@ const TaskSchema = z.strictObject({
         required: z.boolean(),
         kind: z.enum(['test', 'review']),
         status: z.enum(['unchecked', 'passed', 'failed', 'stale']),
-        evidence: z
-          .strictObject({
-            result: z.enum(['passed', 'failed']),
-            revision: z.string(),
-            source: z.string(),
-            assertion: z.string(),
-            by: z.string(),
-            digest: z.string(),
-          })
-          .optional(),
+        evidence: CriterionEvidenceSchema.optional(),
       }),
     )
     .optional(),
