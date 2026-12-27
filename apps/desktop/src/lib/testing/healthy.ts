@@ -260,6 +260,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
       keys: {},
     } satisfies Config),
   'obsidian vaults': () => envelope({ vaults: [], suggested: '/h/Documents/Mesa' }),
+  'vault tidy': () => envelope({ vault: '/h/vault', total: 0, items: [], reviews: [] }),
   'vault status': () => envelope({ path: '/h/vault', ok: true, missing: [] } satisfies VaultStatus),
   'vault context': (args) =>
     envelope({

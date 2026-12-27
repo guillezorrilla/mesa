@@ -8610,6 +8610,10 @@
           "type": "string",
           "description": "Faro's confidence, from 0 to 1, from mesa decide"
         },
+        "review": {
+          "type": "string",
+          "description": "Check the source review ID from vault tidy before superseding its decision"
+        },
         "supersedes": {
           "type": "string",
           "description": "The path of the earlier decision it replaces: both notes link each other, and search and context leave the earlier one out"
@@ -8699,9 +8703,48 @@
       "example": "mesa vault search harbour lights --project tide"
     },
     {
-      "name": "vault tidy",
-      "summary": "List the notes to consider archiving, each with why: a newer decision replaced it, or it repeats another note. Changes nothing",
+      "name": "vault cite",
+      "summary": "Attach an imported snapshot and its passage number (vault read --json, starting at 1) to a decision in its project",
+      "args": [
+        "note",
+        "snapshot",
+        "paragraph"
+      ],
       "flags": {
+        "decision-version": {
+          "type": "string",
+          "description": "Require the same decision preview returned by vault read"
+        },
+        "fingerprint": {
+          "type": "string",
+          "description": "Require the same snapshot preview returned by vault read"
+        }
+      },
+      "example": "mesa vault cite wiki/decisions/gate.md raw/web/rules/2026-01-01T1200.md 1"
+    },
+    {
+      "name": "vault review",
+      "summary": "Confirm or dismiss a source review from vault tidy, or supersede one conflicting decision with the other",
+      "args": [
+        "id",
+        "action"
+      ],
+      "flags": {
+        "by": {
+          "type": "string",
+          "description": "For supersede, the decision to keep from the pair"
+        }
+      },
+      "example": "mesa vault review 3f9a1c5e7b20 confirm"
+    },
+    {
+      "name": "vault tidy",
+      "summary": "List source reviews and notes to consider archiving. Changes nothing",
+      "flags": {
+        "reviews-only": {
+          "type": "boolean",
+          "description": "Check cited decisions without looking for notes to archive"
+        },
         "project": {
           "type": "string",
           "description": "Only the notes of this project"

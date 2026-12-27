@@ -6,8 +6,9 @@ import { type Message, said, useToast } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useOpenInObsidian } from '@/features/vault/obsidian/useOpenInObsidian';
+import { SourceReviewNotice } from '@/features/vault/upkeep/SourceReviewNotice';
 import { useAct } from '@/lib/calls/useAct';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { CommandScope, useCommand, useRun } from '@/lib/calls/useCommand';
 import { ImportedItems } from './ImportedItems';
 import { ImportProgressPanel } from './ImportProgressPanel';
 import { PasteLinkForm } from './PasteLinkForm';
@@ -37,6 +38,7 @@ function outcome(result: ImportResult & { warning?: string }): Message {
  */
 export function ImportTab(props: { project: string; onStartSession: (from: string) => void }) {
   const { project } = props;
+  const vault = useCommand('config.get').data?.vault;
   const list = useCommand('imports.list', { project });
   const sources = useCommand('sources.list');
   const run = useRun();
@@ -49,8 +51,10 @@ export function ImportTab(props: { project: string; onStartSession: (from: strin
   const progress = useImportProgress(project, starting);
   const importing = starting || Boolean(progress);
   const [browsing, setBrowsing] = useState<SourceRow>();
+  const [revision, setRevision] = useState(0);
   const [lastRefresh, setLastRefresh] = useState<string>();
   const settle = async (result: (ImportResult & { warning?: string }) | undefined) => {
+    setRevision((n) => n + 1);
     await list.refresh();
     if (result?.checked) setLastRefresh(outcome(result).text);
     return result && outcome(result);
@@ -106,6 +110,11 @@ export function ImportTab(props: { project: string; onStartSession: (from: strin
           Refresh changed items
         </Button>
         {lastRefresh && <Muted role="status">{lastRefresh}</Muted>}
+        {vault && (
+          <CommandScope value={vault} key={vault}>
+            <SourceReviewNotice project={project} revision={revision} />
+          </CommandScope>
+        )}
         <ImportedItems
           items={list.data?.items ?? []}
           acting={acting || importing}

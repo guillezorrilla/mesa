@@ -20,7 +20,7 @@ export function ImportedItems(props: {
     <ul className="divide-y rounded-lg border">
       {props.items.map((item) => (
         <li
-          key={`${item.source}/${item.id}`}
+          key={item.snapshot}
           data-testid="import-item"
           className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-sm"
         >
@@ -32,13 +32,13 @@ export function ImportedItems(props: {
           <IconButton
             label={`Start session from ${item.id}`}
             icon={Play}
-            onClick={() => props.onStartSession(item.id)}
+            onClick={() => props.onStartSession(item.selector ?? item.id)}
           />
           <IconButton
             label={`Refresh ${item.id}`}
             icon={RefreshCw}
             disabled={props.acting}
-            onClick={() => props.onRefresh(item.id)}
+            onClick={() => props.onRefresh(item.selector ?? item.id)}
           />
           <IconButton
             label={`Open ${item.id} in Obsidian`}

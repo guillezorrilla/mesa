@@ -1,5 +1,5 @@
 import type { VaultLink, VaultRead } from '@mesa/core';
-import { ExternalLink, EyeOff, History } from 'lucide-react';
+import { BookMarked, ExternalLink, EyeOff, History } from 'lucide-react';
 import { type ReactNode, Suspense } from 'react';
 import { RetryState } from '@/components/status/RetryState';
 import { WorkingState } from '@/components/status/WorkingState';
@@ -13,7 +13,9 @@ import { useOptional } from '@/lib/calls/useCommand';
 import { ProposeOwnNote } from '../company/ProposeOwnNote';
 import { explain, NoteMarkdown } from '../NoteMarkdown';
 import { useOpenInObsidian } from '../obsidian/useOpenInObsidian';
+import { SourceExcerpt } from '../SourceExcerpt';
 import { useVaultRefresh } from '../useVaultLook';
+import { CiteSourceDialog } from './CiteSourceDialog';
 
 type Select = (path: string) => void;
 
@@ -56,8 +58,14 @@ const shown = (value: unknown): string =>
       ? value
       : JSON.stringify(value);
 
-function Properties({ frontmatter }: { frontmatter: Record<string, unknown> }) {
-  const entries = Object.entries(frontmatter);
+function Properties({
+  frontmatter,
+  cited,
+}: {
+  frontmatter: Record<string, unknown>;
+  cited: boolean;
+}) {
+  const entries = Object.entries(frontmatter).filter(([key]) => !cited || key !== 'citations');
   if (!entries.length) return <Muted size="xs">No properties.</Muted>;
   return (
     <Table data-testid="vault-properties" aria-label="Properties">
@@ -83,7 +91,12 @@ function Properties({ frontmatter }: { frontmatter: Record<string, unknown> }) {
 function OpenInObsidian({ path }: { path: string }) {
   const { openNote } = useOpenInObsidian();
   return (
-    <Button size="sm" variant="outline" onClick={() => void openNote(path)}>
+    <Button
+      size="sm"
+      variant="outline"
+      className="transition-colors"
+      onClick={() => void openNote(path)}
+    >
       <ExternalLink aria-hidden /> Open in Obsidian
     </Button>
   );
@@ -113,7 +126,8 @@ function Backlinks(props: { paths: readonly string[]; onSelect: Select }) {
             <li key={path}>
               <button
                 type="button"
-                className="break-all text-left font-mono text-xs text-primary underline underline-offset-2 hover:text-primary/80"
+                title={path}
+                className="max-w-full truncate text-left text-xs text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => props.onSelect(path)}
               >
                 {path}
@@ -147,21 +161,65 @@ function Superseded({ by, onSelect }: { by: string; onSelect: Select }) {
   );
 }
 
-function Preview({ read, onSelect }: { read: VaultRead; onSelect: Select }) {
+function Preview({
+  read,
+  onSelect,
+  refresh,
+}: {
+  read: VaultRead;
+  onSelect: Select;
+  refresh: () => Promise<void>;
+}) {
   if (read.preview === 'markdown') {
     return (
       <>
         <div className="flex flex-wrap gap-2">
           <OpenInObsidian path={read.path} />
+          {read.evidence?.canCite && read.project && (
+            <CiteSourceDialog
+              key={read.path}
+              version={read.evidence.version}
+              project={read.project}
+              path={read.path}
+              refresh={refresh}
+            />
+          )}
           <ProposeOwnNote path={read.path} />
         </div>
-        <Properties frontmatter={read.frontmatter} />
         <NoteMarkdown
           body={read.body}
           links={read.links}
           onSelect={onSelect}
           testId="vault-markdown"
         />
+        {!!read.evidence?.sources.length && (
+          <section className="space-y-3 border-t pt-4">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <BookMarked aria-hidden className="size-4" />
+              Cited passages
+            </h3>
+            <div className="divide-y rounded-md bg-panel px-4">
+              {read.evidence.sources.map((source, i) => (
+                <div
+                  key={source ? `${source.snapshot}#${source.paragraph}` : `missing-${i + 1}`}
+                  className="py-4"
+                >
+                  <SourceExcerpt source={source} onSelect={onSelect} />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+        {read.evidence ? (
+          <details className="border-t pt-3">
+            <summary className="cursor-pointer rounded-sm text-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring">
+              Properties
+            </summary>
+            <Properties frontmatter={read.frontmatter} cited={!!read.evidence.sources.length} />
+          </details>
+        ) : (
+          <Properties frontmatter={read.frontmatter} cited={false} />
+        )}
         <LinkProblems links={read.links} onSelect={onSelect} />
       </>
     );
@@ -241,7 +299,7 @@ export function VaultReader(props: {
   return (
     <div data-testid="vault-reader" className="min-w-0 space-y-4">
       {read.supersededBy && <Superseded by={read.supersededBy} onSelect={onSelect} />}
-      <Preview read={read} onSelect={onSelect} />
+      <Preview read={read} onSelect={onSelect} refresh={refresh} />
       <Backlinks paths={read.backlinks} onSelect={onSelect} />
     </div>
   );

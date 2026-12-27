@@ -700,6 +700,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault history" => Some(crate::vault::history::answer(call)),
         "vault list" => crate::vault::reading::list::answer(call),
         "vault health" => crate::vault::health::answer(call),
+        "vault cite" | "vault review" => crate::vault::tidy::review::answer(call),
         "vault tidy" => crate::vault::tidy::answer(call),
         "vault archive" | "vault restore" => crate::vault::tidy::archive::answer(call),
         "impact" => crate::impact::report::report(call),

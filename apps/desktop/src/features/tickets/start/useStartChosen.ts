@@ -33,12 +33,16 @@ export function useStartChosen() {
       if (ticket.move) await run('tickets.progress', one);
       if (ticket.include) {
         const links = [of.url];
-        if (!(await run('imports.add', { project, links, notes: defaults.notes })))
-          return undefined;
+        const imported = await run('imports.add', { project, links, notes: defaults.notes });
+        if (!imported) return undefined;
         // With no prompt named it takes the project's ticket prompt.
-        const built = await run('imports.goal', { project, from: of.key, kind: defaults.kind });
+        const built = await run('imports.goal', {
+          project,
+          from: imported.items[0]?.snapshot ?? of.key,
+          kind: defaults.kind,
+        });
         if (!built) return undefined;
-        from = { from: of.key, goal: built.goal };
+        from = { from: built.selector ?? built.id, goal: built.goal };
       } else if (worktree) from = { branch: ticketBranch(of.key, of.summary) };
     }
     const opened = await run('sessions.open', {

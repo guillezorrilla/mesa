@@ -28,6 +28,7 @@ export type VaultItem = {
   modified: string;
   /** The path of the decision that replaced this one. */
   supersededBy?: string;
+  hasCitations?: boolean;
   unavailable?: Unavailable;
 };
 

@@ -585,6 +585,23 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
     let profile = crate::profile::context::current(call);
     let unwritten = |what: String| Failure::internal(format!("{what} could not be written"));
     let kept = crate::vault::lock::with_vault_lock(vault, || -> Result<ExitCode, Failure> {
+        let mut inputs = save.inputs;
+        if let Some(id) = call.values.value("review") {
+            let review = crate::vault::tidy::review::pending(&vault.to_string_lossy(), id)?;
+            if review["reason"] == "contradiction"
+                || review["project"] != json!(save.scope.project)
+                || review["path"] != json!(save.supersedes)
+            {
+                return Err(Failure::usage(
+                    "Supersede the decision and project shown in this source review",
+                ));
+            }
+            inputs.insert("review".into(), json!(id));
+            inputs.insert(
+                "evidence".into(),
+                crate::vault::tidy::review::evidence(&review),
+            );
+        }
         let file = vault.join(&save.path);
         let previous = existing(vault, &save.path).ok_or_else(|| {
             Failure::new(
@@ -597,6 +614,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
         }
         let before = previous.as_ref().map_or("", |(_, body)| body.as_str());
         let body = crate::skills::keep_sections::keep_sections(&save.body, before, &save.path)?;
+        crate::vault::tidy::citation::preserve(previous.as_ref(), &save.frontmatter, &body)?;
         let (fields, older) = crate::vault::tidy::supersede::linked(
             vault,
             &save.path,
@@ -609,7 +627,6 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
             "[[{}]]",
             save.path.strip_suffix(".md").unwrap_or(&save.path)
         );
-        let mut inputs = save.inputs;
         inputs.insert("target".into(), json!(save.path));
         let action = crate::receipts::write::Action {
             kind_type: save.kind_type,
@@ -648,20 +665,39 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
             add_to_index(vault, &link, &save.title).ok_or_else(index)?;
             return Ok(saved(json, &save.path, recorded, true));
         }
-        let before = previous.as_ref().map(|(f, _)| f);
-        write_note(vault, &save.path, before, fields, &body, now)
-            .ok_or_else(|| unwritten(file.display().to_string()))?;
-        if let Some(older) = older {
-            older
-                .retire(vault, &save.path, now)
-                .ok_or_else(|| unwritten("the decision it supersedes".into()))?;
+        let apply = |written: &mut dyn FnMut(&str)| {
+            let before = previous.as_ref().map(|(f, _)| f);
+            write_note(vault, &save.path, before, fields, &body, now)
+                .ok_or_else(|| unwritten(file.display().to_string()))?;
+            written(&save.path);
+            if let Some(older) = older {
+                older
+                    .retire(vault, &save.path, now)
+                    .ok_or_else(|| unwritten("the decision it supersedes".into()))?;
+                if let Some(path) = save.supersedes.as_deref() {
+                    written(path);
+                }
+            }
+            if previous.is_none() {
+                add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+                written("index.md");
+            }
+            let recorded =
+                record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
+            Ok(saved(json, &save.path, recorded, true))
+        };
+        if call.values.given("review") {
+            let mut paths = vec![
+                save.path.as_str(),
+                save.supersedes.as_deref().unwrap_or_default(),
+            ];
+            if previous.is_none() {
+                paths.push("index.md");
+            }
+            crate::vault::tidy::review::with_receipt(vault, &paths, apply)
+        } else {
+            apply(&mut |_| {})
         }
-        if previous.is_none() {
-            add_to_index(vault, &link, &save.title).ok_or_else(index)?;
-        }
-        let recorded =
-            record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
-        Ok(saved(json, &save.path, recorded, true))
     });
     kept.and_then(|k| k).map_err(|failure| failure.answer(json))
 }
