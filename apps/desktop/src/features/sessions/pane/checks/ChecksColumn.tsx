@@ -11,26 +11,28 @@ import { useNavigate } from '@/lib/window/useNavigate';
 import { SessionFilesContext } from '../files/sessionFiles';
 import { PanelBody } from '../PanelBody';
 
-type Of = { session: string; project: string; checkout?: string; branch: string };
+type Of = { session: string; project: string; checkout?: string };
 
 /** The pull request of the session's branch: its checks and comments, or the way to have one. */
-export function ChecksColumn(props: Of) {
+export function ChecksColumn(props: Of & { branch?: string }) {
   const noOrigin = useNoOrigin(props.project);
   return (
     <PanelBody label="Pull request checks">
-      {noOrigin ? (
+      {!props.branch ? (
+        <CenteredState message="Switch to a branch in Git to see its pull request checks." />
+      ) : noOrigin ? (
         <CenteredState
           message={`${props.project} is only on this Mac, so it has no pull requests.`}
           action={<PutOnGitHub project={props.project} shape="button" />}
         />
       ) : (
-        <BranchChecks key={`${props.project} ${props.branch}`} {...props} />
+        <BranchChecks key={`${props.project} ${props.branch}`} {...props} branch={props.branch} />
       )}
     </PanelBody>
   );
 }
 
-function BranchChecks({ session, project, checkout, branch }: Of) {
+function BranchChecks({ session, project, checkout, branch }: Of & { branch: string }) {
   const [form, setForm] = useState(false);
   const { data, error, busy, refresh } = useChecks(project, { branch });
   const files = use(SessionFilesContext);

@@ -15,7 +15,7 @@ export function CodeBlock(props: ComponentProps<'pre'> & { node?: unknown }) {
   if (math && className?.includes('math-display')) return math(code, true);
   const drawn = language && block?.(code, language);
   return (
-    <div className="group/code relative">
+    <div className="group/code relative min-w-0">
       {drawn ? (
         <div {...placeOf(props)}>{drawn}</div>
       ) : (
@@ -24,12 +24,12 @@ export function CodeBlock(props: ComponentProps<'pre'> & { node?: unknown }) {
           code={code}
           language={language}
           codeClass={className}
-          className={wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : undefined}
+          className={wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'whitespace-pre'}
         />
       )}
       {onWrap && !drawn && (
         <IconButton
-          label="Wrap lines"
+          label={wrap ? 'Unwrap lines' : 'Wrap lines'}
           icon={WrapText}
           active={wrap}
           onClick={onWrap}

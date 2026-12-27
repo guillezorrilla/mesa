@@ -2,6 +2,7 @@ import type { ChatStepLine } from '@mesa/core';
 import { Brain, ChevronRight } from 'lucide-react';
 import { use, useLayoutEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { ChatReading, useRowChoice } from '../reading/reading';
 
 export function ThinkingBlock({ step }: { step: ChatStepLine }) {
@@ -44,7 +45,13 @@ export function ThinkingBlock({ step }: { step: ChatStepLine }) {
       >
         <Brain aria-hidden />
         Thinking
-        <ChevronRight aria-hidden className={open ? 'rotate-90' : ''} />
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            'motion-safe:transition-transform motion-safe:duration-200',
+            open && 'rotate-90',
+          )}
+        />
         {!open && live && (
           <span aria-hidden className="min-w-0 truncate font-normal [direction:rtl]">
             <bdi>{text.slice(-240)}</bdi>
@@ -54,7 +61,7 @@ export function ThinkingBlock({ step }: { step: ChatStepLine }) {
       {open && (
         <div
           ref={body}
-          className="ml-4 max-h-60 overflow-y-auto whitespace-pre-wrap border-l pl-3 leading-relaxed [overflow-wrap:anywhere]"
+          className="ml-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 motion-safe:duration-200 max-h-60 overflow-y-auto whitespace-pre-wrap border-l pl-3 leading-relaxed [overflow-wrap:anywhere]"
           onWheel={(event) => {
             if (event.deltaY < 0) follow.current = false;
           }}

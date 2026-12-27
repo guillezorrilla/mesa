@@ -1,6 +1,7 @@
 import type { Bot, TreeRow } from '@mesa/core';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { BotTarget } from '@/features/bots/panel/BotPanel';
 import type { OpenRun } from '@/features/bots/panel/ChatsTab';
 import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTab } from '@/features/files/tabs/tab';
@@ -26,7 +27,7 @@ export type SidePanelId =
 /** What a panel was opened on: the page or the file to show, the bot's item, what to search for. */
 export type PanelTarget = {
   browserTarget?: BrowserTarget;
-  botTarget?: { item: string };
+  botTarget?: BotTarget;
   searchTarget?: FileAsked;
 };
 

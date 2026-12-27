@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::fail;
-use crate::hooks::command::{Record, config_if_any, explore_on_haiku};
+use crate::hooks::command::{Record, config_if_any};
 use crate::hooks::due::{capture_due, claims_done, queued_after};
 use crate::hooks::pointer::{cwd_of, started_pointer};
 
@@ -226,9 +226,6 @@ pub(crate) fn plan(
                         Some((ctx, due))
                     });
             }
-        }
-        "PreToolUse" if agent == "claude" => {
-            plan.instruction = explore_on_haiku(input).unwrap_or_default();
         }
         "UserPromptSubmit" => {
             if let Some(asking) = owner {

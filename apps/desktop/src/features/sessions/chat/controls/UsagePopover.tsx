@@ -26,7 +26,13 @@ export function UsagePopover(props: { controls: SessionControls; onCheck: () => 
       <PopoverTrigger asChild>
         <IconButton icon={Gauge} label="Usage" className="size-7" />
       </PopoverTrigger>
-      <PopoverContent data-testid="usage-card" align="end" className="w-96 text-xs">
+      <PopoverContent
+        data-testid="usage-card"
+        side="top"
+        sideOffset={8}
+        align="end"
+        className="max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl text-xs shadow-lg"
+      >
         {limits?.length ? (
           <PlanLimitList
             className="text-sm"
