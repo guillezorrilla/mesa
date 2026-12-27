@@ -1,6 +1,7 @@
 import { BUCKET_LABELS, type PhonePr, projectLabel } from '@mesa/core/phone';
 import { ALL, keptChoice } from '../../lib/keptChoice';
 import { matchesText } from '../../lib/matchesText';
+import { projectChoices } from '../../lib/projectChoices';
 
 export type PrSection = { key: string; title: string; short: string; data: PhonePr[] };
 
@@ -49,11 +50,7 @@ export function prQueue(
   keptBucket: string | undefined,
   query: string,
 ) {
-  const counts = new Map<string, number>();
-  for (const { project } of prs) counts.set(project, (counts.get(project) ?? 0) + 1);
-  const projects = [...counts]
-    .map(([value, count]) => ({ value, label: projectLabel(value), count }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+  const projects = projectChoices(prs);
   projects.unshift({ value: ALL, label: 'All projects', count: prs.length });
   const project = keptChoice(projects, keptProject);
   const groups = groupPrs(project === ALL ? prs : prs.filter((pr) => pr.project === project));

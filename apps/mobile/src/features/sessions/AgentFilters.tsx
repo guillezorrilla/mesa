@@ -4,8 +4,9 @@ import Monitor from 'lucide-react-native/icons/monitor';
 import { View } from 'react-native';
 import { Chip } from '@/components/Chip';
 import { SheetPicker } from '@/components/SheetPicker';
+import { projectChoices } from '../../lib/projectChoices';
 import type { Mac } from '../mac/macsContext';
-import { type OnMac, projectChoices, type RowFilter } from './agentRows';
+import type { OnMac, RowFilter } from './agentRows';
 
 /** What the list shows of `rows`: a project, a Mac when several are paired, and Unread only. */
 export function AgentFilters({

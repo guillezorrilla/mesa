@@ -27,7 +27,11 @@ export function WorkMetadata({
           {project}
         </Text>
       ) : null}
-      <Text numberOfLines={1} className="max-w-[40%] font-mono text-xs text-muted-foreground">
+      <Text
+        numberOfLines={1}
+        ellipsizeMode="head"
+        className="max-w-[40%] font-mono text-xs text-muted-foreground"
+      >
         {reference}
       </Text>
       {person ? (

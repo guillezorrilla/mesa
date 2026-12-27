@@ -1,12 +1,14 @@
 import { type CallResult, groupByStatus } from '@mesa/core/phone';
 import { router } from 'expo-router';
-import { type ReactNode, use, useState } from 'react';
+import { type ReactNode, use } from 'react';
 import { RefreshControl, SectionList, View } from 'react-native';
+import { BusyLine } from '@/components/BusyLine';
 import { CardSlice } from '@/components/CardSlice';
 import { ErrorNote } from '@/components/ErrorNote';
 import { GroupHeader } from '@/components/GroupHeader';
 import { Text } from '@/components/ui/text';
 import { keptChoice } from '@/lib/keptChoice';
+import { useGroupFolds } from '@/lib/useGroupFolds';
 import { useKept } from '@/lib/useKept';
 import type { MacRead } from '../mac/tryCall';
 import { type Selection, WorkFilters } from '../work/WorkFilters';
@@ -28,15 +30,13 @@ export function TicketList({
 }: {
   project: Selection;
   query: string;
-  tickets: Promise<MacRead<CallResult<'tickets'>>>;
+  tickets: Promise<MacRead<CallResult<'tickets'>>> | null;
   header: ReactNode;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
-  const { result, error } = use(tickets);
+  const { result, error } = tickets ? use(tickets) : {};
   const [view, setView] = useKept(`tickets.view.${project.value}`);
-  // The groups the person opened or closed; the rest are open unless done.
-  const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const views = result?.views ?? [];
   const all = result?.tickets ?? [];
   const choices = viewChoices(views, all);
@@ -50,10 +50,14 @@ export function TicketList({
     ...(error ? [error] : []),
     ...views.flatMap((v) => (v.error ? [`${v.name}: ${v.error}`] : [])),
   ];
+  const fold = useGroupFolds({ query, view: current });
   const groups = groupByStatus(inView(all, current, query)).map((group) => {
-    const key = query ? `search:${group.id}` : `list:${group.id}`;
-    const open = picked.get(key) ?? (!!query || group.category !== 'done');
-    return { ...group, key, open, data: open ? group.rows : [] };
+    const { open, onToggle } = fold(
+      group.id,
+      query ? 'found' : 'normal',
+      !!query || group.category !== 'done',
+    );
+    return { ...group, key: group.id, open, onToggle, data: open ? group.rows : [] };
   });
   return (
     <SectionList
@@ -82,7 +86,11 @@ export function TicketList({
         </>
       }
       ListEmptyComponent={
-        error ? undefined : (
+        !tickets ? (
+          <View className="p-4">
+            <BusyLine label="Reading its tickets..." />
+          </View>
+        ) : error ? undefined : (
           <Text className="px-4 py-8 text-center text-muted-foreground">{empty}</Text>
         )
       }
@@ -92,7 +100,7 @@ export function TicketList({
           title={capitalized(section.status)}
           count={section.rows.length}
           open={section.open}
-          onToggle={() => setPicked(new Map(picked).set(section.key, !section.open))}
+          onToggle={section.onToggle}
         />
       )}
       renderItem={({ item, index, section }) => (

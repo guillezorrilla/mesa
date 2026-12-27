@@ -20,7 +20,7 @@ export function TicketsBody({
   const { result, error } = use(projects);
   const listed = result?.projects ?? [];
   const [kept, setProject] = useKept('tickets.project');
-  // The project last picked, while the Mac still lists it; else the most recently worked on.
+  // The project last picked, while the Mac still lists it; else the Mac's first choice.
   const project = listed.some((p) => p.name === kept) ? kept : listed[0]?.name;
   if (!project)
     return (
@@ -32,13 +32,18 @@ export function TicketsBody({
         )}
       </Screen>
     );
-  // The Mac sends recent projects first. Show each once, with the rest in name order.
-  const recent = listed.slice(0, 2);
+  // The Mac sends pinned projects first, then recent ones. Show each once, with the rest in name order.
+  const first = listed.slice(0, 2);
   const others = listed.slice(2).sort((a, b) => a.label.localeCompare(b.label));
-  const choices = [...recent, ...others].map((p, index) => ({
+  const choices = [...first, ...others].map((p, index) => ({
     value: p.name,
     label: p.label,
-    heading: others.length && index === 0 ? 'Recent' : index === 2 ? 'Other projects' : undefined,
+    heading:
+      others.length && index === 0
+        ? 'Pinned or recent'
+        : index === 2
+          ? 'Other projects'
+          : undefined,
   }));
   return (
     <ProjectTickets
