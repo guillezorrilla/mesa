@@ -71,7 +71,11 @@ fn section(
         end = start + n;
     }
     // Adjacent copies have no anchor between them. Align by position within the run.
-    if left + right > 0 && end - start <= left + right + 1 {
+    if left + right > 0 {
+        let copies = now[start..end].iter().filter(|p| **p == text).count();
+        if copies > left + right {
+            return start..end;
+        }
         let i = (start + left).min(end);
         return i..(i + 1).min(end);
     }

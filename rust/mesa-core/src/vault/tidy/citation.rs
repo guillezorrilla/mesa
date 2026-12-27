@@ -19,6 +19,28 @@ pub(super) fn belongs(path: &str, project: Option<&str>) -> bool {
     })
 }
 
+/// A capture can use a fresh path. An explicit note save must choose another one.
+pub(crate) fn preserve(
+    previous: Option<&crate::vault::save::Note>,
+    fields: &Map<String, Value>,
+    body: &str,
+) -> Result<(), Failure> {
+    if let Some((was, original)) = previous
+        && was
+            .get("citations")
+            .and_then(Value::as_array)
+            .is_some_and(|c| !c.is_empty())
+        && (original.trim() != body.trim()
+            || was.get("type") != fields.get("type")
+            || was.get("project") != fields.get("project"))
+    {
+        return Err(Failure::usage(
+            "Keep the cited decision intact. Save a new note or supersede the decision.",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn decision(vault: &str, path: &str) -> Result<crate::vault::save::Note, Failure> {
     let refused = || Failure::usage("Choose a current project decision written by Mesa");
     if !(path.starts_with("wiki/") || path.starts_with("projects/"))

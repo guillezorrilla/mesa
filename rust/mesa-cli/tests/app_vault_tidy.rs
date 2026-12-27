@@ -537,6 +537,25 @@ fn source_changes_flag_dependent_decisions() {
     ]
     .concat();
     assert!(run(&pinned)["receipt"]["path"].is_string());
+    let cited = get(&live, HOURLY);
+    refused(
+        &live,
+        &[
+            "vault",
+            "save",
+            "note",
+            "--path",
+            HOURLY,
+            "--project",
+            project,
+            "--title",
+            "New",
+            "--text",
+            "Different note",
+        ],
+        &[],
+    );
+    assert_eq!(get(&live, HOURLY), cited);
     let source = read(HOURLY)["evidence"]["sources"][0].clone();
     assert_eq!(source["passage"], "Check every 12 hours.");
     assert_eq!(source["snapshot"], snapshot);
@@ -573,6 +592,13 @@ fn source_changes_flag_dependent_decisions() {
     let original = get(&live, latest);
     std::fs::remove_file(at(&live, latest)).unwrap();
     assert_eq!(reviews()[0]["reason"], "unknown");
+    let rechecked = run(&[&refresh[..], &["--changed-only"]].concat());
+    assert_eq!(rechecked["skipped"].as_array().unwrap().len(), 1);
+    assert_eq!(reviews()[0]["reason"], "changed");
+    put(&live, latest, 1, &original);
+    let fresh = change(2);
+    let latest = fresh["reviews"][0]["after"]["snapshot"].as_str().unwrap();
+    let original = get(&live, latest);
     put(&live, latest, 1, "---\ndamaged");
     assert_eq!(reviews()[0]["reason"], "unknown");
     put(&live, latest, 1, &original);
@@ -597,7 +623,8 @@ fn source_changes_flag_dependent_decisions() {
     phase.store(2, Ordering::SeqCst);
     let unchanged = run(&[&refresh[..], &["--changed-only"]].concat());
     assert_eq!(unchanged["skipped"].as_array().unwrap().len(), 1);
-    assert_eq!(reviews(), changed);
+    assert_eq!(reviews(), fresh["reviews"]);
+    assert_eq!(fresh["reviews"][0]["id"], id);
     change(4);
     let missing = reviews();
     assert_eq!(missing[0]["reason"], "missing");
@@ -798,7 +825,8 @@ fn conflicting_sources_need_an_explicit_choice() {
         &adjacent
             .replace("12:00", "12:03")
             .replace("East", "Intro\n\nEast")
-            .replacen("TTL: 10 s", "TTL: 20 s", 1),
+            .replacen("TTL: 10 s", "TTL: 20 s", 1)
+            .replace("TTL: 10 s", "TTL: 10 s\n\nNew signs."),
     );
     let changed: Vec<_> = reviews()
         .as_array()

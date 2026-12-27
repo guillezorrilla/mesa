@@ -60,7 +60,7 @@ export function CiteSourceDialog({
                   <option value="">Choose an imported item</option>
                   {cite.items.map((item) => (
                     <option key={item.snapshot} value={item.snapshot}>
-                      {item.title} ({item.fetched.replace('T', ' ')})
+                      {item.title} ({item.source}, {item.fetched.replace('T', ' ')}) - {item.url}
                     </option>
                   ))}
                 </NativeSelect>

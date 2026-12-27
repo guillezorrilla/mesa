@@ -76,7 +76,10 @@ impl Scan {
                 };
             }
         };
-        for item in out["items"].as_array().into_iter().flatten() {
+        for item in ["items", "checkedItems"]
+            .iter()
+            .flat_map(|key| out[*key].as_array().into_iter().flatten())
+        {
             if let (Some(url), Some(key), Some(path)) = (
                 item["url"].as_str(),
                 identity(item),
@@ -87,11 +90,6 @@ impl Scan {
                 if id > last.0.as_str() {
                     *last = (id.into(), path.into());
                 }
-            }
-        }
-        for item in out["checkedItems"].as_array().into_iter().flatten() {
-            if let Some(url) = item["url"].as_str() {
-                check(url, identity(item));
             }
         }
         for url in out["unavailable"]
@@ -216,6 +214,15 @@ fn opposed(a: &Value, b: &Value) -> bool {
     }
     let parts = |v: &Value| {
         let statement = v["statement"].as_str().unwrap_or_default().to_lowercase();
+        let negative: Vec<_> = statement
+            .split_whitespace()
+            .enumerate()
+            .filter_map(|(i, word)| {
+                word.strip_prefix('-')
+                    .is_some_and(|rest| rest.starts_with(char::is_numeric))
+                    .then_some(i)
+            })
+            .collect();
         let words: Vec<_> = statement
             .split(|c: char| !c.is_alphanumeric() && c != '_')
             .filter(|w| !w.is_empty() && *w != "do")
@@ -228,7 +235,7 @@ fn opposed(a: &Value, b: &Value) -> bool {
             })
             .cloned()
             .collect();
-        (words, subject)
+        ((words, negative), subject)
     };
     let (x, left) = parts(a);
     let (y, right) = parts(b);

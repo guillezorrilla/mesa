@@ -212,7 +212,7 @@ fn import(
 ) -> Option<Result<Refreshed, Failure>> {
     let changed = o.changed_only;
     // A changed-only refresh compares each item's latest snapshot revision.
-    let mut revisions: Vec<(String, String)> = Vec::new();
+    let mut revisions = std::collections::HashMap::new();
     if changed {
         for row in crate::sources::imports::snapshots::list(vault, project)? {
             let fields =
@@ -221,7 +221,7 @@ fn import(
                 super::snapshots::identity(&row),
                 fields["revision"].as_str(),
             ) {
-                revisions.push((key, revision.to_owned()));
+                revisions.insert(key, (revision.to_owned(), row["snapshot"].clone()));
             }
         }
     }
@@ -229,7 +229,12 @@ fn import(
     // Keep the last failed check separate from the last successful snapshot.
     let publish = |action| {
         crate::vault::lock::with_vault_lock(Path::new(vault), || {
-            crate::receipts::write::record(call, action)
+            Some(crate::receipts::write::kept(
+                Ok(vault.into()),
+                &crate::profile::context::current(call),
+                &crate::cli::dispatch::argv()?,
+                action,
+            ))
         })
     };
     let unavailable = |urls: &[String], checked: &[Value], failure: Failure| {
@@ -272,11 +277,8 @@ fn import(
     let mut unchanged = Vec::new();
     for (at, r) in refs.iter().enumerate() {
         let key = super::snapshots::identity(&super::snapshots::reference(r))?;
-        let previous = revisions
-            .iter()
-            .find(|(u, _)| *u == key)
-            .map(|(_, v)| v.as_str());
-        match fetch(&src, r, previous.filter(|_| changed))
+        let previous = revisions.get(&key);
+        match fetch(&src, r, previous.map(|(revision, _)| revision.as_str()))
             .unwrap_or_else(|| Err(Failure::internal("Could not read the imported source")))
         {
             Err(f) => {
@@ -289,7 +291,12 @@ fn import(
             Ok(Some(item)) => items.push((r, item)),
             Ok(None) => {
                 skipped.push(&r.id);
-                unchanged.push(super::snapshots::reference(r));
+                let mut checked = super::snapshots::reference(r);
+                if let Some((revision, path)) = previous {
+                    checked["snapshot"] = path.clone();
+                    checked["revision"] = json!(revision);
+                }
+                unchanged.push(checked);
             }
         }
         step("fetching", at + 1, refs.len())?;

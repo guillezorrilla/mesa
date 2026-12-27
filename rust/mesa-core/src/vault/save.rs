@@ -608,6 +608,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
         }
         let before = previous.as_ref().map_or("", |(_, body)| body.as_str());
         let body = crate::skills::keep_sections::keep_sections(&save.body, before, &save.path)?;
+        crate::vault::tidy::citation::preserve(previous.as_ref(), &save.frontmatter, &body)?;
         let (fields, older) = crate::vault::tidy::supersede::linked(
             vault,
             &save.path,
