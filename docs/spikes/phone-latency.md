@@ -24,6 +24,17 @@ Milliseconds, upper median / maximum. Each path used five opens, 50 consecutive 
 
 For pushes the start is the Mac event, excluding the synthetic agent's delay. An earlier eight-round relay run saw 142 / 186 ms short and 159 / 223 ms long. Simulating an unreachable direct socket gave 331 / 776 ms to list over the relay. A separate retry while the local measurement proxy was absent timed out. Reconnecting the isolated listener restored the test.
 
+## Board updates after #1802
+
+On December 26 the optimized Mac listener from 0a154d697 pushed each changed worker to the watcher. Same home network, machine and invented sessions as above. Times start at the Mac event. Each cell is the upper median / maximum in ms over eight events.
+
+| Route | Original | File notifications alone | With phone-only board reads |
+| --- | ---: | ---: | ---: |
+| Relay | 3215 / 6618 | 1799 / 3512 | 902 / 1207 |
+| Direct | 2770 / 3616 | 1592 / 2405 | 828 / 1098 |
+
+Both medians fell below one second. Individual changes still took longer. The listener wakes on file changes, combines bursts and skips desktop-only work such as Git line counts. Periodic reads still catch missed events. In the repeat runs the phone send command queued work instead of triggering the invented agent, so the driver typed the same marker in its test terminal. The measured interval excludes that input step and the agent's delay. A separate paired CLI fixture checks the watcher gets only the changed worker. These are listener-to-client measurements, without a rendering time.
+
 ## Relay breakdown
 
 Estimated medians in ms. Only completed calls with one request and one reply, adjacent Broker IDs and matching frame sizes at the tap qualify. New traces match the RPC identifier. The report omits discovery, ambiguous exchanges and multipart calls from this table and from clock calibration. It estimates clock offsets from the fastest qualifying trip. The inbound hops include Broker work. These are separate medians, so their sum can differ from the median total.
