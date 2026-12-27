@@ -182,7 +182,7 @@ fn scan(
                 .is_some_and(|c| !c.is_empty())
         {
             if free
-                && fields["project"].is_string()
+                && citation::belongs(path, fields["project"].as_str())
                 && crate::vault::save::scope(vault, path) == Some(Ok(true))
             {
                 scan.decision(path, &fields, body, &title);

@@ -2,13 +2,21 @@
 //! a project boundary, even when resolving provenance for the reader.
 use super::hash;
 use crate::cli::output::Failure;
-use crate::sources::imports::snapshots::identity;
+use crate::sources::imports::snapshots::item_path;
 use crate::vault::save::{existing, refuse_foreign, scope, write_note};
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
 fn plain(vault: &str, path: &str) -> bool {
     scope(vault, path) == Some(Ok(true)) && crate::vault::reading::list::exact_path(vault, path)
+}
+
+pub(super) fn belongs(path: &str, project: Option<&str>) -> bool {
+    project.is_some_and(|p| {
+        !p.is_empty()
+            && crate::vault::save::item_project(path.strip_prefix("archive/").unwrap_or(path))
+                .is_none_or(|folder| folder == p)
+    })
 }
 
 pub(super) fn decision(vault: &str, path: &str) -> Result<crate::vault::save::Note, Failure> {
@@ -24,10 +32,7 @@ pub(super) fn decision(vault: &str, path: &str) -> Result<crate::vault::save::No
         .ok_or_else(refused)?;
     refuse_foreign(&Path::new(vault).join(path), &fields)?;
     if fields.get("type") != Some(&json!("decision"))
-        || fields
-            .get("project")
-            .and_then(Value::as_str)
-            .is_none_or(str::is_empty)
+        || !belongs(path, fields.get("project").and_then(Value::as_str))
         || super::supersede::replaced_by(vault, &Value::Object(fields.clone())).is_some()
     {
         return Err(refused());
@@ -58,7 +63,7 @@ impl Snapshot {
         }
         let (fields, body) = existing(Path::new(vault), path).flatten()?;
         let fields = Value::Object(fields);
-        let key = identity(&fields)?;
+        let key = item_path(&fields)?;
         if fields["project"] != project
             || !path.starts_with(&format!("raw/{key}/"))
             || !body.starts_with("# ")
@@ -69,7 +74,7 @@ impl Snapshot {
         }
         Some(Self {
             fields,
-            body,
+            body: body.replace("\r\n", "\n"),
             path: path.to_owned(),
         })
     }
@@ -123,7 +128,7 @@ pub(crate) fn enrich(vault: &str, path: &str, read: &mut Map<String, Value>) {
         return;
     }
     let f = &read["frontmatter"];
-    if f["type"] != "decision" || f["source"] != "mesa" {
+    if f["type"] != "decision" || f["source"] != "mesa" || !belongs(path, f["project"].as_str()) {
         return;
     }
     let sources: Vec<_> = f["citations"]

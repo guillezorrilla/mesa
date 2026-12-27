@@ -82,13 +82,26 @@ fn title_text(title: &Value, id: &str) -> Option<String> {
     })
 }
 
-/// The URL can change when a page is renamed. Its source and item id identify it.
-pub(crate) fn identity(fields: &Value) -> Option<String> {
+pub(crate) fn item_path(fields: &Value) -> Option<String> {
     let source = fields["source"].as_str()?;
     let id = fields["id"].as_str()?;
     ITEM_SOURCES
         .contains(&source)
         .then(|| format!("{source}/{id}"))
+}
+
+/// Web slugs can collide. Tracker keys are scoped to their site or workspace even
+/// when a document's title (and therefore its URL) changes.
+pub(crate) fn identity(fields: &Value) -> Option<String> {
+    let item = item_path(fields)?;
+    let url = fields["url"].as_str()?;
+    let site = match fields["source"].as_str()? {
+        "web" => url,
+        "jira" | "confluence" => url.split('/').nth(2)?,
+        "linear" => url.split('/').nth(3)?,
+        _ => "",
+    };
+    Some(format!("{item}\n{site}"))
 }
 
 #[derive(Default)]

@@ -11,10 +11,16 @@ import { useToggleSet } from '@/lib/useToggleSet';
  */
 export function useVaultTidy(project: string, onMoved: () => Promise<void>) {
   const call = useCall();
-  const [list, setList] = useState<VaultTidy>();
+  const [found, setList] = useState<{ project: string; list: VaultTidy }>();
+  const list = found?.project === project ? found.list : undefined;
   const [picked, toggle, setPicked] = useToggleSet();
   const [archived, setArchived] = useState<VaultMoved['notes']>([]);
-  const [said, setSaid] = useState<{ text: string; failed?: boolean; receipt?: string }>();
+  const [message, setSaid] = useState<{
+    project: string;
+    text: string;
+    failed?: boolean;
+    receipt?: string;
+  }>();
   const [busy, setBusy] = useState(false);
   const active = useRef(true);
   useEffect(() => {
@@ -27,8 +33,8 @@ export function useVaultTidy(project: string, onMoved: () => Promise<void>) {
     const result = await call('vault.tidy', { project });
     if (!active.current) return;
     setPicked(new Set());
-    setList(result.ok ? result.data : undefined);
-    if (!result.ok) setSaid({ text: result.error.message, failed: true });
+    setList(result.ok ? { project, list: result.data } : undefined);
+    if (!result.ok) setSaid({ project, text: result.error.message, failed: true });
   };
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -41,12 +47,15 @@ export function useVaultTidy(project: string, onMoved: () => Promise<void>) {
       const result = await run();
       if (!active.current) return;
       if (!result.ok) {
-        setSaid({ text: result.error.message, failed: true });
+        setSaid({ project, text: result.error.message, failed: true });
         return;
       }
       const moved = result.data.notes;
       setArchived(back ? [] : moved);
-      setSaid({ text: `${back ? 'Put back' : 'Archived'} ${counted(moved.length, 'note')}.` });
+      setSaid({
+        project,
+        text: `${back ? 'Put back' : 'Archived'} ${counted(moved.length, 'note')}.`,
+      });
       await Promise.all([look(), onMoved()]);
     });
   const chosen = list?.items.filter((item) => picked.has(item.path)) ?? [];
@@ -61,14 +70,14 @@ export function useVaultTidy(project: string, onMoved: () => Promise<void>) {
     list,
     reviewed: (receipt?: string) =>
       act(async () => {
-        setSaid({ text: 'Review recorded.', receipt });
+        setSaid({ project, text: 'Review recorded.', receipt });
         await Promise.all([look(), onMoved()]);
       }),
     picked,
     toggle,
     chosen,
     archived,
-    said,
+    said: message?.project === project ? message : undefined,
     busy,
     look: () => act(look),
     archive,

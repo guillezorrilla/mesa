@@ -143,6 +143,7 @@ impl Scan {
                         decision["version"],
                         cite,
                         reason,
+                        before["unavailable"],
                         after["passage"]
                     ])
                     .to_string()
@@ -183,26 +184,26 @@ impl Scan {
 /// occurrence against its neighbours instead of accepting the other occurrence.
 fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
     let text = was[at];
-    let count = |items: &[&str]| items.iter().filter(|p| **p == text).count();
-    if count(was) == 1 {
+    if was.iter().filter(|p| **p == text).count() == 1 {
         return now.contains(&text);
     }
-    if was.len() == now.len() {
-        return now[at] == text;
+    // Prefer a distinct preceding section heading to an unchanged offset.
+    for offset in [-1, 1] {
+        let Some(anchor) = at.checked_add_signed(offset).and_then(|i| was.get(i)) else {
+            continue;
+        };
+        if *anchor == text || was.iter().filter(|p| *p == anchor).count() != 1 {
+            continue;
+        }
+        let mut hits = now.iter().enumerate().filter(|(_, p)| *p == anchor);
+        if let Some((i, _)) = hits.next()
+            && hits.next().is_none()
+        {
+            return i.checked_add_signed(-offset).and_then(|n| now.get(n)) == Some(&text);
+        }
     }
-    if count(was) == count(now) {
-        return true;
-    }
-    let anchored = |items: &[&str], i: usize| {
-        (i > 0 && at > 0 && items[i - 1] == was[at - 1] && was[at - 1] != text)
-            || (i + 1 < items.len()
-                && at + 1 < was.len()
-                && items[i + 1] == was[at + 1]
-                && was[at + 1] != text)
-    };
-    now.iter()
-        .enumerate()
-        .any(|(i, p)| *p == text && anchored(now, i))
+    now.get(at) == Some(&text)
+        && was.iter().filter(|p| **p == text).count() == now.iter().filter(|p| **p == text).count()
 }
 
 /// Never present a surviving neighbour as the replacement for a deleted paragraph.

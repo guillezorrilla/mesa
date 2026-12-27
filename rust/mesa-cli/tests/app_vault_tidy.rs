@@ -507,6 +507,11 @@ fn source_changes_flag_dependent_decisions() {
         &note("decision", "", body).replace(project, "tern-quarry"),
     );
     refused(&live, &["vault", "cite", DAILY, snapshot, "1"], &[]);
+    let moved = "projects/tern-quarry/other.md";
+    put(&live, moved, 1, &note("decision", "", body));
+    refused(&live, &["vault", "cite", moved, snapshot, "1"], &[]);
+    assert_eq!(get(&live, moved), note("decision", "", body));
+    std::fs::remove_file(at(&live, moved)).unwrap();
     let cite = ["vault", "cite", HOURLY, snapshot, "1"];
     refused(&live, &cite, &[("MESA_SESSION_ID", "a1b2c3d4")]);
     assert!(run(&cite)["receipt"]["path"].is_string());
@@ -546,6 +551,20 @@ fn source_changes_flag_dependent_decisions() {
     refused(&live, &refresh, &env);
     assert_eq!(reviews()[0]["reason"], "unknown");
     refused(&live, &["vault", "review", id, "confirm"], &[]);
+    let unavailable = reviews();
+    let pin = get(&live, snapshot);
+    put(&live, snapshot, 1, "---\ndamaged");
+    refused(
+        &live,
+        &[
+            "vault",
+            "review",
+            unavailable[0]["id"].as_str().unwrap(),
+            "confirm",
+        ],
+        &[],
+    );
+    put(&live, snapshot, 1, &pin);
     phase.store(2, Ordering::SeqCst);
     let unchanged = run(&[&refresh[..], &["--changed-only"]].concat());
     assert_eq!(unchanged["skipped"].as_array().unwrap().len(), 1);
@@ -620,14 +639,27 @@ fn conflicting_sources_need_an_explicit_choice() {
         raw
     };
     let first = cite(HOURLY, "pier", 12);
-    // Identical text under a different heading cannot stand in for the cited occurrence.
-    let repeated = "raw/web/point/2026-01-01T1200.md";
-    let revised = "raw/web/point/2026-01-01T1201.md";
-    let rule = get(&live, &first).replace("pier", "point").replace(
-        "Check after 12 hours and stop after 6 hours.",
-        "East\n\nCheck every 12 hours.\n\nWest\n\nCheck every 12 hours.",
+    put(
+        &live,
+        "raw/web/pier/2026-01-01T1201.md",
+        2,
+        &get(&live, &first)
+            .replace("12:00", "12:01")
+            .replace("example/pier", "example/another")
+            .replace("12 hours", "7 hours"),
     );
-    put(&live, repeated, 1, &rule);
+    assert_eq!(reviews(), json!([]));
+    // Identical text under a different heading cannot stand in for the cited occurrence.
+    let repeated = "raw/confluence/point/2026-01-01T1200.md";
+    let revised = "raw/confluence/point/2026-01-01T1201.md";
+    let rule = get(&live, &first)
+        .replace("source: web", "source: confluence")
+        .replace("pier", "point")
+        .replace(
+            "Check after 12 hours and stop after 6 hours.",
+            "East\n\nCheck every 12 hours.\n\nWest\n\nCheck every 12 hours.",
+        );
+    put(&live, repeated, 1, &rule.replace("\n", "\r\n"));
     put(
         &live,
         OLD,
@@ -655,6 +687,12 @@ fn conflicting_sources_need_an_explicit_choice() {
         .replace("12:00", "12:01")
         .replace("example/point", "example/new-name");
     put(&live, revised, 2, &moved.replacen("12 hours", "6 hours", 1));
+    assert_eq!(reviews()[0]["after"]["passage"], "Check every 6 hours.");
+    let swapped = moved.replace(
+        "East\n\nCheck every 12 hours.\n\nWest\n\nCheck every 12 hours.",
+        "West\n\nCheck every 12 hours.\n\nEast\n\nCheck every 6 hours.",
+    );
+    put(&live, revised, 2, &swapped);
     assert_eq!(reviews()[0]["after"]["passage"], "Check every 6 hours.");
     let removed = moved.replacen("Check every 12 hours.\n\n", "", 1) + "\nNew signs.\n";
     put(&live, revised, 2, &removed);

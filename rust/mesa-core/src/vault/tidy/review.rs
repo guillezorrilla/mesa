@@ -32,9 +32,6 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
     let root = config["vault"].as_str().unwrap_or_default();
     let vault = Path::new(root);
     crate::vault::daily::log_failure(vault)?;
-    if crate::receipts::write::accepts_mesa_writes(vault) != Some(true) {
-        return Err(Failure::new("invalid_config", "Run mesa vault init first"));
-    }
     crate::vault::lock::with_vault_lock(vault, || {
         let review = if call.name == "vault cite" {
             Value::Null
@@ -61,6 +58,9 @@ pub(crate) fn with_receipt(
     paths: &[&str],
     write: impl FnOnce() -> Result<ExitCode, Failure>,
 ) -> Result<ExitCode, Failure> {
+    if crate::receipts::write::accepts_mesa_writes(vault) != Some(true) {
+        return Err(Failure::new("invalid_config", "Run mesa vault init first"));
+    }
     let mut originals = Vec::new();
     for path in paths {
         let file = vault.join(path);
