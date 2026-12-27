@@ -157,9 +157,26 @@ esac"#,
         let line = json!({"type":role,"message":{"role":role,"content":content}});
         transcript += &format!("{line}\n");
     };
-    for n in 0..20 {
+    for n in 0..19 {
         say("assistant", json!(format!("Route {n}")));
     }
+    say(
+        "assistant",
+        json!([{"type":"tool_use","id":"failed","name":"Bash","input":{"command":"mesa worker missing"}}]),
+    );
+    say(
+        "user",
+        json!([{"type":"tool_result","tool_use_id":"failed","is_error":true,"content":"no project"}]),
+    );
+    say(
+        "assistant",
+        json!([{"type":"tool_use","id":"read","name":"Read","input":{"file_path":"notes"}}]),
+    );
+    say(
+        "user",
+        json!([{"type":"tool_result","tool_use_id":"read","content":"worker zz99zz99"}]),
+    );
+    say("assistant", json!("Route 19"));
     say("user", json!("Check the route marker"));
     say(
         "assistant",
@@ -191,6 +208,9 @@ esac"#,
 
     let chat = live.json(&["chat", id, "--count", "all", "--json"], &[]);
     let rows = chat["data"]["messages"].as_array().unwrap();
+    let failed = &rows[rows.len() - 7]["steps"][0];
+    assert_eq!(failed["status"], "failed", "{failed}");
+    assert!(failed.get("workers").is_none(), "{failed}");
     let launch = &rows[rows.len() - 4];
     assert!(launch["at"].is_null(), "{launch}");
     assert_eq!(rows[rows.len() - 2]["at"], "2026-01-01T10:10:00.000Z");
