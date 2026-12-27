@@ -1,9 +1,11 @@
 import type { LineEvent } from '../../mac/callLog';
 
+import { isAnswer } from './connectionText';
+
 /** The usual (median) time of the calls the Mac answered, in ms; undefined before the first. */
 export function usualTime(events: readonly LineEvent[]): number | undefined {
   const times = events
-    .flatMap((event) => (event.kind === 'call' && event.outcome === 'answered' ? [event.ms] : []))
+    .flatMap((event) => (isAnswer(event) ? [event.ms] : []))
     .sort((a, b) => a - b);
   const [low, high] = [times[(times.length - 1) >> 1], times[times.length >> 1]];
   return low === undefined || high === undefined ? undefined : Math.round((low + high) / 2);

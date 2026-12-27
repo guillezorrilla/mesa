@@ -56,18 +56,26 @@ test("unpairing removes that Mac's files alone, and an answer still on its way i
   expect([...texts.keys()]).toEqual(['answer-mac-b-sessions.json']);
 });
 
-test('an answer this version cannot read is dropped with its file', () => {
+test('an invalid or unreadable answer does not block a fresh read', () => {
   const old = JSON.stringify({ at: 1, result: { rows: [{ id: 's1' }] } });
   for (const text of [old, 'not json', 'null']) {
     const texts = new Map([['answer-mac-a-sessions.json', text]]);
     expect(run(texts).get('mac-a', { method: 'sessions' })).toBeUndefined();
-    expect(texts.size).toBe(0);
   }
+  const broken = keptAnswers(
+    () => {
+      throw new Error('unavailable');
+    },
+    () => 1,
+  );
+  expect(broken.get('mac-a', { method: 'sessions' })).toBeUndefined();
 });
 
 test('one Mac keeps at most 1 MB: an answer over its part leaves no file', () => {
   const texts = new Map<string, string>();
   const rows = Array.from({ length: 2000 }, () => row);
-  run(texts).keep('mac-a', { method: 'sessions' }, { rows });
+  const answers = run(texts);
+  answers.keep('mac-a', { method: 'sessions' }, { rows });
+  expect(answers.get('mac-a', { method: 'sessions' })).toBeUndefined();
   expect(texts.size).toBe(0);
 });

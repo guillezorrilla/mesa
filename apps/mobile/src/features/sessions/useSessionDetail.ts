@@ -1,6 +1,7 @@
 import { type PhoneDetail, REWATCH_MS, SESSION_REPLIES } from '@mesa/core/phone';
-import { startTransition, useState, useTransition } from 'react';
+import { startTransition, useRef, useState, useTransition } from 'react';
 import { settled } from '@/lib/settled';
+import { useOnFocus } from '@/lib/useOnFocus';
 import { useRepeatWhileActive } from '@/lib/useRepeatWhileActive';
 import { useAskKept } from '../mac/kept/useAskKept';
 import type { MacLink } from '../mac/macLink';
@@ -40,6 +41,8 @@ const read = async (
  */
 export function useSessionDetail(id: string) {
   const link = useMac();
+  useOnFocus(() => link.opened(id));
+  const refreshing = useRef(false);
   const [count, setCount] = useState(PAGE);
   const [kept] = useState(() => link.kept({ method: 'session', id }));
   const [detail, setDetail] = useState(() =>
@@ -49,7 +52,11 @@ export function useSessionDetail(id: string) {
   // The promise is made here, not in an updater: React may run an updater again while it
   // suspends, and each run would ask the Mac again.
   const again = () => {
-    const next = read(link, id, count, detail);
+    if (refreshing.current) return;
+    refreshing.current = true;
+    const next = read(link, id, count, detail).finally(() => {
+      refreshing.current = false;
+    });
     startTransition(() => setDetail(next));
   };
   useAskKept(kept !== undefined, again);
