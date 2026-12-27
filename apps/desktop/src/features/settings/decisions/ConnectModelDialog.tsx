@@ -1,20 +1,17 @@
-import { CODEX_REVIEW_TITLE, type SystemOneProvider } from '@mesa/core/browser';
+import type { SystemOneProvider } from '@mesa/core/browser';
 import { type ReactNode, useId, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
-import { warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useUpdateHooks } from '@/features/hooks/useUpdateHooks';
+import { HooksUpdateDialog } from '@/features/hooks/HooksUpdateDialog';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 import { useCompany } from '../useSettings';
 import { MODELS } from './models';
 
 type Failure = { code: string; message: string };
-/** After a Connect: hooks that need an update for the advice, then Codex's review of them. */
-type Next = { step: 'hooks' } | { step: 'codex'; review: string };
 
 /**
  * Connects a hosted model: for CLEF its Cloudflare account ID, then its key, each labelled with
@@ -40,8 +37,7 @@ export function ConnectModelDialog(props: {
   const [key, setKey] = useState('');
   const [account, setAccount] = useState(props.account ?? '');
   const [failure, setFailure] = useState<Failure>();
-  const [next, setNext] = useState<Next>();
-  const update = useUpdateHooks();
+  const [connected, setConnected] = useState(false);
   const id = useId();
   const needsAccount = accountHelp !== undefined;
   const held = useCompany()?.sets('decisions.cloudflareAccount');
@@ -60,46 +56,17 @@ export function ConnectModelDialog(props: {
       }
       await props.onConnected();
       const hooks = await call('hooks.status');
-      if (hooks.ok && hooks.data.needsUpdate) setNext({ step: 'hooks' });
+      if (hooks.ok && hooks.data.needsUpdate) setConnected(true);
       else props.onClose();
       return undefined;
     });
-  if (next?.step === 'hooks')
+  if (connected)
     return (
-      <ActionDialog
+      <HooksUpdateDialog
         testId={`connect-${props.model}`}
-        title={`${label} connected`}
-        description="One more step: update Mesa's session hooks so your agents get the advice."
-        submit={{
-          label: acting ? 'Updating...' : 'Update hooks',
-          testId: `connect-${props.model}-hooks`,
-          disabled: acting,
-        }}
-        onSubmit={() =>
-          void act(async () => {
-            const updated = await update();
-            if (updated?.codexReview) setNext({ step: 'codex', review: updated.codexReview });
-            else if (updated) props.onClose();
-            return warningOf(updated?.result);
-          })
-        }
-        onCancel={props.onClose}
-      >
-        {null}
-      </ActionDialog>
-    );
-  if (next?.step === 'codex')
-    return (
-      <ActionDialog
-        testId={`connect-${props.model}`}
-        title={CODEX_REVIEW_TITLE}
-        description={next.review}
-        submit={{ label: 'Done', testId: `connect-${props.model}-done`, disabled: false }}
-        onSubmit={props.onClose}
-        onCancel={props.onClose}
-      >
-        {null}
-      </ActionDialog>
+        connected={label}
+        onClose={props.onClose}
+      />
     );
   return (
     <ActionDialog

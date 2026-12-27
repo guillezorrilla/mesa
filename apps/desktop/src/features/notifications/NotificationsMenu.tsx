@@ -5,6 +5,7 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { HooksUpdateDialog } from '@/features/hooks/HooksUpdateDialog';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { ClearNotificationsDialog } from './ClearNotificationsDialog';
 import { NotificationRow } from './NotificationRow';
@@ -27,7 +28,19 @@ export function NotificationsMenu(props: {
   /** The session open in the window: its notice is read, as the user has gone back to it. */
   session?: string;
 }) {
-  const { inbox, items, unread, acting, mark, markAll, fix, allow } = useInbox(props);
+  const {
+    inbox,
+    items,
+    unread,
+    acting,
+    mark,
+    markAll,
+    fix,
+    allow,
+    updating,
+    setUpdating,
+    recheck,
+  } = useInbox(props);
   const [clearing, setClearing] = useState(false);
   /** Why the last gate resolve was refused: its notice is gone, so this menu says it, until closed. */
   const [gateRefused, setGateRefused] = useState<string>();
@@ -139,6 +152,7 @@ export function NotificationsMenu(props: {
           </button>
         </PopoverContent>
       </Popover>
+      {updating && <HooksUpdateDialog onClose={() => setUpdating(false)} onRecheck={recheck} />}
       {clearing && (
         <ClearNotificationsDialog
           count={items.length}

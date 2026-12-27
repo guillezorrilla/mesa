@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { DoctorReport, InboxItem } from '@mesa/core';
+import type { DoctorReport, HooksStatus, InboxItem } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import { act, useState } from 'react';
 import { expect, test } from 'vitest';
@@ -117,7 +117,7 @@ test('a Doctor notice explains itself and its fix runs, then Doctor rechecks', a
   expect(opened).toEqual(['aaaaaaaa']);
 });
 
-test('a notice for hooks that need an update offers Update hooks, which runs the install and says how Codex approves them', async () => {
+test('a hook update notice keeps failures actionable and retries a failed recheck without reinstalling', async () => {
   const update: InboxItem = {
     ...hooks,
     title: 'Session hooks need an update',
@@ -125,10 +125,24 @@ test('a notice for hooks that need an update offers Update hooks, which runs the
       "Your coding agents run Mesa's older hooks, so sessions can miss its tracking and advice.",
     fix: 'hooks update',
   };
+  const { data } = (await fakeBridge().bridge(['--json', 'hooks', 'status'])) as {
+    data: HooksStatus;
+  };
+  let attempts = 0;
+  let verificationReads = 0;
+  let rechecks = 0;
   const { bridge, calls } = fakeBridge({
     notifications: () => envelope([update]),
+    'hooks status': () => {
+      if (attempts < 2) return envelope({ ...data, stale: true, needsUpdate: true });
+      if (++verificationReads === 1) return envelope({ ...data, stale: true, needsUpdate: true });
+      if (verificationReads === 2) return failure('Cannot read hooks.json', 'invalid_config');
+      return envelope(data);
+    },
     'hooks install': () =>
-      envelope({ changed: true, codex: { changed: true, hint: REVIEW }, receipt: null }),
+      ++attempts === 1
+        ? failure('Fix invalid settings.json', 'invalid_config')
+        : envelope({ changed: true, codex: { changed: true, hint: REVIEW }, receipt: null }),
   });
   const byTestId = await renderWithMesa(
     <NotificationsMenu
@@ -138,17 +152,31 @@ test('a notice for hooks that need an update offers Update hooks, which runs the
       onDoctor={() => {}}
       onAutomations={() => {}}
       onSettings={() => {}}
-      onRecheck={async () => {}}
+      onRecheck={async () => {
+        rechecks++;
+      }}
     />,
     bridge,
   );
   expect(button('Enable hooks')).toBeUndefined();
   await click(button('Update hooks'));
-  expect(calls.some((args) => args[1] === 'hooks' && args[2] === 'install')).toBe(true);
-  // The update changed Codex's hooks: the same note the card shows, as an alert.
-  expect(toastTexts(byTestId)).toEqual([
-    `Codex needs you to approve Mesa's updated hooks. ${REVIEW}`,
-  ]);
+  const dialog = () => byTestId('hooks-update-dialog')[0]?.textContent;
+  const submit = () => click(byTestId('hooks-update-submit')[0]);
+  expect(attempts).toBe(0);
+  await submit();
+  expect(dialog()).toContain('Fix invalid settings.json');
+  expect(dialog()).toContain('Try again');
+  await submit();
+  expect(dialog()).toContain('still out of date');
+  await submit();
+  expect(dialog()).toContain('Cannot read hooks.json');
+  expect(toastTexts(byTestId)).toEqual([]);
+  expect(dialog()).not.toContain('up to date');
+  await submit();
+  expect(dialog()).toContain('Session hooks are up to date');
+  expect(dialog()).toContain(REVIEW);
+  expect(calls.filter((args) => args[1] === 'hooks' && args[2] === 'install')).toHaveLength(3);
+  expect(rechecks).toBe(3);
 });
 
 test('Clear all asks first, then clears the whole center in one call', async () => {

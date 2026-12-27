@@ -6,7 +6,8 @@ import { Working } from '@/components/status/Working';
 import { StepLine } from '@/components/steps/StepLine';
 import { Button } from '@/components/ui/button';
 import { InstallButton } from '@/features/doctor/InstallButton';
-import { hooksReady } from '@/features/settings/notifications/hookAgents';
+import { HooksUpdateButton } from '@/features/hooks/HooksUpdateButton';
+import { hooksReady } from '@/features/hooks/hookAgents';
 import { useAct } from '@/lib/calls/useAct';
 import { type CommandState, useCommand, useRun } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
@@ -80,16 +81,18 @@ export function RequirementsStep(props: {
             "Adds status hooks to your agents' settings, so Mesa knows when a session needs you."
           }
           action={
-            !ready && (
-              <Button
-                size="sm"
-                data-testid="onboarding-install-hooks"
-                disabled={acting || !hooks.data}
-                onClick={() => void install()}
-              >
-                Install hooks
-              </Button>
-            )
+            <HooksUpdateButton needed={hooks.data?.needsUpdate}>
+              {!ready && (
+                <Button
+                  size="sm"
+                  data-testid="onboarding-install-hooks"
+                  disabled={acting || !hooks.data}
+                  onClick={() => void install()}
+                >
+                  Install hooks
+                </Button>
+              )}
+            </HooksUpdateButton>
           }
         />
       </ul>
@@ -99,7 +102,7 @@ export function RequirementsStep(props: {
           className="mr-auto -ml-3"
           data-testid="onboarding-recheck"
           disabled={doctor.busy}
-          onClick={() => void doctor.refresh()}
+          onClick={() => void Promise.all([hooks.refreshEverywhere(), doctor.refresh()])}
         >
           <RefreshCw
             aria-hidden

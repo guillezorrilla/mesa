@@ -13,6 +13,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { HooksUpdateDialog } from '@/features/hooks/HooksUpdateDialog';
 import { useAct } from '@/lib/calls/useAct';
 import { type CommandState, useCommand, useRun } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
@@ -31,6 +32,7 @@ export function DoctorScreen({ doctor }: { doctor: CommandState<DoctorReport> })
   const diagnostics = useCommand('diagnostics.list', { event: eventFilter });
   useEvery(diagnostics.refresh, 5_000);
   const hooks = useCommand('hooks.status');
+  const [updating, setUpdating] = useState(false);
   const hooksInstalled =
     hooks.data?.installed &&
     hooks.data.codex?.installed !== false &&
@@ -38,6 +40,7 @@ export function DoctorScreen({ doctor }: { doctor: CommandState<DoctorReport> })
     hooks.data.codex?.rules !== false &&
     // Mesa's old Antigravity MCP entries, which install removes (ADR-0031).
     hooks.data.antigravityMounts?.left !== true;
+  const hookAction = hooks.data?.needsUpdate ? 'update' : hooksInstalled ? 'uninstall' : 'install';
   const run = useRun();
   const { acting, act } = useAct();
   const change = (name: 'hooks.install' | 'hooks.uninstall') =>
@@ -45,16 +48,29 @@ export function DoctorScreen({ doctor }: { doctor: CommandState<DoctorReport> })
       const changed = await run(name);
       if (!changed) return undefined;
       // The doctor's own hook rows change too.
-      await Promise.all([hooks.refresh(), refresh()]);
+      await Promise.all([hooks.refreshEverywhere(), refresh()]);
       return warningOf(changed);
     });
   return (
     <section data-testid="doctor-panel" className="space-y-4">
+      {updating && <HooksUpdateDialog onClose={() => setUpdating(false)} />}
       <PageHeader title="Doctor" description="What Mesa needs, and whether it has it.">
+        {hookAction === 'update' && (
+          <Button data-testid="doctor-update-hooks" onClick={() => setUpdating(true)}>
+            Update hooks
+          </Button>
+        )}
         <Button
           variant="outline"
           data-testid="doctor-recheck"
-          onClick={() => Promise.all([refresh(), windows.refresh(), diagnostics.refresh()])}
+          onClick={() =>
+            Promise.all([
+              refresh(),
+              hooks.refreshEverywhere(),
+              windows.refresh(),
+              diagnostics.refresh(),
+            ])
+          }
           disabled={busy || windows.busy}
         >
           <RefreshCw aria-hidden className={cn(busy && 'animate-spin')} />
@@ -112,21 +128,27 @@ export function DoctorScreen({ doctor }: { doctor: CommandState<DoctorReport> })
           <CardContent>
             {hooks.data && (
               <p data-testid="hooks-status" className="text-sm">
-                {hooks.data.installed
-                  ? 'Installed'
-                  : hooks.data.stale
-                    ? 'Stale (reinstall)'
+                {hooks.data.stale
+                  ? 'Outdated'
+                  : hooks.data.installed
+                    ? 'Installed'
                     : 'Not installed'}{' '}
                 in <span className="font-mono text-xs">{hooks.data.path}</span>{' '}
                 <Button
                   variant="outline"
                   size="sm"
                   className="ml-2"
-                  data-testid={hooksInstalled ? 'hooks-uninstall' : 'hooks-install'}
-                  onClick={() => change(hooksInstalled ? 'hooks.uninstall' : 'hooks.install')}
+                  data-testid={`hooks-${hookAction}`}
+                  onClick={() =>
+                    hookAction === 'update' ? setUpdating(true) : change(`hooks.${hookAction}`)
+                  }
                   disabled={hooks.busy || acting}
                 >
-                  {hooksInstalled ? 'Uninstall' : 'Install'}
+                  {hookAction === 'update'
+                    ? 'Update hooks'
+                    : hooksInstalled
+                      ? 'Uninstall'
+                      : 'Install'}
                 </Button>
               </p>
             )}
@@ -156,7 +178,7 @@ export function DoctorScreen({ doctor }: { doctor: CommandState<DoctorReport> })
                 {hooks.data.antigravity.installed
                   ? 'Installed'
                   : hooks.data.antigravity.stale
-                    ? 'Stale (reinstall)'
+                    ? 'Outdated'
                     : 'Not installed'}{' '}
                 in <span className="font-mono text-xs">{hooks.data.antigravity.path}</span>
               </p>
