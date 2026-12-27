@@ -36,8 +36,7 @@ pub(super) fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
     if range.start != 0 || range.end != now.len() || range.len() == 1 {
         return now[range].contains(&text);
     }
-    now.get(at) == Some(&text)
-        && was.iter().filter(|p| **p == text).count() == now.iter().filter(|p| **p == text).count()
+    old[text] <= 0
 }
 
 /// Negative values identify text that now appears more often.
@@ -87,7 +86,7 @@ fn section(
     if start > 0
         && let Some(n) = now[start..end]
             .iter()
-            .position(|p| *p != text && old[p] >= 0)
+            .position(|p| *p != text && old[p] >= 0 && similarity(text, p) < super::BODY)
     {
         end = start + n;
     }
@@ -135,6 +134,10 @@ pub(super) fn replacement(was: &[&str], at: usize, now: &[&str]) -> Option<usize
     let old = remaining(was, now);
     // A replacement can repeat wording that another section already used.
     let range = section(was, at, now, &old);
+    if range.len() == 1 && old[was[at]] == 0 && similarity(was[at], now[range.start]) >= super::BODY
+    {
+        return Some(range.start + 1);
+    }
     let candidates: Vec<_> = now
         .iter()
         .enumerate()

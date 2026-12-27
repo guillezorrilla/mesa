@@ -27,7 +27,9 @@ export function useSourceReviews(
   // An automatic check must not unmount a draft. Submission revalidates the preview in core.
   const [preview, setPreview] = useState<{ project: string; review: SourceReview }>();
   const pin = (review?: SourceReview) => setPreview(review && { project, review });
-  const adopt = (list: VaultTidy) => mutate(() => list);
+  const adopt = (list: VaultTidy) => {
+    if (data) mutate(() => list);
+  };
   const pending = (watching ? (data ?? manual) : undefined)?.reviews ?? [];
   const held = preview?.project === project ? preview.review : undefined;
   const reviews = held ? [held, ...pending.filter((r) => r.id !== held.id)] : pending;

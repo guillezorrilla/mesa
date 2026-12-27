@@ -920,6 +920,20 @@ fn conflicting_sources_need_an_explicit_choice() {
                 && r["before"]["paragraph"] == 4
                 && r["after"]["passage"] == "Limit 8")
     );
+    let swapped = east
+        .replace("12:02", "12:03")
+        .replace("Limit 12", "Limit X")
+        .replace("Limit 6", "Limit 12")
+        .replace("Limit X", "Limit 6");
+    put(&live, latest, 4, &swapped);
+    let swap = reviews();
+    let limits_changed = swap
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["path"] == limits && r["reason"] == "changed")
+        .count();
+    assert_eq!(limits_changed, 2);
     for path in [limits, latest, repeated_path] {
         std::fs::remove_file(at(&live, path)).unwrap();
     }

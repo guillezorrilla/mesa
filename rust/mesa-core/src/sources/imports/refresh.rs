@@ -271,12 +271,20 @@ fn import(
         Err(f) => return unavailable(urls, &[], f),
     };
     let mut refs: Vec<ItemRef> = Vec::new();
+    let mut disconnected = Vec::new();
+    let mut first_failure = None;
     for url in urls {
         match crate::sources::items::links::resolve(url, &sites)? {
-            Err(f) => return unavailable(std::slice::from_ref(url), &[], f),
+            Err(f) => {
+                disconnected.push(url.clone());
+                first_failure.get_or_insert(f);
+            }
             Ok(r) if !refs.iter().any(|seen| seen.url == r.url) => refs.push(r),
             Ok(_) => {}
         }
+    }
+    if let Some(failure) = first_failure {
+        return unavailable(&disconnected, &[], failure);
     }
     if !changed && notes && refs.len() > NOTES_MAX {
         let message = format!(

@@ -65,6 +65,11 @@ pub(crate) fn order(row: &Value) -> String {
         .map(|(_, n)| n)
         .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
         .unwrap_or("1");
+    // UTC publication time orders new snapshots even when the local clock repeats an hour.
+    // The first timestamped publication follows the legacy local-only revisions.
+    if let Some(instant) = row["publishedAt"].as_str() {
+        return format!("utc {instant} {n:0>4}");
+    }
     format!("{} {n:0>4}", row["fetched"].as_str().unwrap_or_default())
 }
 
@@ -142,7 +147,10 @@ impl Latest {
             return Some(());
         };
         let title = title_text(&fields["title"], fields["id"].as_str()?)?;
-        let row = json!({"source": fields["source"], "id":fields["id"], "url":url, "title":title, "fetched":fetched, "snapshot":path});
+        let mut row = json!({"source": fields["source"], "id":fields["id"], "url":url, "title":title, "fetched":fetched, "snapshot":path});
+        if let Some(instant) = fields["publishedAt"].as_str() {
+            row["publishedAt"] = json!(instant);
+        }
         let seen = self.0.entry(key).or_default();
         if seen.is_null()
             || order(&row).encode_utf16().cmp(order(seen).encode_utf16()) == Ordering::Greater
@@ -233,6 +241,7 @@ pub fn write(
     fields.insert("id".into(), json!(id));
     fields.insert("title".into(), json!(title));
     fields.insert("fetched".into(), json!(fetched));
+    fields.insert("publishedAt".into(), json!(crate::shared::state::iso(ms)));
     if let Some(revision) = item.revision.as_deref().filter(|r| !r.is_empty()) {
         fields.insert("revision".into(), json!(revision));
     }

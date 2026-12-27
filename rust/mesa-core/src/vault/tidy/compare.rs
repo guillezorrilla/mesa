@@ -22,7 +22,6 @@ pub(super) struct Scan {
     decisions: Vec<Value>,
     imported: HashMap<(String, String), (String, String)>,
     reviewed: HashSet<String>,
-    published: HashSet<String>,
     checks: HashMap<(String, String), Check>,
 }
 
@@ -62,10 +61,6 @@ impl Scan {
             if identity(&latest.fields)? != key {
                 return None;
             }
-            // Receipts order known publications even when local minutes repeat.
-            if self.published.contains(path) {
-                return Some(latest);
-            }
         }
         let next = Snapshot::load(vault, project, path)?;
         (identity(&next.fields)? == key).then_some(next)
@@ -101,7 +96,6 @@ impl Scan {
                 item["snapshot"].as_str(),
             ) {
                 check(url, Some(key.clone()));
-                self.published.insert(path.to_owned());
                 let last = self.imported.entry((project.into(), key)).or_default();
                 if id >= last.0.as_str() {
                     *last = (id.into(), path.into());
