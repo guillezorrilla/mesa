@@ -11,23 +11,24 @@ export function useSourceReviews(
   enabled = true,
   manual?: VaultTidy,
 ) {
-  const { data, busy, refresh, mutate } = useCommandWhen(enabled, 'vault.tidy', {
+  const watching = enabled || !!manual?.reviews?.length;
+  const { data, busy, refresh, mutate } = useCommandWhen(watching, 'vault.tidy', {
     project,
     reviewsOnly: true,
   });
-  useVaultRefresh(revision, busy || !enabled, refresh);
-  useEvery(refresh, enabled && !busy ? 60000 : undefined);
+  useVaultRefresh(revision, busy || !watching, refresh);
+  useEvery(refresh, watching && !busy ? 60000 : undefined);
   useEffect(() => {
-    if (!enabled) return;
+    if (!watching) return;
     const read = () => void refresh();
     window.addEventListener('focus', read);
     return () => window.removeEventListener('focus', read);
-  }, [enabled, refresh]);
+  }, [watching, refresh]);
   // An automatic check must not unmount a draft. Submission revalidates the preview in core.
   const [preview, setPreview] = useState<{ project: string; review: SourceReview }>();
   const pin = (review?: SourceReview) => setPreview(review && { project, review });
   const adopt = (list: VaultTidy) => mutate(() => list);
-  const pending = (enabled ? (data ?? manual) : manual)?.reviews ?? [];
+  const pending = (watching ? (data ?? manual) : undefined)?.reviews ?? [];
   const held = preview?.project === project ? preview.review : undefined;
   const reviews = held ? [held, ...pending.filter((r) => r.id !== held.id)] : pending;
   return { reviews, refresh, pin, adopt };

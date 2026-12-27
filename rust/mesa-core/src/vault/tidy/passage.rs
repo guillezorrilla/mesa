@@ -13,6 +13,18 @@ pub(super) fn unchanged(was: &[&str], at: usize, now: &[&str]) -> bool {
     }
     let old = remaining(was, now);
     let range = section(was, at, now, &old);
+    // A surviving copy with its own heading cannot cover a vanished section.
+    if old[text] > 0
+        && at > 0
+        && !now.contains(&was[at - 1])
+        && was[at - 1] != text
+        && now[range.clone()].iter().enumerate().all(|(i, p)| {
+            let index = range.start + i;
+            *p != text || (index > 0 && was.windows(2).any(|pair| pair == &now[index - 1..=index]))
+        })
+    {
+        return false;
+    }
     if range.start != 0 || range.end != now.len() || range.len() == 1 {
         return now[range].contains(&text);
     }

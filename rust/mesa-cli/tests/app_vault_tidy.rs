@@ -803,6 +803,10 @@ fn conflicting_sources_need_an_explicit_choice() {
     put(&live, revised, 2, &moved);
     assert_eq!(reviews(), json!([]));
     run(&["vault", "cite", OLD, repeated, "4"]);
+    let shortened = moved.replace("West\n\nCheck every 12 hours.", "South");
+    put(&live, revised, 2, &shortened);
+    assert_eq!(reviews()[0]["before"]["paragraph"], 4);
+    assert_eq!(reviews()[0]["reason"], "missing");
     let west = swapped.replace("12 hours", "6 hours").replacen(
         "East\n\nCheck every 6 hours.",
         "East\n\nCheck every 12 hours.",

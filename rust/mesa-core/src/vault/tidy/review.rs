@@ -47,7 +47,9 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
         } else {
             Vec::new()
         };
-        with_receipt(vault, &paths, || apply(call, vault, &review))
+        with_receipt(vault, &paths, |written| {
+            apply(call, vault, &review, written)
+        })
     })?
 }
 
@@ -55,7 +57,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
 pub(crate) fn with_receipt(
     vault: &Path,
     paths: &[&str],
-    write: impl FnOnce() -> Result<ExitCode, Failure>,
+    write: impl FnOnce(&mut dyn FnMut(&str)) -> Result<ExitCode, Failure>,
 ) -> Result<ExitCode, Failure> {
     if crate::receipts::write::accepts_mesa_writes(vault) != Some(true) {
         return Err(Failure::new("invalid_config", "Run mesa vault init first"));
@@ -76,10 +78,20 @@ pub(crate) fn with_receipt(
         .append(true)
         .open(vault.join("log.md"))
         .map_err(|_| Failure::internal("Cannot append to the vault log"))?;
-    let result = write();
+    // Never undo a refusal or an intervening editor's save.
+    let mut written = std::collections::HashMap::new();
+    let result = write(&mut |path| {
+        let file = vault.join(path);
+        if let Ok(bytes) = fs::read(&file) {
+            written.insert(file, bytes);
+        }
+    });
     if result.is_err() {
         for (file, bytes) in originals {
-            if fs::read(&file).ok() == bytes {
+            let Some(expected) = written.get(&file) else {
+                continue;
+            };
+            if fs::read(&file).ok().as_ref() != Some(expected) || bytes.as_ref() == Some(expected) {
                 continue;
             }
             match bytes {
@@ -102,7 +114,12 @@ pub(crate) fn evidence(review: &Value) -> Value {
     })
 }
 
-fn apply(call: &Call, vault: &Path, review: &Value) -> Result<ExitCode, Failure> {
+fn apply(
+    call: &Call,
+    vault: &Path,
+    review: &Value,
+    written: &mut dyn FnMut(&str),
+) -> Result<ExitCode, Failure> {
     let root = &vault.to_string_lossy();
     let now = crate::shared::state::now_ms();
     let (summary, project, outputs) = if call.name == "vault cite" {
@@ -115,6 +132,7 @@ fn apply(call: &Call, vault: &Path, review: &Value) -> Result<ExitCode, Failure>
             call.values.value("fingerprint"),
             call.values.value("decision-version"),
         )?;
+        written(path);
         (format!("Cited an imported passage in {path}"), project, out)
     } else {
         let path = review["path"].as_str().unwrap_or_default();
@@ -134,7 +152,9 @@ fn apply(call: &Call, vault: &Path, review: &Value) -> Result<ExitCode, Failure>
                 let (fields, retire) =
                     supersede::linked(vault, by, Some(&before), before.clone(), Some(older))?;
                 write_note(vault, by, Some(&before), fields, &body, now)
+                    .inspect(|()| written(by))
                     .and_then(|()| retire?.retire(vault, by, now))
+                    .inspect(|()| written(older))
                     .ok_or_else(|| Failure::internal("Could not link the decisions"))?;
                 "Resolved"
             }

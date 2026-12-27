@@ -239,6 +239,15 @@ fn import(
     };
     let unavailable = |urls: &[String], checked: &[Value], failure: Failure| {
         if call.name == "import refresh" || o.automation.is_some() {
+            // A newer snapshot supersedes this failure as soon as it lands, even while notes run.
+            let mut last = serde_json::Map::new();
+            for row in super::snapshots::rows(vault, project).unwrap_or_default() {
+                if let Some(url) = row["url"].as_str()
+                    && urls.iter().any(|u| u == url)
+                {
+                    last.insert(url.to_owned(), json!(super::snapshots::order(&row)));
+                }
+            }
             let _ = publish(Action {
                 kind_type: "action",
                 kind: "refresh",
@@ -246,7 +255,7 @@ fn import(
                 summary: format!("Could not check imported sources in {project}"),
                 project: Some(project.to_owned()),
                 inputs: json!({}),
-                outputs: json!({"unavailable":urls,"checkedItems":checked}),
+                outputs: json!({"unavailable":urls,"checkedItems":checked,"lastSeen":last}),
                 ..Default::default()
             });
         }

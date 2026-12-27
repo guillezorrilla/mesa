@@ -665,17 +665,22 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
             add_to_index(vault, &link, &save.title).ok_or_else(index)?;
             return Ok(saved(json, &save.path, recorded, true));
         }
-        let apply = || {
+        let apply = |written: &mut dyn FnMut(&str)| {
             let before = previous.as_ref().map(|(f, _)| f);
             write_note(vault, &save.path, before, fields, &body, now)
                 .ok_or_else(|| unwritten(file.display().to_string()))?;
+            written(&save.path);
             if let Some(older) = older {
                 older
                     .retire(vault, &save.path, now)
                     .ok_or_else(|| unwritten("the decision it supersedes".into()))?;
+                if let Some(path) = save.supersedes.as_deref() {
+                    written(path);
+                }
             }
             if previous.is_none() {
                 add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+                written("index.md");
             }
             let recorded =
                 record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
@@ -691,7 +696,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
             }
             crate::vault::tidy::review::with_receipt(vault, &paths, apply)
         } else {
-            apply()
+            apply(&mut |_| {})
         }
     });
     kept.and_then(|k| k).map_err(|failure| failure.answer(json))

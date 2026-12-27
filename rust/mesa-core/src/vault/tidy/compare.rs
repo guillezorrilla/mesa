@@ -5,7 +5,7 @@ use super::{
     hash,
     passage::{replacement, unchanged},
 };
-use crate::sources::imports::snapshots::{Latest, identity};
+use crate::sources::imports::snapshots::{Latest, identity, order};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 struct Check {
     receipt: String,
     identity: Option<String>,
+    last_seen: Option<String>,
 }
 
 #[derive(Default)]
@@ -41,7 +42,13 @@ impl Scan {
         if self
             .checks
             .get(&(project.into(), url.into()))
-            .is_some_and(|check| check.identity.as_ref() != Some(&key))
+            .is_some_and(|check| {
+                check.identity.as_ref() != Some(&key)
+                    && check
+                        .last_seen
+                        .as_ref()
+                        .is_none_or(|last| order(row) <= *last)
+            })
         {
             return None;
         }
@@ -73,6 +80,7 @@ impl Scan {
                 *last = Check {
                     receipt: id.to_owned(),
                     identity: checked,
+                    last_seen: out["lastSeen"][url].as_str().map(str::to_owned),
                 };
             }
         };
@@ -147,10 +155,7 @@ impl Scan {
                         // Prose reflow alone does not change a requirement. Keep code and tables literal.
                         let cited = was[n - 1];
                         if let Some(i) = at
-                            && !cited.contains(['`', '|', '\t'])
-                            && !cited.contains("  ")
-                            && !now[i - 1].contains("  ")
-                            && cited.split_whitespace().eq(now[i - 1].split_whitespace())
+                            && normalized(cited) == normalized(now[i - 1])
                         {
                             sources.push(before);
                             continue;
@@ -171,7 +176,7 @@ impl Scan {
                         cite,
                         reason,
                         before["unavailable"],
-                        after["passage"]
+                        after["passage"].as_str().map(normalized)
                     ])
                     .to_string()
                     .as_bytes(),
@@ -207,6 +212,14 @@ impl Scan {
     }
 }
 
+fn normalized(text: &str) -> String {
+    if text.contains(['`', '|', '\t']) || text.contains("  ") {
+        text.to_owned()
+    } else {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+}
+
 /// Same subject and wording with different quantities or negation. Rationale is not a claim.
 fn opposed(a: &Value, b: &Value) -> bool {
     if a["title"].as_str().map(str::to_lowercase) != b["title"].as_str().map(str::to_lowercase) {
@@ -230,10 +243,8 @@ fn opposed(a: &Value, b: &Value) -> bool {
             .collect();
         let subject: Vec<_> = words
             .iter()
-            .filter(|w| {
-                !matches!(w.as_str(), "no" | "not" | "never") && !w.chars().all(char::is_numeric)
-            })
-            .cloned()
+            .map(|w| w.trim_start_matches(char::is_numeric).to_owned())
+            .filter(|w| !matches!(w.as_str(), "" | "no" | "not" | "never"))
             .collect();
         ((words, negative), subject)
     };
