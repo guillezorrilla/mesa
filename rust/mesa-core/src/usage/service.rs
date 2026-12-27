@@ -163,12 +163,13 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
             {
                 continue;
             }
-            let readings = match crate::usage::readers::read(agent, &files, id, native) {
+            let (readings, complete) = match crate::usage::readers::read(agent, &files, id, native)
+            {
                 Err(_) => {
                     unknown.push(unreadable());
                     continue;
                 }
-                Ok(Some(rows)) if rows.is_empty() && agent == "antigravity" => {
+                Ok(Some((rows, _))) if rows.is_empty() && agent == "antigravity" => {
                     unknown.push((id.to_owned(), format!("{agent} usage is unavailable")));
                     continue;
                 }
@@ -184,6 +185,10 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
                     (reading.org, reading.person) = (who.org.clone(), who.person.clone());
                     fresh.push(reading);
                 }
+            }
+            if !complete {
+                unknown.push(unreadable());
+                continue;
             }
             scanned.insert(
                 key,

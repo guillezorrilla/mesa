@@ -213,12 +213,7 @@ impl Pricing {
         let size = input + cache_read + cache_write;
         let downloaded = || {
             let price = self.catalog.prices.get(&alias)?;
-            let rate = price
-                .tiers
-                .iter()
-                .rev()
-                .find(|(above, _)| size > *above as f64)
-                .map_or(&price.standard, |(_, rate)| rate);
+            let rate = price.rate(size);
             if (cache_read > 0.0 && rate.cache_read.is_none())
                 || (cache_write > 0.0 && rate.cache_write.is_none())
             {

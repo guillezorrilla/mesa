@@ -69,18 +69,26 @@ impl Price {
         price.valid().then_some(price)
     }
 
+    pub(super) fn rate(&self, size: f64) -> &Rate {
+        self.tiers
+            .iter()
+            .rev()
+            .find(|(above, _)| size > *above as f64)
+            .map_or(&self.standard, |(_, rate)| rate)
+    }
+
     fn covers(&self, old: &Self) -> bool {
-        let covers = |new: &Rate, old: &Rate| {
-            (old.cache_read.is_none() || new.cache_read.is_some())
-                && (old.cache_write.is_none() || new.cache_write.is_some())
-        };
-        covers(&self.standard, &old.standard)
-            && old.tiers.iter().all(|(above, rate)| {
-                self.tiers
-                    .iter()
-                    .find(|(size, _)| size == above)
-                    .is_none_or(|(_, new)| covers(new, rate))
-            })
+        // Coverage can change at a boundary in either version of the price list.
+        let changes = self
+            .tiers
+            .iter()
+            .chain(&old.tiers)
+            .map(|(above, _)| *above as f64 + 1.0);
+        std::iter::once(0.0).chain(changes).all(|size| {
+            let (new, prior) = (self.rate(size), old.rate(size));
+            (prior.cache_read.is_none() || new.cache_read.is_some())
+                && (prior.cache_write.is_none() || new.cache_write.is_some())
+        })
     }
 
     fn valid(&self) -> bool {

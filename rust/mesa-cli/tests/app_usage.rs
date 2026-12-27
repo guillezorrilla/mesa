@@ -62,8 +62,12 @@ fn usage_prices_all_agents_from_one_catalog() {
                 "tiers": [{"tier": {"type": "context", "size": 272000}, "input": 14, "output": 50}]}}}},
             "google": {"models": {"gemini-tide": {"cost": {"input": 2 + attempt, "output": 10, "cache_read": 0.5}}}}
         });
-        if attempt > 1 {
-            feed["google"]["models"]["gemini-tide"]["cost"]["input"] = json!(-1);
+        let gemini = &mut feed["google"]["models"]["gemini-tide"]["cost"];
+        if attempt == 2 {
+            gemini["input"] = json!(-1);
+        } else if attempt == 3 {
+            gemini["tiers"] =
+                json!([{"tier":{"type":"context","size":200000},"input":6,"output":20}]);
         }
         Some((200, String::new(), feed.to_string().into_bytes()))
     });
@@ -71,7 +75,9 @@ fn usage_prices_all_agents_from_one_catalog() {
         "tide0001",
         json!({"agent": "antigravity", "agentSessionId": "tide"}),
     );
-    live.write(".gemini/antigravity-cli/brain/tide/.system_generated/logs/transcript_full.jsonl",
+    let transcript =
+        ".gemini/antigravity-cli/brain/tide/.system_generated/logs/transcript_full.jsonl";
+    live.write(transcript,
         &json!({"type":"PLANNER_RESPONSE","source":"MODEL","step_index":1,"created_at":now,
             "model":"gemini-tide-high","input_tokens":100000, "cache_read_tokens":200000,"output_tokens":10000}).to_string());
     let row = |agent: &str, model: &str, source: &str| {
@@ -112,7 +118,10 @@ fn usage_prices_all_agents_from_one_catalog() {
     assert_eq!(changed["periods"]["7d"]["estimatedCostUsd"], 9);
     expire();
     assert_eq!(usage(), changed);
-    assert_eq!(hits.load(Ordering::SeqCst), 3);
+    // A new context tier missing its cache price cannot displace a usable rate.
+    expire();
+    assert_eq!(usage(), changed);
+    assert_eq!(hits.load(Ordering::SeqCst), 4);
     // The feed has no cache prices for Astra. Cached requests still have an offline price.
     let mut cached = rows[1].clone();
     cached["tokens"]["cacheRead"] = json!(100000);
@@ -130,6 +139,17 @@ fn usage_prices_all_agents_from_one_catalog() {
         ),
     );
     assert_eq!(usage()["periods"]["7d"]["estimatedCostUsd"], 9.08);
+
+    // Keep the good reply and flag the session on every read until the other reply is readable.
+    let broken = json!({"source":"MODEL","type":"PLANNER_RESPONSE","input_tokens":100});
+    live.write(
+        transcript,
+        &format!("{}\n{broken}\n", live.read(transcript)),
+    );
+    let partial = usage();
+    assert_eq!(partial["periods"]["7d"]["estimatedCostUsd"], 9.08);
+    assert_eq!(partial["periods"]["7d"]["excluded"], 1);
+    assert_eq!(usage(), partial);
 }
 
 #[test]
