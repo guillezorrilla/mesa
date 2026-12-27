@@ -6,6 +6,7 @@
 // (`dial`), which the Mac takes (`accept`); one seq count spans both, so a box is taken once.
 import { fitsOneBox, PART_TIMEOUT_MS, partJoiner, splitParts } from './chunk.js';
 import { openMessage, type PhoneMessage, phoneMessage, sealMessage } from './envelope.js';
+import { heartbeat, presence } from './heartbeat.js';
 import { newSecret, type SideKeys } from './seal.js';
 import { takenSeqs } from './taken.js';
 
@@ -48,6 +49,8 @@ export type MailboxEvents = {
   ready?: () => void;
   /** The socket closed without this side asking; the mailbox connects again only when told. */
   closed?: () => void;
+  offline?: (offline: boolean) => void;
+  lostDirect?: () => void;
   /** The last seq taken moved on: the side keeps it, so a replayed box is refused after a restart. */
   taken?: (seq: number) => void;
   /** A payload whose parts did not all come within PART_TIMEOUT_MS: its id. */
@@ -73,7 +76,7 @@ const socketUrl = (broker: string, pairingId: string) =>
   `${broker.replace(/^http/, 'ws')}/pairings/${encodeURIComponent(pairingId)}/socket`;
 
 export function mailbox(
-  deps: { connect: ConnectSocket; now: () => Date },
+  deps: { connect: ConnectSocket; now: () => Date; wait?: (ms: number) => Promise<void> },
   end: MailboxEnd,
   on: MailboxEvents,
 ) {
@@ -81,6 +84,23 @@ export function mailbox(
   let socket: Socket | undefined;
   let ready = false;
   let asking = false;
+  const clock = deps.wait && { now: deps.now, wait: deps.wait };
+  let relayBeat: ReturnType<typeof heartbeat> | undefined;
+  let directBeat: ReturnType<typeof heartbeat> | undefined;
+  let mac: ReturnType<typeof presence> | undefined;
+  const stopRelay = () => {
+    relayBeat?.stop();
+    relayBeat = undefined;
+    mac?.stop();
+    mac = undefined;
+  };
+  const checkMac = () => {
+    mac?.stop();
+    mac =
+      clock && socket && relayBeat && !direct && on.offline
+        ? presence(clock, socket, on.offline)
+        : undefined;
+  };
   // The direct path, once its sealed hello opened: dialed by the phone, which then always sends
   // on it, or accepted by the Mac, which answers on it while the phone last spoke there.
   let direct: { socket: Socket; dialed: boolean } | undefined;
@@ -145,9 +165,11 @@ export function mailbox(
   const expire = () => {
     for (const id of joiner.expire(deps.now().getTime())) on.lost?.(id);
   };
-  const parse = (data: string): { t?: string; id?: number; box?: string } => {
+  const parse = (
+    data: string,
+  ): { t?: string; id?: number; box?: string; ping?: boolean; age?: number | null } => {
     try {
-      return JSON.parse(data);
+      return JSON.parse(data) ?? {};
     } catch {
       return {};
     }
@@ -163,7 +185,17 @@ export function mailbox(
   };
   const frameIn = (data: string) => {
     const got = parse(data);
-    if (got.t === 'ready') {
+    if (got.t === 'pong') return relayBeat?.pong();
+    if (got.t === 'presence') return mac?.answer(got.age);
+    if (got.t === 'ready' && !ready) {
+      if (clock && socket && got.ping === true) {
+        relayBeat = heartbeat(clock, socket, () => {
+          if (!direct) on.offline?.(true);
+          api.close();
+          api.connect();
+        });
+        checkMac();
+      }
       ready = true;
       if (asking) askDirect();
       flush();
@@ -179,11 +211,16 @@ export function mailbox(
     if (direct?.socket !== gone) return;
     const dialed = direct.dialed;
     direct = undefined;
-    if (dialed) on.direct?.(undefined, false);
+    directBeat?.stop();
+    directBeat = undefined;
+    if (dialed) {
+      checkMac();
+      on.direct?.(undefined, false);
+    }
     flush();
   };
 
-  return {
+  const api = {
     askDirect,
     /** Opens the socket to the broker and authenticates, unless one is open already. */
     connect() {
@@ -195,6 +232,8 @@ export function mailbox(
         message: (data) => socket === mine && frameIn(data),
         close: () => {
           if (socket !== mine) return;
+          if (relayBeat && !direct) on.offline?.(true);
+          stopRelay();
           socket = undefined;
           ready = false;
           on.closed?.();
@@ -204,6 +243,7 @@ export function mailbox(
     },
     /** Lets the broker's socket go at once (not the direct path); `closed` is for a close this side did not ask for. */
     close() {
+      stopRelay();
       asking = false;
       const old = socket;
       socket = undefined;
@@ -233,12 +273,27 @@ export function mailbox(
               // A remembered address may now belong to someone else. A bare ready proves nothing.
               const reply = typeof got.box === 'string' ? take(got.box) : undefined;
               const verified = reply?.kind === 'direct' && reply.proof === proof;
-              if (!verified && (requireProof || got.box !== undefined)) return mine.close();
+              if (!verified && (requireProof || got.ping === true || got.box !== undefined)) {
+                dialing = [];
+                mine.close();
+                flush();
+                return;
+              }
               dialing = [];
               direct = { socket: mine, dialed: true };
+              checkMac();
+              if (clock && got.ping === true) {
+                directBeat = heartbeat(clock, mine, () => {
+                  on.offline?.(true);
+                  if (on.lostDirect) on.lostDirect();
+                  else api.undial();
+                });
+              }
+              if (verified) on.offline?.(false);
               on.direct?.(url, verified);
               flush();
             }
+            if (got.t === 'pong' && direct?.socket === mine) return directBeat?.pong();
             if (got.t === 'msg' && direct?.socket === mine && typeof got.box === 'string')
               takeAndTell(got.box, 'direct');
             expire();
@@ -303,6 +358,7 @@ export function mailbox(
       for (const piece of pieces) deliver(seal(piece));
     },
   };
+  return api;
 }
 
 export type Mailbox = ReturnType<typeof mailbox>;

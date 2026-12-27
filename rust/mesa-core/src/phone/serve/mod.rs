@@ -11,7 +11,7 @@ pub mod watches;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -37,8 +37,6 @@ const WAIT_MS: i64 = 250;
 const RETRY_MS: i64 = 2000;
 /// The longest wait between tries to reach the broker.
 const BACKOFF_MS: i64 = 60_000;
-/// A socket can die without a close: the listener dials again this often, and after a sleep.
-const REDIAL_MS: i64 = 5 * 60_000;
 /// A wait that ran this much longer than asked means the Mac slept.
 const WOKE_MS: i64 = 30_000;
 /// rpc.ts WATCH_MS: how long one `sessions` request keeps updates coming.
@@ -47,7 +45,6 @@ const WATCH_MS: i64 = 120_000;
 /// What the socket's events and the watched files tell the loop.
 #[derive(Default)]
 struct Live {
-    open: AtomicBool,
     misses: AtomicU32,
     /// Changes heard in the row files; the loop's rest ends when it moves.
     heard: AtomicU64,
@@ -236,14 +233,10 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
         let call = call.clone();
         move |event: Event| match event {
             Event::Ready => {
-                live.open.store(true, SeqCst);
                 live.misses.store(0, SeqCst);
             }
-            Event::Closed => {
-                if !live.open.load(SeqCst) {
-                    live.misses.fetch_add(1, SeqCst);
-                }
-                live.open.store(false, SeqCst);
+            Event::DialFailed => {
+                live.misses.fetch_add(1, SeqCst);
             }
             Event::Taken(seq) => {
                 let _ = taken_tx.lock().map(|tx| tx.send(seq));
@@ -336,7 +329,6 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
         }
     };
 
-    let mut dialed_at = 0;
     let mut slept = false;
     let ended = loop {
         if let Some(message) = failed.lock().ok().and_then(|f| f.clone()) {
@@ -352,14 +344,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
         if let Some(why) = rules::ends(allowed(&broker)) {
             break Ok(Some(why));
         }
-        if live.open.load(SeqCst) && (slept || now() - dialed_at > REDIAL_MS) {
-            mailbox.close();
-            live.open.store(false, SeqCst);
-        }
-        if !live.open.load(SeqCst) {
-            dialed_at = now();
-            mailbox.connect();
-        }
+        mailbox.connect(slept);
         let seen = live.heard();
         watch(call, &live, &mailbox);
         // A look first, so a watched session's row is pushed as the board has it now.

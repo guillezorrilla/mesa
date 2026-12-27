@@ -24,6 +24,7 @@ export function phoneLine(
     /** The broker's socket closed without this side asking. */
     closed?: () => void;
     taken?: (seq: number) => void;
+    offline?: (value: boolean) => void;
     remember?: (url: string | undefined) => void;
   },
 ) {
@@ -33,6 +34,8 @@ export function phoneLine(
       calls.settle(message);
       on.message?.(message);
     },
+    offline: on.offline,
+    lostDirect: () => paths.nudge(),
     lost: (id) => calls.lost(id),
     direct: (url, verified) => paths.moved(url, verified),
     ...(on.closed ? { closed: on.closed } : {}),
@@ -80,8 +83,8 @@ export function phoneLine(
     /** Lets both paths go. */
     close() {
       open = false;
-      paths.stop();
       box.close();
+      paths.stop();
     },
     /** The path the boxes take now. */
     path: () => paths.path(),

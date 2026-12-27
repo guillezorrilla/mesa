@@ -111,7 +111,7 @@ test('a connected socket gets waiting boxes after auth and new ones at once; a b
   object.memory.sockets.push(phone);
   await object.pairing.webSocketMessage(phone, JSON.stringify({ t: 'auth', token: p.phoneToken }));
   expect(phone.sent).toEqual([
-    { t: 'ready' },
+    { t: 'ready', ping: true },
     { t: 'msg', id: 1, box: 'early', at: expect.any(String) },
   ]);
 

@@ -130,14 +130,14 @@ mod tests {
         use crate::phone::protocol::message::{Opened, open_message, seal_message};
         use serde_json::{Value, json};
         const AT: i64 = 1_800_000_000_000;
-        // One key both ways, so the test can seal as the phone and open what the Mac seals.
-        let key = [7u8; 32];
+        let to_mac = [7u8; 32];
+        let to_phone = [8u8; 32];
         let end = End {
             broker: "ws://127.0.0.1:9".into(),
             pairing_id: "pair-1".into(),
             token: "t".into(),
-            seal: key,
-            open: key,
+            seal: to_phone,
+            open: to_mac,
             sent_seq: 0,
             taken_seq: 0,
         };
@@ -152,23 +152,31 @@ mod tests {
             },
         );
         let server = listen_on(&mailbox, "127.0.0.1:0").unwrap();
-        let (mut phone, _) =
-            tungstenite::connect(format!("ws://127.0.0.1:{}", server.port)).unwrap();
-        if let tungstenite::stream::MaybeTlsStream::Plain(tcp) = phone.get_ref() {
-            tcp.set_read_timeout(Some(std::time::Duration::from_secs(10)))
-                .unwrap();
-        }
+        let wait = std::time::Duration::from_secs(10);
+        let connect = || {
+            let (phone, _) =
+                tungstenite::connect(format!("ws://127.0.0.1:{}", server.port)).unwrap();
+            if let tungstenite::stream::MaybeTlsStream::Plain(tcp) = phone.get_ref() {
+                tcp.set_read_timeout(Some(wait)).unwrap();
+            }
+            phone
+        };
+        let ping = tungstenite::Message::text(r#"{"t":"ping"}"#);
+        let mut stranger = connect();
+        stranger.send(ping.clone()).unwrap();
+        assert!(stranger.read().unwrap().is_close());
+
+        let mut phone = connect();
         let sealed =
-            |seq: u64, message: Value| seal_message(&key, "pair-1", seq, AT, &message).unwrap();
+            |seq: u64, message: Value| seal_message(&to_mac, "pair-1", seq, AT, &message).unwrap();
         let mut say = |frame: Value| {
             phone
                 .send(tungstenite::Message::text(frame.to_string()))
                 .unwrap();
         };
-        say(
-            json!({"t": "auth", "box": sealed(1, json!({"kind": "direct", "hosts": ["127.0.0.1"]}))}),
-        );
-        let wait = std::time::Duration::from_secs(10);
+        let proof = "x".repeat(128);
+        let hello = json!({"kind": "direct", "hosts": ["127.0.0.1"], "proof": proof});
+        say(json!({"t": "auth", "box": sealed(1, hello)}));
         assert_eq!(got.recv_timeout(wait).unwrap()["kind"], "direct");
         let request = json!({"kind": "request", "id": "r1", "call": {"method": "sessions"}});
         say(json!({"t": "send", "box": sealed(2, request)}));
@@ -184,11 +192,20 @@ mod tests {
             let frame = phone.read().unwrap();
             serde_json::from_str(frame.to_text().unwrap()).unwrap()
         };
-        assert_eq!(read(), json!({"t": "ready"}));
+        let ready = read();
+        assert_eq!(ready["t"], "ready");
+        assert_eq!(ready["ping"], true);
+        assert!(ready.get("proof").is_none());
+        let Opened::Message { seq, message } =
+            open_message(&to_phone, "pair-1", ready["box"].as_str().unwrap(), 0)
+        else {
+            panic!("the Mac did not prove its identity");
+        };
+        assert_eq!(message, json!({"kind": "direct", "proof": proof}));
         let answer = read();
         assert_eq!(answer["t"], "msg");
         let Opened::Message { message, .. } =
-            open_message(&key, "pair-1", answer["box"].as_str().unwrap(), 0)
+            open_message(&to_phone, "pair-1", answer["box"].as_str().unwrap(), seq)
         else {
             panic!("the answer does not open: {answer}");
         };
@@ -196,6 +213,16 @@ mod tests {
             message,
             json!({"kind": "response", "id": "r1", "result": {"rows": []}})
         );
+        phone.send(ping).unwrap();
+        assert_eq!(phone.read().unwrap().to_text().unwrap(), r#"{"t":"pong"}"#);
+
+        let mut older = connect();
+        let auth = json!({"t": "auth", "box": sealed(3, json!({"kind": "direct"}))});
+        older
+            .send(tungstenite::Message::text(auth.to_string()))
+            .unwrap();
+        let ready: Value = serde_json::from_str(older.read().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(ready, json!({"t": "ready", "ping": true}));
         server.close();
     }
 

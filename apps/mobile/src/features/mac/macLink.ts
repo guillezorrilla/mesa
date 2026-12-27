@@ -31,6 +31,13 @@ export function macLink(
 ) {
   const updates = new Set<(update: UpdateMessage) => void>();
   const paths = new Set<(path: MacPath) => void>();
+  let unavailable = false;
+  const availability = new Set<() => void>();
+  const offline = (value: boolean) => {
+    if (value === unavailable) return;
+    unavailable = value;
+    for (const changed of availability) changed();
+  };
   let heardAt: number | undefined;
   let wanted = false;
   let opened: string | undefined;
@@ -44,7 +51,9 @@ export function macLink(
     { connect: webSocketConnect, now: () => new Date(), wait, newId: randomUUID },
     { ...pairing, token: pairing.phoneToken, keys: phoneKeys(pairing) },
     {
+      offline,
       message: (message) => {
+        offline(false);
         heardAt = Date.now();
         if (message.kind !== 'update') return;
         for (const listener of updates) listener(message);
@@ -107,7 +116,8 @@ export function macLink(
     path: line.path,
     /** How the newest calls went, for the Connection screen. */
     log,
-    /** Each change of path; returns the unsubscribe. */
+    onAvailability: (listener: () => void) => listen(availability, listener),
+    unavailable: () => unavailable,
     onPath: (listener: (path: MacPath) => void) => listen(paths, listener),
     /**
      * When the Mac was last heard: by this app since it opened, or by the broker (the Mac's last

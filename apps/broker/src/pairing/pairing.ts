@@ -29,7 +29,7 @@ type Meta = {
   nextId: number;
 };
 /** What a socket carries across hibernation: when it opened, and its side once it authed. */
-type Attachment = { acceptedAt: number; side?: Side };
+type Attachment = { acceptedAt: number; side?: Side; ping?: boolean };
 
 /** A hibernatable WebSocket, as the runtime hands it back after a wake. */
 export type PairingSocket = {
@@ -43,6 +43,7 @@ export type PairingObjectState = {
   storage: PairingStorage;
   acceptWebSocket: (socket: PairingSocket) => void;
   getWebSockets: () => PairingSocket[];
+  getWebSocketAutoResponseTimestamp: (socket: PairingSocket) => Date | null;
 };
 
 /** How long the QR's secret lets a phone join. */
@@ -109,6 +110,23 @@ export class Pairing {
 
   private socketsOf(side: Side) {
     return this.state.getWebSockets().filter((socket) => attachmentOf(socket).side === side);
+  }
+
+  // Presence is separate from the static pong. Read only runtime socket metadata, never storage.
+  private macAge() {
+    const macs = this.socketsOf('mac');
+    if (!macs.length) return null;
+    const latest = Math.max(
+      ...macs.map((mac) => {
+        const { ping, acceptedAt } = attachmentOf(mac);
+        return ping
+          ? (this.state.getWebSocketAutoResponseTimestamp(mac)?.getTime() ?? acceptedAt)
+          : 0;
+      }),
+    );
+    // An older, connected Mac has no heartbeat. Leave availability to its calls.
+    if (!latest) return undefined;
+    return Math.max(0, this.now().getTime() - latest);
   }
 
   /** Keeps a box for the other side, hands it at once to that side's sockets, and returns its id. */
@@ -283,12 +301,19 @@ export class Pairing {
       const meta = await this.meta();
       const side = frame.t === 'auth' && meta ? this.sideOf(meta, tokenHash) : undefined;
       if (!side) return socket.close(4001, 'unauthorized');
-      socket.serializeAttachment({ ...attachment, side } satisfies Attachment);
+      socket.serializeAttachment({
+        ...attachment,
+        side,
+        ping: frame.ping === true,
+      } satisfies Attachment);
       await this.seen(side);
-      socket.send(JSON.stringify({ t: 'ready' }));
+      socket.send(JSON.stringify({ t: 'ready', ping: true }));
       for (const box of await this.boxes.waiting(side))
         socket.send(JSON.stringify({ t: 'msg', ...box }));
       return;
+    }
+    if (attachment.side === 'phone' && frame.t === 'presence') {
+      return socket.send(JSON.stringify({ t: 'presence', age: this.macAge() }));
     }
     const meta = await this.meta();
     if (!meta) return socket.close(4004, 'unknown_pairing');

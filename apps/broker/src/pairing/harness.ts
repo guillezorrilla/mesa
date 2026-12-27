@@ -28,6 +28,7 @@ export function memoryState() {
     },
     acceptWebSocket: (socket) => void sockets.push(socket),
     getWebSockets: () => sockets,
+    getWebSocketAutoResponseTimestamp: () => null,
   };
   return { state, data, sockets, alarm: () => alarm };
 }

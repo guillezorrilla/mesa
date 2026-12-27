@@ -89,6 +89,10 @@ pub fn message(raw: &Value) -> Option<Value> {
             out.insert("data".into(), text("data")?);
         }
         "direct" => {
+            if let Some(proof) = map.get("proof") {
+                (js_len(proof.as_str()?) <= 128).then_some(())?;
+                out.insert("proof".into(), proof.clone());
+            }
             if let Some(port) = map.get("port") {
                 int_in(port, 1.0, 65_535.0).then_some(())?;
                 out.insert("port".into(), port.clone());
@@ -271,6 +275,8 @@ mod tests {
         assert!(message(&json!({"kind": "direct", "hosts": ["10.0.0.1"]})).is_some());
         assert!(message(&json!({"kind": "direct", "hosts": ["10.0.0.01"]})).is_none());
         assert!(message(&json!({"kind": "direct", "port": 0})).is_none());
+        assert!(message(&json!({"kind": "direct", "proof": 1})).is_none());
+        assert!(message(&json!({"kind": "direct", "proof": "x".repeat(129)})).is_none());
         assert!(
             message(&json!({"kind": "request", "id": "", "call": {"method": "sessions"}}))
                 .is_none()

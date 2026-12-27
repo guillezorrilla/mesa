@@ -8,7 +8,6 @@ import { EmptyState } from '@/components/EmptyState';
 import { GroupHeader } from '@/components/GroupHeader';
 import { useNow } from '@/lib/useNow';
 import { GateRow } from '../gates/GateRow';
-import { UpdatedLine } from '../mac/kept/UpdatedLine';
 import type { Mac } from '../mac/macsContext';
 import { AgentFilters } from './AgentFilters';
 import {
@@ -52,7 +51,7 @@ export function AgentList({
   onArchive,
 }: {
   header: ReactNode;
-  macs: Pick<Mac, 'id' | 'name'>[];
+  macs: Mac[];
   listing: Promise<Listing[]>;
   updates: MacUpdate[];
   gates: OnMac<PhoneGate>[];
@@ -98,24 +97,15 @@ export function AgentList({
       ListHeaderComponent={
         <View className="gap-2 pb-2">
           {header}
-          {listed.map((one) =>
-            one.offline ? (
-              <View key={one.mac} className="px-4">
-                <OfflineNote
-                  heardAt={one.offline.heardAt}
-                  now={now}
-                  name={several ? nameOf(one.mac) : undefined}
-                />
-              </View>
-            ) : (
-              <UpdatedLine
-                key={one.mac}
-                at={one.keptAt}
-                name={several ? nameOf(one.mac) : undefined}
-                className="px-4"
-              />
-            ),
-          )}
+          {macs.map((mac) => (
+            <OfflineNote
+              key={mac.id}
+              link={mac.link}
+              name={several ? mac.name : undefined}
+              now={now}
+              listing={listed.find((one) => one.mac === mac.id)}
+            />
+          ))}
           <AgentFilters macs={macs} rows={rows} filter={shown} onChange={onFilter} />
         </View>
       }
