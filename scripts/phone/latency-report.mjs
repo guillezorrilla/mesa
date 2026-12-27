@@ -28,11 +28,15 @@ const sent = mac.filter((f) => f.way === 'out' && f.frame === 'send');
 
 /** One relay call's times, when its request and answer are both on the Mac's side too. */
 function trip(call, frames) {
-  // The tap sees only envelope metadata. Only a single request and a single reply in a
-  // completed RPC are unambiguous. Omit discovery, retries, pushes and multipart transfers.
+  // Match the phone's RPC ID. For older recordings without IDs require an isolated exchange.
+  // The tap has only envelope metadata, so exclude multipart transfers and ambiguous hops.
   if (call.mark || call.ms === undefined) return;
   const within = frames.filter(
-    (f) => f.t >= call.from && f.t <= call.to && (f.frame === 'send' || f.frame === 'msg'),
+    (f) =>
+      (!call.rpcId || call.rpcId === f.rpcId) &&
+      f.t >= call.from &&
+      f.t <= call.to &&
+      (f.frame === 'send' || f.frame === 'msg'),
   );
   if (within.length !== 2) return;
   const [out, first] = within;
