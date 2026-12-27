@@ -74,14 +74,32 @@ In a separate local Wrangler test the Broker still answered the phone while simu
 
 ### Avoiding repeated process scans
 
-A final repeat used the same 16 synthetic replies per cell, direct first. During a burst, the phone can use the last Claude process list for up to five seconds as a provisional input. Newer hooks take precedence. The provisional read cannot reconcile starts or exits. The normal 15 second fallback is outside that window.
+An initial burst trial used the same 16 synthetic replies per cell, direct first. During a burst, the phone can use the last Claude process list for up to five seconds as a provisional input. Newer hooks take precedence. The listener defers starts and exits that depend on provisional process data. The normal 15 second fallback is outside that window.
 
-| Watch | Original relay | Final relay | Original direct | Final direct |
+| Watch | Original relay | Burst relay | Original direct | Burst direct |
 | --- | ---: | ---: | ---: | ---: |
 | Short | 916 / 1384 | 710 / 919 | 833 / 1291 | 544 / 832 |
 | 7 MB | 979 / 1388 | 662 / 912 | 751 / 875 | 635 / 1305 |
 
 All 64 updates arrived. The long-session medians improved by 317 ms over the relay and 116 ms direct compared with the original home sample. The direct maximum was worse. These medians describe consecutive changes a few seconds apart. A single reply after a quiet period can still require a new process scan.
+
+After review, d31d3b0bd requests a fresh listing for permission waits and saves changes to independent rows during a burst. We repeated the same trial. All 64 updates arrived. The long-session median fell by 352 ms on the relay and 133 ms direct from the original sample. The slowest direct delivery took 385 ms longer than the original maximum.
+
+| Watch | Relay median / max (ms) | Direct median / max (ms) |
+| --- | ---: | ---: |
+| Short | 757 / 1062 | 581 / 989 |
+| 7 MB | 627 / 973 | 618 / 1260 |
+
+### Full 150-part reply
+
+On the same home connection with d31d3b0bd, a temporary file in the invented project held 102,000 copies of U+001F. JSON escapes each one as six ASCII bytes, giving 612,000 bytes before the envelope. A one-off variant of the big probe requested that text file with the usual file call and compared the returned text to the input. Each of the six replies had 150 incoming parts matched by RPC id. No timeout or content mismatch occurred.
+
+| Route | Call median / max (ms) | First to last part median / max (ms) |
+| --- | ---: | ---: |
+| Direct | 132 / 135 | 68 / 71 |
+| Deployed relay | 1070 / 1125 | 811 / 867 |
+
+The longest gap from first to last part was under the eight-second assembly limit. This leaves cellular performance and loss during a transfer untested.
 
 ## Relay breakdown
 
@@ -121,7 +139,7 @@ MEASURE_PATH=relay LABEL=cellular node scripts/phone/reply-latency.mjs open call
 node scripts/phone/latency-report.mjs phone-relay-cellular.json
 ```
 
-Check list within 2 s, median under 500 ms, long session within 3 s and 50 calls without timeout separately. All four are unverified on cellular. Also outstanding are Tailscale, a full 150-part transfer and ten minutes of sleep each with the lid open and closed. Do not put a shared Mac to sleep during other sessions. No relay change or deployment was made.
+Check list within 2 s, median under 500 ms, long session within 3 s and 50 calls without timeout separately. All four are unverified on cellular. Also outstanding are Tailscale, a full 150-part transfer on cellular and ten minutes of sleep each with the lid open and closed. Do not put a shared Mac to sleep during other sessions. No relay change or deployment was made.
 
 ## Watch traffic
 
