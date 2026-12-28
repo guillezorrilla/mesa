@@ -2,6 +2,9 @@
 
 Use this for a single reviewed desktop or CLI fix when main contains work that must
 stay out of the stable release. A normal patch from main is simpler when main can ship.
+If a newer beta is published, finish that release from main first. Beta clients
+also read the stable feed and would otherwise install older code as an upgrade.
+The patch recovery option `--after` is unavailable for isolated hotfixes.
 
 ## Bootstrap once
 
@@ -97,8 +100,10 @@ and squash it through normal checks. It carries only the fix. Its note belongs t
 the hotfix section already in published history. Do not add a duplicate change file.
 If PR creation failed after a push, retry the tag run. It checks the existing commit
 against the original parent before reusing the branch, even if main advanced.
-On conflicts the script tries the exact fix hunks on the common ancestor. If it cannot
-reproduce them at the same offsets, it stops for inspection. Never force-push.
+On conflict the script retries a three-way application on the common ancestor.
+It keeps clean results. For remaining conflicts it accepts only single-line
+replacements at the same offsets when neither side moved any lines. Ambiguous
+changes stop the run for inspection. Never force-push.
 Dispatching the current, already published hotfix checks the tag, stable parent,
 pinned PR, public asset inventory and manifest against the public signatures. It
 exits before any build, approval, signing or write. If publication succeeded but

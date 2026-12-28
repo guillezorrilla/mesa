@@ -49,6 +49,8 @@ export function sourceFor(remote, sha, tag, isolated, local) {
     return 'main';
   }
   const { stable, tags } = remote;
+  if (remote.latest !== stable)
+    throw Error('A newer beta is active. Release a stable from main before isolating a hotfix.');
   if (tag !== nextTag(stable, stable, 'hotfix') || onMain(sha))
     throw Error(`Expected an isolated patch of ${stable}`);
   const pr = verifyHotfix({ api, git, stable, base: tags.get(stable), sha, owner: local });

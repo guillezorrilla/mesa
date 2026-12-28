@@ -74,7 +74,13 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   expect(git('status', '--porcelain')).toBe('');
   expect(run(['release.mjs', 'hotfix', 'main']).status).not.toBe(0);
   expect(run(['release.mjs', 'hotfix', '--after=v2.3.4', '--dry-run']).stderr).toContain('usage:');
-  tags.push({ name: 'v2.3.5', commit: { sha } });
+  const beta = 'v2.3.5-beta.1';
+  tags.push({ name: beta, commit: { sha: git('rev-parse', 'main') } });
+  const releases = responses['releases?per_page=100'] as unknown[][];
+  releases[0].push({ tag_name: beta, draft: false, prerelease: true });
+  expect(run(['release.mjs', 'hotfix', '--dry-run']).stderr).toContain('newer beta');
+  releases[0].pop();
+  tags[1] = { name: 'v2.3.5', commit: { sha } };
   const prepared = run(['prepare.mjs']);
   expect(prepared.status, prepared.stderr).toBe(0);
   expect(run(['prepare.mjs', '--check']).stdout.trim()).toBe('new');
@@ -259,6 +265,12 @@ esac`,
   expect(git('show', 'origin/forward-port/v2.3.6:apps/desktop/src/tide.ts')).toBe(
     'first\nfixed again',
   );
+  write('apps/desktop/src/tide.ts', 'fixed\ninserted\nfixed again\n');
+  commit('an earlier insertion');
+  write('apps/desktop/src/tide.ts', 'fixed\ninserted\nnew line\nfixed again\n');
+  commit('an ambiguous insertion');
+  git('tag', 'v2.3.7');
+  expect(port('v2.3.7').status).not.toBe(0);
   const wrong = git('commit-tree', target + '^{tree}', '-p', resolution, '-m', 'unrelated commit');
   git('push', 'origin', wrong + ':refs/heads/forward-port/v2.3.5');
   git('switch', '-q', '--detach', 'v2.3.5');

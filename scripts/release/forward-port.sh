@@ -37,21 +37,32 @@ if [[ -n $head ]]; then
 fi
 
 scratch=$(mktemp -d)
-trap 'rm -f "$scratch/index" "$scratch/fix" "$scratch/want" "$scratch/got"; rmdir "$scratch"' EXIT
+trap 'rm -f "$scratch/index" "$scratch/fix" "$scratch/want" "$scratch/got" "$scratch/conflicts"; rmdir "$scratch"' EXIT
 export GIT_INDEX_FILE=$scratch/index
 git diff --binary --no-renames HEAD^ HEAD -- . ':!changes/' > "$scratch/fix"
 git read-tree "$parent"
 if ! git apply --cached --3way "$scratch/fix"; then
-  # Base a conflicting PR on the common ancestor. Earlier hotfixes can change
-  # adjacent lines in the same file. Require identical hunks at identical offsets.
+  # Retry against the common ancestor without bringing earlier hotfixes along.
   parent=$(git merge-base HEAD "$parent")
   git read-tree --reset "$parent"
-  git diff --no-renames -U0 HEAD^ HEAD -- . ':!changes/' > "$scratch/fix"
-  git apply --cached --unidiff-zero "$scratch/fix"
-  hunks() { sed -E '/^index /d; s/^(@@ .* @@).*/\1/'; }
-  hunks < "$scratch/fix" > "$scratch/want"
-  git diff --no-renames --cached -U0 "$parent" | hunks > "$scratch/got"
-  cmp "$scratch/want" "$scratch/got"
+  if ! git apply --cached --3way "$scratch/fix"; then
+    # Keep clean three-way results. For adjacent conflicting edits, only recover
+    # single-line replacements where neither side moved any lines.
+    git diff --cached --name-only --diff-filter=U -z > "$scratch/conflicts"
+    [[ -s $scratch/conflicts ]]
+    replacements() { awk '/^@@ / { if ($2 ~ /,/ || $3 ~ /,/) exit 1; found=1 } END { if (!found) exit 1 }'; }
+    hunks() { sed -E '/^index /d; s/^(@@ .* @@).*/\1/'; }
+    while IFS= read -r -d '' path; do
+      git diff --no-renames -U0 "$parent" HEAD^ -- "$path" | replacements
+      git diff --no-renames -U0 HEAD^ HEAD -- "$path" > "$scratch/fix"
+      replacements < "$scratch/fix"
+      git restore --staged --source="$parent" -- "$path"
+      git apply --cached --unidiff-zero "$scratch/fix"
+      hunks < "$scratch/fix" > "$scratch/want"
+      git diff --no-renames --cached -U0 "$parent" -- "$path" | hunks > "$scratch/got"
+      cmp "$scratch/want" "$scratch/got"
+    done < "$scratch/conflicts"
+  fi
   body="$body Resolve the conflict with main before merging."
 fi
 tree=$(git write-tree)
