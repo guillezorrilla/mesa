@@ -48,6 +48,14 @@ assets="$dmg Mesa_universal.dmg Mesa.app.tar.gz Mesa.app.tar.gz.sig $linux insta
 # shellcheck disable=SC2086 # one word per asset
 (cd "$DIST" && shasum -a 256 $assets >SHA256SUMS)
 
+check_assets() {
+  gh release view "$tag" -R "$REPO" --json isDraft,assets >"$DIST/inventory.json"
+  jq -e --argjson draft "$1" --arg expected "$assets SHA256SUMS" '
+    .isDraft == $draft and ([.assets[] | select(.state == "uploaded" and .size > 0) | .name] | sort)
+      == ($expected | split(" ") | sort)' "$DIST/inventory.json" >/dev/null ||
+    { echo "release: unexpected state or incomplete assets for $tag" >&2; exit 1; }
+}
+
 if [ "$state" != published ]; then
   node scripts/release/notes.mjs "$version" >"$DIST/notes.md"
   if [ -n "${FORWARD_PORT:-}" ]; then
@@ -63,15 +71,14 @@ if [ "$state" != published ]; then
   (cd "$DIST" && gh release upload "$tag" -R "$REPO" --clobber $assets SHA256SUMS)
   state=$(release_state)
   test "$state" = draft
-  gh release view "$tag" -R "$REPO" --json isDraft,assets >"$DIST/draft.json"
-  jq -e --arg expected "$assets SHA256SUMS" '
-    .isDraft and ([.assets[] | select(.state == "uploaded" and .size > 0) | .name] | sort)
-      == ($expected | split(" ") | sort)' "$DIST/draft.json" >/dev/null
+  check_assets true
   if [ "$beta" = 1 ]; then channel="--prerelease --latest=false"; else channel="--prerelease=false --latest"; fi
   # shellcheck disable=SC2086 # two channel flags
   gh release edit "$tag" -R "$REPO" --draft=false $channel --notes-file "$DIST/notes.md"
 fi
 
+# A retry must not advertise a public release that lost an asset.
+check_assets false
 if [ "$beta" = 1 ]; then
   # A rerun signs different bytes. Only the public version's feed has the right signatures.
   gh release download "$tag" -R "$REPO" --pattern latest.json --dir "$DIST" --clobber
