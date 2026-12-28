@@ -346,7 +346,8 @@ fn launch(
     };
     // Its own setting, not other sessions': a bot is talked to, so Chat is its default.
     let view = match config["sessions"]["botView"].as_str() {
-        Some("terminal") => "terminal",
+        // A fresh unattended check needs a host that accepts its first prompt without a wake hook.
+        Some("terminal") if automation.is_none() => "terminal",
         _ => "structured",
     };
     let open = Open {

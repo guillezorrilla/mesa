@@ -19,6 +19,7 @@ import { botLabel, botName } from '../botName';
 import { ScheduleTab } from '../panel/schedule/ScheduleTab';
 import type { Bots } from '../useBots';
 import { BotSettings } from './BotSettings';
+import { BotWorkDialog } from './BotWorkDialog';
 import { Waits } from './SettingLine';
 import { useBotChange } from './useBotChange';
 
@@ -45,6 +46,7 @@ export function EditBotDialog(props: Props & { name: string }) {
           rules: reply.data.rules,
           proactive: reply.data.proactive,
           goals: reply.data.goals,
+          asks: reply.data.asks,
         },
       }));
     else setRead((last) => ({ ...last, failed: reply.error.message }));
@@ -92,7 +94,13 @@ function EditBot({
   const [agreedTo, setAgreedTo] = useState('');
   const widens = checked?.widens.join(',') ?? '';
   // A yes is to what the warning says now: another widening asks again.
-  const agreed = !!widens && agreedTo === `${widens} ${words.permissionMode} ${words.maxWorkers}`;
+  const confirmation = JSON.stringify([
+    widens,
+    words.permissionMode,
+    words.maxWorkers,
+    words.advisorMode,
+  ]);
+  const agreed = !!widens && agreedTo === confirmation;
   const unagreed = !!widens && !agreed;
   const ready = change.length > 0 && !!checked && !unagreed;
   const waiting = checked?.changes.some(({ applies }) => applies === 'next-session');
@@ -177,9 +185,12 @@ function EditBot({
       )}
     >
       <section className="mb-6 space-y-2 border-b pb-4" aria-label="Schedule and connectors">
-        <h3 className="font-semibold text-sm">Schedule and connectors</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="mr-auto font-semibold text-sm">Schedule and connectors</h3>
+          <BotWorkDialog bot={bot} refresh={refresh} />
+        </div>
         <Muted size="xs">
-          Rules and switches save separately. Cancel only discards changes to the bot settings.
+          Changes in this section save separately. Cancel only discards changes to the bot settings.
         </Muted>
         {scheduleError ? (
           <RetryState message={scheduleError} onRetry={refresh} />
@@ -194,9 +205,7 @@ function EditBot({
         advisors={isAdvisor(bot) ? [] : advisorsOf(bots.bots)}
         advisor={isAdvisor(bot) ? bot : undefined}
         agreed={agreed}
-        onAgree={(yes) =>
-          setAgreedTo(yes ? `${widens} ${words.permissionMode} ${words.maxWorkers}` : '')
-        }
+        onAgree={(yes) => setAgreedTo(yes ? confirmation : '')}
       />
     </BotDialogFrame>
   );

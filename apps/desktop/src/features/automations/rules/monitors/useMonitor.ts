@@ -10,13 +10,14 @@ export type MonitorProps = {
   bot: string;
   project?: string;
   rule?: AutomationRule;
+  timing?: boolean;
   onChanged: () => void;
   onClose: () => void;
 };
 
 export function useMonitor(props: MonitorProps) {
   const { rule, bot } = props;
-  const [step, go] = useState(0);
+  const [step, go] = useState(props.timing && rule ? 2 : 0);
   const [rows, setRows] = useState<MonitorSource[]>(() =>
     rule?.monitor ? monitorSources(rule.monitor) : [{ source: 'Bitrise' }],
   );

@@ -29,7 +29,7 @@ export function AutomationRows({
 }) {
   const run = useRun();
   const { act, acting } = useAct();
-  const [dialog, edit] = useState<AutomationRule | 'add' | 'monitor'>();
+  const [dialog, edit] = useState<{ kind: 'rule' | 'monitor' | 'timing'; rule?: AutomationRule }>();
   const rules = bot.rules.filter((rule) => !rule.preset);
   return (
     <>
@@ -42,7 +42,7 @@ export function AutomationRows({
             size="xs"
             variant="ghost"
             className="-mr-1.5 text-muted-foreground"
-            onClick={() => edit('add')}
+            onClick={() => edit({ kind: 'rule' })}
           >
             <Plus aria-hidden /> Add
           </Button>
@@ -59,20 +59,32 @@ export function AutomationRows({
                 edit={
                   editing &&
                   rule.when !== 'asked' && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      className="mb-2 ml-6"
-                      disabled={acting}
-                      onClick={() => edit(rule)}
-                    >
-                      {rule.monitor ? 'Edit monitor' : 'Edit rule'}
-                    </Button>
+                    <div className="mb-2 ml-6 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        disabled={acting}
+                        onClick={() => edit({ kind: 'rule', rule })}
+                      >
+                        {rule.monitor ? 'Edit monitor' : 'Edit rule'}
+                      </Button>
+                      {rule.monitor && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={acting}
+                          onClick={() => edit({ kind: 'timing', rule })}
+                        >
+                          Edit schedule
+                        </Button>
+                      )}
+                    </div>
                   )
                 }
                 when={
-                  monitorStats
+                  monitorStats && !editing
                     ? [
                         startWords(rule),
                         monitorStats.sources.some((s) => s.result === 'unavailable')
@@ -96,7 +108,7 @@ export function AutomationRows({
                           size="sm"
                           variant="outline"
                           disabled={acting}
-                          onClick={() => edit(rule)}
+                          onClick={() => edit({ kind: 'rule', rule })}
                         >
                           Edit monitor
                         </Button>
@@ -133,13 +145,15 @@ export function AutomationRows({
           size="sm"
           variant="outline"
           className="mt-2"
-          onClick={() => edit('monitor')}
+          onClick={() => edit({ kind: 'monitor' })}
         >
           <Plus aria-hidden /> Add monitor
         </Button>
       </FoldGroup>
-      {dialog === 'monitor' ? (
+      {dialog && dialog.kind !== 'rule' ? (
         <MonitorDialog
+          timing={dialog.kind === 'timing'}
+          rule={dialog.rule}
           bot={bot.name}
           project={bot.project}
           onClose={() => edit(undefined)}
@@ -150,7 +164,7 @@ export function AutomationRows({
           <AutomationRuleDialog
             bot={bot.name}
             project={bot.project}
-            rule={dialog === 'add' ? undefined : dialog}
+            rule={dialog.rule}
             onClose={() => edit(undefined)}
             onChanged={() => void onChanged()}
           />

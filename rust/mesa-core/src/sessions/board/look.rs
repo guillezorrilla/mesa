@@ -180,6 +180,7 @@ fn look(
             .iter()
             .filter(|r| {
                 r["agent"] == "claude"
+                    && !sleeping_check(r)
                     && r.get("endedAt").is_none()
                     && faro::AGENT_STATES
                         .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
@@ -316,6 +317,7 @@ fn look(
         let id = found["id"].as_str()?.to_owned();
         let window = by_label.get(&target(found));
         let provisional = late.is_some()
+            && !sleeping_check(found)
             && found["agent"] == "claude"
             && (listed_as.contains_key(&id) || !live.contains(&target(found)));
         let before = writes.len();
@@ -363,7 +365,7 @@ fn look(
         if !taken.is_empty() {
             row_map.insert("takenOver".into(), Value::Array(taken));
         }
-        let reply = if found.get("endedAt").is_some() {
+        let reply = if found.get("endedAt").is_some() || sleeping_check(found) {
             match found.get("finalReply") {
                 Some(kept) => (!kept.is_null()).then(|| kept.clone()),
                 None => {
@@ -386,7 +388,10 @@ fn look(
         }
         // refreshReadings: a live session's readings while it works or when its state just
         // changed, kept on its record (not waited for); one that does not read keeps the last.
-        if row_map.get("endedAt").is_none() && row_map.get("agentSessionId").is_some() {
+        if !sleeping_check(found)
+            && row_map.get("endedAt").is_none()
+            && row_map.get("agentSessionId").is_some()
+        {
             let state = &row_map["lastState"]["state"];
             let resting = state != "working";
             let settled = resting
@@ -1129,6 +1134,11 @@ fn terminal_row(
     Some((row, saved))
 }
 
+/// A sleeping check keeps its transcript, but its hook log no longer changes.
+fn sleeping_check(r: &Value) -> bool {
+    r.get("sleeping").is_some() && crate::bots::crew::is_check(r)
+}
+
 /// managedRow for an agent's session.
 #[allow(clippy::too_many_arguments)]
 fn agent_row(
@@ -1155,7 +1165,11 @@ fn agent_row(
         .unwrap_or_default()
         .to_owned();
     let ended = found.get("endedAt").is_some();
-    let logged = if ended { Vec::new() } else { events(id)? };
+    let logged = if ended || sleeping_check(found) {
+        Vec::new()
+    } else {
+        events(id)?
+    };
     let recent: Vec<Event> = logged
         .iter()
         .filter(|e| e["at"].as_str().unwrap_or_default() >= woke.as_str())

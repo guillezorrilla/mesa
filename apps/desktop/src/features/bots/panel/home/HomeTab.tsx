@@ -70,7 +70,7 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
         ))}
       </ul>,
     ]);
-  const recent = checks.filter((row) => !atWork(row));
+  const recent = checks.filter((row) => !active.includes(row));
   if (!only.length && recent.length)
     groups.push([
       'Latest checks',

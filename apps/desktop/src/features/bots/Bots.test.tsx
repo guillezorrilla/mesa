@@ -228,8 +228,13 @@ test('Edit bot shows the saved connector and schedule and opens its monitor with
   await press(named('More actions for Scout'), 'Enter');
   await click(button('Edit bot'));
   const dialog = byTestId('edit-bot-dialog')[0];
+  expect(button('Edit schedule')).toBeDefined();
+  expect(button('Goals (0)')).toBeDefined();
+  expect(button('Who can ask')).toBeDefined();
   expect(dialog?.textContent).toContain('Bitrise · builds · harbor/ios');
   expect(dialog?.textContent).toContain('Every day at 09:00');
+  await click(dialog?.querySelector<HTMLElement>('button[title="Nightly tests"]') ?? undefined);
+  expect(button('Run now')?.getAttribute('type')).toBe('button');
   await fill('bot-purpose', 'Keep my draft');
   await click(button('Edit monitor'));
   expect((document.getElementById('monitor-server') as HTMLSelectElement).value).toBe('builds');
@@ -350,6 +355,28 @@ test('Edit bot picks an advisor and what it checks, once a bot is one', async ()
   expect(asked('bots set').at(-1)).toEqual([
     ...['--json', 'bots', 'set', '--', 'scout', 'advisor', 'harbour-advisor'],
     ...['advisorChecks', 'plan'],
+  ]);
+});
+
+test('Edit bot reuses the mode choices for a session advisor', async () => {
+  const sage = testBot('sage', { advisorMode: 'questions' });
+  const { asked, byTestId } = await show([sage], [], {
+    'bots set': () =>
+      envelope({ ...sage, changes: [{ key: 'advisorMode', applies: 'next-session' }], widens: [] }),
+  });
+  await press(named('More actions for Sage'), 'Enter');
+  await click(button('Edit bot'));
+  await click(button('Plan review'));
+  await settled();
+  await click(byTestId('edit-bot-save')[0]);
+  expect(asked('bots set').at(-1)).toEqual([
+    '--json',
+    'bots',
+    'set',
+    '--',
+    'sage',
+    'advisorMode',
+    'plans',
   ]);
 });
 

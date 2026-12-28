@@ -65,6 +65,7 @@ test('a check opens its own transcript from Home and Chats even after it sleeps'
     bot: 'scout',
     automation: { rule: 'morning-digest', run: 'latest' },
     name: 'Check: morning-digest',
+    // The sleeping marker can reach the board before its last working state clears.
     sleeping: { at: '2026-12-15T10:00:00.000Z' },
     lastReply: { at: '2026-12-15T09:05:00.000Z', text: 'Two builds recovered' },
   });
@@ -76,7 +77,11 @@ test('a check opens its own transcript from Home and Chats even after it sleeps'
           loaded: true,
           installed: true,
           runs: [
-            run('latest', 15, { status: 'done', result: { session: check.id, check: 'started' } }),
+            run('latest', 15, {
+              rule: { name: 'morning-digest', bot: 'old-name', run: 'ask' },
+              status: 'done',
+              result: { session: check.id, check: 'started' },
+            }),
           ],
         }),
     },

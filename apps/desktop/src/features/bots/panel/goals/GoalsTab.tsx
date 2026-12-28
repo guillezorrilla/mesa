@@ -15,7 +15,7 @@ import { MOVES } from './moves';
 import { RemoveGoalDialog } from './RemoveGoalDialog';
 
 /** What the bot works toward: the first goal open, the next ones a line, the rest folded away. */
-export function GoalsTab({ work }: { work: BotWork }) {
+export function GoalsTab({ work }: { work: Pick<BotWork, 'bot' | 'detail' | 'refresh'> }) {
   const { name } = work.bot;
   const run = useRun();
   const { act, acting } = useAct();

@@ -10,10 +10,11 @@ import { useDefaultAgent } from '@/features/models/useDefaultAgent';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { AdvisesField } from '../advisor/AdvisesField';
 import { AdvisorField } from '../advisor/AdvisorField';
+import { AdvisorModeField } from '../advisor/AdvisorModeField';
 import { botLabel, botName } from '../botName';
 import { ModelFields } from './ModelFields';
 import { MODES, widened } from './modes';
-import { SettingLine, WidenWarning } from './SettingLine';
+import { SettingLine, Waits, WidenWarning } from './SettingLine';
 import { SkillsField } from './SkillsField';
 import type { BotDraft } from './useBotChange';
 
@@ -234,10 +235,42 @@ export function BotSettings(props: {
             }
           />
         )}
+        {words.advisorMode && (
+          <div className="space-y-2">
+            <AdvisorModeField
+              mode={words.advisorMode}
+              onChange={(advisorMode) => edit({ advisorMode })}
+            />
+            {waits('advisorMode') && <Waits />}
+            {widens('advisorMode') &&
+              warning(
+                'Team lead can assign work',
+                'The advisor can direct workers on authorized tasks in the projects it advises.',
+              )}
+          </div>
+        )}
+        {props.advisor?.advisorLines !== undefined && (
+          <SettingLine
+            label="Review limit"
+            htmlFor="bot-advisor-lines"
+            hint="How many changed lines it can sign off on its own."
+            control={
+              <Input
+                id="bot-advisor-lines"
+                type="number"
+                required
+                min={1}
+                className="w-28"
+                value={words.advisorLines}
+                onChange={(e) => edit({ advisorLines: e.target.value })}
+              />
+            }
+          />
+        )}
         {props.advisor && (
           <AdvisesField
             id="bot-advises"
-            mode={props.advisor.advisorMode}
+            mode={words.advisorMode || undefined}
             value={words.advises}
             project={words.project || undefined}
             projects={(props.projects ?? []).map(({ name }) => name)}

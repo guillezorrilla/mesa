@@ -61,13 +61,13 @@ Ticket triage checks for changes at 09:00 by default. The first check records a 
 
 ## Check conversations
 
-Each dispatch, including Run now, starts a fresh conversation with the bot's purpose, permissions, model and tools. It shares the bot's checkout and sends one prompt. Home stays available for questions. The next dispatch puts the previous idle check for that rule to sleep, preserving its transcript. A check waiting for input or working with a worker keeps its place. Only a separate worker for a fix needs its own worktree.
+Each dispatch, including Run now, starts a fresh Chat conversation, even when Home uses Terminal. This lets an unattended check accept its first prompt without a terminal wake hook. The check runs with the bot's purpose, permissions, model and tools. It shares the bot's checkout and sends one prompt. Home stays available for questions. The next dispatch puts the previous idle check for that rule to sleep, preserving its transcript. A check waiting for input or working with a worker keeps its place. Only a separate worker for a fix needs its own worktree.
 
 Home lists the latest check for each rule. Chats lists previous runs. In `mesa automations status --json`, a check has `result.check` and `result.session`. Match the run ID to `automation.run` in `mesa sessions --bots --json`.
 
 ## Edit a monitor
 
-In **Edit bot**, look under **Schedule and connectors** for the source and timing. Choose **Edit monitor** to change sources, scope, connection, response, schedule or permission. You can jump directly to timing on a valid saved monitor. Schedule controls save separately from the bot settings. Switching an existing source to **Read status first** requires the scoped credential described above.
+In **Edit bot**, look under **Schedule and connectors** for the source and timing. Choose **Edit monitor** to change sources, scope, connection, response, schedule or permission. Choose **Edit schedule** to go straight to timing on a saved monitor. Schedule controls save separately from the bot settings. Switching an existing source to **Read status first** requires the scoped credential described above.
 
 ## Add another monitor
 

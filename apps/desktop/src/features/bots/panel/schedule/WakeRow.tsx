@@ -43,7 +43,7 @@ export function WakeRow(props: {
   const failed = on && runs.last?.status === 'failed';
   const off = useBotsContext()?.off;
   const shown = !!props.edit || !on || failed;
-  const value = failed ? `Failed ${shortAgo(runs.last?.at ?? '', now)}` : props.when;
+  const value = failed && !props.edit ? `Failed ${shortAgo(runs.last?.at ?? '', now)}` : props.when;
   return (
     <li className="group/wake relative">
       <HomeRow

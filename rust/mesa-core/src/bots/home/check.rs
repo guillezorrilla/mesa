@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::automations::{holder::WAITING, to_bot};
-use crate::bots::{crew, note, store};
+use crate::bots::{crew, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::{end::stop::put_to_sleep, input::send};
@@ -23,14 +23,28 @@ pub(crate) fn ask(
         }
         let rule = &run["rule"]["name"];
         retire(call, name, rule)?;
-        let body = note::body(&config, name)?;
-        let purpose = note::text::purpose(&body);
-        let prompt = format!(
-            "You are {name}, running one monitor check. Leave the shared checkout unchanged. Use mesa bots items {name} to check prior findings. Use mesa bots items add {name} with --done for a new incident when permitted. Your purpose:\n{purpose}\n\n{text}"
-        );
+        let brief = super::brief::check(&config, bot)?;
+        let prompt = format!("{brief}\n\n{text}");
         let origin = json!({"rule": rule, "run": run["id"]});
         let check = super::launch(call, config, bot, None, Some(origin))?;
-        super::typed(call, super::input(call, check, false)?, &prompt, flags)
+        let mut asked = super::typed(call, super::input(call, check, false)?, &prompt, flags)?;
+        // Keep a short handoff goal after delivery so the host never sends it as a second prompt.
+        let goal = format!(
+            "Continue {name}'s monitor check for {} using the handoff note. Leave the shared checkout unchanged.",
+            rule.as_str().unwrap_or_default()
+        );
+        if crate::sessions::record::store::edit(&crew::sessions(call), &asked.session, |r| {
+            r.insert("goal".into(), json!(goal));
+            true
+        })
+        .is_none()
+        {
+            asked.sent.warning = crate::sessions::start::launch::join_warnings(
+                asked.sent.warning,
+                Some("Check sent, but its handoff goal could not be saved".into()),
+            );
+        }
+        Ok(asked)
     })
 }
 
@@ -41,20 +55,22 @@ fn retire(call: &Call, name: &str, rule: &Value) -> Result<(), Failure> {
         r["bot"] == name && r["automation"]["rule"] == *rule && r.get("sleeping").is_none()
     });
     for check in checks {
+        let id = check["id"].as_str().unwrap_or_default();
+        let rows = crew::board(call)?;
+        let waiting = || Failure::new(WAITING, format!("waiting for {name}'s monitor check {id}"));
+        if crew.at_work_under(id, &rows) {
+            return Err(waiting());
+        }
         if !super::is_up(call, check)? {
             crate::bots::record::remove::stop(call, check)?;
             continue;
         }
-        let id = check["id"].as_str().unwrap_or_default();
-        let rows = crew::board(call)?;
         let row = rows.iter().find(|row| row["id"] == id);
-        let waiting = || Failure::new(WAITING, format!("waiting for {name}'s monitor check {id}"));
         let row = row.ok_or_else(waiting)?;
         let state = &row["lastState"];
         let over = matches!(state["state"].as_str(), Some("failed" | "done"))
             && !to_bot::just_asked(check, row);
         if (!over && to_bot::busy(check, Some(row), to_bot::threshold(call)?).is_some())
-            || crew.at_work_under(id, &rows)
             || !put_to_sleep(call, &crew::sessions(call), id, |now| {
                 to_bot::unused(now, &state["at"])
             })

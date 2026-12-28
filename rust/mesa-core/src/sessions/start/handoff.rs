@@ -74,9 +74,10 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         let name = bot["name"].as_str().unwrap_or_default();
         return refuse(format!(
             "{name} has one {}, so it cannot be kept beside its successor",
-            match from.contains_key("slack") {
-                true => "session for each Slack thread",
-                false => "Home",
+            match (from.contains_key("slack"), from.contains_key("automation")) {
+                (_, true) => "active check for each monitor",
+                (true, _) => "session for each Slack thread",
+                _ => "Home",
             }
         ));
     }
@@ -109,7 +110,15 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "session {id} has no goal for a successor to start from; open one with mesa open --goal"
         ));
     };
-    let goal = match bot.as_ref().filter(|_| !from.contains_key("automation")) {
+    let goal = match &bot {
+        Some(bot) if from.contains_key("automation") => {
+            match crate::bots::home::brief::check(&ctx.config, bot) {
+                Ok(brief) => {
+                    format!("{brief}\n\nContinue the monitor check using the handoff note.")
+                }
+                Err(failure) => return Some(failure.answer(json)),
+            }
+        }
         Some(bot) => {
             match crate::bots::home::brief::goal(call, &ctx.config, bot, from.contains_key("slack"))
             {

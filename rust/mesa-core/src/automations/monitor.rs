@@ -110,6 +110,8 @@ fn read_source(text: &mut String, row: &Value) {
     text.push('\n');
 }
 
+/// Bound combined status excerpts for cost. Checks use Chat, so terminal message limits
+/// never invalidate a stored rule or its history as the bot brief changes.
 pub(super) fn fits(rule: &Value, trigger: &Value) -> bool {
     prompt(rule, trigger).encode_utf16().count() <= crate::sessions::input::queue::CONTEXT_CHARS
 }

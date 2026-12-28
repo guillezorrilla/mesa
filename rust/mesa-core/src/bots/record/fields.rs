@@ -33,6 +33,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("showInSessions", NOW),
     ("advisor", NOW),
     ("advisorChecks", NOW),
+    ("advisorMode", NEXT),
     ("advisorLines", NOW),
     ("advises", NOW),
     ("asks", NOW),
@@ -149,6 +150,14 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 return Err(Failure::usage(message));
             }
         },
+        "advisorMode"
+            if !record.contains_key("advisorMode")
+                || !crate::bots::advisor::mode::MODES.contains(&text) =>
+        {
+            return Err(Failure::usage(
+                "advisorMode takes questions, plans or lead on a session advisor",
+            ));
+        }
         "advisorLines" => match text.parse::<u64>() {
             Ok(lines) if lines > 0 => json!(lines),
             _ => {
@@ -227,6 +236,9 @@ pub(crate) fn widened(was: &Value, next: &Value) -> Vec<&'static str> {
         if rank(now) > rank(chosen) || now == READ && chosen == "edits" {
             widened.push("permissionMode");
         }
+    }
+    if next["advisorMode"] == "lead" && was["advisorMode"] != "lead" {
+        widened.push("advisorMode");
     }
     let limit = |bot: &Value| match bot["maxWorkers"].as_u64() {
         None | Some(0) => u64::MAX,

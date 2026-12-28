@@ -1,13 +1,12 @@
 import type { BotSuggestion } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { BookOpen, Check, History, Pencil } from 'lucide-react';
-import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { MonitorScope } from '@/features/automations/rules/monitors/MonitorScope';
 import { AS_TYPED } from '@/lib/text/asTyped';
 import { AdvisesField } from '../advisor/AdvisesField';
-import { modeLabels } from '../advisor/advisors';
+import { AdvisorModeField } from '../advisor/AdvisorModeField';
 import { AvatarButton } from '../avatar/AvatarPicker';
 import type { Bots } from '../useBots';
 import { longDay } from '../when';
@@ -117,32 +116,10 @@ export function TemplatePanel(props: {
       )}
       <GoalField rows={1} goal={bot.goal} onGoal={(goal) => bot.edit({ goal })} />
       {bot.advisorMode && (
-        <section className="space-y-2">
-          <h3 className="font-semibold text-sm">Advisor mode</h3>
-          <SegmentedControl
-            wide
-            label="Advisor mode"
-            options={[
-              ['questions', modeLabels.questions],
-              ['plans', modeLabels.plans],
-              ['lead', modeLabels.lead],
-            ]}
-            value={bot.advisorMode}
-            onChange={(advisorMode) => bot.edit({ advisorMode })}
-          />
-          <Muted size="xs">
-            {bot.advisorMode === 'questions'
-              ? 'Sessions work independently and ask for a final decision when stuck.'
-              : bot.advisorMode === 'plans'
-                ? 'Answers questions and checks plans before work starts.'
-                : 'Checks plans, assigns work to workers, tracks reports and resolves conflicts.'}
-          </Muted>
-          {bot.advisorMode !== 'questions' && (
-            <Muted size="xs">
-              Claude Code waits for plan approval before editing. Other agents are asked to wait.
-            </Muted>
-          )}
-        </section>
+        <AdvisorModeField
+          mode={bot.advisorMode}
+          onChange={(advisorMode) => bot.edit({ advisorMode })}
+        />
       )}
       {bot.advisor && (
         <AdvisesField

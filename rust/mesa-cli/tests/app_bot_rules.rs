@@ -522,11 +522,16 @@ fn monitor_skips_unchanged_checks() {
     assert_eq!(shown["data"]["rules"][0]["monitorStats"], data);
 
     let live = with_claude();
+    live.json(
+        &["config", "set", "sessions.botView", "terminal", "--json"],
+        &[],
+    );
     watch(&live, json!([row]));
     build(&live, 8, "FAILURE", 0);
     let first = monitor_tick(&live, 0);
     assert_eq!(first[0]["status"], "done", "{first}");
     let id = first[0]["result"]["session"].as_str().unwrap();
+    assert_eq!(common::bots::record(&live, id)["view"], "structured");
     let typed = format!("typed-{id}");
     assert!(once(&live, &typed, "#8 FAILURE").contains("#8 FAILURE"));
     hook(&live, id, "Stop");
@@ -552,6 +557,21 @@ fn monitor_skips_unchanged_checks() {
         assert_eq!(checks.len(), count);
         assert_eq!(stats(&live)["dispatchedTurns"], count);
     }
+    let last = checks.last().unwrap();
+    live.write("note.md", "Continue checking the unstable build.");
+    let note = live.home.join("note.md").display().to_string();
+    let next = live.json(&["handoff", last, "--note", &note, "--json"], &[]);
+    let successor = common::bots::record(&live, next["data"]["to"].as_str().unwrap());
+    assert_eq!(
+        successor["automation"],
+        common::bots::record(&live, last)["automation"]
+    );
+    assert!(
+        successor["goal"]
+            .as_str()
+            .unwrap()
+            .contains("Continue the monitor check")
+    );
     let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
     assert!(shown["data"]["home"].is_null());
     assert!(!live.read(LEDGER).contains("secret"));

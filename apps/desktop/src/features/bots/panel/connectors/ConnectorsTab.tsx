@@ -35,7 +35,7 @@ const isNotYet = (place: BotPlace): place is BotPlace & BotPlaceGap =>
   place.state !== 'ready' && place.state !== 'cannot';
 
 /** Where the bot can be asked beside its chat: Slack, and every Source and forge that can ask. */
-export function ConnectorsTab({ work }: { work: BotWork }) {
+export function ConnectorsTab({ work }: { work: Pick<BotWork, 'bot' | 'detail' | 'refresh'> }) {
   const { bot, detail, refresh } = work;
   const { change, acting } = useChange(refresh);
   const scheduler = useScheduler();
