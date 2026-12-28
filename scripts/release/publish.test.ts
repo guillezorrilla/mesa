@@ -26,7 +26,14 @@ it.each(['1.2.3', '1.2.3-beta.1'])(
       `case "$2 $3" in
     "view beta") echo true ;;
     "view $TAG") echo "$INVENTORY" ;;
-    "download $TAG") echo '{"version":"${version}"}' >release/dist/latest.json ;;
+    "download $TAG")
+      cd release/dist
+      mkdir -p public
+      for file in *.sig; do echo original >"public/$file"; done
+      jq '(.platforms[].signature) = "original"' latest.json >public/latest.json
+      if [ "$BAD" = manifest ]; then echo '{"version":"${version}"}' >public/latest.json; fi ;;
+    "repos/guillezorrilla/mesa/releases/latest --jq")
+      if [ "$BAD" = latest ]; then echo v1.2.2; else echo "$TAG"; fi ;;
     *) echo "$2 $3" >> "$HOME/writes" ;;
   esac`,
     );
@@ -41,7 +48,7 @@ it.each(['1.2.3', '1.2.3-beta.1'])(
     for (const file of files) writeFileSync(join(dist, file), 'invented');
     const writes = join(cwd, 'writes');
     writeFileSync(writes, '');
-    const retry = (names: string[]) =>
+    const retry = (names: string[], bad = '') =>
       spawnSync('sh', ['scripts/release/publish.sh'], {
         cwd,
         encoding: 'utf8',
@@ -52,6 +59,7 @@ it.each(['1.2.3', '1.2.3-beta.1'])(
           GITHUB_ACTIONS: 'true',
           GITHUB_REPOSITORY: 'guillezorrilla/mesa',
           TAG: `v${version}`,
+          BAD: bad,
           RELEASE_READ_TOKEN: 'invented',
           INVENTORY: JSON.stringify({
             isDraft: false,
@@ -63,6 +71,11 @@ it.each(['1.2.3', '1.2.3-beta.1'])(
     const missing = retry(assets.slice(1));
     expect(missing.status).not.toBe(0);
     expect(missing.stderr).toContain('incomplete assets');
+    const broken = retry(assets, version.includes('-') ? 'manifest' : 'latest');
+    expect(broken.status).not.toBe(0);
+    expect(broken.stderr).toContain(
+      version.includes('-') ? 'invalid public manifest' : 'not latest',
+    );
     expect(readFileSync(writes, 'utf8')).toBe('');
     const complete = retry(assets);
     expect(complete.status, complete.stderr).toBe(0);
