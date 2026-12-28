@@ -110,6 +110,10 @@ fn read_source(text: &mut String, row: &Value) {
     text.push('\n');
 }
 
+pub(super) fn fits(rule: &Value, trigger: &Value) -> bool {
+    prompt(rule, trigger).encode_utf16().count() <= crate::sessions::input::queue::CONTEXT_CHARS
+}
+
 /// External text never supplies the instructions or the action. A relay file only wakes the bot.
 pub(super) fn prompt(rule: &Value, trigger: &Value) -> String {
     let monitor = &rule["monitor"];

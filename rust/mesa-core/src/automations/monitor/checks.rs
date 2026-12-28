@@ -1,6 +1,6 @@
 //! Read once before the ledger lock. Compare and queue together under the lock.
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{provider, sources};
 use crate::shared::hash::sha256;
@@ -10,7 +10,7 @@ pub(crate) struct Batch {
     readings: HashMap<String, provider::Reading>,
 }
 
-fn key(bot: &Value, rule: &Value) -> String {
+pub(crate) fn key(bot: &Value, rule: &Value) -> String {
     sha256(
         json!([bot["id"], rule["project"], rule["name"]])
             .to_string()
@@ -26,11 +26,15 @@ fn account(key: &str, row: &Value) -> String {
     )
 }
 
-pub(crate) fn direct(rule: &Value) -> bool {
-    rule["when"] == "cron"
-        && sources(&rule["monitor"])
-            .iter()
-            .any(|s| s["check"] == "status")
+pub(crate) fn method(rule: &Value) -> &'static str {
+    let rows = sources(&rule["monitor"]);
+    if rule["when"] != "cron" || !rows.iter().any(|s| s["check"] == "status") {
+        "agent"
+    } else if rows.iter().all(|s| s["check"] == "status") {
+        "status"
+    } else {
+        "mixed"
+    }
 }
 
 pub(crate) fn read(profile: &str, bot: &Value, rule: &Value, now: i64) -> Batch {
@@ -71,15 +75,18 @@ pub(crate) fn observe(
     let seen = ledger.get_mut("observations")?.as_object_mut()?;
     let mut totals = observation(seen, &batch.key)?;
     let mut changes = Vec::new();
-    let mut agent = false;
+    let agent = method(rule) == "mixed";
+    let mut checked = HashSet::new();
     let mut unavailable = false;
     let mut outages = Vec::new();
     for (i, row) in sources(&rule["monitor"]).iter().enumerate() {
         if row["check"] != "status" {
-            agent = true;
             continue;
         }
         let id = account(&batch.key, row);
+        if !checked.insert(id.clone()) {
+            continue;
+        }
         let mut state = observation(seen, &id)?;
         increment(&mut totals, "sourceChecks");
         let reason = match batch.readings.get(&id)? {
@@ -135,20 +142,32 @@ pub(crate) fn observe(
     if !dispatch {
         increment(&mut totals, "skippedCalls");
     }
+    let restored = totals["outage"] == true && !unavailable;
+    totals["outage"] = json!(unavailable);
     totals["lastCheck"] = trigger["at"].clone();
     totals["reason"] = json!(reason);
     seen.insert(batch.key.clone(), json!(totals.to_string()));
     // One failed check per outage feeds the existing Inbox. No dispatch or raw error text.
-    if !outages.is_empty() {
+    if !outages.is_empty() || (restored && !dispatch) {
         let id = crate::receipts::write::ulid(crate::shared::state::now_ms())?;
-        let reason = format!("Monitor unavailable: {}", outages.join(", "));
+        let (status, reason) = if restored {
+            (
+                "skipped",
+                "Status available again, no new change".to_owned(),
+            )
+        } else {
+            (
+                "failed",
+                format!("Monitor unavailable: {}", outages.join(", ")),
+            )
+        };
         ledger.get_mut("runs")?.as_array_mut()?.push(json!({
-            "id":id,"rule":rule,"trigger":trigger,"status":"failed","approved":false,
+            "id":id,"rule":rule,"trigger":trigger,"status":status,"approved":false,
             "endedAt":trigger["at"],"reason":reason
         }));
     }
     if !changes.is_empty() {
-        let summary = changes.join(", ");
+        let summary = format!("{} {}", trigger["at"].as_str()?, changes.join(", "));
         // Keep all observed transitions while the Home waits. Never extend an approved ask.
         if let Some(run) = ledger
             .get_mut("runs")?
@@ -163,12 +182,16 @@ pub(crate) fn observe(
             })
         {
             let prior = run["trigger"]["excerpt"].as_str().unwrap_or_default();
-            run["trigger"]["excerpt"] = json!(if prior.is_empty() {
-                summary
+            let mut combined = run["trigger"].clone();
+            combined["excerpt"] = json!(if prior.is_empty() {
+                summary.clone()
             } else {
                 format!("{prior}; {summary}")
             });
-            return Some(false);
+            if super::fits(rule, &combined) {
+                run["trigger"] = combined;
+                return Some(false);
+            }
         }
         trigger["excerpt"] = json!(summary);
     }
@@ -192,13 +215,11 @@ pub(crate) fn describe(rule: &mut Value, bot: &Value, ledger: &Map<String, Value
             totals[field] = json!(0);
         }
     }
-    let mut agent = false;
-    let mut direct = false;
+    let method = method(rule);
     let mut details = Vec::new();
     for row in sources(&rule["monitor"]) {
         let mut source = json!({"source":row["source"],"scope":row["scope"]});
         if row["check"] == "status" {
-            direct = true;
             let id = account(&key, row);
             let status = saved(&id);
             source["method"] = json!("status");
@@ -209,7 +230,6 @@ pub(crate) fn describe(rule: &mut Value, bot: &Value, ledger: &Map<String, Value
                 source[field] = status[field].clone();
             }
         } else {
-            agent = true;
             source["method"] = json!("agent");
         }
         details.push(source);
@@ -223,13 +243,7 @@ pub(crate) fn describe(rule: &mut Value, bot: &Value, ledger: &Map<String, Value
             .map(|field| field.iter().filter(|v| **v).count())
             .product::<usize>()
     }));
-    totals["method"] = json!(if !direct {
-        "agent"
-    } else if agent {
-        "mixed"
-    } else {
-        "status"
-    });
+    totals["method"] = json!(method);
     totals["sources"] = json!(details);
     let runs = ledger
         .get("runs")
@@ -238,12 +252,17 @@ pub(crate) fn describe(rule: &mut Value, bot: &Value, ledger: &Map<String, Value
         .flatten()
         .filter(|r| {
             let of = &r["rule"];
+            if let Some(saved) = r["result"]["monitorKey"].as_str() {
+                return saved == key;
+            }
             of.get("monitor").is_some()
                 && ["name", "bot", "project"]
                     .iter()
                     .all(|k| of[*k] == rule[*k])
         });
-    if !direct && let Some(last) = runs.clone().rfind(|r| r["trigger"]["kind"] == "cron") {
+    if method == "agent"
+        && let Some(last) = runs.clone().rfind(|r| r["trigger"]["kind"] == "cron")
+    {
         totals["lastCheck"] = last["trigger"]["at"].clone();
         totals["reason"] = json!("requires agent");
     }

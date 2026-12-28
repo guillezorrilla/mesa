@@ -110,7 +110,7 @@ impl Costs {
         // A status check costs a turn only when dispatched, like an event rule.
         let times = match rule["cron"]
             .as_str()
-            .filter(|_| !crate::automations::monitor::checks::direct(rule))
+            .filter(|_| crate::automations::monitor::checks::method(rule) != "status")
         {
             Some(expression) => cron::a_week(expression).unwrap_or_default(),
             // An event rule: as often as it ran in the last 7 days.

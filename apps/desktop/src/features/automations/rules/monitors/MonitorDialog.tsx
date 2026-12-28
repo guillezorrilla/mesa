@@ -152,7 +152,7 @@ export function MonitorDialog(props: MonitorProps) {
             opens: false,
             body: (
               <>
-                {!state.file && (
+                {!state.relay && (
                   <div className="space-y-1">
                     <Label htmlFor="monitor-trigger">Check</Label>
                     <NativeSelect

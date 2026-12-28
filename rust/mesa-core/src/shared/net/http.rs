@@ -228,7 +228,12 @@ pub fn download(url: &str, max: usize, seconds: u64) -> Option<Vec<u8>> {
 
 /// Bounded authenticated status read, without redirects or the user's curl configuration.
 pub fn private_get(url: &str, headers: &[(&str, &str)]) -> Option<Binary> {
-    bytes(options("GET", url, headers, "no-location"), 1 << 20, 8, true)
+    bytes(
+        options("GET", url, headers, "no-location"),
+        1 << 20,
+        8,
+        true,
+    )
 }
 
 /// A public download without redirects or credentials from the person's curl configuration.

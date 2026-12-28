@@ -559,7 +559,7 @@ fn monitor_preserves_coverage() {
     let (id, _) = chat(&live);
     hook(&live, &id, "UserPromptSubmit");
     build(&live, 3, "FAILURE", 1);
-    e2e(&live, 3);
+    e2e(&live, 4);
     let issue = |sub: &str, stamp: usize| json!([{"id":"issue-secret","status":"unresolved","substatus":sub,"lastSeen":stamp}]);
     answer(&live, "Sentry", issue("new", 1));
     answer(
@@ -585,6 +585,9 @@ fn monitor_preserves_coverage() {
     ] {
         assert!(typed.contains(evidence), "{typed}");
     }
+    assert!(
+        typed.contains("2026-03-10T23:45:00.000Z") && typed.contains("2026-03-11T00:00:00.000Z")
+    );
     assert_eq!(typed.matches("unresolved issues").count(), 2);
     hook(&live, &id, "Stop");
     answer(&live, "Sentry", issue("regressed", 3));
@@ -614,6 +617,8 @@ fn monitor_preserves_coverage() {
     assert!(!live.read(LEDGER).contains("secret"));
     assert!(!live.home.join("unexpected").exists());
 
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
+    assert_eq!(shown["data"]["rules"][0]["last"]["status"], "skipped");
     let requests = live.read("reads");
     live.json(&["bots", "pause", "scout", "--json"], &[]);
     assert_eq!(monitor_tick(&live, 103), json!([]));
@@ -630,7 +635,7 @@ fn monitor_preserves_coverage() {
     let changed = monitor_tick(&live, 104);
     assert_eq!(
         changed[0]["trigger"]["excerpt"],
-        "#1 action needed: build #4 FAILURE"
+        "2026-03-11T02:00:00.000Z #1 action needed: build #4 FAILURE"
     );
     assert_eq!(changed[0]["status"], "done");
     hook(&live, &id, "Stop");
@@ -668,8 +673,12 @@ fn monitor_preserves_coverage() {
     assert_eq!(stats(&live)["manualTurns"], 1);
     assert_eq!(stats(&live)["dispatchedTurns"], 4);
 
+    set(&live, &["name", "lookout"]);
+    assert_eq!(stats(&live)["manualTurns"], 1);
+    assert_eq!(stats(&live)["dispatchedTurns"], 4);
+
     let ask = with_claude();
-    let mut guarded = watch(&ask, json!([direct_sources()[0]]));
+    let mut guarded = watch(&ask, json!([direct_sources()[0], direct_sources()[0]]));
     guarded["guardrail"] = json!("ask");
     ask.json(
         &[
@@ -684,6 +693,7 @@ fn monitor_preserves_coverage() {
     build(&ask, 1, "FAILURE", 0);
     assert_eq!(monitor_tick(&ask, 0), json!([]));
     assert_eq!(monitor_tick(&ask, 96), json!([]));
+    assert_eq!(stats(&ask)["sourceChecks"], 2);
     let pending = runs(&ask);
     assert_eq!(pending.as_array().unwrap().len(), 1);
     assert_eq!(pending[0]["status"], "pending");

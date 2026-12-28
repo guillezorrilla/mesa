@@ -161,12 +161,12 @@ fn bitrise(body: &Value, workflow: &str, now: i64) -> Reading {
             continue;
         }
         let problem = match build["status"].as_u64() {
-            Some(0 | 4) => {
+            Some(0) => {
                 running = true;
                 continue;
             }
             Some(1) => false,
-            Some(2 | 3) => true,
+            Some(2..=4) => true,
             _ => return Err(INVALID),
         };
         let slug = build["slug"]
@@ -176,7 +176,7 @@ fn bitrise(body: &Value, workflow: &str, now: i64) -> Reading {
         let number = build["build_number"].as_u64().ok_or(INVALID)?;
         let result = if !problem {
             "passed"
-        } else if build["status"] == 3 {
+        } else if build["status"] == 3 || build["status"] == 4 {
             "aborted"
         } else {
             "failed"

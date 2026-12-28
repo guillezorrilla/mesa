@@ -82,18 +82,18 @@ fn observe(
         let waits = rule["run"] == "ask" && rule["when"] != "asked" && waits(ledger, rule);
         let paused = paused.iter().any(|name| rule["bot"] == name.as_str());
         // One run of a paused bot's rule waits; what happens meanwhile is seen once it is resumed.
-        if waits && (paused || rule.get("monitor").is_some() && !checks::direct(rule)) {
+        if waits && (paused || rule.get("monitor").is_some() && checks::method(rule) == "agent") {
             continue;
         }
         let key = observation_key(rule);
         match rule["when"].as_str()? {
             // A bot still to be asked for the last occurrence is asked once, not once for each.
-            "cron" if waits && !checks::direct(rule) => {}
+            "cron" if waits && checks::method(rule) == "agent" => {}
             "cron" => {
                 if let Some(occurrence) = due(rule, observed_at.as_deref(), now)? {
                     let value = crate::shared::state::iso(occurrence);
                     let mut trigger = json!({"kind": "cron", "at": at, "value": value});
-                    if checks::direct(rule) {
+                    if checks::method(rule) != "agent" {
                         let Some(batch) = monitors.get(rule["name"].as_str()?) else {
                             continue;
                         };
@@ -595,7 +595,7 @@ fn tick(
         .ok_or_else(unobserved)?;
     let mut monitors = HashMap::new();
     let profile = crate::profile::context::current(call);
-    for rule in enabled.iter().filter(|r| checks::direct(r)) {
+    for rule in enabled.iter().filter(|r| checks::method(r) != "agent") {
         if due(rule, before.get("observedAt").and_then(Value::as_str), now)
             .ok_or_else(unobserved)?
             .is_some()
@@ -606,6 +606,17 @@ fn tick(
                 rule["name"].as_str().ok_or_else(unobserved)?.to_owned(),
                 checks::read(&profile, bot, rule, now),
             );
+        }
+    }
+    // An edit or disable during a slow provider read invalidates the frozen work.
+    if !monitors.is_empty() {
+        let path = crate::profile::context::path_of(call, "automations");
+        let current = super::rules::rules(Path::new(&path)).map_err(|e| e.answer(json))?;
+        if enabled
+            .iter()
+            .any(|r| checks::method(r) != "agent" && !current.contains(r))
+        {
+            return Ok(Some(inert()));
         }
     }
     let seen = (
