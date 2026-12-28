@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::bots::crew::Crew;
+use crate::bots::crew::{Crew, is_home, is_over};
 use crate::bots::note::Recorded;
 use crate::bots::proposals::summary::summary;
 use crate::bots::store;
@@ -35,22 +35,23 @@ fn words(proposal: &Value) -> String {
     )
 }
 
-/// The outcome of `proposal` added to the report ledger, for its bot's Home, else for the session
-/// that proposed it; why not, when it could not be.
+/// The outcome of `proposal` added to the report ledger, for the session that proposed it while that
+/// has not ended, else for its bot's Home; why not, when it could not be.
 pub(crate) fn tell(call: &Call, proposal: &Value) -> Result<(), String> {
     let unkept = || "its bot could not be told: the report was not kept".to_owned();
     let crew = Crew::load(call).map_err(|failure| failure.message)?;
     let bots = store::list(call).map_err(|failure| failure.message)?;
     let bot = store::by_id(&bots, &proposal["bot"]);
-    let home = bot
-        .and_then(|b| crew.home(b["name"].as_str()?))
-        .map_or(&proposal["session"], |home| &home["id"]);
+    let by = proposal["session"].as_str().unwrap_or_default();
+    let session = bot
+        .and_then(|b| crew.asker(b["name"].as_str()?, by))
+        .map_or(&proposal["session"], |r| &r["id"]);
     let id = proposal["id"].as_str().unwrap_or_default();
     let at = &proposal["answeredAt"];
     let report = json!({
         "id": format!("proposal:{id}:{}", at.as_str().unwrap_or_default()),
-        "parent": home,
-        "child": home,
+        "parent": session,
+        "child": session,
         "childName": format!("proposal {id}"),
         "kind": "gate",
         "at": at,
@@ -62,16 +63,27 @@ pub(crate) fn tell(call: &Call, proposal: &Value) -> Result<(), String> {
     changed(call, |pending| ledger::add_report(&pending, report)).ok_or_else(unkept)
 }
 
-/// The outcomes `bot` has not read yet, for its new Home `session` to read.
+/// The outcomes `bot` has not read yet, for its new Home `session` to read, but for those another
+/// session of it that has not ended waits for.
 pub(crate) fn follow(call: &Call, bot: &Value, session: &str) {
     let file = crate::profile::context::path_of(call, "reports");
     if !Path::new(&file).exists() {
         return;
     }
+    let Ok(crew) = Crew::load(call) else {
+        return;
+    };
+    let waits = |id: &Value| {
+        let record = id.as_str().and_then(|id| crew.record(id));
+        record.is_some_and(|r| !is_over(r) && !is_home(r))
+    };
     // A ledger that does not read loses the Home only these reports.
     let _ = changed(call, |mut pending| {
         for report in &mut pending {
-            if report.get("proposal").is_some() && report["bot"] == bot["id"] {
+            if report.get("proposal").is_some()
+                && report["bot"] == bot["id"]
+                && !waits(&report["parent"])
+            {
                 report["parent"] = json!(session);
                 report["child"] = json!(session);
             }

@@ -26,7 +26,7 @@ const CLOSED: &[&str] = &[
     "restricted_action",
 ];
 
-/// The ask `id`, typed into its bot's Home and not answered, when this session may answer it.
+/// The ask `id`, typed into its thread's session and not answered, when this session may answer it.
 fn mine(call: &Call, file: &Path, id: &str) -> Result<Value, Failure> {
     let unknown = || Failure::new("unknown_ask", format!("no ask {id}; see mesa slack asks"));
     let mention = asks::find(file, id)

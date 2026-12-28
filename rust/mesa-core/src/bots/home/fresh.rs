@@ -24,7 +24,7 @@ pub(crate) fn fresh(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
         crate::sessions::ops::archived(call, old)?;
     }
     let config = crate::profile::config::opened(call)?;
-    let new = home::start(call, config, bot)?;
+    let new = home::start(call, config, bot, None)?;
     let id = new.record["id"].as_str().unwrap_or_default();
     let mut data = json!({"bot": name, "session": id, "archived": old});
     let mut said = format!("{name} starts fresh in session {id}");

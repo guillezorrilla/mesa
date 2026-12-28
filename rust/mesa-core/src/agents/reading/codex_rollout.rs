@@ -24,11 +24,9 @@ pub struct Turn {
 /// thread when the log cut a long path.
 pub fn file(payload: &Value) -> Option<PathBuf> {
     let path = payload["transcript_path"].as_str()?;
-    let named = match path.strip_prefix("~/") {
-        Some(rest) => Path::new(&crate::profile::context::home()).join(rest),
-        None => PathBuf::from(path),
-    };
-    if named.exists() {
+    let home = crate::profile::context::home();
+    let named = crate::shared::text::redact::kept_path(path, &home);
+    if let Some(named) = named.filter(|file| file.exists()) {
         return Some(named);
     }
     crate::usage::readers::transcript("codex", payload["session_id"].as_str()?)?

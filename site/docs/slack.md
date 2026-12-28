@@ -14,7 +14,7 @@ Use a Slack mention to ask a bot a question in its project. The Slack app belong
 
 Mention the installed app, then the bot's name and a complete request. For example, **@Mesa scout Which files import station IDs? Please read only.** Scout receives the mention, so include any context from earlier messages.
 
-Watch the bot's Home chat in Mesa. If another turn is running, the request waits. Look for the reply in the original Slack thread.
+In Mesa, watch the chat the bot opens for that thread, listed under the bot. Later mentions in the thread go to the same chat, one at a time. A bot has up to three such chats awake at once, and one not used for three days sleeps until the next mention. Look for the reply in the original Slack thread.
 
 ## Allow a teammate
 

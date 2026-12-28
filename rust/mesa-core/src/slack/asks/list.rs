@@ -4,15 +4,17 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
+use crate::bots::crew::Crew;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::slack::asks::{all, bot_name};
+use crate::slack::asks::{all, bot_name, threads};
 use crate::slack::mentions::{self, channel, thread};
 use crate::slack::people::names::{label, person};
 use crate::slack::settings;
 
-/// An ask as `mesa slack asks --json` gives it: never its words.
-fn row(slack: &Value, bots: &[Value], mention: &Value) -> Value {
+/// An ask as `mesa slack asks --json` gives it: never its words. `session` is the one it was typed
+/// into, `threadSession` the one its thread has now.
+fn row(slack: &Value, bots: &[Value], crew: &Crew, mention: &Value) -> Value {
     let ask = &mention["ask"];
     let user = mention["user"].as_str().unwrap_or_default();
     let mut row = json!({
@@ -30,6 +32,10 @@ fn row(slack: &Value, bots: &[Value], mention: &Value) -> Value {
             row[key] = value.clone();
         }
     }
+    let bot = bot_name(bots, mention).unwrap_or_default();
+    if let Some(session) = crew.chat(&bot, &threads::at(mention)) {
+        row["threadSession"] = session["id"].clone();
+    }
     row
 }
 
@@ -37,8 +43,13 @@ fn row(slack: &Value, bots: &[Value], mention: &Value) -> Value {
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let slack = settings::connected(call)?;
     let bots = crate::bots::store::list(call)?;
+    let crew = Crew::load(call)?;
     let asks = all(&mentions::file(call));
-    let rows: Vec<Value> = asks.iter().rev().map(|m| row(&slack, &bots, m)).collect();
+    let rows: Vec<Value> = asks
+        .iter()
+        .rev()
+        .map(|m| row(&slack, &bots, &crew, m))
+        .collect();
     let text = |v: &Value| v.as_str().unwrap_or("-").to_owned();
     let cells: Vec<Vec<String>> = rows
         .iter()

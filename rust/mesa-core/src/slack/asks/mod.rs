@@ -7,6 +7,7 @@ pub mod hand;
 pub mod list;
 pub mod prompt;
 pub mod refusal;
+pub mod threads;
 pub mod unanswered;
 
 use std::path::Path;
@@ -16,9 +17,9 @@ use serde_json::{Map, Value, json};
 use crate::shared::state;
 use crate::slack::mentions;
 
-/// Not typed yet: its bot's Home is busy.
+/// Not typed yet: its thread's session is busy, or there is no place for one.
 pub(crate) const QUEUED: &str = "queued";
-/// Typed into the Home, and not answered.
+/// Typed into its thread's session, and not answered.
 pub(crate) const SENT: &str = "sent";
 pub(crate) const ANSWERED: &str = "answered";
 pub(crate) const FAILED: &str = "failed";

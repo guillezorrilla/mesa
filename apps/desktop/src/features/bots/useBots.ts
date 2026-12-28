@@ -26,6 +26,19 @@ export function homeOf(name: string, sessions: readonly TreeRow[]) {
   return homes.find((row) => !exited(row)) ?? homes[0];
 }
 
+/** The session of each Slack thread the bot `name` answers in, the last used first. */
+export function threadsOf(name: string, sessions: readonly TreeRow[]) {
+  const newest = new Map<string, BotSession>();
+  for (const row of sessions) {
+    if (!row.managed || row.bot !== name || !row.slack) continue;
+    const key = `${row.slack.channel} ${row.slack.thread}`;
+    const other = newest.get(key);
+    // A handoff or a resume leaves the one before it with the same thread.
+    if (!other || other.startedAt < row.startedAt) newest.set(key, row);
+  }
+  return [...newest.values()].sort((a, b) => b.lastState.at.localeCompare(a.lastState.at));
+}
+
 const NONE: readonly Bot[] = [];
 
 /**

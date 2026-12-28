@@ -15,7 +15,7 @@ For the guided setup, open **Connectors > Slack > Connect** and follow [Connect 
 1. Run `mesa slack manifest --link` and use the link to create your own Slack app. Install it in the workspace. Create an app-level token with **connections:write** and copy the bot token from OAuth & Permissions.
 2. Copy your Slack member ID from your profile. Run `mesa slack connect --me YOUR_MEMBER_ID` on the Mac that will run your bot. Paste the two tokens only at the hidden prompts. Mesa checks them and saves them in Keychain.
 3. Invite the app into a channel. Mention the app, then the bot name, as in **@Mesa scout Why did forecasts disappear after the deploy?** Include the details in the mention. The app cannot read the rest of the thread.
-4. Check `mesa slack status` if nothing arrives. Keep the Mac awake. The bot answers in the thread after its Home chat is free.
+4. Check `mesa slack status` if nothing arrives. Keep the Mac awake. Each thread gets a chat of its own under the bot, and the bot answers in the thread.
 
 ## Choose who can ask
 

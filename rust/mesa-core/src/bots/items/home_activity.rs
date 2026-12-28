@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::bots::crew::Crew;
+use crate::bots::crew::{Crew, is_home};
 use crate::bots::items::view;
 use crate::bots::{items, store};
 use crate::cli::dispatch::Call;
@@ -23,7 +23,7 @@ pub(crate) fn of(
     messages: &[Value],
     more: bool,
 ) -> Result<Option<Vec<Value>>, Failure> {
-    let Some(name) = record["bot"].as_str() else {
+    let Some(name) = record["bot"].as_str().filter(|_| is_home(record)) else {
         return Ok(None);
     };
     let Ok(bot) = store::get(call, name) else {

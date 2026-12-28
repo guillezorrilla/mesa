@@ -1,4 +1,4 @@
-//! `mesa bots pause` and `resume`: a bot's Home stopped mid-turn, with its workers when asked, and
+//! `mesa bots pause` and `resume`: a bot's Home and Slack threads stopped mid-turn, with its workers when asked, and
 //! kept from starting anything until it is resumed, when it gets what waited (bots/home/held.rs).
 
 use std::process::ExitCode;
@@ -84,24 +84,28 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
         let row = rows.iter().find(|row| row["id"] == r["id"]);
         row.unwrap_or(r).clone()
     };
-    let home = crew.home(name);
     let mut stopped = Vec::new();
+    // Not kept for the resume, as the Home did none of it.
+    let mut threads = Vec::new();
     let mut warnings = Vec::new();
-    if let Some(home) = home
+    let chats = crew.live(name).into_iter().filter(|r| r["bot"] == name);
+    for chat in chats
         .map(now)
-        .filter(|h| h["lastState"]["state"] == "working")
+        .filter(|r| r["lastState"]["state"] == "working")
     {
         // shortcut: a prompt its agent queued before the pause starts a turn after this one; stop
         // it again here if bots are ever left working by that.
-        match crate::sessions::ops::interrupt_turn(call, &home) {
-            Ok(()) => stopped.push(json!({"session": home["id"], "what": "turn"})),
+        match crate::sessions::ops::interrupt_turn(call, &chat) {
+            Ok(()) if crew::is_home(&chat) => {
+                stopped.push(json!({"session": chat["id"], "what": "turn"}));
+            }
+            Ok(()) => threads.push(json!({"session": chat["id"], "what": "thread"})),
             Err(why) => warnings.push(format!("its turn was not stopped: {why}")),
         }
     }
     if workers {
-        let of_home = |r: &Value| home.is_some_and(|h| h["id"] == r["id"]);
         for worker in crew.live(name) {
-            if of_home(worker) || send::waiting(&now(worker)) {
+            if worker["bot"] == name || send::waiting(&now(worker)) {
                 continue;
             }
             match crate::bots::record::remove::stop(call, worker) {
@@ -155,6 +159,13 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
         (true, n) => format!("paused, its turn and {n} workers stopped"),
         (false, n) => format!("paused, {n} workers stopped"),
     };
+    if !threads.is_empty() {
+        said.push_str(&format!(
+            "; turns stopped in Slack threads: {}",
+            threads.len()
+        ));
+    }
+    stopped.extend(threads);
     if !running.is_empty() {
         said.push_str(&format!("; {} workers carry on", running.len()));
     }

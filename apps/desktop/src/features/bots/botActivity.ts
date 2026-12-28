@@ -9,13 +9,13 @@ import {
   reportedState,
   waitingForInput,
 } from '@mesa/core/browser';
-import { type BotSession, homeOf } from './useBots';
+import { type BotSession, homeOf, threadsOf } from './useBots';
 import { since } from './when';
 
 /** What a bot's badge says, most pressing first. */
 export type BotState = 'needs-you' | 'working' | 'failed' | 'paused' | 'idle';
 
-/** How long a worker that finished stays under its bot. */
+/** How long a worker that finished, or a Slack thread at rest, stays under its bot. */
 const JUST_FINISHED_MS = 60 * 60_000;
 
 export type BotActivity = {
@@ -25,40 +25,42 @@ export type BotActivity = {
   home?: BotSession;
   /** Its running and just-finished workers, oldest first. */
   workers: BotSession[];
-  /** How many of its workers work now. */
+  /** The sessions of its Slack threads that are awake or were just used, the last used first. */
+  threads: BotSession[];
+  /** How many of its workers and Slack threads work now. */
   working: number;
   /** When anything of it last happened; none for a bot never started. */
   lastAt?: string;
 };
 
-/** What `bot` is doing, from its Home session and the workers under it among `sessions`. */
+/** What `bot` is doing, from its Home session, its Slack threads and the workers under them among `sessions`. */
 export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number): BotActivity {
   const mine = sessions.filter(
     (row): row is BotSession => row.managed && row.bot === bot.name && !isInternalSession(row),
   );
   const home = homeOf(bot.name, mine);
+  const shows = (row: BotSession) =>
+    now - Date.parse(row.lastState.at) < JUST_FINISHED_MS || activeSession(row) || recoverable(row);
   const workers = mine
-    .filter(
-      (row) =>
-        !row.home &&
-        (now - Date.parse(row.lastState.at) < JUST_FINISHED_MS ||
-          activeSession(row) ||
-          recoverable(row)),
-    )
+    .filter((row) => !row.home && !row.slack && shows(row))
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-  const all = home ? [home, ...workers] : workers;
+  // One asleep is in the panel's Chats, as they only grow.
+  const threads = threadsOf(bot.name, mine).filter(
+    (row) => shows(row) && (!row.sleeping || now - Date.parse(row.lastState.at) < JUST_FINISHED_MS),
+  );
+  const all = [...(home ? [home] : []), ...workers, ...threads];
   // A session whose item waits already is one thing to settle, not two.
   const counted = bot.needsYou?.sessions ?? [];
   const asking = all.filter((row) => waitingForInput(row) && !counted.includes(row.id));
   const needs = (bot.needsYou?.count ?? 0) + asking.length;
-  const working = workers.filter(atWork).length;
+  const working = [...workers, ...threads].filter(atWork).length;
   const times = all.flatMap((row) => [row.lastState.at, row.lastReply?.at ?? '']);
   const lastAt = times.sort().at(-1) || undefined;
-  const of = { home, workers, working, lastAt };
+  const of = { home, workers, threads, working, lastAt };
   if (needs) return { ...of, state: 'needs-you', line: needsYou(needs, bot) };
   if (working) return { ...of, state: 'working', line: `${working} working` };
   if (home && atWork(home)) return { ...of, state: 'working', line: 'Working' };
-  const failed = failure(home, workers);
+  const failed = failure(home, workers, threads);
   if (failed) return { ...of, state: 'failed', line: failed };
   if (bot.paused)
     return { ...of, state: 'paused', line: `Paused since ${since(bot.paused.at, now)}` };
@@ -99,8 +101,12 @@ export const runningWorkers = ({ workers }: BotActivity) => workers.filter(activ
 
 const atWork = (row: BotSession) => activeSession(row) && row.lastState.state === 'working';
 
-/** What failed: the chat itself, or a worker the chat has said nothing since. */
-function failure(home: BotSession | undefined, workers: readonly BotSession[]) {
+/** What failed: the chat itself, a worker the chat has said nothing since, or a Slack thread. */
+function failure(
+  home: BotSession | undefined,
+  workers: readonly BotSession[],
+  threads: readonly BotSession[],
+) {
   if (home?.lastState.state === 'failed') return doingNow(home) ?? 'Its chat failed';
   const handled = home?.lastReply?.at ?? '';
   const worker = workers
@@ -108,5 +114,6 @@ function failure(home: BotSession | undefined, workers: readonly BotSession[]) {
       (row) => reportedState(row) === 'failed' && (row.report?.at ?? row.lastState.at) > handled,
     )
     .at(-1);
-  return worker && `Failed: ${crewTitle(worker)}`;
+  const failed = worker ?? threads.find((row) => row.lastState.state === 'failed');
+  return failed && `Failed: ${crewTitle(failed)}`;
 }

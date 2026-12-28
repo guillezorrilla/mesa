@@ -61,17 +61,25 @@ test('a paused bot starts nothing when its row is opened: it offers Resume, or s
 });
 
 test('the open bot unfolds its chat and workers until it is folded, which is remembered', async () => {
-  const threads = [{ channel: 'harbour', text: 'is CI red for you?', at: home.startedAt }];
-  const open = () => show([{ ...scout, threads }, standup], [home, worker]);
+  const thread = managedRow('ffffffff', {
+    bot: 'scout',
+    name: 'Slack: Wren (U0WREN)',
+    slack: { channel: 'C0HARBOUR', thread: '1.1' },
+  });
+  const open = () => show([scout, standup], [home, worker, thread]);
   let { byTestId, views } = await open();
   expect(byTestId('bot-thread').map((row) => row.title)).toEqual([
     'Home chat',
     'Fix the tide clock',
-    '#harbour: is CI red for you?',
+    'Slack: Wren (U0WREN)',
   ]);
   expect(byTestId('bot-thread')[1]?.getAttribute('aria-current')).toBe('page');
   await click(byTestId('bot-thread')[1]);
-  expect(views).toEqual([{ kind: 'session', id: 'bbbbbbbb' }]);
+  await click(byTestId('bot-thread')[2]);
+  expect(views).toEqual([
+    { kind: 'session', id: 'bbbbbbbb' },
+    { kind: 'session', id: 'ffffffff' },
+  ]);
   await click(named('Fold Scout'));
   expect(byTestId('bot-thread')).toHaveLength(0);
   ({ byTestId, views } = await open());

@@ -68,12 +68,16 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "unknown handoff agent {asked}; use claude, codex, or antigravity"
         ));
     }
-    // A bot's Home: its successor is the bot's next Home, started as the bot is now.
+    // A bot's Home or Slack thread: its successor is the bot's next one, started as the bot is now.
     let bot = text("bot").and_then(|name| crate::bots::store::get(call, name).ok());
     if let (true, Some(bot)) = (keep, &bot) {
         let name = bot["name"].as_str().unwrap_or_default();
         return refuse(format!(
-            "{name} has one Home, so it cannot be kept beside its successor"
+            "{name} has one {}, so it cannot be kept beside its successor",
+            match from.contains_key("slack") {
+                true => "session for each Slack thread",
+                false => "Home",
+            }
         ));
     }
     if keep && let Err(failure) = crate::bots::crew::workers::place(call, &from) {
@@ -106,10 +110,13 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         ));
     };
     let goal = match &bot {
-        Some(bot) => match crate::bots::home::brief::goal(call, &ctx.config, bot) {
-            Ok(brief) => brief,
-            Err(failure) => return Some(failure.answer(json)),
-        },
+        Some(bot) => {
+            match crate::bots::home::brief::goal(call, &ctx.config, bot, from.contains_key("slack"))
+            {
+                Ok(brief) => brief,
+                Err(failure) => return Some(failure.answer(json)),
+            }
+        }
         None => goal,
     };
     if !Path::new(&note).exists() {
@@ -263,6 +270,11 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     }
     if let Some(name) = text("bot") {
         fields.insert("bot".into(), json!(name));
+    }
+    if let Some(slack) = from.get("slack") {
+        fields.insert("slack".into(), slack.clone());
+        // Named for who asks, as nothing else may name it: that would be from Slack's words.
+        fields.extend(from.get("name").map(|name| ("name".into(), name.clone())));
     }
     if let Some(reads) = from.get("reads") {
         fields.insert("reads".into(), reads.clone());

@@ -81,7 +81,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
     if ended || agent == "terminal" {
         return not_asleep();
     }
-    // A bot's own Home has no limit to keep to.
+    // A bot's own Home has no limit to keep to, and its Slack threads have their own.
     if found.get("bot").is_none()
         && let Err(failure) = crate::bots::crew::workers::place(call, &found)
     {
@@ -237,12 +237,17 @@ const HOST_WAIT_MS: u64 = 5000;
 pub type Woke = (Map<String, Value>, Option<String>);
 
 /// How long a woken agent has to take input before a send types anyway (WAKE_WAIT_MS, #898).
-const WAKE_WAIT_MS: u64 = 30_000;
+pub(crate) const WAKE_WAIT_MS: u64 = 30_000;
 const POLL_MS: u64 = 250;
 
 /// wake.ts `agentStarted`: whether session `id`'s agent logged a SessionStart at or after
 /// `since` (it takes input) within WAKE_WAIT_MS, reading only the lines appended since each look.
 pub fn agent_started(events: &Path, id: &str, since: &str) -> bool {
+    agent_started_in(events, id, since, WAKE_WAIT_MS)
+}
+
+/// `agent_started` within `wait` ms.
+pub(crate) fn agent_started_in(events: &Path, id: &str, since: &str, wait: u64) -> bool {
     let mut offset = 0;
     let mut waited = 0;
     loop {
@@ -257,7 +262,7 @@ pub fn agent_started(events: &Path, id: &str, since: &str) -> bool {
                 return true;
             }
         }
-        if waited >= WAKE_WAIT_MS {
+        if waited >= wait {
             return false;
         }
         std::thread::sleep(std::time::Duration::from_millis(POLL_MS));

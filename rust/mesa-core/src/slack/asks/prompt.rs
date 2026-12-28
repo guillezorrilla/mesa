@@ -4,7 +4,6 @@ use serde_json::Value;
 
 use crate::bots::asks::prompt::NOT_THE_PERSON;
 use crate::shared::text::untrusted::SLACK_FENCE;
-use crate::slack::default_bot;
 use crate::slack::mentions::channel;
 use crate::slack::people::names::label;
 use crate::slack::posting::escape::unescaped;
@@ -34,7 +33,7 @@ fn asked<'a>(bots: &'a [Value], text: &str, app: &str) -> (Option<&'a Value>, St
     (bot, unescaped(format!("{before} {after}").trim()))
 }
 
-/// The bot `mention` asks and what it asks: the one it names, else the default one.
+/// The bot `mention` names, if any, and what it asks.
 pub(crate) fn words<'a>(
     slack: &Value,
     bots: &'a [Value],
@@ -42,11 +41,10 @@ pub(crate) fn words<'a>(
 ) -> (Option<&'a Value>, String) {
     let text = mention["text"].as_str().unwrap_or_default();
     let app = slack["botUserId"].as_str().unwrap_or_default();
-    let (named, words) = asked(bots, text, app);
-    (named.or_else(|| default_bot::of(slack, bots)), words)
+    asked(bots, text, app)
 }
 
-/// The block typed into the Home for the ask `id`, which `mention` made and `words` word.
+/// The block typed into its thread's session for the ask `id`, which `mention` made and `words` word.
 pub(crate) fn block(slack: &Value, mention: &Value, id: &str, words: &str) -> String {
     let user = mention["user"].as_str().unwrap_or_default();
     let who = label(mention["name"].as_str(), user);

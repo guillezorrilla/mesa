@@ -4,14 +4,14 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, add_warning, say_data};
 use crate::shared::launch_agent::unattended;
-use crate::slack::asks::{check, deliver, hand, unanswered};
+use crate::slack::asks::{check, deliver, hand, threads, unanswered};
 use crate::slack::listener::links::{self, End, Took};
 use crate::slack::listener::{agent, mark};
 use crate::slack::{mentions, settings, tokens};
@@ -110,16 +110,24 @@ fn printed(mention: &Value) -> Value {
 /// How often the asks on their way are looked at.
 const LOOK: Duration = Duration::from_secs(1);
 
+/// How often it is looked whether a thread's session was unused for long enough to close: the app
+/// need not run for it, and nothing else does while no mention comes.
+const CLOSES: Duration = Duration::from_secs(60 * 60);
+
 /// Checks each saved mention in turn, off the loop that acks, and hands an accepted one on; while
-/// none comes, sees to the asks on their way. `saved` says only that there is one to read.
+/// none comes, sees to the asks on their way and to the sessions to close. `saved` says only that there is one to read.
 fn work(call: &Call, file: &Path, saved: &Receiver<()>) {
     let mut open = true;
     let mut said = HashSet::new();
+    let mut closed: Option<Instant> = None;
     loop {
-        let next = match open {
-            true => saved.recv_timeout(LOOK),
-            false => saved.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        };
+        if closed.is_none_or(|at| at.elapsed() >= CLOSES) {
+            if let Err(failure) = threads::close_unused(call, file) {
+                eprintln!("the unused sessions were not closed: {}", failure.message);
+            }
+            closed = Some(Instant::now());
+        }
+        let next = saved.recv_timeout(if open { LOOK } else { CLOSES });
         let mut left = false;
         if next != Err(RecvTimeoutError::Disconnected) {
             for mention in mentions::waiting(file) {

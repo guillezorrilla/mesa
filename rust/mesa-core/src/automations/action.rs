@@ -74,7 +74,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
         (Some(preset), Some(bot)) => Some(wake::prompt(call, bot, preset)),
         // Its ticket is read once the bot can take it.
         (None, Some(bot)) if run["trigger"]["kind"] == "asked" => Some(
-            crate::automations::to_bot::ready(call, bot)
+            crate::automations::to_bot::ready(call, bot, None)
                 .and_then(|()| crate::bots::asks::prompt::text(call, rule, &run["trigger"])),
         ),
         _ => None,
@@ -182,7 +182,7 @@ fn ask(
     decisions: &mut Vec<Value>,
 ) -> Option<Done> {
     let bot = rule["bot"].as_str()?;
-    if let Err(failure) = crate::automations::to_bot::ready(call, bot) {
+    if let Err(failure) = crate::automations::to_bot::ready(call, bot, None) {
         return Some(Err(failure));
     }
     if let Err(failure) = gate(call, rule, approved, text, bot, decisions)? {
@@ -299,6 +299,7 @@ fn open(
         automation: Some(json!({"rule": rule["name"], "run": run["id"]})),
         review: None,
         bot: None,
+        slack: None,
         advisor: None,
         share: None,
     };

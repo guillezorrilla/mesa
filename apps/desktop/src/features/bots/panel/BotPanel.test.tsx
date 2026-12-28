@@ -157,6 +157,25 @@ test("a worker's question of no item is a card too, answered through its parent'
   expect(asked('reports reply')).toHaveLength(1);
 });
 
+test("a question for a Slack thread's session is a card, and one for another session is not", async () => {
+  const slack = { channel: 'C0COVE', thread: '1.1' };
+  const asks = (id: string, parent: string) => ({
+    id,
+    parent,
+    child: 'bbbbbbbb',
+    childName: `${id} worker`,
+    text: 'Safari only?',
+    at: '2026-12-15T09:00:00.000Z',
+  });
+  const questions = [asks('Reef', 'cccccccc'), asks('Dune', 'dddddddd')];
+  await show(
+    { sessions: [home, managedRow('cccccccc', { bot: 'scout', slack }), managedRow('dddddddd')] },
+    { reports: () => envelope({ enabled: true, reports: [], questions }) },
+  );
+  expect(named('Reef worker asks')).toBeDefined();
+  expect(named('Dune worker asks')).toBeUndefined();
+});
+
 test('without a goal it is not proactive; with one, its Heartbeat and check-ins are set in place', async () => {
   const heartbeat = {
     on: true,

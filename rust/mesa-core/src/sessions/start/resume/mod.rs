@@ -82,10 +82,15 @@ pub fn resume(
     let values: Vec<Value> = records.into_iter().map(Value::Object).collect();
     if let Some(bot) = text("bot") {
         let crew = crate::bots::crew::Crew::of(values.clone());
-        if let Some(home) = crew.home(bot).filter(|home| home["id"] != id.as_str()) {
+        let slack = old.get("slack").unwrap_or(&Value::Null);
+        if let Some(now) = crew.chat(bot, slack).filter(|now| now["id"] != id.as_str()) {
             return usage(format!(
-                "{bot} has one Home, and session {} is it now: stop it first",
-                home["id"].as_str()?
+                "{bot} has one {}, and session {} is it now: stop it first",
+                match slack.is_null() {
+                    true => "Home",
+                    false => "session for this Slack thread",
+                },
+                now["id"].as_str()?
             ));
         }
     }
@@ -156,6 +161,7 @@ pub fn resume(
         "forkCut",
         "goal",
         "bot",
+        "slack",
         "reads",
         "parent",
         "worktree",

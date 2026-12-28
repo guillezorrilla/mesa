@@ -162,7 +162,7 @@
   {
     "title": "Bots and Slack / Connect Slack",
     "href": "/docs/bots#connect-slack",
-    "text": "Connect Slack For the guided setup, open Connectors > Slack > Connect and follow Connect Slack. Or use the CLI: Run mesa slack manifest --link and use the link to create your own Slack app. Install it in the workspace. Create an app-level token with connections:write and copy the bot token from OAuth & Permissions. Copy your Slack member ID from your profile. Run mesa slack connect --me YOUR_MEMBER_ID on the Mac that will run your bot. Paste the two tokens only at the hidden prompts. Mesa checks them and saves them in Keychain. Invite the app into a channel. Mention the app, then the bot name, as in @Mesa scout Why did forecasts disappear after the deploy? Include the details in the mention. The app cannot read the rest of the thread. Check mesa slack status if nothing arrives. Keep the Mac awake. The bot answers in the thread after its Home chat is free."
+    "text": "Connect Slack For the guided setup, open Connectors > Slack > Connect and follow Connect Slack. Or use the CLI: Run mesa slack manifest --link and use the link to create your own Slack app. Install it in the workspace. Create an app-level token with connections:write and copy the bot token from OAuth & Permissions. Copy your Slack member ID from your profile. Run mesa slack connect --me YOUR_MEMBER_ID on the Mac that will run your bot. Paste the two tokens only at the hidden prompts. Mesa checks them and saves them in Keychain. Invite the app into a channel. Mention the app, then the bot name, as in @Mesa scout Why did forecasts disappear after the deploy? Include the details in the mention. The app cannot read the rest of the thread. Check mesa slack status if nothing arrives. Keep the Mac awake. Each thread gets a chat of its own under the bot, and the bot answers in the thread."
   },
   {
     "title": "Bots and Slack / Choose who can ask",
@@ -202,7 +202,7 @@
   {
     "title": "Connect Slack / Send a test mention",
     "href": "/docs/slack#send-a-test-mention",
-    "text": "Send a test mention Mention the installed app, then the bot's name and a complete request. For example, @Mesa scout Which files import station IDs? Please read only. Scout receives the mention, so include any context from earlier messages. Watch the bot's Home chat in Mesa. If another turn is running, the request waits. Look for the reply in the original Slack thread."
+    "text": "Send a test mention Mention the installed app, then the bot's name and a complete request. For example, @Mesa scout Which files import station IDs? Please read only. Scout receives the mention, so include any context from earlier messages. In Mesa, watch the chat the bot opens for that thread, listed under the bot. Later mentions in the thread go to the same chat, one at a time. A bot has up to three such chats awake at once, and one not used for three days sleeps until the next mention. Look for the reply in the original Slack thread."
   },
   {
     "title": "Connect Slack / Allow a teammate",
@@ -4542,7 +4542,7 @@
   {
     "title": "Troubleshooting / A bot did not answer",
     "href": "/docs/troubleshooting#a-bot-did-not-answer",
-    "text": "A bot did not answer Open its Home chat. Check for a pending approval, pause or weekly budget limit. For Slack, run mesa slack status. Verify the app is in the channel and the sender is allowed. Mention the app followed by the bot name. A busy bot waits until it is idle."
+    "text": "A bot did not answer Open its Home chat. Check for a pending approval, pause or weekly budget limit. For Slack, run mesa slack status. Verify the app is in the channel and the sender is allowed. Mention the app followed by the bot name. A bot answers up to three Slack threads at once, and one question at a time in each."
   },
   {
     "title": "Troubleshooting / A scheduled run did not start",

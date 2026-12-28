@@ -66,7 +66,7 @@
 | serve | `mesa serve`, the Command server the app reaches the CLI through (ADR-0030, ADR-0032). |
 | sessions | Sessions: their records, the board, starts and ends, input, native conversations, hosts, windows and runs. |
 | shared | Helpers every domain shares: JSON, YAML, TOML and regexes as JavaScript reads them, processes, state files, locks, time, HTTP and the Keychain. |
-| slack | The Slack app bots are asked from (ADR-0040): its manifest, tokens, settings and status, the listener that hears its mentions, the check of who may ask, each ask's way to its bot, and the bot's answer in the thread. |
+| slack | The Slack app bots are asked from (ADR-0040): its manifest, tokens, settings and status, the listener that hears its mentions, the check of who may ask, each ask's way to the session its bot has for the thread, and the bot's answer in the thread. |
 | skills | The skills library: list, sync, keep sections and landing a run's output. |
 | sources | Connected sources (Atlassian, GitHub, Linear, ClickUp, Notion, the web): connections, trees, items and imports. |
 | tasks | Task graphs and decision gates in `tasks.json`. |

@@ -1,5 +1,5 @@
 //! The mentions heard from Slack, in the profile's `slack.json`, each with what became of it. A
-//! mention's text is there only until it is refused, or typed into its bot's Home.
+//! mention's text is there only until it is refused, or typed into its thread's session.
 
 use std::path::{Path, PathBuf};
 
