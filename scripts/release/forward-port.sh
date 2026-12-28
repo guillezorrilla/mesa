@@ -9,45 +9,55 @@ branch="forward-port/$TAG"
 repo=$GITHUB_REPOSITORY
 title="chore(release): carry $TAG back to main"
 body="Review and squash this fix into main. Its release note belongs to $TAG."
+remote_git() { git -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
 
-# Only the fix belongs on main. Use a disposable index so generated versions,
-# signed files and the note from the tagged tree cannot enter the commit.
-scratch=$(mktemp -d)
-trap 'rm -f "$scratch/index" "$scratch/fix"; rmdir "$scratch"' EXIT
-export GIT_INDEX_FILE=$scratch/index
-git diff --binary HEAD^ HEAD -- . ':!changes/' > "$scratch/fix"
+# A push can succeed even when PR creation fails. Reproduce the original commit
+# on its original parent before trusting either a PR or a branch left behind.
 parent=$(git rev-parse refs/remotes/origin/main)
 existing=$(gh api "repos/$repo/pulls?state=all&base=main&head=${repo%/*}:$branch" \
   --jq '.[0] | select(.) | [(.merged_at // .state),.head.sha,.html_url] | @tsv')
 if [[ -n $existing ]]; then
-  # A retry must reproduce the original port even if main has moved since then.
   read -r state head url <<< "$existing"
   [[ $state != closed ]] || { echo "Closed forward port: $url" >&2; exit 1; }
-  metadata=$(gh api "repos/$repo/git/commits/$head" --jq '[.parents[0].sha,.tree.sha] | @tsv')
-  read -r parent previous <<< "$metadata"
+else
+  head=$(remote_git ls-remote --refs origin "refs/heads/$branch" | cut -f1)
+fi
+if [[ -n $head ]]; then
+  [[ $head =~ ^[0-9a-f]{40}$ ]]
+  git cat-file -e "$head^{commit}" 2>/dev/null || remote_git fetch --no-tags origin "$head"
+  parent=$(git show -s --format=%P "$head")
+  [[ $parent =~ ^[0-9a-f]{40}$ ]]
   git merge-base --is-ancestor "$parent" refs/remotes/origin/main
 fi
+
+scratch=$(mktemp -d)
+trap 'rm -f "$scratch/index" "$scratch/fix" "$scratch/want" "$scratch/got"; rmdir "$scratch"' EXIT
+export GIT_INDEX_FILE=$scratch/index
+git diff --binary --no-renames HEAD^ HEAD -- . ':!changes/' > "$scratch/fix"
 git read-tree "$parent"
 if ! git apply --cached --3way "$scratch/fix"; then
-  # Still open a PR so the conflict is visible and can be resolved under review.
-  # HEAD^ may itself be a hotfix. Never include its release note or unrelated files.
+  # Base a conflicting PR on the common ancestor. Earlier hotfixes can change
+  # adjacent lines in the same file. Require identical hunks at identical offsets.
   parent=$(git merge-base HEAD "$parent")
   git read-tree --reset "$parent"
-  git diff --no-renames --name-only -z HEAD^ HEAD -- . ':!changes/' |
-    git --literal-pathspecs restore --source=HEAD --staged --pathspec-from-file=- --pathspec-file-nul
+  git diff --no-renames -U0 HEAD^ HEAD -- . ':!changes/' > "$scratch/fix"
+  git apply --cached --unidiff-zero "$scratch/fix"
+  hunks() { sed -E '/^index /d; s/^(@@ .* @@).*/\1/'; }
+  hunks < "$scratch/fix" > "$scratch/want"
+  git diff --no-renames --cached -U0 "$parent" | hunks > "$scratch/got"
+  cmp "$scratch/want" "$scratch/got"
   body="$body Resolve the conflict with main before merging."
 fi
 tree=$(git write-tree)
-if [[ -n $existing ]]; then
-  [[ $previous == "$tree" ]] ||
-    { echo "Inspect the existing forward port: $url" >&2; exit 1; }
-  echo "$url"
-  exit 0
-fi
 export GIT_AUTHOR_NAME=guillezorrilla GIT_AUTHOR_EMAIL='55284328+guillezorrilla@users.noreply.github.com'
 export GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
 GIT_AUTHOR_DATE=$(git show -s --format=%cI HEAD)
 export GIT_AUTHOR_DATE GIT_COMMITTER_DATE=$GIT_AUTHOR_DATE
 commit=$(git commit-tree "$tree" -p "$parent" -m "$title")
-git -c credential.helper= -c credential.helper='!gh auth git-credential' push origin "$commit:refs/heads/$branch"
+if [[ -n $head ]]; then
+  [[ $head == "$commit" ]] || { echo "Unexpected commit on $branch" >&2; exit 1; }
+  if [[ -n $existing ]]; then echo "$url"; exit 0; fi
+else
+  remote_git push origin "$commit:refs/heads/$branch"
+fi
 gh pr create -R "$repo" --base main --head "$branch" --title "$title" --body "$body"

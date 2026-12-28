@@ -23,7 +23,7 @@ Recheck the tag and publication history after approval and before publishing. St
 
 ## Amendment 2026-12-27, isolated hotfixes
 
-A stable patch may need to exclude pending main changes. Each maintenance branch starts at one published stable. Only the owner creates it. A separate ruleset with no bypass requires an approved squash and both Actions checks. The local command checks private rule evaluations. The workflow independently checks active rules, the exact PR, final approval, successful jobs before merge, identical trees, one parent and the patch version. Release secrets remain behind the tag and owner approval. An old stable without this gate cannot bootstrap itself.
+A stable patch may need to exclude pending main changes. Each maintenance branch starts at one published stable. Only the owner creates it. A separate ruleset with no bypass requires an owner squash and both Actions checks. The owner records the passing project review in the squash with the exact PR head. A sole writer cannot approve their own PR, so the default required GitHub approval count matches main at zero. Keep stricter counts when configured. The local command checks private rule evaluations. The workflow independently checks active rules, the exact PR, owner review record, any required approvals, successful jobs before merge, identical trees, one parent and the patch version. Release secrets remain behind the tag and owner approval. An old stable without this gate cannot bootstrap itself.
 
 A maintenance commit count can be lower than main's. Use 100000 plus the serialized Release workflow run number for the app and CLI on both platforms. Reject superseded runs, including reruns of older numbers. Keep the workflow identity stable.
 

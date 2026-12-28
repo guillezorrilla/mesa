@@ -29,6 +29,7 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
+      published: ${{ steps.inputs.outputs.published }}
       hotfix: ${{ steps.inputs.outputs.hotfix }}
       checksum: ${{ steps.inputs.outputs.checksum }}
     steps:
@@ -49,10 +50,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/release/prepare.mjs
+          if grep -qx published=true "$GITHUB_OUTPUT"; then exit 0; fi
           git diff --binary > version.patch
           sum=$(sha256sum version.patch)
           echo "checksum=${sum%% *}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: steps.inputs.outputs.published != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-inputs-${{ github.sha }}
           path: version.patch
@@ -62,6 +65,7 @@ jobs:
 
   verify:
     needs: prepare
+    if: needs.prepare.outputs.published != 'true'
     # What ci.yml's mac-changed job asks for; GitHub refuses the whole run without it.
     permissions:
       actions: read
@@ -74,6 +78,7 @@ jobs:
   # mesa for Linux, unsigned; it has none of the release's secrets.
   linux:
     needs: prepare
+    if: needs.prepare.outputs.published != 'true'
     uses: ./.github/workflows/linux-build.yml
     with:
       ref: ${{ github.sha }}
@@ -82,6 +87,7 @@ jobs:
   # Compile the shell while CI runs. The CLI and all signing stay behind approval.
   desktop:
     needs: prepare
+    if: needs.prepare.outputs.published != 'true'
     runs-on: macos-latest
     outputs:
       checksum: ${{ steps.build.outputs.checksum }}

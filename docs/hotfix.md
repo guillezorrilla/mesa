@@ -45,15 +45,23 @@ git switch -c "fix/tides-$stable" "$base"
 
 Make one commit directly on that base, including the regression test and one new
 `changes/<slug>.md` of type `fixed`. Use a lower-case slug with digits or hyphens.
-Only source and tests under desktop, core or Rust are eligible. Keep manifests,
+Eligible files are desktop and core source, Rust source and tests, including
+`rust/crates/<name>/src` and `rust/crates/<name>/tests`. Keep manifests,
 CI, build scripts, generated versions, other features and unrelated notes out.
 Review the whole diff for scope. Automation cannot tell whether two source edits
 belong to the same bug.
 
 Push the fix branch and open a `fix(area): description` PR **into maintenance/$stable**.
-Get independent approval of its final commit from someone with review rights. The
-author cannot self-approve. Wait for verify and pr-title, then squash through GitHub.
-Even the owner cannot bypass these requirements. Never push the fix straight to the
+Run the [project review](../.agents/skills/code-review/SKILL.md) on its final head
+against the stable base. Resolve findings and require both Standards and Spec to
+pass. Repeat after any edit. With a sole writer, GitHub requires zero independent
+approvals, just like main. A stricter configured approval count still applies.
+
+Wait for verify and pr-title to pass on that head. Have guillezorrilla squash through
+GitHub. In the **squash commit body**, record the passing review on its own line
+as `Project review passed for <sha>`, replacing `<sha>` with the full 40-character
+PR head SHA. The release command checks the owner's attestation against the reviewed
+tree. The owner cannot bypass the maintenance rules. Never push the fix straight to the
 maintenance branch. A new stable invalidates the branch. Start again from that stable.
 
 ## Release and carry back
@@ -71,7 +79,7 @@ pnpm release hotfix --dry-run
 Inspect the exact patch tag, SHA and note. Run `pnpm release hotfix` to create the
 owner tag. There is no ref argument. Approve only the expected release run after
 reviewing the tag, base, PR and successful verification. The read-only Actions token
-can check active rules, the merged PR, its approval, tree and checks. Only the owner
+can check active rules, the merged PR, the owner merge, review record, approvals, tree and checks. Only the owner
 can inspect the private bypass list and merge rule suite before tagging.
 
 The approved workflow opens a PR before signing, so a failed port stops publication.
@@ -79,4 +87,9 @@ The next release from main checks that the PR merged and its merge is in the rel
 Review the automated `forward-port/vX.Y.Z` PR to main. Resolve any conflicts there
 and squash it through normal checks. It carries only the fix. Its note belongs to
 the hotfix section already in published history. Do not add a duplicate change file.
-If the automation fails, inspect the branch and PR before retrying. Never force-push.
+If PR creation failed after a push, retry the tag run. It checks the existing commit
+against the original parent before reusing the branch, even if main advanced.
+On conflicts the script tries the exact fix hunks on the common ancestor. If it cannot
+reproduce them at the same offsets, it stops for inspection. Never force-push.
+Dispatching the current, already published hotfix verifies its tag and stable parent
+and exits before any build, approval, signing or forward port.

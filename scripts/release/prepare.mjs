@@ -2,7 +2,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { changelog, git, onMain } from './notes.mjs';
 import { fresh, version, sourceFor } from './release.mjs';
 import { api, catalog, commit, owner, repo } from './remote.mjs';
-import { parseTag } from './versions.mjs';
+import { nextTag, parseTag } from './versions.mjs';
 
 // The protected job repeats the remote checks after approval and before making the draft public.
 function tagged(prepare) {
@@ -29,6 +29,20 @@ function tagged(prepare) {
       throw Error('Superseded Release run. Dispatch a new run from the current tag.');
   }
   const isolated = !onMain(sha);
+  if (prepare && isolated && remote.releases.get(tag) === 'published') {
+    // Dispatching a finished hotfix must never sign again or open another port.
+    const previous = remote.published.findLast((t) => t !== tag && !t.includes('-'));
+    if (
+      !previous ||
+      tag !== nextTag(previous, previous, 'hotfix') ||
+      api('releases/latest').tag_name !== tag ||
+      git('show', '-s', '--format=%P', sha) !== remote.tags.get(previous)
+    )
+      throw Error('Inconsistent published hotfix');
+    appendFileSync(process.env.GITHUB_OUTPUT, 'published=true\n');
+    console.log(`${tag} is already published`);
+    return;
+  }
   sourceFor(remote, sha, tag, isolated, false);
   const text = changelog(remote, tag, sha);
   if (prepare) {
