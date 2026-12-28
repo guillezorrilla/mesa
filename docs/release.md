@@ -116,6 +116,8 @@ The secret can be read out of any release, so it is not a secret to rely on, and
 
 For a failed run, rerun failed jobs while artifacts are available (seven days), or start a fresh run from the same tag, e.g. `gh workflow run release.yml --ref v1.6.5 -f tag=v1.6.5`. A newer version blocks stale publication. A failed upload leaves a draft that the rerun can refill. Published assets stay intact. The job checks the public inventory, the manifest against the published signatures and download URLs, and the latest designation for a stable release. If any check fails, inspect the public release before retrying. If the fixed beta feed failed, rerun to copy the published beta's own `latest.json`. No new keys or workflow permissions for tagging are needed.
 
+If a failed stable tag needs a code fix, merge the fix and wait for verified main. After confirming the old run is abandoned, use `pnpm release patch --after=v2.0.0 --dry-run` with that exact tag. This example previews v2.0.1. Only the highest unpublished stable reservation on an earlier commit qualifies. The preview names the skipped SHA and includes all notes since the last published stable. Review it, then repeat without `--dry-run`. Leave the old tag in place.
+
 After publication, refresh a full clone and run `pnpm site:releases` with dependencies installed and GitHub CLI read access. Review `site/changelog.html` and `site/changelog/` for the next website update. This command makes no deployment. A regular `pnpm site` leaves the changelog alone.
 
 ### Timing a hotfix
