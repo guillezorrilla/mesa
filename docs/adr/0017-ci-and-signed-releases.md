@@ -117,3 +117,19 @@ For a full run, one Mac runs those native checks and the Rust workspace's unit a
 The sorted union of the four actual libtest lists matched the unfiltered list on both macOS and Ubuntu 24.04, 2,234 names each. This includes the fake signer helper in common. The Codex fixture now publishes its arguments together because a reader saw just the first two lines under load. The tradeoff is runner availability. One full run can occupy five Macs, so measure queue time as well as execution before judging the change.
 
 Local runs of the four app parts after the fixture fix on Mac took 82, 74, 94 and 129 s with six test threads. In Docker on Ubuntu the four parts took 62, 65, 67 and 75 s with eight threads, then the changed Codex cases passed again. Each platform ran 2,232 tests with the same two ignored. These times exclude compilation, are from one machine with other work running and do not establish hosted p90.
+
+## Amendment 2026-12-27: one Mac for verification, full Mac repeat nightly
+
+The five jobs competed for runners. On [main](https://github.com/guillezorrilla/mesa/actions/runs/52236017790) the first Mac started in 3 seconds, three waited 303 to 304 seconds and the fifth was still waiting after ten minutes. The [preceding run](https://github.com/guillezorrilla/mesa/actions/runs/52235842924) got four Macs in 3 seconds. Capacity varies. A single Mac previously took 930 seconds for the app cases alone.
+
+The owner chose to move the full Mac repeat off the release and merge paths. Linux still runs all portable tests every time. One Mac runs the selected stages in order, retaining an earlier failure. The separate build and protected signing jobs of a release still require Macs.
+
+| Event | Mac verification |
+| --- | --- |
+| Pull request or push to main | Only the affected stages. Compare main with the last successful push, counting both names of a rename. |
+| Tag, dispatch from a tag, unreadable or possibly truncated diff | Desktop, Swift and Mac-specific Rust checks. |
+| Nightly at 09:37 UTC or dispatch from a branch | Desktop, Swift and the entire unsharded Rust suite including units, docs and app cases. |
+
+The desktop stage exercises Tauri and real WebKit. Swift checks CryptoKit against the shared vectors. The Rust stage runs mesa-core units and the app modules in scripts/verify.sh. Add new platform paths in mac-changed. The CI rule tests check the Rust files with target conditions. A regression that only appears on macOS in an otherwise portable case can now escape until the nightly run. Inspect a failed nightly before releasing a fix to the affected code.
+
+On one local Mac with warm builds and six app threads, desktop took 17 s, Swift 2 s and the expanded Rust stage 50 s (424 app cases, 60 more than before). Runner provisioning, cold compilation, approvals and signing are outside that measurement. Report end-to-end p90 separately for each event, including the nightly run.
