@@ -50,6 +50,8 @@ test("its Home chat, its Slack threads and its rules' runs, newest first, each o
     expect.stringContaining('morning-digest'),
   ]);
   await click(rows[1]?.querySelector('button') ?? undefined);
+  // The thread's own chat, over a run shown in its place.
+  expect(runs.shift()).toEqual(['eeeeeeee']);
   expect(runs[0]?.[0]).toBe('aaaaaaaa');
   expect(runs[0]?.[1]).toMatchObject({ id: 'old', name: 'morning-digest' });
   expect(button('Home chat', panel())?.className).toContain('bg-picked');

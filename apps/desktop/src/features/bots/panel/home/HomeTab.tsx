@@ -6,6 +6,8 @@ import { Muted } from '@/components/text/Muted';
 import { useScheduler } from '@/features/automations/scheduler/useScheduler';
 import { useNow } from '@/lib/time/useNow';
 import { BotScheduler } from '../../BotScheduler';
+import { atWork, botActivity, saysNow } from '../../botActivity';
+import type { OpenRun } from '../ChatsTab';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
 import { AdviceRows } from './AdviceRows';
@@ -14,11 +16,13 @@ import { ItemRow } from './ItemRow';
 import { NeedsYou } from './needs/NeedsYou';
 import { UsageLine } from './UsageLine';
 import { WaitingRows } from './WaitingRows';
+import { WorkingRow } from './WorkingRow';
 
 /**
  * The bot's work in folding groups, what waits on the person first, then what it costs. `only` leaves the groups the person picked.
  */
-export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGroup[] }) {
+export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRun?: OpenRun }) {
+  const { work, only, onRun } = props;
   const now = useNow();
   const { detail, items, refresh } = work;
   const scheduler = useScheduler();
@@ -28,6 +32,15 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
   const decided = work.advice.filter(
     (entry) => entry.state !== 'waiting' && !work.waits.advice.includes(entry),
   );
+  const { home, workers, threads } = botActivity(work.bot, work.sessions, now);
+  const active = [...(home ? [home] : []), ...workers, ...threads].filter(atWork);
+  const inProgress = items?.inProgress ?? [];
+  // An item running with no worker is done in the Home chat, as the phone has it too.
+  const on = ({ worker, state }: BotItem) =>
+    active.find(({ id }) => id === (worker ?? (state === 'running' ? home?.id : undefined)));
+  const shown = inProgress.map(on);
+  // A bot may start work without adding an item for it.
+  const working = active.filter((row) => !shown.includes(row));
   const rows = (list: readonly BotItem[]) => (
     <ul>
       {list.map((item) => (
@@ -45,8 +58,18 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
     groups.push(['Waiting for its answer', <AdviceRows key="a" entries={asking} work={work} />]);
   if (items && !only.length && decided.length)
     groups.push(['Decided', <AdviceRows key="d" entries={decided} work={work} />]);
-  if (items?.inProgress.length && shows('inProgress'))
-    groups.push(['In progress', rows(items.inProgress)]);
+  if ((items || work.failed) && (inProgress.length || working.length) && shows('inProgress'))
+    groups.push([
+      'In progress',
+      <ul key="p">
+        {inProgress.map((item) => (
+          <ItemRow key={item.id} item={item} doing={saysNow(on(item))} />
+        ))}
+        {working.map((row) => (
+          <WorkingRow key={row.id} row={row} onRun={onRun} />
+        ))}
+      </ul>,
+    ]);
   if (items?.planned.length && shows('planned')) groups.push(['Planned', rows(items.planned)]);
   if (items?.closedCount && shows('closed'))
     groups.push(['Closed', <ClosedItems key="c" items={items} />]);
@@ -73,7 +96,9 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
       ))}
       {items && !groups.length && (
         <Muted>
-          {only.length ? 'Nothing in the groups you picked.' : 'No work yet. Ask it in its chat.'}
+          {only.length
+            ? 'Nothing in the groups you picked.'
+            : 'Nothing is happening now. Ask it in its chat.'}
         </Muted>
       )}
       {detail && <UsageLine bot={work.bot} />}

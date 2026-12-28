@@ -99,7 +99,15 @@ export const neediestFirst = <T extends { activity: BotActivity }>(bots: readonl
 /** How many of its workers a pause would leave running. */
 export const runningWorkers = ({ workers }: BotActivity) => workers.filter(activeSession).length;
 
-const atWork = (row: BotSession) => activeSession(row) && row.lastState.state === 'working';
+export const atWork = (row: BotSession) => activeSession(row) && row.lastState.state === 'working';
+
+/** What the agent of `row` said it is on, unless that is from before its last answer. */
+export const saysNow = (row: BotSession | undefined) =>
+  row?.progress &&
+  row.progress.at > (row.lastReply?.at ?? '') &&
+  row.progress.at > (row.report?.at ?? '')
+    ? row.progress.text
+    : undefined;
 
 /** What failed: the chat itself, a worker the chat has said nothing since, or a Slack thread. */
 function failure(

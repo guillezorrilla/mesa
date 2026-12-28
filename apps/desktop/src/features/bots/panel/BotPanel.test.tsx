@@ -103,6 +103,86 @@ test('its items are in groups, none of them empty, and the filter leaves the pic
   expect(group('Planned')).not.toBeNull();
 });
 
+test('Home shows what each session at work does now, on an item or not, and opens it', async () => {
+  const lastState = { ...worker.lastState, state: 'working' as const };
+  const idle = { ...lastState, state: 'idle' as const };
+  const progress = (text: string) => ({ at: lastState.at, text });
+  const sessions = [
+    { ...home, lastState, lastReply: { at: lastState.at, text: 'All done' } },
+    { ...worker, lastState, progress: progress('Reading the clock') },
+    managedRow('cccccccc', {
+      bot: 'scout',
+      parent: 'aaaaaaaa',
+      goal: 'On an item',
+      lastState,
+      progress: progress('Cutting the notes'),
+    }),
+    managedRow('dddddddd', {
+      bot: 'scout',
+      parent: 'aaaaaaaa',
+      goal: 'At rest',
+      lastState: idle,
+    }),
+    managedRow('eeeeeeee', {
+      bot: 'scout',
+      name: 'Slack: Ana',
+      slack: { channel: 'C1', thread: '1.1' },
+      lastState,
+    }),
+  ];
+  // The clock's worker was on both items before, and is on neither now.
+  const before = { id: 'bbbbbbbb', name: null, state: 'working' as const };
+  const items = [
+    testItem(40, 'Shorten the release notes', {
+      group: 'inProgress',
+      state: 'running',
+      workers: [before, { id: 'cccccccc', name: null, state: 'working' }],
+      worker: 'cccccccc',
+    }),
+    // Tried before, and to be done again.
+    testItem(41, 'Oil the hinge', { group: 'inProgress', state: 'queued', workers: [before] }),
+    testItem(39, 'Count the buoys', { group: 'closed', state: 'succeeded', workers: [before] }),
+  ];
+  const { views, runs } = await show({ sessions, items });
+  const rows = [...(group('In progress')?.querySelectorAll<HTMLElement>('li button') ?? [])];
+  expect(rows.map((row) => row.getAttribute('title'))).toEqual([
+    'Shorten the release notes',
+    'Oil the hinge',
+    'Home chat',
+    'Fix the clock',
+    'Slack: Ana',
+  ]);
+  expect(rows[0]?.textContent).toContain('Cutting the notes');
+  expect(rows[2]?.textContent).not.toContain('All done');
+  expect(rows[3]?.textContent).toContain('Reading the clock');
+  await click(rows[3]);
+  expect(views).toEqual([{ kind: 'session', id: 'bbbbbbbb' }]);
+  await click(rows[2]);
+  expect(runs).toEqual([['bbbbbbbb'], ['aaaaaaaa']]);
+});
+
+test('an item the bot does itself says what its chat is on, which has no second row', async () => {
+  const lastState = { ...home.lastState, state: 'working' as const };
+  const progress = { at: lastState.at, text: 'Cutting the notes' };
+  await show({
+    sessions: [{ ...home, lastState, progress }],
+    items: [testItem(40, 'Shorten the notes', { group: 'inProgress', state: 'running' })],
+  });
+  const rows = [...(group('In progress')?.querySelectorAll('li') ?? [])];
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.textContent).toContain('Cutting the notes');
+});
+
+test('what is at work shows also when the items cannot be read', async () => {
+  const lastState = { ...worker.lastState, state: 'working' as const };
+  await show(
+    { sessions: [home, { ...worker, lastState }] },
+    { 'bots items': () => ({ ok: false, error: { code: 'internal', message: 'not read' } }) },
+  );
+  expect(panel()?.textContent).toContain('Its items could not be read');
+  expect(group('In progress')?.textContent).toContain('Fix the clock');
+});
+
 test('a gate is answered on its card, by an option or in the words of the person', async () => {
   const items = [
     testItem(41, 'Pay button ignores the first tap', {
