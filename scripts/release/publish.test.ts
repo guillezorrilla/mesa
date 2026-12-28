@@ -30,7 +30,8 @@ it.each(['1.2.3', '1.2.3-beta.1'])(
       cd release/dist
       mkdir -p public
       for file in *.sig; do echo original >"public/$file"; done
-      jq '(.platforms[].signature) = "original"' latest.json >public/latest.json
+      jq '(.platforms[].signature) = "original" |
+        if env.BAD == "date" then .pub_date = "invalid" else . end' latest.json >public/latest.json
       if [ "$BAD" = manifest ]; then echo '{"version":"${version}"}' >public/latest.json; fi ;;
     "repos/guillezorrilla/mesa/releases/latest --jq")
       if [ "$BAD" = latest ]; then echo v1.2.2; else echo "$TAG"; fi ;;
@@ -71,6 +72,7 @@ it.each(['1.2.3', '1.2.3-beta.1'])(
     const missing = retry(assets.slice(1));
     expect(missing.status).not.toBe(0);
     expect(missing.stderr).toContain('incomplete assets');
+    expect(retry(assets, 'date').status).not.toBe(0);
     const broken = retry(assets, version.includes('-') ? 'manifest' : 'latest');
     expect(broken.status).not.toBe(0);
     expect(broken.stderr).toContain(

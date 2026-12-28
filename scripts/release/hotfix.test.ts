@@ -73,6 +73,7 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   expect(preview.stdout).not.toContain('Unreleased feature');
   expect(git('status', '--porcelain')).toBe('');
   expect(run(['release.mjs', 'hotfix', 'main']).status).not.toBe(0);
+  expect(run(['release.mjs', 'hotfix', '--after=v2.3.4', '--dry-run']).stderr).toContain('usage:');
   tags.push({ name: 'v2.3.5', commit: { sha } });
   const prepared = run(['prepare.mjs']);
   expect(prepared.status, prepared.stderr).toBe(0);

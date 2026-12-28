@@ -187,6 +187,21 @@ it('checks the prepared beta across draft and public retries without replaying h
   expect(check({}).stderr).toContain('Release history changed');
 });
 
+it('requires an explicit abandoned stable tag and a later fix to advance past it', () => {
+  const { run, tags, git, sha, writes } = fixture();
+  const env = { TAGS: tags('v2.0.0').replace(sha, git('rev-parse', 'HEAD^')) };
+  const patch = ['scripts/release/release.mjs', 'patch'];
+  const recover = [...patch, '--after=v2.0.0', '--dry-run'];
+  expect(run([...patch, '--dry-run'], env).status).not.toBe(0);
+  expect(run(recover).status).not.toBe(0);
+  expect(run(recover, { TAGS: tags('v2.0.0') }).status).not.toBe(0);
+  const preview = run(recover, env);
+  expect(preview.status, preview.stderr).toBe(0);
+  expect(preview.stdout).toContain('Skipping unpublished v2.0.0');
+  expect(preview.stdout).toContain('v2.0.1\n### Fixed\n\n- cove works. (#3)\n- kelp works. (#2)');
+  expect(writes()).toBe('');
+});
+
 it('fails closed on a stale checkout, failed check, reserved tag, moved ref or dirty tree', () => {
   const { run, base, tags, writes, put } = fixture();
   const command = ['scripts/release/release.mjs', 'patch'];

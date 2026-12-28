@@ -35,7 +35,8 @@ check_public() {
   public="$DIST/public"
   gh release download "$tag" -R "$REPO" --pattern latest.json --pattern '*.sig' --dir "$public" --clobber
   manifest "$public" >"$DIST/expected.json"
-  jq -es 'length == 2 and (.[0] | del(.pub_date)) == (.[1] | del(.pub_date))' \
+  jq -es 'length == 2 and (.[1].pub_date | fromdateiso8601 | todateiso8601) == .[1].pub_date
+    and (.[0] | del(.pub_date)) == (.[1] | del(.pub_date))' \
     "$DIST/expected.json" "$public/latest.json" >/dev/null ||
     { echo "release: invalid public manifest for $tag" >&2; exit 1; }
 }

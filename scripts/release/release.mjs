@@ -55,35 +55,49 @@ export function sourceFor(remote, sha, tag, isolated, local) {
   return `maintenance/${stable} #${pr}`;
 }
 
-function plan(bump) {
+// An abandoned major can reserve every normal bump. Never infer abandonment from a failed run.
+function reservation(remote, after, sha) {
+  if (!after) return;
+  fresh(remote, after, false);
+  const target = remote.tags.get(after);
+  if (!target || target === sha || after.includes('-') || compare(after, remote.latest) <= 0)
+    throw Error(`Expected the highest unpublished stable tag before this fix: ${after}`);
+  git('merge-base', '--is-ancestor', target, sha);
+  return target;
+}
+
+function plan(bump, after) {
   const isolated = bump === 'hotfix';
   const sha = isolated ? commit(git('rev-parse', 'HEAD')) : main();
   if (git('rev-parse', 'HEAD') !== sha || git('status', '--porcelain'))
     throw Error('Use a clean checkout at the remote branch tip: ' + sha);
   version('--check');
   const remote = catalog();
-  const tag = nextTag(remote.stable, remote.latest, bump);
+  const skipped = reservation(remote, after, sha);
+  const tag = nextTag(after ?? remote.stable, remote.latest, bump);
   fresh(remote, tag, true);
   if (isolated && git('rev-parse', 'refs/remotes/origin/main') !== main())
     throw Error('Fetch main before previewing a hotfix');
   const source = sourceFor(remote, sha, tag, isolated, true);
   const text = changelog(remote, tag, sha, isolated ? undefined : sha);
-  return { tag, sha, text, source };
+  return { tag, sha, text, source, skipped };
 }
 
-function preview(bump, dryRun) {
-  const { tag, sha, text, source } = plan(bump);
+function preview(bump, dryRun, after) {
+  const { tag, sha, text, source, skipped } = plan(bump, after);
+  if (after) console.log(`Skipping unpublished ${after} at ${skipped}`);
   console.log(`${repo} ${source} ${sha}\n${tag}\n${published(text, tag.slice(1))}`);
   if (dryRun) {
     if (bump !== 'hotfix' && main() !== sha) throw Error('Main changed during preview');
     return console.log('Dry run: no tag created');
   }
-  const current = plan(bump);
+  const current = plan(bump, after);
   if (
     tag !== current.tag ||
     sha !== current.sha ||
     text !== current.text ||
     source !== current.source ||
+    skipped !== current.skipped ||
     (bump !== 'hotfix' && main() !== sha)
   )
     throw Error('Release inputs changed during preview');
@@ -92,15 +106,20 @@ function preview(bump, dryRun) {
 }
 
 if (import.meta.main) {
-  const [bump, mode, ...rest] = process.argv.slice(2);
+  const [bump, ...options] = process.argv.slice(2);
+  const after = bump === 'patch' ? options[0]?.match(/^--after=(.+)$/)?.[1] : undefined;
+  if (after) options.shift();
+  const [mode, ...rest] = options;
   try {
     if (
       !['major', 'minor', 'patch', 'beta', 'hotfix'].includes(bump) ||
       (mode !== undefined && mode !== '--dry-run') ||
       rest.length
     )
-      throw Error('usage: pnpm release patch|minor|major|beta|hotfix [--dry-run]');
-    preview(bump, mode === '--dry-run');
+      throw Error(
+        'usage: pnpm release patch|minor|major|beta|hotfix [--dry-run] or patch --after=vX.Y.Z [--dry-run]',
+      );
+    preview(bump, mode === '--dry-run', after);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
