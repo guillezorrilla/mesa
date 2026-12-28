@@ -7,7 +7,6 @@ use std::sync::LazyLock;
 
 use serde_json::{Value, json};
 
-use crate::release::semver;
 use crate::shared::file_ends::last_matching_line;
 
 /// The first Claude Code whose `claude -p --resume` takes a Code Mode conversation (its changelog).
@@ -51,22 +50,11 @@ pub fn terminal_only(file: &Path, installed: &Installed) -> bool {
 pub type Installed = LazyLock<bool>;
 
 pub fn installed() -> Installed {
-    LazyLock::new(installed_resumes)
-}
-
-/// Whether the `claude` on PATH is new enough, as it may be under a session an older one started.
-fn installed_resumes() -> bool {
-    crate::shared::process::run("claude", &["--version"], 5)
-        .filter(|ran| ran.ok)
-        .and_then(|ran| crate::doctor::run::first_version(&ran.stdout).map(resumes))
-        .unwrap_or(false)
+    LazyLock::new(|| super::installed_at_least(RESUMES))
 }
 
 fn resumes(version: &str) -> bool {
-    let (Some(version), Some(first)) = (semver::parse(version), semver::parse(RESUMES)) else {
-        return false;
-    };
-    semver::compare(&version, &first).is_ge()
+    super::at_least(version, RESUMES)
 }
 
 /// The `env` of the `--settings` a `claude -p` needs to stay in Code Mode; without it the

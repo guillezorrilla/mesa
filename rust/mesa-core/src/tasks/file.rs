@@ -190,7 +190,27 @@ fn settle_at(
     use crate::cli::output::Failure;
     let mut ledger: Option<Value> = None;
     let mut settled = Vec::new();
-    for task in tasks {
+    for mut task in tasks {
+        if task["state"] == "queued" {
+            let worker = task["worker"].as_str().unwrap_or_default();
+            let record = crate::sessions::input::send::find(sessions, worker)
+                .ok_or_else(|| crate::profile::fresh::unread(sessions))?;
+            let sent = record
+                .as_ref()
+                .and_then(|r| r["events"].as_array())
+                .and_then(|events| {
+                    events
+                        .iter()
+                        .find(|e| e["type"] == "send" && e["task"] == task["id"])
+                });
+            if let Some(event) = sent {
+                task["startedAt"] = event["at"].clone();
+                task["state"] = json!("running");
+            } else if record.is_none_or(|r| r.get("endedAt").is_some()) {
+                task["state"] = json!("failed");
+                task["reason"] = json!("worker ended before delivery");
+            }
+        }
         if task["state"] != "running" {
             settled.push(task);
             continue;
@@ -317,7 +337,7 @@ pub fn is_open(t: &Value) -> bool {
 }
 
 pub fn is_live(t: &Value) -> bool {
-    is_open(t) || t["state"] == "running"
+    is_open(t) || t["state"] == "running" || t["state"] == "queued"
 }
 
 /// Not `!is_live`: a task with an open gate reads `blocked`, which is neither.
@@ -424,6 +444,7 @@ fn schema() -> S {
     let states = &[
         "pending",
         "ready",
+        "queued",
         "running",
         "blocked",
         "succeeded",

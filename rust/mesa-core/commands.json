@@ -4705,7 +4705,7 @@
         },
         "follow": {
           "type": "string",
-          "description": "Give this worker of yours more work in any state: the text is its next turn (typed, queued, woken or resumed), tracked as a task its next report settles"
+          "description": "Give a worker another task, waking or resuming it if needed. A Terminal task stays queued until delivery. Check mesa queue list <worker>"
         },
         "interrupt": {
           "type": "boolean",
@@ -5733,7 +5733,7 @@
     },
     {
       "name": "queue list",
-      "summary": "List messages waiting for a Terminal hook, queued from the phone or needing a delivery check",
+      "summary": "List pending messages and delivery checks. Senders see the status of their own outgoing Terminal messages",
       "args": [
         "session?"
       ],

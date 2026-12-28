@@ -44,6 +44,7 @@ const TASK_LOOK: Record<string, { rank: number; words: string; color: string }> 
   ready: { rank: 0, words: 'Ready to start', color: 'bg-state-working' },
   running: { rank: 1, words: 'Running', color: 'bg-state-working' },
   blocked: { rank: 2, words: 'Blocked', color: 'bg-state-waiting' },
+  queued: { rank: 3, words: 'Awaiting delivery', color: 'bg-state-working' },
   pending: { rank: 3, words: 'Waiting', color: 'bg-state-working' },
   succeeded: { rank: 4, words: 'Done', color: 'bg-state-done' },
   failed: { rank: 5, words: 'Failed', color: 'bg-state-failed' },

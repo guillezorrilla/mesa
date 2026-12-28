@@ -11,4 +11,5 @@ pub mod file;
 pub mod install;
 pub mod plan;
 pub mod pointer;
+pub(crate) mod rewake;
 pub mod signals;

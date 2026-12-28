@@ -62,6 +62,11 @@ fn parse(file: &Path, read: Option<Option<Value>>) -> Result<Vec<Value>, String>
                     .ok_or_else(invalid)?;
                 out.insert("sender".into(), json!(id));
             }
+            if file.ends_with(TERMINAL)
+                && let Some(task) = m.get("task")
+            {
+                out.insert("task".into(), json!(task.as_str().ok_or_else(invalid)?));
+            }
             if let Some(flag) = m.get("uncertain") {
                 out.insert(
                     "uncertain".into(),
@@ -116,7 +121,7 @@ pub(crate) fn add(
     session: &str,
     text: &str,
     yes: bool,
-    sender: Option<&str>,
+    (sender, task): (Option<&str>, Option<&str>),
     native: Option<Thread<'_>>,
 ) -> Result<Outcome, String> {
     let id = crate::shared::state::uuid().ok_or("no id")?;
@@ -131,6 +136,9 @@ pub(crate) fn add(
         let mut message = json!({"id": id, "text": text, "at": at, "session": session, "yes": yes});
         if let Some(sender) = sender {
             message["sender"] = json!(sender);
+        }
+        if let Some(task) = task {
+            message["task"] = json!(task);
         }
         held.push(message);
         let mut earlier = Vec::new();
@@ -247,7 +255,14 @@ pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
     for (file, source) in [(phone, "phone"), (terminal(call), "terminal")] {
         for mut m in all(&file)? {
             if source == "terminal" && !visible(&m["session"]) {
-                continue;
+                // A sender can track its own message, never read or cancel another inbox.
+                if call.name != "queue list" || !m["sender"].is_string() || !visible(&m["sender"]) {
+                    continue;
+                }
+                m["text"] = match m["task"].as_str() {
+                    Some(task) => json!(format!("Outgoing follow-up {task}")),
+                    None => json!("Outgoing message"),
+                };
             }
             if m.get("photoRevisions").is_some() {
                 let text = m["text"].as_str().unwrap();
@@ -258,6 +273,7 @@ pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
                 ));
                 m.as_object_mut().unwrap().remove("photoRevisions");
             }
+            m.as_object_mut().unwrap().remove("task");
             m.as_object_mut().unwrap().remove("yes");
             m.as_object_mut().unwrap().remove("sender");
             if m["uncertain"] == true {
@@ -284,12 +300,19 @@ pub fn cancel(call: &Call, id: &str) -> Result<bool, String> {
         return remove(&crate::phone::answer::queue_file(call)?, id);
     }
     let visible = visible(call);
-    change(&terminal(call), |mut held| {
-        let before = held.len();
-        held.retain(|m| m["id"] != id || !visible(&m["session"]));
-        let removed = held.len() != before;
+    let removed = change(&terminal(call), |mut held| {
+        let removed = held
+            .iter()
+            .position(|m| m["id"] == id && visible(&m["session"]))
+            .map(|index| held.remove(index));
         (held, removed)
-    })
+    })?;
+    if let Some(message) = &removed
+        && let Some(task) = message.get("task")
+    {
+        crate::tasks::follow::cancel(call, task, &message["session"])?;
+    }
+    Ok(removed.is_some())
 }
 
 /// Write a FIFO batch while holding the send/cancel lock. On a broken pipe keep the batch.
@@ -329,7 +352,13 @@ fn record(call: &Call, session: &str, delivered: &[Value]) {
             (Some(_), Some((_, body))) => body,
             _ => text,
         };
-        super::send::recorded(Path::new(&dir), session, sender, body.chars().count());
+        super::send::recorded(
+            Path::new(&dir),
+            session,
+            sender,
+            body.chars().count(),
+            message["task"].as_str(),
+        );
     }
 }
 

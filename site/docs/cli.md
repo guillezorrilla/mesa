@@ -2544,7 +2544,7 @@ Start a worker: a child of this session in its own worktree, with the task as it
 - `--parent <string>`: The session it reports to; default: the one whose Mesa window runs this
 - `--task-file <string>`: A file holding the task text, in place of the task argument
 - `--reuse`: With --task, start in the last worker's worktree and branch, so that attempt's work is kept
-- `--follow <string>`: Give this worker of yours more work in any state: the text is its next turn (typed, queued, woken or resumed), tracked as a task its next report settles
+- `--follow <string>`: Give a worker another task, waking or resuming it if needed. A Terminal task stays queued until delivery. Check mesa queue list <worker>
 - `--interrupt`: With --follow, stop a working worker's turn so the follow-up is its next input (Structured view; else it is queued)
 - `--ready`: Start every ready task you coordinate at once, one line each
 - `--graph <string>`: With --ready, only this task graph's tasks
@@ -3082,7 +3082,7 @@ Example: `mesa prompts remove Review`
 
 ### `mesa queue list [session]`
 
-List messages waiting for a Terminal hook, queued from the phone or needing a delivery check
+List pending messages and delivery checks. Senders see the status of their own outgoing Terminal messages
 
 Example: `mesa queue list a1b2c3d4`
 

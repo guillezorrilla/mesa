@@ -75,7 +75,7 @@ const taskPhase = (task: Task, worker: CrewRow | undefined, gated: boolean, aski
   if (task.state === 'failed') return 'failed';
   if (task.state === 'cancelled') return 'cancelled';
   if (task.state === 'ready') return 'ready';
-  if (task.state === 'pending') return 'waiting';
+  if (task.state === 'pending' || task.state === 'queued') return 'waiting';
   return worker ? workerPhase(worker, asking) : 'working';
 };
 

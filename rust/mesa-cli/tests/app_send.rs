@@ -86,7 +86,11 @@ esac"#,
         let reading =
             |who| live.json(&["queue", "list", id, "--json"], &inside(who))["data"].clone();
         assert_eq!(reading(id), held);
-        assert_eq!(reading("from0001"), json!([]));
+        let outgoing = reading("from0001");
+        assert_eq!(outgoing[0]["id"], held[0]["id"]);
+        assert!(!outgoing.to_string().contains("Tide"));
+        live.session("other001", json!({}));
+        assert_eq!(reading("other001"), json!([]));
         let cancel = ["queue", "remove", held[0]["id"].as_str().unwrap(), "--json"];
         assert_eq!(
             live.said(&cancel, "", &inside("from0001"))["error"]["code"],

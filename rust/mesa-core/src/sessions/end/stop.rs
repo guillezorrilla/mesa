@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
+use crate::sessions::input::queue;
 use crate::sessions::window::tmux::{Failed, found_window};
 use crate::shared::formats::js_json::truthy;
 
@@ -421,8 +422,16 @@ fn may_sleep(
     let awake_child = records.iter().zip(&parents).any(|(c, (_, parent))| {
         parent.as_deref() == r["id"].as_str() && !truthy(&c["endedAt"]) && !truthy(&c["sleeping"])
     });
+    // A hook can start a turn before the board refreshes lastState.
+    let last_send = r["events"]
+        .as_array()?
+        .iter()
+        .rev()
+        .find(|e| e["type"] == "send")
+        .and_then(|e| e["at"].as_str())
+        .unwrap_or_default();
     let idle = crate::shared::state::now_ms()
-        - crate::shared::formats::schema::iso_ms(r["lastState"]["at"].as_str()?)?;
+        - crate::shared::formats::schema::iso_ms(r["lastState"]["at"].as_str()?.max(last_send))?;
     Some(
         r["kind"] == "interactive"
             && crate::agents::command::binary(r["agent"].as_str()?).is_some()
@@ -544,7 +553,13 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
         let mut marked = false;
         let record = crate::sessions::record::store::update(dir, &id, |current| {
             let current = Value::Object(current.clone());
-            if may_sleep(&current, &now, &running, shown, &rule) != Some(true) {
+            if may_sleep(&current, &now, &running, shown, &rule) != Some(true)
+                || queue::all(&queue::terminal(call)).map_or(true, |messages| {
+                    messages
+                        .iter()
+                        .any(|m| m["session"] == id && m["uncertain"] != true)
+                })
+            {
                 return Vec::new();
             }
             marked = true;

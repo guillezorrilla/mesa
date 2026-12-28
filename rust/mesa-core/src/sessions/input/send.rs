@@ -211,6 +211,8 @@ pub struct Flags<'a> {
     /// A Chat submission, correlated with the journal independently of its words.
     pub send_id: Option<&'a str>,
     pub delivery: Option<&'a str>,
+    /// The task to start when a Terminal hook takes this message.
+    pub follow: Option<&'a str>,
     pub images: &'a [String],
 }
 
@@ -272,6 +274,7 @@ pub fn sent_with(
         resumes,
         send_id,
         delivery,
+        follow,
         images,
     } = flags;
     // Whoever sends: a hook and a delivery come past no gate.
@@ -577,7 +580,7 @@ pub fn sent_with(
             id,
             &text,
             yes,
-            sender_id,
+            (sender_id, follow),
             native,
         ) {
             Ok(outcome) => outcome,
@@ -590,10 +593,19 @@ pub fn sent_with(
         };
         (true, outcome)
     };
+    if outcome == Outcome::Retry && r["agent"] == "claude" && r.get("backgroundId").is_none() {
+        // Only a change signal leaves the locked inbox. Older Terminals still use turn hooks.
+        let path = crate::hooks::rewake::signal(dir, id);
+        let _ = crate::shared::state::write_atomic(
+            &path,
+            crate::shared::state::now_iso().as_bytes(),
+            0o600,
+        );
+    }
     let accepted = outcome == Outcome::Accepted;
     let chars = typed.chars().count();
     let problems = if accepted {
-        recorded(dir, id, sender_id, chars)
+        recorded(dir, id, sender_id, chars, None)
     } else {
         Vec::new()
     };
@@ -675,7 +687,7 @@ pub fn sent_with(
         Outcome::Accepted => None,
         Outcome::Uncertain => Some(UNCERTAIN.to_owned()),
         Outcome::Retry => Some(format!(
-            "Waiting for an agent hook. Start a turn if idle. Check mesa hooks status and mesa queue list {id} --json"
+            "Waiting for an agent hook. Check mesa queue list {id} --json. If still queued, check mesa hooks status and start a turn."
         )),
     };
     let warnings: Vec<String> = pending
@@ -692,10 +704,19 @@ pub fn sent_with(
 }
 
 /// Only the host or a successful hook write counts as a send. A cancelled queue entry does not.
-pub(super) fn recorded(dir: &Path, id: &str, sender: Option<&str>, chars: usize) -> Vec<String> {
+pub(super) fn recorded(
+    dir: &Path,
+    id: &str,
+    sender: Option<&str>,
+    chars: usize,
+    task: Option<&str>,
+) -> Vec<String> {
     let at = crate::shared::state::now_iso();
     let mut problems = Vec::new();
     let mut event = json!({"type":"send", "at":at, "chars":chars});
+    if let Some(task) = task {
+        event["task"] = json!(task);
+    }
     if let Some(sender) = sender {
         event["from"] = json!(sender);
     }

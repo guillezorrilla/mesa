@@ -566,7 +566,12 @@ fn open_started(
                 json!({"type": "command", "command": line}),
             );
         }
-        if let Some(hooks) = crate::bots::advisor::plan::hooks(&record, &ctx.me) {
+        let mut hooks = crate::bots::advisor::plan::hooks(&record, &ctx.me).unwrap_or_default();
+        // An older client could run the command synchronously and discard its output.
+        if crate::agents::claude::installed_at_least("2.1.358") {
+            crate::hooks::rewake::install(ctx, id, &mut hooks);
+        }
+        if hooks.is_object() {
             settings.insert("hooks".into(), hooks);
         }
         with_settings(&(start.command)(&given)?, &settings)

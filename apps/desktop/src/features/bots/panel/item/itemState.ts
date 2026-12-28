@@ -16,6 +16,7 @@ type Mark = { label: string; icon: LucideIcon; ink: string };
 export const MARKS: Record<BotItem['state'], Mark> = {
   pending: { label: 'Waits on another', icon: CircleDotDashed, ink: 'text-muted-foreground' },
   ready: { label: 'Planned', icon: CircleDashed, ink: 'text-muted-foreground' },
+  queued: { label: 'Awaiting delivery', icon: CircleDashed, ink: 'text-muted-foreground' },
   running: { label: 'In progress', icon: Circle, ink: 'text-state-waiting' },
   blocked: { label: 'Needs you', icon: CircleAlert, ink: 'text-state-waiting' },
   succeeded: { label: 'Done', icon: CircleCheck, ink: 'text-state-idle' },
