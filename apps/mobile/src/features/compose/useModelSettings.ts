@@ -5,7 +5,7 @@ import { SLOW_MS } from '../mac/slowCall';
 import { type MacRead, tryCall } from '../mac/tryCall';
 import { useMac } from '../mac/useMac';
 
-type Change = { model: string } | { effort: string };
+type Change = { model: string; since?: string } | { effort: string };
 
 /** Serialize confirmations and refreshes. Only the write blocks sending a new turn. */
 export function useModelSettings(id: string, turn?: string) {
@@ -15,9 +15,14 @@ export function useModelSettings(id: string, turn?: string) {
   const [answer, dispatch, pending] = useActionState(
     async (_: MacRead<CallResult<'settings'>>, change: Change | undefined) =>
       tryCall(link, () =>
-        change
-          ? link.call({ method: 'set-settings', id, ...change }, SLOW_MS)
-          : link.read({ method: 'settings', id }),
+        !change
+          ? link.read({ method: 'settings', id })
+          : 'since' in change && change.since
+            ? link.call(
+                { method: 'restart-model', id, model: change.model, since: change.since },
+                SLOW_MS,
+              )
+            : link.call({ method: 'set-settings', id, ...change }, SLOW_MS),
       ),
     {},
   );

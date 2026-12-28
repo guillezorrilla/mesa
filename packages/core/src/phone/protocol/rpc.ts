@@ -58,6 +58,7 @@ export const phoneDetail = z.object({
   /** Capabilities confirmed for this session by the Mac. */
   photos: z.literal(true).optional(),
   settings: z.literal(true).optional(),
+  terminalModel: z.literal(true).optional(),
   /** This Mac can search beyond the live window, on explicit request. */
   chatSearch: z.literal(true).optional(),
   goal: z.string().nullable(),

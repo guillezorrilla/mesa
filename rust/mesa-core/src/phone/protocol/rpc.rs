@@ -44,6 +44,14 @@ const CALLS: &[(&str, Fields)] = &[
     ("session", &[("id", ANY, false), ("replies", REPLIES, true)]),
     ("settings", ID),
     (
+        "restart-model",
+        &[
+            ("id", ANY, false),
+            ("model", F::Str(1, 200), false),
+            ("since", F::Str(1, 64), false),
+        ],
+    ),
+    (
         "set-settings",
         &[
             ("id", ANY, false),

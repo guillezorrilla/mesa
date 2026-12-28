@@ -134,3 +134,62 @@ esac"#,
         host.join().unwrap();
     }
 }
+
+#[test]
+fn phone_restarts_only_an_idle_terminal_on_an_offered_model() {
+    let live = Live::new();
+    let thread = "01a27c19-5f92-7100-adb6-05484cabc3f9";
+    live.tool(
+        "codex",
+        r#"printf '%s\n' "$@" > "$HOME/argv"; exec sleep 60"#,
+    );
+    live.write(".codex/models_cache.json",r#"{"models":[{"slug":"gpt-9-tern","visibility":"list"},{"slug":"gpt-9-gull","visibility":"list","display_name":"Gull"}]}"#);
+    let window = live.window("exec sleep 60");
+    assert!(
+        live.tmux(&[
+            "-L",
+            "mesa-default",
+            "set-option",
+            "-g",
+            "remain-on-exit",
+            "on"
+        ])
+        .status
+        .success()
+    );
+    let mut record = json!({"agent":"codex","agentSessionId":thread,"model":"gpt-9-tern",
+        "tmux":{"socket":"mesa","session":"mesa","window":window}});
+    live.session(ID, record.clone());
+    let mut phone = Phone::connect(&live);
+    let detail = phone.call(json!({"method":"session","id":ID,"replies":5}));
+    assert_eq!(detail["terminalModel"], true, "{detail}");
+    assert!(detail.get("settings").is_none());
+    let read = phone.call(json!({"method":"settings","id":ID}));
+    assert_eq!(read["modelLabels"]["gpt-9-gull"], "Gull");
+    assert_eq!(read["efforts"], json!([]));
+    let change = json!({"method":"restart-model","id":ID,"model":"gpt-9-gull","since":"2026-01-01T10:00:00.000Z"});
+    for refused in [
+        json!({"method":"set-settings","id":ID,"model":"gpt-9-gull"}),
+        json!({"method":"restart-model","id":ID,"model":"gone","since":detail["row"]["since"]}),
+    ] {
+        assert!(phone.response(refused)["error"].is_string());
+    }
+    record["lastState"] =
+        json!({"state":"working","confidence":1,"at":"2026-01-01T10:00:00.000Z","source":"hook"});
+    live.session(ID, record.clone());
+    assert!(phone.response(change.clone())["error"].is_string());
+    assert!(!live.home.join("argv").exists());
+    record["lastState"]["state"] = json!("idle");
+    live.session(ID, record);
+    let mut stale = change.clone();
+    stale["since"] = json!("2026-01-01T09:00:00.000Z");
+    assert!(phone.response(stale)["error"].is_string());
+    let changed = phone.call(change.clone());
+    assert!(phone.response(change)["error"].is_string());
+    assert_eq!(changed["model"], "gpt-9-gull", "{changed}");
+    let argv = crate::common::bots::once(&live, "argv", thread);
+    assert!(
+        argv.contains("-m\ngpt-9-gull\n") && argv.contains(&format!("resume\n{thread}")),
+        "{argv}"
+    );
+}

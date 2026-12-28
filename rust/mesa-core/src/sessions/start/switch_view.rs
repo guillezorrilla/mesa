@@ -32,7 +32,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let switched = match Ctx::new(call, config) {
         None => Err(Failure::internal("cannot find mesa's own path or HOME")),
         Some(ctx) => crate::sessions::record::store::record(Path::new(&ctx.sessions), id)
-            .and_then(|found| switch(call, &ctx, found, to, call.values.given("interrupt"))),
+            .and_then(|found| switch(call, &ctx, found, to, call.values.given("interrupt"), None)),
     };
     let (record, switched, warning) = match switched {
         Ok(done) => done,
@@ -64,6 +64,35 @@ fn session_id(record: &Map<String, Value>) -> Option<&str> {
         .filter(|s| !s.is_empty())
 }
 
+/// Resume only the same idle Terminal conversation the phone asked about.
+pub(crate) fn restart_model(call: &Call, row: &Value, model: &str) -> Result<(), Failure> {
+    let ctx = Ctx::new(call, crate::profile::config::opened(call)?)
+        .ok_or_else(|| Failure::internal("cannot find mesa's own path or HOME"))?;
+    let id = row["id"].as_str().unwrap_or_default();
+    let found = crate::sessions::record::store::record(Path::new(&ctx.sessions), id)?;
+    if found.get("agent") != row.get("agent")
+        || session_id(&found).is_none()
+        || found.get("agentSessionId") != row.get("agentSessionId")
+        || found.get("view").is_some_and(|v| v != "terminal")
+        || found.contains_key("archivedAt")
+        || found.contains_key("backgroundId")
+        || row["lastState"]["state"] != "idle"
+        || found
+            .get("lastState")
+            .is_none_or(|state| state["state"] != "idle" || state["at"] != row["lastState"]["at"])
+    {
+        return Err(Failure::usage(
+            "Wait for the Terminal session to be idle and refresh its controls.",
+        ));
+    }
+    if let Some(why) =
+        agents::session_model_refusal(row["agent"].as_str().unwrap_or_default(), Some(model), None)
+    {
+        return Err(Failure::usage(why));
+    }
+    switch(call, &ctx, found, "terminal", false, Some(model)).map(|_| ())
+}
+
 /// `switchView` of record `found` to view `to`.
 fn switch(
     call: &Call,
@@ -71,6 +100,7 @@ fn switch(
     found: Map<String, Value>,
     to: &str,
     interrupt: bool,
+    model: Option<&str>,
 ) -> Result<Switched, Failure> {
     let id = found["id"].as_str().unwrap_or_default().to_owned();
     let refuse = |why: &str| Failure::new("usage", format!("session {id} {why}"));
@@ -81,7 +111,7 @@ fn switch(
         return Err(refuse("runs no agent, so it has no Structured view"));
     }
     let view = text("view").unwrap_or("terminal").to_owned();
-    if view == to {
+    if view == to && model.is_none() {
         return Ok((found, false, None));
     }
     // Before the agent is stopped: its start again would be refused.
@@ -121,9 +151,9 @@ fn switch(
     }
     let tmux = |f: crate::sessions::window::tmux::Failed| Failure::new(f.code, f.message);
     let pane = crate::sessions::window::tmux::found_window(call, &r).map_err(tmux)?;
-    if pane.is_none_or(|p| p["dead"] == true) {
-        return Err(refuse(&format!("is not running; mesa resume {id} first")));
-    }
+    let pane = pane
+        .filter(|p| p["dead"] != true)
+        .ok_or_else(|| refuse(&format!("is not running; mesa resume {id} first")))?;
     let refusal =
         |(code, message): crate::sessions::start::launch::Refusal| Failure::new(code, message);
     let project = text("project").unwrap_or_default().to_owned();
@@ -155,6 +185,8 @@ fn switch(
             Some("is switching already")
         } else if current.get("view") != found.get("view") {
             Some("changed view while the switch began; try again")
+        } else if model.is_some() && *current != found {
+            Some("changed before the restart. Refresh its controls.")
         } else if in_turn(current) && !interrupt {
             Some(mid_turn)
         } else {
@@ -190,10 +222,36 @@ fn switch(
             }
             crate::sessions::host::client::ask(&socket, r#"{"type":"stop"}"#);
         }
-        // A Terminal agent gets Escape and /exit; a host that stopped is a dead pane. The window
-        // stays: a view the app has attached to it would otherwise fall to a sibling.
-        crate::sessions::end::stop::quit_agent(call, &r, view == "structured", true)
-            .map_err(tmux)?;
+        // Keep the window so an attached view cannot fall to a sibling.
+        if model.is_some() {
+            let live = crate::sessions::window::tmux::found_window(call, &r).map_err(tmux)?;
+            if live.as_ref().is_none_or(|p| {
+                p["dead"] == true
+                    || p["panePid"].is_null()
+                    || p["panePid"] != pane["panePid"]
+                    || p["command"] != pane["command"]
+                    || p["command"]
+                        .as_str()
+                        .is_none_or(crate::sessions::window::tmux::is_shell)
+            }) {
+                return Err(refuse("no longer has the same agent running"));
+            }
+            let mut current = crate::sessions::record::store::record(sessions, &id)?;
+            let marker = current.shift_remove("switching");
+            if marker.is_none_or(|m| m["at"] != at) || current != found {
+                return Err(refuse("changed during the restart. Refresh its controls."));
+            }
+            // Never type /exit into a remote composer that may contain an unsent draft.
+            let target = (
+                r["tmux"]["session"].as_str().unwrap_or_default(),
+                r["tmux"]["window"].as_str().unwrap_or_default(),
+            );
+            crate::sessions::window::tmux::end_pane(&ctx.socket, target).map_err(tmux)?;
+            gone.set(true);
+        } else {
+            crate::sessions::end::stop::quit_agent(call, &r, view == "structured", true)
+                .map_err(tmux)?;
+        }
         // shortcut: Codex and Antigravity list no processes, so their stop is the pane's.
         if agent == "claude"
             && let Some(conversation) = conversation
@@ -214,6 +272,9 @@ fn switch(
                 current.insert("agentMode".into(), json!(mode));
             }
             super::restart::prepare(ctx, &found, current, &folder);
+            if let Some(model) = model {
+                current.insert("model".into(), json!(model));
+            }
             // Idle from now, as after a wake: the new process's hooks speak next.
             let mut state = current["lastState"].clone();
             state["state"] = json!("idle");

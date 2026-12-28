@@ -1,10 +1,11 @@
 import '@/lib/crypto';
 import '@/global.css';
 import { PortalHost } from '@rn-primitives/portal';
-import { useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider, useSegments } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { StatusBar } from 'expo-status-bar';
 import { Suspense } from 'react';
+import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { InboxProvider } from '@/features/inbox/InboxProvider';
@@ -33,7 +34,9 @@ export default function RootLayout() {
               <AgentsProvider>
                 <InboxProvider>
                   <StatusBar style="auto" />
-                  <Tabs />
+                  <ThemeProvider value={useColorScheme() === 'dark' ? DarkTheme : DefaultTheme}>
+                    <Tabs />
+                  </ThemeProvider>
                   <PortalHost />
                 </InboxProvider>
               </AgentsProvider>

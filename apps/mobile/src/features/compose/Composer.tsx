@@ -21,9 +21,10 @@ type Props = {
   reply: Reply;
   needsPhotoUpdate?: boolean;
   turn?: string;
+  idleSince?: string;
 };
 
-export function Composer({ id, reply, needsPhotoUpdate, turn }: Props) {
+export function Composer({ id, reply, needsPhotoUpdate, turn, idleSince }: Props) {
   const settings = useModelSettings(id, turn);
   const { photos, setPhotos, picking, attach, send } = reply;
   const prompts = usePrompts();
@@ -41,7 +42,7 @@ export function Composer({ id, reply, needsPhotoUpdate, turn }: Props) {
   };
   return (
     <View className="gap-2.5 bg-background px-3 pt-1.5 pb-2">
-      {turn !== undefined ? <ModelBar settings={settings} /> : null}
+      {turn !== undefined ? <ModelBar idleSince={idleSince} settings={settings} /> : null}
       <SendNote outcome={send.outcome} onSendAnyway={() => submit(true)} />
       <View className="rounded-2xl border border-border bg-card">
         {photos.length ? (

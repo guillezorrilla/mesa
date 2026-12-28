@@ -4,6 +4,7 @@ import { AGENT_NAMES } from '../../agents/names.js';
 // Each choice gets a fresh confirmation. A model switch can change the available efforts.
 const settings = z.object({
   agent: z.enum(AGENT_NAMES),
+  terminal: z.literal(true).optional(),
   model: z.string().optional(),
   effort: z.string().optional(),
   effortQueued: z.string().optional(),
@@ -15,6 +16,12 @@ const settings = z.object({
 
 export const settingsCalls = [
   z.object({ method: z.literal('settings'), id: z.string() }),
+  z.object({
+    method: z.literal('restart-model'),
+    since: z.string().min(1).max(64),
+    id: z.string(),
+    model: z.string().min(1).max(200),
+  }),
   z
     .object({
       method: z.literal('set-settings'),
@@ -24,4 +31,4 @@ export const settingsCalls = [
     })
     .refine(({ model, effort }) => (model === undefined) !== (effort === undefined)),
 ] as const;
-export const settingsResults = { settings, 'set-settings': settings };
+export const settingsResults = { settings, 'set-settings': settings, 'restart-model': settings };

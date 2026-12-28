@@ -8,7 +8,7 @@ import {
 } from '@mesa/core/phone';
 
 // The start form's pure rules: what a choice means, what the launch line says, and the call it
-// becomes. `agent` and `after` use 'default' and 'none' for no choice, so the chips can name them.
+// becomes. `agent` and `after` use 'default' and 'none' for no choice, so the pickers can name them.
 
 export type StartForm = {
   project?: string;
@@ -31,15 +31,15 @@ export const NEW_FORM: StartForm = {
 };
 
 export const AGENT_CHOICES = [
-  ['default', "Project's"] as const,
-  ...AGENT_NAMES.map((agent) => [agent, AGENT_LABELS[agent]] as const),
+  { value: 'default', label: 'Project default' } as const,
+  ...AGENT_NAMES.map((value) => ({ value, label: AGENT_LABELS[value] })),
 ];
 
 export const PLACE_CHOICES = [
-  ['checkout', 'Checkout'],
-  ['worktree', 'New worktree'],
-  ['existing', 'Existing worktree'],
-] as const satisfies readonly (readonly [Place, string])[];
+  { value: 'checkout', label: 'Checkout' },
+  { value: 'worktree', label: 'New worktree' },
+  { value: 'existing', label: 'Existing worktree' },
+] as const;
 
 const agentName = (agent: StartForm['agent']) =>
   agent === 'default' ? "the project's agent" : agentLabel(agent);

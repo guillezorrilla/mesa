@@ -144,11 +144,11 @@ fn session_response(row: &Value, mut read: Value, count: usize, newer: bool) -> 
     if row["agent"] != "terminal" {
         detail["chatSearch"] = json!(true);
     }
-    if super::supports_photos(row) {
+    if super::interactive_agent(row) {
         detail["photos"] = json!(true);
     }
-    if super::settings::supported(row) {
-        detail["settings"] = json!(true);
+    if let Some(capability) = super::settings::capability(row) {
+        detail[capability] = json!(true);
     }
     if newer {
         detail["steps"] = if structured {

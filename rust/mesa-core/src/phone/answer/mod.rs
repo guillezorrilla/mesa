@@ -30,7 +30,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
     let text = |k: &str| asked[k].as_str().unwrap_or_default();
     match method {
         "sessions" => Ok(json!({"rows": board_rows(call, kept)?})),
-        "settings" | "set-settings" => settings::answer(call, kept, asked),
+        "settings" | "set-settings" | "restart-model" => settings::answer(call, kept, asked),
         "session" => {
             crate::phone::answer::detail::session(call, kept, text("id"), asked["replies"].as_u64())
         }
@@ -158,7 +158,7 @@ pub fn busy(state: &Value) -> bool {
 }
 
 /// Shared by the phone composer capability and the listener's send-time check.
-pub(super) fn supports_photos(row: &Value) -> bool {
+pub(super) fn interactive_agent(row: &Value) -> bool {
     row["kind"] == "interactive"
         && row["endedAt"].is_null()
         && row["archivedAt"].is_null()

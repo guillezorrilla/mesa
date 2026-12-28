@@ -1,26 +1,85 @@
-//! A live Structured session's picker uses the same controls and confirmations as desktop.
+//! Chat changes live controls. A Terminal model change explicitly resumes the conversation.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::phone::serve::rows::Kept;
 
-pub(super) fn supported(row: &Value) -> bool {
-    row["kind"] == "interactive"
-        && row["view"] == "structured"
-        && row["alive"] == true
-        && row["endedAt"].is_null()
-        && row["archivedAt"].is_null()
-        && row["agent"]
+pub(super) fn capability(row: &Value) -> Option<&'static str> {
+    if !super::interactive_agent(row) || row["alive"] != true {
+        return None;
+    }
+    if row["view"] == "structured" {
+        return Some("settings");
+    }
+    (row["background"].is_null()
+        && row["sleeping"].is_null()
+        && row["agentSessionId"]
             .as_str()
-            .and_then(crate::agents::command::binary)
-            .is_some()
+            .is_some_and(|id| !id.is_empty())
+        && row["backgroundId"].is_null()
+        && (row["view"].is_null() || row["view"] == "terminal"))
+        .then_some("terminalModel")
+}
+
+fn terminal(call: &Call, row: &Value, asked: &Value) -> Result<Value, String> {
+    let agent = row["agent"].as_str().ok_or("No agent.")?;
+    let choices = crate::agents::models::choices(agent);
+    if choices.is_empty() {
+        return Err("No models are available for this agent.".into());
+    }
+    let mut models = Vec::new();
+    let mut labels = serde_json::Map::new();
+    let started =
+        crate::sessions::host::mode_kept::started_at(row.as_object().ok_or("No session.")?);
+    let mut current = row["context"]["model"]
+        .as_str()
+        .filter(|_| {
+            row["context"]["at"]
+                .as_str()
+                .is_some_and(|at| at >= started)
+        })
+        .or(row["model"].as_str());
+    for choice in &choices {
+        if current == Some(choice.resolved.as_str()) {
+            current = Some(&choice.id);
+        }
+        models.push(choice.id.as_str());
+        labels.insert(choice.id.clone(), json!(choice.name));
+    }
+    if asked["method"] == "restart-model" {
+        let model = asked["model"].as_str().ok_or("Choose a model.")?;
+        if !models.contains(&model) {
+            return Err("That model is no longer available. Reopen the picker.".into());
+        }
+        if asked["since"] != row["lastState"]["at"] || current == Some(model) {
+            return Err("This session changed. Refresh its controls.".into());
+        }
+        crate::sessions::start::switch_view::restart_model(call, row, model)
+            .map_err(|failure| failure.message)?;
+        current = Some(model);
+    }
+    let mut result =
+        json!({"agent":agent,"models":models,"modelLabels":labels,"efforts":[],"terminal":true});
+    if let Some(model) = current {
+        result["model"] = json!(model);
+    }
+    Ok(result)
 }
 
 pub(super) fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
     let id = asked["id"].as_str().unwrap_or_default();
-    if !supported(&super::managed_row(call, kept, id)?) {
-        return Err("Model and effort need a live session in Chat view on the Mac.".into());
+    let row = super::managed_row(call, kept, id)?;
+    match capability(&row) {
+        Some("terminalModel") if asked["method"] != "set-settings" => {
+            return terminal(call, &row, asked);
+        }
+        Some("settings") if asked["method"] != "restart-model" => {}
+        _ => {
+            return Err(
+                "The session changed or is no longer running. Refresh its controls.".into(),
+            );
+        }
     }
     let mut controls = super::command(call, &["sessions", "controls"], &[id])?;
     if asked["method"] == "set-settings" {
