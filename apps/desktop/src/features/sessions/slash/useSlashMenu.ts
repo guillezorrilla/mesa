@@ -26,19 +26,19 @@ export function useSlashMenu(
   const [closed, close] = useResetState<string | undefined>(undefined, scope);
   if (closed !== undefined && closed !== text) close(undefined);
   const wanted = scope && closed !== text ? scope : undefined;
-  const [commands, setCommands] = useResetState<SlashCommand[]>([], wanted);
+  const [commands, setCommands] = useResetState<SlashCommand[] | undefined>(undefined, wanted);
   useEffect(() => {
     if (!wanted) return;
     let live = true;
     void call('commands.list', { target: session }).then((r) => {
-      if (live && r.ok) setCommands(r.data);
+      if (live) setCommands(r.ok ? r.data : []);
     });
     return () => {
       live = false;
     };
   }, [wanted, session, call, setCommands]);
   const groups =
-    query === undefined
+    query === undefined || !commands
       ? []
       : slashGroups(skill ? commands.filter((c) => c.source === 'skill') : commands, query);
   const complete = (c: SlashCommand) =>
@@ -47,8 +47,8 @@ export function useSlashMenu(
       : completion(c);
   const { open, ...keys } = useMenuKeys({
     items: groups.flatMap((g) => g.items).filter((c) => !c.terminalOnly),
-    hasDisabled: groups.some((g) => g.items[0]?.terminalOnly),
-    query: commands.length ? query : undefined,
+    keepOpen: !commands || groups.some((g) => g.items[0]?.terminalOnly),
+    query: wanted ? query : undefined,
     onDismiss: close,
     text,
     completed: (command) => complete(command) === text,
@@ -58,5 +58,5 @@ export function useSlashMenu(
       return next;
     },
   });
-  return { groups: open ? groups : [], ...keys };
+  return { groups: open ? groups : [], blocked: open && !keys.active, ...keys };
 }

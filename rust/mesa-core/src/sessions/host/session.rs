@@ -41,6 +41,11 @@ struct Session {
 }
 
 impl Session {
+    fn conversation(&self) -> Option<String> {
+        let record = crate::sessions::record::store::record(&self.sessions, &self.id).ok()?;
+        Some(record.get("agentSessionId")?.as_str()?.to_owned())
+    }
+
     /// One entry with its time and a sent message, agent event or catalog snapshot.
     fn journal(&self, key: &str, value: Value) {
         let mut entry = Map::new();
@@ -296,7 +301,15 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             Some(Some(value)) => crate::shared::formats::js_json::as_js(&value),
             _ => json!(line),
         };
-        let discovery = replies.catalog_reply(&raw);
+        // Claude's SessionStart hook can move the conversation during a request.
+        if claude && (raw["type"] == "control_response" || raw["subtype"] == "init") {
+            let current = on_session.conversation();
+            if current != s.recorded {
+                s.recorded = current;
+                s.catalog = None;
+            }
+        }
+        let discovery = replies.catalog_reply(&raw, s.recorded.as_deref());
         if discovery == Some(false) {
             return;
         }
@@ -325,17 +338,11 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                 true
             });
         }
-        // Claude's SessionStart hook owns changes to its conversation id.
-        if claude && (discovery.is_some() || raw["subtype"] == "init")
-            && let Ok(record) = crate::sessions::record::store::record(&on_session.sessions, &on_session.id)
-            && let Some(sid) = record.get("agentSessionId").and_then(Value::as_str)
-            && s.recorded.as_deref() != Some(sid)
-        {
-            s.recorded = Some(sid.to_owned());
-            s.catalog = None;
-        }
         // Apply both pushed lists and discovery replies in stream order under the same lock.
-        if let Some(commands) = crate::agents::commands::offered(&watched, &raw, None) {
+        if let Some(mut commands) = crate::agents::commands::offered(&watched, &raw, None) {
+            if claude && discovery.is_some() && let Some(previous) = &s.catalog {
+                crate::agents::commands::keep_skills(&mut commands, previous);
+            }
             if discovery.is_some() && s.catalog.as_ref() != Some(&commands) {
                 on_session.journal("catalog", json!({
                     "agent":watched, "project":watched_project, "session_id":s.recorded, "commands":commands
@@ -375,7 +382,12 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             return json!({"ok": true});
         }
         if kind == "commands" {
-            on_runner.refresh_commands();
+            let conversation = if claude {
+                on_session.conversation()
+            } else {
+                lock(&on_status).recorded.clone()
+            };
+            on_runner.refresh_commands(conversation);
             let s = lock(&on_status);
             return json!({"ok":true,"agent":asked_of,"project":project,"session_id":s.recorded,"commands":s.catalog});
         }

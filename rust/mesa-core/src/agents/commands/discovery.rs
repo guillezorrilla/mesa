@@ -143,6 +143,21 @@ pub(crate) fn offered(agent: &str, event: &Value, project: Option<&str>) -> Opti
     Some(rows)
 }
 
+/// Claude labels skills in system/init but can omit their source on refresh.
+pub(crate) fn keep_skills(commands: &mut [Value], previous: &[Value]) {
+    let skills: std::collections::HashSet<_> = previous
+        .iter()
+        .filter(|c| c["source"] == "skill")
+        .filter_map(|c| c["name"].as_str())
+        .collect();
+    for c in commands {
+        if c["source"] == "builtin" && c["name"].as_str().is_some_and(|name| skills.contains(name))
+        {
+            c["source"] = json!("skill");
+        }
+    }
+}
+
 fn invocation(item: &Value) -> Option<&str> {
     let name = item
         .as_str()

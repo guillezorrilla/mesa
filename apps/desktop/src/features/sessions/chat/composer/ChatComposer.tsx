@@ -137,7 +137,8 @@ export function ChatComposer(props: {
   const ghost = !text && !props.answerAbove ? props.suggestion : undefined;
   // With a draft, Send stays: it queues behind the turn, as in Claude Desktop and orca.
   const stopping = props.stop?.working && !state.occupied && !image ? props.stop : undefined;
-  const busy = state.loading || props.acting || props.answerAbove || attachments.pending;
+  const busy =
+    slash.blocked || state.loading || props.acting || props.answerAbove || attachments.pending;
   // Bot fan-out happens on a direct send, never from a later queue replay.
   const duringTurn =
     props.stop?.working && delivery && !text.trimStart().startsWith('/') && !asksOthers

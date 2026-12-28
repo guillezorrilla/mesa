@@ -151,14 +151,29 @@ test('the active agent owns completions across a late reply, a refresh and a rem
 });
 
 test('the active agent never receives a partial Terminal-only match from the composer', async () => {
-  const { bridge } = fakeBridge({
-    commands: () =>
-      envelope([{ name: 'deck', source: 'builtin', description: '', terminalOnly: true }]),
-  });
+  const pending = deferred();
+  const { bridge } = fakeBridge({ commands: () => pending.promise });
   const send = vi.fn();
-  await renderWithMesa(<ChatComposer sessionId="cccccccc" acting={false} onSend={send} />, bridge);
+  const stop = { working: true, stopping: false, onStop: vi.fn() };
+  await renderWithMesa(
+    <ChatComposer sessionId="cccccccc" acting={false} onSend={send} stop={stop} />,
+    bridge,
+  );
   const field = document.querySelector('textarea');
+  await fill(field, '/de');
+  await press(field, 'Tab');
+  await press(field, 'Enter');
+  await press(field, 'Escape');
+  expect(stop.onStop).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
   await fill(field, '/dec');
+  await act(async () =>
+    pending.resolve(
+      envelope([{ name: 'deck', source: 'builtin', description: '', terminalOnly: true }]),
+    ),
+  );
+  expect(field?.form?.querySelector('button[type="submit"]')?.hasAttribute('disabled')).toBe(true);
+  await act(async () => field?.form?.requestSubmit());
   expect(names()).toEqual(['/deck']);
   await press(field, 'Tab');
   await press(field, 'Enter');

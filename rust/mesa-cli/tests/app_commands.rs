@@ -128,7 +128,8 @@ while IFS= read -r line; do
     *'"type":"control_request"'*'"subtype":"initialize"'*)
       request=$(printf '%s' "$line" | sed 's/.*"request_id":"\([^"]*\)".*/\1/')
       case "$(cat "$HOME/catalog")" in
-        *days*) echo '{"type":"system","subtype":"init","slash_commands":["stale"]}' ;;
+        *superseded*) mv "$HOME/moved" "$HOME/.mesa/default/sessions/harbor42.json" ;;
+        *days*) echo '{"type":"system","subtype":"init","slash_commands":["stale"],"skills":["wake"]}' ;;
       esac
       printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"commands":%s}}}\n' "$request" "$(cat "$HOME/catalog")" ;;
     *) echo unexpected > "$HOME/unexpected"; exit 1 ;;
@@ -153,7 +154,13 @@ done
         "Excluded skill",
     );
     // Claude's SessionStart hook can move the conversation while the host stays up.
-    live.session(id, serde_json::json!({"view":"structured","agentSessionId":"01234567-0000-4000-8000-000000000001"}));
+    live.write(
+        "moved",
+        &live
+            .read(".mesa/default/sessions/harbor42.json")
+            .replace("000000000000", "000000000001"),
+    );
+    let _ = ask(r#"[{"name":"superseded"}]"#);
     let moved = ask("null");
     let second = ask(r#"[{"name":"wake","argumentHint":"[days]"}]"#);
     let missing = ask("null");
@@ -161,6 +168,8 @@ done
     let _ = host.wait();
     let disconnected = live.json(&["commands", id, "--json"], &[]);
     assert!(!moved.to_string().contains("port:chart"));
+    assert!(!moved.to_string().contains("superseded"));
+    assert_eq!(second[0]["source"], "skill");
     assert_eq!(disconnected["data"], second);
     assert_eq!(missing, second);
     assert!(!second.to_string().contains("hidden"));

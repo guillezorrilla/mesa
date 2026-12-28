@@ -2,7 +2,7 @@
 //! offers a session or a project, as the chat's menu lists them.
 
 mod discovery;
-pub(crate) use discovery::offered;
+pub(crate) use discovery::{keep_skills, offered};
 
 use std::path::Path;
 use std::process::ExitCode;
