@@ -166,6 +166,26 @@ printf '%s\n' "$@" > "$HOME/argv"; exec sleep 60"#,
     let mut record = json!({"agent":"codex","agentSessionId":thread,"model":"gpt-9-tern","effort":"xhigh",
         "tmux":{"socket":"mesa","session":"mesa","window":window}});
     live.session(ID, record.clone());
+    let empty = live.said(
+        &[
+            "sessions",
+            "model",
+            ID,
+            "gpt-9-gull",
+            "--restart-since=2026-01-01T10:00:00.000Z",
+            "--json",
+        ],
+        "",
+        &[],
+    );
+    assert!(
+        empty["error"]["message"]
+            .as_str()
+            .is_some_and(|why| why.contains("no live Terminal conversation")),
+        "{empty}"
+    );
+    record["goal"] = json!("Check the tide tables");
+    live.session(ID, record.clone());
     let mut phone = Phone::connect(&live);
     let detail = phone.call(json!({"method":"session","id":ID,"replies":5}));
     assert_eq!(detail["terminalModel"], true, "{detail}");

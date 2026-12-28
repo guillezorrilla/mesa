@@ -51,7 +51,10 @@ export function AgentSwitcher(props: {
           </span>
           <Check aria-hidden className="ml-auto size-4 text-primary" />
         </DropdownMenuItem>
-        {row.view !== 'structured' && row.agentSessionId && row.lastState.state === 'idle' ? (
+        {row.view !== 'structured' &&
+        row.conversation &&
+        row.agentSessionId &&
+        row.lastState.state === 'idle' ? (
           <DropdownMenuItem className="text-xs" onSelect={props.onModel}>
             Change Terminal model...
           </DropdownMenuItem>

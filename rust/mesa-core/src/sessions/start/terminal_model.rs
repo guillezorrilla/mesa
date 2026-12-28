@@ -10,6 +10,7 @@ use std::path::Path;
 pub(crate) fn eligible(row: &Value) -> bool {
     row["kind"] == "interactive"
         && row["alive"] == true
+        && row["conversation"] == true
         && row["endedAt"].is_null()
         && row["archivedAt"].is_null()
         && row["background"].is_null()
