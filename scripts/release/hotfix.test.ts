@@ -40,10 +40,10 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   const pr = {
     number: 7,
     title: 'fix(app): tides',
-    merged_at: '2026-01-02',
+    created_at: '2025-12-31', merged_at: '2026-01-02',
     merge_commit_sha: sha,
     base: { ref: branch },
-    head: { sha: 'a'.repeat(40) },
+    head: { sha: 'a'.repeat(40), ref: 'fix/tides', repo: { full_name: 'o/r' } },
     user: { id: 1 },
   };
   const review = {
@@ -113,7 +113,7 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
         {
           id: index,
           head_sha: pr.head.sha,
-          pull_requests: [pr],
+          pull_requests: [], created_at: '2026-01-01', head_branch: pr.head.ref, head_repository: pr.head.repo,
           event: 'pull_request',
           status: 'completed',
           conclusion: 'success',
@@ -126,6 +126,7 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   const check = (owner = true) => verifyHotfix({ git, api, stable, base, sha, owner });
   const fake = tempDir();
   writeFileSync(join(fake, 'gh'), `#!/bin/sh
+if [ "$1" = auth ]; then echo invented; exit; fi
 case "$4" in
   user) echo guillezorrilla ;;
   repos/guillezorrilla/mesa/*) jq -e --arg key "\${4#repos/guillezorrilla/mesa/}" '.[$key]' "$HOME/api.json" ;;
@@ -144,7 +145,7 @@ esac`, { mode: 0o755 });
     return spawnSync(process.execPath, [resolve('scripts/release/' + args[0]), ...args.slice(1)], {
       cwd: dir, encoding: 'utf8', env: { ...testEnv, HOME: fake, PATH: `${fake}:${dirname(process.execPath)}:${testEnv.PATH}`,
         TAG: 'v2.3.5', GITHUB_SHA: sha, GITHUB_REF: 'refs/tags/v2.3.5', GITHUB_REPOSITORY: 'guillezorrilla/mesa',
-        GITHUB_ACTIONS: 'true', GITHUB_ACTOR: 'guillezorrilla', GITHUB_REF_PROTECTED: 'true',
+        GITHUB_ACTIONS: args[0] === 'prepare.mjs' ? 'true' : 'false', GITHUB_ACTOR: 'guillezorrilla', GITHUB_REF_PROTECTED: 'true',
         GITHUB_RUN_NUMBER: '21', GITHUB_RUN_ID: '8', ...env },
     });
   };

@@ -71,8 +71,11 @@ function reviewed(api, pr) {
 
   for (const [name, workflow] of Object.entries(checks)) {
     const path = `actions/workflows/${workflow}/runs?event=pull_request&head_sha=${pr.head.sha}`;
+    // GitHub clears pull_requests on merged runs. Match the source and PR lifetime too.
     const run = api(path).workflow_runs.find((r) =>
-      r.pull_requests.some((p) => p.number === pr.number),
+      r.head_branch === pr.head.ref && r.head_repository?.full_name === pr.head.repo.full_name &&
+      Date.parse(r.created_at) >= Date.parse(pr.created_at) &&
+      (!r.pull_requests.length || r.pull_requests.some((p) => p.number === pr.number)),
     );
     if (
       run?.event !== 'pull_request' ||

@@ -1,4 +1,47 @@
-import { tagged } from './release.mjs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { changelog, git, onMain } from './notes.mjs';
+import { fresh, version, sourceFor } from './release.mjs';
+import { api, catalog, commit, owner, repo } from './remote.mjs';
+import { parseTag } from './versions.mjs';
+
+// The protected job repeats the remote checks after approval and before making the draft public.
+function tagged(prepare) {
+  const { TAG: tag, GITHUB_SHA, GITHUB_REF, GITHUB_REPOSITORY } = process.env;
+  parseTag(tag);
+  const sha = commit(GITHUB_SHA);
+  if (
+    GITHUB_REPOSITORY !== repo ||
+    GITHUB_REF !== `refs/tags/${tag}` ||
+    git('rev-parse', 'HEAD') !== sha
+  )
+    throw Error('Wrong release repository, ref or checkout');
+  const remote = catalog();
+  fresh(remote, tag, false);
+  if (remote.tags.get(tag) !== sha) throw Error('Missing or moved release tag');
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    if (process.env.GITHUB_REF_PROTECTED !== 'true' || process.env.GITHUB_ACTOR !== owner)
+      throw Error('Expected the owner on a protected release tag');
+    const [latest] = api('actions/workflows/release.yml/runs?per_page=1').workflow_runs;
+    if (String(latest.id) !== process.env.GITHUB_RUN_ID ||
+      String(latest.run_number) !== process.env.GITHUB_RUN_NUMBER)
+      throw Error('Superseded Release run. Dispatch a new run from the current tag.');
+  }
+  const isolated = !onMain(sha);
+  sourceFor(remote, sha, tag, isolated, false);
+  const text = changelog(remote, tag, sha);
+  if (prepare) {
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, `hotfix=${isolated}\n`);
+    version('--check');
+    version(tag.slice(1));
+    version('--check');
+    writeFileSync('CHANGELOG.md', text);
+  } else if (readFileSync('CHANGELOG.md', 'utf8') !== text) {
+    throw Error('Release history changed since verification');
+  }
+  return remote.releases.get(tag) ?? 'new';
+}
 
 if (process.argv[2] === '--check') console.log(tagged(false));
-else tagged(true);
+else if (process.argv.length === 2) tagged(true);
+else throw Error('usage: node scripts/release/prepare.mjs [--check]');
