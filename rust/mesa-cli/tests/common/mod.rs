@@ -122,11 +122,19 @@ const TIMEOUT: Duration = Duration::from_secs(300);
 // What the binary says of a call no unit answers (unanswered.rs).
 const UNANSWERED: &str = "is not available in this build";
 
-static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+pub static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     let table: Value =
         serde_json::from_str(include_str!("../../../mesa-core/commands.json")).unwrap();
     table["version"].as_str().unwrap().to_owned()
 });
+
+pub fn default_channel() -> &'static str {
+    if VERSION.contains('-') {
+        "beta"
+    } else {
+        "stable"
+    }
+}
 
 /// Runs one case and panics with what differs: `unanswered` when no unit answered the call, else `differs` and the parts (status, stdout, stderr, file <path>).
 pub fn case(name: &str, args: &[&str], code: i32) {
@@ -153,7 +161,8 @@ pub fn case(name: &str, args: &[&str], code: i32) {
         // The version a release raises, so no case changes with it.
         let expected = std::fs::read_to_string(file)
             .unwrap_or_default()
-            .replace("[VERSION]", VERSION.as_str());
+            .replace("[VERSION]", VERSION.as_str())
+            .replace("[DEFAULT_CHANNEL]", default_channel());
         if let Some(diff) = differs(&expected, actual, wild.iter().any(|w| w == field)) {
             problems.push(format!("{field}: {diff}"));
         }

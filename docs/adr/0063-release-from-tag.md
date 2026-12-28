@@ -15,7 +15,7 @@ The Release workflow checks the event ref, tag target, main ancestry, version or
 
 The newest checked-in stable section anchors history. Replay subsequent published versions in numeric order from their tagged trees. A stable takes additions since the preceding published stable and a beta since the preceding publication. Keep every change file. Unpublished tags reserve versions but consume no notes. The UTC commit date makes reruns deterministic. The website uses the same reconstruction after publication in a separate changelog-only build. Static website publication remains a separate operation.
 
-Recheck the tag and publication history after approval and before publishing. Stage every asset on a draft. Publish stable as latest and beta as a prerelease. Only then refresh the fixed beta feed from that public asset. These are two GitHub operations, so an interrupted feed update needs a rerun. A rerun never replaces versioned public assets. A higher tag or release blocks a stale rerun.
+Recheck the tag and publication history after approval and before publishing. The same patch carries a digest of the prepared changelog, ordered published tags and their commit IDs, with the candidate included exactly once. Publication checks compare that digest against current refs and the file on disk without replaying Git history. Stage every asset on a draft. Publish stable as latest and beta as a prerelease. Only then refresh the fixed beta feed from that public asset. These are two GitHub operations, so an interrupted feed update needs a rerun. A rerun never replaces versioned public assets. A higher tag or release blocks a stale rerun.
 
 ## Evidence and limits
 
