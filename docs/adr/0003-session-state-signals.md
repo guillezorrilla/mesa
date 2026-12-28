@@ -225,3 +225,9 @@ Hook formats follow the [Codex](https://developers.openai.com/codex/hooks/), [Cl
 An isolated Codex CLI 0.180.0 process running with --no-daemon accepted a second turn through `codex queue --thread <uuid> --message=<text>`. The loopback Responses stub saw the second marker once. Both turns completed in the same rollout. No key, input read or --resume was involved. For an idle live Codex Terminal Mesa checks the native queue capability, uses the saved UUID only, and verifies the acknowledgement names that thread. Unsupported clients stay on hook delivery. A native acknowledgement confirms queue acceptance only. An ambiguous attempt stays visible without automatic retry.
 
 Existing synchronous UserPromptSubmit registrations that forward stdout can still take context. Old silent or asynchronous hooks cannot. Updating those hooks remains a user action and Mesa never grants Codex trust.
+
+## Amendment 2026-12-28: idle Claude Code Terminal delivery
+
+Claude Code 2.1.358 started a turn on a [FileChanged command hook with asyncRewake](https://code.claude.com/docs/en/hooks#filechanged) that returned the queued text and exited 2. In an isolated profile with a loopback provider, two sends reached the same conversation once each. A worker received distinct follow-ups while idle, after a simulated sleep and real wake, and after stop and resume.
+
+Mesa adds these hooks to the foreground Terminal launch settings. SessionStart registers a private per-session watch path and checks for a send during startup. After enqueue, Mesa changes only the signal file. The callback checks the live window record and native conversation before taking the same locked batch as the ordinary turn hooks. Older launches keep their turn hooks. A successful write establishes handoff, with no model acknowledgement. The sender can track its pending message IDs without access to the recipient's message bodies or cancellation rights.

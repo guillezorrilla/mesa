@@ -266,6 +266,7 @@ const SessionRecordFields = z.strictObject({
     z.discriminatedUnion('type', [
       z.strictObject({
         type: z.literal('send'),
+        task: z.string().optional(),
         at: z.iso.datetime(),
         chars: z.number(),
         /** The session that sent it (mesa send --from). */

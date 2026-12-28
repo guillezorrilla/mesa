@@ -259,6 +259,19 @@ fn remove(call: &Call, ctx: &Ctx, id: &str, flags: Flags) -> Result<Value, Faile
         }
     }
     let registered = refuse(ctx, &records, id, &repos, flags, drop_worktree)?;
+    // The worker record is the delivery receipt until settlement writes the task transition.
+    if r["events"].as_array().is_some_and(|events| {
+        events
+            .iter()
+            .any(|e| e["type"] == "send" && e["task"].is_string())
+    }) {
+        let tasks = crate::profile::context::path_of(call, "tasks");
+        if Path::new(&tasks).exists() {
+            crate::tasks::commands::change(call, Path::new(&tasks), |tasks, gates| {
+                Ok((tasks, gates, ()))
+            })?;
+        }
+    }
     let mut removed = Map::new();
     removed.insert("id".into(), json!(id));
     removed.insert("project".into(), r["project"].clone());

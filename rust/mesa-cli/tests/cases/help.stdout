@@ -350,7 +350,7 @@ Commands:
   prompts                                         List saved prompts in the active profile
   prompts save <name> <text>                      Save a named prompt exactly as supplied; --replace updates an existing name
   prompts remove <name>                           Remove a named saved prompt from the active profile
-  queue list [session]                            List messages waiting for a Terminal hook, queued from the phone or needing a delivery check
+  queue list [session]                            List pending messages and delivery checks. Senders see the status of their own outgoing Terminal messages
   queue remove <id>                               Remove a queued message before the agent takes it
   projects                                        List the projects registered with this profile
   projects clone <url>                            Clone an HTTPS/SSH repository or Mesa project link into this profile and register it

@@ -115,7 +115,10 @@ pub(crate) fn note(tasks: &mut [Value], gates: &[Value], by: Option<&str>, now: 
             entries.find_map(|e| e.get(key).cloned())
         };
         let worker = task["worker"].clone();
-        if worker.is_string() && last("worker", task).as_ref() != Some(&worker) {
+        if (task["startedAt"].is_string() || task["state"] == "running")
+            && worker.is_string()
+            && last("worker", task).as_ref() != Some(&worker)
+        {
             add(
                 task,
                 signed(json!({"at": now, "kind": "started", "worker": worker})),

@@ -106,6 +106,19 @@ fn agent_hook(
         Some(Ok(found)) => found.map(Value::Object),
         _ => return Err(crate::cli::commands::unreadable(dir, &id)),
     };
+    if agent == "claude"
+        && call.values.given("continues")
+        && matches!(event.as_str(), "FileChanged" | "SessionStart")
+    {
+        return Ok(super::rewake::deliver(
+            call,
+            dir,
+            &id,
+            record.as_ref(),
+            &payload,
+            out,
+        ));
+    }
     let setup = (event == "SetupFailed" || event == "SetupDone")
         && record.as_ref().is_some_and(|r| r["agent"] == "terminal");
     if record.as_ref().is_some_and(|r| r["agent"] != agent) && !setup {
@@ -344,7 +357,13 @@ fn agent_hook(
             } else {
                 prefix.encode_utf16().count() + 2
             };
-            queue::deliver(call, &id, queue::CONTEXT_CHARS.saturating_sub(used), write);
+            queue::deliver(
+                call,
+                &id,
+                queue::CONTEXT_CHARS.saturating_sub(used),
+                false,
+                write,
+            );
         }
         if let Some(ok) = output.get() {
             if ok && event == "Stop" {

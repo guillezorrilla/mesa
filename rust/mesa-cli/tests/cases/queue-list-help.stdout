@@ -1,6 +1,6 @@
 Usage: mesa queue list [session] [flags]
 
-List messages waiting for a Terminal hook, queued from the phone or needing a delivery check
+List pending messages and delivery checks. Senders see the status of their own outgoing Terminal messages
 
 Flags:
   (none)

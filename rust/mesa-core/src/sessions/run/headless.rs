@@ -308,6 +308,7 @@ fn cloud_log_launches() {
         bin: folder.into(),
         socket: String::new(),
         registry: String::new(),
+        claude_version: Default::default(),
     };
     let mut input = RunInput {
         skill: "cloud-logs",
