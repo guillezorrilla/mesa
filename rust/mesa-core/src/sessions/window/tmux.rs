@@ -131,8 +131,8 @@ pub fn view_id() -> Option<String> {
 }
 
 /// backend.ts `attachArgv`: a view session (`_view-<view>`) grouped with the window's tmux session,
-/// that window selected, the mouse off under `naturalSelection`, one line a wheel report in the
-/// app's own terminal (`embedded`), gone once detached.
+/// that window selected, the mouse off under `naturalSelection`, gone once detached. The app's own
+/// terminal (`embedded`) gets one line a wheel report, and the links programs print (OSC 8).
 pub fn attach_argv(
     socket: &str,
     project: &str,
@@ -142,19 +142,12 @@ pub fn attach_argv(
     embedded: bool,
 ) -> Vec<String> {
     let session = format!("_view-{view}");
-    let mut argv = vec![
-        "tmux",
-        "-u",
-        "-L",
-        socket,
-        "-f",
-        "/dev/null",
-        "new-session",
-        "-t",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect::<Vec<_>>();
+    let mut argv = vec!["tmux".to_owned()];
+    argv.extend(on(socket).map(str::to_owned));
+    if embedded {
+        argv.extend(["-T", "hyperlinks"].map(str::to_owned));
+    }
+    argv.extend(["new-session", "-t"].map(str::to_owned));
     argv.extend([format!("={project}"), "-s".into(), session.clone()]);
     argv.extend([
         ";".into(),
@@ -699,5 +692,21 @@ pub fn open_window(
                 &ran,
             ),
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::attach_argv;
+
+    #[test]
+    fn only_the_apps_own_terminal_asks_tmux_for_links() {
+        let asks = |embedded| {
+            attach_argv("s", "p", "w", "v", false, embedded)
+                .windows(2)
+                .any(|w| w == ["-T", "hyperlinks"])
+        };
+        assert!(asks(true));
+        assert!(!asks(false));
     }
 }
