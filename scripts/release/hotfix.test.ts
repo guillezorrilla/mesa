@@ -1,0 +1,178 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tempDir, testEnv, testGit } from '@mesa/core/testing';
+import { expect, it } from 'vitest';
+import { verifyHotfix } from './hotfix.mjs';
+
+function fixture() {
+  const dir = tempDir();
+  const git = (...args: string[]) => testGit(dir, ...args);
+  const stable = 'v2.3.4';
+  const branch = `maintenance/${stable}`;
+  git('init', '-q', '-b', 'main');
+  for (const path of ['changes', 'scripts/release', 'apps/desktop/src'])
+    mkdirSync(join(dir, path), { recursive: true });
+  const write = (path: string, content: string) => writeFileSync(join(dir, path), content);
+  const commit = (title: string) => {
+    git('add', '-A');
+    git('commit', '-qm', title);
+    return git('rev-parse', 'HEAD');
+  };
+  write('scripts/release/hotfix.mjs', '// supports hotfixes');
+  const base = commit('stable');
+  git('tag', stable);
+  write('main-only', 'unreleased');
+  commit('next feature');
+  git('update-ref', 'refs/remotes/origin/main', 'main');
+  git('switch', '-qc', branch, stable);
+  write('apps/desktop/src/tide.ts', 'fixed');
+  write('changes/tide.md', '---\ntype: fixed\n---\nTides work.');
+  const sha = commit('fix(app): tides (#7)');
+  return { dir, git, stable, branch, base, sha, write, commit };
+}
+
+it('requires the reviewed tree, enforced merge and both fix PR checks on the exact stable', () => {
+  const { git, stable, branch, base, sha, write, commit } = fixture();
+  const pr = {
+    number: 7,
+    title: 'fix(app): tides',
+    merged_at: '2026-01-02',
+    merge_commit_sha: sha,
+    base: { ref: branch },
+    head: { sha: 'a'.repeat(40) },
+    user: { id: 1 },
+  };
+  const review = {
+    user: { id: 2 },
+    commit_id: pr.head.sha,
+    state: 'APPROVED',
+    submitted_at: '2026-01-01',
+    author_association: 'OWNER',
+  };
+  const tree = { sha: git('rev-parse', 'HEAD^{tree}') };
+  const suite = {
+    id: 9,
+    ref: `refs/heads/${branch}`,
+    before_sha: base,
+    after_sha: sha,
+    result: 'pass',
+  };
+  const checks = ['verify', 'pr-title'];
+  const rules = [
+    ...['creation', 'deletion', 'non_fast_forward', 'required_linear_history'].map((type) => ({
+      type,
+    })),
+    {
+      type: 'pull_request',
+      ruleset_id: 1,
+      parameters: {
+        required_approving_review_count: 1,
+        dismiss_stale_reviews_on_push: true,
+      },
+    },
+    {
+      type: 'required_status_checks',
+      parameters: {
+        strict_required_status_checks_policy: true,
+        required_status_checks: checks.map((context) => ({ context, integration_id: 15368 })),
+      },
+    },
+  ];
+  const jobs = checks.map((name) => ({
+    name,
+    conclusion: 'success',
+    completed_at: '2026-01-01',
+    head_sha: pr.head.sha,
+  }));
+  const ref = { ref: suite.ref, object: { type: 'commit', sha } };
+  const responses: Record<string, unknown> = {
+    'releases/latest': { tag_name: stable },
+    [`git/ref/heads/${branch}`]: ref,
+    [`rules/branches/${encodeURIComponent(branch)}`]: rules,
+    'rulesets/1': { enforcement: 'active', bypass_actors: [] },
+    [`rulesets/rule-suites?ref=${encodeURIComponent(suite.ref)}&time_period=month`]: [suite],
+    'rulesets/rule-suites/9': {
+      rule_evaluations: ['pull_request', 'required_status_checks'].map((rule_type) => ({
+        rule_source: { id: 1 },
+        rule_type,
+        enforcement: 'active',
+        result: 'pass',
+      })),
+    },
+    [`pulls?state=closed&base=${encodeURIComponent(branch)}`]: [pr],
+    [`git/commits/${pr.head.sha}`]: { tree, parents: [{ sha: base }] },
+    'pulls/7/reviews?per_page=100': [review],
+  };
+  for (const [index, workflow] of ['ci.yml', 'pr-title.yml'].entries()) {
+    responses[`actions/workflows/${workflow}/runs?event=pull_request&head_sha=${pr.head.sha}`] = {
+      workflow_runs: [
+        {
+          id: index,
+          head_sha: pr.head.sha,
+          pull_requests: [pr],
+          event: 'pull_request',
+          status: 'completed',
+          conclusion: 'success',
+        },
+      ],
+    };
+    responses[`actions/runs/${index}/jobs?per_page=100`] = { jobs: [jobs[index]] };
+  }
+  const api = (path: string) => responses[path];
+  const check = (owner = true) => verifyHotfix({ git, api, stable, base, sha, owner });
+  expect(check()).toBe(7);
+  expect(check(false)).toBe(7);
+  responses['releases/latest'] = { tag_name: 'v2.4.0' };
+  expect(check).toThrow(/stale/);
+  responses['releases/latest'] = { tag_name: stable };
+  suite.result = 'bypass';
+  expect(check).toThrow(/bypass/);
+  suite.result = 'pass';
+  jobs[0].conclusion = 'skipped';
+  expect(check).toThrow(/verify/);
+  jobs[0].conclusion = 'success';
+  review.state = 'DISMISSED';
+  expect(check).toThrow(/approval/);
+  review.state = 'APPROVED';
+  tree.sha = base;
+  expect(check).toThrow(/reviewed commit/);
+  write('extra', 'another commit');
+  const extra = commit('something else');
+  ref.object.sha = extra;
+  expect(check).toThrow(/tip/);
+  expect(() => verifyHotfix({ git, api, stable, base, sha: extra, owner: false })).toThrow(
+    /single squash/,
+  );
+});
+
+it('opens a main PR on a fake remote with the fix alone and leaves the tagged checkout intact', () => {
+  const { dir, git, sha } = fixture();
+  const origin = tempDir();
+  testGit(origin, 'init', '--bare', '-q');
+  git('remote', 'add', 'origin', origin);
+  git('tag', 'v2.3.5');
+  writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "$*" >> calls\n', { mode: 0o755 });
+  const result = spawnSync('bash', [resolve('scripts/release/forward-port.sh')], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: {
+      ...testEnv,
+      PATH: `${dir}:${testEnv.PATH}`,
+      TMPDIR: dir,
+      TAG: 'v2.3.5',
+      GITHUB_REF: 'refs/tags/v2.3.5',
+      GITHUB_SHA: sha,
+      GITHUB_REPOSITORY: 'o/r',
+    },
+  });
+  expect(result.status, result.stderr).toBe(0);
+  expect(readFileSync(join(dir, 'calls'), 'utf8')).toContain(
+    'pr create -R o/r --base main --head forward-port/v2.3.5',
+  );
+  expect(git('diff', '--name-only', 'main', 'origin/forward-port/v2.3.5')).toBe(
+    'apps/desktop/src/tide.ts',
+  );
+  expect(git('rev-parse', 'HEAD')).toBe(sha);
+  expect(git('diff', '--cached')).toBe('');
+});

@@ -52,8 +52,7 @@ fi
 work=release/work
 rm -rf "$work" "$DIST"
 mkdir -p "$work" "$DIST"
-# The build number only grows: main's history is linear (protect.sh), so its commit count does.
-build_number=$(git rev-list --count HEAD)
+build_number=$(sh scripts/release/build-number.sh)
 # externalBin wants one per target: each slice for its arch's compile, the universal one to ship.
 bin=apps/desktop/src-tauri/binaries/mesa
 mkdir -p "$(dirname "$bin")"

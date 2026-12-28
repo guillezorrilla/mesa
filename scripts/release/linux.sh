@@ -10,7 +10,7 @@ cd "$(dirname "$0")/../.."
 arch=$(uname -m)
 # version.sh needs Node, which this machine has not.
 version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' apps/desktop/package.json)
-MESA_BUILD=$(git rev-list --count HEAD) \
+MESA_BUILD=$(sh scripts/release/build-number.sh) \
   cargo build --release --locked --quiet --manifest-path rust/mesa-cli/Cargo.toml
 mesa=rust/target/release/mesa
 sh scripts/release/no-test-names.sh "$mesa"

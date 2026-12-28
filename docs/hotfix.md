@@ -1,0 +1,73 @@
+# Isolated desktop hotfix
+
+Use this for a single reviewed desktop or CLI fix when main contains work that must
+stay out of the stable release. A normal patch from main is simpler when main can ship.
+
+## Bootstrap once
+
+Merge the release workflows and protections into main. Have the owner review and apply
+`scripts/github/protect.sh`, then check for drift with its `--check` mode. Keep release
+approval, owner-only v* tags and the environment's tag-only deployment policy. Give
+the release environment a separate `FORWARD_PORT_TOKEN` scoped to Mesa with Contents
+and Pull requests write, issued to an identity without an admin bypass. This lets its
+PR run normal CI without enabling PR creation or approval for every Actions token.
+
+**First ship a normal stable from reviewed, verified main with these changes.**
+A tag runs the workflow in its own tree. An old stable or a beta cannot bootstrap
+this path. Never move the old tag, dispatch its old workflow to publish new code,
+copy release tooling into a fix, or open the environment to a branch. If main cannot
+ship yet, isolated hotfixes are unavailable until that first stable.
+
+## Cut the maintenance branch
+
+With the owner's GitHub login, from a clean, full clone of guillezorrilla/mesa,
+check the latest published stable against the release page. The branch name includes
+the **base** tag, including its v. Create it once. If it exists, inspect it and stop
+instead of resetting it.
+
+```sh
+set -eu
+repo=guillezorrilla/mesa
+git fetch origin --tags
+stable=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+git cat-file -e "refs/tags/$stable:scripts/release/hotfix.mjs"
+base=$(git rev-parse "refs/tags/$stable^{commit}")
+gh api -X POST "repos/$repo/git/refs" -f "ref=refs/heads/maintenance/$stable" -f "sha=$base"
+git switch -c "fix/tides-$stable" "$base"
+```
+
+Make one commit directly on that base, including the regression test and one new
+`changes/<slug>.md` of type `fixed`. Use a lower-case slug with digits or hyphens.
+Only source and tests under desktop, core or Rust are eligible. Keep manifests,
+CI, build scripts, generated versions, other features and unrelated notes out.
+Review the whole diff for scope. Automation cannot tell whether two source edits
+belong to the same bug.
+
+Push the fix branch and open a `fix(area): description` PR **into maintenance/$stable**.
+Get independent approval of its final commit from someone with review rights. The
+author cannot self-approve. Wait for verify and pr-title, then squash through GitHub.
+Even the owner cannot bypass these requirements. Never push the fix straight to the
+maintenance branch. A new stable invalidates the branch. Start again from that stable.
+
+## Release and carry back
+
+Fetch the final squash and tags. Use a clean checkout of the maintenance tip.
+The owner needs access to rulesets and rule suite history. Do this within a month of
+the merge, while the audit evidence is available.
+
+```sh
+git fetch origin --tags
+git switch --detach "origin/maintenance/$stable"
+pnpm release hotfix --dry-run
+```
+
+Inspect the exact patch tag, SHA and note. Run `pnpm release hotfix` to create the
+owner tag. There is no ref argument. Approve only the expected release run after
+reviewing the tag, base, PR and successful verification. The read-only Actions token
+can check active rules, the merged PR, its approval, tree and checks. Only the owner
+can inspect the private bypass list and merge rule suite before tagging.
+
+Review the automated `forward-port/vX.Y.Z` PR to main. Resolve any conflicts there
+and squash it through normal checks. It carries only the fix. Its note belongs to
+the hotfix section already in published history. Do not add a duplicate change file.
+If the automation fails, inspect the branch and PR before retrying. Never force-push.
