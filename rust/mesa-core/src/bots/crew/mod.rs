@@ -72,15 +72,24 @@ impl Crew {
         up.take(self.records.len()).skip(1).any(|at| at == above)
     }
 
-    /// Whether a session under `id` works or waits on the person, by the board's `rows`.
-    pub(crate) fn at_work_under(&self, id: &str, rows: &[Value]) -> bool {
-        let mut under = self.records.values().filter(|r| {
+    /// The sessions under `id` not over yet.
+    fn under<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a Value> {
+        self.records.values().filter(move |r| {
             !is_over(r)
                 && r["id"]
                     .as_str()
                     .is_some_and(|child| self.is_under(child, id))
-        });
-        under.any(|r| {
+        })
+    }
+
+    /// Whether an agent's session under `id` has not ended: a Setup's shell stays open and is none.
+    pub(crate) fn open_under(&self, id: &str) -> bool {
+        self.under(id).any(|r| r["agent"] != "terminal")
+    }
+
+    /// Whether a session under `id` works or waits on the person, by the board's `rows`.
+    pub(crate) fn at_work_under(&self, id: &str, rows: &[Value]) -> bool {
+        self.under(id).any(|r| {
             let row = rows.iter().find(|row| row["id"] == r["id"]).unwrap_or(r);
             row["lastState"]["state"] == "working" || crate::sessions::input::send::waiting(row)
         })

@@ -223,7 +223,7 @@ fn resumed(call: &Call, name: &str) -> Result<(Value, String), Failure> {
             resumes: true,
             ..Default::default()
         };
-        let asked = home::asked(call, name, None, &text, flags)?;
+        let asked = home::asked(call, name, &text, flags)?;
         session = json!(asked.session);
         warnings.extend(asked.sent.warning);
         let note = first("stopped").is_some();

@@ -1,6 +1,8 @@
 //! lib/redact.ts: what Mesa writes never holds a key value, a secret-named field, or the home
 //! folder. The one owner of those rules here (`redactText`, `redactPayload`, `redactWhole`).
 
+use std::path::{Path, PathBuf};
+
 use serde_json::{Map, Value};
 
 /// What a redacted value becomes.
@@ -37,6 +39,22 @@ pub fn home(text: &str, home: &str) -> String {
         }
     }
     out
+}
+
+/// The file that `path`, as `payload` keeps it, names: `home` undone in both its forms. None for one
+/// that was cut or had a key value in it.
+pub fn kept_path(path: &str, home: &str) -> Option<PathBuf> {
+    if path.ends_with("...") || path.contains(REDACTED) {
+        return None;
+    }
+    let dashed = home.replace('/', "-");
+    let path = path
+        .replace("/~-", &format!("/{dashed}-"))
+        .replace("/~/", &format!("/{dashed}/"));
+    Some(match path.strip_prefix("~/") {
+        Some(rest) => Path::new(home).join(rest),
+        None => path.into(),
+    })
 }
 
 /// `redactWhole`: text as it leaves the profile's logs for the vault or an agent, the home folder
@@ -139,6 +157,21 @@ pub fn payload(value: &Value, home_dir: &str, secrets: &[String], max: Option<us
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_kept_path_names_its_file_again() {
+        for path in [
+            "/Users/a/.claude/projects/-Users-a-tides/1.jsonl",
+            "/Users/a/.claude/projects/-Users-a/1.jsonl",
+            "/Users/a/.codex/sessions/1.jsonl",
+            "/tmp/1.jsonl",
+        ] {
+            let kept = home(path, "/Users/a");
+            assert_eq!(kept_path(&kept, "/Users/a"), Some(path.into()), "{kept}");
+        }
+        assert_eq!(kept_path("~/.claude/proj...", "/Users/a"), None);
+        assert_eq!(kept_path("~/***/1.jsonl", "/Users/a"), None);
+    }
 
     #[test]
     fn redacts_as_core_does() {

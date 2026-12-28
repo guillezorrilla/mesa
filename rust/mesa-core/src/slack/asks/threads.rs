@@ -59,8 +59,15 @@ pub(crate) fn answers<'a>(
     let own = crew
         .records()
         .filter(|r| r["slack"] == here && !truthy(&r["endedAt"]));
-    let newest = own.max_by_key(|r| r["startedAt"].as_str().map(str::to_owned));
-    Ok(newest.and_then(|r| bots.iter().find(|bot| bot["name"] == r["bot"])))
+    let used = |r: &&Value| {
+        let mut events = r["events"].as_array().into_iter().flatten().rev();
+        let sent = events.find(|e| e["type"] == "send");
+        let at = sent.map_or(&r["startedAt"], |e| &e["at"]);
+        at.as_str().map(str::to_owned)
+    };
+    Ok(own
+        .max_by_key(used)
+        .and_then(|r| bots.iter().find(|bot| bot["name"] == r["bot"])))
 }
 
 /// What tells whether a thread's session may sleep now.

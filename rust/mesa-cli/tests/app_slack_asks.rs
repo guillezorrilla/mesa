@@ -6,8 +6,7 @@ use crate::common;
 use std::collections::BTreeMap;
 
 use common::bots::{
-    CLAUDE, argv, brief, chat, close, done, hook, inside, mesa, once, propose, record, refused,
-    with_claude,
+    CLAUDE, argv, brief, chat, close, done, hook, inside, once, record, refused, with_claude,
 };
 use common::slack::{APP_TOKEN, BOT_TOKEN, Slack, mention};
 use common::{Live, until};
@@ -147,8 +146,6 @@ fn a_mention_that_names_no_bot_goes_to_the_default_or_hears_the_names() {
     assert!(typed(&live, sent[0]["session"].as_str().unwrap(), "memory").contains("what broke?"));
 }
 
-const REPORTS: &str = ".mesa/default/reports.json";
-
 /// The owner's ask in the thread `ts` of #tide-tables, as event `id`.
 fn says_in(ts: &str, id: &str, text: &str) -> Value {
     let mut said = says(id, text);
@@ -183,6 +180,28 @@ fn answered(live: &Live, slack: &Slack, ask: &Value) {
 fn transcript(live: &Live, id: &str) -> String {
     let conversation = text(&record(live, id)["agentSessionId"]);
     format!(".claude/projects/tide/{conversation}.jsonl")
+}
+
+/// Session `id` with all it did long ago, then `events` on its record.
+fn aged(live: &Live, id: &str, events: &[Value]) {
+    let long_ago = json!("2026-01-01T10:00:00.000Z");
+    let mut kept = record(live, id);
+    kept["startedAt"] = long_ago.clone();
+    kept["lastState"]["at"] = long_ago.clone();
+    let own = kept["events"].as_array_mut().unwrap();
+    for event in own.iter_mut() {
+        event["at"] = long_ago.clone();
+    }
+    own.extend_from_slice(events);
+    let path = format!(".mesa/default/sessions/{id}.json");
+    live.write(&path, &kept.to_string());
+    let log = format!(".mesa/default/sessions/events/{id}.jsonl");
+    let old = live.read(&log).lines().fold(String::new(), |old, line| {
+        let mut event: Value = serde_json::from_str(line).unwrap();
+        event["at"] = long_ago.clone();
+        format!("{old}{event}\n")
+    });
+    live.write(&log, &old);
 }
 
 fn asleep(live: &Live, id: &str) -> bool {
@@ -305,17 +324,12 @@ fn a_thread_whose_session_cannot_go_on_gets_a_new_one_and_the_others_go_on() {
     };
     let gone = |id: &str| record(&live, id)["endedAt"].is_string();
     let first = ask(1, "1.1");
-    // Its last wake came to nothing: another would too.
+    // Woken and given nothing before its window went: its conversation is as good as it was.
     close(&live, "lantern-cove", &first);
-    let mut kept = record(&live, &first);
-    let woke = json!({"type": "woke", "at": "2100-01-01T10:00:00.000Z"});
-    kept["events"].as_array_mut().unwrap().push(woke);
-    live.write(
-        &format!(".mesa/default/sessions/{first}.json"),
-        &kept.to_string(),
-    );
+    let woke = json!({"type": "woke", "at": "2026-01-01T11:00:00.000Z"});
+    aged(&live, &first, std::slice::from_ref(&woke));
     let second = ask(2, "1.1");
-    assert!(first != second && gone(&first));
+    assert_eq!(second, first);
 
     // Its folder is gone for good.
     close(&live, "lantern-cove", &second);
@@ -326,24 +340,58 @@ fn a_thread_whose_session_cannot_go_on_gets_a_new_one_and_the_others_go_on() {
     assert!(second != third && gone(&second));
     assert_eq!(ask(5, "2.2"), other);
 
-    // Its agent deleted the conversation.
+    // Its agent deleted the conversation, which counts once its hooks said where that was.
     close(&live, "lantern-cove", &third);
-    std::fs::remove_file(live.home.join(transcript(&live, &third))).unwrap();
-    let fourth = ask(6, "1.1");
+    let conversation = live.home.join(transcript(&live, &third));
+    std::fs::remove_file(&conversation).unwrap();
+    assert_eq!(ask(6, "1.1"), third);
+    let said = json!({"hook_event_name": "Stop", "transcript_path": conversation,
+        "session_id": record(&live, &third)["agentSessionId"]});
+    live.run(&["hook", "claude"], &said.to_string(), &inside(&third));
+    close(&live, "lantern-cove", &third);
+    assert_eq!(ask(7, "1.1"), third);
+    close(&live, "lantern-cove", &third);
+    std::fs::remove_file(&conversation).unwrap();
+    let fourth = ask(8, "1.1");
     assert!(third != fourth && gone(&third));
     assert!(brief(&live, &fourth).contains("Watch the tide tables."));
 
     // Its host took the last prompt, and its agent ended before it did.
     close(&live, "lantern-cove", &fourth);
-    let mut kept = record(&live, &fourth);
-    let events = kept["events"].as_array_mut().unwrap();
-    events.push(json!({"type": "woke", "at": "2100-01-01T10:00:00.000Z"}));
-    events.push(json!({"type": "send", "at": "2100-01-01T10:00:01.000Z", "chars": 4}));
-    live.write(
-        &format!(".mesa/default/sessions/{fourth}.json"),
-        &kept.to_string(),
+    let sent = json!({"type": "send", "at": "2026-01-01T11:00:01.000Z", "chars": 4});
+    aged(&live, &fourth, &[woke.clone(), sent.clone()]);
+    let fifth = ask(9, "1.1");
+    assert_ne!(fifth, fourth);
+
+    // The same with hooks that say nothing, as Codex's untrusted ones: what was sent counts.
+    close(&live, "lantern-cove", &fifth);
+    aged(&live, &fifth, &[woke, sent]);
+    live.write(&format!(".mesa/default/sessions/events/{fifth}.jsonl"), "");
+    slack.send(1, "Ev0010", &says_in("1.1", "Ev0010", "scout ask 10?"));
+    let last = ask_in(&live, &slack, "Ev0010", "sent");
+    assert_eq!(last["session"], fifth.as_str());
+}
+
+#[test]
+fn an_ask_is_typed_into_the_session_made_ready_for_it() {
+    let (live, slack) = asked();
+    done(&live, &["set", "scout", "effort", "low"]);
+    // The bot is set otherwise as its session starts, before the ask is typed.
+    let bots = live.home.join(".mesa/default/bots.yaml");
+    let sets = format!(
+        "if [ \"$1\" = -p ]; then sed 's/effort: low/effort: high/' '{0}' > '{0}.new' && mv '{0}.new' '{0}'; fi\nfor arg in",
+        bots.display()
     );
-    assert_ne!(ask(7, "1.1"), fourth);
+    live.tool("claude", &CLAUDE.replacen("for arg in", &sets, 1));
+    let _listener = slack.listen(&live);
+    let (_, session, _) = one_sent(&live, &slack);
+    until("the bot set otherwise", || {
+        live.read(".mesa/default/bots.yaml")
+            .contains("effort: high")
+    });
+    assert_eq!(record(&live, &session)["effort"], "low");
+    let shown = done(&live, &["show", "scout"]);
+    assert_eq!(shown["sessions"].as_array().unwrap().len(), 1, "{shown}");
 }
 
 #[test]
@@ -381,69 +429,11 @@ fn a_worktree_that_may_only_be_out_of_reach_keeps_its_place_in_git() {
 }
 
 #[test]
-fn a_thread_keeps_its_session_while_something_is_still_to_reach_it() {
-    let (live, slack) = asked();
-    let _listener = slack.listen(&live);
-    let ask = |n: usize| {
-        let id = format!("Ev000{n}");
-        slack.send(1, &id, &says_in("1.1", &id, &format!("scout ask {n}?")));
-        let ask = ask_in(&live, &slack, &id, "sent");
-        answered(&live, &slack, &ask);
-        text(&ask["session"])
-    };
-    let first = ask(1);
-    // What the app does once a report is read and a question answered.
-    let settle = || {
-        let mut ledger: Value = serde_json::from_str(&live.read(REPORTS)).unwrap();
-        ledger["pending"] = json!([]);
-        for question in ledger["questions"].as_array_mut().into_iter().flatten() {
-            question["answeredAt"] = question["at"].clone();
-        }
-        live.write(REPORTS, &ledger.to_string());
-    };
-    live.session("work0001", json!({"parent": first}));
-    mesa(
-        &live,
-        &["report", "question", "Safari only?"],
-        &inside("work0001"),
-    );
-    done(&live, &["set", "scout", "effort", "high"]);
-    assert_eq!(ask(2), first);
-    settle();
-    let proposal = propose(&live, &first, &["model", "opus"]);
-    assert_eq!(ask(3), first);
-    done(&live, &["decline", proposal["id"].as_str().unwrap()]);
-    assert_eq!(ask(4), first);
-    settle();
-    let item = ["bots", "items", "add", "scout", "Tides", "--done", "So"];
-    let item = mesa(&live, &item, &inside(&first))["id"].clone();
-    let item = item.as_str().unwrap();
-    let gate = [
-        "gates",
-        "create",
-        "Wait?",
-        "--task",
-        item,
-        "--options",
-        "yes,no",
-    ];
-    let gate = mesa(&live, &gate, &inside(&first))["id"].clone();
-    assert_eq!(ask(5), first);
-    mesa(
-        &live,
-        &["gates", "resolve", gate.as_str().unwrap(), "yes"],
-        &[],
-    );
-    settle();
-    assert_ne!(ask(6), first);
-}
-
-#[test]
 fn a_mention_that_names_no_bot_goes_to_the_one_that_answers_in_its_thread() {
     let (live, slack) = asked();
     done(&live, &["create", "harbor", "--purpose", "Count boats."]);
     live.json(&["slack", "default", "harbor", "--json"], &slack.env());
-    let _listener = slack.listen(&live);
+    let listener = slack.listen(&live);
     slack.send(1, "e1", &says_in("1.1", "Ev0001", "scout one?"));
     let first = ask_in(&live, &slack, "Ev0001", "sent");
     answered(&live, &slack, &first);
@@ -454,10 +444,23 @@ fn a_mention_that_names_no_bot_goes_to_the_one_that_answers_in_its_thread() {
     assert_eq!(ask_in(&live, &slack, "Ev0003", "sent")["bot"], "harbor");
     slack.send(1, "e4", &says_in("1.1", "Ev0004", "harbor why?"));
     assert_eq!(ask_in(&live, &slack, "Ev0004", "sent")["bot"], "harbor");
+    // With the asks there dropped, the bot last used in the thread and not the newest session's.
+    answered(&live, &slack, &next);
+    slack.send(1, "e5", &says_in("1.1", "Ev0005", "scout more?"));
+    ask_in(&live, &slack, "Ev0005", "sent");
+    drop(listener);
+    let mut kept: Value = serde_json::from_str(&live.read(".mesa/default/slack.json")).unwrap();
+    kept["mentions"] = json!([]);
+    live.write(".mesa/default/slack.json", &kept.to_string());
+    let _listener = slack.listen(&live);
+    slack.send(2, "e6", &says_in("1.1", "Ev0006", "and now?"));
+    let is = |a: &Value| a["mention"] == "Ev0006";
+    let found = asks_once(&live, &slack, "the last ask", |a| a.iter().any(is));
+    assert_eq!(found.iter().find(|a| is(a)).unwrap()["bot"], "scout");
 }
 
 #[test]
-fn a_thread_in_the_terminal_whose_agent_ends_as_it_resumes_gets_a_new_session() {
+fn a_thread_in_the_terminal_whose_agent_ends_as_it_resumes_fails_the_ask_and_keeps_its_session() {
     let (live, slack) = asked();
     done(&live, &["set", "scout", "project", ""]);
     let config = live.read(".mesa/default/config.yaml");
@@ -466,41 +469,28 @@ fn a_thread_in_the_terminal_whose_agent_ends_as_it_resumes_gets_a_new_session() 
     let ends = "case \"$*\" in *--resume*) exit 1 ;; esac\nprintf '{\"hook";
     live.tool("claude", &CLAUDE.replacen("printf '{\"hook", ends, 1));
     let _listener = slack.listen(&live);
-    // Its session once its agent is up, the turn of its brief over.
-    let ask = |n: usize, was: &str| {
-        let id = format!("Ev000{n}");
-        slack.send(1, &id, &says_in("1.1", &id, &format!("scout ask {n}?")));
-        let mut now = String::new();
-        until("a session of the thread", || {
-            let shown = done(&live, &["show", "scout"]);
-            let sessions = shown["sessions"].as_array().unwrap();
-            let own = sessions
-                .iter()
-                .find(|s| s["slack"].is_object() && s["id"] != was);
-            now = own.map(|s| text(&s["id"])).unwrap_or_default();
-            !now.is_empty()
-        });
-        hook(&live, &now, "Stop");
-        let ask = ask_in(&live, &slack, &id, "sent");
-        answered(&live, &slack, &ask);
-        text(&ask["session"])
-    };
-    let first = ask(1, "");
-    // The real hook takes the prompt from the queue, and says so on the record.
-    let mut kept = record(&live, &first);
-    let sent = json!({"type": "send", "at": kept["lastState"]["at"], "chars": 4});
-    kept["events"].as_array_mut().unwrap().push(sent);
-    live.write(
-        &format!(".mesa/default/sessions/{first}.json"),
-        &kept.to_string(),
-    );
-    let window = kept["tmux"].clone();
-    close(&live, window["session"].as_str().unwrap(), &first);
-    let second = ask(2, &first);
-    assert_ne!(first, second);
-    let was = record(&live, &first);
-    let events = was["events"].as_array().unwrap();
-    assert!(events.iter().any(|e| e["type"] == "woke") && was["endedAt"].is_string());
+    slack.send(1, "e1", &says_in("1.1", "Ev0001", "scout one?"));
+    let mut first = String::new();
+    until("a session of the thread", || {
+        let shown = done(&live, &["show", "scout"]);
+        let mut sessions = shown["sessions"].as_array().unwrap().iter();
+        let own = sessions.find(|s| s["slack"].is_object());
+        first = own.map(|s| text(&s["id"])).unwrap_or_default();
+        !first.is_empty()
+    });
+    // The turn of its brief is over.
+    hook(&live, &first, "Stop");
+    let ask = ask_in(&live, &slack, "Ev0001", "sent");
+    answered(&live, &slack, &ask);
+    aged(&live, &first, &[]);
+    let window = record(&live, &first)["tmux"]["session"].clone();
+    close(&live, window.as_str().unwrap(), &first);
+    slack.send(1, "e2", &says_in("1.1", "Ev0002", "scout two?"));
+    ask_in(&live, &slack, "Ev0002", "failed");
+    let kept = record(&live, &first);
+    let woke = kept["events"].as_array().unwrap().iter();
+    assert_eq!(woke.filter(|e| e["type"] == "woke").count(), 1, "{kept}");
+    assert!(kept.get("endedAt").is_none(), "{kept}");
 }
 
 #[test]
@@ -531,15 +521,17 @@ fn a_thread_goes_on_in_a_new_session_once_its_bot_is_set_otherwise() {
         at = next;
     }
     assert!(brief(&live, &at).contains("harbour lights"));
-    // While a worker of it works, its report has somewhere to go.
+    // A worker of it that has not ended may still report or ask: it keeps its session, idle or not.
     let window = live.window("cat");
-    live.session(
-        "work0001",
-        json!({"parent": at, "tmux": {"socket": "mesa", "session": "mesa", "window": window},
-            "lastState": {"state": "working", "confidence": 1, "at": "2100-01-01T10:00:00.000Z", "source": "hook"}}),
-    );
+    let worker = json!({"parent": at, "tmux": {"socket": "mesa", "session": "mesa", "window": window},
+        "lastState": {"state": "idle", "confidence": 1, "at": "2100-01-01T10:00:00.000Z", "source": "hook"}});
+    live.session("work0001", worker.clone());
     done(&live, &["set", "scout", "model", "sonnet"]);
     assert_eq!(ask(12), at);
+    let mut over = worker;
+    over["endedAt"] = json!("2100-01-01T10:00:01.000Z");
+    live.session("work0001", over);
+    assert_ne!(ask(13), at);
 }
 
 #[test]
@@ -605,22 +597,8 @@ fn a_thread_nobody_used_for_three_days_sleeps_until_it_is_asked_again() {
     let (idle, works) = (text(&idle["session"]), text(&works["session"]));
     hook(&live, &works, "UserPromptSubmit");
     drop(listener);
-    let long_ago = json!("2026-01-01T10:00:00.000Z");
     for id in [&home, &idle, &works] {
-        let mut kept = record(&live, id);
-        kept["lastState"]["at"] = long_ago.clone();
-        for event in kept["events"].as_array_mut().unwrap() {
-            event["at"] = long_ago.clone();
-        }
-        let path = format!(".mesa/default/sessions/{id}.json");
-        live.write(&path, &kept.to_string());
-        let log = format!(".mesa/default/sessions/events/{id}.jsonl");
-        let old = live.read(&log).lines().fold(String::new(), |old, line| {
-            let mut event: Value = serde_json::from_str(line).unwrap();
-            event["at"] = long_ago.clone();
-            format!("{old}{event}\n")
-        });
-        live.write(&log, &old);
+        aged(&live, id, &[]);
     }
     let _listener = slack.listen(&live);
     until("the unused session asleep", || asleep(&live, &idle));

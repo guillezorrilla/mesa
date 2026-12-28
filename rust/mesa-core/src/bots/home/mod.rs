@@ -75,7 +75,7 @@ pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
         let said = held::said(name);
         return Ok(say_data(call.json, &held.into(), &said));
     }
-    let asked = asked(call, name, None, text, flags)?;
+    let asked = asked(call, name, text, flags)?;
     let mut data = asked.sent.result;
     data.insert("bot".into(), json!(name));
     data.insert("home".into(), json!(asked.how));
@@ -111,7 +111,7 @@ pub(crate) fn taking_input(
         let hosts = crate::profile::context::path_of(call, "hosts");
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         crate::sessions::host::client::await_listening(&socket);
-        // One that ended as it woke is opened anew at the next look.
+        // What becomes of one that ended as it woke is settled at the next look.
         if thread.is_some() && !is_up(call, &home.record.clone().into())? {
             return Err(no_input(&id));
         }
@@ -135,16 +135,23 @@ fn no_input(id: &str) -> Failure {
     Failure::new("timeout", message).with(json!({"session": id}))
 }
 
-/// `text` typed into the Home of the bot `name`, or its session of `thread`, opened first when it
-/// is not.
+/// `text` typed into the Home of the bot `name`, opened first when it is not.
 pub(crate) fn asked(
     call: &Call,
     name: &str,
-    thread: Option<&Thread>,
     text: &str,
     flags: send::Flags,
 ) -> Result<Asked, Failure> {
-    let home = taking_input(call, name, thread)?;
+    typed(call, taking_input(call, name, None)?, text, flags)
+}
+
+/// `text` typed into `home`, as `taking_input` gave it.
+pub(crate) fn typed(
+    call: &Call,
+    home: Home,
+    text: &str,
+    flags: send::Flags,
+) -> Result<Asked, Failure> {
     let id = id_of(&home.record);
     let at = crate::shared::state::now_iso();
     let sent = send::sent_with(call, &id, text, None, flags)

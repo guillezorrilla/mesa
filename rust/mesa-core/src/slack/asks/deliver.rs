@@ -86,15 +86,15 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
         refuse(call, file, id, &Refusal::Guardrail(check.reason));
         return Ok(());
     }
-    match crate::bots::home::taking_input(call, name, Some(&thread)) {
+    let home = match crate::bots::home::taking_input(call, name, Some(&thread)) {
         // Its agent still starts, or asks the person whether to trust the folder.
         Err(failure) if failure.code == "timeout" => return Err(failure),
         Err(failure) => {
             refuse(call, file, id, &Refusal::Session(failure.message));
             return Ok(());
         }
-        Ok(_) => {}
-    }
+        Ok(home) => home,
+    };
     // Read again, now that the wait is over: the person may have changed who can ask.
     let Some(slack) = settings::read(call)? else {
         return Ok(());
@@ -115,7 +115,7 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
         no_from: true,
         ..Default::default()
     };
-    match crate::bots::home::asked(call, name, Some(&thread), &text, flags) {
+    match crate::bots::home::typed(call, home, &text, flags) {
         Ok(asked) => {
             let _ = asks::change(file, id, &[asks::SENT], |ask| {
                 ask.insert("sentAt".into(), json!(asked.at));

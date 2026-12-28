@@ -1,20 +1,17 @@
 //! A Slack thread a bot answers in a session of its own, beside its Home and never in place of it.
 //! Which asks go there, how many are awake and when one is closed is slack/asks/threads.rs.
 
-use std::path::PathBuf;
-
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{Home, STARTING_MS, brief, is_up, opened, unopened, woke_at};
 use crate::bots::crew::{self, Crew, workers};
-use crate::bots::proposals;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::reports::ledger;
 use crate::sessions::record::store;
 use crate::sessions::start::launch::GENERAL;
 use crate::shared::formats::schema::iso_ms;
 use crate::shared::state::now_ms;
+use crate::shared::text::redact;
 
 /// The thread as the session's record keeps it under `slack`, and the name its session gets.
 pub(crate) struct Thread {
@@ -32,29 +29,30 @@ pub(super) fn again(
 ) -> Result<Option<Home>, Failure> {
     let id = found["id"].as_str().unwrap_or_default();
     let dir = crew::sessions(call);
-    // What a worker of it or the person still has to tell it would be lost with it.
-    if changed(config, bot, found)
-        && !crew.at_work_under(id, &crew::board(call)?)
-        // What cannot be read may be owed to it.
-        && !awaited(call, config, crew, id).unwrap_or(true)
-    {
+    // The answer to what it asked the person goes to the Home then (Crew::asker).
+    if changed(config, bot, found) && !crew.open_under(id) {
         return Ok(None);
     }
     let up = is_up(call, found)?;
+    let events = crate::profile::context::path_of(call, "events");
+    // A log that does not read says nothing against it.
+    let logged = crate::hooks::events::read(events.as_ref(), id).unwrap_or_default();
     if !up {
-        match last_start(call, found) {
-            Start::Asked => {}
-            Start::Nothing => return Ok(None),
-            // Its next ask starts another: this one would only start agents that end, one a second.
-            Start::New => {
-                crate::bots::record::remove::stop(call, found)?;
+        match last_start(found, &logged) {
+            Start::Fine => {}
+            Start::Untaken => return Ok(None),
+            // Opened again now, it would start agents that end, one a second.
+            Start::Short => {
+                if found.as_object().and_then(woke_at).is_none() {
+                    crate::bots::record::remove::stop(call, found)?;
+                }
                 return Err(Failure::internal(format!(
                     "session {id} ended before it took the ask"
                 )));
             }
         }
     }
-    if (!up || found.get("sleeping").is_some()) && forgotten(found) {
+    if (!up || found.get("sleeping").is_some()) && forgotten(found, &logged) {
         return Ok(None);
     }
     if !up {
@@ -80,79 +78,46 @@ pub(super) fn again(
     }
 }
 
-/// Whether something is still to reach session `id`: a question or a report of a worker, or the
-/// person's answer to a proposal or a gate of its own.
-fn awaited(call: &Call, config: &Value, crew: &Crew, id: &str) -> Result<bool, Failure> {
-    let path = |key: &str| PathBuf::from(crate::profile::context::path_of(call, key));
-    let file = path("reports");
-    let unread = || Failure::internal(format!("{} does not read", file.display()));
-    let its = |of: &Value| of.as_str().is_some_and(|of| crew.heir(of) == id);
-    // Collected as `mesa reports` does: with the app closed nothing else has.
-    let records = ledger::reporting_records(&path("sessions")).ok_or_else(unread)?;
-    let hold = config["sessions"]["reportHoldSeconds"].as_f64();
-    // With child reports off nothing collects or delivers them.
-    let (pending, state) = if config["sessions"]["childReports"] == true {
-        let events = path("events");
-        crate::reports::delivery::collect_all(&file, &events, &records, hold.unwrap_or(0.0))
-            .ok_or_else(unread)?
-            .map_err(|why| Failure::new("invalid_config", why))?
-    } else {
-        let state = ledger::read(&file)
-            .ok_or_else(unread)?
-            .map_err(|why| Failure::new("invalid_config", why))?;
-        (Vec::new(), state.unwrap_or_default())
-    };
-    if pending.iter().any(|r| its(&r["parent"]))
-        || ledger::open_questions(&state).any(|q| its(&q["parent"]))
-        || proposals::store::open(call)?
-            .iter()
-            .any(|p| its(&p["session"]))
-    {
-        return Ok(true);
-    }
-    let ((_, gates), _) = crate::tasks::commands::look(call, &crate::bots::items::file(call))?;
-    let mut open = gates.iter().filter(|g| g.get("resolvedAt").is_none());
-    Ok(open.any(|g| its(&g["by"])))
-}
-
-/// Whether the agent's own record of the conversation of `r` is gone: woken, it would start as one
-/// that never read its brief.
-fn forgotten(r: &Value) -> bool {
-    let id = r["agentSessionId"].as_str().unwrap_or_default();
-    let agent = r["agent"].as_str().unwrap_or_default();
-    !id.is_empty() && crate::usage::readers::transcript(agent, id) == Some(None)
+/// Whether the file its agent's own hooks said holds the conversation of `r` is gone. The caller may
+/// run with another `CLAUDE_CONFIG_DIR`, so it is never looked for: with none logged it is there.
+fn forgotten(r: &Value, logged: &[Map<String, Value>]) -> bool {
+    let said = logged.iter().rev().filter_map(|e| e.get("payload"));
+    let path = said
+        .filter(|said| said["session_id"] == r["agentSessionId"])
+        .find_map(|said| said["transcript_path"].as_str());
+    let home = crate::profile::context::home();
+    path.and_then(|path| redact::kept_path(path, &home))
+        .is_some_and(|file| matches!(file.try_exists(), Ok(false)))
 }
 
 /// What came of the last start of a session whose agent is gone.
+#[derive(Debug, PartialEq)]
 enum Start {
-    /// It has a conversation to go on with.
-    Asked,
-    /// It was started just now, and never asked.
-    New,
-    /// Its agent never took a prompt, so waking it again would do the same.
-    Nothing,
+    Fine,
+    /// It was started just now, and ended before it was sent anything.
+    Short,
+    /// What it was sent never reached its agent, so waking it again would do the same.
+    Untaken,
 }
 
-fn last_start(call: &Call, r: &Value) -> Start {
+fn last_start(r: &Value, logged: &[Map<String, Value>]) -> Start {
     let woke = r.as_object().and_then(woke_at);
     let since = woke.or(r["startedAt"].as_str()).unwrap_or_default();
     let after = |at: &Value| at.as_str().is_some_and(|at| at >= since);
     let mut events = r["events"].as_array().into_iter().flatten();
-    let sent = events.any(|e| e["type"] == "send" && after(&e["at"]));
-    // A Chat's host takes a prompt before its agent does, so only the agent's own word counts.
-    let log = crate::profile::context::path_of(call, "events");
-    let id = r["id"].as_str().unwrap_or_default();
-    let logged = crate::hooks::events::read(log.as_ref(), id).unwrap_or_default();
-    let took = logged
-        .iter()
-        .any(|e| (e["event"] == "UserPromptSubmit" || e["event"] == "Stop") && after(&e["at"]));
-    // The turn of its brief is no ask: it ended within a minute, and so would the next.
-    if woke.is_none() && !sent && now_ms() - iso_ms(since).unwrap_or_default() < STARTING_MS {
-        Start::New
-    } else if took && r["agentSessionId"].is_string() {
-        Start::Asked
+    if !events.any(|e| e["type"] == "send" && after(&e["at"])) {
+        let short = now_ms() - iso_ms(since).unwrap_or_default() < STARTING_MS;
+        return if short { Start::Short } else { Start::Fine };
+    }
+    // A Chat's host takes a prompt before its agent does, so the agent's own word counts, unless
+    // its hooks say nothing at all (Codex with Mesa's untrusted).
+    let took = |e: &Map<String, Value>| {
+        (e["event"] == "UserPromptSubmit" || e["event"] == "Stop") && after(&e["at"])
+    };
+    if logged.is_empty() || logged.iter().any(took) {
+        Start::Fine
     } else {
-        Start::Nothing
+        Start::Untaken
     }
 }
 
@@ -166,4 +131,33 @@ fn changed(config: &Value, bot: &Value, r: &Value) -> bool {
             .any(|key| bot[key] != r[key])
         || r["permissionMode"] != workers::permission(bot)
         || brief::purpose_changed(config, bot, r["goal"].as_str().unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_start_is_bad_only_when_the_agent_never_took_what_it_was_sent() {
+        let start = |sent: &str, logged: &[(&str, &str)]| {
+            let r = json!({"startedAt": "2026-01-01T10:00:00.000Z", "events": [
+                {"type": "woke", "at": "2026-01-01T11:00:00.000Z"}, {"type": "send", "at": sent}]});
+            let line = |(event, at): &(&str, &str)| json!({"event": event, "at": at});
+            let logged = logged.iter().map(|e| line(e).as_object().unwrap().clone());
+            last_start(&r, &logged.collect::<Vec<_>>())
+        };
+        let (before, after) = ("2026-01-01T10:30:00.000Z", "2026-01-01T11:00:01.000Z");
+        let old = ("Stop", before);
+        assert_eq!(start(before, &[old]), Start::Fine);
+        assert_eq!(start(after, &[old]), Start::Untaken);
+        assert_eq!(
+            start(after, &[old, ("SessionStart", after)]),
+            Start::Untaken
+        );
+        assert_eq!(
+            start(after, &[old, ("UserPromptSubmit", after)]),
+            Start::Fine
+        );
+        assert_eq!(start(after, &[]), Start::Fine);
+    }
 }
