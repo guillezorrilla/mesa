@@ -228,31 +228,44 @@ esac`,
 });
 
 it('opens a main PR on a fake remote with the fix alone and leaves the tagged checkout intact', () => {
-  const { dir, git, sha, stable, base } = fixture();
+  const { dir, git, sha, stable, base, write, commit } = fixture();
   const origin = tempDir();
+  const tools = tempDir();
   testGit(origin, 'init', '--bare', '-q');
   git('remote', 'add', 'origin', origin);
   git('tag', 'v2.3.5');
   writeFileSync(
-    join(dir, 'gh'),
-    '#!/bin/sh\necho "$*" >> calls\nif [ "$2" = user ]; then echo guillezorrilla; fi\n',
+    join(tools, 'gh'),
+    `#!/bin/sh
+echo "$*" >> "$TMPDIR/calls"
+case "$2" in
+  user) echo guillezorrilla ;;
+  */pulls*) echo "$EXISTING" ;;
+  */commits/*) echo "$METADATA" ;;
+esac`,
     { mode: 0o755 },
   );
-  const result = spawnSync('bash', [resolve('scripts/release/forward-port.sh')], {
-    cwd: dir,
-    encoding: 'utf8',
-    env: {
-      ...testEnv,
-      PATH: `${dir}:${testEnv.PATH}`,
-      TMPDIR: dir,
-      TAG: 'v2.3.5',
-      GITHUB_REF: 'refs/tags/v2.3.5',
-      GITHUB_SHA: sha,
-      GITHUB_REPOSITORY: 'o/r',
-    },
-  });
+  const port = (tag: string, env = {}) =>
+    spawnSync('bash', [resolve('scripts/release/forward-port.sh')], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        ...testEnv,
+        PATH: `${tools}:${testEnv.PATH}`,
+        TMPDIR: tools,
+        TAG: tag,
+        GITHUB_REF: 'refs/tags/' + tag,
+        GITHUB_SHA: git('rev-parse', 'HEAD'),
+        GITHUB_REPOSITORY: 'o/r',
+        GITHUB_ACTIONS: 'true',
+        GITHUB_REF_PROTECTED: 'true',
+        GH_TOKEN: 'invented',
+        ...env,
+      },
+    });
+  const result = port('v2.3.5');
   expect(result.status, result.stderr).toBe(0);
-  expect(readFileSync(join(dir, 'calls'), 'utf8')).toContain(
+  expect(readFileSync(join(tools, 'calls'), 'utf8')).toContain(
     'pr create -R o/r --base main --head forward-port/v2.3.5',
   );
   expect(git('diff', '--name-only', 'main', 'origin/forward-port/v2.3.5')).toBe(
@@ -261,6 +274,23 @@ it('opens a main PR on a fake remote with the fix alone and leaves the tagged ch
   expect(git('rev-parse', 'HEAD')).toBe(sha);
   expect(git('diff', '--cached')).toBe('');
   const target = git('rev-parse', 'origin/forward-port/v2.3.5');
+  git('update-ref', 'refs/remotes/origin/main', target);
+  const retry = port('v2.3.5', {
+    EXISTING: `open ${target} link`,
+    METADATA: `${git('rev-parse', 'main')} ${git('rev-parse', target + '^{tree}')}`,
+  });
+  expect(retry.stdout.trim(), retry.stderr).toBe('link');
+  expect(readFileSync(join(tools, 'calls'), 'utf8').match(/pr create/g)).toHaveLength(1);
+  write('apps/desktop/src/tide.ts', 'fixed again');
+  write('changes/again.md', '---\ntype: fixed\n---\nAnother fix.');
+  commit('fix(app): another fix (#8)');
+  git('tag', 'v2.3.6');
+  git('update-ref', 'refs/remotes/origin/main', 'main');
+  const conflict = port('v2.3.6');
+  expect(conflict.status, conflict.stderr).toBe(0);
+  expect(git('diff', '--name-only', 'main...origin/forward-port/v2.3.6')).toBe(
+    'apps/desktop/src/tide.ts',
+  );
   const history = spawnSync(
     process.execPath,
     [
