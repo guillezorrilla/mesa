@@ -185,7 +185,8 @@ Requires Node 24, pnpm 11, Rust stable and tmux.
 
 ```sh
 pnpm install
-pnpm site         # rebuild the static website, guides and changelog
+pnpm site         # rebuild the static website and guides
+pnpm site:releases # refresh published changelog pages (full history and gh)
 pnpm dev          # build core and the Rust mesa, watch core, and launch the app
 pnpm verify       # lint, typecheck, test, build: the gate every change passes
 pnpm dev:link     # use this checkout's release build as `mesa` (after cargo build --release --manifest-path rust/mesa-cli/Cargo.toml)

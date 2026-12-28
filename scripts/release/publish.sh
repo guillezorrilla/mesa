@@ -2,26 +2,31 @@
 # Publishes what build.sh made as the GitHub Release v<version> (ADR-0017, docs/release.md): the
 # DMG under its versioned and its stable "latest" name, the update archive and its signature,
 # mesa for Linux with its signatures and install.sh (ADR-0049), latest.json for both updaters (#429),
-# and SHA256SUMS. Its notes are the version's CHANGELOG.md
-# section (scripts/release/notes.mjs), else GitHub's generated notes. A beta is a prerelease and
-# also replaces latest.json on the fixed prerelease `beta`, the beta channel's feed. Re-running
-# replaces assets.
+# and SHA256SUMS. Only drafts accept uploads. A retry after publication can repair the beta feed.
 set -eu
 cd "$(dirname "$0")/../.."
+test "${GITHUB_ACTIONS:-}" = true
+test "$GITHUB_REPOSITORY" = guillezorrilla/mesa
 . scripts/release/env.sh
 
 tag="v$version"
+test "$TAG" = "$tag"
+test "$REPO" = "$GITHUB_REPOSITORY"
+sh scripts/release/version.sh --check
 linux="$linux_x86_64 $linux_x86_64.sig $linux_aarch64 $linux_aarch64.sig"
 # shellcheck disable=SC2086 # one word per asset
 for file in "$dmg" Mesa.app.tar.gz Mesa.app.tar.gz.sig $linux; do
-  [ -f "$DIST/$file" ] || { echo "release: no $DIST/$file; run pnpm release:build first" >&2; exit 1; }
+  [ -s "$DIST/$file" ] || { echo "release: no $DIST/$file; run pnpm release:build first" >&2; exit 1; }
 done
 xcrun stapler validate -q "$DIST/$dmg" ||
   { echo "release: $dmg is not notarised; run pnpm release:sign" >&2; exit 1; }
-# A release is cut from main only: the tag CI was pushed, or the commit main is at.
-git fetch -q origin main
-git merge-base --is-ancestor HEAD origin/main ||
-  { echo "release: $(git rev-parse --short HEAD) is not on origin/main" >&2; exit 1; }
+# Check again after the owner approves and the build finishes.
+git fetch -q --no-tags origin refs/heads/main:refs/remotes/origin/main
+state=$(node scripts/release/prepare.mjs --check)
+if [ "$beta" = 1 ]; then
+  # Never create a tag as a side effect of publishing.
+  test "$(gh release view beta -R "$REPO" --json isPrerelease,isDraft -q '.isPrerelease and (.isDraft | not)')" = true
+fi
 
 cp "$DIST/$dmg" "$DIST/Mesa_universal.dmg"
 url="https://github.com/$REPO/releases/download/$tag"
@@ -42,23 +47,33 @@ assets="$dmg Mesa_universal.dmg Mesa.app.tar.gz Mesa.app.tar.gz.sig $linux insta
 # shellcheck disable=SC2086 # one word per asset
 (cd "$DIST" && shasum -a 256 $assets >SHA256SUMS)
 
-if gh release view "$tag" -R "$REPO" >/dev/null 2>&1; then
-  echo "release: $tag exists; replacing its assets"
-else
-  if [ $beta = 1 ]; then channel="--prerelease --latest=false"; else channel="--latest"; fi
-  node scripts/release/notes.mjs "$version" --published >"$DIST/notes.md"
-  if [ -s "$DIST/notes.md" ]; then notes="--notes-file $DIST/notes.md"; else notes=--generate-notes; fi
-  # shellcheck disable=SC2086 # the channel and notes flags
-  gh release create "$tag" -R "$REPO" --target "$(git rev-parse HEAD)" --title "Mesa $version" \
-    $notes $channel
+if [ "$state" != published ]; then
+  node scripts/release/notes.mjs "$version" >"$DIST/notes.md"
+  if [ "$state" = new ]; then
+    gh release create "$tag" -R "$REPO" --verify-tag --draft --target "$GITHUB_SHA" \
+      --title "Mesa $version" --notes-file "$DIST/notes.md"
+  fi
+  state=$(node scripts/release/prepare.mjs --check)
+  test "$state" = draft
+  # shellcheck disable=SC2086 # one word per asset
+  (cd "$DIST" && gh release upload "$tag" -R "$REPO" --clobber $assets SHA256SUMS)
+  state=$(node scripts/release/prepare.mjs --check)
+  test "$state" = draft
+  gh release view "$tag" -R "$REPO" --json isDraft,assets >"$DIST/draft.json"
+  jq -e --arg expected "$assets SHA256SUMS" '
+    .isDraft and ([.assets[] | select(.state == "uploaded" and .size > 0) | .name] | sort)
+      == ($expected | split(" ") | sort)' "$DIST/draft.json" >/dev/null
+  if [ "$beta" = 1 ]; then channel="--prerelease --latest=false"; else channel="--prerelease=false --latest"; fi
+  # shellcheck disable=SC2086 # two channel flags
+  gh release edit "$tag" -R "$REPO" --draft=false $channel --notes-file "$DIST/notes.md"
 fi
-# shellcheck disable=SC2086 # one word per asset
-(cd "$DIST" && gh release upload "$tag" -R "$REPO" --clobber $assets SHA256SUMS)
 
-if [ $beta = 1 ]; then
-  gh release view beta -R "$REPO" >/dev/null 2>&1 ||
-    gh release create beta -R "$REPO" --target main --prerelease --latest=false \
-      --title "Beta channel" --notes "The beta update channel's latest.json; the builds are the v*-beta.* releases."
+if [ "$beta" = 1 ]; then
+  # A rerun signs different bytes. Only the public version's feed has the right signatures.
+  gh release download "$tag" -R "$REPO" --pattern latest.json --dir "$DIST" --clobber
+  jq -e --arg v "$version" '.version == $v' "$DIST/latest.json" >/dev/null
+  state=$(node scripts/release/prepare.mjs --check)
+  test "$state" = published
   gh release upload beta -R "$REPO" --clobber "$DIST/latest.json"
 fi
 echo "release: published https://github.com/$REPO/releases/tag/$tag"

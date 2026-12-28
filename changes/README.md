@@ -1,6 +1,6 @@
 # Change files
 
-Each user-visible pull request adds one file here, `changes/<slug>.md`, with the note people read in Mesa's Notifications menu ("What's new in vX.Y.Z"), in `mesa whats-new` and in the release notes. `pnpm release:version` collects the files into the version's section of `CHANGELOG.md` under Added, Changed and Fixed, with the pull request number found from the commit that added each file. A stable release deletes them; a beta keeps them, so the stable release lists everything (docs/release.md).
+Each user-visible pull request adds one file here, `changes/<slug>.md`, with the note people read in Mesa's Notifications menu ("What's new in vX.Y.Z"), in `mesa whats-new` and in the release notes. The release workflow collects the files into the version's section of `CHANGELOG.md` under Added, Changed and Fixed, with the pull request number found from the commit that added each file. Use a new slug each time and leave the files in place. A beta covers additions since the previous published release. A stable covers additions since the previous published stable (docs/release.md).
 
 The file is front matter with one field, `type`, then the note as one paragraph: one or two sentences, written for the person using Mesa, saying what they can now do or what works now. Name the feature, then say what it does. No area labels, no pull request numbers, no em dashes.
 

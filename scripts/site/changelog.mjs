@@ -1,4 +1,6 @@
-import { htmlEscape, md, page, read } from './layout.mjs';
+import { changelog } from '../release/release.mjs';
+import { catalog } from '../release/remote.mjs';
+import { htmlEscape, md, page } from './layout.mjs';
 import { icon } from './media.mjs';
 
 const labels = { Added: 'New', Features: 'New', Fixes: 'Fixed', 'Breaking changes': 'Breaking' };
@@ -11,7 +13,7 @@ const symbols = {
   Breaking: 'TriangleAlert',
 };
 const categories = new Set();
-const feed = read('CHANGELOG.md')
+const feed = changelog(catalog())
   .split(/^## /m)
   .slice(1)
   .map((section, i) => {

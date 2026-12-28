@@ -6,6 +6,10 @@ name: Linux build
 on:
   workflow_call:
     inputs:
+      release:
+        description: SHA-256 of the prepared release inputs
+        required: true
+        type: string
       ref:
         description: The tag to build
         required: true
@@ -51,11 +55,16 @@ jobs:
           toolchain: stable
       # The checkout is another user's in a container, which git refuses.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - if: inputs.release != ''
+        uses: ./.github/actions/release-inputs
+        with:
+          checksum: ${{ inputs.release }}
       - run: sh scripts/release/linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mesa-linux-${{ matrix.arch }}
           path: release/linux/*.gz
           if-no-files-found: error
+          overwrite: true
           compression-level: 0
           retention-days: 7
