@@ -56,8 +56,8 @@ export function targetHint(source: string) {
 }
 
 export const responses: Record<Monitor['response'], string> = {
-  investigate: 'Investigate and explain in Home',
-  report: 'Report changes in Home',
+  investigate: 'Investigate and explain',
+  report: 'Report changes',
   ticket: 'Investigate and create a ticket',
   pr: 'Investigate, test a fix and open a draft PR',
 };

@@ -25,6 +25,8 @@ export type BotActivity = {
   home?: BotSession;
   /** Its running and just-finished workers, oldest first. */
   workers: BotSession[];
+  /** Most recent check of each rule. Older transcripts stay in Chats. */
+  checks: BotSession[];
   /** The sessions of its Slack threads that are awake or were just used, the last used first. */
   threads: BotSession[];
   /** How many of its workers and Slack threads work now. */
@@ -41,8 +43,20 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
   const home = homeOf(bot.name, mine);
   const shows = (row: BotSession) =>
     now - Date.parse(row.lastState.at) < JUST_FINISHED_MS || activeSession(row) || recoverable(row);
+  const latest = new Map<string, BotSession>();
+  for (const row of mine) {
+    if (!row.automation || row.resumedBy) continue;
+    const old = latest.get(row.automation.rule);
+    if (!old || old.startedAt < row.startedAt) latest.set(row.automation.rule, row);
+  }
+  const checks = [...latest.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   const workers = mine
-    .filter((row) => !row.home && !row.slack && shows(row))
+    .filter(
+      (row) =>
+        !row.home &&
+        !row.slack &&
+        (row.automation ? !row.sleeping && !row.endedAt && !row.resumedBy : shows(row)),
+    )
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   // One asleep is in the panel's Chats, as they only grow.
   const threads = threadsOf(bot.name, mine).filter(
@@ -56,7 +70,7 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
   const working = [...workers, ...threads].filter(atWork).length;
   const times = all.flatMap((row) => [row.lastState.at, row.lastReply?.at ?? '']);
   const lastAt = times.sort().at(-1) || undefined;
-  const of = { home, workers, threads, working, lastAt };
+  const of = { home, workers, checks, threads, working, lastAt: lastAt ?? checks[0]?.lastState.at };
   if (needs) return { ...of, state: 'needs-you', line: needsYou(needs, bot) };
   if (working) return { ...of, state: 'working', line: `${working} working` };
   if (home && atWork(home)) return { ...of, state: 'working', line: 'Working' };
@@ -64,7 +78,11 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
   if (failed) return { ...of, state: 'failed', line: failed };
   if (bot.paused)
     return { ...of, state: 'paused', line: `Paused since ${since(bot.paused.at, now)}` };
-  return { ...of, state: 'idle', line: home ? lastWords(home) : 'Not started yet' };
+  return {
+    ...of,
+    state: 'idle',
+    line: home || checks[0] ? lastWords(home ?? checks[0]) : 'Not started yet',
+  };
 }
 
 /** Every bot with what it is doing, in their order. */
@@ -97,7 +115,8 @@ export const neediestFirst = <T extends { activity: BotActivity }>(bots: readonl
 };
 
 /** How many of its workers a pause would leave running. */
-export const runningWorkers = ({ workers }: BotActivity) => workers.filter(activeSession).length;
+export const runningWorkers = ({ workers }: BotActivity) =>
+  workers.filter((row) => !row.automation && activeSession(row)).length;
 
 export const atWork = (row: BotSession) => activeSession(row) && row.lastState.state === 'working';
 

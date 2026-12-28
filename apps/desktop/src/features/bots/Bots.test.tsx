@@ -1,7 +1,18 @@
 // @vitest-environment happy-dom
 
 import { beforeEach, expect, test } from 'vitest';
-import { choose, click, fill, managedRow, pick, press, testBot } from '@/lib/testing';
+import {
+  choose,
+  click,
+  fill,
+  managedRow,
+  NO_RUNS,
+  PROJECTS,
+  pick,
+  press,
+  testBot,
+  testBotDetail,
+} from '@/lib/testing';
 import { envelope, failure } from '@/lib/testing/replies';
 import { button, named, settled, show } from './botsFixture';
 
@@ -187,6 +198,56 @@ test('bots that cannot be read leave their sessions under Projects', async () =>
   expect(
     await listed({ 'bots list': () => failure('bots.yaml does not parse', 'invalid_config') }),
   ).toBe('2');
+});
+
+test('Edit bot shows the saved connector and schedule and opens its monitor without losing a draft', async () => {
+  const rule = {
+    ...NO_RUNS,
+    name: 'Nightly tests',
+    bot: scout.name,
+    project: 'lantern-cove',
+    enabled: false,
+    when: 'cron' as const,
+    cron: '0 9 * * *',
+    run: 'ask' as const,
+    prompt: 'Check failures',
+    guardrail: 'allow' as const,
+    monitor: {
+      source: 'Bitrise',
+      scope: 'harbor/ios',
+      server: 'builds',
+      response: 'investigate' as const,
+    },
+  };
+  const { byTestId, asked } = await show([scout], [home], {
+    'bots show': () => envelope(testBotDetail(scout, { rules: [rule] })),
+    projects: () => envelope(PROJECTS),
+    'automations edit': () => envelope(rule),
+    'bots set': () => envelope({ changes: [], widens: [] }),
+  });
+  await press(named('More actions for Scout'), 'Enter');
+  await click(button('Edit bot'));
+  const dialog = byTestId('edit-bot-dialog')[0];
+  expect(dialog?.textContent).toContain('Bitrise · builds · harbor/ios');
+  expect(dialog?.textContent).toContain('Every day at 09:00');
+  await fill('bot-purpose', 'Keep my draft');
+  await click(button('Edit monitor'));
+  expect((document.getElementById('monitor-server') as HTMLSelectElement).value).toBe('builds');
+  expect(named('Check method for Bitrise')).toBeTruthy();
+  await fill('monitor-scope', 'harbor/android');
+  await click(byTestId('monitor-submit')[0]);
+  await click(byTestId('monitor-submit')[0]);
+  await click(byTestId('monitor-submit')[0]);
+  const saved = asked('automations edit')[0]?.find((arg) => arg.startsWith('{'));
+  expect(JSON.parse(saved ?? '{}')).toMatchObject({
+    enabled: false,
+    cron: rule.cron,
+    monitor: { ...rule.monitor, scope: 'harbor/android' },
+  });
+  expect((document.getElementById('bot-purpose') as HTMLTextAreaElement).value).toBe(
+    'Keep my draft',
+  );
+  expect(asked('bots set').every((args) => args.includes('--check'))).toBe(true);
 });
 
 test('Edit bot saves what changed once, marks what waits, and asks for a yes before it widens', async () => {

@@ -1,6 +1,6 @@
 import type { Bot, TreeRow } from '@mesa/core';
 import { act } from 'react';
-import { fakeBridge, managedRow, PROJECTS, renderWithMesa } from '@/lib/testing';
+import { fakeBridge, managedRow, PROJECTS, renderWithMesa, testBotDetail } from '@/lib/testing';
 import { envelope } from '@/lib/testing/replies';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BotDialogs } from './BotDialogs';
@@ -21,12 +21,8 @@ export async function show(
     'bots list': () => envelope(bots),
     'bots avatars': () => envelope({ animals: [], colors: [], ids: [], pick: 'owl-teal' }),
     'bots show': (args) =>
-      envelope({
-        ...bots.find(({ name }) => name === args.at(-1)),
-        purpose: 'Keeps CI on main green.',
-        memory: [],
-        note: 'bots/scout.md',
-      }),
+      envelope(testBotDetail(bots.find(({ name }) => name === args.at(-1)) ?? (bots[0] as Bot))),
+    'automations status': () => envelope({ installed: true, loaded: true, runs: [] }),
     'bots chat': () => envelope({ ...managedRow('cccccccc'), home: 'started', receipt: null }),
     ...answers,
   });

@@ -549,7 +549,7 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
             .count();
         let trigger = serde_json::json!({"kind":"cron","value":"2026-01-01T00:00:00.000Z","excerpt":" ".repeat(25+80*count)});
         if !super::monitor::fits(rule, &trigger) {
-            issues.push(("monitor","Shorten the monitor instructions or use fewer sources so status changes fit in one Home message".into()));
+            issues.push(("monitor","Shorten the monitor instructions or use fewer sources so status changes fit in one check".into()));
         }
     }
     if when != "file"

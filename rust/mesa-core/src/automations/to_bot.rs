@@ -1,5 +1,4 @@
-//! A bot's rule run: its prompt asked of the bot in its Home, as `mesa bots ask` does, once that
-//! Home is idle.
+//! Deliver a rule to the bot in Home or a dedicated monitor check.
 
 use serde_json::{Value, json};
 
@@ -9,6 +8,7 @@ use crate::bots::home::thread::Thread;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::input::{idle_delivery, send};
+use crate::shared::formats::{js_json::truthy, schema::iso_ms};
 
 /// How long an agent may take to say that a prompt started its turn.
 const TURN_STARTS_MS: i64 = 10_000;
@@ -79,15 +79,34 @@ pub(crate) fn just_asked(home: &Value, row: &Value) -> bool {
     })
 }
 
+/// Whether the record `now` may still sleep, its session seen idle since `idle`: nothing was sent
+/// to it since, a prompt whose turn has not started yet included.
+pub(crate) fn unused(now: &Value, idle: &Value) -> bool {
+    let ms = |at: &Value| at.as_str().and_then(iso_ms);
+    let events = now["events"].as_array().into_iter().flatten();
+    let sent = events.filter(|e| e["type"] == "send");
+    !truthy(&now["endedAt"])
+        && now.get("sleeping").is_none()
+        && now["lastState"]["state"] != "working"
+        && !send::waiting(now)
+        && sent.filter_map(|e| ms(&e["at"])).max() <= ms(idle)
+}
+
 /// `text` asked of the bot `name`, with the run's approval.
-pub fn ask(call: &Call, name: &str, text: &str, approved: bool) -> Done {
+pub fn ask(call: &Call, name: &str, text: &str, approved: bool, check: Option<&Value>) -> Done {
     let flags = send::Flags {
         yes: approved,
         no_from: true,
         ..Default::default()
     };
-    let asked = crate::bots::home::asked(call, name, text, flags)?;
-    let data = json!({"session": asked.session, "home": asked.how, "at": asked.at,
+    let (kind, asked) = match check {
+        Some(run) => (
+            "check",
+            crate::bots::home::check::ask(call, name, run, text, flags)?,
+        ),
+        None => ("home", crate::bots::home::asked(call, name, text, flags)?),
+    };
+    let data = json!({"session": asked.session, (kind): asked.how, "at": asked.at,
         "receipt": asked.sent.receipt});
     Ok((data, asked.sent.warning))
 }

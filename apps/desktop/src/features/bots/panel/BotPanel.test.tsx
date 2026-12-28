@@ -546,7 +546,7 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   await click(button('scout Jenkins'));
   await click(button('Edit monitor'));
   expect(byTestId('monitor-dialog')[0]?.textContent).toContain('Connected');
-  expect(named('Check method for Jenkins')).toBeUndefined();
+  expect(named('Check method for Jenkins')).toBeTruthy();
   await next();
   await next();
   await choose(document.getElementById('monitor-trigger') ?? undefined, 'file');

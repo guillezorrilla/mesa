@@ -76,6 +76,11 @@ export function ChatsTab(props: {
         ? MessageCircle
         : (TRIGGERS.find(([when]) => when === run.trigger.kind)?.[2] ?? Clock);
     const note = [ENDS[run.status], run.reason].filter(Boolean).join(': ');
+    const check = run.result?.check
+      ? work.sessions.find(
+          (row) => row.bot === bot.name && row.automation?.run === run.id && !row.resumedBy,
+        )
+      : undefined;
     // A chat resumed or gone since is the Home's now.
     const chat = bots.sessions.some(
       (row) => row.managed && row.id === run.result?.session && !row.resumedBy,
@@ -93,10 +98,19 @@ export function ChatsTab(props: {
             />
           }
           title={run.rule.name}
-          said={upperFirst(note)}
+          said={check?.lastReply ? lastWords(check) : upperFirst(note)}
           at={run.endedAt ?? run.trigger.at}
           onOpen={
-            chat && onRun ? () => onRun(chat, { id: run.id, name: run.rule.name, note }) : undefined
+            run.result?.check
+              ? check
+                ? () => {
+                    onRun?.(check.id);
+                    bots.openView({ kind: 'session', id: check.id });
+                  }
+                : undefined
+              : chat && onRun
+                ? () => onRun(chat, { id: run.id, name: run.rule.name, note })
+                : undefined
           }
         />
       </li>

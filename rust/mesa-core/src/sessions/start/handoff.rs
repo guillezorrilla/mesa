@@ -109,7 +109,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "session {id} has no goal for a successor to start from; open one with mesa open --goal"
         ));
     };
-    let goal = match &bot {
+    let goal = match bot.as_ref().filter(|_| !from.contains_key("automation")) {
         Some(bot) => {
             match crate::bots::home::brief::goal(call, &ctx.config, bot, from.contains_key("slack"))
             {
@@ -270,6 +270,10 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     }
     if let Some(name) = text("bot") {
         fields.insert("bot".into(), json!(name));
+        if let Some(run) = from.get("automation") {
+            fields.insert("automation".into(), run.clone());
+            fields.extend(from.get("name").map(|name| ("name".into(), name.clone())));
+        }
     }
     if let Some(slack) = from.get("slack") {
         fields.insert("slack".into(), slack.clone());

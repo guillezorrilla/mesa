@@ -531,6 +531,7 @@ fn monitor_skips_unchanged_checks() {
     assert!(once(&live, &typed, "#8 FAILURE").contains("#8 FAILURE"));
     hook(&live, id, "Stop");
     // Every tick starts a fresh CLI process over the same ledger.
+    let mut checks = vec![id.to_owned()];
     for (quarter, number, result, count) in [
         (1, 8, "FAILURE", 1),
         (2, 9, "FAILURE", 2),
@@ -539,16 +540,20 @@ fn monitor_skips_unchanged_checks() {
         (5, 12, "UNSTABLE", 4),
     ] {
         build(&live, number, result, quarter);
-        monitor_tick(&live, quarter);
+        let sent = monitor_tick(&live, quarter);
+        if let Some(id) = sent[0]["result"]["session"].as_str() {
+            let typed = once(&live, &format!("typed-{id}"), "Monitor Jenkins");
+            assert_eq!(typed.matches("Monitor Jenkins").count(), 1);
+            assert!(!checks.iter().any(|old| old == id));
+            assert!(common::bots::record(&live, checks.last().unwrap())["sleeping"].is_object());
+            checks.push(id.to_owned());
+            hook(&live, id, "Stop");
+        }
+        assert_eq!(checks.len(), count);
         assert_eq!(stats(&live)["dispatchedTurns"], count);
-        hook(&live, id, "Stop");
     }
-    assert_eq!(
-        once(&live, &typed, "#12 UNSTABLE")
-            .matches("Monitor Jenkins")
-            .count(),
-        4
-    );
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
+    assert!(shown["data"]["home"].is_null());
     assert!(!live.read(LEDGER).contains("secret"));
     assert!(!live.home.join("unexpected").exists());
 }
@@ -572,7 +577,21 @@ fn monitor_preserves_coverage() {
         );
         assert!(message.contains("Status checks require"), "{message}");
     }
-    let (id, _) = chat(&live);
+    let (home, _) = chat(&live);
+    hook(&live, &home, "UserPromptSubmit");
+    build(&live, 2, "FAILURE", 0);
+    e2e(&live, 1);
+    answer(&live, "Sentry", json!([]));
+    answer(&live, "GCP", json!({"alerts":[]}));
+    let first = monitor_tick(&live, 94);
+    assert_eq!(first[0]["status"], "done", "{first}");
+    let id = first[0]["result"]["session"].as_str().unwrap().to_owned();
+    assert_ne!(home, id);
+    assert_eq!(chat(&live).0, home);
+    let check = common::bots::record(&live, &id);
+    assert_eq!(check["automation"]["rule"], "watch");
+    assert!(check["worktree"].is_null());
+    assert!(once(&live, &format!("typed-{id}"), "#2 FAILURE").contains("#2 FAILURE"));
     hook(&live, &id, "UserPromptSubmit");
     build(&live, 3, "FAILURE", 1);
     e2e(&live, 4);
@@ -589,10 +608,11 @@ fn monitor_preserves_coverage() {
     assert_eq!(monitor_tick(&live, 96)[0]["status"], "queued");
     assert_eq!(stats(&live)["skippedCalls"], 1);
     assert_eq!(stats(&live)["reason"], "combined with waiting delivery");
-    assert_eq!(runs(&live).as_array().unwrap().len(), 1);
+    assert_eq!(runs(&live).as_array().unwrap().len(), 2);
     hook(&live, &id, "Stop");
     let sent = monitor_tick(&live, 96);
     assert_eq!(sent[0]["status"], "done", "{sent}");
+    let id = sent[0]["result"]["session"].as_str().unwrap().to_owned();
     let typed = once(&live, &format!("typed-{id}"), "#4 FAILURE");
     for evidence in [
         "#3 FAILURE",
@@ -610,7 +630,7 @@ fn monitor_preserves_coverage() {
     hook(&live, &id, "Stop");
     answer(&live, "Sentry", issue("regressed", 3));
     assert_eq!(monitor_tick(&live, 97), json!([]));
-    assert_eq!(stats(&live)["dispatchedTurns"], 1);
+    assert_eq!(stats(&live)["dispatchedTurns"], 2);
 
     for code in [401, 429, 429] {
         live.write("Jenkins", &format!("HTTP/1.1 {code} Error\r\n\r\nsecret"));
@@ -622,10 +642,10 @@ fn monitor_preserves_coverage() {
     assert_eq!(monitor_tick(&live, 101), json!([]));
     assert_eq!(stats(&live)["unavailableChecks"], 4);
     let history = runs(&live);
-    assert_eq!(history.as_array().unwrap().len(), 2);
-    assert_eq!(history[1]["status"], "failed");
+    assert_eq!(history.as_array().unwrap().len(), 3);
+    assert_eq!(history[2]["status"], "failed");
     assert!(
-        history[1]["reason"]
+        history[2]["reason"]
             .as_str()
             .unwrap()
             .contains("Monitor unavailable")
@@ -656,7 +676,8 @@ fn monitor_preserves_coverage() {
         "2026-03-11T02:00:00.000Z #1 action needed: build #4 FAILURE"
     );
     assert_eq!(changed[0]["status"], "done");
-    hook(&live, &id, "Stop");
+    let id = changed[0]["result"]["session"].as_str().unwrap();
+    hook(&live, id, "Stop");
     rule["monitor"]["sources"]
         .as_array_mut()
         .unwrap()
@@ -667,12 +688,14 @@ fn monitor_preserves_coverage() {
     );
     assert_eq!(stats(&live)["method"], "mixed");
     for quarter in [105, 106] {
-        assert_eq!(monitor_tick(&live, quarter)[0]["status"], "done");
-        hook(&live, &id, "Stop");
+        let sent = monitor_tick(&live, quarter);
+        assert_eq!(sent[0]["status"], "done", "{sent}");
+        let id = sent[0]["result"]["session"].as_str().unwrap();
+        let typed = once(&live, &format!("typed-{id}"), "Night Watch");
+        assert!(typed.contains("Night Watch. Scope: prod"));
+        hook(&live, id, "Stop");
     }
-    let typed = once(&live, &format!("typed-{id}"), "Night Watch");
-    assert!(typed.contains("Night Watch. Scope: prod"));
-    assert_eq!(stats(&live)["dispatchedTurns"], 4);
+    assert_eq!(stats(&live)["dispatchedTurns"], 5);
 
     rule["monitor"]["sources"].as_array_mut().unwrap().pop();
     live.json(
@@ -694,21 +717,21 @@ fn monitor_preserves_coverage() {
     );
     common::until("manual delivery", || !live.read(LEDGER).contains("worker:"));
     assert_eq!(stats(&live)["manualTurns"], 1);
-    assert_eq!(stats(&live)["dispatchedTurns"], 4);
+    assert_eq!(stats(&live)["dispatchedTurns"], 5);
 
     used(
         &live,
-        &[row(&id, changed[0]["startedAt"].as_str().unwrap(), SONNET)],
+        &[row(id, changed[0]["startedAt"].as_str().unwrap(), SONNET)],
     );
     let weekly = |name: &str| {
         live.json(&["bots", "show", name, "--json"], &[])["data"]["rules"][0]["weeklyCost"]["wakes"]
             .clone()
     };
-    assert_eq!(weekly("scout"), 4);
+    assert_eq!(weekly("scout"), 5);
     set(&live, &["name", "lookout"]);
-    assert_eq!(weekly("lookout"), 4);
+    assert_eq!(weekly("lookout"), 5);
     assert_eq!(stats(&live)["manualTurns"], 1);
-    assert_eq!(stats(&live)["dispatchedTurns"], 4);
+    assert_eq!(stats(&live)["dispatchedTurns"], 5);
 
     let ask = with_claude();
     let mut guarded = watch(&ask, json!([direct_sources()[0], direct_sources()[0]]));

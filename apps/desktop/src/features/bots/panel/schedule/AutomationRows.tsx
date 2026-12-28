@@ -1,5 +1,5 @@
 import type { AutomationRule, BotDetail, ListedAutomation } from '@mesa/core';
-import { describeAutomation } from '@mesa/core/browser';
+import { describeAutomation, monitorSources } from '@mesa/core/browser';
 import { CalendarClock, Plus, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
@@ -7,6 +7,7 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { AutomationRuleDialog } from '@/features/automations/rules/AutomationRuleDialog';
 import { MonitorDialog } from '@/features/automations/rules/monitors/MonitorDialog';
+import { responses } from '@/features/automations/rules/monitors/sources';
 import { RunAutomationButton } from '@/features/automations/rules/RunAutomationButton';
 import { startWords } from '@/features/automations/rules/ruleWords';
 import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
@@ -19,121 +20,154 @@ export function AutomationRows({
   bot,
   scheduler,
   onChanged,
+  editing,
 }: {
+  editing?: boolean;
   bot: BotDetail;
   scheduler: Scheduler;
   onChanged: () => Promise<void>;
 }) {
   const run = useRun();
   const { act, acting } = useAct();
-  const [adding, setAdding] = useState(false);
-  const [monitor, edit] = useState<AutomationRule | 'new'>();
+  const [dialog, edit] = useState<AutomationRule | 'add' | 'monitor'>();
   const rules = bot.rules.filter((rule) => !rule.preset);
   return (
-    <FoldGroup
-      name="Automations"
-      action={
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          className="-mr-1.5 text-muted-foreground"
-          onClick={() => setAdding(true)}
-        >
-          <Plus aria-hidden /> Add
-        </Button>
-      }
-    >
-      {rules.length ? (
-        <ul>
-          {rules.map(({ next, last, weeklyCost, monitorStats, ...rule }) => (
-            <WakeRow
-              key={rule.name}
-              icon={rule.when === 'cron' || rule.changes ? CalendarClock : Zap}
-              name={rule.name}
-              when={
-                monitorStats
-                  ? [
-                      startWords(rule),
-                      monitorStats.sources.some((s) => s.result === 'unavailable')
-                        ? 'Unavailable'
-                        : monitorStats.method === 'status'
-                          ? 'Status first'
-                          : `Up to ${monitorStats.maxTurnsPerDay} turns/day`,
-                    ].join(' · ')
-                  : startWords(rule)
-              }
-              scheduler={scheduler}
-              sentence={describeAutomation(rule)}
-              runs={{ next, last, weeklyCost }}
-              control={
-                rule.monitor && (
-                  <div className="flex flex-wrap gap-2">
-                    {monitorStats && <MonitorResults stats={monitorStats} />}
+    <>
+      <FoldGroup
+        name="Automations"
+        count={rules.length}
+        action={
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="-mr-1.5 text-muted-foreground"
+            onClick={() => edit('add')}
+          >
+            <Plus aria-hidden /> Add
+          </Button>
+        }
+      >
+        {rules.length ? (
+          <ul>
+            {rules.map(({ next, last, weeklyCost, monitorStats, ...rule }) => (
+              <WakeRow
+                key={rule.name}
+                icon={rule.when === 'cron' || rule.changes ? CalendarClock : Zap}
+                name={rule.name}
+                note={rule.monitor && connections(rule.monitor)}
+                edit={
+                  editing &&
+                  rule.when !== 'asked' && (
                     <Button
                       type="button"
-                      size="sm"
                       variant="outline"
+                      size="xs"
+                      className="mb-2 ml-6"
                       disabled={acting}
                       onClick={() => edit(rule)}
                     >
-                      Edit monitor
+                      {rule.monitor ? 'Edit monitor' : 'Edit rule'}
                     </Button>
-                    <RunAutomationButton
-                      rule={rule}
-                      disabled={acting}
-                      onChanged={() => void onChanged()}
-                    />
-                  </div>
-                )
-              }
-              on={rule.enabled}
-              disabled={acting}
-              onSwitch={(on) =>
-                void act(async () => {
-                  if (
-                    await run(on ? 'automations.enable' : 'automations.disable', {
-                      name: rule.name,
-                    })
                   )
-                    await onChanged();
-                  return undefined;
-                })
-              }
-            />
-          ))}
-        </ul>
-      ) : (
-        <Muted size="xs">Nothing yet: a rule asks it something on a schedule or an event.</Muted>
-      )}
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="mt-2"
-        onClick={() => edit('new')}
-      >
-        <Plus aria-hidden /> Add monitor
-      </Button>
-      {monitor && (
+                }
+                when={
+                  monitorStats
+                    ? [
+                        startWords(rule),
+                        monitorStats.sources.some((s) => s.result === 'unavailable')
+                          ? 'Unavailable'
+                          : monitorStats.method === 'status'
+                            ? 'Status first'
+                            : `Up to ${monitorStats.maxTurnsPerDay} turns/day`,
+                      ].join(' · ')
+                    : startWords(rule)
+                }
+                scheduler={scheduler}
+                sentence={describeAutomation(rule)}
+                runs={{ next, last, weeklyCost }}
+                control={
+                  rule.monitor && (
+                    <div className="flex flex-wrap gap-2">
+                      {monitorStats && <MonitorResults stats={monitorStats} />}
+                      {!editing && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={acting}
+                          onClick={() => edit(rule)}
+                        >
+                          Edit monitor
+                        </Button>
+                      )}
+                      <RunAutomationButton
+                        rule={rule}
+                        disabled={acting}
+                        onChanged={() => void onChanged()}
+                      />
+                    </div>
+                  )
+                }
+                on={rule.enabled}
+                disabled={acting}
+                onSwitch={(on) =>
+                  void act(async () => {
+                    if (
+                      await run(on ? 'automations.enable' : 'automations.disable', {
+                        name: rule.name,
+                      })
+                    )
+                      await onChanged();
+                    return undefined;
+                  })
+                }
+              />
+            ))}
+          </ul>
+        ) : (
+          <Muted size="xs">Nothing yet: a rule asks it something on a schedule or an event.</Muted>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="mt-2"
+          onClick={() => edit('monitor')}
+        >
+          <Plus aria-hidden /> Add monitor
+        </Button>
+      </FoldGroup>
+      {dialog === 'monitor' ? (
         <MonitorDialog
           bot={bot.name}
           project={bot.project}
-          rule={monitor === 'new' ? undefined : monitor}
           onClose={() => edit(undefined)}
           onChanged={() => void onChanged()}
         />
+      ) : (
+        dialog && (
+          <AutomationRuleDialog
+            bot={bot.name}
+            project={bot.project}
+            rule={dialog === 'add' ? undefined : dialog}
+            onClose={() => edit(undefined)}
+            onChanged={() => void onChanged()}
+          />
+        )
       )}
-      {adding && (
-        <AutomationRuleDialog
-          bot={bot.name}
-          project={bot.project}
-          onClose={() => setAdding(false)}
-          onChanged={() => void onChanged()}
-        />
-      )}
-    </FoldGroup>
+    </>
   );
+}
+
+function connections(monitor: NonNullable<AutomationRule['monitor']>) {
+  const sources = monitorSources(monitor);
+  const names = [...new Set(sources.map(({ source }) => source))].join(', ');
+  const targets = [
+    ...new Set(sources.map(({ server, channel }) => channel || server).filter(Boolean)),
+  ];
+  const scope = sources.length > 1 ? `${sources.length} sources` : sources[0]?.scope;
+  return [names, ...targets, scope, responses[monitor.response]].filter(Boolean).join(' · ');
 }
 
 function MonitorResults({ stats }: { stats: NonNullable<ListedAutomation['monitorStats']> }) {

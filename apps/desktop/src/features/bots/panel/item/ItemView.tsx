@@ -31,7 +31,14 @@ const CHIP =
 function added({ activity, createdAt }: BotItemDetail, work: BotWork, now: number) {
   const by = activity.find(({ kind }) => kind === 'added')?.by;
   const row = work.sessions.find(({ id }) => id === by);
-  const spot = !row || row.home ? 'in Home chat' : row.slack ? 'in a Slack thread' : 'by a worker';
+  const spot =
+    !row || row.home
+      ? 'in Home chat'
+      : row.slack
+        ? 'in a Slack thread'
+        : row.automation
+          ? 'in a monitor check'
+          : 'by a worker';
   const where = by === 'person' ? 'by you' : spot;
   const day = since(createdAt, now);
   return `Added ${where}, ${day === 'today' ? '' : `${day} `}${clock(createdAt)}`;

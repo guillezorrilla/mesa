@@ -104,7 +104,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
         "open" => open(call, run, approved, &text, target, &mut decisions)?,
         "skill" => skill(call, run, approved, &text, target, &mut decisions)?,
         "refresh" => refresh(call, run, approved, &text, target, &mut decisions)?,
-        "ask" => ask(call, rule, approved, &text, &mut decisions)?,
+        "ask" => ask(call, run, approved, &text, &mut decisions)?,
         _ => return None,
     };
     match done {
@@ -176,19 +176,23 @@ fn scope(project: &str) -> Option<&str> {
 /// The `ask` action: the rule's prompt to its bot, once the bot's Home can take it.
 fn ask(
     call: &Call,
-    rule: &Value,
+    run: &Value,
     approved: bool,
     text: &str,
     decisions: &mut Vec<Value>,
 ) -> Option<Done> {
+    let rule = &run["rule"];
     let bot = rule["bot"].as_str()?;
-    if let Err(failure) = crate::automations::to_bot::ready(call, bot, None) {
+    let check = rule.get("monitor").map(|_| run);
+    if check.is_none()
+        && let Err(failure) = crate::automations::to_bot::ready(call, bot, None)
+    {
         return Some(Err(failure));
     }
     if let Err(failure) = gate(call, rule, approved, text, bot, decisions)? {
         return Some(Err(failure));
     }
-    let monitor_key = if rule.get("monitor").is_some() && rule["when"] == "cron" {
+    let monitor_key = if check.is_some() && rule["when"] == "cron" {
         let record = match crate::bots::store::get(call, bot) {
             Ok(record) => record,
             Err(e) => return Some(Err(e)),
@@ -197,8 +201,9 @@ fn ask(
     } else {
         None
     };
-    let mut asked =
-        crate::cli::output::quietly(|| crate::automations::to_bot::ask(call, bot, text, approved));
+    let mut asked = crate::cli::output::quietly(|| {
+        crate::automations::to_bot::ask(call, bot, text, approved, check)
+    });
     if let (Ok((result, _)), Some(key)) = (&mut asked, monitor_key) {
         result["monitorKey"] = json!(key);
     }

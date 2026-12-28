@@ -1,7 +1,7 @@
 import { crewTitle, reportedState } from '@mesa/core/browser';
 import { AgoTime } from '@/components/figures/AgoTime';
 import { StateIcon } from '@/features/sessions/state/StateIcon';
-import { saysNow } from '../../botActivity';
+import { lastWords, saysNow } from '../../botActivity';
 import { type BotSession, useBotsContext } from '../../useBots';
 import type { OpenRun } from '../ChatsTab';
 import { HomeRow } from './HomeRow';
@@ -19,7 +19,7 @@ export function WorkingRow({ row, onRun }: { row: BotSession; onRun?: OpenRun })
       <HomeRow
         mark={<StateIcon state={reportedState(row)} />}
         title={row.home ? 'Home chat' : crewTitle(row)}
-        note={saysNow(row)}
+        note={saysNow(row) ?? (row.automation && row.lastReply ? lastWords(row) : undefined)}
         onClick={open}
       >
         <AgoTime at={row.home ? row.lastState.at : row.startedAt} />

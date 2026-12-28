@@ -11,7 +11,7 @@ The bot checks all sources together on one schedule. Choose an agent that can re
 | Incident Triage | Sentry issues and events | Every 15 minutes |
 | Infrastructure Watch | Google Cloud Monitoring or its Slack notifications | Every 15 minutes |
 
-The main check starts on when you create the bot. By default each check uses an agent turn, up to 96 in a 24-hour day at 15-minute intervals. This is a schedule limit. Actual dispatches appear in Schedule. The starters use Trust and ask for an investigation in Home. Trust allows commands and edits. The requested response guides the agent. Use scoped read-only provider credentials to enforce access limits.
+The main check starts on when you create the bot. By default each check uses an agent turn, up to 96 in a 24-hour day at 15-minute intervals. This is a schedule limit. Actual dispatches appear in Schedule. The starters use Trust and ask for an investigation in a separate check. Trust allows commands and edits. The requested response guides the agent. Use scoped read-only provider credentials to enforce access limits.
 
 ## Read status first
 
@@ -34,11 +34,11 @@ Use letters and digits from the ASCII alphabet, dots, underscores or hyphens in 
 4. For Jenkins store a JSON object with strings `base` (HTTPS controller URL including any context path), `user` and `token` (API token). For Bitrise store the access token. For Sentry store an issue read token. For Google Cloud store a Monitoring read access token. Supply tokens without a Bearer prefix. Arrange renewal separately, especially for short-lived cloud tokens. Remove the item to revoke scheduler access.
 5. Enable the rule when ready. The scheduler reads automatically on due ticks. **Ask** gates the agent delivery. Bot permissions and project guardrails still apply. **Run now** goes directly to the agent and leaves the scheduled comparison alone. Check the first scheduled result to verify the separate credential.
 
-A healthy first check costs no turn. An existing failure, a changed failure and recovery each wake the agent once with the saved response. Mesa groups simultaneous changes, retains the changes while a Home is busy and waits for approval when required. An interrupted send is marked failed with an uncertain outcome and is never replayed automatically. Pausing suspends direct reads. Changing or disabling a rule cancels its previous pending work under the normal Automation rules.
+A healthy first check costs no turn. An existing failure, a changed failure and recovery each wake the agent once with the saved response. Mesa groups simultaneous changes, retains the changes while the previous check for that rule is busy and waits for approval when required. An interrupted send is marked failed with an uncertain outcome and is never replayed automatically. Pausing suspends direct reads. Changing or disabling a rule cancels its previous pending work under the normal Automation rules.
 
 A mixed monitor still asks the agent every scheduled check, subject to the usual coalescing. A failed read never replaces the last good comparison. Mesa attempts one GET per distinct scoped source per due tick, with an eight-second deadline, a 1 MiB limit and no redirects. Failures show as unavailable with one Inbox notice when an outage starts. There is no agent retry for a failed read alone.
 
-Schedule and `mesa bots show <name> --json` show the same `monitorStats` as `mesa automations list --json`. Source checks count direct reads, including unavailable checks. Skipped calls count rule checks that needed no new turn. Dispatched turns count successful scheduled prompt deliveries in the ledger, with manual turns separate. These counts do not measure provider billing or confirm an investigation finished. A weekly cost, when known, uses recent dispatch frequency for status-only monitors and the schedule for mixed and agent-only monitors. Waiting changes include the observation time. When one Home message fills, the next batch waits in a separate run. The ledger keeps comparison fingerprints and short status summaries, never credentials or raw responses.
+Schedule and `mesa bots show <name> --json` show the same `monitorStats` as `mesa automations list --json`. Source checks count direct reads, including unavailable checks. Skipped calls count rule checks that needed no new turn. Dispatched turns count successful scheduled prompt deliveries in the ledger, with manual turns separate. These counts do not measure provider billing or confirm an investigation finished. A weekly cost, when known, uses recent dispatch frequency for status-only monitors and the schedule for mixed and agent-only monitors. Waiting changes include the observation time. When one check prompt fills, the next batch waits in a separate run. The ledger keeps comparison fingerprints and short status summaries, never credentials or raw responses.
 
 ## Change a schedule
 
@@ -57,7 +57,17 @@ Ticket triage checks for changes at 09:00 by default. The first check records a 
 1. For Jenkins, choose the agent that already has Jenkins MCP enabled. Enter the folder or job name. For direct Sentry or Bitrise checks, choose an agent signed in to that service.
 2. For Google Cloud alerts without a daily user login, use an existing [Cloud Monitoring Slack notification channel](https://cloud.google.com/monitoring/support/notification-options#slack) or ask the workspace admin to connect one and add it to the relevant alert policies. On the Google Cloud row, open **Connection and setup** and enter the channel under **Read through Slack instead**. The bot needs an agent with Slack search access to the channel, including app messages. Mesa's Slack mention connection alone cannot do this.
 3. To investigate Google Cloud directly, give the agent approved read access to Monitoring and sign in through Cloud logs for logs. A [user session can expire](https://cloud.google.com/docs/authentication/reauthentication). For unattended direct access ask your administrator about [Workload Identity Federation](https://cloud.google.com/iam/docs/workload-identity-federation) if your environment has a suitable identity provider. Slack alone cannot verify cloud logs.
-4. Open **Schedule**, expand the monitor and choose **Run now**. This starts a real check with the selected response. Look in Home for the source and results. An Automation marked done means the prompt was delivered. If a connection is missing, open the bot's chat, check the agent's MCP settings, sign in and reopen **Edit monitor**. Configured means the agent has a server entry. Only a successful read confirms access.
+4. Open **Schedule**, expand the monitor and choose **Run now**. This starts a real check with the selected response. Open Latest checks in Home or the run in Chats for the source and results. An Automation marked done means the prompt was delivered. If a connection is missing, open the bot's chat, check the agent's MCP settings, sign in and reopen **Edit monitor**. Configured means the agent has a server entry. Only a successful read confirms access.
+
+## Check conversations
+
+Each dispatch, including Run now, starts a fresh conversation with the bot's purpose, permissions, model and tools. It shares the bot's checkout and sends one prompt. Home stays available for questions. The next dispatch puts the previous idle check for that rule to sleep, preserving its transcript. A check waiting for input or working with a worker keeps its place. Only a separate worker for a fix needs its own worktree.
+
+Home lists the latest check for each rule. Chats lists previous runs. In `mesa automations status --json`, a check has `result.check` and `result.session`. Match the run ID to `automation.run` in `mesa sessions --bots --json`.
+
+## Edit a monitor
+
+In **Edit bot**, look under **Schedule and connectors** for the source and timing. Choose **Edit monitor** to change sources, scope, connection, response, schedule or permission. You can jump directly to timing on a valid saved monitor. Schedule controls save separately from the bot settings. Switching an existing source to **Read status first** requires the scoped credential described above.
 
 ## Add another monitor
 

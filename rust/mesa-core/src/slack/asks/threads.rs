@@ -14,7 +14,6 @@ use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::end::stop::put_to_sleep;
-use crate::sessions::input::send::waiting;
 use crate::shared::formats::js_json::truthy;
 use crate::shared::formats::schema::iso_ms;
 use crate::shared::state::now_ms;
@@ -129,24 +128,13 @@ impl Look {
         let state = self.row(r).map_or(&Value::Null, |row| &row["lastState"]);
         let dir = crew::sessions(call);
         let id = r["id"].as_str().unwrap_or_default();
-        put_to_sleep(call, &dir, id, |now| unused(now, &state["at"])).unwrap_or_else(|why| {
-            eprintln!("{why}");
-            false
-        })
+        put_to_sleep(call, &dir, id, |now| to_bot::unused(now, &state["at"])).unwrap_or_else(
+            |why| {
+                eprintln!("{why}");
+                false
+            },
+        )
     }
-}
-
-/// Whether the record `now` may still sleep, its session seen idle since `idle`: nothing was sent
-/// to it since, a prompt whose turn has not started yet included.
-fn unused(now: &Value, idle: &Value) -> bool {
-    let ms = |at: &Value| at.as_str().and_then(iso_ms);
-    let events = now["events"].as_array().into_iter().flatten();
-    let sent = events.filter(|e| e["type"] == "send");
-    !truthy(&now["endedAt"])
-        && now.get("sleeping").is_none()
-        && now["lastState"]["state"] != "working"
-        && !waiting(now)
-        && sent.filter_map(|e| ms(&e["at"])).max() <= ms(idle)
 }
 
 /// The thread sessions of `crew` that are awake.
@@ -211,11 +199,14 @@ mod tests {
             json!({"lastState": {"state": "idle"}, "events": [
                 {"type": "send", "at": "2026-01-01T10:00:00.000Z"}, {"type": "send", "at": at}]})
         };
-        assert!(unused(&sent("2026-01-01T10:00:04.000Z"), &idle));
-        assert!(!unused(&sent("2026-01-01T10:00:06.000Z"), &idle));
-        assert!(unused(&json!({"events": []}), &idle));
+        assert!(to_bot::unused(&sent("2026-01-01T10:00:04.000Z"), &idle));
+        assert!(!to_bot::unused(&sent("2026-01-01T10:00:06.000Z"), &idle));
+        assert!(to_bot::unused(&json!({"events": []}), &idle));
         for state in ["working", "waiting-question"] {
-            assert!(!unused(&json!({"lastState": {"state": state}}), &idle));
+            assert!(!to_bot::unused(
+                &json!({"lastState": {"state": state}}),
+                &idle
+            ));
         }
     }
 }

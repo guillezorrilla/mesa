@@ -879,6 +879,12 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     }
     if let Some(a) = &o.automation {
         fields.insert("automation".into(), a.clone());
+        if o.bot.is_some() {
+            fields.insert(
+                "name".into(),
+                json!(format!("Check: {}", a["rule"].as_str().unwrap_or_default())),
+            );
+        }
     }
     if let Some(bot) = o.bot {
         fields.insert("bot".into(), json!(bot));
