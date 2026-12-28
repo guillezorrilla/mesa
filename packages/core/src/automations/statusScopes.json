@@ -1,0 +1,9 @@
+{
+  "segment": "(?!\\.{1,2}(?:/|$))[a-zA-Z0-9._-]{1,100}",
+  "paths": {
+    "Jenkins": "^SEGMENT(?:/SEGMENT)*$",
+    "Bitrise": "^SEGMENT/SEGMENT$",
+    "Sentry": "^SEGMENT/(?!-1(?:/|$))SEGMENT(?:/SEGMENT)?$",
+    "GCP": "^SEGMENT$"
+  }
+}

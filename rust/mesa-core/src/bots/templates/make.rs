@@ -235,6 +235,9 @@ impl Plan {
             // Drawn again when the bot is made.
             data.shift_remove("id");
         }
+        for rule in data["rules"].as_array_mut().into_iter().flatten() {
+            crate::automations::monitor::checks::describe(rule, &Value::Null, &Default::default());
+        }
         data["made"] = json!(false);
         let text = crate::shared::formats::yaml::write(&data, None);
         (data, text.trim_end().to_owned())

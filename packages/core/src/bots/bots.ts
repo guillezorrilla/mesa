@@ -1,5 +1,5 @@
 import type { Agent } from '../agents/names.js';
-import type { AutomationRule } from '../automations/schema.js';
+import type { AutomationRule, ListedAutomation } from '../automations/schema.js';
 import type { AutomationRun } from '../automations/state.js';
 import type { SourceId } from '../sources/sources.js';
 import type { AdvisorCheck } from './advice.js';
@@ -78,7 +78,7 @@ export type BotDetail = Bot & {
   proactive: Record<BotPreset, BotProactive>;
   asks: BotAsks;
   /** Its rules and its presets', each with how it is doing. */
-  rules: (AutomationRule & BotRuns)[];
+  rules: (ListedAutomation & BotRuns)[];
 };
 
 /** A bot's Heartbeat and its check-ins. */

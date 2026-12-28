@@ -101,6 +101,7 @@ export function TemplatePanel(props: {
       {monitor && !suggestion && (
         <div className="space-y-1">
           <MonitorScope
+            allowStatus
             optional
             rows={bot.sources}
             onChange={(sources) => bot.edit({ sources })}
