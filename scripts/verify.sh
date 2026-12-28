@@ -1,25 +1,24 @@
 #!/bin/sh
 # The merge gate. `pnpm verify` runs every stage; .github/workflows/ci.yml runs each stage as its
 # own job in parallel (`pnpm verify <stage> [vitest args]`), and its `verify` job needs them all.
-# `rust-test 2/4` is the second of four parts of rust-test, for as many jobs.
+# CI runs rust-test as rust-unit and four parts of rust-app.
 # `rust-mac` is a part of rust-test, for its `native` job alone.
 set -eu
 cd "$(dirname "$0")/.."
 stage=${1:-all}
-case $stage in all | checks | test | mobile | rust-lint | rust-test | rust-mac | native) ;; *) echo "usage: pnpm verify [checks|test|mobile|rust-lint|rust-test|rust-mac|native] [vitest args]" >&2; exit 2 ;; esac
+case $stage in all | checks | test | mobile | rust-lint | rust-test | rust-unit | rust-app | rust-mac | native) ;; *) echo "usage: pnpm verify [checks|test|mobile|rust-lint|rust-test|rust-unit|rust-app|rust-mac|native] [vitest args]" >&2; exit 2 ;; esac
 [ $# -gt 0 ] && shift
 run() { [ "$stage" = all ] || [ "$stage" = "$1" ]; }
-# The app cases of the files named. Half of a case is waiting for a program, so two run for each core.
+registered() {
+  case "$modules" in
+    *" $1 "*) ;;
+    *) echo "verify: $1 is not in rust/mesa-cli/tests/app.rs" >&2; exit 1 ;;
+  esac
+}
+# Half of a case is waiting for a program, so two run for each core.
 app_cases() {
-  cases=''
-  for file in "$@"; do
-    # A name that matches nothing would run nothing, and pass.
-    grep -q "^mod $file;$" rust/mesa-cli/tests/app.rs || { echo "verify: $file is not in rust/mesa-cli/tests/app.rs" >&2; return 1; }
-    cases="$cases $file::"
-  done
-  # shellcheck disable=SC2086 # a file a word
   RUST_TEST_THREADS=${RUST_TEST_THREADS:-$(($(getconf _NPROCESSORS_ONLN) * 2))} \
-    cargo test --quiet --package mesa-cli --test app --manifest-path rust/Cargo.toml -- $cases
+    cargo test --quiet --package mesa-cli --test app --manifest-path rust/Cargo.toml -- "$@"
 }
 
 if run checks; then
@@ -48,23 +47,43 @@ if run rust-lint; then
     cargo build --quiet --release --package mesa-cli --manifest-path rust/Cargo.toml
   sh scripts/release/no-test-names.sh rust/target/release/mesa
 fi
-if run rust-test; then
-  # The app cases (rust/mesa-cli/tests, which need tmux) are one program. A part has every nth file
-  # of them, by name; the first has every other test too.
-  part=1/1
-  [ "$stage" = all ] || part=${1:-1/1}
-  files=$(cd rust/mesa-cli/tests && ls ./*.rs | sed 's|^\./||; s|\.rs$||' | grep -vx app |
-    awk -v k="${part%/*}" -v n="${part#*/}" 'NR % n == k % n')
-  [ -n "$files" ] || { echo "verify: no tests in part $part" >&2; exit 1; }
-  others=0
-  case $part in 1/*)
-    cargo test --quiet --workspace --exclude mesa-cli --no-fail-fast --manifest-path rust/Cargo.toml || others=$?
-    cargo test --quiet --package mesa-cli --bins --manifest-path rust/Cargo.toml || others=$? ;;
-  esac
-  # shellcheck disable=SC2086 # a file a word
-  app_cases $files
-  [ "$others" = 0 ]
+part=1/1
+case $stage in
+  rust-test) part=${1:-1/1} ;;
+  rust-app) part=${1:?expected a part like 1/4} ;;
+esac
+others=0
+if run rust-unit || { [ "$stage" = rust-test ] && [ "${part%%/*}" = 1 ]; }; then
+  cargo test --quiet --workspace --exclude mesa-cli --no-fail-fast --manifest-path rust/Cargo.toml || others=$?
+  cargo test --quiet --package mesa-cli --bins --manifest-path rust/Cargo.toml || others=$?
 fi
+if run rust-test || run rust-app || run rust-mac; then
+  modules=" $(sed -n 's/^mod \(.*\);$/\1/p' rust/mesa-cli/tests/app.rs | tr '\n' ' ')"
+fi
+if run rust-test || run rust-app; then
+  # An unregistered file would be absent from libtest's list.
+  for path in rust/mesa-cli/tests/*.rs; do
+    file=${path##*/}
+    [ "$file" = app.rs ] || registered "${file%.rs}"
+  done
+  if [ "$part" != 1/1 ]; then
+    # Spread each expensive family across runners. An exact name includes nested tests just once.
+    listed=$(app_cases --list)
+    cases=$(printf '%s\n' "$listed" | awk -v part="$part" '
+      BEGIN {
+        split(part, p, "/")
+        if (part !~ /^[1-9][0-9]*\/[1-9][0-9]*$/ || p[1]+0 > p[2]+0) exit 1
+      }
+      !sub(/: test$/, "") || NF != 1 { exit 1 }
+      (NR-1) % p[2] == p[1]-1')
+    [ -n "$cases" ] || { echo "verify: no tests in part $part" >&2; exit 1; }
+    # shellcheck disable=SC2086 # one Rust test name per word
+    app_cases --exact $cases
+  else
+    app_cases
+  fi
+fi
+[ "$others" = 0 ]
 # The part of rust-test a pull request runs on a Mac: mesa-core's unit tests and the app cases of what
 # depends on macOS. The one list of them, by the parts in ci.yml's MAC_PATHS; to add one, name its file
 # in rust/mesa-cli/tests. A name that is no file of cases fails. A case that only passes through one of
@@ -80,7 +99,13 @@ if [ "$stage" = rust-mac ]; then
   echo "rust-mac: mesa-core and $*"
   others=0
   cargo test --quiet --manifest-path rust/Cargo.toml --package mesa-core --lib || others=$?
-  app_cases "$@"
+  cases=''
+  for file in "$@"; do
+    registered "$file"
+    cases="$cases $file::"
+  done
+  # shellcheck disable=SC2086 # a module a word
+  app_cases $cases
   [ "$others" = 0 ]
 fi
 if run native; then

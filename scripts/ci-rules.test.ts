@@ -54,6 +54,55 @@ function step(script: string, env: Record<string, string>, replies: Record<strin
 
 const ci = workflow('ci.yml');
 
+it('partitions all app tests exactly once on each platform and fails closed', () => {
+  const dir = tempDir('ci-parts-');
+  const names = ['a::one', 'a::one_more', 'b::nested::two', 'b::three', 'common::fake'];
+  writeFileSync(
+    join(dir, 'cargo'),
+    `#!/bin/sh
+while [ "$1" != -- ]; do shift; done
+shift
+case "$1" in
+  --list) printf '%s' "$LIST"; exit "$LIST_STATUS" ;;
+  --exact) shift; printf '%s\\n' "$@"; exit "$TEST_STATUS" ;;
+  *) exit 2 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const run = (part: string, env = {}) =>
+    spawnSync('sh', ['scripts/verify.sh', 'rust-app', part], {
+      encoding: 'utf8',
+      env: {
+        PATH: `${dir}:${process.env.PATH}`,
+        LIST: names.map((name) => `${name}: test\n`).join(''),
+        LIST_STATUS: '0',
+        TEST_STATUS: '0',
+        ...env,
+      },
+    });
+  const matrices = ci
+    .split('\n')
+    .filter((line) => line.includes('stage:') && line.includes('rust-app'));
+  expect(matrices).toHaveLength(2);
+  for (const matrix of matrices) {
+    const selected = [...matrix.matchAll(/rust-app (\d+\/\d+)/g)].flatMap(([, part]) => {
+      const ran = run(part ?? '');
+      expect(ran.status, ran.stderr).toBe(0);
+      return ran.stdout.split('\n').filter((line) => line.includes('::'));
+    });
+    expect(selected.sort()).toEqual(names);
+  }
+  for (const env of [
+    { LIST: '' },
+    { LIST: 'unexpected' },
+    { LIST_STATUS: '1' },
+    { TEST_STATUS: '1' },
+  ])
+    expect(run('1/4', env).status).not.toBe(0);
+  expect(run('5/4').status).not.toBe(0);
+});
+
 describe('mac-changed', () => {
   const rule = block(ci, 'mac-changed', 'run');
   const MAC_PATHS = block(ci, 'mac-changed', 'MAC_PATHS');
@@ -164,7 +213,7 @@ describe('native-retry', () => {
       { RUN: '9' },
       {
         'event=push': { workflow_runs: [{ id: newest }] },
-        'runs/9/jobs': { jobs: [verify, job] },
+        'runs/9/jobs': { jobs: [verify, ...[job].flat()] },
       },
     );
 
@@ -172,6 +221,17 @@ describe('native-retry', () => {
     const ran = retry(noRunner);
     expect(ran.ok).toBe(true);
     expect(ran.calls).toContain('-X POST repos/o/r/actions/jobs/158184070116/rerun');
+  });
+
+  it('retries just one unassigned Mac shard and leaves every test failure alone', () => {
+    const ran = retry([
+      { ...noRunner, name: 'rust (rust-app 1/4)' },
+      { ...failed, name: 'native (rust-app 1/4)' },
+      { ...noRunner, name: 'native (rust-app 2/4)', id: 21 },
+      { ...noRunner, name: 'native (rust-app 3/4)', id: 22 },
+    ]);
+    expect(ran.ok).toBe(true);
+    expect(ran.calls.match(/-X POST .*/g)).toEqual(['-X POST repos/o/r/actions/jobs/21/rerun']);
   });
 
   it('leaves a real failure, a cancelled job that had a Mac, and a run with a newer one behind it', () => {
