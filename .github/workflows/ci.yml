@@ -15,6 +15,8 @@ on:
         description: SHA-256 of the prepared release inputs
         required: true
         type: string
+  schedule:
+    - cron: '37 9 * * *'
 
 permissions:
   contents: read
@@ -22,7 +24,7 @@ permissions:
 concurrency:
   # A run on main finishes, or merges in a row would leave none of them checked. A newer push still
   # replaces the one that waits: macOS runners are scarce.
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -104,9 +106,8 @@ jobs:
           sudo rm -f /usr/bin/gcloud
       - run: sh scripts/verify.sh ${{ matrix.stage }}
 
-  # What the Mac runs, `scope`: `none`; `mac`, the tests of the Mac parts, for a pull request that
-  # touches one; or `all`, the whole suite, for a push to main that changed Rust or Mac code, and
-  # for anything else (a release, a run by hand).
+  # Select stages, never runner counts. A full repeat has its own concurrency group
+  # so a nightly run cannot displace a push waiting for its turn on main.
   mac-changed:
     runs-on: ubuntu-latest
     # A caller must grant these too (release.yml), or GitHub refuses its run.
@@ -121,59 +122,60 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-          # The one list of paths only a Mac can check, a pattern a line. A module that starts to
-          # depend on macOS goes here, and the app cases that cover it in verify.sh's rust-mac.
-          MAC_PATHS: |-
-            ^apps/desktop/src-tauri/
-            ^apps/mobile/targets/
-            ^packages/core/src/(update/feeds\.ts|phone/protocol/vectors\.json)$
-            ^rust/mesa-core/src/(release/|cli/ask_secret\.rs|usage/claude_poll\.rs)
-            ^rust/mesa-core/src/(profile/managed|signin)/
-            ^rust/mesa-core/src/shared/(keychain/|launch_agent/|(system|process|text_file)\.rs)
-            ^rust/mesa-core/src/sessions/window/(ports|tmux)\.rs
-            ^(\.github/workflows/ci\.yml|\.github/actions/setup/action\.yml|scripts/verify\.sh)$
         run: |
           api="repos/$GITHUB_REPOSITORY"
-          # Both names of a moved file.
           names='.filename, .previous_filename // empty'
-          # `matched`: the scope when one of the list, shorter than `max`, is in MAC_PATHS.
-          scope=all matched='' max=''
+          # Release (including a dispatch from a tag) or an uncertain diff.
+          scope='desktop swift rust-mac'
+          max=0
           case "$GITHUB_EVENT_NAME $GITHUB_REF" in
+            "schedule "*|"workflow_dispatch refs/heads/"*) scope='desktop swift rust-test' ;;
             "pull_request "*)
-              files=$(gh api --paginate "$api/pulls/$PR/files" -q ".[] | $names") && matched=mac max=3000
+              files=$(gh api --paginate "$api/pulls/$PR/files" -q ".[] | $names") && max=3000
               ;;
             "push refs/heads/main")
-              # Since the last green run on main, not the last push: a run that was replaced, failed
-              # or got no Mac leaves its changes to this one.
+              # Include changes from replaced pushes and runs that never got a Mac.
               green=$(gh api "$api/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" -q '.workflow_runs[0].head_sha') &&
-                files=$(gh api "$api/compare/$green...$GITHUB_SHA" -q ".files[] | $names") && matched=all max=300
-              MAC_PATHS+=$'\n^rust/'
+                [ -n "$green" ] &&
+                files=$(gh api "$api/compare/$green...$GITHUB_SHA" -q ".files[] | $names") && max=300
               ;;
           esac
-          # A list that cannot be read, or is as long as GitHub lists at most, leaves it at `all`.
-          if [ -n "$matched" ] && [ "$(wc -l <<<"$files")" -lt "$max" ]; then
-            if grep -Eq "$MAC_PATHS" <<<"$files"; then
-              scope=$matched
-            else
-              # 1 is no match; anything else is a broken pattern and fails the job.
-              [ $? = 1 ]
-              scope=none
-            fi
+          # At the API limit the list could be truncated. Keep every native check.
+          if [ "$max" -gt 0 ] && [ "$(wc -l <<<"$files")" -lt "$max" ]; then
+            desktop='' swift='' rust=''
+            while IFS= read -r file; do
+              case "$file" in
+                apps/desktop/src-tauri/*|packages/core/src/update/feeds.ts) desktop=1 ;;
+                apps/mobile/targets/*|packages/core/src/phone/protocol/vectors.json) swift=1 ;;
+                rust/Cargo.lock|rust/*Cargo.toml|rust/*build.rs|rust/.cargo/*|rust/mesa-cli/tests/app_bot_suggest.rs|\
+                rust/mesa-core/src/release/*|rust/mesa-core/src/cli/ask_secret.rs|\
+                rust/mesa-core/src/usage/claude_poll.rs|rust/mesa-core/src/decisions/related.rs|\
+                rust/mesa-core/src/profile/managed/*|rust/mesa-core/src/signin/*|\
+                rust/mesa-core/src/shared/keychain/*|rust/mesa-core/src/shared/launch_agent/*|\
+                rust/mesa-core/src/shared/system.rs|rust/mesa-core/src/shared/process.rs|\
+                rust/mesa-core/src/shared/text_file.rs|rust/mesa-core/src/sessions/preview/*|\
+                rust/mesa-core/src/sessions/window/ports.rs|rust/mesa-core/src/sessions/window/tmux.rs)
+                  rust=1 ;;
+                .github/workflows/ci.yml|.github/actions/setup/action.yml|scripts/verify.sh)
+                  desktop=1 swift=1 rust=1 ;;
+              esac
+            done <<<"$files"
+            # Only these fixed stage names can reach the Mac.
+            stages=()
+            [ -z "$desktop" ] || stages+=(desktop)
+            [ -z "$swift" ] || stages+=(swift)
+            [ -z "$rust" ] || stages+=(rust-mac)
+            scope="${stages[*]}"
+            scope=${scope:-none}
           fi
           echo "scope=$scope" | tee -a "$GITHUB_OUTPUT"
 
   native:
-    # The Tauri crate depends on objc2 and the push extension on CryptoKit, so both build only on
-    # macOS. The Rust mesa runs here again, on the system it ships for: `scope` says how much of it.
     needs: mac-changed
     if: needs.mac-changed.outputs.scope != 'none'
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # Leave one Mac for Tauri, Swift and the workspace unit and doc tests.
-        stage: ${{ fromJSON(needs.mac-changed.outputs.scope == 'mac' && '["native","rust-mac"]' || '["native","rust-app 1/4","rust-app 2/4","rust-app 3/4","rust-app 4/4"]') }}
     env:
+      SCOPE: ${{ needs.mac-changed.outputs.scope }}
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -183,20 +185,28 @@ jobs:
         uses: ./.github/actions/release-inputs
         with:
           checksum: ${{ inputs.release }}
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
+      - if: env.SCOPE != 'swift'
+        uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - if: env.SCOPE != 'swift'
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
+          # Reuse the combined cache for release checks and the full nightly repeat.
           workspaces: |
-            rust
-            ${{ matrix.stage == 'native' && 'apps/desktop/src-tauri' || '' }}
-          key: ${{ matrix.stage == 'native' && 'native' || 'rust-test' }}
-      - if: matrix.stage != 'native'
-        run: command -v tmux || brew install tmux
-      - run: sh scripts/verify.sh ${{ matrix.stage }}
-      - if: matrix.stage == 'native' && needs.mac-changed.outputs.scope == 'all'
-        run: sh scripts/verify.sh rust-unit
+            ${{ contains(env.SCOPE, 'desktop') && 'apps/desktop/src-tauri' || '' }}
+            ${{ contains(env.SCOPE, 'rust-') && 'rust' || '' }}
+          key: ${{ !contains(env.SCOPE, 'desktop') && 'rust-test' || !contains(env.SCOPE, 'rust-') && 'desktop' || '' }}
+      - if: contains(env.SCOPE, 'rust-')
+        run: command -v tmux || HOMEBREW_NO_AUTO_UPDATE=1 brew install tmux
+      - name: Run selected Mac checks
+        run: |
+          test -n "$SCOPE"
+          result=0
+          for stage in $SCOPE; do
+            sh scripts/verify.sh "$stage" || result=$?
+          done
+          exit "$result"
 
   verify:
     needs: [checks, test, mobile, rust, mac-changed, native]
