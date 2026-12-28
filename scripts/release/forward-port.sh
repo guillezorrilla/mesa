@@ -3,10 +3,11 @@
 set -euo pipefail
 [[ $GITHUB_REF == "refs/tags/$TAG" && $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ $(git rev-parse HEAD) == "$GITHUB_SHA" && $(git rev-parse "refs/tags/$TAG^{commit}") == "$GITHUB_SHA" ]]
+[[ $(gh api user --jq .login) == guillezorrilla ]]
 branch="forward-port/$TAG"
 repo=$GITHUB_REPOSITORY
 title="chore(release): carry $TAG back to main"
-body="Review and squash this fix into main. Its release note already shipped in $TAG."
+body="Review and squash this fix into main. Its release note belongs to $TAG."
 
 # Only the fix belongs on main. Use a disposable index so generated versions,
 # signed files and the note from the tagged tree cannot enter the commit.
@@ -32,10 +33,10 @@ if [[ -n $existing ]]; then
   echo "$url"
   exit 0
 fi
-export GIT_AUTHOR_NAME='github-actions[bot]' GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+export GIT_AUTHOR_NAME=guillezorrilla GIT_AUTHOR_EMAIL='55284328+guillezorrilla@users.noreply.github.com'
 export GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
-export GIT_AUTHOR_DATE=$(git show -s --format=%cI HEAD)
-export GIT_COMMITTER_DATE=$GIT_AUTHOR_DATE
+GIT_AUTHOR_DATE=$(git show -s --format=%cI HEAD)
+export GIT_AUTHOR_DATE GIT_COMMITTER_DATE=$GIT_AUTHOR_DATE
 commit=$(git commit-tree "$tree" -p "$parent" -m "$title")
 git -c credential.helper='!gh auth git-credential' push origin "$commit:refs/heads/$branch"
 gh pr create -R "$repo" --base main --head "$branch" --title "$title" --body "$body"

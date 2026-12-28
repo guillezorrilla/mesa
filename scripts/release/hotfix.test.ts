@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { tempDir, testEnv, testGit } from '@mesa/core/testing';
 import { expect, it } from 'vitest';
 import { verifyHotfix } from './hotfix.mjs';
@@ -20,9 +20,12 @@ function fixture() {
     return git('rev-parse', 'HEAD');
   };
   write('scripts/release/hotfix.mjs', '// supports hotfixes');
+  write('changes/README.md', 'Change files');
+  write('CHANGELOG.md', '# Changelog\n\n## 2.3.4 - 2026-01-01\n');
+  write('scripts/release/version.sh', 'exit 0');
   const base = commit('stable');
   git('tag', stable);
-  write('main-only', 'unreleased');
+  write('changes/main-only.md','---\ntype: added\n---\nUnreleased feature.');
   commit('next feature');
   git('update-ref', 'refs/remotes/origin/main', 'main');
   git('switch', '-qc', branch, stable);
@@ -33,7 +36,7 @@ function fixture() {
 }
 
 it('requires the reviewed tree, enforced merge and both fix PR checks on the exact stable', () => {
-  const { git, stable, branch, base, sha, write, commit } = fixture();
+  const { dir, git, stable, branch, base, sha, write, commit } = fixture();
   const pr = {
     number: 7,
     title: 'fix(app): tides',
@@ -121,6 +124,44 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   }
   const api = (path: string) => responses[path];
   const check = (owner = true) => verifyHotfix({ git, api, stable, base, sha, owner });
+  const fake = tempDir();
+  writeFileSync(join(fake, 'gh'), `#!/bin/sh
+case "$4" in
+  user) echo guillezorrilla ;;
+  repos/guillezorrilla/mesa/*) jq -e --arg key "\${4#repos/guillezorrilla/mesa/}" '.[$key]' "$HOME/api.json" ;;
+  *) exit 1 ;;
+esac`, { mode: 0o755 });
+  const main = git('rev-parse', 'main');
+  const tags = [{ name: stable, commit: { sha: base } }];
+  Object.assign(responses, {
+    'git/ref/heads/main': { ref: 'refs/heads/main', object: { type: 'commit', sha: main } },
+    'tags?per_page=100': [tags],
+    'releases?per_page=100': [[{ tag_name: stable, draft: false, prerelease: false }]],
+    'actions/workflows/release.yml/runs?per_page=1': { workflow_runs: [{ id: 8, run_number: 21 }] },
+  });
+  const run = (args: string[], env = {}) => {
+    writeFileSync(join(fake, 'api.json'), JSON.stringify(responses));
+    return spawnSync(process.execPath, [resolve('scripts/release/' + args[0]), ...args.slice(1)], {
+      cwd: dir, encoding: 'utf8', env: { ...testEnv, HOME: fake, PATH: `${fake}:${dirname(process.execPath)}:${testEnv.PATH}`,
+        TAG: 'v2.3.5', GITHUB_SHA: sha, GITHUB_REF: 'refs/tags/v2.3.5', GITHUB_REPOSITORY: 'guillezorrilla/mesa',
+        GITHUB_ACTIONS: 'true', GITHUB_ACTOR: 'guillezorrilla', GITHUB_REF_PROTECTED: 'true',
+        GITHUB_RUN_NUMBER: '21', GITHUB_RUN_ID: '8', ...env },
+    });
+  };
+  const preview = run(['release.mjs', 'hotfix', '--dry-run']);
+  expect(preview.status, preview.stderr).toBe(0);
+  expect(preview.stdout).toContain(`maintenance/${stable} #7 ${sha}\nv2.3.5\n### Fixed\n\n- Tides work. (#7)`);
+  expect(preview.stdout).not.toContain('Unreleased feature');
+  expect(git('status', '--porcelain')).toBe('');
+  expect(run(['release.mjs','hotfix','main']).status).not.toBe(0);
+  tags.push({ name: 'v2.3.5', commit: { sha } });
+  const prepared = run(['prepare.mjs']);
+  expect(prepared.status, prepared.stderr).toBe(0);
+  expect(run(['prepare.mjs','--check']).stdout.trim()).toBe('new');
+  expect(run(['prepare.mjs'], {GITHUB_RUN_NUMBER:'20'}).status).not.toBe(0);
+  tags[1].name='v2.4.0';
+  expect(run(['prepare.mjs'], {TAG:'v2.4.0', GITHUB_REF:'refs/tags/v2.4.0'}).stderr).toContain('isolated patch');
+  tags[1].name='v2.3.5';
   expect(check()).toBe(7);
   expect(check(false)).toBe(7);
   responses['releases/latest'] = { tag_name: 'v2.4.0' };
@@ -131,6 +172,7 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   suite.result = 'pass';
   jobs[0].conclusion = 'skipped';
   expect(check).toThrow(/verify/);
+  expect(run(['prepare.mjs','--check']).stderr).toContain('successful verify');
   jobs[0].conclusion = 'success';
   review.state = 'DISMISSED';
   expect(check).toThrow(/approval/);
@@ -152,7 +194,7 @@ it('opens a main PR on a fake remote with the fix alone and leaves the tagged ch
   testGit(origin, 'init', '--bare', '-q');
   git('remote', 'add', 'origin', origin);
   git('tag', 'v2.3.5');
-  writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "$*" >> calls\n', { mode: 0o755 });
+  writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "$*" >> calls\nif [ "$2" = user ]; then echo guillezorrilla; fi\n', { mode: 0o755 });
   const result = spawnSync('bash', [resolve('scripts/release/forward-port.sh')], {
     cwd: dir,
     encoding: 'utf8',

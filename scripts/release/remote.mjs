@@ -4,7 +4,7 @@ import { compare, parseTag } from './versions.mjs';
 
 export const repo = 'guillezorrilla/mesa';
 
-function api(path, ...args) {
+export function api(path, ...args) {
   return JSON.parse(
     execFileSync('gh', ['api', '--hostname', 'github.com', `repos/${repo}/${path}`, ...args], {
       encoding: 'utf8',

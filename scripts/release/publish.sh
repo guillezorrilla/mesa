@@ -20,9 +20,10 @@ for file in "$dmg" Mesa.app.tar.gz Mesa.app.tar.gz.sig $linux; do
 done
 xcrun stapler validate -q "$DIST/$dmg" ||
   { echo "release: $dmg is not notarised; run pnpm release:sign" >&2; exit 1; }
-# Check again after the owner approves and the build finishes.
+# The publishing token is Contents-only. Check Actions and reviews with the job token.
+release_state() { GH_TOKEN="${RELEASE_READ_TOKEN:?}" node scripts/release/prepare.mjs --check; }
 git fetch -q --no-tags origin refs/heads/main:refs/remotes/origin/main
-state=$(node scripts/release/prepare.mjs --check)
+state=$(release_state)
 if [ "$beta" = 1 ]; then
   # Never create a tag as a side effect of publishing.
   test "$(gh release view beta -R "$REPO" --json isPrerelease,isDraft -q '.isPrerelease and (.isDraft | not)')" = true
@@ -53,11 +54,11 @@ if [ "$state" != published ]; then
     gh release create "$tag" -R "$REPO" --verify-tag --draft --target "$GITHUB_SHA" \
       --title "Mesa $version" --notes-file "$DIST/notes.md"
   fi
-  state=$(node scripts/release/prepare.mjs --check)
+  state=$(release_state)
   test "$state" = draft
   # shellcheck disable=SC2086 # one word per asset
   (cd "$DIST" && gh release upload "$tag" -R "$REPO" --clobber $assets SHA256SUMS)
-  state=$(node scripts/release/prepare.mjs --check)
+  state=$(release_state)
   test "$state" = draft
   gh release view "$tag" -R "$REPO" --json isDraft,assets >"$DIST/draft.json"
   jq -e --arg expected "$assets SHA256SUMS" '
@@ -72,7 +73,7 @@ if [ "$beta" = 1 ]; then
   # A rerun signs different bytes. Only the public version's feed has the right signatures.
   gh release download "$tag" -R "$REPO" --pattern latest.json --dir "$DIST" --clobber
   jq -e --arg v "$version" '.version == $v' "$DIST/latest.json" >/dev/null
-  state=$(node scripts/release/prepare.mjs --check)
+  state=$(release_state)
   test "$state" = published
   gh release upload beta -R "$REPO" --clobber "$DIST/latest.json"
 fi

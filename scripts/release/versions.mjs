@@ -22,6 +22,7 @@ export function nextTag(lastStable, latest, bump) {
       return `v${major + 1}.0.0`;
     case 'minor':
       return `v${major}.${minor + 1}.0`;
+    case 'hotfix':
     case 'patch':
       return `v${major}.${minor}.${patch + 1}`;
     case 'beta':
@@ -29,6 +30,6 @@ export function nextTag(lastStable, latest, bump) {
         ? `v${major}.${minor}.${patch + 1}-beta.1`
         : `${latest.split('-')[0]}-beta.${beta + 1}`;
     default:
-      throw Error('usage: pnpm release patch|minor|major|beta [--dry-run]');
+      throw Error('usage: pnpm release patch|minor|major|beta|hotfix [--dry-run]');
   }
 }
