@@ -10,7 +10,7 @@ With Node 24 and the workspace dependencies installed, run `pnpm site` from the 
 
 - Edit the tour and feature guides in `scripts/site/`. Use the app's dark appearance with invented projects in a throwaway profile for the images in `site/img/`.
 - The generator uses the workspace's Markdown renderer to make ordinary HTML, raw Markdown and a search index. Search downloads that index on demand. The browser keeps the query local.
-- The command reference comes from the checked output of `mesa help --agent --all`. Regenerate when changing commands or the source guides. The version bump also rebuilds the site from the updated changelog.
+- The command reference comes from the checked output of `mesa help --agent --all`. Regenerate when changing commands or the source guides. After publication, refresh the changelog separately with `pnpm site:releases` (ADR-0063).
 
 ## Addresses
 

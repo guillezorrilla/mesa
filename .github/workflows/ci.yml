@@ -10,6 +10,11 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      release:
+        description: SHA-256 of the prepared release inputs
+        required: true
+        type: string
   schedule:
     - cron: '37 9 * * *'
 
@@ -29,6 +34,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - if: inputs.release != ''
+        uses: ./.github/actions/release-inputs
+        with:
+          checksum: ${{ inputs.release }}
       - uses: ./.github/actions/setup
       - run: pnpm verify checks
 
@@ -42,6 +51,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - if: inputs.release != ''
+        uses: ./.github/actions/release-inputs
+        with:
+          checksum: ${{ inputs.release }}
       - uses: ./.github/actions/setup
       - run: command -v tmux || sudo apt-get install -y --no-install-recommends tmux
       - run: pnpm verify test --project unix --shard=${{ matrix.shard }}/3
@@ -52,6 +65,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - if: inputs.release != ''
+        uses: ./.github/actions/release-inputs
+        with:
+          checksum: ${{ inputs.release }}
       - uses: ./.github/actions/setup
       - run: pnpm verify mobile
 
@@ -70,6 +87,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - if: inputs.release != ''
+        uses: ./.github/actions/release-inputs
+        with:
+          checksum: ${{ inputs.release }}
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
         with:
           toolchain: stable
@@ -160,6 +181,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - if: inputs.release != ''
+        uses: ./.github/actions/release-inputs
+        with:
+          checksum: ${{ inputs.release }}
       - if: env.SCOPE != 'swift'
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
         with:

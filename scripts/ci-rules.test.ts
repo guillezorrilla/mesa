@@ -277,7 +277,7 @@ describe('native-retry', () => {
 });
 
 describe('release', () => {
-  const rule = block(workflow('release.yml'), 'published', 'run');
+  const rule = block(workflow('release.yml'), 'prepare', 'run');
   const dispatch = (ref: string) =>
     step(rule, { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: ref, TAG: 'v1.2.3' });
 

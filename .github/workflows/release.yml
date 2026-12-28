@@ -1,7 +1,7 @@
 name: Release
 
 # A v* tag (only the owner can push one) builds, signs, notarises and publishes Mesa with the
-# same scripts a person runs by hand (scripts/release, docs/release.md, ADR-0017). To re-run one,
+# version and notes prepared once for every checkout (docs/release.md, ADR-0063). To re-run one,
 # dispatch this workflow from the tag itself, since the release environment deploys from v* tags
 # only: gh workflow run release.yml --ref v0.1.0 -f tag=v0.1.0
 on:
@@ -22,49 +22,66 @@ permissions:
   contents: read
 
 jobs:
-  # `pnpm release:publish` by hand pushes its tag too; that push finds the release already made
-  # and builds nothing, so it never waits for approval or replaces the hand-built assets.
-  published:
+  prepare:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      by-hand: ${{ steps.check.outputs.by-hand }}
+      checksum: ${{ steps.inputs.outputs.checksum }}
     steps:
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          # A dispatch must verify and publish the same tag.
           test "$GITHUB_REF" = "refs/tags/$TAG"
-          if [ "$GITHUB_EVENT_NAME" = push ] && gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "$TAG was released by hand; nothing to build"
-            echo by-hand=true >>"$GITHUB_OUTPUT"
-          else
-            echo by-hand=false >>"$GITHUB_OUTPUT"
-          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - id: inputs
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/release/prepare.mjs
+          # Include the new history digest in the same verified patch as the stamped files.
+          git add --intent-to-add --force release/inputs/history.sha256
+          git diff --binary > version.patch
+          sum=$(sha256sum version.patch)
+          echo "checksum=${sum%% *}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-inputs-${{ github.sha }}
+          path: version.patch
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   verify:
-    needs: published
-    if: needs.published.outputs.by-hand != 'true'
+    needs: prepare
     # What ci.yml's mac-changed job asks for; GitHub refuses the whole run without it.
     permissions:
       actions: read
       contents: read
       pull-requests: read
     uses: ./.github/workflows/ci.yml
+    with:
+      release: ${{ needs.prepare.outputs.checksum }}
 
   # mesa for Linux, unsigned; it has none of the release's secrets.
   linux:
-    needs: published
-    if: needs.published.outputs.by-hand != 'true'
+    needs: prepare
     uses: ./.github/workflows/linux-build.yml
     with:
       ref: ${{ github.sha }}
+      release: ${{ needs.prepare.outputs.checksum }}
 
   # Compile the shell while CI runs. The CLI and all signing stay behind approval.
   desktop:
-    needs: published
-    if: needs.published.outputs.by-hand != 'true'
+    needs: prepare
     runs-on: macos-latest
     outputs:
       checksum: ${{ steps.build.outputs.checksum }}
@@ -73,6 +90,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: ./.github/actions/release-inputs
+        with:
+          checksum: ${{ needs.prepare.outputs.checksum }}
       - uses: ./.github/actions/setup
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
         with:
@@ -91,12 +111,13 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mesa-desktop-${{ github.sha }}
+          overwrite: true
           path: apps/desktop/src-tauri/target/universal-apple-darwin/release/mesa-desktop
           if-no-files-found: error
           retention-days: 7
 
   release:
-    needs: [verify, linux, desktop]
+    needs: [prepare, verify, linux, desktop]
     runs-on: macos-latest
     # The owner approves each run; its secrets exist only here.
     environment: release
@@ -112,6 +133,9 @@ jobs:
           persist-credentials: false
           # The build number is the commit count.
           fetch-depth: 0
+      - uses: ./.github/actions/release-inputs
+        with:
+          checksum: ${{ needs.prepare.outputs.checksum }}
       - name: The tag is this version
         run: test "$TAG" = "v$(sh scripts/release/version.sh)"
       # GitHub lets only the owner create a release on a protected v* tag, and Actions cannot

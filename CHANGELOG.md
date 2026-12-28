@@ -1,6 +1,6 @@
 # Changelog
 
-Each version's changes, newest first, in the [Keep a Changelog](https://keepachangelog.com/) style: Added, Changed and Fixed. Each user-visible pull request adds a change file under [changes/](changes/README.md), and `pnpm release:version` collects them into the version's section, which the release publishes as its notes and Mesa shows in its Notifications menu ([docs/release.md](docs/release.md)). To reword a note, edit its change file, not the bump pull request. Sections up to 0.2.11 were written from pull request titles and stay as they were.
+The archive through 1.6.4. See [GitHub Releases](https://github.com/guillezorrilla/mesa/releases) for newer versions. CI adds their sections from the tagged [change files](changes/README.md) when building Mesa ([docs/release.md](docs/release.md)). Sections up to 0.2.11 were written from pull request titles and stay as they were.
 
 ## 1.6.4 - 2026-12-28
 

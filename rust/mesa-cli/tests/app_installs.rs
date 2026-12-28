@@ -5,7 +5,7 @@ use crate::common;
 
 use std::sync::{Arc, Mutex};
 
-use common::{Live, case, http};
+use common::{Live, VERSION, case, default_channel, http};
 use serde_json::{Value, json};
 
 const ID: &str = "3f0c5a52-7d1e-4b8a-9c55-0a1b2c3d4e5f";
@@ -73,20 +73,10 @@ impl Broker {
 
 const RELEASE: [(&str, &str); 1] = [("MESA_TEST_RELEASE", "1")];
 
-fn version() -> String {
-    let table = include_str!("../../mesa-core/commands.json");
-    let table: Value = serde_json::from_str(table).unwrap();
-    table["version"].as_str().unwrap().to_owned()
-}
-
 /// The ping of install `id`: its line and its whole body.
 fn ping(id: &str) -> (String, String) {
-    let version = version();
-    let channel = if version.contains('-') {
-        "beta"
-    } else {
-        "stable"
-    };
+    let version = VERSION.as_str();
+    let channel = default_channel();
     let body = format!(r#"{{"id":"{id}","version":"{version}","channel":"{channel}"}}"#);
     ("POST /installs".to_owned(), body)
 }
@@ -102,7 +92,7 @@ fn the_first_check_makes_the_id_and_the_count_goes_once_a_day() {
     let mut record = broker.record();
     let id = record["id"].as_str().unwrap().to_owned();
     assert_eq!(broker.heard(), [ping(&id)]);
-    assert_eq!(record["sent"]["version"], version());
+    assert_eq!(record["sent"]["version"], VERSION.as_str());
     broker.check();
     assert_eq!(broker.heard().len(), 1);
     record["sent"]["at"] = json!("2026-01-01T10:00:00.000Z");

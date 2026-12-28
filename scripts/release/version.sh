@@ -5,7 +5,7 @@
 # (ADR-0027): a phone build follows native changes, not desktop releases.
 #
 #   scripts/release/version.sh                     print it
-#   scripts/release/version.sh X.Y.Z[-beta.N]      write it everywhere, and its section in CHANGELOG.md
+#   scripts/release/version.sh X.Y.Z[-beta.N]      stamp the disposable checkout
 #   scripts/release/version.sh --check             exit 1, naming each file, on any drift
 set -eu
 cd "$(dirname "$0")/../.."
@@ -38,16 +38,12 @@ if (arg === '--check') {
   if (conf !== '../package.json') drift.push(`tauri.conf.json version is ${conf}, not ../package.json`);
   if (drift.length) {
     console.error(`version drift from apps/desktop/package.json (${want}):\n  ${drift.join('\n  ')}`);
-    console.error('fix with: pnpm release:version <version>');
     process.exit(1);
   }
   console.log(`version ${want} everywhere`);
 } else if (arg) {
-  // Stable X.Y.Z or a beta X.Y.Z-beta.N, the two release channels.
-  if (!/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(arg)) {
-    console.error(`not X.Y.Z or X.Y.Z-beta.N: ${arg}`);
-    process.exit(2);
-  }
+  const { parseTag } = await import('./scripts/release/versions.mjs');
+  parseTag(`v${arg}`);
   for (const file of packages) {
     const { version, ...rest } = JSON.parse(read(file));
     // version goes after name, where npm puts it.
@@ -58,8 +54,6 @@ if (arg === '--check') {
   writeFileSync(lock, read(lock).replace(LOCK_RE, `$1${arg}"`));
   writeFileSync(table, `${JSON.stringify({ ...JSON.parse(read(table)), version: arg }, null, 2)}\n`);
   console.log(`version ${arg} written`);
-  execFileSync(process.execPath, ['scripts/release/notes.mjs', arg, '--write'], { stdio: 'inherit' });
-  execFileSync(process.execPath, ['scripts/site/build.mjs'], { stdio: 'inherit' });
 } else {
   console.log(want);
 }
