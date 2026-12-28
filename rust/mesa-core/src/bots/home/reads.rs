@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::sessions::run::headless::SECRET_FILES;
+use crate::sessions::run::headless::{SECRET_FILES, secret};
 
 /// What the folders may add to the one shell line tmux takes (launch.rs `command_refusal`).
 /// shortcut: a folder past it still asks; pass them in a settings file if someone has that many.
@@ -74,6 +74,23 @@ pub(crate) fn denied(folders: &[String]) -> Vec<String> {
     secrets.chain(edits).collect()
 }
 
+/// Whether a connector tool's `input` names a file that holds secrets. Only what is written as a path
+/// or is all there is counts, so a search for the word credentials, or a query's `t.key`, does not.
+pub(crate) fn names_secrets(input: &Value) -> bool {
+    match input {
+        Value::String(text) => {
+            let alone = !text.trim().contains(char::is_whitespace)
+                && text.contains(|c: char| !c.is_alphabetic());
+            // A path can end in a line or a query: server.pem:1, server.pem?raw=1.
+            text.split(|c: char| c.is_whitespace() || "'\"`,;=()<>?#:".contains(c))
+                .any(|word| (alone || word.contains('/') || word.starts_with('.')) && secret(word))
+        }
+        Value::Array(all) => all.iter().any(names_secrets),
+        Value::Object(all) => all.values().any(names_secrets),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,6 +104,31 @@ mod tests {
         let many: Vec<String> = (0..99).map(|n| format!("/srv/project-{n}")).collect();
         let got = fitting(many.iter().map(String::as_str), None);
         assert!(got.len() > 10 && got.len() < 99, "{}", got.len());
+    }
+
+    #[test]
+    fn a_connector_is_given_no_path_of_a_secret() {
+        for yes in [
+            json!({"path": "/srv/reef/.env"}),
+            json!({"paths": ["a.txt", "server.pem"]}),
+            json!({"at": {"uri": "file:///home/tide/.aws/credentials"}}),
+            json!({"command": "open '/srv/reef/.npmrc'"}),
+            json!({"path": "/srv/reef/.git/config"}),
+            json!({"path": "id_rsa"}),
+            json!({"uri": "file:///srv/server.pem?raw=1"}),
+            json!({"path": "/srv/reef/secrets/tides.md"}),
+        ] {
+            assert!(names_secrets(&yes), "{yes}");
+        }
+        for no in [
+            json!({"query": "who rotates the credentials"}),
+            json!({"query": "credentials"}),
+            json!({"url": "https://example.com/tides?day=1"}),
+            json!({"sql": "SELECT t.key FROM `cove.tides` t"}),
+            json!({"path": "/srv/reef/tides.txt", "limit": 5}),
+        ] {
+            assert!(!names_secrets(&no), "{no}");
+        }
     }
 
     #[test]

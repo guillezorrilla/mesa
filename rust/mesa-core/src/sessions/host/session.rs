@@ -295,12 +295,15 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let project = text("project").map(str::to_owned);
     let watched_project = project.clone();
     let exited = runner.watch(move |line, signal| {
-        let mut s = lock(&on_status);
         // Kept as the text it was when it is not JSON (or JSON serde_json is unsure of).
         let raw = match crate::shared::formats::js_json::parse(line) {
             Some(Some(value)) => crate::shared::formats::js_json::as_js(&value),
             _ => json!(line),
         };
+        if replies.connectors_reply(&raw) {
+            return;
+        }
+        let mut s = lock(&on_status);
         // Claude's SessionStart hook can move the conversation during a request.
         if claude && (raw["type"] == "control_response" || raw["subtype"] == "init") {
             let current = on_session.conversation();
@@ -380,6 +383,13 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         let kind = request["type"].as_str().unwrap_or_default();
         if kind == "ping" {
             return json!({"ok": true});
+        }
+        if kind == "reads" {
+            let tool = request["tool"].as_str().unwrap_or_default();
+            let reads = on_runner
+                .connectors()
+                .is_some_and(|all| crate::agents::claude::connectors::only_reads(&all, tool));
+            return json!({"ok": true, "reads": reads});
         }
         if kind == "commands" {
             let conversation = if claude {

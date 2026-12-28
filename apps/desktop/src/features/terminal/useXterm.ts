@@ -68,10 +68,33 @@ export function useXterm(props: {
   useEffect(() => {
     const el = host.current;
     if (!el) return;
+    // xterm also calls a link for a right-click, and for a drag that starts and ends on it.
+    let down: MouseEvent | undefined;
+    const press = (event: MouseEvent) => {
+      down = event;
+    };
+    el.addEventListener('mousedown', press, true);
+    const open = (link: FoundLink, event: MouseEvent) => {
+      const from = down ?? event;
+      const moved = Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) > 4;
+      if (event.button || event.ctrlKey || moved) return;
+      follow(link, event);
+    };
     // Option-drag selects in xterm itself (a plain drag goes to tmux's copy mode, `mouse on`).
     const term = new Xterm({
       cursorBlink: true,
       macOptionClickForcesSelection: true,
+      // The links a program marks itself (OSC 8, http only), also while it has the mouse. Their
+      // words can hide the address, so hovering shows it.
+      linkHandler: {
+        activate: (event, target) => open({ kind: 'web', target, at: 0 }, event),
+        hover: (_event, target) => {
+          el.title = target;
+        },
+        leave: () => {
+          el.title = '';
+        },
+      },
       ...colorsNow(),
     });
     xterm.current = term;
@@ -157,7 +180,7 @@ export function useXterm(props: {
           return found.ok ? found.data : undefined;
         },
         taken,
-        onLink: (link, event) => follow(link, event),
+        onLink: open,
       }),
     );
     term.onData((data) => {
@@ -213,6 +236,8 @@ export function useXterm(props: {
       for (const off of offs) off();
       links.dispose();
       rightClicks();
+      el.removeEventListener('mousedown', press, true);
+      el.title = '';
       if (termId) terminal.close(termId);
       term.dispose();
       xterm.current = null;

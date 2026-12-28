@@ -300,6 +300,36 @@ test("a web link's menu starts with the place the setting names", async () => {
   expect(opened).toEqual([['aaaaaaaa', 'https://example.com/tides', 'mesa']]);
 });
 
+test('a link a program marks itself opens while the program has the mouse, and shows its address', async () => {
+  const opened: unknown[] = [];
+  await terminalShowing(
+    '\x1b]8;;https://example.com/tides\x1b\\Tide tables\x1b]8;;\x1b\\',
+    { scrollback: () => shown({ mouse: true }) },
+    { onWebLink: (...web) => opened.push(web) },
+  );
+  const handler = xterms.at(-1)?.options.linkHandler;
+  const range = { start: { x: 1, y: 1 }, end: { x: 11, y: 1 } };
+  const url = 'https://example.com/tides';
+  const box = document.querySelector('.terminal-host') as HTMLElement;
+  handler?.hover?.({} as MouseEvent, url, range);
+  expect(box.title).toBe(url);
+  handler?.leave?.({} as MouseEvent, url, range);
+  expect(box.title).toBe('');
+  await act(async () => handler?.activate({ metaKey: true } as MouseEvent, url, range));
+  await act(async () => handler?.activate({ metaKey: true, button: 2 } as MouseEvent, url, range));
+  await act(async () =>
+    handler?.activate({ metaKey: true, ctrlKey: true } as MouseEvent, url, range),
+  );
+  // A drag over its words, to copy them.
+  box.dispatchEvent(new MouseEvent('mousedown', { clientX: 5, clientY: 5 }));
+  const dragged = new MouseEvent('mouseup', { metaKey: true, clientX: 40, clientY: 5 });
+  await act(async () => handler?.activate(dragged, url, range));
+  expect(opened).toEqual([['aaaaaaaa', url]]);
+  await act(async () => handler?.activate({ metaKey: false } as MouseEvent, url, range));
+  await pick('Open in your browser');
+  expect(opened.at(-1)).toEqual(['aaaaaaaa', url, 'default']);
+});
+
 test('a right-click copies the last output as plain text', async () => {
   const { rightClick, calls, copied } = await terminalShowing('reef', {
     scrollback: () => shown(),

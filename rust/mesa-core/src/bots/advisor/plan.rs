@@ -174,6 +174,15 @@ fn scratch(path: &str, cwd: &str) -> bool {
         && own.is_some_and(|own| !folder.starts_with(own))
 }
 
+/// Whether the connector tool `tool` of session `id` says it only reads, asked of its host; in
+/// Terminal view it has none, so none does.
+fn connector_reads(call: &Call, id: &str, tool: &str) -> bool {
+    let hosts = crate::profile::context::path_of(call, "hosts");
+    let socket = Path::new(&hosts).join(format!("{id}.sock"));
+    let ask = json!({"type": "reads", "tool": tool}).to_string();
+    crate::sessions::host::client::ask(&socket, &ask).is_some_and(|r| r["reads"] == true)
+}
+
 /// `mesa hook plan-guard`: exit 2, which Claude Code takes as a refusal, for a file change of a
 /// session whose plan has no go or whose bot only reads, and for anything that cannot be read to tell.
 pub(crate) fn guard(call: &Call, payload: &str) -> ExitCode {
@@ -189,6 +198,17 @@ pub(crate) fn guard(call: &Call, payload: &str) -> ExitCode {
     let crew = Crew::load(call);
     let record = crew.as_ref().ok().and_then(|crew| crew.record(&id));
     if record.is_some_and(|r| r["permissionMode"] == READ) {
+        let tool = payload["tool_name"].as_str().unwrap_or_default();
+        if tool.starts_with("mcp__") {
+            if crate::bots::home::reads::names_secrets(input) || !connector_reads(call, &id, tool) {
+                return usage_error(call.json, ONLY_READS);
+            }
+            // Its mode refuses what no rule names, so the hook itself says yes.
+            let yes = json!({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                "permissionDecision": "allow", "permissionDecisionReason": "it only reads"}});
+            let said = crate::shared::formats::js_json::compact(&yes);
+            return say_data(call.json, &json!({"allowed": true}), &said);
+        }
         return match command.is_some_and(reads::only_unasked) {
             true => allowed(),
             false => usage_error(call.json, ONLY_READS),

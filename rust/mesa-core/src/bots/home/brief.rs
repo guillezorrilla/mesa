@@ -119,7 +119,7 @@ fn with_memory(
     let reading = if bot["agent"] == "claude" && crate::bots::home::reads::unasked(mode) {
         let rest = match mode == READ {
             true => {
-                "are refused. You only read, and nobody is asked: you cannot change files, start workers or save to the vault, and a refusal is final, so say what you could not do. mesa tickets show <key> reads a ticket"
+                "are refused. You only read, and nobody is asked: you cannot change files, start workers or save to the vault, and a refusal is final, so say what you could not do. mesa tickets show <key> reads a ticket. Your connectors' tools that only read run too, and those that write are refused"
             }
             false => "stop for the person's yes",
         };
