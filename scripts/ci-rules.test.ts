@@ -227,51 +227,134 @@ describe('verify', () => {
 });
 
 describe('native-retry', () => {
-  const rule = block(workflow('native-retry.yml'), 'retry', 'run');
-  // As GitHub answered for runs 51212975995 (no runner) and 51179755453 (a failed test).
-  const noRunner = {
-    id: 158184070116,
-    name: 'native',
-    conclusion: 'cancelled',
-    runner_id: 0,
-    runner_name: '',
-    steps: [],
-  };
-  const failed = {
-    id: 158070980882,
-    name: 'native',
-    conclusion: 'failure',
-    runner_id: 1000019027,
-    runner_name: 'GitHub Actions 1000019027',
-    steps: [{ name: 'Run pnpm verify rust-test', conclusion: 'failure' }],
-  };
-  const verify = { id: 1, name: 'verify', conclusion: 'failure', runner_id: 5, steps: [{}] };
-  const retry = (job: unknown, newest = 9) =>
-    step(
-      rule,
-      { RUN: '9' },
-      {
-        'event=push': { workflow_runs: [{ id: newest }] },
-        'runs/9/jobs': { jobs: [verify, job] },
+  const workflowText = workflow('native-retry.yml');
+  const rule = block(workflowText, 'retry', 'run');
+  const main = { FLOW: 'CI', EVENT: 'push', REF_NAME: 'main', RUN: '9', ATTEMPT: '1' };
+  const tag = { ...main, FLOW: 'Release', REF_NAME: 'v1.6.6' };
+  const shortage = [
+    { message: 'The job was not acquired by Runner of type hosted even after multiple attempts' },
+  ];
+  const noRunner = { id: 11, name: 'native', conclusion: 'cancelled', runner_id: 0, steps: [] };
+  const failed = { ...noRunner, conclusion: 'failure', runner_id: 42, steps: [{ name: 'Tests' }] };
+  const verify = { name: 'verify', conclusion: 'failure' };
+  const prepare = { name: 'prepare', conclusion: 'success' };
+  const desktop = { ...noRunner, name: 'desktop', id: 12 };
+  const signing = { ...noRunner, name: 'release', id: 13 };
+  // Release 52370928488, attempt 1. Both Macs lost before signing.
+  const builds = [
+    prepare,
+    desktop,
+    { ...noRunner, name: 'verify / native' },
+    { ...verify, name: 'verify / verify' },
+    { name: 'release', conclusion: 'skipped' },
+  ];
+  // Release 52255016308, attempt 2. Only the protected job lost its Mac.
+  const approved = [
+    prepare,
+    { name: 'verify / native', conclusion: 'success' },
+    { name: 'desktop', conclusion: 'success' },
+    signing,
+  ];
+  const runs = (env: typeof main) =>
+    env.FLOW === 'CI'
+      ? 'ci.yml/runs?branch=main&event=push&per_page=1'
+      : 'release.yml/runs?per_page=1';
+  function retry(jobs: unknown[], env = main, overrides: Record<string, unknown> = {}) {
+    return step(rule, env, {
+      [runs(env)]: {
+        workflow_runs: [{ id: 9, run_attempt: Number(env.ATTEMPT), conclusion: 'failure' }],
       },
-    );
+      [`runs/9/attempts/${env.ATTEMPT}/jobs`]: { jobs, total_count: jobs.length },
+      'check-runs/11/annotations': shortage,
+      'check-runs/12/annotations': shortage,
+      'check-runs/13/annotations': shortage,
+      ...overrides,
+    });
+  }
 
-  it('runs a native job that got no runner again', () => {
-    const ran = retry(noRunner);
-    expect(ran.ok).toBe(true);
-    expect(ran.calls).toContain('-X POST repos/o/r/actions/jobs/158184070116/rerun');
+  it('only watches failed CI and Release pushes or dispatches without a checkout', () => {
+    expect(workflowText).toContain('workflows: [CI, Release]');
+    expect(workflowText).toContain("workflow_run.conclusion == 'failure'");
+    expect(workflowText).toContain('permissions: {}');
+    expect(workflowText).toContain('permissions:\n      actions: write\n      checks: read');
+    expect(workflowText).not.toContain('uses:');
+    expect(workflow('release.yml')).toContain('environment: release');
+    for (const env of [
+      { ...main, EVENT: 'pull_request' },
+      { ...main, EVENT: 'workflow_dispatch' },
+      { ...main, REF_NAME: 'other' },
+      { ...tag, EVENT: 'pull_request' },
+      { ...tag, REF_NAME: 'main' },
+      { ...tag, ATTEMPT: '4' },
+      { ...main, ATTEMPT: '4' },
+    ]) {
+      expect(retry(env.FLOW === 'CI' ? [noRunner] : builds, env).calls).toBe('');
+    }
   });
 
-  it('leaves a real failure, a cancelled job that had a Mac, and a run with a newer one behind it', () => {
-    const stopped = { ...failed, conclusion: 'cancelled' };
+  it('retries only native and its dependents on main, with proof of lost capacity', () => {
+    const ran = retry([verify, noRunner]);
+    expect(ran.ok).toBe(true);
+    expect(ran.calls).toContain('-X POST repos/o/r/actions/jobs/11/rerun');
+    for (const job of [
+      failed,
+      { ...failed, conclusion: 'cancelled' },
+      { ...noRunner, runner_id: 42 },
+      { ...noRunner, steps: [{}] },
+      { ...noRunner, name: 'rust' },
+    ]) {
+      expect(retry([verify, job]).calls).not.toContain('POST');
+    }
+    expect(retry([noRunner], main, { 'check-runs/11/annotations': [] }).calls).not.toContain(
+      'POST',
+    );
+  });
+
+  it('retries all lost Release jobs together, leaving passed jobs alone', () => {
     for (const ran of [
-      retry(failed),
-      retry(stopped),
-      retry(noRunner, 10),
-      retry({ ...noRunner, name: 'rust' }),
+      retry(builds, tag),
+      retry([prepare, desktop, { name: 'release', conclusion: 'skipped' }], tag),
+      retry(approved, { ...tag, EVENT: 'workflow_dispatch', ATTEMPT: '3' }),
     ]) {
       expect(ran.ok).toBe(true);
+      expect(ran.calls.match(/-X POST .+/g)).toEqual([
+        '-X POST repos/o/r/actions/runs/9/rerun-failed-jobs',
+      ]);
+    }
+  });
+
+  it('stops on any real failure, rejected approval, missing proof or unreadable annotation', () => {
+    for (const ran of [
+      retry([...builds, { ...failed, name: 'verify / checks' }], tag),
+      retry(
+        builds.map((job) => (job === desktop ? { ...failed, name: 'desktop' } : job)),
+        tag,
+      ),
+      retry([desktop, { ...verify, name: 'verify / verify' }], tag),
+      retry([{ ...signing, conclusion: 'failure', runner_id: null }], tag),
+      retry([signing], { ...tag, EVENT: 'workflow_dispatch' }),
+      retry(builds, tag, { 'check-runs/12/annotations': [{ message: 'Cancelled by user' }] }),
+      retry(builds, tag, { 'check-runs/11/annotations': [] }),
+      retry([{ ...signing, id: 99 }], tag),
+      retry(approved, tag, { 'runs/9/attempts/1/jobs': { jobs: approved, total_count: 101 } }),
+    ]) {
       expect(ran.calls).not.toContain('POST');
+    }
+  });
+
+  it('ignores a cancelled run, a newer run and a later attempt', () => {
+    for (const env of [main, tag]) {
+      for (const latest of [
+        { id: 9, run_attempt: 1, conclusion: 'cancelled' },
+        { id: 10, run_attempt: 1, conclusion: 'failure' },
+        { id: 9, run_attempt: 2, conclusion: 'failure' },
+      ]) {
+        const ran = retry(env === main ? [noRunner] : builds, env, {
+          [runs(env)]: { workflow_runs: [latest] },
+        });
+        expect(ran.ok).toBe(true);
+        expect(ran.calls).not.toContain('POST');
+      }
     }
   });
 });
