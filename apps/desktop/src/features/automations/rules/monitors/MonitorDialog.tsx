@@ -83,8 +83,8 @@ export function MonitorDialog(props: MonitorProps) {
                   {servers.error && <ErrorLine>{servers.error.message}</ErrorLine>}
                   {detail.data?.permissionMode === 'read' && (
                     <ErrorLine>
-                      Read only blocks MCP tools. Choose a mode that allows the needed tools in Bot
-                      settings.
+                      Read only blocks MCP tools that change something or do not say they only read.
+                      If this monitor needs one, choose another mode in Bot settings.
                     </ErrorLine>
                   )}
                 </div>

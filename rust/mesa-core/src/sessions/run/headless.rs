@@ -233,6 +233,53 @@ pub(crate) const SECRET_FILES: [&str; 15] = [
     ".pgpass",
 ];
 
+/// Whether the name of `rel` is one that files of keys have (`SECRET_FILES`). An example or a
+/// program's source is none.
+pub(crate) fn key_like(rel: &str) -> bool {
+    const PLAIN: [&str; 20] = [
+        ".example",
+        ".sample",
+        ".template",
+        ".dist",
+        ".rs",
+        ".ts",
+        ".tsx",
+        ".js",
+        ".jsx",
+        ".py",
+        ".go",
+        ".java",
+        ".kt",
+        ".swift",
+        ".rb",
+        ".php",
+        ".cs",
+        ".md",
+        ".html",
+        ".css",
+    ];
+    let lower = rel.to_lowercase();
+    !PLAIN.iter().any(|end| lower.ends_with(end)) && secret(rel)
+}
+
+/// Whether the path `rel` is one of `SECRET_FILES`, an example or a program's source too.
+pub(crate) fn secret(rel: &str) -> bool {
+    let rel = rel.to_lowercase();
+    let name = rel.rsplit('/').next().unwrap_or_default();
+    let fits = |pattern: &&str| match pattern.strip_suffix("/**") {
+        Some(folder) => {
+            rel.starts_with(&format!("{folder}/")) || rel.contains(&format!("/{folder}/"))
+        }
+        None => match (pattern.strip_prefix('*'), pattern.strip_suffix('*')) {
+            (Some(end), Some(_)) => name.contains(end.trim_end_matches('*')),
+            (Some(end), _) => name.ends_with(end),
+            (_, Some(start)) => name.starts_with(start),
+            _ => rel == *pattern || rel.ends_with(&format!("/{pattern}")),
+        },
+    };
+    SECRET_FILES.iter().any(fits)
+}
+
 /// library.ts `secretDenies`: the rules that keep a read-only run's file tools off `folder`'s
 /// secrets (`//` starts an absolute path in a Claude Code rule).
 fn secret_denies(folder: &str) -> Vec<String> {

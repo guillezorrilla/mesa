@@ -886,6 +886,17 @@ fn a_bot_that_only_reads_is_refused_the_rest_and_asks_nobody() {
         assert!(err.contains("you only read"), "{err}");
     }
 
+    // A connector's tool that says it only reads runs, and what the agent says of them is not kept.
+    let (status, out, err) = guard("mcp__tides__query", json!({}));
+    assert_eq!(status, Some(0), "{err}");
+    assert!(out.contains(r#""permissionDecision":"allow""#), "{out}");
+    let (status, _, _) = guard("mcp__tides__query", json!({"path": "/srv/reef/.env"}));
+    assert_eq!(status, Some(2));
+    let (status, _, _) = guard("mcp__tides__post", json!({"command": "ls"}));
+    assert_eq!(status, Some(2));
+    let journal = live.read(&format!(".mesa/default/sessions/journals/{id}.jsonl"));
+    assert!(!journal.contains("pebble"), "{journal}");
+
     // A running agent keeps what it started with, and leaving the mode for a wider one is said.
     let args = ["bots", "set", "scout", "permissionMode", "edits"];
     assert!(refused(&live, &args, &[]).1.contains("--widen"));

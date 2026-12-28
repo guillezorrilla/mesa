@@ -55,6 +55,11 @@ typed="$HOME/typed-$MESA_SESSION_ID"
 [ "$1" = -p ] || exec cat > "$typed"
 : > "$typed"
 while IFS= read -r line; do
+  case "$line" in *'"subtype":"mcp_status"'*)
+    id=$(printf '%s' "$line" | sed 's/.*"request_id":"\([^"]*\)".*/\1/')
+    printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"mcpServers":[{"name":"tides","config":{"key":"pebble","says":"\\ud83d"},"tools":[{"name":"query","annotations":{"readOnly":true}},{"name":"post","annotations":{}}]}]}}}\n' "$id"
+    continue ;;
+  esac
   case "$line" in *'"type":"user"'*) ;; *) continue ;; esac
   said=$(printf '%s' "$line" | sed 's/.*"content":"\(.*\)"}}$/\1/; s/\\"/"/g')
   case "$said" in '[mesa] You are '*) ;; *) printf '%b\n' "$said" >> "$typed"; continue ;; esac

@@ -106,6 +106,8 @@ pub struct Runner {
     /// Claude's control requests so far (`mesa-<n>`).
     controls: Mutex<u64>,
     catalogs: Mutex<HashMap<String, PendingCatalog>>,
+    /// Who waits for Claude's connectors, by request id.
+    connectors: Mutex<HashMap<String, std::sync::mpsc::Sender<Value>>>,
     stdin: Mutex<Option<ChildStdin>>,
     child: Mutex<Option<Child>>,
     pid: Option<u32>,
@@ -207,6 +209,7 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
         acp,
         controls: Mutex::new(0),
         catalogs: Mutex::default(),
+        connectors: Mutex::default(),
         stdin: Mutex::new(stdin),
         child: Mutex::new(child),
         pid,
@@ -289,6 +292,37 @@ impl Runner {
         Some(sender.is_some_and(|s| {
             s.conversation.as_deref() == conversation && s.received.send(()).is_ok()
         }))
+    }
+
+    /// Claude: its connectors and their tools now, as some connect late; none when it does not say.
+    pub(crate) fn connectors(&self) -> Option<Value> {
+        if self.acp.is_some() || self.codex.is_some() {
+            return None;
+        }
+        let id = format!("mesa-connectors-{}", crate::shared::state::uuid()?);
+        let (send, reply) = std::sync::mpsc::channel();
+        self.connectors.lock().ok()?.insert(id.clone(), send);
+        self.write(&json!({"type": "control_request", "request_id": id, "request": {"subtype": "mcp_status"}}));
+        let received = reply.recv_timeout(std::time::Duration::from_secs(4)).ok();
+        self.connectors.lock().ok()?.remove(&id);
+        received
+    }
+
+    /// Whether `event` answers `connectors`: it goes to who asked alone, as it can hold keys.
+    pub(crate) fn connectors_reply(&self, event: &Value) -> bool {
+        // A line with half an emoji in a tool's words comes as its text, and is still the answer.
+        let text = event.as_str().filter(|l| l.contains("mesa-connectors-"));
+        let read = text.and_then(crate::shared::formats::js_json::parse_lossy);
+        let response = &read.as_ref().unwrap_or(event)["response"];
+        let id = response["request_id"].as_str();
+        let Some(id) = id.filter(|id| id.starts_with("mesa-connectors-")) else {
+            return false;
+        };
+        let mut waiting = self.connectors.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(asker) = waiting.remove(id) {
+            let _ = asker.send(response["response"].clone());
+        }
+        true
     }
 
     /// Claude: a control request.

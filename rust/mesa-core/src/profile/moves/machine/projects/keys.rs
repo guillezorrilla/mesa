@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use crate::decisions::guardrail::patterns;
+pub(in crate::profile::moves::machine) use crate::sessions::run::headless::key_like;
 use crate::shared::process::run_bytes;
 
 /// The largest file that is read for keys.
@@ -11,52 +12,6 @@ use crate::shared::process::run_bytes;
 pub(super) const READ: u64 = 16 << 20;
 /// How long git gets for one answer.
 const SECONDS: u64 = 120;
-
-/// Whether the name of `rel` is one that files of keys have (sessions/run/headless.rs `SECRET_FILES`). An example or a
-/// program's source is none.
-pub(in crate::profile::moves::machine) fn key_like(rel: &str) -> bool {
-    const PLAIN: [&str; 20] = [
-        ".example",
-        ".sample",
-        ".template",
-        ".dist",
-        ".rs",
-        ".ts",
-        ".tsx",
-        ".js",
-        ".jsx",
-        ".py",
-        ".go",
-        ".java",
-        ".kt",
-        ".swift",
-        ".rb",
-        ".php",
-        ".cs",
-        ".md",
-        ".html",
-        ".css",
-    ];
-    let rel = rel.to_lowercase();
-    let name = rel.rsplit('/').next().unwrap_or_default();
-    if PLAIN.iter().any(|end| name.ends_with(end)) {
-        return false;
-    }
-    let fits = |pattern: &&str| match pattern.strip_suffix("/**") {
-        Some(folder) => {
-            rel.starts_with(&format!("{folder}/")) || rel.contains(&format!("/{folder}/"))
-        }
-        None => match (pattern.strip_prefix('*'), pattern.strip_suffix('*')) {
-            (Some(end), Some(_)) => name.contains(end.trim_end_matches('*')),
-            (Some(end), _) => name.ends_with(end),
-            (_, Some(start)) => name.starts_with(start),
-            _ => name == *pattern,
-        },
-    };
-    crate::sessions::run::headless::SECRET_FILES
-        .iter()
-        .any(fits)
-}
 
 /// Why the file at `path`, `rel` in its project, looks like it holds keys.
 pub(in crate::profile::moves::machine) fn found(path: &Path, rel: &str) -> Option<String> {
