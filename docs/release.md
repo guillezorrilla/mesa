@@ -111,6 +111,14 @@ The secret can be read out of any release, so it is not a secret to rely on, and
 
 To re-run a release, dispatch the workflow from the tag itself, since the environment deploys from `v*` tags only: `gh workflow run release.yml --ref v0.1.0 -f tag=v0.1.0`. Publishing again replaces the assets.
 
+### Timing a hotfix
+
+Use the same steps for a patch version. Keep the approval page open after tagging. Verification, both Linux builds and the unsigned desktop build start together. The protected job checks the desktop executable's SHA-256 and both architectures, builds the CLI with the sign-in clients, then bundles, signs, notarises, attests and publishes. A manual dispatch fails if its input names a different tag. All jobs build the triggering commit.
+
+For comparison, [v1.6.3](https://github.com/guillezorrilla/mesa/actions/runs/52185105890) took 54 min 20 s before the split. The native check waited 3 s and ran for 22 min 26 s. Both Linux builds finished in under 4 min. The protected job waited 5 min 30 s including approval and ran for 25 min 52 s. Its log shows 11 min 49 s before the frontend build and another 10 min 21 s before bundling. Moving desktop compilation earlier overlaps the latter interval with verification. The CLI compile, approval and Apple processing still count toward the five-minute target.
+
+Use `gh run view <run-id> --json createdAt,updatedAt,jobs` for elapsed time and `gh api repos/guillezorrilla/mesa/actions/runs/<run-id>/jobs` for the gap from each job's creation to its start. The protected job's gap can include both approval and runner wait. Keep those waits in the total. Report p90 as the 18th shortest of 20 completed successful releases, listing failures, cancellations and sample size alongside it.
+
 ## Cut a release by hand
 
 On a Mac with the setup above, with `main` checked out at the version commit:
