@@ -223,7 +223,7 @@ fn idle_claude_worker_gets_terminal_delivery_once() {
         &inside(parent),
     );
     let mut id = first["data"]["worker"].as_str().unwrap().to_owned();
-    for step in ["idle", "wake", "resume", "cancel"] {
+    for step in ["idle", "wake", "resume", "cancel", "transfer"] {
         common::until("Claude is ready", || {
             live.home.join(format!("typed-{id}")).exists()
         });
@@ -255,6 +255,30 @@ fn idle_claude_worker_gets_terminal_delivery_once() {
                 live.json(&["sleep", "--json"], &[])["data"]["slept"],
                 json!([])
             );
+        }
+        if step == "transfer" {
+            live.write("next.md", "Finish the chart.");
+            let note = live.home.join("next.md");
+            let handoff = ["handoff", &id, "--note", note.to_str().unwrap(), "--json"];
+            let file = ".mesa/default/session-queue.json";
+            let pending = live.read(file);
+            let mut uncertain: Value = serde_json::from_str(&pending).unwrap();
+            uncertain[0]["uncertain"] = json!(true);
+            live.write(file, &uncertain.to_string());
+            assert_eq!(live.said(&handoff, "", &[])["error"]["code"], "usage");
+            assert_eq!(state(), "queued");
+            live.write(file, &pending);
+            let next = live.json(&handoff, &[]);
+            assert_eq!(state(), "running");
+            assert_eq!(
+                record(&live, next["data"]["to"].as_str().unwrap())["task"],
+                task
+            );
+            assert_eq!(
+                live.json(&["queue", "list", &id, "--json"], &[])["data"],
+                json!([])
+            );
+            continue;
         }
         if step == "cancel" {
             let queue = live.json(&["queue", "list", &id, "--json"], &inside(parent));

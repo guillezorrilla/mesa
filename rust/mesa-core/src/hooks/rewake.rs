@@ -60,7 +60,9 @@ pub(super) fn deliver(
         return ExitCode::SUCCESS;
     }
     let mut code = ExitCode::SUCCESS;
-    queue::deliver(call, id, queue::CONTEXT_CHARS, |text| {
+    let events = crate::profile::context::path_of(call, "events");
+    let person_only = crate::reports::delivery::asked(Path::new(&events), id).is_some();
+    queue::deliver(call, id, queue::CONTEXT_CHARS, person_only, |text| {
         let ok = out
             .write_all(text.as_bytes())
             .and_then(|_| out.flush())

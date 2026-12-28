@@ -62,7 +62,7 @@ pub fn resume(
     if let Some(by) = resumer {
         return usage(already(&by));
     }
-    if let Some(why) = crate::sessions::start::open::probe(&agent) {
+    if let Some(why) = crate::sessions::start::open::probe(ctx, &agent) {
         return Some(Err((why.code, why.message)));
     }
     let dir = match crate::sessions::start::launch::project_dir(call, &project)? {

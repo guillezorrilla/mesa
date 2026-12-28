@@ -100,7 +100,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         let message = format!("session {id}'s folder {folder} is gone");
         return Some(Err(("not_found", message)));
     }
-    if let Some(why) = crate::sessions::start::open::probe(&agent) {
+    if let Some(why) = crate::sessions::start::open::probe(ctx, &agent) {
         return Some(Err((why.code, why.message)));
     }
     // resumeCommand: a background job's id, else the conversation's; its window attaches to a job.

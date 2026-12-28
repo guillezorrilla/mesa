@@ -300,7 +300,7 @@ pub fn prepare(
             return Some(Err((failure.code, failure.message)));
         }
     }
-    if let Some(why) = crate::sessions::start::open::probe(agent) {
+    if let Some(why) = crate::sessions::start::open::probe(ctx, agent) {
         return Some(Err((why.code, why.message)));
     }
     let pending = queued.get("pending").unwrap_or(&Value::Null);

@@ -50,7 +50,7 @@ pub fn terminal_only(file: &Path, installed: &Installed) -> bool {
 pub type Installed = LazyLock<bool>;
 
 pub fn installed() -> Installed {
-    LazyLock::new(|| super::installed_at_least(RESUMES))
+    LazyLock::new(|| super::installed_at_least(None, RESUMES))
 }
 
 fn resumes(version: &str) -> bool {

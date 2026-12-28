@@ -141,28 +141,26 @@ pub(crate) fn add(
             message["task"] = json!(task);
         }
         held.push(message);
-        let mut earlier = Vec::new();
+
         if let Some(thread) = native {
-            let (status, mut attempted) = batch(file, &mut held, session, CONTEXT_CHARS, |text| {
-                if thread.accepted(text) {
-                    Outcome::Accepted
-                } else {
-                    Outcome::Uncertain
-                }
-            });
+            let (status, mut attempted) =
+                batch(file, &mut held, session, CONTEXT_CHARS, false, |text| {
+                    if thread.accepted(text) {
+                        Outcome::Accepted
+                    } else {
+                        Outcome::Uncertain
+                    }
+                });
             if attempted.last().is_some_and(|m| m["id"] == id) {
                 outcome = status;
                 attempted.pop();
             }
             if status == Outcome::Accepted {
-                earlier = attempted;
+                record(call, session, &mut held, attempted);
             }
         }
-        (held, earlier)
+        (held, ())
     });
-    if let Ok(earlier) = &saved {
-        record(call, session, earlier);
-    }
     // A failed final save cannot undo an attempt. The checkpoint is still on disk.
     match outcome {
         Outcome::Retry => saved.map(|_| outcome),
@@ -300,65 +298,81 @@ pub fn cancel(call: &Call, id: &str) -> Result<bool, String> {
         return remove(&crate::phone::answer::queue_file(call)?, id);
     }
     let visible = visible(call);
-    let removed = change(&terminal(call), |mut held| {
-        let removed = held
-            .iter()
-            .position(|m| m["id"] == id && visible(&m["session"]))
-            .map(|index| held.remove(index));
+    change(&terminal(call), |mut held| {
+        let before = held.len();
+        held.retain(|m| m["id"] != id || !visible(&m["session"]));
+        let removed = held.len() != before;
         (held, removed)
-    })?;
-    if let Some(message) = &removed
-        && let Some(task) = message.get("task")
-    {
-        crate::tasks::follow::cancel(call, task, &message["session"])?;
-    }
-    Ok(removed.is_some())
+    })
+}
+
+/// Claim the queued spec before launching a successor with it. A crash during launch must
+/// leave the attempt visible for inspection, never available to the old worker's hook.
+pub(crate) fn claim_follow(call: &Call, session: &str, task: &str) -> Result<String, String> {
+    change(&terminal(call), |mut held| {
+        let claimed = held
+            .iter_mut()
+            .find(|m| m["session"] == session && m["task"] == task && m["uncertain"] != true)
+            .map(|m| {
+                m["uncertain"] = json!(true);
+                m["id"].as_str().unwrap().to_owned()
+            });
+        (held, claimed)
+    })?
+    .ok_or_else(|| {
+        format!("Check mesa queue list {session} and the conversation before handing off {task}.")
+    })
 }
 
 /// Write a FIFO batch while holding the send/cancel lock. On a broken pipe keep the batch.
 /// An interrupted attempt remains inspectable and never joins a later batch.
-pub fn deliver(call: &Call, session: &str, budget: usize, write: impl FnOnce(&str) -> bool) {
+pub fn deliver(
+    call: &Call,
+    session: &str,
+    budget: usize,
+    person_only: bool,
+    write: impl FnOnce(&str) -> bool,
+) {
     let file = terminal(call);
     if !file.exists() || crate::signin::may_work().is_err() {
         return;
     }
-    if let Ok(delivered) = change(&file, |mut held| {
-        let (outcome, messages) = batch(&file, &mut held, session, budget, |text| {
+    let _ = change(&file, |mut held| {
+        let (outcome, messages) = batch(&file, &mut held, session, budget, person_only, |text| {
             if write(text) {
                 Outcome::Accepted
             } else {
                 Outcome::Retry
             }
         });
-        (
-            held,
-            if outcome == Outcome::Accepted {
-                messages
-            } else {
-                Vec::new()
-            },
-        )
-    }) {
-        record(call, session, &delivered);
-    }
+        if outcome == Outcome::Accepted {
+            record(call, session, &mut held, messages);
+        }
+        (held, ())
+    });
 }
 
-fn record(call: &Call, session: &str, delivered: &[Value]) {
+// Publish the receipt before releasing the inbox lock or removing the checkpoint.
+fn record(call: &Call, session: &str, held: &mut Vec<Value>, delivered: Vec<Value>) {
     let dir = context::path_of(call, "sessions");
-    for message in delivered {
+    for mut message in delivered {
         let sender = message["sender"].as_str();
         let text = message["text"].as_str().unwrap();
         let body = match (sender, text.split_once('\n')) {
             (Some(_), Some((_, body))) => body,
             _ => text,
         };
-        super::send::recorded(
+        let problems = super::send::recorded(
             Path::new(&dir),
             session,
             sender,
             body.chars().count(),
             message["task"].as_str(),
         );
+        if !problems.is_empty() {
+            message["uncertain"] = json!(true);
+            held.push(message);
+        }
     }
 }
 
@@ -368,14 +382,16 @@ fn batch(
     held: &mut Vec<Value>,
     session: &str,
     mut left: usize,
+    person_only: bool,
     write: impl FnOnce(&str) -> Outcome,
 ) -> (Outcome, Vec<Value>) {
     let mut text = String::new();
     let mut messages = Vec::new();
-    for message in held
-        .iter()
-        .filter(|m| m["session"] == session && m["uncertain"] != true)
-    {
+    for message in held.iter().filter(|m| {
+        m["session"] == session
+            && m["uncertain"] != true
+            && (!person_only || m.get("sender").is_none())
+    }) {
         // One native user turn must not mix a person's input with a session relay.
         if messages
             .first()
@@ -486,7 +502,7 @@ fn a_relay_and_a_person_get_separate_turns() {
         json!({"session":"a1b2c3d4","id":"c","sender":"b2c3d4e5","text":"reply"}),
     ];
     for expected in ["report", "instruction", "reply"] {
-        let (_, sent) = batch(&file, &mut held, "a1b2c3d4", 1024, |text| {
+        let (_, sent) = batch(&file, &mut held, "a1b2c3d4", 1024, false, |text| {
             assert_eq!(text, expected);
             Outcome::Accepted
         });

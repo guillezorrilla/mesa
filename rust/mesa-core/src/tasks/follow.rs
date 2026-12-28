@@ -21,21 +21,6 @@ pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
     Some(followed(call, text).unwrap_or_else(|failure| failure.answer(call.json)))
 }
 
-/// Removing a message is distinct from a successful hook handoff.
-pub(crate) fn cancel(call: &Call, task: &Value, worker: &Value) -> Result<(), String> {
-    let file = crate::profile::context::path_of(call, "tasks");
-    super::commands::change(call, Path::new(&file), |mut tasks, gates| {
-        if let Some(t) = tasks
-            .iter_mut()
-            .find(|t| t["id"] == *task && t["worker"] == *worker && t["state"] == "queued")
-        {
-            t["state"] = json!("cancelled");
-        }
-        Ok((tasks, gates, ()))
-    })
-    .map_err(|_| format!("message removed, but could not cancel task {task}"))
-}
-
 /// How the follow-up reaches worker `r`: the receipt's word.
 fn delivery(r: &Value, interrupt: bool) -> &'static str {
     if truthy(&r["endedAt"]) {

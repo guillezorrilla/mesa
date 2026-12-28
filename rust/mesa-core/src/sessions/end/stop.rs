@@ -551,20 +551,30 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
         let at = crate::shared::state::now_iso();
         let now = readable().unwrap_or_default();
         let mut marked = false;
-        let record = crate::sessions::record::store::update(dir, &id, |current| {
-            let current = Value::Object(current.clone());
-            if may_sleep(&current, &now, &running, shown, &rule) != Some(true)
-                || queue::all(&queue::terminal(call)).map_or(true, |messages| {
-                    messages
-                        .iter()
-                        .any(|m| m["session"] == id && m["uncertain"] != true)
-                })
+        let inbox = queue::terminal(call);
+        let Some(Some(record)) = crate::shared::state::locked(&inbox, || {
+            if queue::all(&inbox)
+                .ok()?
+                .iter()
+                .any(|m| m["session"] == id && m["uncertain"] != true)
             {
-                return Vec::new();
+                return None;
             }
-            marked = true;
-            vec![("sleeping", Some(json!({"at": at})))]
-        });
+            Some(crate::sessions::record::store::update(
+                dir,
+                &id,
+                |current| {
+                    let current = Value::Object(current.clone());
+                    if may_sleep(&current, &now, &running, shown, &rule) != Some(true) {
+                        return Vec::new();
+                    }
+                    marked = true;
+                    vec![("sleeping", Some(json!({"at": at})))]
+                },
+            ))
+        }) else {
+            continue;
+        };
         let record = match record {
             Some(Ok(record)) if marked => Value::Object(record),
             Some(Ok(_)) => continue,

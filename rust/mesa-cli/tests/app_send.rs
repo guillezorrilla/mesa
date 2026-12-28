@@ -291,6 +291,34 @@ esac"#,
             );
             assert_eq!(list(), json!([]));
         }
+        if agent == "claude" {
+            let question = json!({"hook_event_name":"Stop", "session_id":native,
+                "last_assistant_message":"Shall we go with A?"});
+            hook(&question, &["--continues"]);
+            live.json(
+                &["send", id, "Background news", "--json"],
+                &inside("from0001"),
+            );
+            let path = live.home.join(format!(".mesa/default/sessions/{id}.wake"));
+            let changed =
+                json!({"hook_event_name":"FileChanged", "session_id":native,"file_path":path});
+            hook(&changed, &["--continues"]);
+            assert!(
+                list()[0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Background news")
+            );
+            live.json(&["send", id, "Choose A", "--json"], &[]);
+            let (code, out, _) = live.run(
+                &["hook", agent, "--continues"],
+                &changed.to_string(),
+                &inside(id),
+            );
+            assert_eq!(code, Some(2));
+            assert_eq!(out, "Choose A");
+            assert_eq!(list().as_array().unwrap().len(), 1);
+        }
         live.write(file, "broken");
         let failed = live.said(&["send", id, "Save me", "--json"], "", &[]);
         assert_eq!(failed["error"]["details"]["safeNoSend"], true, "{failed}");

@@ -357,7 +357,13 @@ fn agent_hook(
             } else {
                 prefix.encode_utf16().count() + 2
             };
-            queue::deliver(call, &id, queue::CONTEXT_CHARS.saturating_sub(used), write);
+            queue::deliver(
+                call,
+                &id,
+                queue::CONTEXT_CHARS.saturating_sub(used),
+                false,
+                write,
+            );
         }
         if let Some(ok) = output.get() {
             if ok && event == "Stop" {

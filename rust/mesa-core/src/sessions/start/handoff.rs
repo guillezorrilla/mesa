@@ -159,7 +159,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         Ok((dir, _)) => dir,
         Err(code) => return Some(code),
     };
-    if let Some(why) = crate::sessions::start::open::probe(&agent) {
+    if let Some(why) = crate::sessions::start::open::probe(&ctx, &agent) {
         return Some(why.answer(json));
     }
     // INFALLIBLE: a UUID only needs /dev/urandom.
@@ -319,6 +319,16 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         command: &start_command,
         in_place: false,
     };
+    use crate::sessions::input::queue;
+    let claimed =
+        if let Some(t) = task.filter(|_| active.as_ref().is_some_and(|a| a["state"] == "queued")) {
+            match queue::claim_follow(call, id, t) {
+                Ok(message) => Some(message),
+                Err(why) => return refuse(why),
+            }
+        } else {
+            None
+        };
     let started = crate::sessions::start::launch::launch_prepared(&ctx, fields, &start, &prepare)?;
     let path = copied.borrow().clone();
     let (to, warning) = match started {
@@ -366,6 +376,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "internal",
             &format!("{}; kept {id}, {recovery}", why.message),
         ));
+    }
+    if let Some(message) = claimed {
+        let _ = queue::remove(&queue::terminal(call), &message);
     }
     // The successor runs now, so marking the session is best effort: a failure is a warning.
     let marked = crate::sessions::record::store::edit(Path::new(&ctx.sessions), id, |r| {

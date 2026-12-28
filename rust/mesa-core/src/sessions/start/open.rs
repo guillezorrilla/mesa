@@ -476,7 +476,7 @@ pub fn worker_brief(parent: &str) -> String {
 
 /// Why `agent` cannot start: the Managed config's refusal, else `readyAgent`'s probe,
 /// `<binary> --version` within ANSWERS_IN. Asked before anything is stopped or written.
-pub(crate) fn probe(agent: &str) -> Option<crate::cli::output::Failure> {
+pub(crate) fn probe(ctx: &Ctx, agent: &str) -> Option<crate::cli::output::Failure> {
     if let Err(refused) = crate::profile::managed::agents::starts(agent) {
         return Some(refused);
     }
@@ -490,7 +490,12 @@ pub(crate) fn probe(agent: &str) -> Option<crate::cli::output::Failure> {
         "not found on PATH".to_owned()
     } else {
         match crate::shared::process::run(binary, &["--version"], ANSWERS_IN) {
-            Some(ran) if ran.ok => return None,
+            Some(ran) if ran.ok => {
+                if agent == "claude" {
+                    let _ = ctx.claude_version.set(ran.stdout);
+                }
+                return None;
+            }
             Some(ran) => format!(
                 "`{binary} --version` failed: {}",
                 ran.detail().unwrap_or_default()
@@ -640,7 +645,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
             &format!("unknown agent {agent}; agents are claude, codex, antigravity"),
         );
     }
-    if let Some(why) = probe(&agent) {
+    if let Some(why) = probe(&ctx, &agent) {
         return refuse(why.code, &why.message);
     }
     // What a session started from a share starts asks as much as it does.
