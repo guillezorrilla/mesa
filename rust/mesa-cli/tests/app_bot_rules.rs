@@ -3,8 +3,8 @@
 use crate::common;
 
 use common::bots::{
-    LEDGER, chat, hook, inside, later, once, refused, runs, scheduled, scout, set, tick,
-    with_claude,
+    LEDGER, SONNET, chat, hook, inside, later, once, refused, row, runs, scheduled, scout, set,
+    tick, used, with_claude,
 };
 use common::{Live, case};
 use serde_json::{Value, json};
@@ -436,6 +436,7 @@ case "$config" in
   *'https://monitoring.googleapis.com/v3/projects/harbor/alerts?'*'Authorization: Bearer fixture-secret'*) provider=GCP ;;
   *) echo unexpected >> "$HOME/unexpected"; exit 97 ;;
 esac
+if [ -f "$HOME/after-read" ]; then mv "$HOME/after-read" "$HOME/.mesa/default/automations.yaml"; fi
 echo "$provider" >> "$HOME/reads"
 cat "$HOME/$provider"
 "#);
@@ -556,6 +557,21 @@ fn monitor_skips_unchanged_checks() {
 fn monitor_preserves_coverage() {
     let live = with_claude();
     let mut rule = watch(&live, direct_sources());
+    for (source, scope) in [
+        ("Bitrise", "job"),
+        ("Jenkins", "../main"),
+        ("Sentry", "org/-1"),
+        ("GCP", "project/other"),
+    ] {
+        let mut invalid = rule.clone();
+        invalid["monitor"]["sources"] = json!([{"check":"status", "source":source, "scope":scope}]);
+        let (_, message) = refused(
+            &live,
+            &["automations", "edit", "watch", &invalid.to_string()],
+            &[],
+        );
+        assert!(message.contains("Status checks require"), "{message}");
+    }
     let (id, _) = chat(&live);
     hook(&live, &id, "UserPromptSubmit");
     build(&live, 3, "FAILURE", 1);
@@ -571,6 +587,8 @@ fn monitor_preserves_coverage() {
     build(&live, 4, "FAILURE", 2);
     answer(&live, "Sentry", issue("regressed", 2));
     assert_eq!(monitor_tick(&live, 96)[0]["status"], "queued");
+    assert_eq!(stats(&live)["skippedCalls"], 1);
+    assert_eq!(stats(&live)["reason"], "combined with waiting delivery");
     assert_eq!(runs(&live).as_array().unwrap().len(), 1);
     hook(&live, &id, "Stop");
     let sent = monitor_tick(&live, 96);
@@ -656,6 +674,11 @@ fn monitor_preserves_coverage() {
     assert!(typed.contains("Night Watch. Scope: prod"));
     assert_eq!(stats(&live)["dispatchedTurns"], 4);
 
+    rule["monitor"]["sources"].as_array_mut().unwrap().pop();
+    live.json(
+        &["automations", "edit", "watch", &rule.to_string(), "--json"],
+        &[],
+    );
     let plan = live.json(&["automations", "plan", "watch", "--json"], &[]);
     let revision = plan["data"]["revision"].as_str().unwrap();
     live.json(
@@ -673,7 +696,17 @@ fn monitor_preserves_coverage() {
     assert_eq!(stats(&live)["manualTurns"], 1);
     assert_eq!(stats(&live)["dispatchedTurns"], 4);
 
+    used(
+        &live,
+        &[row(&id, changed[0]["startedAt"].as_str().unwrap(), SONNET)],
+    );
+    let weekly = |name: &str| {
+        live.json(&["bots", "show", name, "--json"], &[])["data"]["rules"][0]["weeklyCost"]["wakes"]
+            .clone()
+    };
+    assert_eq!(weekly("scout"), 4);
     set(&live, &["name", "lookout"]);
+    assert_eq!(weekly("lookout"), 4);
     assert_eq!(stats(&live)["manualTurns"], 1);
     assert_eq!(stats(&live)["dispatchedTurns"], 4);
 
@@ -698,6 +731,17 @@ fn monitor_preserves_coverage() {
     assert_eq!(pending.as_array().unwrap().len(), 1);
     assert_eq!(pending[0]["status"], "pending");
     assert_eq!(stats(&ask)["dispatchedTurns"], 0);
+    build(&ask, 2, "FAILURE", 1);
+    assert_eq!(monitor_tick(&ask, 97), json!([]));
+    let both = runs(&ask);
+    assert_eq!(both.as_array().unwrap().len(), 2);
+    assert!(both.as_array().unwrap().contains(&pending[0]));
+    assert!(
+        both.as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["status"] == "pending")
+    );
     ask.json(
         &[
             "automations",
@@ -707,8 +751,20 @@ fn monitor_preserves_coverage() {
         ],
         &[],
     );
-    assert_eq!(monitor_tick(&ask, 96)[0]["status"], "done");
+    let approved = monitor_tick(&ask, 97);
+    assert_eq!(approved[0]["status"], "done");
+    assert_eq!(approved[0]["trigger"], pending[0]["trigger"]);
     assert_eq!(stats(&ask)["dispatchedTurns"], 1);
+
+    // A concurrent removal invalidates just the removed monitor's reading.
+    let edit = with_claude();
+    let mut other = watch(&edit, json!([direct_sources()[0]]));
+    edit.write("after-read", &edit.read(".mesa/default/automations.yaml"));
+    other["name"] = json!("obsolete");
+    add(&edit, &other.to_string());
+    build(&edit, 1, "FAILURE", 0);
+    assert_eq!(monitor_tick(&edit, 0)[0]["status"], "done");
+    assert_eq!(runs(&edit).as_array().unwrap().len(), 1);
 
     // An existing scoped job with agent instructions still runs on its own schedule.
     let legacy = with_claude();

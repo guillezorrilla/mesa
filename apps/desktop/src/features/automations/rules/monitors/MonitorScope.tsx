@@ -1,4 +1,9 @@
-import { MONITOR_CHANNEL, MONITOR_SERVER, type MonitorSource } from '@mesa/core/browser';
+import {
+  MONITOR_CHANNEL,
+  MONITOR_SERVER,
+  type MonitorSource,
+  validStatusScope,
+} from '@mesa/core/browser';
 import { ChevronRight, X } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -46,6 +51,7 @@ export function MonitorScope(props: {
           const change = (next: MonitorSource) =>
             onChange(rows.map((current, i) => (i === index ? next : current)));
           const invalid = !!channel && !MONITOR_CHANNEL.test(channel);
+          const badScope = !!row.check && !!scope && !validStatusScope(row);
           const slack = source === 'Slack';
           const channelField = (
             <Input
@@ -71,6 +77,7 @@ export function MonitorScope(props: {
               id={id('scope')}
               className="h-8 min-w-0"
               aria-label={`Scope for ${source}`}
+              aria-invalid={badScope}
               placeholder={targetHint(source)}
               maxLength={500}
               value={scope ?? ''}
@@ -123,6 +130,7 @@ export function MonitorScope(props: {
                   )}
                 </div>
               )}
+              {badScope && <ErrorLine>Use the scope format shown for {source}.</ErrorLine>}
               {invalid && <ErrorLine>Use a Slack channel name or ID, such as #alerts.</ErrorLine>}
               <details className="group">
                 <summary className="flex w-fit cursor-pointer items-center gap-1 rounded text-muted-foreground text-xs hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">

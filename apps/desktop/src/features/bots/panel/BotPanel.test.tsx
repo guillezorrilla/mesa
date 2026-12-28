@@ -386,6 +386,13 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   await pick(document.getElementById('monitor-source'), 'Google Cloud');
   await choose(named('Check method for GCP'), 'status');
   expect(byTestId('monitor-dialog')[0]?.textContent).toContain('Agent on changes and recovery');
+  await fill('monitor-watch', 'Check new incidents');
+  await fill('monitor-scope', 'harbor/extra');
+  expect(byTestId('monitor-submit')[0]?.hasAttribute('disabled')).toBe(true);
+  expect(document.body.textContent).toContain('Use the scope format shown for GCP');
+  await fill('monitor-scope', 'harbor');
+  expect(byTestId('monitor-submit')[0]?.hasAttribute('disabled')).toBe(false);
+  await fill('monitor-scope', '');
   await click(document.getElementById('monitor-add') ?? undefined);
   await fill(document.querySelector<HTMLInputElement>('[cmdk-input]'), 'Night Watch');
   const custom = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find(
@@ -401,7 +408,6 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   await click(
     document.querySelector<HTMLElement>('[aria-label="Remove Slack source"]') ?? undefined,
   );
-  await fill('monitor-watch', 'Check new incidents');
   await fill('monitor-channel', '#ops');
   expect(document.getElementById('monitor-server')?.textContent).not.toContain('invalid/server');
   await next();

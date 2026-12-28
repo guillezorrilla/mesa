@@ -1,5 +1,10 @@
 import type { AutomationRule } from '@mesa/core';
-import { cronFields, MONITOR_CHANNEL, type MonitorSource } from '@mesa/core/browser';
+import {
+  cronFields,
+  MONITOR_CHANNEL,
+  type MonitorSource,
+  validStatusScope,
+} from '@mesa/core/browser';
 
 export type Monitor = NonNullable<AutomationRule['monitor']>;
 
@@ -8,7 +13,8 @@ export function sourcesReady(rows: MonitorSource[]) {
     rows.length > 0 &&
     rows.every(
       (row) =>
-        (!row.channel || MONITOR_CHANNEL.test(row.channel)) && (!row.check || !!row.scope?.trim()),
+        (!row.channel || MONITOR_CHANNEL.test(row.channel)) &&
+        (!row.check || validStatusScope(row)),
     )
   );
 }

@@ -1,4 +1,5 @@
 import type { BotTemplate } from '@mesa/core';
+import { monitorSources } from '@mesa/core/browser';
 import { Clock, Zap } from 'lucide-react';
 import { useId } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
@@ -57,7 +58,12 @@ export function TemplateRuleRow({
           <Muted size="xs">{note}</Muted>
         </label>
         {rule.monitor && schedule && (
-          <Muted size="xs">{turnEstimate(bot.sources, bot.schedules[name] ?? schedule)}</Muted>
+          <Muted size="xs">
+            {turnEstimate(
+              bot.monitor ? bot.sources : monitorSources(rule.monitor),
+              bot.schedules[name] ?? schedule,
+            )}
+          </Muted>
         )}
         {ticketUpdates && (
           <TicketUpdateField

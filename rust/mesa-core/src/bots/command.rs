@@ -85,7 +85,9 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
         crate::automations::monitor::checks::describe(rule, &data, &runs.ledger);
         rule["next"] = json!(runs.next(rule));
         rule["last"] = json!(runs.last(|of| of["name"] == rule["name"]));
-        rule["weeklyCost"] = costs.as_ref().map_or(Value::Null, |c| c.a_week(rule));
+        rule["weeklyCost"] = costs
+            .as_ref()
+            .map_or(Value::Null, |c| c.a_week(rule, &data));
     }
     data["rules"] = json!(rules);
     let text = crate::shared::formats::yaml::write(&data, None);

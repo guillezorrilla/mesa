@@ -296,7 +296,7 @@ pub(crate) fn block(call: &Call, bot: &Value, costs: Option<&Costs>) -> Result<V
             _ => {}
         }
         shown["weeklyCost"] = match (rule, costs) {
-            (Some(rule), Some(costs)) => costs.a_week(rule),
+            (Some(rule), Some(costs)) => costs.a_week(rule, bot),
             _ => Value::Null,
         };
         block.insert((*preset).to_owned(), shown);

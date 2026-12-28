@@ -107,6 +107,39 @@ test('empty rules, form defaults, adding, toggling and confirmed removal use rea
   expect(calls.some((c) => c.includes('install'))).toBe(false);
 });
 
+test('Run now ignores monitor statistics on a listed rule', async () => {
+  const rule: AutomationRule = {
+    name: 'Monitor',
+    project: 'lantern-cove',
+    enabled: true,
+    when: 'cron',
+    cron: '0 9 * * *',
+    run: 'ask',
+    bot: 'Scout',
+    prompt: 'Review builds',
+    guardrail: 'allow',
+    monitor: { source: 'Jenkins', response: 'report' },
+  };
+  const { bridge, calls } = fakeBridge({
+    'automations list': () =>
+      envelope([{ ...rule, monitorStats: { method: 'agent', dispatchedTurns: 3 } }]),
+    'automations plan': () => envelope({ rule, revision: 'saved', ask: false, target: null }),
+    'automations run': () => envelope({ id: 'test-run' }),
+    projects: () => envelope(PROJECTS),
+  });
+  await renderWithMesa(<AutomationsScreen />, bridge);
+  await click(button('Run now'));
+  expect(calls).toContainEqual([
+    '--json',
+    'automations',
+    'run',
+    '--revision',
+    'saved',
+    '--',
+    'Monitor',
+  ]);
+});
+
 test('Run now refreshes a replaced Allow rule and waits for a new click', async () => {
   let rule: AutomationRule = {
     name: 'Review',

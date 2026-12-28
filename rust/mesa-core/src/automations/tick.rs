@@ -549,7 +549,7 @@ fn tick(
     let bots = !crate::profile::managed::rules::off("bots.enabled");
     let enabled = rules.iter().filter(|r| r["enabled"] == true);
     let now = crate::shared::state::scheduler_now();
-    let enabled: Vec<&Value> = enabled
+    let mut enabled: Vec<&Value> = enabled
         .filter(|r| bots || r["bot"].is_null())
         .filter(|rule| {
             rule["changes"].as_str().is_none_or(|schedule| {
@@ -608,17 +608,18 @@ fn tick(
             );
         }
     }
-    // An edit or disable during a slow provider read invalidates the frozen work.
+    // Keep unrelated readings and generated rules when a monitor changes during a slow read.
+    let mut rules = std::borrow::Cow::Borrowed(rules);
     if !monitors.is_empty() {
         let path = crate::profile::context::path_of(call, "automations");
         let current = super::rules::rules(Path::new(&path)).map_err(|e| e.answer(json))?;
-        if enabled
-            .iter()
-            .any(|r| checks::method(r) != "agent" && !current.contains(r))
-        {
-            return Ok(Some(inert()));
+        let valid = |rule: &Value| checks::method(rule) == "agent" || current.contains(rule);
+        if rules.iter().any(|r| !valid(r)) {
+            enabled.retain(|r| valid(r));
+            rules.to_mut().retain(valid);
         }
     }
+    let rules = rules.as_ref();
     let seen = (
         rows.as_slice(),
         forges.as_slice(),

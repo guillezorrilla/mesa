@@ -33,6 +33,7 @@ export {
   MONITOR_SERVER,
   type MonitorSource,
   monitorSources,
+  validStatusScope,
 } from './automations/monitor.js';
 export { checkText } from './checks/check-text.js';
 export { invocation } from './commands/invocation.js';

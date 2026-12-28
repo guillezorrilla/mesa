@@ -1,5 +1,7 @@
 //! Fixed status endpoints. Only the profile secret can name a Jenkins controller.
+use crate::shared::text::js_regex::JsRegex;
 use serde_json::{Value, json};
+use std::{collections::HashMap, sync::LazyLock};
 
 use crate::shared::{
     formats::{base64url, schema::iso_offset_ms},
@@ -17,26 +19,35 @@ pub(super) struct Status {
 
 pub(super) type Reading = Result<Status, &'static str>;
 
+// The setup form uses the same scope grammar before it offers scheduler installation.
+static SCOPES: LazyLock<HashMap<String, JsRegex>> = LazyLock::new(|| {
+    let config: Value = serde_json::from_str(include_str!(
+        "../../../../../packages/core/src/automations/statusScopes.json"
+    ))
+    .expect("status scopes");
+    let segment = config["segment"].as_str().expect("scope segment");
+    config["paths"]
+        .as_object()
+        .expect("scope paths")
+        .iter()
+        .map(|(source, path)| {
+            let pattern = path
+                .as_str()
+                .expect("scope pattern")
+                .replace("SEGMENT", segment);
+            (source.clone(), JsRegex::new(&pattern, ""))
+        })
+        .collect()
+});
+
 pub(crate) fn supported(row: &Value) -> bool {
-    let Some(scope) = row["scope"].as_str() else {
+    let (Some(source), Some(scope)) = (row["source"].as_str(), row["scope"].as_str()) else {
         return false;
     };
-    if row.get("channel").is_some()
-        || !scope
-            .split('/')
-            .all(|part| part != "." && part != ".." && super::identifier(part, b"._-"))
-    {
-        return false;
-    }
-    match row["source"].as_str() {
-        Some("Jenkins") => true,
-        Some("Bitrise") => scope.split('/').count() == 2,
-        Some("Sentry") => {
-            matches!(scope.split('/').count(), 2 | 3) && scope.split('/').nth(1) != Some("-1")
-        }
-        Some("GCP") => !scope.contains('/'),
-        _ => false,
-    }
+    row.get("channel").is_none()
+        && SCOPES
+            .get(source)
+            .is_some_and(|pattern| pattern.test(scope))
 }
 
 const AUTH: &str = "check the scoped monitor credential";

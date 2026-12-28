@@ -127,8 +127,42 @@ pub(crate) fn observe(
         state["at"] = trigger["at"].clone();
         seen.insert(id, json!(state.to_string()));
     }
-    let dispatch = !changes.is_empty() || (agent && !waits);
-    let reason = if !changes.is_empty() {
+    let deliver = !changes.is_empty() || (agent && !waits);
+    let restored = totals["outage"] == true && !unavailable;
+    let runs = ledger.get_mut("runs")?.as_array_mut()?;
+    // One failed check per outage feeds the existing Inbox. No dispatch or raw error text.
+    if !outages.is_empty() || (restored && !deliver) {
+        let id = crate::receipts::write::ulid(crate::shared::state::now_ms())?;
+        let (status, reason) = if restored {
+            (
+                "skipped",
+                "Status available again, no new change".to_owned(),
+            )
+        } else {
+            (
+                "failed",
+                format!("Monitor unavailable: {}", outages.join(", ")),
+            )
+        };
+        runs.push(json!({
+            "id":id,"rule":rule,"trigger":trigger,"status":status,"approved":false,
+            "endedAt":trigger["at"],"reason":reason
+        }));
+    }
+    let combined = if changes.is_empty() {
+        false
+    } else {
+        let summary = format!("{} {}", trigger["at"].as_str()?, changes.join(", "));
+        let combined = combine(runs, rule, &summary);
+        if !combined {
+            trigger["excerpt"] = json!(summary);
+        }
+        combined
+    };
+    let dispatch = deliver && !combined;
+    let reason = if combined {
+        "combined with waiting delivery"
+    } else if !changes.is_empty() {
         "status changed"
     } else if agent && waits {
         "agent check already waiting"
@@ -142,60 +176,49 @@ pub(crate) fn observe(
     if !dispatch {
         increment(&mut totals, "skippedCalls");
     }
-    let restored = totals["outage"] == true && !unavailable;
     totals["outage"] = json!(unavailable);
     totals["lastCheck"] = trigger["at"].clone();
     totals["reason"] = json!(reason);
-    seen.insert(batch.key.clone(), json!(totals.to_string()));
-    // One failed check per outage feeds the existing Inbox. No dispatch or raw error text.
-    if !outages.is_empty() || (restored && !dispatch) {
-        let id = crate::receipts::write::ulid(crate::shared::state::now_ms())?;
-        let (status, reason) = if restored {
-            (
-                "skipped",
-                "Status available again, no new change".to_owned(),
-            )
-        } else {
-            (
-                "failed",
-                format!("Monitor unavailable: {}", outages.join(", ")),
-            )
-        };
-        ledger.get_mut("runs")?.as_array_mut()?.push(json!({
-            "id":id,"rule":rule,"trigger":trigger,"status":status,"approved":false,
-            "endedAt":trigger["at"],"reason":reason
-        }));
-    }
-    if !changes.is_empty() {
-        let summary = format!("{} {}", trigger["at"].as_str()?, changes.join(", "));
-        // Keep all observed transitions while the Home waits. Never extend an approved ask.
-        if let Some(run) = ledger
-            .get_mut("runs")?
-            .as_array_mut()?
-            .iter_mut()
-            .rev()
-            .find(|r| {
-                r["rule"] == *rule
-                    && r["trigger"]["kind"] == "cron"
-                    && r["approved"] != true
-                    && matches!(r["status"].as_str(), Some("queued" | "pending"))
-            })
-        {
-            let prior = run["trigger"]["excerpt"].as_str().unwrap_or_default();
-            let mut combined = run["trigger"].clone();
-            combined["excerpt"] = json!(if prior.is_empty() {
-                summary.clone()
-            } else {
-                format!("{prior}; {summary}")
-            });
-            if super::fits(rule, &combined) {
-                run["trigger"] = combined;
-                return Some(false);
-            }
-        }
-        trigger["excerpt"] = json!(summary);
-    }
+    ledger
+        .get_mut("observations")?
+        .as_object_mut()?
+        .insert(batch.key.clone(), json!(totals.to_string()));
     Some(dispatch)
+}
+
+// A pending or approved request must keep exactly the evidence shown to the person.
+fn combine(runs: &mut [Value], rule: &Value, summary: &str) -> bool {
+    let Some(run) = runs.iter_mut().rev().find(|r| {
+        r["rule"] == *rule
+            && r["trigger"]["kind"] == "cron"
+            && r["approved"] != true
+            && r["status"] == "queued"
+    }) else {
+        return false;
+    };
+    let prior = run["trigger"]["excerpt"].as_str().unwrap_or_default();
+    let mut combined = run["trigger"].clone();
+    combined["excerpt"] = json!(if prior.is_empty() {
+        summary.to_owned()
+    } else {
+        format!("{prior}; {summary}")
+    });
+    if !super::fits(rule, &combined) {
+        return false;
+    }
+    run["trigger"] = combined;
+    true
+}
+
+pub(crate) fn matches(run: &Value, rule: &Value, key: &str) -> bool {
+    if let Some(saved) = run["result"]["monitorKey"].as_str() {
+        return saved == key;
+    }
+    let of = &run["rule"];
+    of.get("monitor").is_some()
+        && ["name", "bot", "project"]
+            .iter()
+            .all(|k| of[*k] == rule[*k])
 }
 
 /// Read models only. No credential lookup or network access while listing or previewing.
@@ -250,16 +273,7 @@ pub(crate) fn describe(rule: &mut Value, bot: &Value, ledger: &Map<String, Value
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter(|r| {
-            let of = &r["rule"];
-            if let Some(saved) = r["result"]["monitorKey"].as_str() {
-                return saved == key;
-            }
-            of.get("monitor").is_some()
-                && ["name", "bot", "project"]
-                    .iter()
-                    .all(|k| of[*k] == rule[*k])
-        });
+        .filter(|r| matches(r, rule, &key));
     if method == "agent"
         && let Some(last) = runs.clone().rfind(|r| r["trigger"]["kind"] == "cron")
     {

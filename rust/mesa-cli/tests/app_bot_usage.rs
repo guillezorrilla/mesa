@@ -2,7 +2,9 @@
 
 use crate::common;
 
-use common::bots::{goal, hook, later, refused, scheduled, scout, set, tick, with_claude};
+use common::bots::{
+    SONNET, goal, hook, later, refused, row, scheduled, scout, set, tick, used, with_claude,
+};
 use common::{Live, case, now};
 use serde_json::{Value, json};
 
@@ -13,20 +15,6 @@ fn bots_usage_help() {
     case("bots-usage-help", &["bots", "usage", "--help"], 0);
 }
 
-/// A usage row of `session` at `at`: a million input tokens of `model`.
-fn row(session: &str, at: &str, model: &str) -> Value {
-    json!({"id": format!("{session}:{at}:{model}"), "session": session, "agent": "claude",
-        "nativeSessionId": session, "model": model, "at": at, "source": "claude-transcript",
-        "tokens": {"input": 1_000_000, "output": 0, "cacheRead": 10, "cacheWrite": 0, "cacheWrite5m": 0, "cacheWrite1h": 0},
-        "priceVersion": null, "estimatedCostUsd": null})
-}
-
-fn used(live: &Live, rows: &[Value]) {
-    let ledger = json!({"rows": rows, "sources": {}, "hooks": {}});
-    live.write(".mesa/default/usage.json", &ledger.to_string());
-}
-
-const SONNET: &str = "claude-sonnet-5-5";
 const OPUS: &str = "claude-opus-5-5";
 
 #[test]

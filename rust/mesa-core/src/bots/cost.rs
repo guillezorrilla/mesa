@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::automations::cron;
+use crate::automations::{cron, monitor::checks};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::iso_ms;
@@ -99,25 +99,28 @@ impl Costs {
 
     /// What `rule` of a bot comes to in a week, from its last wake, or its bot's when it had none:
     /// null while neither has one with known usage.
-    pub fn a_week(&self, rule: &Value) -> Value {
-        let done = |r: &&Value| r["status"] == "done" && r["rule"]["bot"] == rule["bot"];
-        let newest = || self.runs.iter().rev().filter(done);
-        let own = newest().filter(|r| r["rule"]["name"] == rule["name"]);
-        let wakes = own.chain(newest()).map(|run| self.wake(run));
+    pub fn a_week(&self, rule: &Value, bot: &Value) -> Value {
+        let status = (checks::method(rule) == "status").then(|| checks::key(bot, rule));
+        let newest = self.runs.iter().rev().filter(|r| r["status"] == "done");
+        let same_bot = |r: &&Value| r["rule"]["bot"] == rule["bot"];
+        let own = newest.clone().filter(|r| match &status {
+            Some(key) => r["trigger"]["kind"] == "cron" && checks::matches(r, rule, key),
+            None => same_bot(r) && r["rule"]["name"] == rule["name"],
+        });
+        let wakes = own
+            .clone()
+            .chain(newest.filter(same_bot))
+            .map(|run| self.wake(run));
         let Some(wake) = wakes.into_iter().find(|rows| !rows.is_empty()) else {
             return Value::Null;
         };
         // A status check costs a turn only when dispatched, like an event rule.
-        let times = match rule["cron"]
-            .as_str()
-            .filter(|_| crate::automations::monitor::checks::method(rule) != "status")
-        {
+        let times = match rule["cron"].as_str().filter(|_| status.is_none()) {
             Some(expression) => cron::a_week(expression).unwrap_or_default(),
             // An event rule: as often as it ran in the last 7 days.
             None => {
                 let since = crate::shared::state::now_ms() - WEEK_MS;
                 let recent = |r: &&Value| at(&r["startedAt"]).is_some_and(|at| at >= since);
-                let own = newest().filter(|r| r["rule"]["name"] == rule["name"]);
                 own.filter(recent).count() as f64
             }
         };
