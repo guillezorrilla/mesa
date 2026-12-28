@@ -4,6 +4,7 @@ import { useId } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Muted } from '@/components/text/Muted';
 import { Switch } from '@/components/ui/switch';
+import { turnEstimate } from '@/features/automations/rules/monitors/sources';
 import { SchedulePicker } from '@/features/automations/rules/SchedulePicker';
 import { cn } from '@/lib/utils';
 import type { NewBot } from './useNewBot';
@@ -55,6 +56,9 @@ export function TemplateRuleRow({
         <label htmlFor={id} className="block">
           <Muted size="xs">{note}</Muted>
         </label>
+        {rule.monitor && schedule && (
+          <Muted size="xs">{turnEstimate(bot.sources, bot.schedules[name] ?? schedule)}</Muted>
+        )}
         {ticketUpdates && (
           <TicketUpdateField
             on={on}

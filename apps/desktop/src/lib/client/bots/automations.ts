@@ -1,4 +1,4 @@
-import type { AutomationRule, AutomationRun, AutomationStatus } from '@mesa/core';
+import type { AutomationRule, AutomationRun, AutomationStatus, ListedAutomation } from '@mesa/core';
 import { command, commandWith } from '../spec';
 
 export const automationsCommands = {
@@ -35,7 +35,7 @@ export const automationsCommands = {
       name,
     ],
   ),
-  'automations.list': command<AutomationRule[]>('automations', 'list'),
+  'automations.list': command<ListedAutomation[]>('automations', 'list'),
   'automations.add': commandWith<{ rule: AutomationRule }, AutomationRule>(({ rule }) => [
     'automations',
     'add',

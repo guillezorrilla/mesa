@@ -96,8 +96,14 @@ fn with_scheduler(call: &Call, rule: &Value, text: String) -> String {
 /// The rule a person or a bot wrote as `text`, not checked yet.
 pub(crate) fn definition(text: &str) -> Result<Value, Failure> {
     let usage = |message: &str| Failure::new("usage", message);
-    let input = crate::shared::formats::yaml::caught(text)
+    let mut input = crate::shared::formats::yaml::caught(text)
         .map_err(|_| usage("automation definition is not valid YAML"))?;
+    // A definition copied from automations list never sets its own counters.
+    if input.get("monitor").is_some()
+        && let Some(fields) = input.as_object_mut()
+    {
+        fields.shift_remove("monitorStats");
+    }
     if input.get("preset").is_some() {
         let message = "mesa bots heartbeat and mesa bots checkins make a bot's presets";
         return Err(usage(message));
@@ -529,6 +535,11 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
             "monitor",
             "A monitor needs a schedule or event file and something to watch".into(),
         ));
+    }
+    if super::monitor::sources(&rule["monitor"]).iter().any(|row| {
+        row["check"] == "status" && (when != "cron" || !super::monitor::valid_status(row))
+    }) {
+        issues.push(("monitor", "Status checks require a supported scheduled source and an explicit scope without a Slack channel".into()));
     }
     if when != "file"
         && super::monitor::sources(&rule["monitor"])

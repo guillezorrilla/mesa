@@ -246,7 +246,7 @@ fn change(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Result<Exit
 
 /// When a bot's rules run, read from the scheduler's ledger.
 pub(crate) struct Runs {
-    ledger: Map<String, Value>,
+    pub(crate) ledger: Map<String, Value>,
     now: i64,
 }
 

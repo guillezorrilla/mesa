@@ -4,12 +4,14 @@
 //! claimed, the runs it interrupts failed and their sessions stopped, waiting runs whose rule is
 //! gone cancelled, the worker let go, and the notices delivered.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+use super::monitor::checks;
 use crate::automations::cron;
 use crate::automations::triggers::changes;
 use crate::automations::triggers::forges::Forge;
@@ -45,7 +47,7 @@ fn observe(
     if rules.is_empty() {
         return Some(Vec::new());
     }
-    let (rows, forges, trackers, looks) = seen;
+    let (rows, forges, trackers, looks, monitors) = seen;
     let at = crate::shared::state::iso(now);
     let observed_at = ledger
         .get("observedAt")
@@ -61,6 +63,7 @@ fn observe(
             if matches!(run["status"].as_str(), Some("pending" | "queued"))
                 && run["rule"].get("monitor").is_some()
                 && run["trigger"]["kind"] == "cron"
+                && run["trigger"].get("excerpt").is_none()
                 && let Some(due) = run["trigger"]["value"]
                     .as_str()
                     .and_then(crate::shared::formats::schema::iso_ms)
@@ -79,30 +82,26 @@ fn observe(
         let waits = rule["run"] == "ask" && rule["when"] != "asked" && waits(ledger, rule);
         let paused = paused.iter().any(|name| rule["bot"] == name.as_str());
         // One run of a paused bot's rule waits; what happens meanwhile is seen once it is resumed.
-        if waits && (paused || rule.get("monitor").is_some()) {
+        if waits && (paused || rule.get("monitor").is_some() && !checks::direct(rule)) {
             continue;
         }
         let key = observation_key(rule);
         match rule["when"].as_str()? {
             // A bot still to be asked for the last occurrence is asked once, not once for each.
-            "cron" if waits => {}
+            "cron" if waits && !checks::direct(rule) => {}
             "cron" => {
-                let after = match &observed_at {
-                    Some(at) => crate::shared::formats::schema::iso_ms(at)?,
-                    None => now - 60_000,
-                };
-                if let Some(occurrence) = cron::due(rule["cron"].as_str()?, after, now)? {
-                    // A missed weekday check must not wake a monitor over the weekend.
-                    if rule.get("monitor").is_some()
-                        && crate::shared::local_time::day_number(occurrence)? != today?
-                    {
-                        continue;
-                    }
+                if let Some(occurrence) = due(rule, observed_at.as_deref(), now)? {
                     let value = crate::shared::state::iso(occurrence);
-                    observed.push((
-                        (*rule).clone(),
-                        json!({"kind": "cron", "at": at, "value": value}),
-                    ));
+                    let mut trigger = json!({"kind": "cron", "at": at, "value": value});
+                    if checks::direct(rule) {
+                        let Some(batch) = monitors.get(rule["name"].as_str()?) else {
+                            continue;
+                        };
+                        if paused || !checks::observe(ledger, rule, batch, &mut trigger, waits)? {
+                            continue;
+                        }
+                    }
+                    observed.push(((*rule).clone(), trigger));
                 }
             }
             "file" => {
@@ -214,6 +213,21 @@ fn observe(
     Some(observed)
 }
 
+fn due(rule: &Value, observed: Option<&str>, now: i64) -> Option<Option<i64>> {
+    let after = match observed {
+        Some(at) => crate::shared::formats::schema::iso_ms(at)?,
+        None => now - 60_000,
+    };
+    let occurrence = cron::due(rule["cron"].as_str()?, after, now)?;
+    if rule.get("monitor").is_some()
+        && let Some(at) = occurrence
+        && crate::shared::local_time::day_number(at)? != crate::shared::local_time::day_number(now)?
+    {
+        return Some(None);
+    }
+    Some(occurrence)
+}
+
 /// The paused bots, read only when a rule asks one.
 fn paused_bots(call: &Call, rules: &[&Value]) -> Option<Vec<String>> {
     if !rules.iter().any(|r| r["run"] == "ask") {
@@ -253,7 +267,13 @@ fn waits(ledger: &Map<String, Value>, rule: &Value) -> bool {
 
 /// What a tick saw before it observes: the board's rows, the forges, the trackers and what was read
 /// for each bot that can be asked.
-type Seen<'a> = (&'a [Value], &'a [Forge], &'a [Tracker], &'a [Look]);
+type Seen<'a> = (
+    &'a [Value],
+    &'a [Forge],
+    &'a [Tracker],
+    &'a [Look],
+    &'a HashMap<String, checks::Batch>,
+);
 
 /// The ledger's `key`: each project's state, or no key when there is none.
 fn keep_states<T>(ledger: &mut Map<String, Value>, key: &str, reads: &[ProjectRead<T>]) {
@@ -485,15 +505,20 @@ pub(super) fn finish(
 
 /// The tick for the profile's `rules` with its scheduler installed; `None` when the original
 /// would act (an action, a stop or a notice this port does not take), before anything is written.
-pub fn answer(call: &Call, rules: &[Value], held: &[Value]) -> Option<ExitCode> {
-    match tick(call, rules, held) {
+pub fn answer(call: &Call, rules: &[Value], held: &[Value], bots: &[Value]) -> Option<ExitCode> {
+    match tick(call, rules, held, bots) {
         Ok(Some(code)) | Err(code) => Some(code),
         Ok(None) => None,
     }
 }
 
 /// `tick` (automations/service.ts): the answer, `Ok(None)` for the original's, or the error.
-fn tick(call: &Call, rules: &[Value], held: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
+fn tick(
+    call: &Call,
+    rules: &[Value],
+    held: &[Value],
+    bot_records: &[Value],
+) -> Result<Option<ExitCode>, ExitCode> {
     let json = call.json;
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);
@@ -523,7 +548,7 @@ fn tick(call: &Call, rules: &[Value], held: &[Value]) -> Result<Option<ExitCode>
     // A bot's rules see nothing while the company has bots off.
     let bots = !crate::profile::managed::rules::off("bots.enabled");
     let enabled = rules.iter().filter(|r| r["enabled"] == true);
-    let now = crate::shared::state::now_ms();
+    let now = crate::shared::state::scheduler_now();
     let enabled: Vec<&Value> = enabled
         .filter(|r| bots || r["bot"].is_null())
         .filter(|rule| {
@@ -568,11 +593,27 @@ fn tick(call: &Call, rules: &[Value], held: &[Value]) -> Result<Option<ExitCode>
     let seen = before["observations"].as_object().ok_or_else(lost)?;
     let looks = crate::bots::asks::look::looks(call, seen, &enabled, &trackers, now)
         .ok_or_else(unobserved)?;
+    let mut monitors = HashMap::new();
+    let profile = crate::profile::context::current(call);
+    for rule in enabled.iter().filter(|r| checks::direct(r)) {
+        if due(rule, before.get("observedAt").and_then(Value::as_str), now)
+            .ok_or_else(unobserved)?
+            .is_some()
+            && let Some(bot) = bot_records.iter().find(|b| b["name"] == rule["bot"])
+            && !crate::bots::store::is_paused(bot)
+        {
+            monitors.insert(
+                rule["name"].as_str().ok_or_else(unobserved)?.to_owned(),
+                checks::read(&profile, bot, rule, now),
+            );
+        }
+    }
     let seen = (
         rows.as_slice(),
         forges.as_slice(),
         trackers.as_slice(),
         looks.as_slice(),
+        &monitors,
     );
     // Settled on the ledger as read before anything is written: the claim and what follows it.
     let trial = claim(call, &mut before, &enabled, seen, now, &token).ok_or_else(unobserved)?;

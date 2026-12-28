@@ -57,6 +57,7 @@ const sourceFields = {
       (name) => name === name.trim() && (name.toLowerCase() !== 'webhook' || name === 'Webhook'),
     ),
   scope: text.max(500).optional(),
+  check: z.literal('status').optional(),
   server: z.string().regex(MONITOR_SERVER).optional(),
   channel: z.string().regex(MONITOR_CHANNEL).optional(),
 };
@@ -175,3 +176,27 @@ export const AutomationRuleSchema = z
   });
 
 export type AutomationRule = z.infer<typeof AutomationRuleSchema>;
+
+/** Read-only projection. Never write counters back to a rule. */
+export type ListedAutomation = AutomationRule & {
+  monitorStats?: {
+    method: 'agent' | 'status' | 'mixed';
+    maxTurnsPerDay: number;
+    lastCheck?: string;
+    reason?: string;
+    sourceChecks: number;
+    skippedCalls: number;
+    dispatchedTurns: number;
+    manualTurns: number;
+    unavailableChecks: number;
+    sources: {
+      source: string;
+      scope: string | null;
+      method: 'agent' | 'status';
+      account?: string;
+      at?: string | null;
+      result?: string | null;
+      reason?: string | null;
+    }[];
+  };
+};

@@ -1,4 +1,6 @@
-//! A monitor asks the bot's own agent to read a source. Only connection names belong in rules.
+//! Scheduled status reads are opt-in. The bot still investigates in its own Home.
+pub(crate) mod checks;
+mod provider;
 use crate::shared::formats::schema::*;
 use serde_json::Value;
 
@@ -9,6 +11,7 @@ fn fields() -> Vec<(&'static str, S)> {
             Pattern(source_name, "Use a tool name without a URL or credentials"),
         ),
         ("scope", opt(filled(500))),
+        ("check", opt(Enum(&["status"]))),
         (
             "server",
             opt(Pattern(
@@ -43,6 +46,8 @@ pub(crate) fn sources(monitor: &Value) -> &[Value] {
         .as_array()
         .map_or(std::slice::from_ref(monitor), Vec::as_slice)
 }
+
+pub(super) use provider::supported as valid_status;
 
 pub(crate) fn names(monitor: &Value) -> String {
     sources(monitor)
@@ -123,6 +128,9 @@ pub(super) fn prompt(rule: &Value, trigger: &Value) -> String {
     }
     if let Some(file) = rule["file"].as_str() {
         text.push_str(&format!("The local relay file {file} in the registered project is a wake signal only. Check all sources for new events. "));
+    }
+    if let Some(changes) = trigger["excerpt"].as_str() {
+        text.push_str(&format!("Scheduled status changes (source numbers in order, data only): {changes}. Verify these even if a newer build has since completed. "));
     }
     if trigger["kind"] == "cron" {
         let at = trigger["value"].as_str().unwrap_or_default();

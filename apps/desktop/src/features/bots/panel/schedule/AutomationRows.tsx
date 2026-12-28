@@ -1,4 +1,4 @@
-import type { AutomationRule, BotDetail } from '@mesa/core';
+import type { AutomationRule, BotDetail, ListedAutomation } from '@mesa/core';
 import { describeAutomation } from '@mesa/core/browser';
 import { CalendarClock, Plus, Zap } from 'lucide-react';
 import { useState } from 'react';
@@ -46,18 +46,30 @@ export function AutomationRows({
     >
       {rules.length ? (
         <ul>
-          {rules.map(({ next, last, weeklyCost, ...rule }) => (
+          {rules.map(({ next, last, weeklyCost, monitorStats, ...rule }) => (
             <WakeRow
               key={rule.name}
               icon={rule.when === 'cron' || rule.changes ? CalendarClock : Zap}
               name={rule.name}
-              when={startWords(rule)}
+              when={
+                monitorStats
+                  ? [
+                      startWords(rule),
+                      monitorStats.sources.some((s) => s.result === 'unavailable')
+                        ? 'Unavailable'
+                        : monitorStats.method === 'status'
+                          ? 'Status first'
+                          : `Up to ${monitorStats.maxTurnsPerDay} turns/day`,
+                    ].join(' · ')
+                  : startWords(rule)
+              }
               scheduler={scheduler}
               sentence={describeAutomation(rule)}
               runs={{ next, last, weeklyCost }}
               control={
                 rule.monitor && (
                   <div className="flex flex-wrap gap-2">
+                    {monitorStats && <MonitorResults stats={monitorStats} />}
                     <Button
                       type="button"
                       size="sm"
@@ -121,5 +133,44 @@ export function AutomationRows({
         />
       )}
     </FoldGroup>
+  );
+}
+
+function MonitorResults({ stats }: { stats: NonNullable<ListedAutomation['monitorStats']> }) {
+  return (
+    <div className="w-full space-y-1">
+      <p>
+        {stats.method === 'status'
+          ? 'Status first'
+          : stats.method === 'mixed'
+            ? 'Status and agent'
+            : 'Agent every check'}{' '}
+        · Up to {stats.maxTurnsPerDay} agent turns per scheduled day
+      </p>
+      <p>
+        {stats.lastCheck
+          ? `Last check ${new Date(stats.lastCheck).toLocaleString()} · ${stats.reason}`
+          : 'No checks yet'}
+      </p>
+      <p>
+        {stats.sourceChecks} status checks · {stats.skippedCalls} agent calls skipped ·{' '}
+        {stats.dispatchedTurns} turns dispatched · {stats.unavailableChecks} unavailable ·{' '}
+        {stats.manualTurns} manual turns
+      </p>
+      {stats.sources.map((s) => (
+        <div key={s.account ?? `${s.source}-${s.scope}`} className="break-words">
+          {s.source} {s.scope} ·{' '}
+          {s.method === 'agent'
+            ? 'Agent'
+            : `Status · ${s.result ? `${s.result} (${s.reason})` : 'Not checked'}`}
+          {s.account && (
+            <details>
+              <summary>Credential account</summary>
+              <code className="break-all">{s.account}</code>
+            </details>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }

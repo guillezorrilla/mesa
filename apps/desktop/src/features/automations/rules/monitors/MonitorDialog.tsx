@@ -1,4 +1,4 @@
-import { GENERAL_PROJECT } from '@mesa/core/browser';
+import { GENERAL_PROJECT, monitorSources } from '@mesa/core/browser';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { StepStack } from '@/components/steps/StepStack';
@@ -11,7 +11,7 @@ import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { InstallFailure } from '../../scheduler/SchedulerStep';
 import { SchedulePicker } from '../SchedulePicker';
 import { MonitorScope } from './MonitorScope';
-import { type Monitor, responses, sourcesReady } from './sources';
+import { type Monitor, responses, sourcesReady, turnEstimate } from './sources';
 import { type MonitorProps, useMonitor } from './useMonitor';
 
 export function MonitorDialog(props: MonitorProps) {
@@ -64,6 +64,11 @@ export function MonitorDialog(props: MonitorProps) {
             body: (
               <>
                 <MonitorScope
+                  allowStatus={
+                    !state.file &&
+                    (!rule ||
+                      (!!rule.monitor && monitorSources(rule.monitor).some((row) => row.check)))
+                  }
                   rows={rows}
                   onChange={state.setRows}
                   watch={watch}
@@ -72,8 +77,8 @@ export function MonitorDialog(props: MonitorProps) {
                 />
                 <div className="space-y-1">
                   <Muted size="xs">
-                    Open the bot’s chat to load its MCP connections. Use Run now after saving to
-                    verify access.
+                    {!state.file && turnEstimate(rows, state.schedule.value)} Run now uses the
+                    agent. Scheduled reads use separate credentials.
                   </Muted>
                   {servers.error && <ErrorLine>{servers.error.message}</ErrorLine>}
                   {detail.data?.permissionMode === 'read' && (
@@ -147,11 +152,12 @@ export function MonitorDialog(props: MonitorProps) {
             opens: false,
             body: (
               <>
-                {!state.relay && (
+                {!state.file && (
                   <div className="space-y-1">
                     <Label htmlFor="monitor-trigger">Check</Label>
                     <NativeSelect
                       id="monitor-trigger"
+                      disabled={rows.some((row) => row.check)}
                       value={state.file ? 'file' : 'cron'}
                       onChange={(e) => state.setEvent(e.target.value === 'file')}
                     >
@@ -191,11 +197,17 @@ export function MonitorDialog(props: MonitorProps) {
                     }
                   >
                     <option value="allow">Run unattended</option>
-                    <option value="ask">Ask before each check</option>
+                    <option value="ask">
+                      {rows.some((row) => row.check)
+                        ? 'Ask before sending to the agent'
+                        : 'Ask before each check'}
+                    </option>
                   </NativeSelect>
                   <Muted size="xs">
                     {state.enabled
-                      ? 'Each check starts an agent turn and uses your plan.'
+                      ? state.file
+                        ? 'Each relay event can use an agent turn.'
+                        : turnEstimate(rows, state.schedule.value)
                       : 'This monitor stays off until you switch it on.'}{' '}
                     {installs && 'Saving installs the background scheduler on this Mac.'}
                   </Muted>

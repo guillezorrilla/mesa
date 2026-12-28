@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { SourcePickerField } from './SourcePickerField';
-import { sourceHint, targetHint } from './sources';
+import { sourceHint, statusScopes, targetHint } from './sources';
 import type { useMonitor } from './useMonitor';
 
 type Connections = ReturnType<typeof useMonitor>['servers']['data'];
@@ -20,8 +20,10 @@ export function MonitorScope(props: {
   onWatch: (text: string) => void;
   servers?: Connections;
   optional?: boolean;
+  allowStatus?: boolean;
 }) {
   const { rows, onChange, watch, optional } = props;
+  const relay = !optional && !rows.some((row) => row.check);
   const configured = new Map(
     props.servers?.filter((row) => MONITOR_SERVER.test(row.name)).map((row) => [row.name, row]),
   );
@@ -32,7 +34,7 @@ export function MonitorScope(props: {
         <div>
           <SourcePickerField
             id="monitor-add"
-            relay={!optional}
+            relay={relay}
             onPick={(source) => onChange([...rows, { source }])}
           />
         </div>
@@ -58,6 +60,7 @@ export function MonitorScope(props: {
                 change({
                   ...row,
                   channel: next,
+                  check: next ? undefined : row.check,
                   server: !slack && !!next !== !!channel ? undefined : server,
                 });
               }}
@@ -83,7 +86,7 @@ export function MonitorScope(props: {
                   <SourcePickerField
                     id={id('source')}
                     source={source}
-                    relay={!optional}
+                    relay={relay}
                     onPick={(next) => {
                       if (next !== source) change({ source: next });
                     }}
@@ -98,6 +101,28 @@ export function MonitorScope(props: {
                   />
                 )}
               </div>
+              {props.allowStatus && !channel && Object.hasOwn(statusScopes, source) && (
+                <div className="space-y-1">
+                  <NativeSelect
+                    aria-label={`Check method for ${source}`}
+                    id={id('method')}
+                    value={row.check ?? 'agent'}
+                    onChange={(e) =>
+                      change({ ...row, check: e.target.value === 'status' ? 'status' : undefined })
+                    }
+                  >
+                    <option value="agent">Agent every check</option>
+                    <option value="status">Read status first</option>
+                  </NativeSelect>
+                  {row.check && (
+                    <Muted size="xs">
+                      {statusScopes[source]}. Requires a scoped credential in the profile secret
+                      store. Mesa reads automatically. Instructions apply only on changes or
+                      recovery unless another source needs the agent.
+                    </Muted>
+                  )}
+                </div>
+              )}
               {invalid && <ErrorLine>Use a Slack channel name or ID, such as #alerts.</ErrorLine>}
               <details className="group">
                 <summary className="flex w-fit cursor-pointer items-center gap-1 rounded text-muted-foreground text-xs hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">

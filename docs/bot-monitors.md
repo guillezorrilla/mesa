@@ -11,7 +11,34 @@ The bot checks all sources together on one schedule. Choose an agent that can re
 | Incident Triage | Sentry issues and events | Every 15 minutes |
 | Infrastructure Watch | Google Cloud Monitoring or its Slack notifications | Every 15 minutes |
 
-The main check starts on when you create the bot. Each check uses an agent turn, up to 96 a day at 15-minute intervals. The starters use Trust and ask for an investigation in Home. Trust allows commands and edits. The requested response guides the agent. Use scoped read-only provider credentials to enforce access limits.
+The main check starts on when you create the bot. By default each check uses an agent turn, up to 96 in a 24-hour day at 15-minute intervals. This is a schedule limit. Actual dispatches appear in Schedule. The starters use Trust and ask for an investigation in Home. Trust allows commands and edits. The requested response guides the agent. Use scoped read-only provider credentials to enforce access limits.
+
+## Read status first
+
+Existing rules keep their schedules, prompts, agent connections and permissions. There is no migration. In New bot or Schedule > Add monitor, choose **Read status first** separately for each source whose status alone decides when to investigate. Keep **Agent every check** for log patterns, custom queries, Slack channels, individual test steps, missing data outside the cases below or instructions the agent needs to interpret on every check. A name or an MCP connection grants no scheduler access.
+
+| Source | Exact scope | What triggers an investigation |
+| --- | --- | --- |
+| [Jenkins](https://www.jenkins.io/doc/book/using/remote-access-api/) | Job, for example `mobile/main` | Latest completed build number and result. Failure, unstable, aborted and not built need attention. |
+| [Bitrise](https://docs.bitrise.io/en/bitrise-ci/api/managing-an-app-s-builds) | `app-slug/workflow` for a dedicated daily E2E workflow | Today's latest completed build failed or aborted, or no run today. Schedule after expected completion. All triggers count, including manual runs. A workflow still running with no completed result is unavailable. |
+| [Sentry](https://docs.sentry.io/api/events/list-an-organizations-issues/) | `organization/project/environment`, omit the last segment for all environments | Changes in unresolved issue IDs, regression substatus, priority or level within the API's search window. Use `production` for production triage. |
+| [Google Cloud Monitoring](https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.alerts/list) | Project ID | Open alert identities or policy severity change in the project's metrics scope. |
+
+Use letters and digits from the ASCII alphabet, dots, underscores or hyphens in each segment, up to 100 characters. No wildcards or URLs. Status is a snapshot. It can miss transitions between polls. Bitrise examines the latest 50 builds. Multi-page issue and alert results are unavailable. Choose the agent for broader coverage.
+
+### Authorize a read
+
+1. Save the monitor. For CLI setup use `--sources '[{"source":"Jenkins","scope":"mobile/main","check":"status"}]'` with the starter, or set those fields on a new scheduled Automation's monitor. To provision first, create with `--enable=` or `"enabled":false`.
+2. Expand **Credential account** under Schedule, or copy the source's `monitorStats.sources[].account` from `mesa automations list --json`. This opaque account is specific to bot ID, project, rule name, source and scope. Changing one needs a separate grant. A dry run shows the projected cost before the bot has an ID.
+3. Use the login Keychain to provision a generic password with service `mesa.<profile>.monitors` and that account. On Linux use the same service and account as a file named `<service>@<account>` under `~/.mesa/secrets`, directory mode 0700, file mode 0600. Store the value without a trailing newline. Use a trusted credential manager and read-only access limited to the scope. Never put the value in command arguments or a rule.
+4. For Jenkins store a JSON object with strings `base` (HTTPS controller URL including any context path), `user` and `token` (API token). For Bitrise store the access token. For Sentry store an issue read token. For Google Cloud store a Monitoring read access token. Supply tokens without a Bearer prefix. Arrange renewal separately, especially for short-lived cloud tokens. Remove the item to revoke scheduler access.
+5. Enable the rule when ready. The scheduler reads automatically on due ticks. **Ask** gates the agent delivery. Bot permissions and project guardrails still apply. **Run now** goes directly to the agent and leaves the scheduled comparison alone. Check the first scheduled result to verify the separate credential.
+
+A healthy first check costs no turn. An existing failure, a changed failure and recovery each wake the agent once with the saved response. Mesa groups simultaneous changes, retains the changes while a Home is busy and waits for approval when required. An interrupted send is marked failed with an uncertain outcome and is never replayed automatically. Pausing suspends direct reads. Changing or disabling a rule cancels its previous pending work under the normal Automation rules.
+
+A mixed monitor still asks the agent every scheduled check, subject to the usual coalescing. A failed read never replaces the last good comparison. Mesa attempts one GET per distinct scoped source per due tick, with an eight-second deadline, a 1 MiB limit and no redirects. Failures show as unavailable with one Inbox notice when an outage starts. There is no agent retry for a failed read alone.
+
+Schedule and `mesa bots show <name> --json` show the same `monitorStats` as `mesa automations list --json`. Source checks count direct reads, including unavailable checks. Skipped calls count rule checks that needed no new turn. Dispatched turns count successful scheduled prompt deliveries in the ledger, with manual turns separate. These counts do not measure provider billing or confirm an investigation finished. A weekly cost, when known, uses recent dispatch frequency for status monitors. The ledger keeps comparison fingerprints and short status summaries, never credentials or raw responses.
 
 ## Change a schedule
 
@@ -36,7 +63,7 @@ Ticket triage checks for changes at 09:00 by default. The first check records a 
 
 Open **Schedule > Add monitor**. Choose the sources and their scopes, then the project and response. Under **Connection and setup**, you can select a configured MCP server for each source. Choose when to check and whether to ask before each check. Ticket and draft PR actions start with approval required. Existing bot permissions still apply. Edit or switch off individual monitors in Schedule. Automations shows each run and lets you remove rules.
 
-A schedule needs the profile scheduler and a signed-in, awake machine. Missed checks coalesce within the local day. Older scheduled checks expire. The bot is asked to group duplicates by build or incident ID and track the investigation in its Items.
+A schedule needs the profile scheduler and a signed-in, awake machine. Missed checks coalesce within the local day. Older routine checks expire. Observed status changes waiting for delivery survive overnight. The bot is asked to group duplicates by build or incident ID and track the investigation in its Items.
 
 For a webhook, use an existing trusted relay that verifies the sender. Have it atomically replace a small, ignored file in the registered checkout with a unique event ID. Select **Webhook** and enter the relative path, for example `.events/build.id`. The first tick sets a baseline. Subsequent changes wake the bot at the next tick, normally within 30 seconds. Repeated IDs for the same rule are ignored while in run history. Several writes between ticks can become one check, so give the agent access to the source to read all changes. Mesa opens no public listener.
 

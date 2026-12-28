@@ -107,7 +107,11 @@ impl Costs {
         let Some(wake) = wakes.into_iter().find(|rows| !rows.is_empty()) else {
             return Value::Null;
         };
-        let times = match rule["cron"].as_str() {
+        // A status check costs a turn only when dispatched, like an event rule.
+        let times = match rule["cron"]
+            .as_str()
+            .filter(|_| !crate::automations::monitor::checks::direct(rule))
+        {
             Some(expression) => cron::a_week(expression).unwrap_or_default(),
             // An event rule: as often as it ran in the last 7 days.
             None => {

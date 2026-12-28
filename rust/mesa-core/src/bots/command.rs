@@ -82,6 +82,7 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let mut rules = crate::automations::rules::of_bot(call, &name)?;
     let runs = crate::bots::goals::proactive::Runs::load(call)?;
     for rule in &mut rules {
+        crate::automations::monitor::checks::describe(rule, &data, &runs.ledger);
         rule["next"] = json!(runs.next(rule));
         rule["last"] = json!(runs.last(|of| of["name"] == rule["name"]));
         rule["weeklyCost"] = costs.as_ref().map_or(Value::Null, |c| c.a_week(rule));

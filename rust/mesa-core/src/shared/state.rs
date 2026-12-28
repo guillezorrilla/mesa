@@ -49,6 +49,18 @@ pub fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis()) as i64
 }
 
+/// Only fixture ticks use a controlled schedule. Session leases and receipts use real time.
+pub(crate) fn scheduler_now() -> i64 {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("MESA_TEST_BIN").is_some()
+        && let Ok(stamp) = std::env::var("MESA_TEST_TICK")
+        && let Some(now) = crate::shared::formats::schema::iso_ms(&stamp)
+    {
+        return now;
+    }
+    now_ms()
+}
+
 /// `new Date(ms).toISOString()`, for a time from 1970 on.
 pub fn iso(ms: i64) -> String {
     let (year, month, day, rest) = civil(ms);

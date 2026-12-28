@@ -320,7 +320,44 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
     ...NO_RUNS,
   };
   const { byTestId, asked } = await show(
-    { detail: { home: 'aaaaaaaa', rules: [start] } },
+    {
+      detail: {
+        home: 'aaaaaaaa',
+        rules: [
+          start,
+          {
+            ...start,
+            name: 'Status check',
+            monitor: {
+              source: 'Jenkins',
+              scope: 'mobile/main',
+              check: 'status',
+              response: 'report',
+            },
+            monitorStats: {
+              method: 'status',
+              sources: [
+                {
+                  source: 'Jenkins',
+                  scope: 'mobile/main',
+                  method: 'status',
+                  result: 'build #8 SUCCESS',
+                  reason: 'healthy',
+                },
+              ],
+              sourceChecks: 96,
+              skippedCalls: 96,
+              dispatchedTurns: 0,
+              manualTurns: 0,
+              unavailableChecks: 0,
+              maxTurnsPerDay: 96,
+              reason: 'no actionable change',
+              lastCheck: '2026-03-10T23:45:00Z',
+            },
+          },
+        ],
+      },
+    },
     {
       projects: () => envelope(PROJECTS),
       chat: () =>
@@ -339,8 +376,16 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   );
   await openTab('Schedule');
   const next = () => click(byTestId('monitor-submit')[0]);
+  await click(button('Status check'));
+  expect(document.body.textContent).toContain('96 status checks');
+  expect(document.body.textContent).toContain('96 agent calls skipped');
+  expect(document.body.textContent).toContain('0 turns dispatched');
+  expect(document.body.textContent).toContain('build #8 SUCCESS');
+  await click(button('Status check'));
   await click(button('Add monitor'));
   await pick(document.getElementById('monitor-source'), 'Google Cloud');
+  await choose(named('Check method for GCP'), 'status');
+  expect(byTestId('monitor-dialog')[0]?.textContent).toContain('Agent on changes and recovery');
   await click(document.getElementById('monitor-add') ?? undefined);
   await fill(document.querySelector<HTMLInputElement>('[cmdk-input]'), 'Night Watch');
   const custom = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find(
@@ -348,6 +393,9 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   );
   expect(custom).toBeDefined();
   await click(custom);
+  expect(byTestId('monitor-dialog')[0]?.textContent).toContain(
+    'Agent every check · Up to 96 agent turns',
+  );
   await fill('monitor-scope-1', 'prod');
   await pick(document.getElementById('monitor-add'), 'Slack');
   await click(
@@ -366,6 +414,9 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   await click(button('Back'));
   await next();
   expect(byTestId('change-schedule')[0]?.textContent).toContain('Weekdays at 06:00');
+  expect(byTestId('monitor-dialog')[0]?.textContent).toContain(
+    'Up to 1 agent turn per scheduled day',
+  );
   await next();
   const sent = (cmd: string) =>
     JSON.parse(asked(cmd)[0]?.find((arg) => arg.startsWith('{')) ?? '{}');
