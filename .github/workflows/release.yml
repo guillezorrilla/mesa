@@ -27,7 +27,10 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
+      published: ${{ steps.inputs.outputs.published }}
+      hotfix: ${{ steps.inputs.outputs.hotfix }}
       checksum: ${{ steps.inputs.outputs.checksum }}
     steps:
       - env:
@@ -47,12 +50,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/release/prepare.mjs
+          if grep -qx published=true "$GITHUB_OUTPUT"; then exit 0; fi
           # Include the new history digest in the same verified patch as the stamped files.
           git add --intent-to-add --force release/inputs/history.sha256
           git diff --binary > version.patch
           sum=$(sha256sum version.patch)
           echo "checksum=${sum%% *}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: steps.inputs.outputs.published != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-inputs-${{ github.sha }}
           path: version.patch
@@ -62,6 +67,7 @@ jobs:
 
   verify:
     needs: prepare
+    if: needs.prepare.outputs.published != 'true'
     # What ci.yml's mac-changed job asks for; GitHub refuses the whole run without it.
     permissions:
       actions: read
@@ -74,6 +80,7 @@ jobs:
   # mesa for Linux, unsigned; it has none of the release's secrets.
   linux:
     needs: prepare
+    if: needs.prepare.outputs.published != 'true'
     uses: ./.github/workflows/linux-build.yml
     with:
       ref: ${{ github.sha }}
@@ -82,6 +89,7 @@ jobs:
   # Compile the shell while CI runs. The CLI and all signing stay behind approval.
   desktop:
     needs: prepare
+    if: needs.prepare.outputs.published != 'true'
     runs-on: macos-latest
     outputs:
       checksum: ${{ steps.build.outputs.checksum }}
@@ -101,7 +109,7 @@ jobs:
       - id: build
         working-directory: apps/desktop
         run: |
-          number=$(git rev-list --count HEAD)
+          number=$(sh ../../scripts/release/build-number.sh)
           pnpm exec tauri build --no-bundle --target universal-apple-darwin --ci \
             --config src-tauri/tauri.release.conf.json \
             --config "{\"bundle\":{\"externalBin\":[],\"macOS\":{\"bundleVersion\":\"$number\"}}}"
@@ -122,6 +130,8 @@ jobs:
     # The owner approves each run; its secrets exist only here.
     environment: release
     permissions:
+      actions: read
+      pull-requests: read
       contents: write
       id-token: write
       attestations: write
@@ -131,23 +141,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The build number is the commit count.
           fetch-depth: 0
       - uses: ./.github/actions/release-inputs
         with:
           checksum: ${{ needs.prepare.outputs.checksum }}
       - name: The tag is this version
         run: test "$TAG" = "v$(sh scripts/release/version.sh)"
-      # GitHub lets only the owner create a release on a protected v* tag, and Actions cannot
-      # bypass a personal repo's ruleset, so publishing uses the owner's token (docs/release.md).
-      - name: Check the publish token
-        env:
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-        run: |
-          if [ -z "$RELEASE_TOKEN" ]; then
-            echo "::error::RELEASE_TOKEN is empty. Set it with: gh secret set RELEASE_TOKEN --env release (docs/release.md)"
-            exit 1
-          fi
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -178,7 +177,30 @@ jobs:
           test "$actual" = "$CHECKSUM"
           test "$(lipo -archs mesa-desktop)" = "x86_64 arm64"
           chmod +x mesa-desktop
+      - name: Recheck the approved tag before using any release secrets
+        id: recheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/prepare.mjs --check
+      # GitHub lets only the owner create a release on a protected v* tag, and Actions cannot
+      # bypass a personal repo's ruleset, so publishing uses the owner's token (docs/release.md).
+      - name: Check the publish token
+        if: steps.recheck.outputs.published != 'true'
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "$RELEASE_TOKEN" ]; then
+            echo "::error::RELEASE_TOKEN is empty. Set it with: gh secret set RELEASE_TOKEN --env release (docs/release.md)"
+            exit 1
+          fi
+      - name: Open the reviewed fix against main
+        id: port
+        if: needs.prepare.outputs.hotfix == 'true' && steps.recheck.outputs.published != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FORWARD_PORT_TOKEN }}
+        run: bash scripts/release/forward-port.sh
       - name: Build, sign and notarise
+        if: steps.recheck.outputs.published != 'true'
         run: pnpm release:build --prebuilt-desktop
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -193,15 +215,25 @@ jobs:
           MESA_GOOGLE_CLIENT_SECRET: ${{ secrets.MESA_GOOGLE_CLIENT_SECRET }}
           MESA_MICROSOFT_CLIENT_ID: ${{ secrets.MESA_MICROSOFT_CLIENT_ID }}
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.recheck.outputs.published != 'true'
         with:
           subject-path: |
             release/dist/Mesa_*_universal.dmg
             release/dist/Mesa.app.tar.gz
             release/dist/Mesa_*_linux_*.gz
       - name: Publish
+        if: steps.recheck.outputs.published != 'true'
         run: pnpm release:publish
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          RELEASE_READ_TOKEN: ${{ github.token }}
+          FORWARD_PORT: ${{ steps.port.outputs.identity }}
+      - name: Request review only after the hotfix is public
+        if: steps.port.outputs.number || steps.recheck.outputs.pending
+        env:
+          GH_TOKEN: ${{ secrets.FORWARD_PORT_TOKEN }}
+          PORT: ${{ steps.port.outputs.number || steps.recheck.outputs.pending }}
+        run: gh pr ready "$PORT" -R "$GITHUB_REPOSITORY"
       - name: Delete the signing keychain and the API key
         if: always()
         run: |

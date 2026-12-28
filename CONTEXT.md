@@ -1207,6 +1207,10 @@ Not: workflow, task, webhook, project config.
 A published Mesa version, `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (a prerelease on the beta channel), with one version for the app, the CLI and core (set from the protected tag in CI, checked by `pnpm check:version`). Its GitHub Release holds the signed, notarised DMG (`Mesa_X.Y.Z_universal.dmg`, and `Mesa_universal.dmg` under a name that never changes), the update archive (`Mesa.app.tar.gz` and its `.sig`), `mesa` for Linux (`Mesa_X.Y.Z_linux_x86_64.gz` and `_aarch64.gz`, each with its `.sig`) and the `install.sh` that installs it (ADR-0049), `latest.json` (the updater's feed; a beta also replaces the one on the prerelease `beta`), and `SHA256SUMS`. The app carries the CLI as the bundled mesa, `Contents/MacOS/mesa`: the Rust binary (ADR-0035), whose skill library unpacks to `~/.mesa/.skills/`. `docs/release.md`, ADR-0017.
 Not: build, deploy, sidecar (the bundled mesa is one).
 
+## Isolated hotfix
+
+A stable patch from one reviewed fix on `maintenance/vX.Y.Z`, where vX.Y.Z is the latest published stable. Its forward-port pull request brings the fix back to main without repeating its Release note. See `docs/hotfix.md`.
+
 ## Release note
 
 One user-facing sentence or two about what a Release adds, changes or fixes, written for the person using Mesa, with no area label. A user-visible pull request adds it as a change file, `changes/<slug>.md`, front matter `type: added | changed | fixed` then the note (`changes/README.md`); the Release workflow collects the files into the version's `CHANGELOG.md` section under Added, Changed and Fixed, each line ending with its pull request (`scripts/release/notes.mjs`). Older sections' Features read as added, Performance and Breaking changes as changed, Fixes as fixed, and Other is left out (`release/notes.ts`). The bundled mesa carries `CHANGELOG.md`, so the notes work offline. After an update, the Inbox adds one `release` notice per version above the last one seen and up to the running one, newest first, at most 5, titled "What's new in vX.Y.Z"; a stable Mesa skips beta sections, whose notes its own section repeats. A fresh profile records its version and gets none; a profile from before release notices, with an inbox but no version recorded, gets the running version's. A release notice is never delivered natively or counted in a digest; the app's notice shows how many notes are new, changed and fixed and expands to them, which marks it read. `mesa whats-new [version]` prints a version's notes, the running one's by default.
@@ -1214,7 +1218,7 @@ Not: changelog entry, changeset, release notes (the GitHub Release's whole text)
 
 ## Attribution
 
-One third-party package a Release ships, with its version, license and license text: the Node inside the bundled mesa, an npm package bundled into the CLI or the app, a Rust crate of the app, or a vendored skill. `scripts/release/licenses.mjs` lists them, and `build.sh` embeds the file in the bundled mesa beside the version and the build number (the commit count, the app's `CFBundleVersion`). `mesa about licenses` and the app's About Mesa screen show them; a development mesa has none and its build is `dev`.
+One third-party package a Release ships, with its version, license and license text: the Node inside the bundled mesa, an npm package bundled into the CLI or the app, a Rust crate of the app, or a vendored skill. `scripts/release/licenses.mjs` lists them, and `build.sh` embeds the file in the bundled mesa beside the version and the build number (the Release workflow run number plus 100000, the app's `CFBundleVersion`). `mesa about licenses` and the app's About Mesa screen show them; a development mesa has none and its build is `dev`.
 Not: credit, notice (a NOTICE file is one source of the text).
 
 ## Install count

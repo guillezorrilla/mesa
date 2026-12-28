@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { compare, parseTag } from './versions.mjs';
 
-const owner = 'guillezorrilla';
+export const owner = 'guillezorrilla';
 export const repo = `${owner}/mesa`;
 
 // A shared Mac can have a different active account. Never switch it or pass tokens in argv.
@@ -23,7 +23,7 @@ function githubEnvironment() {
 
 let auth;
 
-function api(path, ...args) {
+export function api(path, ...args) {
   return JSON.parse(
     execFileSync('gh', ['api', '--hostname', 'github.com', `repos/${repo}/${path}`, ...args], {
       encoding: 'utf8',

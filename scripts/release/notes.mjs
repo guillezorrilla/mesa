@@ -1,6 +1,7 @@
 // One section per version, from the immutable trees on either side of a release.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { nextTag } from './versions.mjs';
 
 /**
  * Each change file type and its group's heading, in the order the section lists them; core's
@@ -76,27 +77,47 @@ export function published(changelog, version) {
   return part ? part.slice(part.indexOf('\n') + 1).trim() : '';
 }
 
+export const onMain = (sha, tip = 'refs/remotes/origin/main') =>
+  git('merge-base', sha, tip) === sha;
+
 // The last committed section is the migration boundary. Old tags include abandoned releases.
-export function changelog({ tags, published: history }, candidate, sha) {
+export function changelog(
+  { tags, published: history },
+  candidate,
+  sha,
+  tip = 'refs/remotes/origin/main',
+) {
   if (git('rev-parse', '--is-shallow-repository') !== 'false') throw Error('Full history required');
   let text = git('show', 'HEAD:CHANGELOG.md');
   const base = 'v' + text.match(/^## (\S+) - /m)?.[1];
   const start = history.indexOf(base);
   if (start < 0 || base.includes('-')) throw Error(`Missing published baseline: ${base}`);
   let previous = tags.get(base);
-  let stable = previous;
+  let mainStable = previous;
+  let stable = base;
   const versions = history.slice(start + 1);
   if (candidate && !versions.includes(candidate)) versions.push(candidate);
   for (const tag of versions) {
     const target = tag === candidate ? sha : tags.get(tag);
-    git('merge-base', '--is-ancestor', previous, target);
     const beta = tag.includes('-');
-    if (previous === target && (beta || previous === stable))
-      throw Error(`Already released ${target}`);
-    const notes = releaseSection(tag, beta ? previous : stable, target);
-    text = withSection(text, tag.slice(1), notes);
-    previous = target;
-    if (!beta) stable = target;
+    // A hotfix consumes no main change files, including those previewed in a beta.
+    let from = tags.get(stable);
+    if (onMain(target, tip)) {
+      git('merge-base', '--is-ancestor', previous, target);
+      if (previous === target && (beta || previous === mainStable))
+        throw Error(`Already released ${target}`);
+      from = beta ? previous : mainStable;
+      previous = target;
+      if (!beta) mainStable = target;
+    } else {
+      if (
+        tag !== nextTag(stable, stable, 'hotfix') ||
+        git('show', '-s', '--format=%P', target) !== from
+      )
+        throw Error(`Invalid hotfix history at ${tag}`);
+    }
+    text = withSection(text, tag.slice(1), releaseSection(tag, from, target));
+    if (!beta) stable = tag;
   }
   return text;
 }

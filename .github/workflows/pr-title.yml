@@ -1,4 +1,9 @@
 name: PR title
+# Preserve the tested base even after GitHub clears the merged PR from the run.
+run-name: >-
+  ${{ startsWith(github.base_ref, 'maintenance/') &&
+      format('Maintenance PR {0} into {1} at {2}', github.event.number, github.base_ref, github.event.pull_request.base.sha) ||
+      github.event.pull_request && format('PR {0} - {1}', github.event.number, github.event.pull_request.title) || '' }}
 
 # A pull request's title becomes its squash commit on main, so `pr-title` is a required check
 # beside `verify` (scripts/github/protect.sh). It also holds a user-visible pull request (feat,

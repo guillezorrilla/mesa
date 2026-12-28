@@ -12,7 +12,7 @@ it.each(['1.2.3', '1.2.3-beta.1'])(
     const scripts = join(cwd, 'scripts/release');
     mkdirSync(dist, { recursive: true });
     mkdirSync(scripts, { recursive: true });
-    for (const file of ['publish.sh', 'env.sh', 'install.sh'])
+    for (const file of ['publish.sh', 'env.sh', 'assets.sh', 'install.sh'])
       copyFileSync('scripts/release/' + file, join(scripts, file));
     writeFileSync(join(scripts, 'version.sh'), `echo ${version}\n`);
     const tool = (name: string, body: string) =>

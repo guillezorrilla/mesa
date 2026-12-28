@@ -90,11 +90,19 @@ setting "topics" PUT "repos/$REPO/topics" "$topics_want"
 # --- Rulesets ----------------------------------------------------------------------------
 # ruleset <wanted json>: creates the ruleset named in it, or updates the one with that name.
 ruleset() {
-  local name id
+  local name id current wanted=$1
   name=$(jq -r .name <<<"$1")
   id=$(get "repos/$REPO/rulesets" | jq -r --arg n "$name" '.[]? | select(.name == $n) | .id' | head -1)
   if [ -n "$id" ]; then
-    ensure "ruleset $name" "$(get "repos/$REPO/rulesets/$id")" "$1" send PUT "repos/$REPO/rulesets/$id" "$1"
+    current=$(get "repos/$REPO/rulesets/$id")
+    # Do not lower a stricter approval count when another reviewer is available.
+    if [ "$name" = maintenance ]; then
+      wanted=$(jq -c --argjson current "$current" '
+        (.rules[] | select(.type == "pull_request").parameters.required_approving_review_count)
+          |= ([., ($current.rules[] | select(.type == "pull_request").parameters.required_approving_review_count)] | max)
+      ' <<<"$wanted")
+    fi
+    ensure "ruleset $name" "$current" "$wanted" send PUT "repos/$REPO/rulesets/$id" "$wanted"
   else
     ensure "ruleset $name" null "$1" send POST "repos/$REPO/rulesets" "$1"
   fi
@@ -103,7 +111,7 @@ ruleset() {
 # main: pull requests only (0 approvals, so the owner is never locked out), squash, linear,
 # and the `verify` and `pr-title` checks from Actions. The owner bypasses only through a pull
 # request.
-ruleset "$(jq -n --argjson app $ACTIONS_APP_ID --argjson admin $ADMIN_ROLE '{
+main_rules=$(jq -n --argjson app $ACTIONS_APP_ID --argjson admin $ADMIN_ROLE '{
   name: "main", target: "branch", enforcement: "active",
   conditions: {ref_name: {include: ["~DEFAULT_BRANCH"], exclude: []}},
   bypass_actors: [{actor_id: $admin, actor_type: "RepositoryRole", bypass_mode: "pull_request"}],
@@ -117,7 +125,23 @@ ruleset "$(jq -n --argjson app $ACTIONS_APP_ID --argjson admin $ADMIN_ROLE '{
       strict_required_status_checks_policy: false,
       required_status_checks: [
         {context: "verify", integration_id: $app}, {context: "pr-title", integration_id: $app}]}}
-  ]}')"
+  ]}')
+ruleset "$main_rules"
+
+# Only the owner may create a maintenance branch at a published stable. Keep creation
+# separate so even the owner must get a reviewed, up-to-date squash through both checks.
+ruleset "$(jq -c '
+  .name = "maintenance" |
+  .conditions.ref_name.include = ["refs/heads/maintenance/*"] |
+  .bypass_actors = [] |
+  (.rules[] | select(.type == "required_status_checks").parameters) += {
+    strict_required_status_checks_policy: true, do_not_enforce_on_create: true
+  }' <<<"$main_rules")"
+ruleset "$(jq -c '
+  .name = "maintenance creation" |
+  .conditions.ref_name.include = ["refs/heads/maintenance/*"] |
+  .bypass_actors[0].bypass_mode = "always" |
+  .rules = [{type: "creation"}]' <<<"$main_rules")"
 
 # Release tags: only the owner creates, moves or deletes a v* tag.
 ruleset "$(jq -n --argjson admin $ADMIN_ROLE '{

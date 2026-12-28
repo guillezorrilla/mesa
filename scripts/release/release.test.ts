@@ -53,6 +53,7 @@ function fixture() {
   mkdirSync(join(cwd, 'scripts/release'), { recursive: true });
   for (const name of [
     'release.mjs',
+    'hotfix.mjs',
     'prepare.mjs',
     'notes.mjs',
     'remote.mjs',
