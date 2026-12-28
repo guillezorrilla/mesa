@@ -1,5 +1,4 @@
 import type { BotItem, ItemGroup } from '@mesa/core';
-import { doingNow } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { RetryAlert } from '@/components/status/RetryAlert';
@@ -7,7 +6,8 @@ import { Muted } from '@/components/text/Muted';
 import { useScheduler } from '@/features/automations/scheduler/useScheduler';
 import { useNow } from '@/lib/time/useNow';
 import { BotScheduler } from '../../BotScheduler';
-import { atWork, botActivity } from '../../botActivity';
+import { atWork, botActivity, saysNow } from '../../botActivity';
+import type { OpenRun } from '../ChatsTab';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
 import { AdviceRows } from './AdviceRows';
@@ -21,7 +21,8 @@ import { WorkingRow } from './WorkingRow';
 /**
  * The bot's work in folding groups, what waits on the person first, then what it costs. `only` leaves the groups the person picked.
  */
-export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGroup[] }) {
+export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRun?: OpenRun }) {
+  const { work, only, onRun } = props;
   const now = useNow();
   const { detail, items, refresh } = work;
   const scheduler = useScheduler();
@@ -32,26 +33,17 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
     (entry) => entry.state !== 'waiting' && !work.waits.advice.includes(entry),
   );
   const { home, workers, threads } = botActivity(work.bot, work.sessions, now);
-  const onItems = new Set(
-    items &&
-      [items.needsYou, items.inProgress, items.planned, items.closed]
-        .flat()
-        .flatMap((item) => item.workers.map(({ id }) => id)),
-  );
+  const active = [...(home ? [home] : []), ...workers, ...threads].filter(atWork);
+  const inProgress = items?.inProgress ?? [];
+  // The one on an item now is its last; one before it may be at something else.
+  const on = (item: BotItem) => active.find(({ id }) => id === item.workers.at(-1)?.id);
+  const shown = inProgress.map(on);
   // A bot may start work without adding an item for it.
-  const atWorkNow = [...(home ? [home] : []), ...workers, ...threads].filter(atWork);
-  const working = atWorkNow.filter((row) => !onItems.has(row.id));
-  const doing = (item: BotItem) => {
-    const row = atWorkNow.find(({ id }) => item.workers.some((worker) => worker.id === id));
-    return row && doingNow(row);
-  };
-  const rows = (list: readonly BotItem[], others: typeof working = []) => (
+  const working = active.filter((row) => !shown.includes(row));
+  const rows = (list: readonly BotItem[]) => (
     <ul>
       {list.map((item) => (
-        <ItemRow key={item.id} item={item} doing={doing(item)} />
-      ))}
-      {others.map((row) => (
-        <WorkingRow key={row.id} row={row} />
+        <ItemRow key={item.id} item={item} />
       ))}
     </ul>
   );
@@ -65,8 +57,18 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
     groups.push(['Waiting for its answer', <AdviceRows key="a" entries={asking} work={work} />]);
   if (items && !only.length && decided.length)
     groups.push(['Decided', <AdviceRows key="d" entries={decided} work={work} />]);
-  if (items && (items.inProgress.length || working.length) && shows('inProgress'))
-    groups.push(['In progress', rows(items.inProgress, working)]);
+  if ((items || work.failed) && (inProgress.length || working.length) && shows('inProgress'))
+    groups.push([
+      'In progress',
+      <ul key="p">
+        {inProgress.map((item) => (
+          <ItemRow key={item.id} item={item} doing={saysNow(on(item))} />
+        ))}
+        {working.map((row) => (
+          <WorkingRow key={row.id} row={row} onRun={onRun} />
+        ))}
+      </ul>,
+    ]);
   if (items?.planned.length && shows('planned')) groups.push(['Planned', rows(items.planned)]);
   if (items?.closedCount && shows('closed'))
     groups.push(['Closed', <ClosedItems key="c" items={items} />]);

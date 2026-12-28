@@ -137,7 +137,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
               value={tab}
               className={cn('min-h-0 flex-1 overflow-y-auto outline-none', ABOVE_TOAST)}
             >
-              {tab === 'home' && <HomeTab work={work} only={only} />}
+              {tab === 'home' && <HomeTab work={work} only={only} onRun={props.onRun} />}
               {tab === 'goals' && <GoalsTab work={work} />}
               {tab === 'schedule' && <ScheduleTab work={work} />}
               {tab === 'chats' && (
