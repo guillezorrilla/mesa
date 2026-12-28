@@ -104,16 +104,30 @@ function reviewed(api, pr, approvals) {
   )
     throw new Error('missing independent approval of the final fix');
 
+  // GitHub can clear pull_requests after merge. An overlapping PR from the
+  // same branch can test a different merge tree, even with the same head SHA.
+  const source = pr.head.repo.full_name.split('/')[0] + ':' + pr.head.ref;
+  const siblings = api(`pulls?state=all&head=${encodeURIComponent(source)}&per_page=100`);
+  const unique =
+    siblings.length < 100 &&
+    siblings.some((p) => p.number === pr.number) &&
+    siblings.every(
+      (p) =>
+        p.number === pr.number ||
+        Date.parse(p.closed_at) < Date.parse(pr.created_at) ||
+        Date.parse(p.created_at) > Date.parse(pr.merged_at),
+    );
   for (const [name, workflow] of Object.entries(checks)) {
     const path = `actions/workflows/${workflow}/runs?event=pull_request&head_sha=${pr.head.sha}`;
-    // GitHub clears pull_requests on merged runs. Match the source and PR lifetime too.
     const run = api(path).workflow_runs.find(
       (r) =>
         r.head_branch === pr.head.ref &&
         r.head_repository?.full_name === pr.head.repo.full_name &&
         Date.parse(r.created_at) >= Date.parse(pr.created_at) &&
         Date.parse(r.created_at) <= Date.parse(pr.merged_at) &&
-        (!r.pull_requests.length || r.pull_requests.some((p) => p.number === pr.number)),
+        (r.pull_requests.length
+          ? r.pull_requests.length === 1 && r.pull_requests[0].number === pr.number
+          : unique),
     );
     if (
       run?.event !== 'pull_request' ||

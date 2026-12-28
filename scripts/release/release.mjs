@@ -15,6 +15,11 @@ export function version(...args) {
   execFileSync('sh', ['scripts/release/version.sh', ...args], { stdio: 'inherit' });
 }
 
+export function publishedPort(tag) {
+  const { body } = api(`releases/tags/${tag}`);
+  return body?.trimEnd().match(/<!-- mesa-forward-port (.+) -->$/)?.[1];
+}
+
 // Bind the release to the original PR and first commit. A branch name can be reused.
 export function checkPort(tag, identity, mainSha) {
   const [, number, original] = /^(\d+) ([0-9a-f]{40})$/.exec(identity) ?? [];
@@ -30,6 +35,7 @@ export function checkPort(tag, identity, mainSha) {
     throw Error(`Invalid forward port #${number} for ${tag}`);
   if (mainSha && (!port.merged_at || !onMain(commit(port.merge_commit_sha), mainSha)))
     throw Error(`Merge forward port #${number} for ${tag} before releasing ${mainSha}`);
+  return port;
 }
 
 export function sourceFor(remote, sha, tag, isolated, local) {
@@ -38,9 +44,7 @@ export function sourceFor(remote, sha, tag, isolated, local) {
     // Since the last main publication, each isolated fix needs its reviewed port.
     for (const previous of remote.published.toReversed()) {
       if (onMain(remote.tags.get(previous), sha)) break;
-      const { body } = api(`releases/tags/${previous}`);
-      const identity = body?.trimEnd().match(/<!-- mesa-forward-port (.+) -->$/)?.[1];
-      checkPort(previous, identity, sha);
+      checkPort(previous, publishedPort(previous), sha);
     }
     return 'main';
   }

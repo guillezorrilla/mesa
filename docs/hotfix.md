@@ -21,7 +21,7 @@ ship yet, isolated hotfixes are unavailable until that first stable.
 ## Cut the maintenance branch
 
 With the owner's GitHub login, from a clean, full clone of guillezorrilla/mesa,
-check the latest published stable against the release page. The branch name includes
+check the latest published stable against the release page. The maintenance branch name includes
 the **base** tag, including its v. Create it once. If it exists, inspect it and stop
 instead of resetting it.
 
@@ -51,10 +51,13 @@ CI, build scripts, generated versions, other features and unrelated notes out.
 Review the whole diff for scope. Automation cannot tell whether two source edits
 belong to the same bug.
 
+Use the fix branch only for this PR. When GitHub omits a merged run's PR number,
+a concurrent PR from the same branch makes its checks ambiguous and blocks release.
 Push the fix branch and open a `fix(area): description` PR **into maintenance/$stable**.
 Run the [project review](../.agents/skills/code-review/SKILL.md) on its final head
 against the stable base. Resolve findings and require both Standards and Spec to
-pass. Repeat after any edit. With a sole writer, GitHub requires zero independent
+pass. Batch fixes, then verify the edits and confirm both verdicts on the final
+head before recording its SHA. With a sole writer, GitHub requires zero independent
 approvals, just like main. A stricter configured approval count still applies.
 
 Wait for verify and pr-title to pass on that head. Have guillezorrilla squash through
@@ -82,7 +85,9 @@ reviewing the tag, base, PR and successful verification. The read-only Actions t
 can check active rules, the merged PR, the owner merge, review record, approvals, tree and checks. Only the owner
 can inspect the private bypass list and merge rule suite before tagging.
 
-The approved workflow opens a PR before signing, so a failed port stops publication.
+The approved workflow opens a draft PR before signing, so a failed port stops
+publication. Leave it in draft until the workflow verifies the published assets
+and marks it ready for review.
 Keep the hidden `mesa-forward-port` comment at the end of the GitHub release notes.
 It pins the PR number and original commit. The next release from main checks that
 this exact PR merged and its merge is in the release. Add conflict resolutions as
@@ -94,5 +99,9 @@ If PR creation failed after a push, retry the tag run. It checks the existing co
 against the original parent before reusing the branch, even if main advanced.
 On conflicts the script tries the exact fix hunks on the common ancestor. If it cannot
 reproduce them at the same offsets, it stops for inspection. Never force-push.
-Dispatching the current, already published hotfix verifies its tag and stable parent
-and exits before any build, approval, signing or forward port.
+Dispatching the current, already published hotfix checks the tag, stable parent,
+pinned PR, public asset inventory and manifest against the public signatures. It
+exits before any build, approval, signing or write. If publication succeeded but
+marking the PR ready failed, rerun failed jobs on the same current run to complete
+that step without signing again. If superseded, dispatch the current tag for the
+read-only checks and mark the pinned draft ready after they pass.

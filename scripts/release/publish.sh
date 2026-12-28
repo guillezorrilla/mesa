@@ -13,7 +13,6 @@ tag="v$version"
 test "$TAG" = "$tag"
 test "$REPO" = "$GITHUB_REPOSITORY"
 sh scripts/release/version.sh --check
-linux="$linux_x86_64 $linux_x86_64.sig $linux_aarch64 $linux_aarch64.sig"
 # shellcheck disable=SC2086 # one word per asset
 for file in "$dmg" Mesa.app.tar.gz Mesa.app.tar.gz.sig $linux; do
   [ -s "$DIST/$file" ] || { echo "release: no $DIST/$file; run pnpm release:build first" >&2; exit 1; }
@@ -30,33 +29,12 @@ if [ "$beta" = 1 ]; then
 fi
 
 cp "$DIST/$dmg" "$DIST/Mesa_universal.dmg"
-url="https://github.com/$REPO/releases/download/$tag"
-manifest() {
-  jq -en --arg v "$version" --arg sig "$(cat "$1/Mesa.app.tar.gz.sig")" --arg url "$url/Mesa.app.tar.gz" \
-    --arg x_sig "$(cat "$1/$linux_x86_64.sig")" --arg x_url "$url/$linux_x86_64" \
-    --arg a_sig "$(cat "$1/$linux_aarch64.sig")" --arg a_url "$url/$linux_aarch64" \
-    --arg notes "https://github.com/$REPO/releases/tag/$tag" \
-    --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    '{version: $v, notes: $notes, pub_date: $date, platforms: {
-       "darwin-aarch64": {signature: $sig, url: $url}, "darwin-x86_64": {signature: $sig, url: $url},
-       "linux-x86_64": {signature: $x_sig, url: $x_url},
-       "linux-aarch64": {signature: $a_sig, url: $a_url}}} | select(all(.platforms[]; .signature | test("\\S")))'
-}
 manifest "$DIST" >"$DIST/latest.json"
 sha256() { shasum -a 256 "$DIST/$1" | cut -d ' ' -f 1; }
 sed -e "s/@VERSION@/$version/g" -e "s/@SHA256_X86_64@/$(sha256 "$linux_x86_64")/" \
   -e "s/@SHA256_AARCH64@/$(sha256 "$linux_aarch64")/" scripts/release/install.sh >"$DIST/install.sh"
-assets="$dmg Mesa_universal.dmg Mesa.app.tar.gz Mesa.app.tar.gz.sig $linux install.sh latest.json"
 # shellcheck disable=SC2086 # one word per asset
 (cd "$DIST" && shasum -a 256 $assets >SHA256SUMS)
-
-check_assets() {
-  gh release view "$tag" -R "$REPO" --json isDraft,assets >"$DIST/inventory.json"
-  jq -e --argjson draft "$1" --arg expected "$assets SHA256SUMS" '
-    .isDraft == $draft and ([.assets[] | select(.state == "uploaded" and .size > 0) | .name] | sort)
-      == ($expected | split(" ") | sort)' "$DIST/inventory.json" >/dev/null ||
-    { echo "release: unexpected state or incomplete assets for $tag" >&2; exit 1; }
-}
 
 if [ "$state" != published ]; then
   node scripts/release/notes.mjs "$version" >"$DIST/notes.md"
@@ -79,15 +57,7 @@ if [ "$state" != published ]; then
   gh release edit "$tag" -R "$REPO" --draft=false $channel --notes-file "$DIST/notes.md"
 fi
 
-# A retry must not advertise a public release that lost an asset.
-check_assets false
-# A rerun signs different bytes. Compare the public feed with the public signatures.
-public="$DIST/public"
-gh release download "$tag" -R "$REPO" --pattern latest.json --pattern '*.sig' --dir "$public" --clobber
-manifest "$public" >"$DIST/expected.json"
-jq -es 'length == 2 and (.[0] | del(.pub_date)) == (.[1] | del(.pub_date))' \
-  "$DIST/expected.json" "$public/latest.json" >/dev/null ||
-  { echo "release: invalid public manifest for $tag" >&2; exit 1; }
+check_public
 if [ "$beta" = 1 ]; then
   state=$(release_state)
   test "$state" = published

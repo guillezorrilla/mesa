@@ -8,17 +8,17 @@ set -euo pipefail
 branch="forward-port/$TAG"
 repo=$GITHUB_REPOSITORY
 title="chore(release): carry $TAG back to main"
-body="Review and squash this fix into main. Its release note belongs to $TAG."
+body="Keep this PR in draft until $TAG is published. Review and squash this fix into main. Its release note belongs to $TAG."
 remote_git() { git -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
 
 # A push can succeed even when PR creation fails. Reproduce the original commit
 # on its original parent before trusting either a PR or a branch left behind.
 parent=$(git rev-parse refs/remotes/origin/main)
 existing=$(gh api "repos/$repo/pulls?state=all&base=main&head=${repo%/*}:$branch" \
-  --jq '.[0] | select(.) | [(.merged_at // .state),.number,.html_url] | @tsv')
+  --jq '.[0] | select(.) | [(.draft and .state == "open"),.number,.html_url] | @tsv')
 if [[ -n $existing ]]; then
-  read -r state number url <<< "$existing"
-  [[ $state != closed ]] || { echo "Closed forward port: $url" >&2; exit 1; }
+  read -r draft number url <<< "$existing"
+  [[ $draft == true ]] || { echo "Expected a draft forward port: $url" >&2; exit 1; }
   # Later commits may resolve conflicts. The PR must still contain the original port.
   first=$(gh api "repos/$repo/pulls/$number/commits?per_page=1" --jq '.[0] | [.sha,.parents[0].sha] | @tsv')
   read -r head parent <<< "$first"
@@ -66,9 +66,10 @@ else
   remote_git push origin "$commit:refs/heads/$branch"
 fi
 if [[ -z $existing ]]; then
-  url=$(gh pr create -R "$repo" --base main --head "$branch" --title "$title" --body "$body")
+  url=$(gh pr create -R "$repo" --base main --head "$branch" --draft --title "$title" --body "$body")
   number=${url##*/}
 fi
 [[ $number =~ ^[1-9][0-9]*$ ]]
 echo "identity=$number $commit" >> "$GITHUB_OUTPUT"
+echo "number=$number" >> "$GITHUB_OUTPUT"
 echo "$url"

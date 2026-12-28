@@ -92,6 +92,7 @@ export function hotfixGithub(
         result: 'pass',
       })),
     },
+    'pulls?state=all&head=o%3Afix%2Ftides&per_page=100': [pr],
     [`pulls?state=closed&base=${encodeURIComponent(branch)}`]: [pr],
     [`git/commits/${pr.head.sha}`]: { tree, parents: [{ sha: base }] },
     'pulls/7': { ...pr, merged_by: merger },
@@ -132,6 +133,18 @@ export function hotfixGithub(
     join(fake, 'gh'),
     `#!/bin/sh
 if [ "$1" = auth ]; then echo invented; exit; fi
+if [ "$1" = release ]; then
+  . scripts/release/assets.sh
+  if [ "$2" = view ]; then
+    if [ "$MISSING" = true ]; then assets=""; fi
+    jq -n --arg names "$assets SHA256SUMS" '{isDraft:false,assets:($names|split(" ")|map({name:.,state:"uploaded",size:3}))}'
+  elif [ "$2" = download ]; then
+    mkdir -p "$DIST/public"
+    for f in Mesa.app.tar.gz.sig "$linux_x86_64.sig" "$linux_aarch64.sig"; do echo abc > "$DIST/public/$f"; done
+    manifest "$DIST/public" > "$DIST/public/latest.json"
+  else exit 1; fi
+  exit
+fi
 case "$4" in
   user) echo guillezorrilla ;;
   repos/guillezorrilla/mesa/*) jq -e --arg key "\${4#repos/guillezorrilla/mesa/}" '.[$key]' "$HOME/api.json" ;;

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tempDir, testEnv, testGit } from '@mesa/core/testing';
 import { expect, it } from 'vitest';
@@ -26,6 +26,8 @@ function fixture() {
     git('commit', '-qm', title);
     return git('rev-parse', 'HEAD');
   };
+  const assets = 'scripts/release/assets.sh';
+  copyFileSync(assets, join(dir, assets));
   write('scripts/release/hotfix.mjs', '// supports hotfixes');
   write('changes/README.md', 'Change files');
   write('CHANGELOG.md', '# Changelog\n\n## 2.3.4 - 2026-01-01\n');
@@ -77,6 +79,8 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   expect(run(['prepare.mjs', '--check']).stdout.trim()).toBe('new');
   const original = 'b'.repeat(40);
   const port = {
+    number: 42,
+    draft: true,
     state: 'open',
     base: { ref: 'main' },
     head: { ref: 'forward-port/v2.3.5', repo: { full_name: 'guillezorrilla/mesa' } },
@@ -98,12 +102,25 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
     tags.map(({ name }) => ({ tag_name: name, draft: false, prerelease: false })),
   ];
   responses['releases/latest'] = { tag_name: 'v2.3.5' };
+  port.state = 'open';
+  port.draft = false;
+  responses['releases/tags/v2.3.5'] = { body: `<!-- mesa-forward-port 42 ${original} -->` };
+  expect(run(['prepare.mjs'], { MISSING: 'true' }).stderr).toContain('incomplete assets');
   const dispatch = run(['prepare.mjs'], { GITHUB_OUTPUT: outputs });
   expect(dispatch.status, dispatch.stderr).toBe(0);
   expect(readFileSync(outputs, 'utf8')).toBe('published=true\n');
+  port.draft = true;
+  const recheck = run(['prepare.mjs', '--check'], { GITHUB_OUTPUT: outputs });
+  expect(recheck.stdout.trim(), recheck.stderr).toBe('published');
+  expect(readFileSync(outputs, 'utf8')).toContain('pending=42');
   responses['releases/latest'] = { tag_name: stable };
   responses['releases?per_page=100'] = [[{ tag_name: stable, draft: false, prerelease: false }]];
   expect(check()).toBe(7);
+  const source = 'pulls?state=all&head=o%3Afix%2Ftides&per_page=100';
+  const siblings = responses[source] as unknown[];
+  siblings.push({ number: 9, created_at: '2026-01-01' });
+  expect(check).toThrow(/successful verify/);
+  siblings.pop();
   merger.login = 'someone';
   expect(check).toThrow(/owner must squash/);
   merger.login = 'guillezorrilla';
@@ -197,14 +214,16 @@ esac`,
   expect(git('rev-parse', 'origin/forward-port/v2.3.5')).toBe(target);
   expect(result.status, result.stderr).toBe(0);
   expect(readFileSync(join(tools, 'calls'), 'utf8')).toContain(
-    'pr create -R o/r --base main --head forward-port/v2.3.5',
+    'pr create -R o/r --base main --head forward-port/v2.3.5 --draft',
   );
   expect(git('diff', '--name-only', 'main', 'origin/forward-port/v2.3.5')).toBe(
     'apps/desktop/src/tide.ts\nrust/crates/tide/src/lib.rs\nrust/crates/tide/tests/tides.rs',
   );
   expect(git('rev-parse', 'HEAD')).toBe(sha);
   expect(git('diff', '--cached')).toBe('');
-  expect(readFileSync(join(tools, 'outputs'), 'utf8').trim()).toBe('identity=42 ' + target);
+  expect(readFileSync(join(tools, 'outputs'), 'utf8').trim()).toBe(
+    'identity=42 ' + target + '\nnumber=42',
+  );
   const resolution = git(
     'commit-tree',
     target + '^{tree}',
@@ -217,7 +236,7 @@ esac`,
   );
   git('push', 'origin', resolution + ':refs/heads/forward-port/v2.3.5');
   const retry = port('v2.3.5', {
-    EXISTING: 'open 42 link',
+    EXISTING: 'true 42 link',
     FIRST: `${target} ${git('rev-parse', 'main')}`,
   });
   expect(retry.stdout.trim(), retry.stderr).toBe('link');

@@ -1,7 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { changelog, git, onMain } from './notes.mjs';
-import { checkPort, fresh, sourceFor, version } from './release.mjs';
+import { checkPort, fresh, publishedPort, sourceFor, version } from './release.mjs';
 import { api, catalog, commit, owner, repo } from './remote.mjs';
 import { nextTag, parseTag } from './versions.mjs';
 
@@ -42,7 +43,7 @@ function tagged(prepare) {
       throw Error('Superseded Release run. Dispatch a new run from the current tag.');
   }
   const isolated = !onMain(sha);
-  if (prepare && isolated && remote.releases.get(tag) === 'published') {
+  if (isolated && remote.releases.get(tag) === 'published') {
     // Dispatching a finished hotfix must never sign again or open another port.
     const previous = remote.published.findLast((t) => t !== tag && !t.includes('-'));
     if (
@@ -52,12 +53,26 @@ function tagged(prepare) {
       git('show', '-s', '--format=%P', sha) !== remote.tags.get(previous)
     )
       throw Error('Inconsistent published hotfix');
-    appendFileSync(process.env.GITHUB_OUTPUT, 'published=true\n');
-    console.log(`${tag} is already published`);
-    return;
+    const port = checkPort(tag, publishedPort(tag));
+    mkdirSync('release/public-check', { recursive: true });
+    execFileSync('sh', ['-ec', '. scripts/release/assets.sh; check_public'], {
+      env: { ...process.env, REPO: repo, tag, version: tag.slice(1), DIST: 'release/public-check' },
+    });
+    if (process.env.GITHUB_OUTPUT) {
+      appendFileSync(process.env.GITHUB_OUTPUT, 'published=true\n');
+      if (port.draft) appendFileSync(process.env.GITHUB_OUTPUT, `pending=${port.number}\n`);
+    }
+    if (prepare && port.draft)
+      console.warn(`Published. Mark forward port #${port.number} ready for review.`);
+    return 'published';
   }
   sourceFor(remote, sha, tag, isolated, false);
-  if (isolated && process.env.FORWARD_PORT !== undefined) checkPort(tag, process.env.FORWARD_PORT);
+  if (
+    isolated &&
+    process.env.FORWARD_PORT !== undefined &&
+    !checkPort(tag, process.env.FORWARD_PORT).draft
+  )
+    throw Error('Keep the forward port in draft until publication');
   const digest = 'release/inputs/history.sha256';
   if (prepare) {
     if (process.env.GITHUB_OUTPUT)

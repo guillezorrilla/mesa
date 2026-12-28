@@ -178,12 +178,14 @@ jobs:
           test "$(lipo -archs mesa-desktop)" = "x86_64 arm64"
           chmod +x mesa-desktop
       - name: Recheck the approved tag before using any release secrets
+        id: recheck
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/release/prepare.mjs --check
       # GitHub lets only the owner create a release on a protected v* tag, and Actions cannot
       # bypass a personal repo's ruleset, so publishing uses the owner's token (docs/release.md).
       - name: Check the publish token
+        if: steps.recheck.outputs.published != 'true'
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
@@ -193,11 +195,12 @@ jobs:
           fi
       - name: Open the reviewed fix against main
         id: port
-        if: needs.prepare.outputs.hotfix == 'true'
+        if: needs.prepare.outputs.hotfix == 'true' && steps.recheck.outputs.published != 'true'
         env:
           GH_TOKEN: ${{ secrets.FORWARD_PORT_TOKEN }}
         run: bash scripts/release/forward-port.sh
       - name: Build, sign and notarise
+        if: steps.recheck.outputs.published != 'true'
         run: pnpm release:build --prebuilt-desktop
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -212,17 +215,25 @@ jobs:
           MESA_GOOGLE_CLIENT_SECRET: ${{ secrets.MESA_GOOGLE_CLIENT_SECRET }}
           MESA_MICROSOFT_CLIENT_ID: ${{ secrets.MESA_MICROSOFT_CLIENT_ID }}
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.recheck.outputs.published != 'true'
         with:
           subject-path: |
             release/dist/Mesa_*_universal.dmg
             release/dist/Mesa.app.tar.gz
             release/dist/Mesa_*_linux_*.gz
       - name: Publish
+        if: steps.recheck.outputs.published != 'true'
         run: pnpm release:publish
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           RELEASE_READ_TOKEN: ${{ github.token }}
           FORWARD_PORT: ${{ steps.port.outputs.identity }}
+      - name: Request review only after the hotfix is public
+        if: steps.port.outputs.number || steps.recheck.outputs.pending
+        env:
+          GH_TOKEN: ${{ secrets.FORWARD_PORT_TOKEN }}
+          PORT: ${{ steps.port.outputs.number || steps.recheck.outputs.pending }}
+        run: gh pr ready "$PORT" -R "$GITHUB_REPOSITORY"
       - name: Delete the signing keychain and the API key
         if: always()
         run: |
