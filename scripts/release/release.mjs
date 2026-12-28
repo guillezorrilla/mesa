@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { verifyHotfix } from './hotfix.mjs';
 import { changelog, git, onMain, published } from './notes.mjs';
-import { api, catalog, commit, createTag, main, owner, repo, verified } from './remote.mjs';
+import { api, catalog, commit, createTag, main, repo, verified } from './remote.mjs';
 import { compare, nextTag } from './versions.mjs';
 
 export function fresh({ tags, releases }, tag, creating) {
@@ -15,18 +15,21 @@ export function version(...args) {
   execFileSync('sh', ['scripts/release/version.sh', ...args], { stdio: 'inherit' });
 }
 
-function carriedBack(tag, sha) {
-  const head = `${owner}:forward-port/${tag}`;
-  const pulls = api(`pulls?state=closed&base=main&head=${encodeURIComponent(head)}`);
-  const port = pulls.find(
-    (p) =>
-      p.merged_at &&
-      p.head.repo?.full_name === repo &&
-      p.head.ref === `forward-port/${tag}` &&
-      p.base.ref === 'main',
-  );
-  if (!port || !onMain(commit(port.merge_commit_sha), sha))
-    throw Error(`Merge the forward port for ${tag} into main before releasing ${sha}`);
+// Bind the release to the original PR and first commit. A branch name can be reused.
+export function checkPort(tag, identity, mainSha) {
+  const [, number, original] = /^(\d+) ([0-9a-f]{40})$/.exec(identity) ?? [];
+  if (!number) throw Error(`Missing forward port identity for ${tag}`);
+  const port = api(`pulls/${number}`);
+  if (
+    port.head.repo?.full_name !== repo ||
+    port.head.ref !== `forward-port/${tag}` ||
+    port.base.ref !== 'main' ||
+    (!port.merged_at && port.state !== 'open') ||
+    api(`pulls/${number}/commits?per_page=1`)[0]?.sha !== original
+  )
+    throw Error(`Invalid forward port #${number} for ${tag}`);
+  if (mainSha && (!port.merged_at || !onMain(commit(port.merge_commit_sha), mainSha)))
+    throw Error(`Merge forward port #${number} for ${tag} before releasing ${mainSha}`);
 }
 
 export function sourceFor(remote, sha, tag, isolated, local) {
@@ -35,7 +38,9 @@ export function sourceFor(remote, sha, tag, isolated, local) {
     // Since the last main publication, each isolated fix needs its reviewed port.
     for (const previous of remote.published.toReversed()) {
       if (onMain(remote.tags.get(previous), sha)) break;
-      carriedBack(previous, sha);
+      const { body } = api(`releases/tags/${previous}`);
+      const identity = body?.trimEnd().match(/<!-- mesa-forward-port (.+) -->$/)?.[1];
+      checkPort(previous, identity, sha);
     }
     return 'main';
   }

@@ -112,6 +112,7 @@ function reviewed(api, pr, approvals) {
         r.head_branch === pr.head.ref &&
         r.head_repository?.full_name === pr.head.repo.full_name &&
         Date.parse(r.created_at) >= Date.parse(pr.created_at) &&
+        Date.parse(r.created_at) <= Date.parse(pr.merged_at) &&
         (!r.pull_requests.length || r.pull_requests.some((p) => p.number === pr.number)),
     );
     if (
@@ -124,6 +125,7 @@ function reviewed(api, pr, approvals) {
           j.name === name &&
           j.conclusion === 'success' &&
           j.head_sha === pr.head.sha &&
+          Date.parse(j.completed_at) >= Date.parse(pr.created_at) &&
           Date.parse(j.completed_at) <= Date.parse(pr.merged_at),
       )
     )

@@ -83,7 +83,10 @@ can check active rules, the merged PR, the owner merge, review record, approvals
 can inspect the private bypass list and merge rule suite before tagging.
 
 The approved workflow opens a PR before signing, so a failed port stops publication.
-The next release from main checks that the PR merged and its merge is in the release.
+Keep the hidden `mesa-forward-port` comment at the end of the GitHub release notes.
+It pins the PR number and original commit. The next release from main checks that
+this exact PR merged and its merge is in the release. Add conflict resolutions as
+new commits so retries can still verify the first commit.
 Review the automated `forward-port/vX.Y.Z` PR to main. Resolve any conflicts there
 and squash it through normal checks. It carries only the fix. Its note belongs to
 the hotfix section already in published history. Do not add a duplicate change file.

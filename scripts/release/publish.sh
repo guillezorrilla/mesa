@@ -21,7 +21,7 @@ done
 xcrun stapler validate -q "$DIST/$dmg" ||
   { echo "release: $dmg is not notarised; run pnpm release:sign" >&2; exit 1; }
 # The publishing token is Contents-only. Check Actions and reviews with the job token.
-release_state() { GH_TOKEN="${RELEASE_READ_TOKEN:?}" node scripts/release/prepare.mjs --check; }
+release_state() { FORWARD_PORT="${FORWARD_PORT:-}" GH_TOKEN="${RELEASE_READ_TOKEN:?}" node scripts/release/prepare.mjs --check; }
 git fetch -q --no-tags origin refs/heads/main:refs/remotes/origin/main
 state=$(release_state)
 if [ "$beta" = 1 ]; then
@@ -50,6 +50,9 @@ assets="$dmg Mesa_universal.dmg Mesa.app.tar.gz Mesa.app.tar.gz.sig $linux insta
 
 if [ "$state" != published ]; then
   node scripts/release/notes.mjs "$version" >"$DIST/notes.md"
+  if [ -n "${FORWARD_PORT:-}" ]; then
+    printf '\n<!-- mesa-forward-port %s -->\n' "$FORWARD_PORT" >>"$DIST/notes.md"
+  fi
   if [ "$state" = new ]; then
     gh release create "$tag" -R "$REPO" --verify-tag --draft --target "$GITHUB_SHA" \
       --title "Mesa $version" --notes-file "$DIST/notes.md"

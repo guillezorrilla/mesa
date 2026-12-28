@@ -101,6 +101,17 @@ export function hotfixGithub(
     responses[`actions/workflows/${workflow}/runs?event=pull_request&head_sha=${pr.head.sha}`] = {
       workflow_runs: [
         {
+          id: 500,
+          head_sha: pr.head.sha,
+          pull_requests: [],
+          created_at: '2026-01-03',
+          head_branch: pr.head.ref,
+          head_repository: pr.head.repo,
+          event: 'pull_request',
+          status: 'completed',
+          conclusion: 'failure',
+        },
+        {
           id: index,
           head_sha: pr.head.sha,
           pull_requests: [],

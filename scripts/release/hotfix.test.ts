@@ -75,6 +75,18 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   const prepared = run(['prepare.mjs']);
   expect(prepared.status, prepared.stderr).toBe(0);
   expect(run(['prepare.mjs', '--check']).stdout.trim()).toBe('new');
+  const original = 'b'.repeat(40);
+  const port = {
+    state: 'open',
+    base: { ref: 'main' },
+    head: { ref: 'forward-port/v2.3.5', repo: { full_name: 'guillezorrilla/mesa' } },
+  };
+  responses['pulls/42'] = port;
+  responses['pulls/42/commits?per_page=1'] = [{ sha: original }];
+  const publish = () => run(['prepare.mjs', '--check'], { FORWARD_PORT: '42 ' + original });
+  expect(publish().stdout.trim()).toBe('new');
+  port.state = 'closed';
+  expect(publish().stderr).toContain('Invalid forward port #42');
   expect(run(['prepare.mjs'], { GITHUB_RUN_NUMBER: '20' }).status).not.toBe(0);
   tags[1].name = 'v2.4.0';
   expect(run(['prepare.mjs'], { TAG: 'v2.4.0', GITHUB_REF: 'refs/tags/v2.4.0' }).stderr).toContain(
@@ -152,8 +164,9 @@ it('opens a main PR on a fake remote with the fix alone and leaves the tagged ch
 echo "$*" >> "$TMPDIR/calls"
 case "$2" in
   user) echo guillezorrilla ;;
+  */commits*) echo "$FIRST" ;;
   */pulls*) echo "$EXISTING" ;;
-  create) exit "\${FAIL_CREATE:-0}" ;;
+  create) echo https://github.com/o/r/pull/42; exit "\${FAIL_CREATE:-0}" ;;
 esac`,
     { mode: 0o755 },
   );
@@ -165,6 +178,7 @@ esac`,
         ...testEnv,
         PATH: `${tools}:${testEnv.PATH}`,
         TMPDIR: tools,
+        GITHUB_OUTPUT: join(tools, 'outputs'),
         TAG: tag,
         GITHUB_REF: 'refs/tags/' + tag,
         GITHUB_SHA: git('rev-parse', 'HEAD'),
@@ -190,9 +204,21 @@ esac`,
   );
   expect(git('rev-parse', 'HEAD')).toBe(sha);
   expect(git('diff', '--cached')).toBe('');
-  git('update-ref', 'refs/remotes/origin/main', target);
+  expect(readFileSync(join(tools, 'outputs'), 'utf8').trim()).toBe('identity=42 ' + target);
+  const resolution = git(
+    'commit-tree',
+    target + '^{tree}',
+    '-p',
+    target,
+    '-p',
+    moved,
+    '-m',
+    'resolved',
+  );
+  git('push', 'origin', resolution + ':refs/heads/forward-port/v2.3.5');
   const retry = port('v2.3.5', {
-    EXISTING: `open ${target} link`,
+    EXISTING: 'open 42 link',
+    FIRST: `${target} ${git('rev-parse', 'main')}`,
   });
   expect(retry.stdout.trim(), retry.stderr).toBe('link');
   expect(readFileSync(join(tools, 'calls'), 'utf8').match(/pr create/g)).toHaveLength(2);
@@ -213,7 +239,7 @@ esac`,
   expect(git('show', 'origin/forward-port/v2.3.6:apps/desktop/src/tide.ts')).toBe(
     'first\nfixed again',
   );
-  const wrong = git('commit-tree', target + '^{tree}', '-p', target, '-m', 'unrelated commit');
+  const wrong = git('commit-tree', target + '^{tree}', '-p', resolution, '-m', 'unrelated commit');
   git('push', 'origin', wrong + ':refs/heads/forward-port/v2.3.5');
   git('switch', '-q', '--detach', 'v2.3.5');
   expect(port('v2.3.5').status).not.toBe(0);

@@ -192,6 +192,7 @@ jobs:
             exit 1
           fi
       - name: Open the reviewed fix against main
+        id: port
         if: needs.prepare.outputs.hotfix == 'true'
         env:
           GH_TOKEN: ${{ secrets.FORWARD_PORT_TOKEN }}
@@ -221,6 +222,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           RELEASE_READ_TOKEN: ${{ github.token }}
+          FORWARD_PORT: ${{ steps.port.outputs.identity }}
       - name: Delete the signing keychain and the API key
         if: always()
         run: |

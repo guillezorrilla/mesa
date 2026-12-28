@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { changelog, git, onMain } from './notes.mjs';
-import { fresh, version, sourceFor } from './release.mjs';
+import { checkPort, fresh, sourceFor, version } from './release.mjs';
 import { api, catalog, commit, owner, repo } from './remote.mjs';
 import { nextTag, parseTag } from './versions.mjs';
 
@@ -57,6 +57,7 @@ function tagged(prepare) {
     return;
   }
   sourceFor(remote, sha, tag, isolated, false);
+  if (isolated && process.env.FORWARD_PORT !== undefined) checkPort(tag, process.env.FORWARD_PORT);
   const digest = 'release/inputs/history.sha256';
   if (prepare) {
     if (process.env.GITHUB_OUTPUT)

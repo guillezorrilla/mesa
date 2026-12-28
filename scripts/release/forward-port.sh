@@ -15,17 +15,23 @@ remote_git() { git -c credential.helper= -c credential.helper='!gh auth git-cred
 # on its original parent before trusting either a PR or a branch left behind.
 parent=$(git rev-parse refs/remotes/origin/main)
 existing=$(gh api "repos/$repo/pulls?state=all&base=main&head=${repo%/*}:$branch" \
-  --jq '.[0] | select(.) | [(.merged_at // .state),.head.sha,.html_url] | @tsv')
+  --jq '.[0] | select(.) | [(.merged_at // .state),.number,.html_url] | @tsv')
 if [[ -n $existing ]]; then
-  read -r state head url <<< "$existing"
+  read -r state number url <<< "$existing"
   [[ $state != closed ]] || { echo "Closed forward port: $url" >&2; exit 1; }
+  # Later commits may resolve conflicts. The PR must still contain the original port.
+  first=$(gh api "repos/$repo/pulls/$number/commits?per_page=1" --jq '.[0] | [.sha,.parents[0].sha] | @tsv')
+  read -r head parent <<< "$first"
+  [[ $head =~ ^[0-9a-f]{40}$ ]]
 else
   head=$(remote_git ls-remote --refs origin "refs/heads/$branch" | cut -f1)
+  if [[ -n $head ]]; then
+    [[ $head =~ ^[0-9a-f]{40}$ ]]
+    git cat-file -e "$head^{commit}" 2>/dev/null || remote_git fetch --no-tags origin "$head"
+    parent=$(git show -s --format=%P "$head")
+  fi
 fi
 if [[ -n $head ]]; then
-  [[ $head =~ ^[0-9a-f]{40}$ ]]
-  git cat-file -e "$head^{commit}" 2>/dev/null || remote_git fetch --no-tags origin "$head"
-  parent=$(git show -s --format=%P "$head")
   [[ $parent =~ ^[0-9a-f]{40}$ ]]
   git merge-base --is-ancestor "$parent" refs/remotes/origin/main
 fi
@@ -56,8 +62,13 @@ export GIT_AUTHOR_DATE GIT_COMMITTER_DATE=$GIT_AUTHOR_DATE
 commit=$(git commit-tree "$tree" -p "$parent" -m "$title")
 if [[ -n $head ]]; then
   [[ $head == "$commit" ]] || { echo "Unexpected commit on $branch" >&2; exit 1; }
-  if [[ -n $existing ]]; then echo "$url"; exit 0; fi
 else
   remote_git push origin "$commit:refs/heads/$branch"
 fi
-gh pr create -R "$repo" --base main --head "$branch" --title "$title" --body "$body"
+if [[ -z $existing ]]; then
+  url=$(gh pr create -R "$repo" --base main --head "$branch" --title "$title" --body "$body")
+  number=${url##*/}
+fi
+[[ $number =~ ^[1-9][0-9]*$ ]]
+echo "identity=$number $commit" >> "$GITHUB_OUTPUT"
+echo "$url"
