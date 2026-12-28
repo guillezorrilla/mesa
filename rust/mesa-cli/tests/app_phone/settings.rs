@@ -141,7 +141,13 @@ fn phone_restarts_only_an_idle_terminal_on_an_offered_model() {
     let thread = "01a27c19-5f92-7100-adb6-05484cabc3f9";
     live.tool(
         "codex",
-        r#"printf '%s\n' "$@" > "$HOME/argv"; exec sleep 60"#,
+        r#"if [ "$1" = "--version" ]; then
+  if [ -f "$HOME/during-probe" ]; then
+    cat "$HOME/during-probe" > "$HOME/.mesa/default/sessions/events/tide1234.jsonl"
+  fi
+  echo "codex 1.0"; exit 0
+fi
+printf '%s\n' "$@" > "$HOME/argv"; exec sleep 60"#,
     );
     live.write(".codex/models_cache.json",r#"{"models":[{"slug":"gpt-9-tern","visibility":"list"},{"slug":"gpt-9-gull","visibility":"list","display_name":"Gull"}]}"#);
     let window = live.window("exec sleep 60");
@@ -157,7 +163,7 @@ fn phone_restarts_only_an_idle_terminal_on_an_offered_model() {
         .status
         .success()
     );
-    let mut record = json!({"agent":"codex","agentSessionId":thread,"model":"gpt-9-tern",
+    let mut record = json!({"agent":"codex","agentSessionId":thread,"model":"gpt-9-tern","effort":"xhigh",
         "tmux":{"socket":"mesa","session":"mesa","window":window}});
     live.session(ID, record.clone());
     let mut phone = Phone::connect(&live);
@@ -184,10 +190,34 @@ fn phone_restarts_only_an_idle_terminal_on_an_offered_model() {
     let mut stale = change.clone();
     stale["since"] = json!("2026-01-01T09:00:00.000Z");
     assert!(phone.response(stale)["error"].is_string());
+    let events = format!(".mesa/default/sessions/events/{ID}.jsonl");
+    for event in ["SessionIdentityAmbiguous", "SessionIdentityChanged"] {
+        live.write(
+            &events,
+            &json!({"event":event,"at":"2026-01-01T10:00:01.000Z"}).to_string(),
+        );
+        assert!(phone.response(change.clone())["error"].is_string());
+    }
+    live.write(&events, "");
+    live.write(
+        "during-probe",
+        r#"{"event":"UserPromptSubmit","at":"2026-01-01T10:00:02.000Z"}"#,
+    );
+    let refused = phone.response(change.clone());
+    assert!(
+        refused["error"]
+            .as_str()
+            .is_some_and(|s| s.contains("new activity")),
+        "{refused}"
+    );
+    assert!(!live.home.join("argv").exists());
+    live.write("during-probe", "");
+    live.write(&events, "");
     let changed = phone.call(change.clone());
     assert!(phone.response(change)["error"].is_string());
     assert_eq!(changed["model"], "gpt-9-gull", "{changed}");
     let argv = crate::common::bots::once(&live, "argv", thread);
+    assert!(!argv.contains("xhigh"), "{argv}");
     assert!(
         argv.contains("-m\ngpt-9-gull\n") && argv.contains(&format!("resume\n{thread}")),
         "{argv}"

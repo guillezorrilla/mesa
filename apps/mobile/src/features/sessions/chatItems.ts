@@ -33,7 +33,7 @@ const opensGroup = (item: Omit<ChatItem, 'first'>, last?: Omit<ChatItem, 'first'
 type Reply = PhoneDetail['replies'][number];
 
 /** Codex appends private memory references after its answer. Leave examples and code alone. */
-function replySegments(reply: Reply) {
+export function replySegments(reply: Reply) {
   const last = reply.segments.at(-1);
   if (reply.from !== 'agent' || !last || last.code) return reply.segments;
   const start = last.text.lastIndexOf('<oai-mem-citation>');

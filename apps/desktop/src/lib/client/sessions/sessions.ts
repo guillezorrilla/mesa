@@ -116,6 +116,10 @@ export const sessionsCommands = {
     ({ id, keys }) => ['sessions', 'config', '--', id, ...keys],
   ),
   /** Its model and effort changed while it runs, once the agent confirms. */
+  'sessions.restartModel': commandWith<
+    { id: string; model: string; since: string },
+    { model: string }
+  >(({ id, model, since }) => ['sessions', 'model', `--restart-since=${since}`, '--', id, model]),
   'sessions.model': commandWith<
     { id: string; model?: string; effort?: string },
     Recorded<SessionControls>

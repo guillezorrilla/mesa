@@ -64,37 +64,8 @@ fn session_id(record: &Map<String, Value>) -> Option<&str> {
         .filter(|s| !s.is_empty())
 }
 
-/// Resume only the same idle Terminal conversation the phone asked about.
-pub(crate) fn restart_model(call: &Call, row: &Value, model: &str) -> Result<(), Failure> {
-    let ctx = Ctx::new(call, crate::profile::config::opened(call)?)
-        .ok_or_else(|| Failure::internal("cannot find mesa's own path or HOME"))?;
-    let id = row["id"].as_str().unwrap_or_default();
-    let found = crate::sessions::record::store::record(Path::new(&ctx.sessions), id)?;
-    if found.get("agent") != row.get("agent")
-        || session_id(&found).is_none()
-        || found.get("agentSessionId") != row.get("agentSessionId")
-        || found.get("view").is_some_and(|v| v != "terminal")
-        || found.contains_key("archivedAt")
-        || found.contains_key("backgroundId")
-        || row["lastState"]["state"] != "idle"
-        || found
-            .get("lastState")
-            .is_none_or(|state| state["state"] != "idle" || state["at"] != row["lastState"]["at"])
-    {
-        return Err(Failure::usage(
-            "Wait for the Terminal session to be idle and refresh its controls.",
-        ));
-    }
-    if let Some(why) =
-        agents::session_model_refusal(row["agent"].as_str().unwrap_or_default(), Some(model), None)
-    {
-        return Err(Failure::usage(why));
-    }
-    switch(call, &ctx, found, "terminal", false, Some(model)).map(|_| ())
-}
-
 /// `switchView` of record `found` to view `to`.
-fn switch(
+pub(super) fn switch(
     call: &Call,
     ctx: &Ctx,
     found: Map<String, Value>,
@@ -241,6 +212,7 @@ fn switch(
             if marker.is_none_or(|m| m["at"] != at) || current != found {
                 return Err(refuse("changed during the restart. Refresh its controls."));
             }
+            super::terminal_model::check_live(call, &found, true)?;
             // Never type /exit into a remote composer that may contain an unsent draft.
             let target = (
                 r["tmux"]["session"].as_str().unwrap_or_default(),
@@ -274,6 +246,8 @@ fn switch(
             super::restart::prepare(ctx, &found, current, &folder);
             if let Some(model) = model {
                 current.insert("model".into(), json!(model));
+                // Terminal catalogues do not guarantee the old effort on another model.
+                current.shift_remove("effort");
             }
             // Idle from now, as after a wake: the new process's hooks speak next.
             let mut state = current["lastState"].clone();

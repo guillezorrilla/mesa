@@ -3,7 +3,8 @@ Usage: mesa sessions model <session> [model] [flags]
 Change a Structured session's model and effort while it runs: Claude Code and Antigravity confirm at once, Codex takes them from its next turn
 
 Flags:
-  --effort <string>  The effort level, one of the agent's
+  --effort <string>         The effort level, one of the agent's
+  --restart-since <string>  Confirm restarting an idle Terminal agent at its lastState.at timestamp with the new model's default effort. Unsent Terminal input is lost
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

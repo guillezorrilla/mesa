@@ -17,7 +17,7 @@ export function ModelBar({
   settings: ReturnType<typeof useModelSettings>;
 }) {
   const { result, error, ask, pending } = settings;
-  if (pending) return <BusyLine label="Checking model and effort..." />;
+  if (pending) return <BusyLine label="Checking model..." />;
   if (error)
     return (
       <View className="flex-row items-center gap-2">
@@ -38,7 +38,7 @@ export function ModelBar({
       return Alert.alert('Wait for the agent to finish', 'You can change the model between turns.');
     Alert.alert(
       `Resume with ${modelChoiceLabel(result, value)}?`,
-      'Mesa will restart the agent in the same Terminal conversation. Unsent text in the Mac terminal will be lost.',
+      "Mesa will restart the agent in this conversation with the new model's default effort. Unsent text in the Mac terminal will be lost.",
       [
         { text: 'Cancel', style: 'cancel' },
         {

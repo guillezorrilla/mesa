@@ -37,7 +37,7 @@ export function SessionView({
   const turn = detail?.settings
     ? [id, detail.row.state, detail.row.since, detail.replies[0]?.at].join('/')
     : detail?.terminalModel
-      ? [id, detail.row.agent, detail.row.since].join('/')
+      ? [id, detail.row.agent, detail.row.state === 'idle' ? detail.row.since : 'busy'].join('/')
       : undefined;
   const needsPhotoUpdate =
     !detail?.photos && (row?.agent === 'codex' || row?.agent === 'antigravity');

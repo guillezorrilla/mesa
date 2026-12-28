@@ -20,6 +20,7 @@ import { useCommand } from '@/lib/calls/useCommand';
 export function AgentSwitcher(props: {
   row: ManagedRow;
   disabled: boolean;
+  onModel: () => void;
   onSwap: (agent: Agent) => void;
   onHandoff: (agent: Agent) => void;
 }) {
@@ -50,6 +51,11 @@ export function AgentSwitcher(props: {
           </span>
           <Check aria-hidden className="ml-auto size-4 text-primary" />
         </DropdownMenuItem>
+        {row.view !== 'structured' && row.agentSessionId && row.lastState.state === 'idle' ? (
+          <DropdownMenuItem className="text-xs" onSelect={props.onModel}>
+            Change Terminal model...
+          </DropdownMenuItem>
+        ) : null}
         {AGENT_NAMES.filter((agent) => agent !== row.agent).map((agent) =>
           !agents.data?.[agent]?.installed ? (
             <DropdownMenuItem key={agent} disabled className="text-xs">

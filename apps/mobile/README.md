@@ -17,7 +17,7 @@ To pair with a Mac, run a local broker (`pnpm -C apps/broker exec wrangler dev`)
 
 ## Model picker
 
-Chat view uses the running agent's model and effort controls. In Terminal view, the Mac offers models for a live agent with a saved conversation ID. Changing the model requires an idle session and confirmation on the phone. Mesa restarts the agent in the same terminal and resumes the conversation. Any unsent text in the Mac terminal is lost. A plain shell has no model picker.
+Chat view uses the running agent's model and effort controls. In Terminal view, the Mac offers models for a live agent with a saved conversation ID. Changing the model requires an idle session and confirmation on the phone. Mesa restarts the agent in the same terminal and resumes the conversation with the new model's default effort. Any unsent text in the Mac terminal is lost. A plain shell has no model picker.
 
 ## Code shape
 

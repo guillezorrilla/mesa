@@ -3759,11 +3759,12 @@ Show the current value of each Claude Code /config key named, as the session's f
 
 Example: `mesa sessions config a1b2c3d4 verbose theme`
 
-### `mesa sessions model <session> [model] [--effort <string>]`
+### `mesa sessions model <session> [model] [--effort <string>] [--restart-since <string>]`
 
 Change a Structured session's model and effort while it runs: Claude Code and Antigravity confirm at once, Codex takes them from its next turn
 
 - `--effort <string>`: The effort level, one of the agent's
+- `--restart-since <string>`: Confirm restarting an idle Terminal agent at its lastState.at timestamp with the new model's default effort. Unsent Terminal input is lost
 
 Example: `mesa sessions model a1b2c3d4 opus --effort high`
 

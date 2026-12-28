@@ -75,7 +75,9 @@ fn page(messages: &[Value], query: &str, before: Option<usize>, offset: Option<u
 /// The same message fields as desktop Chat's rowText, including folded work.
 fn words(message: &Value) -> String {
     let mut parts = Vec::new();
-    parts.extend(message["text"].as_str());
+    if message["text"].is_string() {
+        parts.push(super::detail::visible_text(message));
+    }
     parts.extend(message["output"].as_str());
     for step in message["steps"].as_array().into_iter().flatten() {
         parts.extend(step["thinking"].as_str().or_else(|| step["line"].as_str()));

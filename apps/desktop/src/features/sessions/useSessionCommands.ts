@@ -81,6 +81,17 @@ export function useSessionCommands({
       closeDialog();
       return warningOf(done);
     });
+  const restartModel = (row: ManagedRow, model: string) =>
+    act(async () => {
+      const done = await run('sessions.restartModel', {
+        id: row.id,
+        model,
+        since: row.lastState.at,
+      });
+      if (!done) return undefined;
+      closeDialog();
+      return said(`Resumed with ${done.model}`);
+    });
   const swap = (id: string, agent: Agent) =>
     act(async () => {
       const swapped = await run('sessions.swap', { id, agent });
@@ -294,6 +305,7 @@ export function useSessionCommands({
     forceStart,
     adopt,
     handoff,
+    restartModel,
     swap,
     fork,
     saveDependency,
