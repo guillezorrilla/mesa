@@ -25,7 +25,7 @@ function fixture() {
   write('scripts/release/version.sh', 'exit 0');
   const base = commit('stable');
   git('tag', stable);
-  write('changes/main-only.md','---\ntype: added\n---\nUnreleased feature.');
+  write('changes/main-only.md', '---\ntype: added\n---\nUnreleased feature.');
   commit('next feature');
   git('update-ref', 'refs/remotes/origin/main', 'main');
   git('switch', '-qc', branch, stable);
@@ -40,7 +40,8 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   const pr = {
     number: 7,
     title: 'fix(app): tides',
-    created_at: '2025-12-31', merged_at: '2026-01-02',
+    created_at: '2025-12-31',
+    merged_at: '2026-01-02',
     merge_commit_sha: sha,
     base: { ref: branch },
     head: { sha: 'a'.repeat(40), ref: 'fix/tides', repo: { full_name: 'o/r' } },
@@ -93,6 +94,13 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
     'releases/latest': { tag_name: stable },
     [`git/ref/heads/${branch}`]: ref,
     [`rules/branches/${encodeURIComponent(branch)}`]: rules,
+    'rulesets?per_page=100': [{ name: 'release tags', id: 2, target: 'tag' }],
+    'rulesets/2': {
+      enforcement: 'active',
+      conditions: { ref_name: { include: ['refs/tags/v*'], exclude: [] } },
+      bypass_actors: [{ actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' }],
+      rules: ['creation', 'update', 'deletion'].map((type) => ({ type })),
+    },
     'rulesets/1': { enforcement: 'active', bypass_actors: [] },
     [`rulesets/rule-suites?ref=${encodeURIComponent(suite.ref)}&time_period=month`]: [suite],
     'rulesets/rule-suites/9': {
@@ -113,7 +121,10 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
         {
           id: index,
           head_sha: pr.head.sha,
-          pull_requests: [], created_at: '2026-01-01', head_branch: pr.head.ref, head_repository: pr.head.repo,
+          pull_requests: [],
+          created_at: '2026-01-01',
+          head_branch: pr.head.ref,
+          head_repository: pr.head.repo,
           event: 'pull_request',
           status: 'completed',
           conclusion: 'success',
@@ -125,13 +136,17 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   const api = (path: string) => responses[path];
   const check = (owner = true) => verifyHotfix({ git, api, stable, base, sha, owner });
   const fake = tempDir();
-  writeFileSync(join(fake, 'gh'), `#!/bin/sh
+  writeFileSync(
+    join(fake, 'gh'),
+    `#!/bin/sh
 if [ "$1" = auth ]; then echo invented; exit; fi
 case "$4" in
   user) echo guillezorrilla ;;
   repos/guillezorrilla/mesa/*) jq -e --arg key "\${4#repos/guillezorrilla/mesa/}" '.[$key]' "$HOME/api.json" ;;
   *) exit 1 ;;
-esac`, { mode: 0o755 });
+esac`,
+    { mode: 0o755 },
+  );
   const main = git('rev-parse', 'main');
   const tags = [{ name: stable, commit: { sha: base } }];
   Object.assign(responses, {
@@ -143,28 +158,46 @@ esac`, { mode: 0o755 });
   const run = (args: string[], env = {}) => {
     writeFileSync(join(fake, 'api.json'), JSON.stringify(responses));
     return spawnSync(process.execPath, [resolve('scripts/release/' + args[0]), ...args.slice(1)], {
-      cwd: dir, encoding: 'utf8', env: { ...testEnv, HOME: fake, PATH: `${fake}:${dirname(process.execPath)}:${testEnv.PATH}`,
-        TAG: 'v2.3.5', GITHUB_SHA: sha, GITHUB_REF: 'refs/tags/v2.3.5', GITHUB_REPOSITORY: 'guillezorrilla/mesa',
-        GITHUB_ACTIONS: args[0] === 'prepare.mjs' ? 'true' : 'false', GITHUB_ACTOR: 'guillezorrilla', GITHUB_REF_PROTECTED: 'true',
-        GITHUB_RUN_NUMBER: '21', GITHUB_RUN_ID: '8', ...env },
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        ...testEnv,
+        HOME: fake,
+        PATH: `${fake}:${dirname(process.execPath)}:${testEnv.PATH}`,
+        TAG: 'v2.3.5',
+        GITHUB_SHA: sha,
+        GITHUB_REF: 'refs/tags/v2.3.5',
+        GITHUB_REPOSITORY: 'guillezorrilla/mesa',
+        GITHUB_ACTIONS: args[0] === 'prepare.mjs' ? 'true' : 'false',
+        GITHUB_ACTOR: 'guillezorrilla',
+        GITHUB_REF_PROTECTED: 'true',
+        GITHUB_RUN_NUMBER: '21',
+        GITHUB_RUN_ID: '8',
+        ...env,
+      },
     });
   };
   const preview = run(['release.mjs', 'hotfix', '--dry-run']);
   expect(preview.status, preview.stderr).toBe(0);
-  expect(preview.stdout).toContain(`maintenance/${stable} #7 ${sha}\nv2.3.5\n### Fixed\n\n- Tides work. (#7)`);
+  expect(preview.stdout).toContain(
+    `maintenance/${stable} #7 ${sha}\nv2.3.5\n### Fixed\n\n- Tides work. (#7)`,
+  );
   expect(preview.stdout).not.toContain('Unreleased feature');
   expect(git('status', '--porcelain')).toBe('');
-  expect(run(['release.mjs','hotfix','main']).status).not.toBe(0);
+  expect(run(['release.mjs', 'hotfix', 'main']).status).not.toBe(0);
   tags.push({ name: 'v2.3.5', commit: { sha } });
   const prepared = run(['prepare.mjs']);
   expect(prepared.status, prepared.stderr).toBe(0);
-  expect(run(['prepare.mjs','--check']).stdout.trim()).toBe('new');
-  expect(run(['prepare.mjs'], {GITHUB_RUN_NUMBER:'20'}).status).not.toBe(0);
-  tags[1].name='v2.4.0';
-  expect(run(['prepare.mjs'], {TAG:'v2.4.0', GITHUB_REF:'refs/tags/v2.4.0'}).stderr).toContain('isolated patch');
-  tags[1].name='v2.3.5';
+  expect(run(['prepare.mjs', '--check']).stdout.trim()).toBe('new');
+  expect(run(['prepare.mjs'], { GITHUB_RUN_NUMBER: '20' }).status).not.toBe(0);
+  tags[1].name = 'v2.4.0';
+  expect(run(['prepare.mjs'], { TAG: 'v2.4.0', GITHUB_REF: 'refs/tags/v2.4.0' }).stderr).toContain(
+    'isolated patch',
+  );
+  tags[1].name = 'v2.3.5';
   expect(check()).toBe(7);
   expect(check(false)).toBe(7);
+  expect(run(['prepare.mjs'], { GITHUB_REF_PROTECTED: 'false' }).status).not.toBe(0);
   responses['releases/latest'] = { tag_name: 'v2.4.0' };
   expect(check).toThrow(/stale/);
   responses['releases/latest'] = { tag_name: stable };
@@ -173,11 +206,16 @@ esac`, { mode: 0o755 });
   suite.result = 'pass';
   jobs[0].conclusion = 'skipped';
   expect(check).toThrow(/verify/);
-  expect(run(['prepare.mjs','--check']).stderr).toContain('successful verify');
+  expect(run(['prepare.mjs', '--check']).stderr).toContain('successful verify');
   jobs[0].conclusion = 'success';
   review.state = 'DISMISSED';
   expect(check).toThrow(/approval/);
   review.state = 'APPROVED';
+  const fakeGit = (...args: string[]) =>
+    args[0] === 'diff' ? `${git(...args)}\n.github/workflows/release.yml` : git(...args);
+  expect(() => verifyHotfix({ api, git: fakeGit, stable, base, sha, owner: false })).toThrow(
+    /expected only/,
+  );
   tree.sha = base;
   expect(check).toThrow(/reviewed commit/);
   write('extra', 'another commit');
@@ -190,12 +228,16 @@ esac`, { mode: 0o755 });
 });
 
 it('opens a main PR on a fake remote with the fix alone and leaves the tagged checkout intact', () => {
-  const { dir, git, sha } = fixture();
+  const { dir, git, sha, stable, base } = fixture();
   const origin = tempDir();
   testGit(origin, 'init', '--bare', '-q');
   git('remote', 'add', 'origin', origin);
   git('tag', 'v2.3.5');
-  writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "$*" >> calls\nif [ "$2" = user ]; then echo guillezorrilla; fi\n', { mode: 0o755 });
+  writeFileSync(
+    join(dir, 'gh'),
+    '#!/bin/sh\necho "$*" >> calls\nif [ "$2" = user ]; then echo guillezorrilla; fi\n',
+    { mode: 0o755 },
+  );
   const result = spawnSync('bash', [resolve('scripts/release/forward-port.sh')], {
     cwd: dir,
     encoding: 'utf8',
@@ -218,4 +260,28 @@ it('opens a main PR on a fake remote with the fix alone and leaves the tagged ch
   );
   expect(git('rev-parse', 'HEAD')).toBe(sha);
   expect(git('diff', '--cached')).toBe('');
+  const target = git('rev-parse', 'origin/forward-port/v2.3.5');
+  const history = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+    import { changelog } from '${resolve('scripts/release/notes.mjs')}';
+    const tags = new Map([['${stable}', '${base}'], ['v2.3.5', '${sha}']]);
+    console.log(changelog({tags, published:[...tags.keys()]},'v2.3.6','${target}','${target}'));
+  `,
+    ],
+    { cwd: dir, encoding: 'utf8', env: testEnv },
+  );
+  expect(history.status, history.stderr).toBe(0);
+  expect(history.stdout.match(/Tides work/g)).toHaveLength(1);
+  expect(history.stdout).toMatch(/## 2.3.6 [^#]*### Added\n\n- Unreleased feature\.\n\n## 2.3.5 /);
+  const number = (run: string) =>
+    spawnSync('sh', [resolve('scripts/release/build-number.sh')], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...testEnv, GITHUB_REF: 'refs/tags/v2.3.5', GITHUB_RUN_NUMBER: run },
+    }).stdout.trim();
+  expect([number('9'), number('10')]).toEqual(['100009', '100010']);
 });

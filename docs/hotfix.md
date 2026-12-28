@@ -9,7 +9,7 @@ Merge the release workflows and protections into main. Have the owner review and
 `scripts/github/protect.sh`, then check for drift with its `--check` mode. Keep release
 approval, owner-only v* tags and the environment's tag-only deployment policy. Give
 the release environment a separate `FORWARD_PORT_TOKEN` scoped to Mesa with Contents
-and Pull requests write, issued to an identity without an admin bypass. This lets its
+and Pull requests write, issued to guillezorrilla. This lets its
 PR run normal CI without enabling PR creation or approval for every Actions token.
 
 **First ship a normal stable from reviewed, verified main with these changes.**
@@ -28,11 +28,18 @@ instead of resetting it.
 ```sh
 set -eu
 repo=guillezorrilla/mesa
-git fetch origin --tags
-stable=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+owner_gh() { GH_TOKEN=$(gh auth token --hostname github.com --user guillezorrilla) gh "$@"; }
+test "$(owner_gh api user --jq .login)" = guillezorrilla
+fetch_mesa() {
+  GH_TOKEN=$(gh auth token --hostname github.com --user guillezorrilla) \
+    git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+    fetch --tags "https://github.com/$repo.git" 'refs/heads/*:refs/remotes/origin/*'
+}
+fetch_mesa
+stable=$(owner_gh api "repos/$repo/releases/latest" --jq .tag_name)
 git cat-file -e "refs/tags/$stable:scripts/release/hotfix.mjs"
 base=$(git rev-parse "refs/tags/$stable^{commit}")
-gh api -X POST "repos/$repo/git/refs" -f "ref=refs/heads/maintenance/$stable" -f "sha=$base"
+owner_gh api -X POST "repos/$repo/git/refs" -f "ref=refs/heads/maintenance/$stable" -f "sha=$base"
 git switch -c "fix/tides-$stable" "$base"
 ```
 
@@ -56,7 +63,7 @@ The owner needs access to rulesets and rule suite history. Do this within a mont
 the merge, while the audit evidence is available.
 
 ```sh
-git fetch origin --tags
+fetch_mesa
 git switch --detach "origin/maintenance/$stable"
 pnpm release hotfix --dry-run
 ```
@@ -67,6 +74,8 @@ reviewing the tag, base, PR and successful verification. The read-only Actions t
 can check active rules, the merged PR, its approval, tree and checks. Only the owner
 can inspect the private bypass list and merge rule suite before tagging.
 
+The approved workflow opens a PR before signing, so a failed port stops publication.
+The next release from main checks that the PR merged and its merge is in the release.
 Review the automated `forward-port/vX.Y.Z` PR to main. Resolve any conflicts there
 and squash it through normal checks. It carries only the fix. Its note belongs to
 the hotfix section already in published history. Do not add a duplicate change file.

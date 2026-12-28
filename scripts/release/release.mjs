@@ -18,8 +18,13 @@ export function version(...args) {
 function carriedBack(tag, sha) {
   const head = `${owner}:forward-port/${tag}`;
   const pulls = api(`pulls?state=closed&base=main&head=${encodeURIComponent(head)}`);
-  const port = pulls.find((p) => p.merged_at && p.head.repo?.full_name === repo &&
-    p.head.ref === `forward-port/${tag}` && p.base.ref === 'main');
+  const port = pulls.find(
+    (p) =>
+      p.merged_at &&
+      p.head.repo?.full_name === repo &&
+      p.head.ref === `forward-port/${tag}` &&
+      p.base.ref === 'main',
+  );
   if (!port || !onMain(commit(port.merge_commit_sha), sha))
     throw Error(`Merge the forward port for ${tag} into main before releasing ${sha}`);
 }
@@ -65,8 +70,13 @@ function preview(bump, dryRun) {
     return console.log('Dry run: no tag created');
   }
   const current = plan(bump);
-  if (tag !== current.tag || sha !== current.sha || text !== current.text ||
-    source !== current.source || (bump !== 'hotfix' && main() !== sha))
+  if (
+    tag !== current.tag ||
+    sha !== current.sha ||
+    text !== current.text ||
+    source !== current.source ||
+    (bump !== 'hotfix' && main() !== sha)
+  )
     throw Error('Release inputs changed during preview');
   createTag(tag, sha);
   console.log(`Created ${tag} at ${sha}`);

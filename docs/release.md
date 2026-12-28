@@ -5,6 +5,7 @@ A release is a signed, notarised, stapled universal DMG with the `mesa` CLI insi
 | Command | Script | What it does |
 | --- | --- | --- |
 | `pnpm release patch` (also `minor`, `major`, `beta`) | `scripts/release/release.mjs` | Previews and creates one protected tag. Add `--dry-run` to preview only |
+| `pnpm release hotfix [--dry-run]` | [Isolated hotfix](hotfix.md) | A reviewed fix on the latest stable, without pending work on main |
 | Release workflow | `scripts/release/prepare.mjs` | Verifies the source, stamps the version with `version.sh` and reconstructs the offline changelog |
 | `pnpm site:releases` | `scripts/site/changelog.mjs` | Builds the website changelog from published releases only |
 | `pnpm check:version` | `scripts/release/version.sh --check` | Fails on drift; part of `pnpm verify` |
@@ -120,7 +121,9 @@ After publication, refresh a full clone and run `pnpm site:releases` with depend
 
 ### Timing a hotfix
 
-Use the same steps for a patch version. Keep the approval page open after tagging. Verification, both Linux builds and the unsigned desktop build start together. The protected job checks the desktop executable's SHA-256 and both architectures, builds the CLI with the sign-in clients, then bundles, signs, notarises, attests and publishes. A manual dispatch fails if its input names a different tag. All jobs build the triggering commit.
+Use a patch from main if everything on main can ship. Otherwise follow the [isolated hotfix guide](hotfix.md), including the first stable and protection prerequisites.
+
+Tagged builds use 100000 plus the Release workflow run number on both platforms. A newer Release run supersedes an older one, even if it fails. Dispatch a fresh run on the current tag in that case. Keep the approval page open after tagging. Verification, both Linux builds and the unsigned desktop build start together. The protected job checks the desktop executable's SHA-256 and both architectures, builds the CLI with the sign-in clients, then bundles, signs, notarises, attests and publishes. A manual dispatch fails if its input names a different tag. All jobs build the triggering commit.
 
 For comparison, [v1.6.3](https://github.com/guillezorrilla/mesa/actions/runs/52185105890) took 54 min 20 s before the split. The native check waited 3 s and ran for 22 min 26 s. Both Linux builds finished in under 4 min. The protected job waited 5 min 30 s including approval and ran for 25 min 52 s. Its log shows 11 min 49 s before the frontend build and another 10 min 21 s before bundling. Moving desktop compilation earlier overlaps the latter interval with verification. The CLI compile, approval and Apple processing still count toward the five-minute target.
 

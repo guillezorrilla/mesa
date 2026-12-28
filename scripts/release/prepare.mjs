@@ -22,8 +22,10 @@ function tagged(prepare) {
     if (process.env.GITHUB_REF_PROTECTED !== 'true' || process.env.GITHUB_ACTOR !== owner)
       throw Error('Expected the owner on a protected release tag');
     const [latest] = api('actions/workflows/release.yml/runs?per_page=1').workflow_runs;
-    if (String(latest.id) !== process.env.GITHUB_RUN_ID ||
-      String(latest.run_number) !== process.env.GITHUB_RUN_NUMBER)
+    if (
+      String(latest.id) !== process.env.GITHUB_RUN_ID ||
+      String(latest.run_number) !== process.env.GITHUB_RUN_NUMBER
+    )
       throw Error('Superseded Release run. Dispatch a new run from the current tag.');
   }
   const isolated = !onMain(sha);

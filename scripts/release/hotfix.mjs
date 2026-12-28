@@ -29,6 +29,23 @@ function protections(api, branch, base, sha, owner) {
   const policy = api(`rulesets/${review.ruleset_id}`);
   if (policy.enforcement !== 'active' || policy.bypass_actors?.length !== 0)
     throw new Error('maintenance rules must not allow bypass');
+  const tags = api('rulesets?per_page=100').find(
+    (r) => r.target === 'tag' && r.name === 'release tags',
+  );
+  if (!tags) throw new Error('missing release tag rules');
+  const lock = api(`rulesets/${tags.id}`);
+  const [admin] = lock.bypass_actors ?? [];
+  if (
+    lock.enforcement !== 'active' ||
+    !lock.conditions.ref_name.include.includes('refs/tags/v*') ||
+    lock.conditions.ref_name.exclude.length ||
+    lock.bypass_actors?.length !== 1 ||
+    admin.actor_type !== 'RepositoryRole' ||
+    admin.actor_id !== 5 ||
+    admin.bypass_mode !== 'always' ||
+    !['creation', 'update', 'deletion'].every((type) => lock.rules.some((r) => r.type === type))
+  )
+    throw new Error('release tags must be owner-only');
   const ref = `refs/heads/${branch}`;
   const suites = api(`rulesets/rule-suites?ref=${encodeURIComponent(ref)}&time_period=month`);
   const push = suites.find((s) => s.ref === ref && s.after_sha === sha && s.result !== 'fail');
@@ -72,10 +89,12 @@ function reviewed(api, pr) {
   for (const [name, workflow] of Object.entries(checks)) {
     const path = `actions/workflows/${workflow}/runs?event=pull_request&head_sha=${pr.head.sha}`;
     // GitHub clears pull_requests on merged runs. Match the source and PR lifetime too.
-    const run = api(path).workflow_runs.find((r) =>
-      r.head_branch === pr.head.ref && r.head_repository?.full_name === pr.head.repo.full_name &&
-      Date.parse(r.created_at) >= Date.parse(pr.created_at) &&
-      (!r.pull_requests.length || r.pull_requests.some((p) => p.number === pr.number)),
+    const run = api(path).workflow_runs.find(
+      (r) =>
+        r.head_branch === pr.head.ref &&
+        r.head_repository?.full_name === pr.head.repo.full_name &&
+        Date.parse(r.created_at) >= Date.parse(pr.created_at) &&
+        (!r.pull_requests.length || r.pull_requests.some((p) => p.number === pr.number)),
     );
     if (
       run?.event !== 'pull_request' ||

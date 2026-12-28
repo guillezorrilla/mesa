@@ -77,10 +77,16 @@ export function published(changelog, version) {
   return part ? part.slice(part.indexOf('\n') + 1).trim() : '';
 }
 
-export const onMain = (sha, tip = 'refs/remotes/origin/main') => git('merge-base', sha, tip) === sha;
+export const onMain = (sha, tip = 'refs/remotes/origin/main') =>
+  git('merge-base', sha, tip) === sha;
 
 // The last committed section is the migration boundary. Old tags include abandoned releases.
-export function changelog({ tags, published: history }, candidate, sha, tip = 'refs/remotes/origin/main') {
+export function changelog(
+  { tags, published: history },
+  candidate,
+  sha,
+  tip = 'refs/remotes/origin/main',
+) {
   if (git('rev-parse', '--is-shallow-repository') !== 'false') throw Error('Full history required');
   let text = git('show', 'HEAD:CHANGELOG.md');
   const base = 'v' + text.match(/^## (\S+) - /m)?.[1];
@@ -104,7 +110,10 @@ export function changelog({ tags, published: history }, candidate, sha, tip = 'r
       previous = target;
       if (!beta) mainStable = target;
     } else {
-      if (tag !== nextTag(stable, stable, 'hotfix') || git('show', '-s', '--format=%P', target) !== from)
+      if (
+        tag !== nextTag(stable, stable, 'hotfix') ||
+        git('show', '-s', '--format=%P', target) !== from
+      )
         throw Error(`Invalid hotfix history at ${tag}`);
     }
     text = withSection(text, tag.slice(1), releaseSection(tag, from, target));
