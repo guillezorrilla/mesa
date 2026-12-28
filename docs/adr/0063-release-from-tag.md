@@ -17,7 +17,7 @@ The newest checked-in stable section anchors history. Replay subsequent publishe
 
 Recheck the tag and publication history after approval and before publishing. The same patch carries a digest of the prepared changelog, ordered published tags and their commit IDs, with the candidate included exactly once. Publication checks compare that digest against current refs and the file on disk without replaying Git history. Stage every asset on a draft. Publish stable as latest and beta as a prerelease. Only then refresh the fixed beta feed from that public asset. These are two GitHub operations, so an interrupted feed update needs a rerun. A rerun never replaces versioned public assets. A higher tag or release blocks a stale rerun.
 
-An abandoned major tag can block every normal bump. Only an explicit `patch --after=vX.Y.Z` can use that reservation as the version base. It must be the highest reservation, unpublished and a strict ancestor of verified main. The notes baseline stays at the last published stable.
+An abandoned major tag can block every normal bump. Only an explicit `patch --after=vX.Y.Z` or `beta --after=vX.Y.Z-beta.N` can use a reservation on its own channel as the version base. It must be the highest reservation, unpublished and a strict ancestor of verified main. The notes baseline stays at the last applicable publication.
 
 ## Evidence and limits
 

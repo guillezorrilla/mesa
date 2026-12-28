@@ -4,7 +4,7 @@ Use this for a single reviewed desktop or CLI fix when main contains work that m
 stay out of the stable release. A normal patch from main is simpler when main can ship.
 If a newer beta is published, finish that release from main first. Beta clients
 also read the stable feed and would otherwise install older code as an upgrade.
-The patch recovery option `--after` is unavailable for isolated hotfixes.
+The patch and beta recovery option `--after` is unavailable for isolated hotfixes.
 
 ## Bootstrap once
 
@@ -105,7 +105,7 @@ It keeps clean results. For remaining conflicts it accepts only single-line
 replacements at the same offsets when neither side moved any lines. Ambiguous
 changes stop the run for inspection. Never force-push.
 Dispatching the current, already published hotfix checks the tag, stable parent,
-pinned PR, public asset inventory and manifest against the public signatures. It
+pinned PR, public asset inventory, checksums and manifest against the public signatures. It
 exits before any build, approval, signing or write. If publication succeeded but
 marking the PR ready failed, rerun failed jobs on the same current run to complete
 that step without signing again. If superseded, dispatch the current tag for the

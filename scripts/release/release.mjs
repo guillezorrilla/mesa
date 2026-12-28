@@ -58,12 +58,19 @@ export function sourceFor(remote, sha, tag, isolated, local) {
 }
 
 // An abandoned major can reserve every normal bump. Never infer abandonment from a failed run.
-function reservation(remote, after, sha) {
+function reservation(remote, after, sha, bump) {
   if (!after) return;
   fresh(remote, after, false);
   const target = remote.tags.get(after);
-  if (!target || target === sha || after.includes('-') || compare(after, remote.latest) <= 0)
-    throw Error(`Expected the highest unpublished stable tag before this fix: ${after}`);
+  if (
+    !target ||
+    target === sha ||
+    after.includes('-') !== (bump === 'beta') ||
+    compare(after, remote.latest) <= 0
+  )
+    throw Error(
+      `Expected the highest unpublished tag on the same channel before this fix: ${after}`,
+    );
   git('merge-base', '--is-ancestor', target, sha);
   return target;
 }
@@ -75,8 +82,8 @@ function plan(bump, after) {
     throw Error('Use a clean checkout at the remote branch tip: ' + sha);
   version('--check');
   const remote = catalog();
-  const skipped = reservation(remote, after, sha);
-  const tag = nextTag(after ?? remote.stable, remote.latest, bump);
+  const skipped = reservation(remote, after, sha, bump);
+  const tag = nextTag(after ?? remote.stable, after ?? remote.latest, bump);
   fresh(remote, tag, true);
   if (isolated && git('rev-parse', 'refs/remotes/origin/main') !== main())
     throw Error('Fetch main before previewing a hotfix');
@@ -109,7 +116,9 @@ function preview(bump, dryRun, after) {
 
 if (import.meta.main) {
   const [bump, ...options] = process.argv.slice(2);
-  const after = bump === 'patch' ? options[0]?.match(/^--after=(.+)$/)?.[1] : undefined;
+  const after = ['patch', 'beta'].includes(bump)
+    ? options[0]?.match(/^--after=(.+)$/)?.[1]
+    : undefined;
   if (after) options.shift();
   const [mode, ...rest] = options;
   try {
@@ -119,7 +128,7 @@ if (import.meta.main) {
       rest.length
     )
       throw Error(
-        'usage: pnpm release patch|minor|major|beta|hotfix [--dry-run] or patch --after=vX.Y.Z [--dry-run]',
+        'usage: pnpm release patch|minor|major|beta|hotfix [--dry-run] or patch|beta --after=TAG [--dry-run]',
       );
     preview(bump, mode === '--dry-run', after);
   } catch (error) {

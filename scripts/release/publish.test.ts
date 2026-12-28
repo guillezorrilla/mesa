@@ -29,6 +29,7 @@ it.each(['1.2.3', '1.2.3-beta.1'])(
     "download $TAG")
       cd release/dist
       mkdir -p public
+      echo "$SUMS" >public/SHA256SUMS
       for file in *.sig; do echo original >"public/$file"; done
       jq '(.platforms[].signature) = "original" |
         if env.BAD == "date" then .pub_date = "invalid" else . end' latest.json >public/latest.json
@@ -62,9 +63,18 @@ it.each(['1.2.3', '1.2.3-beta.1'])(
           TAG: `v${version}`,
           BAD: bad,
           RELEASE_READ_TOKEN: 'invented',
+          SUMS: names
+            .filter((name) => name !== 'SHA256SUMS')
+            .map((name) => 'a'.repeat(64) + '  ' + name)
+            .join('\n'),
           INVENTORY: JSON.stringify({
             isDraft: false,
-            assets: names.map((name) => ({ name, size: 1, state: 'uploaded' })),
+            assets: names.map((name) => ({
+              name,
+              size: 1,
+              state: 'uploaded',
+              digest: 'sha256:' + (bad === 'archive' && name === files[1] ? 'b' : 'a').repeat(64),
+            })),
           }),
         },
       });
@@ -72,6 +82,7 @@ it.each(['1.2.3', '1.2.3-beta.1'])(
     const missing = retry(assets.slice(1));
     expect(missing.status).not.toBe(0);
     expect(missing.stderr).toContain('incomplete assets');
+    expect(retry(assets, 'archive').stderr).toContain('inconsistent public checksums');
     expect(retry(assets, 'date').status).not.toBe(0);
     const broken = retry(assets, version.includes('-') ? 'manifest' : 'latest');
     expect(broken.status).not.toBe(0);

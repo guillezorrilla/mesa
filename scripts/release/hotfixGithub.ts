@@ -135,12 +135,14 @@ export function hotfixGithub(
 if [ "$1" = auth ]; then echo invented; exit; fi
 if [ "$1" = release ]; then
   . scripts/release/assets.sh
+  digest=${"a".repeat(64)}
   if [ "$2" = view ]; then
     if [ "$MISSING" = true ]; then assets=""; fi
-    jq -n --arg names "$assets SHA256SUMS" '{isDraft:false,assets:($names|split(" ")|map({name:.,state:"uploaded",size:3}))}'
+    jq -n --arg digest "sha256:$digest" --arg names "$assets SHA256SUMS" '{isDraft:false,assets:($names|split(" ")|map({name:.,state:"uploaded",size:3,digest:$digest}))}'
   elif [ "$2" = download ]; then
     mkdir -p "$DIST/public"
     for f in Mesa.app.tar.gz.sig "$linux_x86_64.sig" "$linux_aarch64.sig"; do echo abc > "$DIST/public/$f"; done
+    for name in $assets; do echo "$digest  $name"; done > "$DIST/public/SHA256SUMS"
     manifest "$DIST/public" > "$DIST/public/latest.json"
   else exit 1; fi
   exit
