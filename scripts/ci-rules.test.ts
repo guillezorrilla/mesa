@@ -242,3 +242,15 @@ describe('native-retry', () => {
     }
   });
 });
+
+describe('release', () => {
+  const rule = block(workflow('release.yml'), 'published', 'run');
+  const dispatch = (ref: string) =>
+    step(rule, { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: ref, TAG: 'v1.2.3' });
+
+  it('only accepts a dispatch from the tag being built', () => {
+    expect(dispatch('refs/tags/v1.2.3').ok).toBe(true);
+    expect(dispatch('refs/tags/v1.2.2').ok).toBe(false);
+    expect(dispatch('refs/heads/v1.2.3').ok).toBe(false);
+  });
+});

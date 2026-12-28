@@ -89,9 +89,12 @@ lipo -create "$bin-aarch64-apple-darwin" "$bin-x86_64-apple-darwin" -output "$bi
 overrides="\"macOS\":{\"bundleVersion\":\"$build_number\"}"
 # An ad-hoc build without the updater key makes no update archive.
 [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || overrides="$overrides,\"createUpdaterArtifacts\":false"
+# CI already compiled and verified the desktop executable for this commit.
+command=build
+[ "${1:-}" != --prebuilt-desktop ] || command=bundle
 # Tauri would import APPLE_CERTIFICATE into a keychain of its own; the one above is used instead.
 (cd apps/desktop && env -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD \
-  pnpm exec tauri build --target universal-apple-darwin --ci \
+  pnpm exec tauri "$command" --target universal-apple-darwin --ci \
   --config src-tauri/tauri.release.conf.json \
   --config "{\"bundle\":{$overrides}}")
 
