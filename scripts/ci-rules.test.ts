@@ -54,7 +54,7 @@ function step(script: string, env: Record<string, string>, replies: Record<strin
 
 const ci = workflow('ci.yml');
 
-it('partitions all app tests exactly once on each platform and fails closed', () => {
+it('partitions all Linux app tests exactly once and fails closed', () => {
   const dir = tempDir('ci-parts-');
   const names = ['a::one', 'a::one_more', 'b::nested::two', 'b::three', 'common::fake'];
   writeFileSync(
@@ -81,18 +81,13 @@ esac
         ...env,
       },
     });
-  const matrices = ci
-    .split('\n')
-    .filter((line) => line.includes('stage:') && line.includes('rust-app'));
-  expect(matrices).toHaveLength(2);
-  for (const matrix of matrices) {
-    const selected = [...matrix.matchAll(/rust-app (\d+\/\d+)/g)].flatMap(([, part]) => {
-      const ran = run(part ?? '');
-      expect(ran.status, ran.stderr).toBe(0);
-      return ran.stdout.split('\n').filter((line) => line.includes('::'));
-    });
-    expect(selected.sort()).toEqual(names);
-  }
+  const matrix = ci.match(/stage: \[rust-lint, rust-unit, (.+)\]/)?.[1] ?? '';
+  const selected = [...matrix.matchAll(/rust-app (\d+\/\d+)/g)].flatMap(([, part]) => {
+    const ran = run(part ?? '');
+    expect(ran.status, ran.stderr).toBe(0);
+    return ran.stdout.split('\n').filter((line) => line.includes('::'));
+  });
+  expect(selected.sort()).toEqual(names);
   for (const env of [
     { LIST: '' },
     { LIST: 'unexpected' },
@@ -105,19 +100,18 @@ esac
 
 describe('mac-changed', () => {
   const rule = block(ci, 'mac-changed', 'run');
-  const MAC_PATHS = block(ci, 'mac-changed', 'MAC_PATHS');
-  const listed = (names: string[]) => names.map((filename) => ({ filename }));
+  const mac = 'desktop swift rust-mac';
+  const listed = (names: readonly string[]) => names.map((filename) => ({ filename }));
   const pull = (files?: unknown[]) =>
     step(
       rule,
-      { MAC_PATHS, PR: '7', GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/7/merge' },
+      { PR: '7', GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/7/merge' },
       files && { 'pulls/7/files': files },
     ).out.trim();
   const push = (files?: unknown[], green: unknown[] = [{ head_sha: 'aaa' }]) =>
     step(
       rule,
       {
-        MAC_PATHS,
         PR: '',
         GITHUB_EVENT_NAME: 'push',
         GITHUB_REF: 'refs/heads/main',
@@ -130,36 +124,81 @@ describe('mac-changed', () => {
     ).out.trim();
 
   it.each([
-    ['docs only', ['docs/release.md', 'README.md'], 'none', 'none'],
-    ['TypeScript only', ['apps/desktop/src/main.tsx'], 'none', 'none'],
-    ['plain Rust', ['rust/mesa-core/src/vault/daily.rs'], 'none', 'all'],
-    ['the Keychain', ['README.md', 'rust/mesa-core/src/shared/keychain/mac.rs'], 'mac', 'all'],
-    ['the Tauri crate', ['apps/desktop/src-tauri/src/updater.rs'], 'mac', 'all'],
-    ['CI itself', ['.github/workflows/ci.yml'], 'mac', 'all'],
-  ])('%s', (_, names, onPull, onMain) => {
-    expect(pull(listed(names))).toBe(`scope=${onPull}`);
-    expect(push(listed(names))).toBe(`scope=${onMain}`);
+    ['docs only', ['README.md'], 'none'],
+    ['TypeScript only', ['apps/desktop/src/main.tsx'], 'none'],
+    ['plain Rust', ['rust/mesa-core/src/vault/daily.rs'], 'none'],
+    ['the Keychain', ['README.md', 'rust/mesa-core/src/shared/keychain/mac.rs'], 'rust-mac'],
+    ['Mac compilation', ['rust/Cargo.lock', 'rust/mesa-core/Cargo.toml'], 'rust-mac'],
+    ['Apple embeddings', ['rust/mesa-core/src/decisions/related.rs'], 'rust-mac'],
+    ['Mac preview cleanup', ['rust/mesa-core/src/sessions/preview/checkout.rs'], 'rust-mac'],
+    ['the Tauri crate', ['apps/desktop/src-tauri/src/updater.rs'], 'desktop'],
+    ['the push extension', ['apps/mobile/targets/notifications/Package.swift'], 'swift'],
+    ['the vectors', ['packages/core/src/phone/protocol/vectors.json'], 'swift'],
+    [
+      'combined changes',
+      ['rust/Cargo.lock', 'apps/desktop/src-tauri/src/lib.rs'],
+      'desktop rust-mac',
+    ],
+    ['CI itself', ['.github/workflows/ci.yml'], mac],
+  ] as const)('%s', (_, names, expected) => {
+    expect(pull(listed(names))).toBe(`scope=${expected}`);
+    expect(push(listed(names))).toBe(`scope=${expected}`);
+  });
+
+  it('routes every Rust file with a platform condition to a Mac', () => {
+    const files = spawnSync(
+      'git',
+      ['grep', '-lE', 'target_(os|vendor)[[:space:]]*=', '--', 'rust/*.rs'],
+      {
+        encoding: 'utf8',
+      },
+    );
+    expect(files.status, files.stderr).toBe(0);
+    for (const file of files.stdout.trim().split('\n'))
+      expect(pull(listed([file])), file).toBe('scope=rust-mac');
   });
 
   it('counts the old name of a moved file', () => {
     const moved = [{ filename: 'docs/a.md', previous_filename: 'rust/mesa-core/src/signin/a.rs' }];
-    expect(pull(moved)).toBe('scope=mac');
+    expect(pull(moved)).toBe('scope=rust-mac');
   });
 
-  it('runs the whole suite when the list cannot be read or may be cut', () => {
-    expect(pull()).toBe('scope=all');
-    expect(push()).toBe('scope=all');
-    expect(push(listed(['README.md']), [])).toBe('scope=all');
-    expect(push(listed(Array.from({ length: 300 }, (_, i) => `docs/${i}.md`)))).toBe('scope=all');
+  it('runs all native checks when the list cannot be read or may be cut', () => {
+    expect(pull()).toBe(`scope=${mac}`);
+    expect(push()).toBe(`scope=${mac}`);
+    expect(push(listed(['README.md']), [])).toBe(`scope=${mac}`);
+    expect(push(listed(Array.from({ length: 300 }, (_, i) => `docs/${i}.md`)))).toBe(
+      `scope=${mac}`,
+    );
   });
 
   it.each([
-    ['a release tag', 'push', 'refs/tags/v1.0.0'],
-    ['a run by hand', 'workflow_dispatch', 'refs/heads/main'],
-  ])('runs the whole suite for %s', (_, event, ref) => {
-    const env = { MAC_PATHS, PR: '', GITHUB_EVENT_NAME: event, GITHUB_REF: ref };
-    expect(step(rule, env).out.trim()).toBe('scope=all');
+    ['push', 'refs/tags/v1.0.0', mac],
+    ['workflow_dispatch', 'refs/tags/v1.0.0', mac],
+    ['workflow_dispatch', 'refs/heads/main', 'desktop swift rust-test'],
+    ['schedule', 'refs/heads/main', 'desktop swift rust-test'],
+  ])('%s on %s', (event, ref, stages) => {
+    const env = { PR: '', GITHUB_EVENT_NAME: event, GITHUB_REF: ref };
+    expect(step(rule, env).out.trim()).toBe(`scope=${stages}`);
   });
+
+  it('schedules a full repeat and uses one Mac without a matrix', () => {
+    expect(ci).toMatch(/schedule:\s+- cron: ['"]\d+ \d+ \* \* \*['"]/);
+    const native = ci.slice(ci.indexOf('\n  native:'), ci.indexOf('\n  verify:'));
+    expect(native).toContain('runs-on: macos-latest');
+    expect(native).not.toContain('matrix');
+  });
+});
+
+it('runs all selected Mac checks and propagates an earlier failure', () => {
+  const rule = block(ci, 'native', 'run');
+  const run = (scope: string) =>
+    step(`sh() { echo "$2"; [ "$2" != swift ]; }\n${rule}`, { SCOPE: scope });
+  expect(run('desktop rust-mac').ok).toBe(true);
+  const failure = run('desktop swift rust-test');
+  expect(failure.out.trim().split('\n')).toEqual(['desktop', 'swift', 'rust-test']);
+  expect(failure.ok).toBe(false);
+  expect(run('').ok).toBe(false);
 });
 
 describe('verify', () => {
@@ -168,14 +207,14 @@ describe('verify', () => {
     step(rule, { NATIVE, SCOPE, RESULTS: `${others} ${NATIVE}` }).ok;
 
   it('passes when native passed, or was not needed', () => {
-    expect(passes('success', 'mac')).toBe(true);
+    expect(passes('success', 'desktop swift rust-mac')).toBe(true);
     expect(passes('skipped', 'none')).toBe(true);
   });
 
   it('fails when native was needed and did not pass, or what it needed is unknown', () => {
     for (const result of ['failure', 'cancelled', 'skipped']) {
-      expect(passes(result, 'mac')).toBe(false);
-      expect(passes(result, 'all')).toBe(false);
+      expect(passes(result, 'rust-mac')).toBe(false);
+      expect(passes(result, 'desktop swift rust-test')).toBe(false);
     }
     expect(passes('skipped', '', 'success failure')).toBe(false);
     expect(passes('skipped', '')).toBe(false);
@@ -213,7 +252,7 @@ describe('native-retry', () => {
       { RUN: '9' },
       {
         'event=push': { workflow_runs: [{ id: newest }] },
-        'runs/9/jobs': { jobs: [verify, ...[job].flat()] },
+        'runs/9/jobs': { jobs: [verify, job] },
       },
     );
 
@@ -223,20 +262,14 @@ describe('native-retry', () => {
     expect(ran.calls).toContain('-X POST repos/o/r/actions/jobs/158184070116/rerun');
   });
 
-  it('retries just one unassigned Mac shard and leaves every test failure alone', () => {
-    const ran = retry([
-      { ...noRunner, name: 'rust (rust-app 1/4)' },
-      { ...failed, name: 'native (rust-app 1/4)' },
-      { ...noRunner, name: 'native (rust-app 2/4)', id: 21 },
-      { ...noRunner, name: 'native (rust-app 3/4)', id: 22 },
-    ]);
-    expect(ran.ok).toBe(true);
-    expect(ran.calls.match(/-X POST .*/g)).toEqual(['-X POST repos/o/r/actions/jobs/21/rerun']);
-  });
-
   it('leaves a real failure, a cancelled job that had a Mac, and a run with a newer one behind it', () => {
     const stopped = { ...failed, conclusion: 'cancelled' };
-    for (const ran of [retry(failed), retry(stopped), retry(noRunner, 10)]) {
+    for (const ran of [
+      retry(failed),
+      retry(stopped),
+      retry(noRunner, 10),
+      retry({ ...noRunner, name: 'rust' }),
+    ]) {
       expect(ran.ok).toBe(true);
       expect(ran.calls).not.toContain('POST');
     }
