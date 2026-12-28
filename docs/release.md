@@ -109,7 +109,7 @@ The secret can be read out of any release, so it is not a secret to rely on, and
 
 ## Cut a release with CI
 
-1. Use a clean full clone at the current tip of `guillezorrilla/mesa` main, with Node 24, pnpm and the owner's existing GitHub CLI sign-in. Wait for the main push's CI run and its `verify` job to succeed. PR checks alone do not qualify.
+1. Use a clean full clone at the current tip of `guillezorrilla/mesa` main, with Node 24, pnpm and the owner's existing GitHub CLI sign-in. Local release and changelog commands select and verify `guillezorrilla` for their GitHub requests without switching the active account. Wait for the main push's CI run and its `verify` job to succeed. PR checks alone do not qualify.
 2. Run `pnpm release patch --dry-run` and review the repository, SHA, tag and notes. Choose `patch`, `minor` or `major` relative to the last published stable. `beta` starts the next patch at `-beta.1` or increments the active beta number. The matching stable can use the final beta's commit.
 3. Run the same command without `--dry-run` to release. It previews again, rechecks the inputs and creates only the new remote tag at the verified SHA. There is no version PR, local tag or branch push. If main moved, update the checkout and preview again. If the tag already exists or creation timed out, inspect the tag and run before retrying. Never move the tag.
 4. Review the tagged commit and the workflow results in Actions > Release > Review deployments. Approve the `release` environment. Check `gh release view <tag>` and `gh attestation verify Mesa_<version>_universal.dmg -R guillezorrilla/mesa`.

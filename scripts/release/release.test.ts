@@ -76,7 +76,10 @@ function fixture() {
   writeFileSync(
     join(root, 'gh'),
     `#!/bin/sh
+if [ "$*" = "auth token --hostname github.com --user guillezorrilla" ]; then echo invented; exit; fi
+[ "$GH_TOKEN" = invented ] || exit 1
 case "$*" in
+  'api --hostname github.com user --jq .login') echo "$LOGIN" ;;
   *git/ref/heads/main*) echo '{"ref":"refs/heads/main","object":{"type":"commit","sha":"'$MAIN'"}}' ;;
   *ci.yml/runs*head_sha=${sha}*) echo '{"workflow_runs":[{"id":7,"event":"push","head_branch":"main","head_sha":"${sha}","status":"completed","conclusion":"success"}]}' ;;
   *runs/7/jobs*) echo '{"jobs":[{"name":"verify","head_sha":"${sha}","conclusion":"'$VERIFY'"}]}' ;;
@@ -98,6 +101,7 @@ esac\n`,
         PATH: `${root}:${dirname(process.execPath)}:${testEnv.PATH}`,
         HOME: root,
         MAIN: sha,
+        LOGIN: 'guillezorrilla',
         VERIFY: 'success',
         TAGS: tags(),
         LOG: log,
@@ -149,6 +153,7 @@ it('fails closed on a stale checkout, failed check, reserved tag, moved ref or d
   const { run, base, tags, writes, put } = fixture();
   const command = ['scripts/release/release.mjs', 'patch'];
   for (const env of [
+    { LOGIN: 'someone-else' },
     { MAIN: base },
     { VERIFY: 'failure' },
     { TAGS: tags('v1.0.1') },

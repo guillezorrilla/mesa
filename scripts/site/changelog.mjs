@@ -1,4 +1,4 @@
-import { changelog } from '../release/release.mjs';
+import { changelog } from '../release/notes.mjs';
 import { catalog } from '../release/remote.mjs';
 import { htmlEscape, md, page } from './layout.mjs';
 import { icon } from './media.mjs';

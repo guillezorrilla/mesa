@@ -76,6 +76,31 @@ export function published(changelog, version) {
   return part ? part.slice(part.indexOf('\n') + 1).trim() : '';
 }
 
+// The last committed section is the migration boundary. Old tags include abandoned releases.
+export function changelog({ tags, published: history }, candidate, sha) {
+  if (git('rev-parse', '--is-shallow-repository') !== 'false') throw Error('Full history required');
+  let text = git('show', 'HEAD:CHANGELOG.md');
+  const base = 'v' + text.match(/^## (\S+) - /m)?.[1];
+  const start = history.indexOf(base);
+  if (start < 0 || base.includes('-')) throw Error(`Missing published baseline: ${base}`);
+  let previous = tags.get(base);
+  let stable = previous;
+  const versions = history.slice(start + 1);
+  if (candidate && !versions.includes(candidate)) versions.push(candidate);
+  for (const tag of versions) {
+    const target = tag === candidate ? sha : tags.get(tag);
+    git('merge-base', '--is-ancestor', previous, target);
+    const beta = tag.includes('-');
+    if (previous === target && (beta || previous === stable))
+      throw Error(`Already released ${target}`);
+    const notes = releaseSection(tag, beta ? previous : stable, target);
+    text = withSection(text, tag.slice(1), notes);
+    previous = target;
+    if (!beta) stable = target;
+  }
+  return text;
+}
+
 if (import.meta.main) {
   const notes = published(readFileSync('CHANGELOG.md', 'utf8'), process.argv[2]);
   if (!notes) throw Error('Missing prepared release notes');

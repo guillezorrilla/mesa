@@ -2,13 +2,33 @@
 import { execFileSync } from 'node:child_process';
 import { compare, parseTag } from './versions.mjs';
 
-export const repo = 'guillezorrilla/mesa';
+const owner = 'guillezorrilla';
+export const repo = `${owner}/mesa`;
+
+// A shared Mac can have a different active account. Never switch it or pass tokens in argv.
+function githubEnvironment() {
+  if (process.env.GITHUB_ACTIONS === 'true') return process.env;
+  const token = execFileSync('gh', ['auth', 'token', '--hostname', 'github.com', '--user', owner], {
+    encoding: 'utf8',
+  }).trim();
+  if (!token) throw Error(`Sign in to gh as ${owner}`);
+  const env = { ...process.env, GH_TOKEN: token };
+  const login = execFileSync('gh', ['api', '--hostname', 'github.com', 'user', '--jq', '.login'], {
+    encoding: 'utf8',
+    env,
+  }).trim();
+  if (login !== owner) throw Error(`Expected the GitHub account ${owner}`);
+  return env;
+}
+
+let auth;
 
 function api(path, ...args) {
   return JSON.parse(
     execFileSync('gh', ['api', '--hostname', 'github.com', `repos/${repo}/${path}`, ...args], {
       encoding: 'utf8',
       maxBuffer: 32 << 20,
+      env: (auth ??= githubEnvironment()),
     }),
   );
 }
@@ -76,6 +96,7 @@ export function catalog() {
 }
 
 export function createTag(tag, sha) {
+  if (process.env.GITHUB_ACTIONS === 'true') throw Error('Only the owner tags a release locally');
   const ref = `refs/tags/${tag}`;
   const result = api('git/refs', '-X', 'POST', '-f', `ref=${ref}`, '-f', `sha=${sha}`);
   if (result.ref !== ref || result.object?.sha !== sha)
