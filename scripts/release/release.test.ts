@@ -85,7 +85,7 @@ case "$*" in
   *ci.yml/runs*head_sha=${sha}*) echo '{"workflow_runs":[{"id":7,"event":"push","head_branch":"main","head_sha":"${sha}","status":"completed","conclusion":"success"}]}' ;;
   *runs/7/jobs*) echo '{"jobs":[{"name":"verify","head_sha":"${sha}","conclusion":"'$VERIFY'"}]}' ;;
   */tags[?]*) echo "$TAGS" ;;
-  */releases[?]*) echo '[[{"tag_name":"v1.0.0","draft":false,"prerelease":false}],[{"tag_name":"v1.0.1-beta.1","draft":false,"prerelease":true}]]' ;;
+  */releases[?]*) echo "$RELEASES" ;;
   *git/refs*) echo "$*" >> "$LOG"; echo '{"ref":"refs/tags/v1.0.1","object":{"sha":"${sha}"}}' ;;
   *) exit 1 ;;
 esac\n`,
@@ -93,6 +93,11 @@ esac\n`,
   );
   const log = join(root, 'writes');
   writeFileSync(log, '');
+  const releases = (extra: object[] = []) =>
+    JSON.stringify([
+      [{ tag_name: 'v1.0.0', draft: false, prerelease: false }],
+      [{ tag_name: 'v1.0.1-beta.1', draft: false, prerelease: true }, ...extra],
+    ]);
   const run = (args: string[], overrides = {}) =>
     spawnSync(process.execPath, args, {
       cwd,
@@ -105,6 +110,7 @@ esac\n`,
         LOGIN: 'guillezorrilla',
         VERIFY: 'success',
         TAGS: tags(),
+        RELEASES: releases(),
         LOG: log,
         TAG: 'v1.0.1',
         GITHUB_SHA: sha,
@@ -113,7 +119,17 @@ esac\n`,
         ...overrides,
       },
     });
-  return { git, read, run, tags, sha, base, put, writes: () => readFileSync(log, 'utf8') };
+  return {
+    git,
+    read,
+    run,
+    tags,
+    releases,
+    sha,
+    base,
+    put,
+    writes: () => readFileSync(log, 'utf8'),
+  };
 }
 
 it('previews a verified remote SHA and prepares the same stable notes offline', () => {
@@ -148,6 +164,27 @@ it('previews a verified remote SHA and prepares the same stable notes offline', 
   expect(JSON.parse(read('rust/mesa-core/commands.json')).version).toBe('1.0.1');
   expect(git('diff', '--name-only', '--', 'changes', 'apps/mobile', 'site')).toBe('');
   expect(run(['scripts/release/prepare.mjs', '--check'], env).stdout.trim()).toBe('new');
+});
+
+it('checks the prepared beta across draft and public retries without replaying history', () => {
+  const { run, tags, releases, base, read, put } = fixture();
+  const tag = 'v1.0.1-beta.2';
+  const env = { TAG: tag, GITHUB_REF: `refs/tags/${tag}`, TAGS: tags(tag) };
+  const prepare = ['scripts/release/prepare.mjs'];
+  const prepared = run(prepare, env);
+  expect(prepared.status, prepared.stderr).toBe(0);
+  const check = (extra: object) =>
+    run([...prepare, '--check'], { ...env, GIT_TRACE: '1', ...extra });
+  for (const draft of [true, false]) {
+    const retry = check({ RELEASES: releases([{ tag_name: tag, draft, prerelease: true }]) });
+    expect(retry.status, retry.stderr).toBe(0);
+    expect(retry.stdout.trim()).toBe(draft ? 'draft' : 'published');
+    expect(retry.stderr).not.toMatch(/git (log|show|diff) /);
+  }
+  const moved = check({ TAGS: env.TAGS.replace(base, 'a'.repeat(40)) });
+  expect(moved.stderr).toContain('Release history changed');
+  put('CHANGELOG.md', read('CHANGELOG.md') + 'altered');
+  expect(check({}).stderr).toContain('Release history changed');
 });
 
 it('fails closed on a stale checkout, failed check, reserved tag, moved ref or dirty tree', () => {

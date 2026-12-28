@@ -51,6 +51,8 @@ jobs:
         run: |
           node scripts/release/prepare.mjs
           if grep -qx published=true "$GITHUB_OUTPUT"; then exit 0; fi
+          # Include the new history digest in the same verified patch as the stamped files.
+          git add --intent-to-add --force release/inputs/history.sha256
           git diff --binary > version.patch
           sum=$(sha256sum version.patch)
           echo "checksum=${sum%% *}" >> "$GITHUB_OUTPUT"

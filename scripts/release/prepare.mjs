@@ -1,8 +1,21 @@
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { changelog, git, onMain } from './notes.mjs';
 import { fresh, version, sourceFor } from './release.mjs';
 import { api, catalog, commit, owner, repo } from './remote.mjs';
 import { nextTag, parseTag } from './versions.mjs';
+
+// The candidate can move from absent to draft to published without changing its inputs.
+function historyDigest({ published, tags }, tag) {
+  const refs = [...published.filter((name) => name !== tag), tag].map((name) => [
+    name,
+    tags.get(name),
+  ]);
+  return createHash('sha256')
+    .update(JSON.stringify(refs))
+    .update(readFileSync('CHANGELOG.md'))
+    .digest('hex');
+}
 
 // The protected job repeats the remote checks after approval and before making the draft public.
 function tagged(prepare) {
@@ -44,15 +57,17 @@ function tagged(prepare) {
     return;
   }
   sourceFor(remote, sha, tag, isolated, false);
-  const text = changelog(remote, tag, sha);
+  const digest = 'release/inputs/history.sha256';
   if (prepare) {
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, `hotfix=${isolated}\n`);
     version('--check');
     version(tag.slice(1));
     version('--check');
-    writeFileSync('CHANGELOG.md', text);
-  } else if (readFileSync('CHANGELOG.md', 'utf8') !== text) {
+    writeFileSync('CHANGELOG.md', changelog(remote, tag, sha));
+    mkdirSync('release/inputs', { recursive: true });
+    writeFileSync(digest, historyDigest(remote, tag) + '\n');
+  } else if (readFileSync(digest, 'utf8').trim() !== historyDigest(remote, tag)) {
     throw Error('Release history changed since verification');
   }
   return remote.releases.get(tag) ?? 'new';
