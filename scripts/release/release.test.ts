@@ -198,6 +198,13 @@ it('requires an explicit abandoned stable tag and a later fix to advance past it
   expect(preview.status, preview.stderr).toBe(0);
   expect(preview.stdout).toContain('Skipping unpublished v2.0.0');
   expect(preview.stdout).toContain('v2.0.1\n### Fixed\n\n- cove works. (#3)\n- kelp works. (#2)');
+  const beta = { TAGS: env.TAGS.replace('v2.0.0', 'v1.0.1-beta.2') };
+  const args = ['--after=v1.0.1-beta.2', '--dry-run'];
+  expect(run([...patch, ...args], beta).status).not.toBe(0);
+  const retry = run(['scripts/release/release.mjs', 'beta', ...args], beta);
+  expect(retry.status, retry.stderr).toBe(0);
+  expect(retry.stdout).toContain('v1.0.1-beta.3\n### Fixed\n\n- cove works. (#3)');
+  expect(retry.stdout).not.toContain('kelp works.');
   expect(writes()).toBe('');
 });
 

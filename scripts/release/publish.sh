@@ -79,7 +79,15 @@ fi
 check_assets false
 # A rerun signs different bytes. Compare the public feed with the public signatures.
 public="$DIST/public"
-gh release download "$tag" -R "$REPO" --pattern latest.json --pattern '*.sig' --dir "$public" --clobber
+gh release download "$tag" -R "$REPO" --pattern latest.json --pattern '*.sig' --pattern SHA256SUMS \
+  --dir "$public" --clobber
+# Check the original archives without downloading the builds again.
+jq -e --rawfile sums "$public/SHA256SUMS" '
+  [.assets[] | select(.name != "SHA256SUMS")] |
+  all(.[]; .digest | test("^sha256:[0-9a-f]{64}$")) and
+  (map(.digest[7:] + "  " + .name) | sort) == ($sums | split("\n") | map(select(. != "")) | sort)
+' "$DIST/inventory.json" >/dev/null ||
+  { echo "release: inconsistent public checksums for $tag" >&2; exit 1; }
 manifest "$public" >"$DIST/expected.json"
 jq -es 'length == 2 and (.[1].pub_date | fromdateiso8601 | todateiso8601) == .[1].pub_date
   and (.[0] | del(.pub_date)) == (.[1] | del(.pub_date))' \
