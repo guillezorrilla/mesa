@@ -387,7 +387,7 @@ impl Acp {
     }
 
     /// Its conversation, as Claude Code's first line says one.
-    pub(crate) fn init(&self) -> Value {
+    fn init(&self) -> Value {
         let mut init = json!({"type": "system", "subtype": "init",
             "session_id": self.session, "model": self.model});
         if let Some(commands) = &self.commands {

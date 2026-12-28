@@ -152,11 +152,15 @@ done
         "code/lantern-cove/.claude/skills/hidden/SKILL.md",
         "Excluded skill",
     );
+    // Claude's SessionStart hook can move the conversation while the host stays up.
+    live.session(id, serde_json::json!({"view":"structured","agentSessionId":"01234567-0000-4000-8000-000000000001"}));
+    let moved = ask("null");
     let second = ask(r#"[{"name":"wake","argumentHint":"[days]"}]"#);
     let missing = ask("null");
     let _ = host.kill();
     let _ = host.wait();
     let disconnected = live.json(&["commands", id, "--json"], &[]);
+    assert!(!moved.to_string().contains("port:chart"));
     assert_eq!(disconnected["data"], second);
     assert_eq!(missing, second);
     assert!(!second.to_string().contains("hidden"));

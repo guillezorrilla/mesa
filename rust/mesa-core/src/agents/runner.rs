@@ -100,7 +100,7 @@ pub struct Runner {
     acp: Option<Mutex<Acp>>,
     /// Claude's control requests so far (`mesa-<n>`).
     controls: Mutex<u64>,
-    catalogs: Mutex<HashMap<String, std::sync::mpsc::Sender<Value>>>,
+    catalogs: Mutex<HashMap<String, std::sync::mpsc::Sender<()>>>,
     stdin: Mutex<Option<ChildStdin>>,
     child: Mutex<Option<Child>>,
     pid: Option<u32>,
@@ -241,9 +241,9 @@ impl Runner {
     }
 
     /// Ask this process for metadata only. ACP pushes its whole list on each change.
-    pub(crate) fn commands(&self) -> Option<Value> {
-        if let Some(acp) = &self.acp {
-            return Some(acp.lock().ok()?.init());
+    pub(crate) fn refresh_commands(&self) -> Option<()> {
+        if self.acp.is_some() {
+            return None;
         }
         let id = format!("mesa-commands-{}", crate::shared::state::uuid()?);
         let request = match self.codex() {
@@ -257,30 +257,25 @@ impl Runner {
         let (send, reply) = std::sync::mpsc::channel();
         self.catalogs.lock().ok()?.insert(id.clone(), send);
         self.write(&request);
-        let event = reply.recv_timeout(std::time::Duration::from_secs(2)).ok();
+        let received = reply.recv_timeout(std::time::Duration::from_secs(2)).ok();
         self.catalogs.lock().ok()?.remove(&id);
-        event
+        received
     }
 
-    /// Keep discovery replies (including late ones) out of the chat and its journal.
-    pub(crate) fn catalog_reply(&self, event: &Value) -> bool {
+    /// For a discovery reply, whether the caller is still waiting. Late replies are private too.
+    pub(crate) fn catalog_reply(&self, event: &Value) -> Option<bool> {
         let id = if self.codex.is_some() {
             &event["id"]
         } else {
             &event["response"]["request_id"]
         };
-        let Some(id) = id.as_str().filter(|id| id.starts_with("mesa-commands-")) else {
-            return false;
-        };
-        if let Some(sender) = self
+        let id = id.as_str().filter(|id| id.starts_with("mesa-commands-"))?;
+        let sender = self
             .catalogs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .remove(id)
-        {
-            let _ = sender.send(event.clone());
-        }
-        true
+            .remove(id);
+        Some(sender.is_some_and(|s| s.send(()).is_ok()))
     }
 
     /// Claude: a control request.

@@ -13,13 +13,19 @@ pub(super) fn current(
 ) -> Option<Vec<Value>> {
     let agent = record["agent"].as_str()?;
     let id = record["id"].as_str()?;
+    let scoped = |snapshot: &Value| {
+        snapshot["agent"] == agent
+            && snapshot["project"] == record["project"]
+            && snapshot.get("session_id").and_then(Value::as_str)
+                == record.get("agentSessionId").and_then(Value::as_str)
+    };
     let socket = std::path::Path::new(&crate::profile::context::path_of(call, "hosts"))
         .join(format!("{id}.sock"));
     // A failed refresh on a current host must not resurrect its startup snapshot.
     if let Some(reply) = client::ask(&socket, r#"{"type":"commands"}"#)
         && (reply["ok"] == true || reply["unsure"] == true)
     {
-        if reply["agent"] != agent {
+        if !scoped(&reply) {
             return None;
         }
         return reply["commands"].as_array().cloned();
@@ -35,11 +41,7 @@ pub(super) fn current(
             break;
         }
         if let Some(snapshot) = entry.get("catalog") {
-            if snapshot["agent"] != agent
-                || snapshot["project"] != record["project"]
-                || snapshot.get("session_id").and_then(Value::as_str)
-                    != record.get("agentSessionId").and_then(Value::as_str)
-            {
+            if !scoped(snapshot) {
                 break;
             }
             return snapshot["commands"].as_array().cloned();
