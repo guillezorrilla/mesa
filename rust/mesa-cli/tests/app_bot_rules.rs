@@ -3,8 +3,8 @@
 use crate::common;
 
 use common::bots::{
-    LEDGER, chat, hook, inside, later, once, refused, runs, scheduled, scout, set, tick,
-    with_claude,
+    LEDGER, SONNET, chat, hook, inside, later, once, refused, row, runs, scheduled, scout, set,
+    tick, used, with_claude,
 };
 use common::{Live, case};
 use serde_json::{Value, json};
@@ -401,4 +401,389 @@ fn a_bot_changes_no_rule() {
         assert_eq!(code, "usage", "{args:?}");
         assert!(message.contains("is the person's"), "{message}");
     }
+}
+
+fn monitor_tick(live: &Live, quarter: usize) -> Value {
+    let at = format!(
+        "2026-03-{:02}T{:02}:{:02}:00.000Z",
+        10 + quarter / 96,
+        quarter / 4 % 24,
+        quarter % 4 * 15
+    );
+    live.json(
+        &["automations", "tick", "--json"],
+        &[("MESA_TEST_TICK", &at)],
+    )["data"]["runs"]
+        .clone()
+}
+
+fn stats(live: &Live) -> Value {
+    live.json(&["automations", "list", "--json"], &[])["data"][0]["monitorStats"].clone()
+}
+
+fn watch(live: &Live, rows: Value) -> Value {
+    scheduled(live);
+    live.local_network();
+    live.tool("curl",r#"config=$(cat)
+case "$config" in
+  *'request = "GET"'*'no-location'*'max-time = 8'*) ;;
+  *) echo unsafe >> "$HOME/unexpected"; exit 97 ;;
+esac
+case "$config" in
+  *'https://ci.example.test/job/mobile/job/'*'/lastCompletedBuild/api/json?tree=number,result'*'Authorization: Basic '* ) provider=Jenkins ;;
+  *'https://api.bitrise.io/v0.1/apps/app/builds?workflow=e2e&limit=50'*'Authorization: fixture-secret'*) provider=Bitrise ;;
+  *'https://sentry.io/api/0/organizations/studio/issues/?project=mobile&query=is%3Aunresolved&environment=production'*'Authorization: Bearer fixture-secret'*) provider=Sentry ;;
+  *'https://monitoring.googleapis.com/v3/projects/harbor/alerts?'*'Authorization: Bearer fixture-secret'*) provider=GCP ;;
+  *) echo unexpected >> "$HOME/unexpected"; exit 97 ;;
+esac
+if [ -f "$HOME/after-read" ]; then mv "$HOME/after-read" "$HOME/.mesa/default/automations.yaml"; fi
+echo "$provider" >> "$HOME/reads"
+cat "$HOME/$provider"
+"#);
+    let rule = json!({"name":"watch","when":"cron","cron":"*/15 * * * *","run":"ask","bot":"scout","prompt":"Check regressions","monitor":{"sources":rows,"response":"investigate"}});
+    let rule = add(live, &rule.to_string());
+    authorize(live);
+    rule
+}
+
+fn authorize(live: &Live) {
+    for row in stats(live)["sources"].as_array().unwrap() {
+        if let Some(id) = row["account"].as_str() {
+            let secret = match row["source"].as_str().unwrap() {
+                "Jenkins" => {
+                    r#"{"base":"https://ci.example.test","user":"test","token":"fixture-secret"}"#
+                }
+                _ => "fixture-secret",
+            };
+            live.write(&format!("keychain/mesa.default.monitors.{id}"), secret);
+        }
+    }
+}
+
+fn answer(live: &Live, provider: &str, value: Value) {
+    live.write(
+        provider,
+        &format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{value}"),
+    );
+}
+
+fn build(live: &Live, number: usize, result: &str, stamp: usize) {
+    answer(
+        live,
+        "Jenkins",
+        json!({"number":number,"result":result,"timestamp":stamp,"logs":"payload-secret"}),
+    );
+}
+
+fn direct_sources() -> Value {
+    json!([
+        {"source":"Jenkins","scope":"mobile/main","check":"status"},
+        {"source":"Bitrise","scope":"app/e2e","check":"status"},
+        {"source":"Sentry","scope":"studio/mobile/production","check":"status"},
+        {"source":"GCP","scope":"harbor","check":"status"}
+    ])
+}
+
+fn e2e(live: &Live, status: usize) {
+    answer(
+        live,
+        "Bitrise",
+        json!({"data":[{"triggered_at":"2026-03-10T00:00:00Z","triggered_workflow":"e2e","slug":"run-secret","build_number":41,"status":status}]}),
+    );
+}
+
+#[test]
+fn monitor_skips_unchanged_checks() {
+    let live = with_claude();
+    let row = json!({"source":"Jenkins","scope":"mobile/main","check":"status"});
+    watch(&live, direct_sources());
+    e2e(&live, 1);
+    answer(&live, "Sentry", json!([]));
+    answer(&live, "GCP", json!({"alerts":[]}));
+    for quarter in 0..96 {
+        build(&live, 8, "SUCCESS", quarter);
+        assert_eq!(monitor_tick(&live, quarter), json!([]));
+    }
+    let data = stats(&live);
+    assert_eq!(data["sourceChecks"], 384, "{data}");
+    assert_eq!(data["unavailableChecks"], 0, "{data}");
+    assert_eq!(data["skippedCalls"], 96);
+    assert_eq!(data["dispatchedTurns"], 0);
+    assert_eq!(data["maxTurnsPerDay"], 96);
+    for source in ["Jenkins", "Bitrise", "Sentry", "GCP"] {
+        assert_eq!(
+            live.read("reads").lines().filter(|s| *s == source).count(),
+            96
+        );
+    }
+    assert_eq!(runs(&live), json!([]));
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
+    assert!(shown["data"]["home"].is_null());
+    assert_eq!(shown["data"]["rules"][0]["monitorStats"], data);
+
+    let live = with_claude();
+    watch(&live, json!([row]));
+    build(&live, 8, "FAILURE", 0);
+    let first = monitor_tick(&live, 0);
+    assert_eq!(first[0]["status"], "done", "{first}");
+    let id = first[0]["result"]["session"].as_str().unwrap();
+    let typed = format!("typed-{id}");
+    assert!(once(&live, &typed, "#8 FAILURE").contains("#8 FAILURE"));
+    hook(&live, id, "Stop");
+    // Every tick starts a fresh CLI process over the same ledger.
+    for (quarter, number, result, count) in [
+        (1, 8, "FAILURE", 1),
+        (2, 9, "FAILURE", 2),
+        (3, 10, "SUCCESS", 3),
+        (4, 11, "SUCCESS", 3),
+        (5, 12, "UNSTABLE", 4),
+    ] {
+        build(&live, number, result, quarter);
+        monitor_tick(&live, quarter);
+        assert_eq!(stats(&live)["dispatchedTurns"], count);
+        hook(&live, id, "Stop");
+    }
+    assert_eq!(
+        once(&live, &typed, "#12 UNSTABLE")
+            .matches("Monitor Jenkins")
+            .count(),
+        4
+    );
+    assert!(!live.read(LEDGER).contains("secret"));
+    assert!(!live.home.join("unexpected").exists());
+}
+
+#[test]
+fn monitor_preserves_coverage() {
+    let live = with_claude();
+    let mut rule = watch(&live, direct_sources());
+    for (source, scope) in [
+        ("Bitrise", "job"),
+        ("Jenkins", "../main"),
+        ("Sentry", "org/-1"),
+        ("GCP", "project/other"),
+    ] {
+        let mut invalid = rule.clone();
+        invalid["monitor"]["sources"] = json!([{"check":"status", "source":source, "scope":scope}]);
+        let (_, message) = refused(
+            &live,
+            &["automations", "edit", "watch", &invalid.to_string()],
+            &[],
+        );
+        assert!(message.contains("Status checks require"), "{message}");
+    }
+    let (id, _) = chat(&live);
+    hook(&live, &id, "UserPromptSubmit");
+    build(&live, 3, "FAILURE", 1);
+    e2e(&live, 4);
+    let issue = |sub: &str, stamp: usize| json!([{"id":"issue-secret","status":"unresolved","substatus":sub,"lastSeen":stamp}]);
+    answer(&live, "Sentry", issue("new", 1));
+    answer(
+        &live,
+        "GCP",
+        json!({"alerts":[{"name":"alert-secret","state":"OPEN"}]}),
+    );
+    assert_eq!(monitor_tick(&live, 95)[0]["status"], "queued");
+    build(&live, 4, "FAILURE", 2);
+    answer(&live, "Sentry", issue("regressed", 2));
+    assert_eq!(monitor_tick(&live, 96)[0]["status"], "queued");
+    assert_eq!(stats(&live)["skippedCalls"], 1);
+    assert_eq!(stats(&live)["reason"], "combined with waiting delivery");
+    assert_eq!(runs(&live).as_array().unwrap().len(), 1);
+    hook(&live, &id, "Stop");
+    let sent = monitor_tick(&live, 96);
+    assert_eq!(sent[0]["status"], "done", "{sent}");
+    let typed = once(&live, &format!("typed-{id}"), "#4 FAILURE");
+    for evidence in [
+        "#3 FAILURE",
+        "#4 FAILURE",
+        "#41 aborted",
+        "open alerts",
+        "no workflow run today",
+    ] {
+        assert!(typed.contains(evidence), "{typed}");
+    }
+    assert!(
+        typed.contains("2026-03-10T23:45:00.000Z") && typed.contains("2026-03-11T00:00:00.000Z")
+    );
+    assert_eq!(typed.matches("unresolved issues").count(), 2);
+    hook(&live, &id, "Stop");
+    answer(&live, "Sentry", issue("regressed", 3));
+    assert_eq!(monitor_tick(&live, 97), json!([]));
+    assert_eq!(stats(&live)["dispatchedTurns"], 1);
+
+    for code in [401, 429, 429] {
+        live.write("Jenkins", &format!("HTTP/1.1 {code} Error\r\n\r\nsecret"));
+        let quarter = stats(&live)["unavailableChecks"].as_u64().unwrap() as usize + 98;
+        assert_eq!(monitor_tick(&live, quarter), json!([]));
+        assert_eq!(stats(&live)["sources"][0]["result"], "unavailable");
+    }
+    live.write("Jenkins", "");
+    assert_eq!(monitor_tick(&live, 101), json!([]));
+    assert_eq!(stats(&live)["unavailableChecks"], 4);
+    let history = runs(&live);
+    assert_eq!(history.as_array().unwrap().len(), 2);
+    assert_eq!(history[1]["status"], "failed");
+    assert!(
+        history[1]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Monitor unavailable")
+    );
+    build(&live, 4, "FAILURE", 4);
+    assert_eq!(monitor_tick(&live, 102), json!([]));
+    assert!(!live.read(LEDGER).contains("secret"));
+    assert!(!live.home.join("unexpected").exists());
+
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
+    assert_eq!(shown["data"]["rules"][0]["last"]["status"], "skipped");
+    let requests = live.read("reads");
+    live.json(&["bots", "pause", "scout", "--json"], &[]);
+    assert_eq!(monitor_tick(&live, 103), json!([]));
+    assert_eq!(live.read("reads"), requests);
+    live.json(&["bots", "resume", "scout", "--json"], &[]);
+    let previous = stats(&live)["sources"][0]["account"].clone();
+    rule["monitor"]["sources"][0]["scope"] = json!("mobile/next");
+    live.json(
+        &["automations", "edit", "watch", &rule.to_string(), "--json"],
+        &[],
+    );
+    assert_ne!(stats(&live)["sources"][0]["account"], previous);
+    authorize(&live);
+    let changed = monitor_tick(&live, 104);
+    assert_eq!(
+        changed[0]["trigger"]["excerpt"],
+        "2026-03-11T02:00:00.000Z #1 action needed: build #4 FAILURE"
+    );
+    assert_eq!(changed[0]["status"], "done");
+    hook(&live, &id, "Stop");
+    rule["monitor"]["sources"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"source":"Night Watch","scope":"prod"}));
+    live.json(
+        &["automations", "edit", "watch", &rule.to_string(), "--json"],
+        &[],
+    );
+    assert_eq!(stats(&live)["method"], "mixed");
+    for quarter in [105, 106] {
+        assert_eq!(monitor_tick(&live, quarter)[0]["status"], "done");
+        hook(&live, &id, "Stop");
+    }
+    let typed = once(&live, &format!("typed-{id}"), "Night Watch");
+    assert!(typed.contains("Night Watch. Scope: prod"));
+    assert_eq!(stats(&live)["dispatchedTurns"], 4);
+
+    rule["monitor"]["sources"].as_array_mut().unwrap().pop();
+    live.json(
+        &["automations", "edit", "watch", &rule.to_string(), "--json"],
+        &[],
+    );
+    let plan = live.json(&["automations", "plan", "watch", "--json"], &[]);
+    let revision = plan["data"]["revision"].as_str().unwrap();
+    live.json(
+        &[
+            "automations",
+            "run",
+            "watch",
+            "--revision",
+            revision,
+            "--json",
+        ],
+        &[],
+    );
+    common::until("manual delivery", || !live.read(LEDGER).contains("worker:"));
+    assert_eq!(stats(&live)["manualTurns"], 1);
+    assert_eq!(stats(&live)["dispatchedTurns"], 4);
+
+    used(
+        &live,
+        &[row(&id, changed[0]["startedAt"].as_str().unwrap(), SONNET)],
+    );
+    let weekly = |name: &str| {
+        live.json(&["bots", "show", name, "--json"], &[])["data"]["rules"][0]["weeklyCost"]["wakes"]
+            .clone()
+    };
+    assert_eq!(weekly("scout"), 4);
+    set(&live, &["name", "lookout"]);
+    assert_eq!(weekly("lookout"), 4);
+    assert_eq!(stats(&live)["manualTurns"], 1);
+    assert_eq!(stats(&live)["dispatchedTurns"], 4);
+
+    let ask = with_claude();
+    let mut guarded = watch(&ask, json!([direct_sources()[0], direct_sources()[0]]));
+    guarded["guardrail"] = json!("ask");
+    ask.json(
+        &[
+            "automations",
+            "edit",
+            "watch",
+            &guarded.to_string(),
+            "--json",
+        ],
+        &[],
+    );
+    build(&ask, 1, "FAILURE", 0);
+    assert_eq!(monitor_tick(&ask, 0), json!([]));
+    assert_eq!(monitor_tick(&ask, 96), json!([]));
+    assert_eq!(stats(&ask)["sourceChecks"], 2);
+    let pending = runs(&ask);
+    assert_eq!(pending.as_array().unwrap().len(), 1);
+    assert_eq!(pending[0]["status"], "pending");
+    assert_eq!(stats(&ask)["dispatchedTurns"], 0);
+    build(&ask, 2, "FAILURE", 1);
+    assert_eq!(monitor_tick(&ask, 97), json!([]));
+    let both = runs(&ask);
+    assert_eq!(both.as_array().unwrap().len(), 2);
+    assert!(both.as_array().unwrap().contains(&pending[0]));
+    assert!(
+        both.as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["status"] == "pending")
+    );
+    ask.json(
+        &[
+            "automations",
+            "approve",
+            pending[0]["id"].as_str().unwrap(),
+            "--json",
+        ],
+        &[],
+    );
+    let approved = monitor_tick(&ask, 97);
+    assert_eq!(approved[0]["status"], "done");
+    assert_eq!(approved[0]["trigger"], pending[0]["trigger"]);
+    assert_eq!(stats(&ask)["dispatchedTurns"], 1);
+
+    // A concurrent removal invalidates just the removed monitor's reading.
+    let edit = with_claude();
+    let mut other = watch(&edit, json!([direct_sources()[0]]));
+    edit.write("after-read", &edit.read(".mesa/default/automations.yaml"));
+    other["name"] = json!("obsolete");
+    add(&edit, &other.to_string());
+    build(&edit, 1, "FAILURE", 0);
+    assert_eq!(monitor_tick(&edit, 0)[0]["status"], "done");
+    assert_eq!(runs(&edit).as_array().unwrap().len(), 1);
+
+    // An existing scoped job with agent instructions still runs on its own schedule.
+    let legacy = with_claude();
+    scheduled(&legacy);
+    add(
+        &legacy,
+        "{name: old, bot: scout, when: cron, cron: '*/30 * * * *', run: ask, prompt: Compare logs, monitor: {source: Jenkins, scope: mobile/main, response: report}}",
+    );
+    let saved = legacy.read(".mesa/default/automations.yaml");
+    legacy.json(&["bots", "pause", "scout", "--json"], &[]);
+    assert_eq!(monitor_tick(&legacy, 0)[0]["status"], "queued");
+    legacy.json(&["bots", "resume", "scout", "--json"], &[]);
+    let first = monitor_tick(&legacy, 1);
+    assert_eq!(first[0]["status"], "done");
+    let home = first[0]["result"]["session"].as_str().unwrap();
+    hook(&legacy, home, "Stop");
+    assert_eq!(monitor_tick(&legacy, 2)[0]["status"], "done");
+    assert_eq!(stats(&legacy)["method"], "agent");
+    assert_eq!(stats(&legacy)["maxTurnsPerDay"], 48);
+    assert_eq!(stats(&legacy)["dispatchedTurns"], 2);
+    assert_eq!(legacy.read(".mesa/default/automations.yaml"), saved);
 }

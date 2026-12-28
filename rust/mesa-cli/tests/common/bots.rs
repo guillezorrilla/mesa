@@ -1,6 +1,6 @@
 //! The bot `scout` and a claude its sessions run, for the app cases of bots and of their rules.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::Live;
 
@@ -219,3 +219,18 @@ pub fn goal(live: &Live) {
         &format!("{}\n{goal}\n", bots.trim_end()),
     );
 }
+
+/// A usage row of `session` at `at`: a million input tokens of `model`.
+pub fn row(session: &str, at: &str, model: &str) -> Value {
+    json!({"id": format!("{session}:{at}:{model}"), "session": session, "agent": "claude",
+        "nativeSessionId": session, "model": model, "at": at, "source": "claude-transcript",
+        "tokens": {"input": 1_000_000, "output": 0, "cacheRead": 10, "cacheWrite": 0, "cacheWrite5m": 0, "cacheWrite1h": 0},
+        "priceVersion": null, "estimatedCostUsd": null})
+}
+
+pub fn used(live: &Live, rows: &[Value]) {
+    let ledger = json!({"rows": rows, "sources": {}, "hooks": {}});
+    live.write(".mesa/default/usage.json", &ledger.to_string());
+}
+
+pub const SONNET: &str = "claude-sonnet-5-5";

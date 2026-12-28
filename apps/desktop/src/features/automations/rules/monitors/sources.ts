@@ -1,10 +1,22 @@
 import type { AutomationRule } from '@mesa/core';
-import { MONITOR_CHANNEL, type MonitorSource } from '@mesa/core/browser';
+import {
+  cronFields,
+  MONITOR_CHANNEL,
+  type MonitorSource,
+  validStatusScope,
+} from '@mesa/core/browser';
 
 export type Monitor = NonNullable<AutomationRule['monitor']>;
 
 export function sourcesReady(rows: MonitorSource[]) {
-  return rows.length > 0 && rows.every((row) => !row.channel || MONITOR_CHANNEL.test(row.channel));
+  return (
+    rows.length > 0 &&
+    rows.every(
+      (row) =>
+        (!row.channel || MONITOR_CHANNEL.test(row.channel)) &&
+        (!row.check || validStatusScope(row)),
+    )
+  );
 }
 
 export function sourceHint(source: string) {
@@ -49,3 +61,24 @@ export const responses: Record<Monitor['response'], string> = {
   ticket: 'Investigate and create a ticket',
   pr: 'Investigate, test a fix and open a draft PR',
 };
+
+export const statusScopes: Record<string, string> = {
+  Jenkins: 'Last completed build of one job (folder/job)',
+  Bitrise:
+    'Today’s latest completed build or missing run for a dedicated workflow (app-slug/workflow)',
+  Sentry: 'Unresolved issues (organization/project or organization/project/environment)',
+  GCP: 'Open Cloud Monitoring alerts (project ID)',
+};
+
+export function turnEstimate(rows: MonitorSource[], cron: string) {
+  let fields: Set<number>[];
+  try {
+    fields = cronFields(cron);
+  } catch {
+    return 'Choose a valid schedule to estimate agent turns.';
+  }
+  const [minutes, hours] = fields;
+  const turns = (minutes?.size ?? 0) * (hours?.size ?? 0);
+  const each = rows.some((row) => !row.check);
+  return `${each ? 'Agent every check' : 'Agent on changes and recovery'} · Up to ${turns} agent ${turns === 1 ? 'turn' : 'turns'} per scheduled day`;
+}

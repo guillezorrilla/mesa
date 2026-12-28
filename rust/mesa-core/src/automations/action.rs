@@ -188,8 +188,20 @@ fn ask(
     if let Err(failure) = gate(call, rule, approved, text, bot, decisions)? {
         return Some(Err(failure));
     }
-    let asked =
+    let monitor_key = if rule.get("monitor").is_some() && rule["when"] == "cron" {
+        let record = match crate::bots::store::get(call, bot) {
+            Ok(record) => record,
+            Err(e) => return Some(Err(e)),
+        };
+        Some(super::monitor::checks::key(&record, rule))
+    } else {
+        None
+    };
+    let mut asked =
         crate::cli::output::quietly(|| crate::automations::to_bot::ask(call, bot, text, approved));
+    if let (Ok((result, _)), Some(key)) = (&mut asked, monitor_key) {
+        result["monitorKey"] = json!(key);
+    }
     Some(asked)
 }
 

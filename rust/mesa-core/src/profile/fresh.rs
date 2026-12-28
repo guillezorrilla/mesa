@@ -92,10 +92,31 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "grid" => (json!([]), "no grid groups".into()),
         // rules.ts `automationsList`: each rule in words (describe.ts).
         "automations list" => {
-            let rules = match rules(&path("automations")) {
+            let mut rules = match rules(&path("automations")) {
                 Ok(rules) => rules,
                 Err(failure) => return Some(failure.answer(call.json)),
             };
+            if call.json
+                && rules
+                    .iter()
+                    .any(|r| r.get("monitor").is_some() && r["when"] == "cron")
+            {
+                let ledger = match crate::automations::scheduler::ledger(Path::new(&path(
+                    "automationState",
+                ))) {
+                    Ok(ledger) => ledger,
+                    Err(e) => return Some(e.answer(call.json)),
+                };
+                let bots = match crate::bots::store::list(call) {
+                    Ok(bots) => bots,
+                    Err(e) => return Some(e.answer(call.json)),
+                };
+                for rule in &mut rules {
+                    if let Some(bot) = bots.iter().find(|b| b["name"] == rule["bot"]) {
+                        crate::automations::monitor::checks::describe(rule, bot, &ledger);
+                    }
+                }
+            }
             let lines: Vec<String> = rules.iter().map(listed).collect();
             let text = if lines.is_empty() {
                 "No automations.".to_owned()
@@ -112,13 +133,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 let bots = crate::bots::store::list(call)?;
                 let held = crate::bots::advisor::advises::reviews(call, &mut rules, &bots)?;
                 rules.extend(bots.iter().filter_map(crate::bots::asks::settings::rule));
-                Ok((rules, held))
+                Ok((rules, held, bots))
             });
-            let (rules, held) = match rules {
+            let (rules, held, bots) = match rules {
                 Ok(rules) => rules,
                 Err(failure) => return Some(failure.answer(call.json)),
             };
-            return crate::automations::tick::answer(call, &rules, &held);
+            return crate::automations::tick::answer(call, &rules, &held, &bots);
         }
         // prs/voice.ts `reviewVoice`: no file is no voice.
         "prs voice" => {

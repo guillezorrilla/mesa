@@ -246,7 +246,7 @@ fn change(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Result<Exit
 
 /// When a bot's rules run, read from the scheduler's ledger.
 pub(crate) struct Runs {
-    ledger: Map<String, Value>,
+    pub(crate) ledger: Map<String, Value>,
     now: i64,
 }
 
@@ -296,7 +296,7 @@ pub(crate) fn block(call: &Call, bot: &Value, costs: Option<&Costs>) -> Result<V
             _ => {}
         }
         shown["weeklyCost"] = match (rule, costs) {
-            (Some(rule), Some(costs)) => costs.a_week(rule),
+            (Some(rule), Some(costs)) => costs.a_week(rule, bot),
             _ => Value::Null,
         };
         block.insert((*preset).to_owned(), shown);
