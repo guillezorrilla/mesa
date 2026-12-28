@@ -10,7 +10,9 @@ use serde_json::{Value, json};
 /// A Codex that keeps its argv and every line its app-server is sent, by session. A turn asks what its
 /// message names, and ends once that is answered.
 const CODEX: &str = r##"case "$1" in --version) echo 'codex-cli 0.179.0'; exit 0 ;; esac
-printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
+# A reader waiting for the first flag must see the rest of the arguments too.
+printf '%s\n' "$@" > "$HOME/new-argv-$$"
+mv "$HOME/new-argv-$$" "$HOME/argv-$MESA_SESSION_ID"
 [ "$1" = app-server ] || exec cat > "$HOME/typed-$MESA_SESSION_ID"
 item() { printf '{"method":"item/completed","params":{"item":%s}}\n' "$1"; }
 say() { item "{\"type\":\"agentMessage\",\"id\":\"m$n\",\"text\":\"$1\"}"; }

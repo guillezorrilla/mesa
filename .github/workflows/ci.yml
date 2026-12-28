@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [rust-lint, rust-test 1/4, rust-test 2/4, rust-test 3/4, rust-test 4/4]
+        stage: [rust-lint, rust-unit, rust-app 1/4, rust-app 2/4, rust-app 3/4, rust-app 4/4]
     env:
       # No debugger here, and a build without debug info is quicker.
       CARGO_PROFILE_DEV_DEBUG: 0
@@ -147,6 +147,11 @@ jobs:
     needs: mac-changed
     if: needs.mac-changed.outputs.scope != 'none'
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Leave one Mac for Tauri, Swift and the workspace unit and doc tests.
+        stage: ${{ fromJSON(needs.mac-changed.outputs.scope == 'mac' && '["native","rust-mac"]' || '["native","rust-app 1/4","rust-app 2/4","rust-app 3/4","rust-app 4/4"]') }}
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
@@ -156,16 +161,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
         with:
           toolchain: stable
-          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: |
-            apps/desktop/src-tauri
             rust
-      - uses: ./.github/actions/setup
-      - run: brew install tmux
-      - run: pnpm verify native
-      - run: pnpm verify ${{ needs.mac-changed.outputs.scope == 'mac' && 'rust-mac' || 'rust-test' }}
+            ${{ matrix.stage == 'native' && 'apps/desktop/src-tauri' || '' }}
+          key: ${{ matrix.stage == 'native' && 'native' || 'rust-test' }}
+      - if: matrix.stage != 'native'
+        run: command -v tmux || brew install tmux
+      - run: sh scripts/verify.sh ${{ matrix.stage }}
+      - if: matrix.stage == 'native' && needs.mac-changed.outputs.scope == 'all'
+        run: sh scripts/verify.sh rust-unit
 
   verify:
     needs: [checks, test, mobile, rust, mac-changed, native]
