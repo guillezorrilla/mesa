@@ -1,16 +1,17 @@
 # Releasing Mesa
 
-A release is a signed, notarised, stapled universal DMG with the `mesa` CLI inside the app, published as a GitHub Release with the update archive, `mesa` for Linux, `latest.json`, `SHA256SUMS` and build provenance. There is no Homebrew cask: the DMG installs Mesa and the in-app updater (#429) updates it. The design is in [ADR-0017](adr/0017-ci-and-signed-releases.md). The same scripts run in CI and by hand:
+A release is a signed, notarised, stapled universal DMG with the `mesa` CLI inside the app, published as a GitHub Release with the update archive, `mesa` for Linux, `latest.json`, `SHA256SUMS` and build provenance. There is no Homebrew cask: the DMG installs Mesa and the in-app updater (#429) updates it. The design is in [ADR-0017](adr/0017-ci-and-signed-releases.md). The tag workflow is described in [ADR-0063](adr/0063-release-from-tag.md).
 
 | Command | Script | What it does |
 | --- | --- | --- |
-| `pnpm release:version X.Y.Z[-beta.N]` | `scripts/release/version.sh` | Writes the one version into every `package.json`, `Cargo.toml` and `Cargo.lock`, and its section into `CHANGELOG.md` |
-| (run by `release:version` and `release:publish`) | `scripts/release/notes.mjs <version>` | Prints the version's release notes from the change files in `changes/`; `--write` puts them in `CHANGELOG.md`, `--published` reads them back |
-| `pnpm check:version` | same, `--check` | Fails on drift; part of `pnpm verify` |
+| `pnpm release patch` (also `minor`, `major`, `beta`) | `scripts/release/release.mjs` | Previews and creates one protected tag. Add `--dry-run` to preview only |
+| Release workflow | `scripts/release/prepare.mjs` | Verifies the source, stamps the version with `version.sh` and reconstructs the offline changelog |
+| `pnpm site:releases` | `scripts/site/changelog.mjs` | Builds the website changelog from published releases only |
+| `pnpm check:version` | `scripts/release/version.sh --check` | Fails on drift; part of `pnpm verify` |
 | `pnpm release:build` | `scripts/release/build.sh` | Builds the Rust `mesa` (rust/mesa-cli) for both arches, the app with it inside as `Contents/MacOS/mesa`, the DMG and update archive into `release/dist`, then runs `release:sign` |
 | `pnpm release:sign` | `scripts/release/sign.sh` | Signs, notarises and staples the DMG, then checks Gatekeeper and the entitlements |
 | (run by the workflow Linux build) | `scripts/release/linux.sh` | Builds `mesa` for the Linux machine it runs on into `release/linux` |
-| `pnpm release:publish` | `scripts/release/publish.sh` | Creates the GitHub Release `v<version>` and uploads every asset |
+| `pnpm release:publish` | `scripts/release/publish.sh` | CI only. Uploads to a draft and publishes after every asset is present |
 
 `vX.Y.Z` is a stable release. `vX.Y.Z-beta.N` is a prerelease on the beta channel, which also replaces `latest.json` on the fixed prerelease `beta`. A release holds `Mesa_X.Y.Z_universal.dmg`, `Mesa_universal.dmg` (the same file under a name that stays the same), `Mesa.app.tar.gz`, `Mesa.app.tar.gz.sig`, `Mesa_X.Y.Z_linux_x86_64.gz` and `Mesa_X.Y.Z_linux_aarch64.gz` each with its `.sig`, `install.sh`, `latest.json` and `SHA256SUMS`. Release notes are the version's section of `CHANGELOG.md`.
 
@@ -28,14 +29,18 @@ The files have no sign-in client of Mesa's, as no company rules are read on Linu
 
 ## Release notes
 
-Release notes are written for the people who use Mesa, one change file per pull request, in the common pattern of Changesets and towncrier without either tool. A user-visible pull request adds `changes/<slug>.md`: front matter `type: added`, `changed` or `fixed`, then the note as one paragraph ([changes/README.md](../changes/README.md) has the format and an example of each). The `pr-title` check fails a `feat`, `fix` or `perf` pull request that adds no change file, unless it has the `no-release-note` label; it re-runs when a label is added or removed. `pnpm release:version X.Y.Z` runs `scripts/release/notes.mjs`, which writes the version's section under the title of `CHANGELOG.md`: `## X.Y.Z - <date>`, then `### Added`, `### Changed` and `### Fixed` (empty groups left out), each line `- <note> (#<pr>)`, with the pull request number taken from the squash commit that added the file. A stable release collects every change file and deletes them, in the bump pull request; running it again keeps the section's lines and adds the files merged since, so run it once more right before merging. A beta collects only the files added since the previous tag and keeps them, so the stable release lists everything; running it again writes its section anew. To reword a note, edit its change file before the release, not the bump pull request. A change file that does not read (a bad `type`, no note) stops the release, naming its path. Sections up to 0.2.11 were written from pull request titles and stay as written. `publish.sh` creates the release with the version's section as its notes, and falls back to GitHub's generated notes, grouped by label through `.github/release.yml`, when `CHANGELOG.md` has no section for the version.
+Release notes are written for the people who use Mesa, one change file per pull request, in the common pattern of Changesets and towncrier without either tool. A user-visible pull request adds `changes/<slug>.md`: front matter `type: added`, `changed` or `fixed`, then the note as one paragraph ([changes/README.md](../changes/README.md) has the format and an example of each). The `pr-title` check fails a `feat`, `fix` or `perf` pull request that adds no change file, unless it has the `no-release-note` label; it re-runs when a label is added or removed.
+
+Keep each slug unique. Reword its change file before release. The files stay in Git. A beta includes files added since the last published version. A stable release includes files added since the last published stable, including those previewed in betas. Each section uses the tagged commit's UTC date and the squash PR number that added each file. Bad front matter or a missing note stops preparation. A release with no new notes says so.
+
+The checked-in changelog is the archive through 1.6.4. Each release reconstructs later published sections from Git at the corresponding tags and adds its own section once. Only the disposable checkouts receive that file. The GitHub Release uses its section verbatim without the heading.
 
 The executable carries `CHANGELOG.md` as an asset, so the notes work offline: after an update, the Inbox gets one What's new notice per version installed since the last one seen (CONTEXT.md, Release note), and `mesa whats-new [version]` prints a version's notes.
 
 ## One-time setup
 
 1. Enroll in the [Apple Developer Program](https://developer.apple.com/programs/) (99 USD a year).
-2. Create a **Developer ID Application** certificate: Xcode > Settings > Accounts > Manage Certificates > + > Developer ID Application. Keep it in the login keychain for releases by hand. For CI, export it with its private key from Keychain Access > My Certificates as `mesa.p12`, with a password.
+2. Create a **Developer ID Application** certificate: Xcode > Settings > Accounts > Manage Certificates > + > Developer ID Application. Keep it in the login keychain for local builds. For CI, export it with its private key from Keychain Access > My Certificates as `mesa.p12`, with a password.
 3. Create an App Store Connect API key: App Store Connect > Users and Access > Integrations > Team Keys > +, role Developer. Download `AuthKey_<KEYID>.p8` (it downloads once), and note the key id and the issuer id.
 4. Generate the updater key, with a password, and back up both files somewhere safe. Losing the key means no installed Mesa can ever update again.
 
@@ -59,7 +64,7 @@ The executable carries `CHANGELOG.md` as an asset, so the notes work offline: af
    gh secret set RELEASE_TOKEN --env release                         # prompts; see below
    ```
 
-   For releases by hand, in the login Keychain (service `mesa-release`, account = the name). `-w` last makes `security` prompt for the value:
+   For local builds, in the login Keychain (service `mesa-release`, account = the name). `-w` last makes `security` prompt for the value:
 
    ```sh
    security add-generic-password -U -s mesa-release -a APPLE_API_KEY -w
@@ -69,7 +74,7 @@ The executable carries `CHANGELOG.md` as an asset, so the notes work offline: af
    security add-generic-password -U -s mesa-release -a TAURI_SIGNING_PRIVATE_KEY_PASSWORD -w
    ```
 
-   `RELEASE_TOKEN` is a fine-grained token of the owner's, from github.com/settings/personal-access-tokens/new: repository `guillezorrilla/mesa` only, Repository permissions > Contents: Read and write, one year. The workflow publishes with it because GitHub lets only an actor who may create a protected `v*` tag make a release on it, and on a personal repo the Actions token cannot bypass the `release tags` ruleset. By hand, `gh` uses your own sign-in.
+   `RELEASE_TOKEN` is a fine-grained token of the owner's, from github.com/settings/personal-access-tokens/new: repository `guillezorrilla/mesa` only, Repository permissions > Contents: Read and write, one year. The workflow publishes with it because GitHub lets only an actor who may create a protected `v*` tag make a release on it, and on a personal repo the Actions token cannot bypass the `release tags` ruleset. The tag command uses your own `gh` sign-in.
 
    The certificate stays in the login keychain, and `build.sh` finds its identity. Set `APPLE_SIGNING_IDENTITY` when there is more than one. Instead of the Keychain, the same `NAME=value` lines can go in `.env.release.local` at the repo root, which git ignores.
 
@@ -89,7 +94,7 @@ A release carries Mesa's own client at Google, and at Microsoft when there is on
    gh secret set MESA_GOOGLE_CLIENT_SECRET --env release
    ```
 
-   For releases by hand, the same names in the login Keychain, as above.
+   For local builds, the same names in the login Keychain, as above.
 5. Microsoft, when wanted: an app registration for accounts in any organizational directory, platform Mobile and desktop applications, redirect address `http://localhost/callback`, no secret. `gh secret set MESA_MICROSOFT_CLIENT_ID --env release`.
 
 The secret can be read out of any release, so it is not a secret to rely on, and it never goes in the repository: `pnpm check:client-secret` fails on one. `build.sh` gives it to the compile of `mesa` alone and stops if the compile prints it.
@@ -104,12 +109,14 @@ The secret can be read out of any release, so it is not a secret to rely on, and
 
 ## Cut a release with CI
 
-1. Open a pull request titled `chore(release): 0.1.0-beta.2` that runs `pnpm release:version 0.1.0-beta.2` (or `0.1.0`, which also deletes the change files), and review its `CHANGELOG.md` section. The command also rebuilds the static website. Include the updated `site/` pages and the new version page in the bump PR. Right before merging it, run `pnpm release:version` again so the notes hold every pull request merged meanwhile.
-2. From `main` at that commit, push the tag: `git tag v0.1.0-beta.2 && git push origin v0.1.0-beta.2`.
-3. Approve the `release` environment in the workflow run (Actions > Release > Review deployments).
-4. Check the result: `gh release view v0.1.0-beta.2` and `gh attestation verify Mesa_0.1.0-beta.2_universal.dmg -R guillezorrilla/mesa`.
+1. Use a clean full clone at the current tip of `guillezorrilla/mesa` main, with Node 24, pnpm and the owner's existing GitHub CLI sign-in. Wait for the main push's CI run and its `verify` job to succeed. PR checks alone do not qualify.
+2. Run `pnpm release patch --dry-run` and review the repository, SHA, tag and notes. Choose `patch`, `minor` or `major` relative to the last published stable. `beta` starts the next patch at `-beta.1` or increments the active beta number. The matching stable can use the final beta's commit.
+3. Run the same command without `--dry-run` to release. It previews again, rechecks the inputs and creates only the new remote tag at the verified SHA. There is no version PR, local tag or branch push. If main moved, update the checkout and preview again. If the tag already exists or creation timed out, inspect the tag and run before retrying. Never move the tag.
+4. Review the tagged commit and the workflow results in Actions > Release > Review deployments. Approve the `release` environment. Check `gh release view <tag>` and `gh attestation verify Mesa_<version>_universal.dmg -R guillezorrilla/mesa`.
 
-To re-run a release, dispatch the workflow from the tag itself, since the environment deploys from `v*` tags only: `gh workflow run release.yml --ref v0.1.0 -f tag=v0.1.0`. Publishing again replaces the assets.
+For a failed run, rerun failed jobs while artifacts are available (seven days), or start a fresh run from the same tag, e.g. `gh workflow run release.yml --ref v1.6.5 -f tag=v1.6.5`. A newer version blocks stale publication. A failed upload leaves a draft that the rerun can refill. Published assets stay intact. If the fixed beta feed failed, rerun to copy the published beta's own `latest.json`. No new keys or workflow permissions for tagging are needed.
+
+After publication, refresh a full clone and run `pnpm site:releases` with dependencies installed and GitHub CLI read access. Review `site/changelog.html` and `site/changelog/` for the next website update. This command makes no deployment. A regular `pnpm site` leaves the changelog alone.
 
 ### Timing a hotfix
 
@@ -119,20 +126,7 @@ For comparison, [v1.6.3](https://github.com/guillezorrilla/mesa/actions/runs/521
 
 Use `gh run view <run-id> --json createdAt,updatedAt,jobs` for elapsed time and `gh api repos/guillezorrilla/mesa/actions/runs/<run-id>/jobs` for the gap from each job's creation to its start. The protected job's gap can include both approval and runner wait. Keep those waits in the total. Report p90 as the 18th shortest of 20 completed successful releases, listing failures, cancellations and sample size alongside it.
 
-## Cut a release by hand
-
-On a Mac with the setup above, with `main` checked out at the version commit:
-
-```sh
-pnpm install --frozen-lockfile
-gh workflow run linux-build.yml --ref main -R guillezorrilla/mesa    # mesa for Linux; wait for it
-gh run download <its run id> -R guillezorrilla/mesa --dir release/linux
-mv release/linux/*/*.gz release/linux/
-pnpm release:build      # builds, signs, notarises (several minutes)
-pnpm release:publish    # creates the tag v<version> at HEAD and the release
-```
-
-`publish` refuses a commit that is not on `origin/main`. The tag it creates starts the Release workflow, which finds the release already made and builds nothing. A hand release has no provenance attestation, because only the workflow can sign one.
+## Local test build
 
 A test build needs no secrets. `APPLE_SIGNING_IDENTITY=- pnpm release:build` makes an ad-hoc signed app and DMG, without notarisation or update archives, that runs only on this Mac.
 

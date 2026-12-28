@@ -24,7 +24,8 @@
     "dev:cli": "cargo build --manifest-path rust/mesa-cli/Cargo.toml",
     "dev:core": "tsc --build --watch --incremental --preserveWatchOutput packages/core",
     "dev:desktop": "pnpm -C apps/desktop dev",
-    "release:version": "sh scripts/release/version.sh",
+    "release": "node scripts/release/release.mjs",
+    "site:releases": "node scripts/site/changelog.mjs",
     "release:build": "sh scripts/release/build.sh",
     "release:sign": "sh scripts/release/sign.sh",
     "release:publish": "sh scripts/release/publish.sh"

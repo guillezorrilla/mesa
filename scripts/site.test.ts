@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
@@ -40,7 +41,9 @@ test('published pages, screenshots and docs search results link to existing dest
   expect(results).toContainEqual(
     expect.objectContaining({ href: '/docs/cli#mesa-slack-manifest' }),
   );
-  for (const [, version] of read('CHANGELOG.md').matchAll(/^## (\S+) - /gm)) {
+  // A tagged build also carries the pending release, which cannot have a public page yet.
+  const archive = execFileSync('git', ['show', 'HEAD:CHANGELOG.md'], { encoding: 'utf8' });
+  for (const [, version] of archive.matchAll(/^## (\S+) - /gm)) {
     expect(pages.get('/changelog')).toContain('href="/changelog/' + version + '"');
   }
 });

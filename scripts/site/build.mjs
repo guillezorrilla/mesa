@@ -16,7 +16,7 @@ import {
   write,
 } from './layout.mjs';
 import './docs.mjs';
-import './changelog.mjs';
+// Published releases are refreshed independently by pnpm site:releases.
 import { demo, icon, walkthrough } from './media.mjs';
 import { bots, catalogue, directory, enterprise, heading, icons, thread } from './showcase.mjs';
 
