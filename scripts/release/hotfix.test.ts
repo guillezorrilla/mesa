@@ -18,6 +18,7 @@ function fixture() {
     'apps/desktop/src',
     'rust/crates/tide/src',
     'rust/crates/tide/tests',
+    'rust/mesa-cli/tests/cases',
   ])
     mkdirSync(join(dir, path), { recursive: true });
   const write = (path: string, content: string) => writeFileSync(join(dir, path), content);
@@ -42,6 +43,7 @@ function fixture() {
   write('apps/desktop/src/tide.ts', 'fixed\nsecond\n');
   write('rust/crates/tide/src/lib.rs', '// fix');
   write('rust/crates/tide/tests/tides.rs', '// test');
+  write('rust/mesa-cli/tests/cases/tides.stdout', 'Updated tides');
   write('changes/tide.md', '---\ntype: fixed\n---\nTides work.');
   const sha = commit(`fix(app): tides (#7)\n\nProject review passed for ${'a'.repeat(40)}`);
   return { dir, git, stable, branch, base, sha, write, commit };
@@ -56,6 +58,7 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
     fake,
     responses,
     merger,
+    evidence,
     creation,
     parameters,
     review,
@@ -123,11 +126,13 @@ it('requires the reviewed tree, enforced merge and both fix PR checks on the exa
   responses['releases/latest'] = { tag_name: stable };
   responses['releases?per_page=100'] = [[{ tag_name: stable, draft: false, prerelease: false }]];
   expect(check()).toBe(7);
-  const source = 'pulls?state=all&head=o%3Afix%2Ftides&per_page=100';
-  const siblings = responses[source] as unknown[];
-  siblings.push({ number: 9, created_at: '2026-01-01' });
+  evidence.pull_requests.push({ number: 7, base: { ref: 'main', sha: base } });
   expect(check).toThrow(/successful verify/);
-  siblings.pop();
+  evidence.pull_requests.pop();
+  const title = evidence.display_title;
+  evidence.display_title = 'PR 7 - tides';
+  expect(check).toThrow(/successful verify/);
+  evidence.display_title = title;
   merger.login = 'someone';
   expect(check).toThrow(/owner must squash/);
   merger.login = 'guillezorrilla';
@@ -224,7 +229,7 @@ esac`,
     'pr create -R o/r --base main --head forward-port/v2.3.5 --draft',
   );
   expect(git('diff', '--name-only', 'main', 'origin/forward-port/v2.3.5')).toBe(
-    'apps/desktop/src/tide.ts\nrust/crates/tide/src/lib.rs\nrust/crates/tide/tests/tides.rs',
+    'apps/desktop/src/tide.ts\nrust/crates/tide/src/lib.rs\nrust/crates/tide/tests/tides.rs\nrust/mesa-cli/tests/cases/tides.stdout',
   );
   expect(git('rev-parse', 'HEAD')).toBe(sha);
   expect(git('diff', '--cached')).toBe('');

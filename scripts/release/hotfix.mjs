@@ -84,7 +84,7 @@ function protections(api, branch, base, sha, owner) {
   return approvals;
 }
 
-function reviewed(api, pr, approvals) {
+function reviewed(api, pr, approvals, base) {
   const reviews = api(`pulls/${pr.number}/reviews?per_page=100`);
   const decisions = new Map();
   for (const review of reviews) {
@@ -104,19 +104,8 @@ function reviewed(api, pr, approvals) {
   )
     throw new Error('missing independent approval of the final fix');
 
-  // GitHub can clear pull_requests after merge. An overlapping PR from the
-  // same branch can test a different merge tree, even with the same head SHA.
-  const source = pr.head.repo.full_name.split('/')[0] + ':' + pr.head.ref;
-  const siblings = api(`pulls?state=all&head=${encodeURIComponent(source)}&per_page=100`);
-  const unique =
-    siblings.length < 100 &&
-    siblings.some((p) => p.number === pr.number) &&
-    siblings.every(
-      (p) =>
-        p.number === pr.number ||
-        Date.parse(p.closed_at) < Date.parse(pr.created_at) ||
-        Date.parse(p.created_at) > Date.parse(pr.merged_at),
-    );
+  // The workflow run name records the original base even on retargeted PRs.
+  const tested = `Maintenance PR ${pr.number} into ${pr.base.ref} at ${base}`;
   for (const [name, workflow] of Object.entries(checks)) {
     const path = `actions/workflows/${workflow}/runs?event=pull_request&head_sha=${pr.head.sha}`;
     const run = api(path).workflow_runs.find(
@@ -125,9 +114,10 @@ function reviewed(api, pr, approvals) {
         r.head_repository?.full_name === pr.head.repo.full_name &&
         Date.parse(r.created_at) >= Date.parse(pr.created_at) &&
         Date.parse(r.created_at) <= Date.parse(pr.merged_at) &&
-        (r.pull_requests.length
-          ? r.pull_requests.length === 1 && r.pull_requests[0].number === pr.number
-          : unique),
+        r.display_title === tested &&
+        r.pull_requests.every(
+          (p) => p.number === pr.number && p.base.ref === pr.base.ref && p.base.sha === base,
+        ),
     );
     if (
       run?.event !== 'pull_request' ||
@@ -161,7 +151,10 @@ function fixFiles(git, base, sha) {
       path,
     ),
   );
-  if (notes.length !== 1 || !source.length || source.length + 1 !== files.length)
+  const fixtures = files.filter((path) =>
+    /^rust\/mesa-cli\/tests\/cases\/[\w-]+\.(stdin|stdout|stderr)$/.test(path),
+  );
+  if (notes.length !== 1 || !source.length || source.length + fixtures.length + 1 !== files.length)
     throw new Error('expected only desktop, core or CLI source and one fix note');
   const [note] = notes;
   if (
@@ -214,6 +207,6 @@ export function verifyHotfix({ api, git, stable, base, sha, owner }) {
   )
     throw new Error('the squash must exactly match one reviewed commit based on stable');
   fixFiles(git, base, sha);
-  reviewed(api, pr, approvals);
+  reviewed(api, pr, approvals, base);
   return pr.number;
 }

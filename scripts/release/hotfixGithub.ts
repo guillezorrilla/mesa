@@ -92,38 +92,31 @@ export function hotfixGithub(
         result: 'pass',
       })),
     },
-    'pulls?state=all&head=o%3Afix%2Ftides&per_page=100': [pr],
     [`pulls?state=closed&base=${encodeURIComponent(branch)}`]: [pr],
     [`git/commits/${pr.head.sha}`]: { tree, parents: [{ sha: base }] },
     'pulls/7': { ...pr, merged_by: merger },
     'pulls/7/reviews?per_page=100': [],
   };
+  const evidence = {
+    display_title: `Maintenance PR 7 into ${branch} at ${base}`,
+    pull_requests: [] as { number: number; base: { ref: string; sha: string } }[],
+  };
   for (const [index, workflow] of ['ci.yml', 'pr-title.yml'].entries()) {
     responses[`actions/workflows/${workflow}/runs?event=pull_request&head_sha=${pr.head.sha}`] = {
-      workflow_runs: [
-        {
-          id: 500,
-          head_sha: pr.head.sha,
-          pull_requests: [],
-          created_at: '2026-01-03',
-          head_branch: pr.head.ref,
-          head_repository: pr.head.repo,
-          event: 'pull_request',
-          status: 'completed',
-          conclusion: 'failure',
-        },
-        {
+      get workflow_runs() {
+        const run = {
+          ...evidence,
           id: index,
           head_sha: pr.head.sha,
-          pull_requests: [],
           created_at: '2026-01-01',
           head_branch: pr.head.ref,
           head_repository: pr.head.repo,
           event: 'pull_request',
           status: 'completed',
           conclusion: 'success',
-        },
-      ],
+        };
+        return [{ ...run, id: 500, created_at: '2026-01-03', conclusion: 'failure' }, run];
+      },
     };
     responses[`actions/runs/${index}/jobs?per_page=100`] = { jobs: [jobs[index]] };
   }
@@ -135,7 +128,7 @@ export function hotfixGithub(
 if [ "$1" = auth ]; then echo invented; exit; fi
 if [ "$1" = release ]; then
   . scripts/release/assets.sh
-  digest=${"a".repeat(64)}
+  digest=${'a'.repeat(64)}
   if [ "$2" = view ]; then
     if [ "$MISSING" = true ]; then assets=""; fi
     jq -n --arg digest "sha256:$digest" --arg names "$assets SHA256SUMS" '{isDraft:false,assets:($names|split(" ")|map({name:.,state:"uploaded",size:3,digest:$digest}))}'
@@ -191,6 +184,7 @@ esac`,
     fake,
     responses,
     merger,
+    evidence,
     creation,
     parameters,
     review,

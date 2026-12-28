@@ -49,13 +49,15 @@ git switch -c "fix/tides-$stable" "$base"
 Make one commit directly on that base, including the regression test and one new
 `changes/<slug>.md` of type `fixed`. Use a lower-case slug with digits or hyphens.
 Eligible files are desktop and core source, Rust source and tests, including
-`rust/crates/<name>/src` and `rust/crates/<name>/tests`. Keep manifests,
+`rust/crates/<name>/src` and `rust/crates/<name>/tests`. CLI fixes may include
+`.stdin`, `.stdout` and `.stderr` fixtures in `rust/mesa-cli/tests/cases/`. Keep manifests,
 CI, build scripts, generated versions, other features and unrelated notes out.
 Review the whole diff for scope. Automation cannot tell whether two source edits
 belong to the same bug.
 
-Use the fix branch only for this PR. When GitHub omits a merged run's PR number,
-a concurrent PR from the same branch makes its checks ambiguous and blocks release.
+Open the PR against the maintenance branch from the start. Both required
+workflows record the PR number, base branch and stable SHA in their run names.
+Checks from a different base cannot qualify after retargeting.
 Push the fix branch and open a `fix(area): description` PR **into maintenance/$stable**.
 Run the [project review](../.agents/skills/code-review/SKILL.md) on its final head
 against the stable base. Resolve findings and require both Standards and Spec to

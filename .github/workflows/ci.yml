@@ -1,4 +1,9 @@
 name: CI
+# Preserve the tested base even after GitHub clears the merged PR from the run.
+run-name: >-
+  ${{ startsWith(github.base_ref, 'maintenance/') &&
+      format('Maintenance PR {0} into {1} at {2}', github.event.number, github.base_ref, github.event.pull_request.base.sha) ||
+      github.event.pull_request && format('PR {0} - {1}', github.event.number, github.event.pull_request.title) || '' }}
 
 # `verify` is the required check on main (scripts/github/protect.sh) and the first job of
 # release.yml, so it has no path filters: every pull request runs it. It passes only when every
