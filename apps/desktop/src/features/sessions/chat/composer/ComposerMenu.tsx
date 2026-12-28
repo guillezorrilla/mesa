@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
+import { cn } from '@/lib/utils';
 
 /**
  * A menu above the composer. The textarea keeps focus, so the caller moves `active` with the arrow
@@ -7,6 +8,7 @@ import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui
  */
 export function ComposerMenu<T>(props: {
   label: string;
+  className?: string;
   groups: readonly { label: string; items: readonly T[] }[];
   active: T | undefined;
   keyOf: (item: T) => string;
@@ -20,10 +22,13 @@ export function ComposerMenu<T>(props: {
     <Command
       shouldFilter={false}
       value={props.active ? keyOf(props.active) : ''}
-      className="absolute bottom-full left-0 z-20 mb-2 h-auto max-h-[min(16rem,40vh)] w-full max-w-lg rounded-xl border shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1"
+      className={cn(
+        'absolute bottom-full left-0 z-20 mb-2 h-auto max-h-[min(16rem,40vh)] w-full max-w-lg rounded-xl border shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1',
+        props.className,
+      )}
       aria-label={props.label}
     >
-      <CommandList>
+      <CommandList className="max-h-none">
         {props.groups.map((group) => (
           <CommandGroup key={group.label} heading={group.label}>
             {group.items.map((item) => (
