@@ -8,7 +8,10 @@ import { useResetState } from '@/lib/useResetState';
  */
 export function useMenuKeys<T>(menu: {
   items: readonly T[];
+  /** Keep the keys while loading or showing only explanatory rows. */
+  keepOpen?: boolean;
   query: string | undefined;
+  onDismiss?: (text: string) => void;
   text: string;
   /** The text already holds `item`: Enter sends it. */
   completed?: (item: T) => boolean;
@@ -18,20 +21,26 @@ export function useMenuKeys<T>(menu: {
   // A new query starts at the top.
   const [index, setIndex] = useResetState(0, query);
   const [dismissed, setDismissed] = useState<string>();
-  const open = query !== undefined && dismissed !== text && items.length > 0;
+  const dismiss = menu.onDismiss ?? setDismissed;
+  const open = query !== undefined && dismissed !== text && (items.length > 0 || !!menu.keepOpen);
   const active = open ? items[Math.min(index, items.length - 1)] : undefined;
   const pick = (item: T) => {
     // The completed text still matches itself: keep the menu shut until the person types again.
-    setDismissed(menu.pick(item));
+    dismiss(menu.pick(item));
     setIndex(0);
   };
   const onKeyDown = (e: KeyboardEvent): boolean => {
     if (!open || (active && menu.completed?.(active) && e.key !== 'Escape')) return false;
+    if (!active && e.key !== 'Escape') {
+      if (e.shiftKey || (e.key !== 'Enter' && e.key !== 'Tab')) return false;
+      e.preventDefault();
+      return true;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const step = e.key === 'ArrowDown' ? 1 : items.length - 1;
       setIndex((i) => (Math.min(i, items.length - 1) + step) % items.length);
     } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && active) pick(active);
-    else if (e.key === 'Escape') setDismissed(text);
+    else if (e.key === 'Escape') dismiss(text);
     else return false;
     e.preventDefault();
     return true;

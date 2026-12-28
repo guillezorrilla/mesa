@@ -3,5 +3,6 @@ export type SlashCommand = {
   name: string;
   description: string;
   argumentHint?: string;
+  terminalOnly?: boolean;
   source: SlashCommandSource;
 };

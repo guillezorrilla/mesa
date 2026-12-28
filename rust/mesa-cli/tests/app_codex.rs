@@ -396,9 +396,15 @@ fn it_takes_images_and_the_commands_it_has() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|r| r["source"] == "builtin");
+        .filter(|r| r["source"] == "builtin" && r["terminalOnly"] != true);
     let names: Vec<&Value> = builtin.map(|r| &r["name"]).collect();
-    assert_eq!(names, ["compact", "review"]);
+    assert_eq!(names, ["compact", "model", "review"]);
+    assert!(
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["name"] == "status" && r["terminalOnly"] == true)
+    );
     let (code, why) = refused(&live, &["send", &id, "/status"], &[]);
     assert_eq!(code, "usage");
     assert!(why.contains("in its terminal only"), "{why}");

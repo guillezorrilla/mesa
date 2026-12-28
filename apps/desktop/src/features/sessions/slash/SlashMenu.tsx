@@ -10,7 +10,12 @@ export function SlashMenu(props: {
   onPick: (command: SlashCommand) => void;
 }) {
   return (
-    <ComposerMenu {...props} label="Slash commands" keyOf={(c) => `${c.source}:${c.name}`}>
+    <ComposerMenu
+      {...props}
+      label="Slash commands"
+      disabled={(c) => Boolean(c.terminalOnly)}
+      keyOf={(c) => `${c.source}:${c.name}`}
+    >
       {(c) => (
         <>
           <span className="font-mono">{invocation(c.name)}</span>

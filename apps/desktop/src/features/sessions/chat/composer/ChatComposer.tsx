@@ -42,6 +42,7 @@ export type FillComposer = (prompt: string) => boolean;
  */
 export function ChatComposer(props: {
   sessionId: string;
+  commandScope?: string;
   tools?: ReactNode;
   goal?: ReturnType<typeof useChatGoal>;
   onGoals?: () => void;
@@ -106,7 +107,7 @@ export function ChatComposer(props: {
     delivery ? props.chat?.profile : undefined,
     state.attach,
   );
-  const slash = useSlashMenu(props.sessionId, text, setText);
+  const slash = useSlashMenu(props.sessionId, text, setText, props.commandScope);
   const mention = useMentionMenu(
     text,
     caret,
@@ -136,7 +137,8 @@ export function ChatComposer(props: {
   const ghost = !text && !props.answerAbove ? props.suggestion : undefined;
   // With a draft, Send stays: it queues behind the turn, as in Claude Desktop and orca.
   const stopping = props.stop?.working && !state.occupied && !image ? props.stop : undefined;
-  const busy = state.loading || props.acting || props.answerAbove || attachments.pending;
+  const busy =
+    slash.blocked || state.loading || props.acting || props.answerAbove || attachments.pending;
   // Bot fan-out happens on a direct send, never from a later queue replay.
   const duringTurn =
     props.stop?.working && delivery && !text.trimStart().startsWith('/') && !asksOthers

@@ -23,6 +23,8 @@ struct Status {
     busy: bool,
     /// The conversation id on the record (Codex and Antigravity pick their own).
     recorded: Option<String>,
+    /// The newest complete list, including an empty list, for this host only.
+    catalog: Option<Vec<Value>>,
     /// The turn's Codex `rateLimits` snapshots: one that ends on a limit of the plan or of its
     /// model marks the session `limited`.
     limits: crate::usage::limits::codex_turn::CodexTurn,
@@ -39,7 +41,12 @@ struct Session {
 }
 
 impl Session {
-    /// journal.ts `appendJournal`: one line, `{at, sent}` or `{at, event}`, the folder made first.
+    fn conversation(&self) -> Option<String> {
+        let record = crate::sessions::record::store::record(&self.sessions, &self.id).ok()?;
+        Some(record.get("agentSessionId")?.as_str()?.to_owned())
+    }
+
+    /// One entry with its time and a sent message, agent event or catalog snapshot.
     fn journal(&self, key: &str, value: Value) {
         let mut entry = Map::new();
         entry.insert("at".into(), json!(crate::shared::state::now_iso()));
@@ -251,6 +258,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         cost: 0.0,
         busy: false,
         recorded: session_id.map(str::to_owned),
+        catalog: None,
         limits: Default::default(),
         unhooked: (agent != "claude").then(|| super::unhooked::Log::new(call, id, &agent, &config)),
     }));
@@ -283,6 +291,9 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     }
     let (on_status, on_session, watched) = (status.clone(), session.clone(), agent.clone());
     let chat_call = call.clone();
+    let replies = runner.clone();
+    let project = text("project").map(str::to_owned);
+    let watched_project = project.clone();
     let exited = runner.watch(move |line, signal| {
         let mut s = lock(&on_status);
         // Kept as the text it was when it is not JSON (or JSON serde_json is unsure of).
@@ -290,6 +301,18 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             Some(Some(value)) => crate::shared::formats::js_json::as_js(&value),
             _ => json!(line),
         };
+        // Claude's SessionStart hook can move the conversation during a request.
+        if claude && (raw["type"] == "control_response" || raw["subtype"] == "init") {
+            let current = on_session.conversation();
+            if current != s.recorded {
+                s.recorded = current;
+                s.catalog = None;
+            }
+        }
+        let discovery = replies.catalog_reply(&raw, s.recorded.as_deref());
+        if discovery == Some(false) {
+            return;
+        }
         // A reader can switch views as soon as the open reply makes the controls visible.
         if let Some(sid) = signal.as_ref().and_then(|s| s.session_id.as_deref())
             && !sid.is_empty()
@@ -300,6 +323,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                 })
         {
             s.recorded = Some(sid.to_owned());
+            s.catalog = None;
         }
         // Codex Chat reports compaction here. Its next prompt hook can supply fresh context.
         if watched == "codex"
@@ -313,6 +337,21 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                 r.insert("pinRefresh".into(), json!(true));
                 true
             });
+        }
+        // Apply both pushed lists and discovery replies in stream order under the same lock.
+        if let Some(mut commands) = crate::agents::commands::offered(&watched, &raw, None) {
+            if claude && discovery.is_some() && let Some(previous) = &s.catalog {
+                crate::agents::commands::keep_skills(&mut commands, previous);
+            }
+            if discovery.is_some() && s.catalog.as_ref() != Some(&commands) {
+                on_session.journal("catalog", json!({
+                    "agent":watched, "project":watched_project, "session_id":s.recorded, "commands":commands
+                }));
+            }
+            s.catalog = Some(commands);
+        }
+        if discovery.is_some() {
+            return; // The raw reply can contain account details.
         }
         on_session.journal("event", raw.clone());
         if let Some(log) = &mut s.unhooked {
@@ -341,6 +380,16 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         let kind = request["type"].as_str().unwrap_or_default();
         if kind == "ping" {
             return json!({"ok": true});
+        }
+        if kind == "commands" {
+            let conversation = if claude {
+                on_session.conversation()
+            } else {
+                lock(&on_status).recorded.clone()
+            };
+            on_runner.refresh_commands(conversation);
+            let s = lock(&on_status);
+            return json!({"ok":true,"agent":asked_of,"project":project,"session_id":s.recorded,"commands":s.catalog});
         }
         let mut s = lock(&on_status);
         let text = |k: &str| request[k].as_str();

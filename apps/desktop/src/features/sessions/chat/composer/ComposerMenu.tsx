@@ -10,6 +10,7 @@ export function ComposerMenu<T>(props: {
   groups: readonly { label: string; items: readonly T[] }[];
   active: T | undefined;
   keyOf: (item: T) => string;
+  disabled?: (item: T) => boolean;
   onPick: (item: T) => void;
   children: (item: T) => ReactNode;
 }) {
@@ -29,6 +30,7 @@ export function ComposerMenu<T>(props: {
               <CommandItem
                 key={keyOf(item)}
                 value={keyOf(item)}
+                disabled={props.disabled?.(item)}
                 // Keep the textarea focused through the click.
                 onMouseDown={(e) => e.preventDefault()}
                 onSelect={() => props.onPick(item)}
