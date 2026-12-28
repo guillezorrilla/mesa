@@ -22,6 +22,14 @@ const worker = (id: string, extra: Extra = {}) =>
     ...in_('working', 5),
     ...extra,
   });
+test('resuming an older investigation does not displace the latest run', () => {
+  const check = (id: string, run: string, minutes: number) =>
+    worker(id, { startedAt: ago(minutes), automation: { rule: 'build', run } });
+  const newest = check('cccccccc', '02', 10);
+  const older = check('bbbbbbbb', '01', 2);
+  expect(botActivity(bot, [newest, older], NOW).checks).toEqual([newest]);
+});
+
 const said = { text: 'The flaky test is fixed.\nMore below.', at: ago(20) };
 const failedReport = (minutes: number) => ({
   report: { kind: 'failed' as const, message: 'No tide data.', at: ago(minutes) },

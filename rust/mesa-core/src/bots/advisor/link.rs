@@ -139,7 +139,12 @@ pub(super) fn resolved(bots: &[Value], crew: &Crew, id: &str) -> Option<Link> {
         let advisor = store::by_id(bots, &own["id"]).filter(|b| is_advisor(b))?;
         Some(Link {
             advisor: advisor.clone(),
-            checks: mode::checks(advisor, &own["checks"]),
+            // A running session keeps the checks its plan hook was installed for.
+            checks: if advisor.get("advisorMode").is_some() && own.get("checks").is_none() {
+                Vec::new()
+            } else {
+                checks_of(&own["checks"])
+            },
         })
     };
     if let Some(own) = own.filter(|own| own["from"] == "session") {

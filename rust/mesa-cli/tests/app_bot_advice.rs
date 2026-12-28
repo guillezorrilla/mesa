@@ -556,6 +556,13 @@ fn the_advisor_template_routes_questions_and_only_the_chosen_checks() {
         done(&live, &["set", "sage", "advisorMode", "plans"])["advisorMode"],
         "plans"
     );
+    assert_eq!(edits(&live, &id).0, Some(0));
+    assert!(!brief(&live, &id).contains("mesa advisor plan"));
+    let held = open(&live, &["--advisor", "sage"]);
+    assert_eq!(edits(&live, &held).0, Some(2));
+    done(&live, &["set", "sage", "advisorMode", "questions"]);
+    assert_eq!(edits(&live, &held).0, Some(2));
+    assert!(brief(&live, &held).contains("mesa advisor plan"));
     let (_, why) = refused(&live, &["bots", "set", "sage", "advisorMode", "lead"], &[]);
     assert!(why.contains("--widen"), "{why}");
     assert_eq!(

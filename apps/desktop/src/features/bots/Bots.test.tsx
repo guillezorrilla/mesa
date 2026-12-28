@@ -221,6 +221,7 @@ test('Edit bot shows the saved connector and schedule and opens its monitor with
   };
   const { byTestId, asked } = await show([scout], [home], {
     'bots show': () => envelope(testBotDetail(scout, { rules: [rule] })),
+    'bots reports': () => envelope([]),
     projects: () => envelope(PROJECTS),
     'automations edit': () => envelope(rule),
     'bots set': () => envelope({ changes: [], widens: [] }),
@@ -236,6 +237,9 @@ test('Edit bot shows the saved connector and schedule and opens its monitor with
   await click(dialog?.querySelector<HTMLElement>('button[title="Nightly tests"]') ?? undefined);
   expect(button('Run now')?.getAttribute('type')).toBe('button');
   await fill('bot-purpose', 'Keep my draft');
+  await click(button('Goals (0)'));
+  expect(byTestId('bot-work')[0]?.textContent).toContain('No goal yet');
+  await click(byTestId('close-bot-work')[0]);
   await click(button('Edit monitor'));
   expect((document.getElementById('monitor-server') as HTMLSelectElement).value).toBe('builds');
   expect(named('Check method for Bitrise')).toBeTruthy();

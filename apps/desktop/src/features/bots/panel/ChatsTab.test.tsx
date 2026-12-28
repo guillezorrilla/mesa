@@ -77,6 +77,10 @@ test('a check opens its own transcript from Home and Chats even after it sleeps'
           loaded: true,
           installed: true,
           runs: [
+            run('archived', 13, {
+              rule: { name: 'old-check', bot: 'scout', run: 'ask' },
+              result: { session: 'dddddddd', check: 'started' },
+            }),
             run('latest', 15, {
               rule: { name: 'morning-digest', bot: 'old-name', run: 'ask' },
               status: 'done',
@@ -90,9 +94,11 @@ test('a check opens its own transcript from Home and Chats even after it sleeps'
   await click(button('Check: morning-digest', group('Latest checks') ?? undefined));
   await openTab('Chats');
   await click(button('morning-digest', group('Runs') ?? undefined));
-  expect(runs).toEqual([[check.id], [check.id]]);
+  await click(button('old-check', group('Runs') ?? undefined));
+  expect(runs).toEqual([[check.id], [check.id], ['dddddddd']]);
   expect(views).toEqual([
     { kind: 'session', id: check.id },
     { kind: 'session', id: check.id },
+    { kind: 'session', id: 'dddddddd' },
   ]);
 });

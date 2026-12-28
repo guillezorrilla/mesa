@@ -1269,7 +1269,7 @@ fn agent_row(
         .filter(|m| Some(*m) != found["agentSessionId"].as_str());
     let agent_session_id = moved.or(seen.read);
     // Codex records /rename in its thread index even when no process is listed.
-    let thread_name = if agent == "codex" && !ended {
+    let thread_name = if agent == "codex" && !ended && !sleeping_check(found) {
         agent_session_id
             .or_else(|| found["agentSessionId"].as_str())
             .and_then(|id| history::codex_name(seen.codex_index, id))

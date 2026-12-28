@@ -27,7 +27,18 @@ pub(crate) fn ask(
         let prompt = format!("{brief}\n\n{text}");
         let origin = json!({"rule": rule, "run": run["id"]});
         let check = super::launch(call, config, bot, None, Some(origin))?;
-        let mut asked = super::typed(call, super::input(call, check, false)?, &prompt, flags)?;
+        let id = super::id_of(&check.record);
+        let mut asked = super::typed(call, super::input(call, check, false)?, &prompt, flags)
+            .map_err(|mut failure| {
+                if send::typed_nothing(&failure)
+                    && let Err(err) = crate::sessions::ops::archived(call, &id)
+                {
+                    failure
+                        .message
+                        .push_str(&format!(". Could not retire check {id}: {}", err.message));
+                }
+                failure
+            })?;
         // Keep a short handoff goal after delivery so the host never sends it as a second prompt.
         let goal = format!(
             "Continue {name}'s monitor check for {} using the handoff note. Leave the shared checkout unchanged.",

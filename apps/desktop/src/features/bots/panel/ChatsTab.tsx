@@ -67,11 +67,7 @@ export function ChatsTab(props: {
     if (!prior || prior.startedAt < row.startedAt) checks.set(row.automation.run, row);
   }
   const runs = (data?.runs ?? [])
-    .filter(
-      (run) =>
-        run.status !== 'pending' &&
-        (run.result?.check ? checks.has(run.id) : run.rule.bot === bot.name),
-    )
+    .filter((run) => run.status !== 'pending' && (run.rule.bot === bot.name || checks.has(run.id)))
     .sort((a, b) => b.trigger.at.localeCompare(a.trigger.at));
   const threads = threadsOf(bot.name, bots.sessions);
   const openChat = () => {
@@ -87,8 +83,13 @@ export function ChatsTab(props: {
         : (TRIGGERS.find(([when]) => when === run.trigger.kind)?.[2] ?? Clock);
     const note = [ENDS[run.status], run.reason].filter(Boolean).join(': ');
     const check = checks.get(run.id);
-    // A chat resumed or gone since is the Home's now.
-    const chat = check
+    const checkId =
+      check?.id ??
+      (run.result?.check && typeof run.result.session === 'string'
+        ? run.result.session
+        : undefined);
+    // A non-monitor chat resumed or gone since is the Home's now.
+    const chat = checkId
       ? undefined
       : bots.sessions.some((row) => row.managed && row.id === run.result?.session && !row.resumedBy)
         ? (run.result?.session as string)
@@ -107,10 +108,10 @@ export function ChatsTab(props: {
           said={check?.lastReply ? lastWords(check) : upperFirst(note)}
           at={run.endedAt ?? run.trigger.at}
           onOpen={
-            check
+            checkId
               ? () => {
-                  onRun?.(check.id);
-                  bots.openView({ kind: 'session', id: check.id });
+                  onRun?.(checkId);
+                  bots.openView({ kind: 'session', id: checkId });
                 }
               : chat && onRun
                 ? () => onRun(chat, { id: run.id, name: run.rule.name, note })

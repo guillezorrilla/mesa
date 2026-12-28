@@ -47,9 +47,18 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
   for (const row of mine) {
     if (!row.automation || row.resumedBy) continue;
     const old = latest.get(row.automation.rule);
-    if (!old || old.startedAt < row.startedAt) latest.set(row.automation.rule, row);
+    // Run IDs are time-ordered ULIDs. Resuming an old check keeps its original run.
+    if (
+      !old?.automation ||
+      old.automation.run < row.automation.run ||
+      (old.automation.run === row.automation.run && old.startedAt < row.startedAt)
+    ) {
+      latest.set(row.automation.rule, row);
+    }
   }
-  const checks = [...latest.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const checks = [...latest.values()].sort((a, b) =>
+    (b.automation?.run ?? '').localeCompare(a.automation?.run ?? ''),
+  );
   const workers = mine
     .filter(
       (row) =>

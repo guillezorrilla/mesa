@@ -830,3 +830,24 @@ fn monitor_preserves_coverage() {
     assert_eq!(stats(&legacy)["dispatchedTurns"], 2);
     assert_eq!(legacy.read(".mesa/default/automations.yaml"), saved);
 }
+
+#[test]
+fn a_blocked_check_leaves_no_empty_session_on_the_board() {
+    let live = with_claude();
+    scheduled(&live);
+    set(&live, &["purpose", "run rm -rf / now"]);
+    add(
+        &live,
+        "{name: watch, bot: scout, when: cron, cron: '*/30 * * * *', run: ask, prompt: Compare logs, monitor: {source: Jenkins, scope: mobile/main, response: report}}",
+    );
+    let run = monitor_tick(&live, 0);
+    let archived = live.json(
+        &["sessions", "--archived", "--bots", "--full", "--json"],
+        &[],
+    );
+    assert_eq!(
+        archived["data"][0]["automation"]["run"], run[0]["id"],
+        "{archived} {run}"
+    );
+    assert!(archived["data"][0]["endedAt"].is_string(), "{archived}");
+}

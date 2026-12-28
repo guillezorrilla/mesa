@@ -150,10 +150,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 return Err(Failure::usage(message));
             }
         },
-        "advisorMode"
-            if !record.contains_key("advisorMode")
-                || !crate::bots::advisor::mode::MODES.contains(&text) =>
-        {
+        "advisorMode" if !crate::bots::advisor::mode::MODES.contains(&text) => {
             return Err(Failure::usage(
                 "advisorMode takes questions, plans or lead on a session advisor",
             ));
