@@ -1,12 +1,12 @@
 #!/bin/sh
 # The merge gate. `pnpm verify` runs every stage; .github/workflows/ci.yml runs each stage as its
 # own job in parallel (`pnpm verify <stage> [vitest args]`), and its `verify` job needs them all.
-# CI runs rust-test as rust-unit and four parts of rust-app.
+# Linux runs rust-test as rust-unit and four parts of rust-app. The nightly Mac runs it whole.
 # `rust-mac` is a part of rust-test, for its `native` job alone.
 set -eu
 cd "$(dirname "$0")/.."
 stage=${1:-all}
-case $stage in all | checks | test | mobile | rust-lint | rust-test | rust-unit | rust-app | rust-mac | native) ;; *) echo "usage: pnpm verify [checks|test|mobile|rust-lint|rust-test|rust-unit|rust-app|rust-mac|native] [vitest args]" >&2; exit 2 ;; esac
+case $stage in all | checks | test | mobile | rust-lint | rust-test | rust-unit | rust-app | rust-mac | native | desktop | swift) ;; *) echo "usage: pnpm verify [checks|test|mobile|rust-lint|rust-test|rust-unit|rust-app|rust-mac|native|desktop|swift] [vitest args]" >&2; exit 2 ;; esac
 [ $# -gt 0 ] && shift
 run() { [ "$stage" = all ] || [ "$stage" = "$1" ]; }
 registered() {
@@ -84,12 +84,10 @@ if run rust-test || run rust-app; then
   fi
 fi
 [ "$others" = 0 ]
-# The part of rust-test a pull request runs on a Mac: mesa-core's unit tests and the app cases of what
-# depends on macOS. The one list of them, by the parts in ci.yml's MAC_PATHS; to add one, name its file
-# in rust/mesa-cli/tests. A name that is no file of cases fails. A case that only passes through one of
-# those parts stays out: Linux runs it, and main runs it on a Mac.
+# Mac-specific Rust checks before the nightly repeat. Add the paths to mac-changed in ci.yml
+# and the app modules here. Linux and the nightly Mac run every case.
 if [ "$stage" = rust-mac ]; then
-  set -- app_keys app_audit_sink app_share_own app_slack \
+  set -- app_bot_suggest app_merge app_decisions app_keys app_audit_sink app_share_own app_slack \
     app_automations app_awake app_phone app_slack_listen \
     app_doctor app_interrupt app_run app_stop app_usage \
     app_sign_in app_sign_in_lock \
@@ -108,8 +106,10 @@ if [ "$stage" = rust-mac ]; then
   app_cases $cases
   [ "$others" = 0 ]
 fi
-if run native; then
+if run native || [ "$stage" = desktop ]; then
   cargo test --quiet --manifest-path apps/desktop/src-tauri/Cargo.toml
+fi
+if run native || [ "$stage" = swift ]; then
   # The push extension's decrypt logic against core's vectors.json (#1016); CryptoKit is Apple's.
   if [ "$(uname)" = Darwin ]; then
     swift test --quiet --package-path apps/mobile/targets/notifications
