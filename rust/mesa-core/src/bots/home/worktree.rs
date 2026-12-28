@@ -1,6 +1,8 @@
 //! The worktree a bot on a project runs its Home in: on its own branch, made from the default
 //! branch, the same one for every Home.
 
+use std::path::{Path, PathBuf};
+
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
@@ -36,24 +38,47 @@ pub(crate) fn found(call: &Call, bot: &Value) -> Result<Option<Value>, Failure> 
     Ok(ours.map(|w| json!({"path": w.path, "branch": branch})))
 }
 
-/// Has git let go of a worktree of `bot` whose folder is gone, so its branch can get another: git
-/// refuses that while it lists the old one. One that is locked stays.
-pub(crate) fn forget_gone(call: &Call, bot: &Value) -> Result<(), Failure> {
+/// Has git let go of a worktree of `bot` whose folder was deleted, so its branch can get another: git
+/// refuses that while it lists the old one. One that may only be out of reach, as on a disk that is
+/// not connected, keeps its place in git, which has what was staged in it, and is refused.
+pub(crate) fn forget_deleted(call: &Call, bot: &Value) -> Result<(), Failure> {
     let project = bot["project"].as_str().unwrap_or_default();
     let root = crate::receipts::record_scope::project_path(call, project)?;
     let branch = branch(bot);
     let listed = crate::worktrees::list::listing(&root).map_err(Failure::from)?;
     let ours = |w: &&crate::worktrees::list::Listed| w.branch.as_deref() == Some(&branch);
-    if let Some(gone) = listed
-        .iter()
-        .skip(1)
-        .find(ours)
-        .filter(|w| !present(&w.path))
-    {
-        // What it refuses, the start says in its own words.
-        let _ = crate::git::command::command(&root, &["worktree", "remove", "--", &gone.path], 5);
+    let Some(gone) = listed.iter().skip(1).find(ours) else {
+        return Ok(());
+    };
+    let path = &gone.path;
+    if gone.locked.is_none() && deleted(call, &root, Path::new(path)) {
+        // Not `git worktree prune`: it lets go of every missing one, those out of reach too.
+        crate::git::command::command(&root, &["worktree", "remove", "--", path], 5)
+            .map_err(Failure::from)?;
+        return Ok(());
     }
-    Ok(())
+    Err(Failure::usage(format!(
+        "git lists a worktree at {path}, which is not there: connect its disk, or if it was deleted run git worktree remove {path} in {root}"
+    )))
+}
+
+/// Whether `path` is not there while the folder it was made in is.
+/// shortcut: false in a `custom` worktree root, where another start can make that folder anew while
+/// the disk is away; tell the two apart by the disk if that is missed.
+fn deleted(call: &Call, root: &str, path: &Path) -> bool {
+    let missing = |e: std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+    let repo = Path::new(root);
+    let own = [
+        crate::profile::context::path_of(call, "worktrees").into(),
+        repo.with_file_name(".mesa-worktrees"),
+        repo.join(".mesa-worktrees"),
+    ];
+    let within = |own: &PathBuf| own.canonicalize().is_ok_and(|own| path.starts_with(own));
+    path.symlink_metadata().is_err_and(missing)
+        && path
+            .parent()
+            .is_some_and(|parent| parent.read_dir().is_ok())
+        && own.iter().any(within)
 }
 
 /// The record of a Slack thread's session whose start made the bot's worktree, now only running in

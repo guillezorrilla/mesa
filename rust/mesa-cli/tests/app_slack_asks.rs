@@ -6,7 +6,8 @@ use crate::common;
 use std::collections::BTreeMap;
 
 use common::bots::{
-    CLAUDE, argv, brief, chat, close, done, hook, inside, once, record, refused, with_claude,
+    CLAUDE, argv, brief, chat, close, done, hook, inside, mesa, once, propose, record, refused,
+    with_claude,
 };
 use common::slack::{APP_TOKEN, BOT_TOKEN, Slack, mention};
 use common::{Live, until};
@@ -146,6 +147,8 @@ fn a_mention_that_names_no_bot_goes_to_the_default_or_hears_the_names() {
     assert!(typed(&live, sent[0]["session"].as_str().unwrap(), "memory").contains("what broke?"));
 }
 
+const REPORTS: &str = ".mesa/default/reports.json";
+
 /// The owner's ask in the thread `ts` of #tide-tables, as event `id`.
 fn says_in(ts: &str, id: &str, text: &str) -> Value {
     let mut said = says(id, text);
@@ -173,6 +176,13 @@ fn answered(live: &Live, slack: &Slack, ask: &Value) {
     let (code, said) = reply(live, &session, &slack.env(), &text(&ask["id"]), "Done");
     assert_eq!(code, Some(0), "{said}");
     hook(live, &session, "Stop");
+    live.write(&transcript(live, &session), "{}\n");
+}
+
+/// Where claude keeps the conversation of session `id`.
+fn transcript(live: &Live, id: &str) -> String {
+    let conversation = text(&record(live, id)["agentSessionId"]);
+    format!(".claude/projects/tide/{conversation}.jsonl")
 }
 
 fn asleep(live: &Live, id: &str) -> bool {
@@ -315,6 +325,135 @@ fn a_thread_whose_session_cannot_go_on_gets_a_new_one_and_the_others_go_on() {
     let third = ask(4, "1.1");
     assert!(second != third && gone(&second));
     assert_eq!(ask(5, "2.2"), other);
+
+    // Its agent deleted the conversation.
+    close(&live, "lantern-cove", &third);
+    std::fs::remove_file(live.home.join(transcript(&live, &third))).unwrap();
+    let fourth = ask(6, "1.1");
+    assert!(third != fourth && gone(&third));
+    assert!(brief(&live, &fourth).contains("Watch the tide tables."));
+
+    // Its host took the last prompt, and its agent ended before it did.
+    close(&live, "lantern-cove", &fourth);
+    let mut kept = record(&live, &fourth);
+    let events = kept["events"].as_array_mut().unwrap();
+    events.push(json!({"type": "woke", "at": "2100-01-01T10:00:00.000Z"}));
+    events.push(json!({"type": "send", "at": "2100-01-01T10:00:01.000Z", "chars": 4}));
+    live.write(
+        &format!(".mesa/default/sessions/{fourth}.json"),
+        &kept.to_string(),
+    );
+    assert_ne!(ask(7, "1.1"), fourth);
+}
+
+#[test]
+fn a_worktree_that_may_only_be_out_of_reach_keeps_its_place_in_git() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (_, session, _) = one_sent(&live, &slack);
+    let at = text(&record(&live, &session)["cwd"]);
+    let root = std::path::Path::new(&at).parent().unwrap();
+    let listed = || {
+        let git = std::process::Command::new("git")
+            .args(["worktree", "list", "--porcelain"])
+            .current_dir(live.home.join("code/lantern-cove"))
+            .output()
+            .unwrap();
+        String::from_utf8(git.stdout)
+            .unwrap()
+            .contains("/bot-scout")
+    };
+    let away = root.with_file_name("away");
+    std::fs::rename(root, &away).unwrap();
+    // Twice: the first must not make the folder that says the disk is there.
+    for n in 2..=3 {
+        let id = format!("Ev000{n}");
+        slack.send(1, &id, &says_in(&format!("{n}.{n}"), &id, "scout why?"));
+        let failed = ask_in(&live, &slack, &id, "failed");
+        let why = failed["error"].as_str().unwrap();
+        assert!(why.contains("connect its disk"), "{why}");
+        assert!(listed() && !root.exists());
+    }
+    std::fs::rename(&away, root).unwrap();
+    slack.send(1, "e4", &says_in("4.4", "Ev0004", "scout why?"));
+    let back = ask_in(&live, &slack, "Ev0004", "sent");
+    assert_eq!(record(&live, &text(&back["session"]))["cwd"], at.as_str());
+}
+
+#[test]
+fn a_thread_keeps_its_session_while_something_is_still_to_reach_it() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let ask = |n: usize| {
+        let id = format!("Ev000{n}");
+        slack.send(1, &id, &says_in("1.1", &id, &format!("scout ask {n}?")));
+        let ask = ask_in(&live, &slack, &id, "sent");
+        answered(&live, &slack, &ask);
+        text(&ask["session"])
+    };
+    let first = ask(1);
+    // What the app does once a report is read and a question answered.
+    let settle = || {
+        let mut ledger: Value = serde_json::from_str(&live.read(REPORTS)).unwrap();
+        ledger["pending"] = json!([]);
+        for question in ledger["questions"].as_array_mut().into_iter().flatten() {
+            question["answeredAt"] = question["at"].clone();
+        }
+        live.write(REPORTS, &ledger.to_string());
+    };
+    live.session("work0001", json!({"parent": first}));
+    mesa(
+        &live,
+        &["report", "question", "Safari only?"],
+        &inside("work0001"),
+    );
+    done(&live, &["set", "scout", "effort", "high"]);
+    assert_eq!(ask(2), first);
+    settle();
+    let proposal = propose(&live, &first, &["model", "opus"]);
+    assert_eq!(ask(3), first);
+    done(&live, &["decline", proposal["id"].as_str().unwrap()]);
+    assert_eq!(ask(4), first);
+    settle();
+    let item = ["bots", "items", "add", "scout", "Tides", "--done", "So"];
+    let item = mesa(&live, &item, &inside(&first))["id"].clone();
+    let item = item.as_str().unwrap();
+    let gate = [
+        "gates",
+        "create",
+        "Wait?",
+        "--task",
+        item,
+        "--options",
+        "yes,no",
+    ];
+    let gate = mesa(&live, &gate, &inside(&first))["id"].clone();
+    assert_eq!(ask(5), first);
+    mesa(
+        &live,
+        &["gates", "resolve", gate.as_str().unwrap(), "yes"],
+        &[],
+    );
+    settle();
+    assert_ne!(ask(6), first);
+}
+
+#[test]
+fn a_mention_that_names_no_bot_goes_to_the_one_that_answers_in_its_thread() {
+    let (live, slack) = asked();
+    done(&live, &["create", "harbor", "--purpose", "Count boats."]);
+    live.json(&["slack", "default", "harbor", "--json"], &slack.env());
+    let _listener = slack.listen(&live);
+    slack.send(1, "e1", &says_in("1.1", "Ev0001", "scout one?"));
+    let first = ask_in(&live, &slack, "Ev0001", "sent");
+    answered(&live, &slack, &first);
+    slack.send(1, "e2", &says_in("1.1", "Ev0002", "and why?"));
+    let next = ask_in(&live, &slack, "Ev0002", "sent");
+    assert_eq!(next["session"], first["session"]);
+    slack.send(1, "e3", &says_in("2.2", "Ev0003", "and why?"));
+    assert_eq!(ask_in(&live, &slack, "Ev0003", "sent")["bot"], "harbor");
+    slack.send(1, "e4", &says_in("1.1", "Ev0004", "harbor why?"));
+    assert_eq!(ask_in(&live, &slack, "Ev0004", "sent")["bot"], "harbor");
 }
 
 #[test]
@@ -347,7 +486,15 @@ fn a_thread_in_the_terminal_whose_agent_ends_as_it_resumes_gets_a_new_session() 
         text(&ask["session"])
     };
     let first = ask(1, "");
-    let window = record(&live, &first)["tmux"].clone();
+    // The real hook takes the prompt from the queue, and says so on the record.
+    let mut kept = record(&live, &first);
+    let sent = json!({"type": "send", "at": kept["lastState"]["at"], "chars": 4});
+    kept["events"].as_array_mut().unwrap().push(sent);
+    live.write(
+        &format!(".mesa/default/sessions/{first}.json"),
+        &kept.to_string(),
+    );
+    let window = kept["tmux"].clone();
     close(&live, window["session"].as_str().unwrap(), &first);
     let second = ask(2, &first);
     assert_ne!(first, second);
@@ -371,6 +518,7 @@ fn a_thread_goes_on_in_a_new_session_once_its_bot_is_set_otherwise() {
     let sets = [
         ["model", "opus"],
         ["effort", "high"],
+        ["skills", "mesa"],
         ["purpose", "Watch the harbour lights."],
         ["project", ""],
     ];
@@ -391,7 +539,7 @@ fn a_thread_goes_on_in_a_new_session_once_its_bot_is_set_otherwise() {
             "lastState": {"state": "working", "confidence": 1, "at": "2100-01-01T10:00:00.000Z", "source": "hook"}}),
     );
     done(&live, &["set", "scout", "model", "sonnet"]);
-    assert_eq!(ask(10), at);
+    assert_eq!(ask(12), at);
 }
 
 #[test]

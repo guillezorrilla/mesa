@@ -311,7 +311,7 @@ pub(crate) fn start(
     let worktree = worktree::found(call, bot)?;
     let makes = on_project && worktree.is_none();
     if makes {
-        worktree::forget_gone(call, bot)?;
+        worktree::forget_deleted(call, bot)?;
     }
     // A thread only runs in the bot's worktree: two sessions never hold one, and the Home does.
     let (worktree, shared) = match thread {

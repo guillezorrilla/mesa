@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::automations::to_bot;
 use crate::bots::crew::{self, Crew};
 use crate::bots::home::thread::Thread;
+use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::end::stop::put_to_sleep;
@@ -36,6 +37,30 @@ pub(crate) fn of(mention: &Value) -> Thread {
         at: at(mention),
         name: format!("Slack: {}", label(mention["name"].as_str(), user)),
     }
+}
+
+/// The bot of `bots` that answers in the thread of `mention` already: the last one asked there, else,
+/// as asks are kept for a while only, the one of a session of that thread.
+pub(crate) fn answers<'a>(
+    call: &Call,
+    file: &Path,
+    bots: &'a [Value],
+    mention: &Value,
+) -> Result<Option<&'a Value>, Failure> {
+    let here = at(mention);
+    let earlier = asks::all(file).into_iter().rev();
+    let asked = earlier
+        .filter(|m| m["id"] != mention["id"] && at(m) == here)
+        .find_map(|m| store::by_id(bots, &m["ask"]["bot"]["id"]));
+    if asked.is_some() {
+        return Ok(asked);
+    }
+    let crew = Crew::load(call)?;
+    let own = crew
+        .records()
+        .filter(|r| r["slack"] == here && !truthy(&r["endedAt"]));
+    let newest = own.max_by_key(|r| r["startedAt"].as_str().map(str::to_owned));
+    Ok(newest.and_then(|r| bots.iter().find(|bot| bot["name"] == r["bot"])))
 }
 
 /// What tells whether a thread's session may sleep now.
