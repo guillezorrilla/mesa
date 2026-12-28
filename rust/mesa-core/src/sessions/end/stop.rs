@@ -548,65 +548,73 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
     let mut slept = Vec::new();
     let mut failed = Vec::new();
     for id in sleepers {
-        let at = crate::shared::state::now_iso();
         let now = readable().unwrap_or_default();
-        let mut marked = false;
-        let inbox = queue::terminal(call);
-        let Some(Some(record)) = crate::shared::state::locked(&inbox, || {
-            if queue::all(&inbox)
-                .ok()?
-                .iter()
-                .any(|m| m["session"] == id && m["uncertain"] != true)
-            {
-                return None;
-            }
-            Some(crate::sessions::record::store::update(
-                dir,
-                &id,
-                |current| {
-                    let current = Value::Object(current.clone());
-                    if may_sleep(&current, &now, &running, shown, &rule) != Some(true) {
-                        return Vec::new();
-                    }
-                    marked = true;
-                    vec![("sleeping", Some(json!({"at": at})))]
-                },
-            ))
-        }) else {
-            continue;
-        };
-        let record = match record {
-            Some(Ok(record)) if marked => Value::Object(record),
-            Some(Ok(_)) => continue,
-            Some(Err(message)) => {
-                failed.push(format!("session {id} did not sleep: {message}"));
-                continue;
-            }
-            None => {
-                failed.push(format!("session {id} did not sleep: session {id} is locked by another mesa process ({}); retry, or delete that file if no mesa is running", dir.join(format!("{id}.json.lock")).display()));
-                continue;
-            }
-        };
-        // As it was awake: its mode is read from its screen now.
-        let mut awake = record.clone();
-        awake["sleeping"].take();
-        match quit_agent(call, &awake, false, false) {
-            Ok(_) => slept.push(id),
-            Err(error) => {
-                let _ = crate::sessions::record::store::update(dir, &id, |current| {
-                    if current
-                        .get("sleeping")
-                        .is_some_and(|s| s["at"] == at.as_str())
-                    {
-                        vec![("sleeping", None)]
-                    } else {
-                        Vec::new()
-                    }
-                });
-                failed.push(format!("session {id} did not sleep: {}", error.message));
-            }
+        let may = |current: &Value| may_sleep(current, &now, &running, shown, &rule) == Some(true);
+        match put_to_sleep(call, dir, &id, may) {
+            Ok(true) => slept.push(id),
+            Ok(false) => {}
+            Err(why) => failed.push(why),
         }
     }
     let warning = (!failed.is_empty()).then(|| failed.join("; "));
     said(slept, warning)
+}
+
+/// Session `id` marked sleeping while its record `may` be, then its agent quit: whether it sleeps,
+/// or why it does not.
+pub(crate) fn put_to_sleep(
+    call: &Call,
+    dir: &Path,
+    id: &str,
+    may: impl Fn(&Value) -> bool,
+) -> Result<bool, String> {
+    let at = crate::shared::state::now_iso();
+    let mut marked = false;
+    let inbox = queue::terminal(call);
+    let Some(Some(record)) = crate::shared::state::locked(&inbox, || {
+        if queue::all(&inbox)
+            .ok()?
+            .iter()
+            .any(|m| m["session"] == id && m["uncertain"] != true)
+        {
+            return None;
+        }
+        Some(crate::sessions::record::store::update(dir, id, |current| {
+            if !may(&Value::Object(current.clone())) {
+                return Vec::new();
+            }
+            marked = true;
+            vec![("sleeping", Some(json!({"at": at})))]
+        }))
+    }) else {
+        return Ok(false);
+    };
+    let record = match record {
+        Some(Ok(record)) if marked => Value::Object(record),
+        Some(Ok(_)) => return Ok(false),
+        Some(Err(message)) => return Err(format!("session {id} did not sleep: {message}")),
+        None => {
+            return Err(format!(
+                "session {id} did not sleep: session {id} is locked by another mesa process ({}); retry, or delete that file if no mesa is running",
+                dir.join(format!("{id}.json.lock")).display()
+            ));
+        }
+    };
+    // As it was awake: its mode is read from its screen now.
+    let mut awake = record;
+    awake["sleeping"].take();
+    if let Err(error) = quit_agent(call, &awake, false, false) {
+        let _ = crate::sessions::record::store::update(dir, id, |current| {
+            if current
+                .get("sleeping")
+                .is_some_and(|s| s["at"] == at.as_str())
+            {
+                vec![("sleeping", None)]
+            } else {
+                Vec::new()
+            }
+        });
+        return Err(format!("session {id} did not sleep: {}", error.message));
+    }
+    Ok(true)
 }

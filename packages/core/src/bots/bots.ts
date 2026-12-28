@@ -61,8 +61,6 @@ export type Bot = {
   needsYou?: { count: number; sessions: string[] };
   /** The titles of its work items, to find it by; `mesa bots list` only. */
   items?: string[];
-  /** Its open Slack threads: the channel and the first words (#1421). */
-  threads?: { channel: string; text: string; at: string }[];
 };
 
 /** One bot with what its note says, as `mesa bots show` gives it. */

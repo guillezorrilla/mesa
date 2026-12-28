@@ -1,4 +1,5 @@
-//! The asks on their way to a bot's Home: each typed once that Home is idle, in the order they came.
+//! The asks on their way to a bot: each typed into its thread's session once that is idle, those of
+//! one thread in the order they came.
 
 use std::path::Path;
 
@@ -14,23 +15,25 @@ use crate::shared::state;
 use crate::slack::asks::check::barred;
 use crate::slack::asks::prompt;
 use crate::slack::asks::refusal::{Refusal, refuse, unfit};
+use crate::slack::asks::threads;
 use crate::slack::posting::tell::tell;
 use crate::slack::{asks, settings};
 
-/// Types the first queued ask of each bot whose Home can take it: whether any is left to look at.
+/// Types the first queued ask of each thread whose session can take it: whether any is left to look at.
 pub(crate) fn look(call: &Call, file: &Path) -> bool {
     let open = asks::in_state(file, &[asks::QUEUED, asks::SENT]);
-    // A bot answers one ask at a time, so each turn that ends is the turn of the ask it took.
+    // A thread's session answers one ask at a time, so each turn that ends is the turn of the ask it took.
     let (sent, queued): (Vec<&Value>, Vec<&Value>) =
         open.iter().partition(|m| m["ask"]["state"] == asks::SENT);
-    let mut busy: Vec<&Value> = sent.iter().map(|m| &m["ask"]["bot"]["id"]).collect();
+    let session = |m: &Value| (m["ask"]["bot"]["id"].clone(), threads::at(m));
+    let mut busy: Vec<_> = sent.iter().map(|m| session(m)).collect();
     for mention in &queued {
-        let bot = &mention["ask"]["bot"]["id"];
+        let session = session(mention);
         // One after the other: the next waits for the turn this one starts.
-        if busy.contains(&bot) {
+        if busy.contains(&session) {
             continue;
         }
-        busy.push(bot);
+        busy.push(session);
         if let Err(failure) = deliver(call, file, mention) {
             let id = mention["ask"]["id"].as_str().unwrap_or_default();
             eprintln!("{id} waits: {}", failure.message);
@@ -39,7 +42,8 @@ pub(crate) fn look(call: &Call, file: &Path) -> bool {
     !queued.is_empty()
 }
 
-/// The queued ask of `mention` typed into its bot's Home, left queued while that is busy.
+/// The queued ask of `mention` typed into its thread's session, left queued while that is busy or
+/// has no place.
 fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
     let id = mention["ask"]["id"].as_str().unwrap_or_default();
     let Some(slack) = settings::read(call)? else {
@@ -66,9 +70,13 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
         return Ok(());
     }
     let name = bot["name"].as_str().unwrap_or_default();
-    match to_bot::ready(call, name) {
+    let thread = threads::of(mention);
+    match to_bot::ready(call, name, Some(&thread)) {
         Err(failure) if failure.code == WAITING => return Ok(()),
         ready => ready?,
+    }
+    if !threads::room(call, file, name, &thread)? {
+        return Ok(());
     }
     let text = prompt::block(&slack, mention, id, &words);
     // Asked here and not by the send, whose receipt of a stop would hold the words.
@@ -78,11 +86,11 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
         refuse(call, file, id, &Refusal::Guardrail(check.reason));
         return Ok(());
     }
-    match crate::bots::home::taking_input(call, name) {
+    match crate::bots::home::taking_input(call, name, Some(&thread)) {
         // Its agent still starts, or asks the person whether to trust the folder.
         Err(failure) if failure.code == "timeout" => return Err(failure),
         Err(failure) => {
-            refuse(call, file, id, &Refusal::Home(failure.message));
+            refuse(call, file, id, &Refusal::Session(failure.message));
             return Ok(());
         }
         Ok(_) => {}
@@ -107,7 +115,7 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
         no_from: true,
         ..Default::default()
     };
-    match crate::bots::home::asked(call, name, &text, flags) {
+    match crate::bots::home::asked(call, name, Some(&thread), &text, flags) {
         Ok(asked) => {
             let _ = asks::change(file, id, &[asks::SENT], |ask| {
                 ask.insert("sentAt".into(), json!(asked.at));
@@ -116,7 +124,7 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
             // Its work takes minutes: the first sign that it was heard.
             tell(call, file, id, |_, bot, _| format!("{bot} is on it."));
         }
-        Err(failure) => refuse(call, file, id, &Refusal::Home(failure.message)),
+        Err(failure) => refuse(call, file, id, &Refusal::Session(failure.message)),
     }
     Ok(())
 }

@@ -242,6 +242,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
         automation: None,
         review: None,
         bot: None,
+        slack: None,
         advisor: None,
         share: None,
     };

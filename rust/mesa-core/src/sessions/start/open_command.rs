@@ -286,6 +286,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         automation: None,
         review: None,
         bot: None,
+        slack: None,
         advisor: value("advisor").map(|name| (name, value("advisor-checks"))),
         share,
     };

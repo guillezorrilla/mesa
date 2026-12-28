@@ -1267,6 +1267,8 @@ fn agent_row(
     let agent_name = thread_name
         .as_deref()
         .or_else(|| listed.and_then(|l| l["name"].as_str()))
+        // An agent names a Slack thread's session from Slack's words, which stay out of names.
+        .filter(|_| found.get("slack").is_none())
         .filter(|n| !n.is_empty() && Some(*n) != found["agentName"].as_str());
     let saved = if changed || agent_session_id.is_some() || agent_name.is_some() {
         let learned = Learned {

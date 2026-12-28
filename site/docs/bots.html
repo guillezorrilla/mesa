@@ -43,7 +43,7 @@
 <li>Run <code>mesa slack manifest --link</code> and use the link to create your own Slack app. Install it in the workspace. Create an app-level token with <strong>connections:write</strong> and copy the bot token from OAuth &amp; Permissions.</li>
 <li>Copy your Slack member ID from your profile. Run <code>mesa slack connect --me YOUR_MEMBER_ID</code> on the Mac that will run your bot. Paste the two tokens only at the hidden prompts. Mesa checks them and saves them in Keychain.</li>
 <li>Invite the app into a channel. Mention the app, then the bot name, as in <strong>@Mesa scout Why did forecasts disappear after the deploy?</strong> Include the details in the mention. The app cannot read the rest of the thread.</li>
-<li>Check <code>mesa slack status</code> if nothing arrives. Keep the Mac awake. The bot answers in the thread after its Home chat is free.</li>
+<li>Check <code>mesa slack status</code> if nothing arrives. Keep the Mac awake. Each thread gets a chat of its own under the bot, and the bot answers in the thread.</li>
 </ol>
 <h2 id="choose-who-can-ask">Choose who can ask</h2>
 <p>Only you can ask by default. Use <code>mesa slack askers add MEMBER_ID</code> for someone you trust. Their requests reach an agent running with your access. Use a read-only bot for questions, set a weekly budget and pause the bot when you need to.</p>

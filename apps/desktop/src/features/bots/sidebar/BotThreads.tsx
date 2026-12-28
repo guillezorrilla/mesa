@@ -26,7 +26,7 @@ export function BotThreads(props: {
   onSession: (id: string) => void;
 }) {
   const { bot, bots, activity, shown } = props;
-  const { home, workers } = activity;
+  const { home, workers, threads } = activity;
   const marks = useUnreadContext();
   const now = useNow();
   const line = (row: {
@@ -57,9 +57,11 @@ export function BotThreads(props: {
       </button>
     </li>
   );
-  const openChat = () => void bots.openChat(bot.name);
   return (
-    <ul aria-label="Its chat and workers" className="mt-0.5 mb-1.5 ml-6 border-l pl-1.5">
+    <ul
+      aria-label="Its chat, workers and Slack threads"
+      className="mt-0.5 mb-1.5 ml-6 border-l pl-1.5"
+    >
       {line({
         key: 'home',
         icon: <House aria-hidden className="size-3.5 shrink-0" />,
@@ -67,7 +69,7 @@ export function BotThreads(props: {
         time: home && shortAgo(home.lastState.at, now),
         current: home !== undefined && shown === home.id,
         unread: home && marks?.unread(home),
-        onOpen: openChat,
+        onOpen: () => void bots.openChat(bot.name),
       })}
       {workers.map((row) =>
         line({
@@ -85,13 +87,20 @@ export function BotThreads(props: {
           onOpen: () => props.onSession(row.id),
         }),
       )}
-      {bot.threads?.map((thread) =>
+      {threads.map((row) =>
         line({
-          key: `${thread.channel} ${thread.at}`,
-          icon: <Hash aria-hidden className="size-3.5 shrink-0" />,
-          text: `#${thread.channel}: ${thread.text}`,
-          time: shortAgo(thread.at, now),
-          onOpen: openChat,
+          key: row.id,
+          icon: (
+            <>
+              <StateIcon state={reportedState(row)} />
+              <Hash aria-hidden className="size-3.5 shrink-0" />
+            </>
+          ),
+          text: crewTitle(row),
+          time: shortAgo(row.lastState.at, now),
+          current: shown === row.id,
+          unread: marks?.unread(row),
+          onOpen: () => props.onSession(row.id),
         }),
       )}
     </ul>

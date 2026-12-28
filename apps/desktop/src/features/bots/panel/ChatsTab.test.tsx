@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import type { AutomationRun } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
-import { click, envelope } from '@/lib/testing';
-import { button, group, openTab, panel, scout, showPanel as show } from './panelTesting';
+import { click, envelope, managedRow } from '@/lib/testing';
+import { button, group, home, openTab, panel, showPanel as show } from './panelTesting';
 
 beforeEach(() => localStorage.clear());
 
@@ -16,12 +16,16 @@ const run = (id: string, day: number, extra: object) =>
   }) as unknown as AutomationRun;
 
 test("its Home chat, its Slack threads and its rules' runs, newest first, each opening beside the chat", async () => {
-  const { runs } = await show(
+  const { runs, views } = await show(
     {
-      bot: {
-        ...scout,
-        threads: [{ channel: 'harbor-eng', text: 'is CI red?', at: '2026-12-15T09:00:00.000Z' }],
-      },
+      sessions: [
+        home,
+        managedRow('eeeeeeee', {
+          bot: 'scout',
+          name: 'Slack: Wren (U0WREN)',
+          slack: { channel: 'C0COVE', thread: '1.1' },
+        }),
+      ],
     },
     {
       'automations status': () =>
@@ -38,7 +42,8 @@ test("its Home chat, its Slack threads and its rules' runs, newest first, each o
   );
   await openTab('Chats');
   expect(button('Home chat')).toBeDefined();
-  expect(group('Slack threads')?.textContent).toContain('#harbor-eng');
+  await click(button('Slack: Wren', group('Slack threads') ?? undefined));
+  expect(views).toEqual([{ kind: 'session', id: 'eeeeeeee' }]);
   const rows = [...(group('Runs')?.querySelectorAll('li') ?? [])];
   expect(rows.map((row) => row.textContent)).toEqual([
     expect.stringContaining('Failed: the Mac was off'),

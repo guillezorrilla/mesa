@@ -392,8 +392,8 @@ fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
             .collect();
         Ok((tasks, gates, (resolved, task.unwrap_or_default())))
     })?;
-    // A bot's item outlives the Home that planned it: the Home it has now is told.
-    let coordinator = crate::bots::items::home_of(call, &task)?
+    // A bot's item outlives the Home that planned it: who opened the gate is told, or its Home now.
+    let coordinator = crate::bots::items::asker_of(call, &task, &gate["by"])?
         .or_else(|| task["coordinator"].as_str().map(str::to_owned));
     if let Some(coordinator) = coordinator {
         report_gate(call, &gate, &coordinator)?;

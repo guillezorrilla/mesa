@@ -39,7 +39,7 @@ Run **mesa doctor** and **mesa agents**. Sign in to the missing agent, then chec
 
 ## A bot did not answer
 
-Open its Home chat. Check for a pending approval, pause or weekly budget limit. For Slack, run **mesa slack status**. Verify the app is in the channel and the sender is allowed. Mention the app followed by the bot name. A busy bot waits until it is idle.
+Open its Home chat. Check for a pending approval, pause or weekly budget limit. For Slack, run **mesa slack status**. Verify the app is in the channel and the sender is allowed. Mention the app followed by the bot name. A bot answers up to three Slack threads at once, and one question at a time in each.
 
 ## A scheduled run did not start
 

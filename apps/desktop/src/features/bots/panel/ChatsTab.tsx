@@ -1,5 +1,5 @@
 import type { AutomationRun } from '@mesa/core';
-import { upperFirst } from '@mesa/core/browser';
+import { crewTitle, upperFirst } from '@mesa/core/browser';
 import { CircleX, Clock, Hash, MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AgoTime } from '@/components/figures/AgoTime';
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import type { RunTab } from '../activity/useChatTabs';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { lastWords } from '../botActivity';
-import type { Bots } from '../useBots';
+import { type Bots, threadsOf } from '../useBots';
 import { ENDS } from './runWords';
 import type { BotWork } from './useBotWork';
 
@@ -63,6 +63,7 @@ export function ChatsTab(props: {
   const runs = (data?.runs ?? [])
     .filter((run) => run.rule.bot === bot.name && run.status !== 'pending')
     .sort((a, b) => b.trigger.at.localeCompare(a.trigger.at));
+  const threads = threadsOf(bot.name, bots.sessions);
   const openChat = () => {
     if (home) onRun?.(home.id);
     void bots.openChat(bot.name);
@@ -111,23 +112,27 @@ export function ChatsTab(props: {
         at={home?.lastState.at}
         onOpen={openChat}
       />
-      {!!bot.threads?.length && (
-        <FoldGroup name="Slack threads" count={bot.threads.length} className="px-2">
-          <ul className="-mx-2">
-            {bot.threads.map((thread) => (
-              <li key={`${thread.channel} ${thread.at}`}>
+      {threads.length > 0 && (
+        <FoldGroup name="Slack threads" count={threads.length} className="px-2">
+          <CappedList
+            items={threads}
+            cap={12}
+            noun="threads"
+            className="-mx-2"
+            render={(row) => (
+              <li key={row.id}>
                 <ChatLine
                   icon={
                     <Hash aria-hidden className="mx-0.5 size-4 shrink-0 text-muted-foreground" />
                   }
-                  title={thread.text}
-                  said={`#${thread.channel}`}
-                  at={thread.at}
-                  onOpen={openChat}
+                  title={crewTitle(row)}
+                  said={lastWords(row)}
+                  at={row.lastState.at}
+                  onOpen={() => bots.openView({ kind: 'session', id: row.id })}
                 />
               </li>
-            ))}
-          </ul>
+            )}
+          />
         </FoldGroup>
       )}
       <FoldGroup name="Runs" count={runs.length} className="px-2">

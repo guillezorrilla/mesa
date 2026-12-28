@@ -46,7 +46,7 @@ pub(crate) fn words<'a>(
     (named.or_else(|| default_bot::of(slack, bots)), words)
 }
 
-/// The block typed into the Home for the ask `id`, which `mention` made and `words` word.
+/// The block typed into its thread's session for the ask `id`, which `mention` made and `words` word.
 pub(crate) fn block(slack: &Value, mention: &Value, id: &str, words: &str) -> String {
     let user = mention["user"].as_str().unwrap_or_default();
     let who = label(mention["name"].as_str(), user);

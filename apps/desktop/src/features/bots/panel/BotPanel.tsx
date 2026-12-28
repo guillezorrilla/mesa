@@ -57,7 +57,7 @@ const TOUR_TABS: Partial<Record<TourStep, TabId>> = {
 };
 
 function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
-  const { bots, bot, row, asked } = props;
+  const { bots, bot, asked } = props;
   const touring = useBotsTourContext()?.stepOf(bot.name);
   // A step of the tour shows its tab, over an item asked for.
   const [item, setItem] = useState(touring ? undefined : asked?.item);
@@ -75,7 +75,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
     }
   }
   const sessions = bots.sessions.filter((each): each is BotSession => each.managed);
-  const work = useBotWork(bot, row, sessions);
+  const work = useBotWork(bot, sessions);
   const [only, setOnly] = useState<readonly ItemGroup[]>([]);
   return (
     <PanelBody label={`${botLabel(bot.name)}'s panel`} className="@container">

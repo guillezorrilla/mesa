@@ -39,6 +39,41 @@ fn bots_items_help() {
 }
 
 #[test]
+fn the_slack_thread_that_opened_a_gate_hears_its_answer() {
+    let live = Live::new();
+    scout(&live);
+    live.session("home0001", json!({"bot": "scout"}));
+    let slack = json!({"channel": "C0COVE", "thread": "1.1"});
+    live.session("slak0001", json!({"bot": "scout", "slack": slack}));
+    let item = add(&live, "Pay button", &[], &inside("slak0001"));
+    let task = item["id"].as_str().unwrap();
+    let told = |by: &str| {
+        let asks = [
+            "gates",
+            "create",
+            "Wait?",
+            "--task",
+            task,
+            "--options",
+            "yes,no",
+        ];
+        let gate = mesa(&live, &asks, &inside(by))["id"].clone();
+        mesa(
+            &live,
+            &["gates", "resolve", gate.as_str().unwrap(), "yes"],
+            &[],
+        );
+        let reports = mesa(&live, &["reports", by], &[])["reports"].clone();
+        reports
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["gate"] == gate)
+    };
+    assert!(told("slak0001") && told("home0001"));
+}
+
+#[test]
 fn an_item_tells_its_workers_whole_life() {
     let live = with_claude();
     let (home, _) = chat(&live);

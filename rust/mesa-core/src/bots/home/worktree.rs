@@ -1,7 +1,7 @@
 //! The worktree a bot on a project runs its Home in: on its own branch, made from the default
 //! branch, the same one for every Home.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -34,6 +34,42 @@ pub(crate) fn found(call: &Call, bot: &Value) -> Result<Option<Value>, Failure> 
         .skip(1)
         .find(|w| w.branch.as_deref() == Some(&branch) && present(&w.path));
     Ok(ours.map(|w| json!({"path": w.path, "branch": branch})))
+}
+
+/// Has git let go of a worktree of `bot` whose folder is gone, so its branch can get another: git
+/// refuses that while it lists the old one. One that is locked stays.
+pub(crate) fn forget_gone(call: &Call, bot: &Value) -> Result<(), Failure> {
+    let project = bot["project"].as_str().unwrap_or_default();
+    let root = crate::receipts::record_scope::project_path(call, project)?;
+    let branch = branch(bot);
+    let listed = crate::worktrees::list::listing(&root).map_err(Failure::from)?;
+    let ours = |w: &&crate::worktrees::list::Listed| w.branch.as_deref() == Some(&branch);
+    if let Some(gone) = listed
+        .iter()
+        .skip(1)
+        .find(ours)
+        .filter(|w| !present(&w.path))
+    {
+        // What it refuses, the start says in its own words.
+        let _ = crate::git::command::command(&root, &["worktree", "remove", "--", &gone.path], 5);
+    }
+    Ok(())
+}
+
+/// The record of a Slack thread's session whose start made the bot's worktree, now only running in
+/// it: the first Home finds it and holds it.
+pub(crate) fn shared(
+    call: &Call,
+    record: Map<String, Value>,
+) -> Result<Map<String, Value>, Failure> {
+    let id = record["id"].as_str().unwrap_or_default();
+    crate::sessions::record::store::edit(&crate::bots::crew::sessions(call), id, |r| {
+        if let Some(worktree) = r.shift_remove("worktree") {
+            r.insert("cwd".into(), worktree["path"].clone());
+        }
+        true
+    })
+    .ok_or_else(|| Failure::internal(format!("session {id}'s record was not written")))
 }
 
 /// `bot`'s worktree removed when it has no change, its branch kept: the path removed, or why one

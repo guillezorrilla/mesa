@@ -105,6 +105,34 @@ fn a_bot_proposes_and_the_person_applies() {
 }
 
 #[test]
+fn a_slack_thread_reads_what_came_of_its_own_until_it_ends() {
+    let live = crew();
+    let slack = json!({"channel": "C0COVE", "thread": "1.1"});
+    live.session("slak0001", json!({"bot": "scout", "slack": slack}));
+    for set in [["model", "opus"], ["rename", "pilot"]] {
+        propose(&live, "slak0001", &set);
+    }
+    let ids: Vec<Value> = done(&live, &["proposals", "scout"])
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].clone())
+        .collect();
+    let read = |id: &str| {
+        let reports = live.json(&["reports", id, "--json"], &[]);
+        reports["data"]["reports"].as_array().unwrap().len()
+    };
+    done(&live, &["decline", ids[0].as_str().unwrap()]);
+    assert_eq!((read("slak0001"), read("home0001")), (1, 0));
+    live.session(
+        "slak0001",
+        json!({"bot": "scout", "slack": slack, "endedAt": "2026-01-01T11:00:00.000Z"}),
+    );
+    done(&live, &["decline", ids[1].as_str().unwrap()]);
+    assert_eq!(read("home0001"), 1);
+}
+
+#[test]
 fn a_stale_one_is_refused_and_a_declined_one_says_why() {
     let live = crew();
     propose(&live, "home0001", &["model", "opus"]);

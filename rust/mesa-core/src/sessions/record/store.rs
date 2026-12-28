@@ -126,6 +126,11 @@ fn fields() -> Vec<(&'static str, S)> {
             ])),
         ),
         ("bot", o(text())),
+        // The Slack thread its bot answers in it; none on the bot's Home.
+        (
+            "slack",
+            o(obj(vec![("channel", text()), ("thread", text())])),
+        ),
         (
             "permissionMode",
             o(Enum(crate::agents::permission_modes::RECORD_MODE_NAMES)),

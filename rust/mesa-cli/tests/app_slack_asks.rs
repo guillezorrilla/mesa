@@ -5,7 +5,9 @@ use crate::common;
 
 use std::collections::BTreeMap;
 
-use common::bots::{CLAUDE, chat, done, hook, inside, once, record, refused, with_claude};
+use common::bots::{
+    CLAUDE, argv, brief, chat, close, done, hook, inside, once, record, refused, with_claude,
+};
 use common::slack::{APP_TOKEN, BOT_TOKEN, Slack, mention};
 use common::{Live, until};
 use serde_json::{Value, json};
@@ -144,41 +146,395 @@ fn a_mention_that_names_no_bot_goes_to_the_default_or_hears_the_names() {
     assert!(typed(&live, sent[0]["session"].as_str().unwrap(), "memory").contains("what broke?"));
 }
 
+/// The owner's ask in the thread `ts` of #tide-tables, as event `id`.
+fn says_in(ts: &str, id: &str, text: &str) -> Value {
+    let mut said = says(id, text);
+    said["event"]["thread_ts"] = json!(ts);
+    said
+}
+
+/// The ask of mention `id` once it is in `state`, and in a session when it was sent.
+fn ask_in(live: &Live, slack: &Slack, id: &str, state: &str) -> Value {
+    let is = |a: &Value| {
+        a["mention"] == id && a["state"] == state && (state != "sent" || a.get("session").is_some())
+    };
+    let found = asks_once(live, slack, &format!("{id} {state}"), |a| a.iter().any(is));
+    found.into_iter().find(|a| is(a)).unwrap()
+}
+
+fn text(v: &Value) -> String {
+    v.as_str().unwrap().to_owned()
+}
+
+/// The turn of `ask` done in its session, its answer posted.
+fn answered(live: &Live, slack: &Slack, ask: &Value) {
+    let session = text(&ask["session"]);
+    hook(live, &session, "UserPromptSubmit");
+    let (code, said) = reply(live, &session, &slack.env(), &text(&ask["id"]), "Done");
+    assert_eq!(code, Some(0), "{said}");
+    hook(live, &session, "Stop");
+}
+
+fn asleep(live: &Live, id: &str) -> bool {
+    record(live, id).get("sleeping").is_some()
+}
+
 #[test]
-fn asks_wait_for_a_busy_home_in_order_and_share_a_thread() {
+fn asks_of_one_thread_are_answered_in_order_in_its_one_session() {
     let (live, slack) = asked();
-    let (home, _) = chat(&live);
-    hook(&live, &home, "UserPromptSubmit");
     let _listener = slack.listen(&live);
-    let mut first = says("Ev0001", "scout one?");
-    let mut second = says("Ev0002", "scout two?");
-    for said in [&mut first, &mut second] {
-        said["event"]["thread_ts"] = json!("1765700000.000001");
-    }
-    slack.send(1, "e1", &first);
-    slack.send(1, "e2", &second);
-    asks_once(&live, &slack, "two queued asks", |a| a.len() == 2);
+    slack.send(1, "e1", &says_in("1.1", "Ev0001", "scout one?"));
+    let first = ask_in(&live, &slack, "Ev0001", "sent");
+    slack.send(1, "e2", &says_in("1.1", "Ev0002", "scout two?"));
+    ask_in(&live, &slack, "Ev0002", "queued");
     std::thread::sleep(std::time::Duration::from_secs(3));
-    let waits = asks(&live, &slack);
-    assert!(waits.iter().all(|a| a["state"] == "queued"), "{waits:?}");
-    hook(&live, &home, "Stop");
-    let one = asks_once(&live, &slack, "the first ask", |a| a[1]["state"] == "sent");
-    assert_eq!(one[0]["state"], "queued");
-    assert_eq!(
-        (&one[0]["thread"], &one[1]["thread"]),
-        (&json!("1765700000.000001"), &json!("1765700000.000001"))
-    );
-    assert!(typed(&live, &home, "one?").contains("one?"));
-    hook(&live, &home, "UserPromptSubmit");
-    hook(&live, &home, "Stop");
-    asks_once(&live, &slack, "the second ask", |a| a[0]["state"] == "sent");
-    let both = typed(&live, &home, "two?");
+    ask_in(&live, &slack, "Ev0002", "queued");
+    answered(&live, &slack, &first);
+    let second = ask_in(&live, &slack, "Ev0002", "sent");
+    assert_eq!(first["session"], second["session"]);
+    let both = typed(&live, first["session"].as_str().unwrap(), "two?");
     assert!(both.find("one?") < both.find("two?"), "{both}");
 }
 
 #[test]
-#[ignore = "waits past the minute a Home counts as starting"]
-fn an_ask_waits_for_a_home_whose_agent_first_asks_the_person() {
+fn threads_run_apart_and_never_in_the_home() {
+    let (live, slack) = asked();
+    let (home, _) = chat(&live);
+    hook(&live, &home, "UserPromptSubmit");
+    let before = record(&live, &home);
+    let _listener = slack.listen(&live);
+    slack.send(1, "e1", &says_in("1.1", "Ev0001", "scout one?"));
+    slack.send(1, "e2", &says_in("2.2", "Ev0002", "scout two?"));
+    let one = ask_in(&live, &slack, "Ev0001", "sent");
+    let two = ask_in(&live, &slack, "Ev0002", "sent");
+    assert_ne!(one["session"], two["session"]);
+    assert_eq!(one["threadSession"], one["session"]);
+
+    let id = text(&one["session"]);
+    let kept = record(&live, &id);
+    assert_eq!(kept["bot"], "scout");
+    assert_eq!(kept["slack"], json!({"channel": "C0COVE", "thread": "1.1"}));
+    assert_eq!(kept["name"], "Slack: Wren (U0OWNER)");
+    // It works in the bot's folder, which only the Home holds.
+    assert_eq!(kept["cwd"], before["worktree"]["path"]);
+    assert!(kept.get("worktree").is_none(), "{kept}");
+    let told = brief(&live, &id);
+    assert!(told.contains("Watch the tide tables."), "{told}");
+    assert!(told.contains("is not your Home"), "{told}");
+    assert!(!told.contains("Say in one line who you are"), "{told}");
+
+    assert_eq!(chat(&live).0, home);
+    let after = record(&live, &home);
+    assert_eq!(after["events"], before["events"]);
+    let shown = done(&live, &["show", "scout"]);
+    assert_eq!(shown["home"], home.as_str());
+    let of = |id: &str| {
+        let sessions = shown["sessions"].as_array().unwrap();
+        sessions.iter().find(|s| s["id"] == id).unwrap().clone()
+    };
+    assert_eq!(of(&id)["slack"], kept["slack"]);
+    assert!(of(&id).get("home").is_none() && of(&home).get("slack").is_none());
+}
+
+#[test]
+fn a_bot_with_no_home_yet_answers_a_thread_in_its_own_worktree() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (_, session, _) = one_sent(&live, &slack);
+    let cwd = text(&record(&live, &session)["cwd"]);
+    assert!(cwd.contains("/worktrees/"), "{cwd}");
+    let (home, how) = chat(&live);
+    assert_eq!(how, "started");
+    assert_ne!(home, session);
+    assert_eq!(record(&live, &home)["worktree"]["path"], cwd.as_str());
+}
+
+#[test]
+fn a_thread_that_makes_the_worktree_leaves_a_parallel_setup_to_a_setup_session() {
+    let (live, slack) = asked();
+    let config = live.read(".mesa/default/config.yaml");
+    let config = config
+        .replace(
+            "\n  setup: []",
+            "\n  setup: [sh, -c, 'echo $PWD > ~/set-up']",
+        )
+        .replace("setupWhile: block", "setupWhile: parallel");
+    live.write(".mesa/default/config.yaml", &config);
+    let _listener = slack.listen(&live);
+    let (_, session, _) = one_sent(&live, &slack);
+    let kept = record(&live, &session);
+    let child = record(&live, kept["setupSession"].as_str().unwrap());
+    assert_eq!(
+        (&child["name"], &child["cwd"]),
+        (&json!("Setup"), &kept["cwd"])
+    );
+    assert!(kept.get("worktree").is_none(), "{kept}");
+    let ran = once(&live, "set-up", "\n");
+    assert!(ran.trim().ends_with(kept["cwd"].as_str().unwrap()), "{ran}");
+    // Its shell stays open and is no worker, so the thread still counts as idle.
+    let first = asks(&live, &slack)[0].clone();
+    answered(&live, &slack, &first);
+    done(&live, &["set", "scout", "model", "opus"]);
+    slack.send(1, "e2", &says("Ev0002", "scout why?"));
+    assert_ne!(
+        ask_in(&live, &slack, "Ev0002", "sent")["session"],
+        first["session"]
+    );
+}
+
+#[test]
+fn a_thread_whose_session_cannot_go_on_gets_a_new_one_and_the_others_go_on() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let ask = |n: usize, ts: &str| {
+        let id = format!("Ev000{n}");
+        slack.send(1, &id, &says_in(ts, &id, &format!("scout ask {n}?")));
+        let ask = ask_in(&live, &slack, &id, "sent");
+        answered(&live, &slack, &ask);
+        text(&ask["session"])
+    };
+    let gone = |id: &str| record(&live, id)["endedAt"].is_string();
+    let first = ask(1, "1.1");
+    // Its last wake came to nothing: another would too.
+    close(&live, "lantern-cove", &first);
+    let mut kept = record(&live, &first);
+    let woke = json!({"type": "woke", "at": "2100-01-01T10:00:00.000Z"});
+    kept["events"].as_array_mut().unwrap().push(woke);
+    live.write(
+        &format!(".mesa/default/sessions/{first}.json"),
+        &kept.to_string(),
+    );
+    let second = ask(2, "1.1");
+    assert!(first != second && gone(&first));
+
+    // Its folder is gone for good.
+    close(&live, "lantern-cove", &second);
+    let other = ask(3, "2.2");
+    close(&live, "lantern-cove", &other);
+    std::fs::remove_dir_all(record(&live, &second)["cwd"].as_str().unwrap()).unwrap();
+    let third = ask(4, "1.1");
+    assert!(second != third && gone(&second));
+    assert_eq!(ask(5, "2.2"), other);
+}
+
+#[test]
+fn a_thread_in_the_terminal_whose_agent_ends_as_it_resumes_gets_a_new_session() {
+    let (live, slack) = asked();
+    done(&live, &["set", "scout", "project", ""]);
+    let config = live.read(".mesa/default/config.yaml");
+    let config = config.replacen("sessions:\n", "sessions:\n  botView: terminal\n", 1);
+    live.write(".mesa/default/config.yaml", &config);
+    let ends = "case \"$*\" in *--resume*) exit 1 ;; esac\nprintf '{\"hook";
+    live.tool("claude", &CLAUDE.replacen("printf '{\"hook", ends, 1));
+    let _listener = slack.listen(&live);
+    // Its session once its agent is up, the turn of its brief over.
+    let ask = |n: usize, was: &str| {
+        let id = format!("Ev000{n}");
+        slack.send(1, &id, &says_in("1.1", &id, &format!("scout ask {n}?")));
+        let mut now = String::new();
+        until("a session of the thread", || {
+            let shown = done(&live, &["show", "scout"]);
+            let sessions = shown["sessions"].as_array().unwrap();
+            let own = sessions
+                .iter()
+                .find(|s| s["slack"].is_object() && s["id"] != was);
+            now = own.map(|s| text(&s["id"])).unwrap_or_default();
+            !now.is_empty()
+        });
+        hook(&live, &now, "Stop");
+        let ask = ask_in(&live, &slack, &id, "sent");
+        answered(&live, &slack, &ask);
+        text(&ask["session"])
+    };
+    let first = ask(1, "");
+    let window = record(&live, &first)["tmux"].clone();
+    close(&live, window["session"].as_str().unwrap(), &first);
+    let second = ask(2, &first);
+    assert_ne!(first, second);
+    let was = record(&live, &first);
+    let events = was["events"].as_array().unwrap();
+    assert!(events.iter().any(|e| e["type"] == "woke") && was["endedAt"].is_string());
+}
+
+#[test]
+fn a_thread_goes_on_in_a_new_session_once_its_bot_is_set_otherwise() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let ask = |n: usize| {
+        let id = format!("Ev000{n}");
+        slack.send(1, &id, &says_in("1.1", &id, &format!("scout ask {n}?")));
+        let ask = ask_in(&live, &slack, &id, "sent");
+        answered(&live, &slack, &ask);
+        text(&ask["session"])
+    };
+    let mut at = ask(1);
+    let sets = [
+        ["model", "opus"],
+        ["effort", "high"],
+        ["purpose", "Watch the harbour lights."],
+        ["project", ""],
+    ];
+    for (n, set) in sets.iter().enumerate() {
+        done(&live, &[&["set", "scout"], &set[..]].concat());
+        let next = ask(2 * n + 2);
+        assert_ne!(next, at, "{set:?}");
+        assert!(record(&live, &at)["endedAt"].is_string(), "{set:?}");
+        assert_eq!(ask(2 * n + 3), next, "{set:?}");
+        at = next;
+    }
+    assert!(brief(&live, &at).contains("harbour lights"));
+    // While a worker of it works, its report has somewhere to go.
+    let window = live.window("cat");
+    live.session(
+        "work0001",
+        json!({"parent": at, "tmux": {"socket": "mesa", "session": "mesa", "window": window},
+            "lastState": {"state": "working", "confidence": 1, "at": "2100-01-01T10:00:00.000Z", "source": "hook"}}),
+    );
+    done(&live, &["set", "scout", "model", "sonnet"]);
+    assert_eq!(ask(10), at);
+}
+
+#[test]
+fn a_dead_session_takes_no_place() {
+    let (live, slack) = asked();
+    for n in 1..=3 {
+        let thread = json!({"channel": "C0COVE", "thread": format!("{n}.{n}")});
+        live.session(
+            &format!("dead000{n}"),
+            json!({"bot": "scout", "slack": thread}),
+        );
+    }
+    let _listener = slack.listen(&live);
+    slack.send(1, "e4", &says_in("4.4", "Ev0004", "scout why?"));
+    ask_in(&live, &slack, "Ev0004", "sent");
+}
+
+#[test]
+fn a_fourth_thread_waits_for_a_place_and_takes_that_of_the_idle_one() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let mut sent = Vec::new();
+    for n in 1..=3 {
+        let id = format!("Ev000{n}");
+        slack.send(1, &id, &says_in(&format!("{n}.{n}"), &id, "scout why?"));
+        let ask = ask_in(&live, &slack, &id, "sent");
+        hook(&live, ask["session"].as_str().unwrap(), "UserPromptSubmit");
+        sent.push(ask);
+    }
+    slack.send(1, "e4", &says_in("4.4", "Ev0004", "scout why?"));
+    ask_in(&live, &slack, "Ev0004", "queued");
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    ask_in(&live, &slack, "Ev0004", "queued");
+    let ids: Vec<String> = sent.iter().map(|a| text(&a["session"])).collect();
+    assert!(ids.iter().all(|id| !asleep(&live, id)));
+
+    answered(&live, &slack, &sent[1]);
+    ask_in(&live, &slack, "Ev0004", "sent");
+    assert_eq!(
+        ids.iter().map(|id| asleep(&live, id)).collect::<Vec<_>>(),
+        [false, true, false]
+    );
+    // The thread that made place gets its session back, once another rests.
+    slack.send(1, "e5", &says_in("2.2", "Ev0005", "scout again?"));
+    ask_in(&live, &slack, "Ev0005", "queued");
+    answered(&live, &slack, &sent[0]);
+    let again = ask_in(&live, &slack, "Ev0005", "sent");
+    assert_eq!(again["session"], ids[1].as_str());
+    assert!(asleep(&live, &ids[0]) && !asleep(&live, &ids[1]));
+}
+
+#[test]
+fn a_thread_nobody_used_for_three_days_sleeps_until_it_is_asked_again() {
+    let (live, slack) = asked();
+    let (home, _) = chat(&live);
+    hook(&live, &home, "Stop");
+    let listener = slack.listen(&live);
+    slack.send(1, "e1", &says_in("1.1", "Ev0001", "scout one?"));
+    slack.send(1, "e2", &says_in("2.2", "Ev0002", "scout two?"));
+    let idle = ask_in(&live, &slack, "Ev0001", "sent");
+    let works = ask_in(&live, &slack, "Ev0002", "sent");
+    answered(&live, &slack, &idle);
+    let (idle, works) = (text(&idle["session"]), text(&works["session"]));
+    hook(&live, &works, "UserPromptSubmit");
+    drop(listener);
+    let long_ago = json!("2026-01-01T10:00:00.000Z");
+    for id in [&home, &idle, &works] {
+        let mut kept = record(&live, id);
+        kept["lastState"]["at"] = long_ago.clone();
+        for event in kept["events"].as_array_mut().unwrap() {
+            event["at"] = long_ago.clone();
+        }
+        let path = format!(".mesa/default/sessions/{id}.json");
+        live.write(&path, &kept.to_string());
+        let log = format!(".mesa/default/sessions/events/{id}.jsonl");
+        let old = live.read(&log).lines().fold(String::new(), |old, line| {
+            let mut event: Value = serde_json::from_str(line).unwrap();
+            event["at"] = long_ago.clone();
+            format!("{old}{event}\n")
+        });
+        live.write(&log, &old);
+    }
+    let _listener = slack.listen(&live);
+    until("the unused session asleep", || asleep(&live, &idle));
+    assert!(!asleep(&live, &home) && !asleep(&live, &works));
+    assert!(record(&live, &idle).get("endedAt").is_none());
+    slack.send(2, "e3", &says_in("1.1", "Ev0003", "scout more?"));
+    let more = ask_in(&live, &slack, "Ev0003", "sent");
+    assert_eq!(more["session"], idle.as_str());
+    assert!(!asleep(&live, &idle));
+}
+
+#[test]
+fn a_thread_whose_window_is_gone_goes_on_in_its_session() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    slack.send(1, "e1", &says_in("1.1", "Ev0001", "scout one?"));
+    let first = ask_in(&live, &slack, "Ev0001", "sent");
+    answered(&live, &slack, &first);
+    let session = text(&first["session"]);
+    close(&live, "lantern-cove", &session);
+    slack.send(1, "e2", &says_in("1.1", "Ev0002", "scout two?"));
+    let second = ask_in(&live, &slack, "Ev0002", "sent");
+    let kept = record(&live, &session);
+    let events = kept["events"].as_array().unwrap();
+    assert!(events.iter().any(|e| e["type"] == "woke"), "{kept}");
+    let conversation = text(&kept["agentSessionId"]);
+    assert_eq!(first["session"], second["session"]);
+    assert!(argv(&live, &session).contains(&conversation));
+}
+
+#[test]
+fn pausing_handing_off_and_removing_a_bot_cover_its_threads() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (_, session, _) = one_sent(&live, &slack);
+    hook(&live, &session, "UserPromptSubmit");
+    let paused = done(&live, &["pause", "scout"]);
+    assert_eq!(
+        paused["items"][0]["result"]["stopped"],
+        json!([{"session": session, "what": "thread"}])
+    );
+    assert!(done(&live, &["show", "scout"])["home"].is_null());
+    done(&live, &["resume", "scout"]);
+    done(&live, &["set", "scout", "name", "pilot"]);
+    assert_eq!(record(&live, &session)["bot"], "pilot");
+
+    live.write("note.md", "left: the tide chart\n");
+    let note = live.home.join("note.md").display().to_string();
+    let handed = live.json(&["handoff", &session, "--note", &note, "--json"], &[]);
+    let next = text(&handed["data"]["to"]);
+    let (old, new) = (record(&live, &session), record(&live, &next));
+    for kept in ["slack", "name", "cwd", "bot"] {
+        assert_eq!(old[kept], new[kept], "{kept}");
+    }
+    assert_eq!(refused(&live, &["bots", "remove", "pilot"], &[]).0, "usage");
+    done(&live, &["remove", "pilot", "--stop"]);
+    assert!(record(&live, &next)["endedAt"].is_string());
+}
+
+#[test]
+#[ignore = "waits past the minute a session counts as starting"]
+fn an_ask_waits_for_a_session_whose_agent_first_asks_the_person() {
     let (live, slack) = asked();
     let trusts = "until [ -e \"$HOME/trusted\" ]; do sleep 0.2; done\nprintf '{\"hook";
     live.tool("claude", &CLAUDE.replace("printf '{\"hook", trusts));
@@ -226,23 +582,41 @@ fn a_paused_bot_and_a_long_text_are_said_in_the_thread_and_not_sent() {
 #[test]
 fn a_listener_that_died_leaves_each_ask_to_be_typed_once() {
     let (live, slack) = asked();
-    let (home, _) = chat(&live);
-    hook(&live, &home, "UserPromptSubmit");
     let listener = slack.listen(&live);
-    slack.send(1, "e1", &says("Ev0001", "scout one?"));
-    asks_once(&live, &slack, "the queued ask", |a| a.len() == 1);
+    let (_, session, _) = one_sent(&live, &slack);
+    slack.send(1, "e2", &says("Ev0002", "scout one?"));
+    ask_in(&live, &slack, "Ev0002", "queued");
     drop(listener);
-    hook(&live, &home, "Stop");
+    hook(&live, &session, "UserPromptSubmit");
+    hook(&live, &session, "Stop");
     let listener = slack.listen(&live);
-    asks_once(&live, &slack, "the sent ask", |a| {
-        a[0].get("session").is_some()
-    });
+    ask_in(&live, &slack, "Ev0002", "sent");
     drop(listener);
     let _listener = slack.listen(&live);
     // What comes next is seen to, so the first was too.
-    slack.send(3, "e2", &says("Ev0002", "harbor two?"));
-    asks_once(&live, &slack, "the next ask", |a| a.len() == 2);
-    assert_eq!(typed(&live, &home, "one?").matches("one?").count(), 1);
+    slack.send(3, "e3", &says("Ev0003", "harbor two?"));
+    asks_once(&live, &slack, "the next ask", |a| a.len() == 3);
+    let typed = typed(&live, &session, "one?");
+    assert_eq!(typed.matches("one?").count(), 1);
+}
+
+#[test]
+fn an_ask_whose_session_was_never_saved_is_followed_in_that_of_its_thread() {
+    let (live, slack) = asked();
+    let listener = slack.listen(&live);
+    let (_, session, _) = one_sent(&live, &slack);
+    drop(listener);
+    let mut kept: Value = serde_json::from_str(&live.read(".mesa/default/slack.json")).unwrap();
+    let ask = kept["mentions"][0]["ask"].as_object_mut().unwrap();
+    ask.remove("session").unwrap();
+    live.write(".mesa/default/slack.json", &kept.to_string());
+    hook(&live, &session, "UserPromptSubmit");
+    let _listener = slack.listen(&live);
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    assert_eq!(asks(&live, &slack)[0]["state"], "sent");
+    hook(&live, &session, "Stop");
+    let failed = ask_in(&live, &slack, "Ev0001", "failed");
+    assert_eq!(failed["error"], "no-answer");
 }
 
 #[test]
@@ -270,7 +644,7 @@ fn a_strict_project_sends_nothing_and_keeps_no_words() {
     assert!(!found.contains("what broke"), "{found}");
 }
 
-/// An ask of `scout` typed into its Home: the ask, the Home, and the environment of a command in it.
+/// An ask of `scout` typed into its thread's session: the ask, the session, and the environment of a command in it.
 fn one_sent<'a>(live: &Live, slack: &'a Slack) -> (String, String, Vec<(&'static str, &'a str)>) {
     slack.send(1, "e1", &says("Ev0001", "scout what broke?"));
     let sent = asks_once(live, slack, "the sent ask", |a| {
@@ -349,7 +723,7 @@ fn a_long_answer_goes_as_numbered_messages_one_a_second_past_a_rate_limit() {
 #[test]
 fn a_no_answer_notice_waits_for_its_own_reply_and_precedes_a_late_one() {
     let (live, slack) = asked();
-    // Both Homes are gone. The listener checks the posting ask first.
+    // Both sessions are gone. The listener checks the posting ask first.
     let sent = |id: &str, ts: &str| {
         json!({"id": id, "channel": "C0COVE", "ts": ts, "user": "U0OWNER",
             "ask": {"id": id, "state": "sent", "session": id, "bot": {"id": id},
@@ -464,36 +838,37 @@ fn neither_of_the_apps_tokens_is_posted_whatever_its_form() {
 fn an_asker_who_may_not_ask_any_more_is_not_typed() {
     let (live, slack) = asked();
     let env = slack.env();
-    let (home, _) = chat(&live);
-    hook(&live, &home, "UserPromptSubmit");
     live.json(&["slack", "askers", "add", "U0PEBBLE", "--json"], &env);
     live.json(&["slack", "askers", "add", "U0KELP", "--json"], &env);
     let _listener = slack.listen(&live);
-    for (id, user) in [("Ev0001", "U0PEBBLE"), ("Ev0002", "U0KELP")] {
+    // The thread's session is busy with this one.
+    let (ask, session, _) = one_sent(&live, &slack);
+    let first = json!({"id": ask, "session": session});
+    for (id, user) in [("Ev0002", "U0PEBBLE"), ("Ev0003", "U0KELP")] {
         slack.send(1, id, &mention(id, user, "<@U0BOT> scout lanternwords?"));
     }
-    slack.send(1, "e3", &says("Ev0003", "scout mine?"));
-    asks_once(&live, &slack, "three queued asks", |a| a.len() == 3);
+    slack.send(1, "e4", &says("Ev0004", "scout mine?"));
+    asks_once(&live, &slack, "three queued asks", |a| a.len() == 4);
     live.json(&["slack", "askers", "remove", "U0PEBBLE", "--json"], &env);
     live.json(&["slack", "asks", "off", "--json"], &env);
-    hook(&live, &home, "Stop");
+    answered(&live, &slack, &first);
     let held = asks_once(&live, &slack, "the owner's ask", |a| {
         a[0]["state"] == "sent"
     });
-    for refused in &held[1..] {
+    for refused in &held[1..3] {
         assert_eq!(
             (&refused["state"], &refused["error"]),
             (&json!("failed"), &json!("asks-off"))
         );
     }
-    let told = told(&slack, 3);
-    for message in &told[..2] {
+    let told = told(&slack, 5);
+    for message in &told[2..4] {
         assert_eq!(
             message["text"],
             "Wren's Mesa does not let this through. Nothing was sent."
         );
     }
-    let typed = typed(&live, &home, "mine?");
+    let typed = typed(&live, &session, "mine?");
     assert!(!typed.contains("lanternwords"), "{typed}");
     let held = live.read(".mesa/default/slack.json");
     assert!(!held.contains("lanternwords"), "{held}");
@@ -554,7 +929,7 @@ fn talked(live: &Live, id: &str, first: &str) {
 }
 
 #[test]
-fn vault_capture_never_reads_a_home_that_was_asked_from_slack() {
+fn vault_capture_never_reads_a_session_that_was_asked_from_slack() {
     let (live, slack) = asked();
     let _listener = slack.listen(&live);
     let (_, home, _) = one_sent(&live, &slack);

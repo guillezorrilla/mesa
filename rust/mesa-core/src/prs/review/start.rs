@@ -258,6 +258,7 @@ fn open(
         automation: None,
         review: Some(review),
         bot: None,
+        slack: None,
         advisor: None,
         share: None,
     };

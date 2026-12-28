@@ -43,12 +43,15 @@ pub(crate) fn bot_of(call: &Call, task: &Value) -> Result<Option<Value>, Failure
     Ok(bots.into_iter().find(|b| task["graph"] == graph(b)))
 }
 
-/// The session that is the Home now of the bot whose item `task` is.
-pub(crate) fn home_of(call: &Call, task: &Value) -> Result<Option<String>, Failure> {
-    match bot_of(call, task)? {
-        Some(bot) => home(call, &bot),
-        None => Ok(None),
-    }
+/// The session of the bot whose item `task` is that hears the answer to the gate `by` opened on it.
+pub(crate) fn asker_of(call: &Call, task: &Value, by: &Value) -> Result<Option<String>, Failure> {
+    let Some(bot) = bot_of(call, task)? else {
+        return Ok(None);
+    };
+    let crew = Crew::load(call)?;
+    let name = bot["name"].as_str().unwrap_or_default();
+    let asker = crew.asker(name, by.as_str().unwrap_or_default());
+    Ok(asker.and_then(|r| r["id"].as_str().map(str::to_owned)))
 }
 
 fn home(call: &Call, bot: &Value) -> Result<Option<String>, Failure> {

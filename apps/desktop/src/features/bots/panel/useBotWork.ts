@@ -9,13 +9,13 @@ import { openWaits } from './openWaits';
  * Everything the bot's panel shows of `bot`, read together with the sessions' looks: its record,
  * its items, its proposals, what its workers asked, and what of it waits on the person.
  */
-export function useBotWork(bot: Bot, session: BotSession, sessions: readonly BotSession[]) {
+export function useBotWork(bot: Bot, sessions: readonly BotSession[]) {
   const { name } = bot;
   const home = homeOf(name, sessions);
   const detail = useCommand('bots.show', { name });
   const items = useCommand('bots.items', { name });
   const proposals = useCommand('bots.proposals', { name });
-  const reports = useCommand('reports.questions', { session: home?.id ?? session.id });
+  const reports = useCommand('reports.list');
   const advice = useCommand('advisor.log', { name });
   const company = useOptional('library.improvements', { bot: name });
   const reads = [detail, items, proposals, reports, advice, company];
@@ -38,7 +38,10 @@ export function useBotWork(bot: Bot, session: BotSession, sessions: readonly Bot
       improvements: company.data?.[0],
       items: items.data,
       proposals: proposals.data,
-      questions: reports.data?.questions,
+      // As the bot's row counts them: its Home's workers ask, and those of its Slack threads.
+      questions: reports.data?.questions.filter(({ parent }) =>
+        sessions.some((row) => row.id === parent && row.bot === name),
+      ),
       advice: advice.data,
       waiting: sessions.filter((row) => row.bot === name && awaitsAnswer(row)),
     }),

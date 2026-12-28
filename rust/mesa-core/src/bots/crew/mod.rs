@@ -1,5 +1,5 @@
-//! Which bot a session belongs to: its Home's record names the bot, and every session started
-//! under a Home is that bot's too.
+//! Which bot a session belongs to: its Home's record names the bot, as that of each Slack thread it
+//! answers does, and every session started under one is that bot's too.
 
 pub mod guard;
 pub mod workers;
@@ -65,6 +65,37 @@ impl Crew {
         None
     }
 
+    /// Whether session `id` was started under `above`, at once or further down.
+    pub fn is_under(&self, id: &str, above: &str) -> bool {
+        let up = std::iter::successors(Some(id), |at| self.parents.get(*at)?.as_deref());
+        // A chain is never longer than the records.
+        up.take(self.records.len()).skip(1).any(|at| at == above)
+    }
+
+    /// Whether a session under `id` works or waits on the person, by the board's `rows`.
+    pub(crate) fn at_work_under(&self, id: &str, rows: &[Value]) -> bool {
+        let mut under = self.records.values().filter(|r| {
+            !is_over(r)
+                && r["id"]
+                    .as_str()
+                    .is_some_and(|child| self.is_under(child, id))
+        });
+        under.any(|r| {
+            let row = rows.iter().find(|row| row["id"] == r["id"]).unwrap_or(r);
+            row["lastState"]["state"] == "working" || crate::sessions::input::send::waiting(row)
+        })
+    }
+
+    /// The session that hears what came of what session `by` asked the person for `bot`: the one
+    /// that asked, while it is of that bot and has not ended, else its Home.
+    pub(crate) fn asker(&self, bot: &str, by: &str) -> Option<&Value> {
+        let by = self.heir(by);
+        let asked = self.record(by).filter(|r| !is_over(r));
+        asked
+            .filter(|_| self.bot_of(by) == Some(bot))
+            .or_else(|| self.home(bot))
+    }
+
     /// The session that carries on the work of `id` now: itself, or the last it was handed off to or
     /// resumed as.
     pub fn heir<'a>(&'a self, id: &'a str) -> &'a str {
@@ -91,9 +122,16 @@ impl Crew {
         self.bot_of(&crate::profile::context::window_id()?)
     }
 
-    /// The Home of `bot`: the newest session not over yet that names it.
+    /// The Home of `bot`: the newest session not over yet that names it and is no Slack thread's.
     pub fn home(&self, bot: &str) -> Option<&Value> {
-        self.live(bot).into_iter().find(|r| r["bot"] == bot)
+        self.chat(bot, &Value::Null)
+    }
+
+    /// The newest session not over yet that `bot` answers the Slack thread `slack` in, as a
+    /// record keeps it; with null, its Home.
+    pub fn chat(&self, bot: &str, slack: &Value) -> Option<&Value> {
+        let mut live = self.live(bot).into_iter();
+        live.find(|r| r["bot"] == bot && r["slack"] == *slack)
     }
 
     /// Every session of `bot` there was: each Home it had and the sessions under them.
@@ -118,6 +156,8 @@ impl Crew {
                 && r["agent"] != "terminal"
                 // A review's worktree is on the branch of the pull request it reads.
                 && r.get("review").is_none()
+                // A Slack thread's session only looks at its bot's branch.
+                && r.get("slack").is_none()
         };
         let mut found: Vec<&Value> = self.records().filter(on).collect();
         found.sort_by_key(|r| std::cmp::Reverse((r["startedAt"].as_str(), r["id"].as_str())));
@@ -148,7 +188,12 @@ impl Crew {
     }
 }
 
-fn is_over(r: &Value) -> bool {
+/// Whether `r` is a bot's Home, not one of its Slack threads or a session under them.
+pub(crate) fn is_home(r: &Value) -> bool {
+    r["bot"].is_string() && r.get("slack").is_none()
+}
+
+pub(crate) fn is_over(r: &Value) -> bool {
     crate::shared::formats::js_json::truthy(&r["endedAt"])
 }
 
@@ -168,7 +213,7 @@ pub(crate) fn marked(call: &Call, mut rows: Vec<Value>, all: bool) -> Result<Vec
         let id = row["id"].as_str().unwrap_or_default().to_owned();
         if let Some(bot) = crew.bot_of(&id) {
             row["bot"] = bot.into();
-            if crew.records[&id]["bot"].is_string() {
+            if is_home(&crew.records[&id]) {
                 row["home"] = true.into();
             }
         }
@@ -218,6 +263,25 @@ mod tests {
         ]);
         assert_eq!(crew.heir("asks0001"), "last0001");
         assert_eq!(crew.heir("none0001"), "none0001");
+    }
+
+    #[test]
+    fn a_slack_thread_has_a_session_that_is_never_the_home() {
+        let slack = |thread: &str| json!({"channel": "C0COVE", "thread": thread});
+        let crew = Crew::of(vec![
+            json!({"id": "home0001", "bot": "scout", "startedAt": "1"}),
+            json!({"id": "asks0001", "bot": "scout", "slack": slack("1.1"), "startedAt": "2"}),
+            json!({"id": "asks0002", "bot": "scout", "slack": slack("2.2"), "startedAt": "3"}),
+            json!({"id": "work0001", "parent": "asks0002", "startedAt": "4"}),
+        ]);
+        let id = |r: Option<&Value>| r.map(|r| r["id"].clone());
+        assert_eq!(id(crew.home("scout")), Some(json!("home0001")));
+        assert_eq!(
+            id(crew.chat("scout", &slack("1.1"))),
+            Some(json!("asks0001"))
+        );
+        assert_eq!(id(crew.chat("scout", &slack("3.3"))), None);
+        assert_eq!(crew.bot_of("work0001"), Some("scout"));
     }
 
     #[test]

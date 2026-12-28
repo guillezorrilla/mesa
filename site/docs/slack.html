@@ -44,7 +44,7 @@
 </ol>
 <a class="screen" href="/img/slack.webp" aria-label="Enlarge screenshot. Connect Slack walks through creating a Slack app and inviting it to a channel."><img loading="lazy" src="/img/slack.webp" alt="Connect Slack walks through creating a Slack app and inviting it to a channel."></a><h2 id="send-a-test-mention">Send a test mention</h2>
 <p>Mention the installed app, then the bot's name and a complete request. For example, <strong>@Mesa scout Which files import station IDs? Please read only.</strong> Scout receives the mention, so include any context from earlier messages.</p>
-<p>Watch the bot's Home chat in Mesa. If another turn is running, the request waits. Look for the reply in the original Slack thread.</p>
+<p>In Mesa, watch the chat the bot opens for that thread, listed under the bot. Later mentions in the thread go to the same chat, one at a time. A bot has up to three such chats awake at once, and one not used for three days sleeps until the next mention. Look for the reply in the original Slack thread.</p>
 <h2 id="allow-a-teammate">Allow a teammate</h2>
 <p>Only you can ask at first. Check <code>mesa slack askers list</code>. For a trusted teammate, use <code>mesa slack askers add MEMBER_ID</code>. Remove access with <code>mesa slack askers remove MEMBER_ID</code>. The bot runs with your permissions. Review its project, tools and limits first.</p>
 <h2 id="troubleshoot-delivery">Troubleshoot delivery</h2>

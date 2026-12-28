@@ -20,8 +20,8 @@ pub(crate) enum Refusal {
     /// Its author may not ask any more.
     Barred(&'static str),
     Guardrail(String),
-    /// Its Home did not take it.
-    Home(String),
+    /// Its thread's session did not take it.
+    Session(String),
 }
 
 impl Refusal {
@@ -33,7 +33,7 @@ impl Refusal {
             Refusal::Gone => "bot-removed".into(),
             Refusal::Barred(why) => (*why).into(),
             Refusal::Guardrail(reason) => format!("guardrail: {reason}"),
-            Refusal::Home(message) => message.clone(),
+            Refusal::Session(message) => message.clone(),
         }
     }
 
@@ -60,7 +60,7 @@ impl Refusal {
                     owner()
                 )
             }
-            Refusal::Home(_) => {
+            Refusal::Session(_) => {
                 format!("{bot} could not be asked. Ask again, or ask {}.", owner())
             }
         }

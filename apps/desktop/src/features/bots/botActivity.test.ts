@@ -45,6 +45,13 @@ test('a bot says what presses most: you, its workers, what failed, its pause, el
   ]);
   expect(of([home({ lastReply: said })])).toEqual(['idle', 'The flaky test is fixed.', 0]);
   expect(of([])).toEqual(['idle', 'Not started yet', 0]);
+  const slack = { channel: 'C0COVE', thread: '1.1' };
+  const thread = { bot: 'scout', slack, name: 'Slack: Wren', ...in_('failed', 1) };
+  expect(of([home({ lastReply: said }), managedRow('eeeeeeee', thread)])).toEqual([
+    'failed',
+    'Failed: Slack: Wren',
+    0,
+  ]);
 });
 
 test('what waits on the person counts once, and a pause is said beside it', () => {
@@ -68,6 +75,27 @@ test('a Codex bot at rest whose words no hook brought says why', () => {
 test('a failure its chat has answered since is no longer news', () => {
   const broke = worker('dddddddd', { ...in_('idle', 40), ...failedReport(40) });
   expect(of([home({ lastReply: said }), broke])).toEqual(['idle', 'The flaky test is fixed.', 0]);
+});
+
+test('a Slack thread is no worker and no Home, and one resumed shows once', () => {
+  const thread = (id: string, startedAt: string, extra: Extra = {}) =>
+    managedRow(id, {
+      bot: 'scout',
+      slack: { channel: 'C0COVE', thread: '1.1' },
+      startedAt,
+      ...in_('working', 1),
+      ...extra,
+    });
+  const rows = [home(), thread('eeeeeeee', ago(90)), thread('ffffffff', ago(60))];
+  const activity = botActivity(bot, rows, NOW);
+  expect(activity).toMatchObject({ home: { id: 'aaaaaaaa' }, workers: [], line: '1 working' });
+  expect(activity.threads.map((row) => row.id)).toEqual(['ffffffff']);
+  const asleep = thread('ffffffff', ago(600), {
+    ...in_('idle', 300),
+    alive: false,
+    sleeping: { at: ago(240) },
+  });
+  expect(botActivity(bot, [home(), asleep], NOW).threads).toEqual([]);
 });
 
 test('a worker that finished stays for an hour, and another bot has none of it', () => {

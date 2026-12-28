@@ -36,7 +36,7 @@ export function BotRow(props: {
   onSession: (id: string) => void;
 }) {
   const { bot, bots, activity, shown } = props;
-  const { state, line, home, workers, working, lastAt } = activity;
+  const { state, line, home, workers, threads, working, lastAt } = activity;
   const marks = useUnreadContext();
   const [kept, keep] = useKept(`mesa.sidebar.bot.${bot.id}`);
   const open = shown !== undefined;
@@ -46,7 +46,7 @@ export function BotRow(props: {
     if (unfolded) keep(open ? 'folded' : undefined);
     else keep(open ? undefined : 'unfolded');
   };
-  const unread = [home, ...workers].some((row) => row && marks?.unread(row));
+  const unread = [home, ...workers, ...threads].some((row) => row && marks?.unread(row));
   const label = botLabel(bot.name);
   const now = useNow();
   const Chevron = unfolded ? ChevronDown : ChevronRight;
@@ -103,7 +103,7 @@ export function BotRow(props: {
         <span className="pointer-events-none absolute top-1.5 right-1 flex items-center">
           <BotMenu name={bot.name} bots={bots} />
         </span>
-        {(home || workers.length > 0) && (
+        {(home || workers.length > 0 || threads.length > 0) && (
           <button
             type="button"
             aria-label={`${unfolded ? 'Fold' : 'Unfold'} ${label}`}

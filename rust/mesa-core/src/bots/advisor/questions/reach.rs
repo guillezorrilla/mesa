@@ -24,7 +24,7 @@ pub(crate) fn asked(call: &Call, advisor: &Value, prompt: &str) -> Result<Option
         return Ok(Some(why));
     }
     let name = str_of(advisor, "name");
-    let asked = home::asked(call, name, prompt, send::Flags::default());
+    let asked = home::asked(call, name, None, prompt, send::Flags::default());
     Ok(asked
         .err()
         .map(|failure| format!("{name} could not be asked: {}", failure.message)))

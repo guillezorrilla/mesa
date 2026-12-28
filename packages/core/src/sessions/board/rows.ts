@@ -24,10 +24,12 @@ export type CrewReport = Pick<ChildReport, 'kind' | 'at' | 'outcome' | 'question
 export type ManagedRow = { hasOutputLog?: boolean } & SessionRecord &
   Placement & {
     managed: true;
-    /** The bot it belongs to (ADR-0039): its Home session, or one under it. */
+    /** The bot it belongs to (ADR-0039): its Home session, a Slack thread's, or one under them. */
     bot?: string;
     /** It is the bot's Home session, the chat with it. */
     home?: true;
+    /** The Slack thread its bot answers in it (ADR-0040); none on the bot's Home. */
+    slack?: { channel: string; thread: string };
     alive: boolean;
     runningSeconds: number;
     /** The agent listing's status (`idle`, `busy`, `waiting`), while it lists the session. */

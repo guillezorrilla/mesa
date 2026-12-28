@@ -1,5 +1,6 @@
 //! A bot's Home: its one running session, opened by `mesa bots chat` and spoken to by
-//! `mesa bots ask`, which start it when there is none.
+//! `mesa bots ask`, which start it when there is none. A Slack thread's session (thread.rs) is
+//! opened and spoken to the same way.
 
 pub mod brief;
 pub mod fresh;
@@ -7,6 +8,7 @@ pub mod held;
 pub mod pause;
 pub mod reads;
 pub mod setup_brief;
+pub mod thread;
 pub mod worktree;
 
 use std::path::{Path, PathBuf};
@@ -15,6 +17,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::bots::crew::Crew;
+use crate::bots::home::thread::Thread;
 use crate::bots::{proposals, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, add_warning, say_data};
@@ -30,7 +33,7 @@ const LOCK_PAUSE_MS: u64 = 100;
 /// with Mesa's hooks untrusted) is typed into as any session is.
 const STARTING_MS: i64 = 60_000;
 
-/// A bot's Home, and what opening it did: `open` (it ran already), `woke` or `started`.
+/// A bot's Home or a thread's session, and what opening it did: `open` (it ran already), `woke` or `started`.
 pub(crate) struct Home {
     pub record: Map<String, Value>,
     how: &'static str,
@@ -41,7 +44,7 @@ pub(crate) struct Home {
 
 /// `mesa bots chat`: the Home's record, as `mesa open` gives one.
 pub(crate) fn chat(call: &Call) -> Result<ExitCode, Failure> {
-    let home = home(call, call.arg("name"))?;
+    let home = home(call, call.arg("name"), None)?;
     let id = id_of(&home.record);
     let mut data = home.record;
     if crate::profile::context::window_id().is_some() {
@@ -72,7 +75,7 @@ pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
         let said = held::said(name);
         return Ok(say_data(call.json, &held.into(), &said));
     }
-    let asked = asked(call, name, text, flags)?;
+    let asked = asked(call, name, None, text, flags)?;
     let mut data = asked.sent.result;
     data.insert("bot".into(), json!(name));
     data.insert("home".into(), json!(asked.how));
@@ -92,10 +95,14 @@ pub(crate) struct Asked {
     pub sent: send::Delivered,
 }
 
-/// The Home of the bot `name`, opened when it is not, once its agent takes input: a `timeout`
-/// failure when it does not yet.
-pub(crate) fn taking_input(call: &Call, name: &str) -> Result<Home, Failure> {
-    let home = home(call, name)?;
+/// The Home of the bot `name`, or its session of `thread`, opened when it is not, once its agent
+/// takes input: a `timeout` failure when it does not yet.
+pub(crate) fn taking_input(
+    call: &Call,
+    name: &str,
+    thread: Option<&Thread>,
+) -> Result<Home, Failure> {
+    let home = home(call, name, thread)?;
     let id = id_of(&home.record);
     let started = crate::shared::formats::schema::iso_ms(&home.since).unwrap_or_default();
     let new = crate::shared::state::now_ms() - started < STARTING_MS;
@@ -104,28 +111,40 @@ pub(crate) fn taking_input(call: &Call, name: &str) -> Result<Home, Failure> {
         let hosts = crate::profile::context::path_of(call, "hosts");
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         crate::sessions::host::client::await_listening(&socket);
+        // One that ended as it woke is opened anew at the next look.
+        if thread.is_some() && !is_up(call, &home.record.clone().into())? {
+            return Err(no_input(&id));
+        }
     } else if new {
         // Typed sooner, the text would answer what the agent asks before it takes input (whether
         // to trust the folder).
         let events = crate::profile::context::path_of(call, "events");
-        if !wake::agent_started(Path::new(&events), &id, &home.since) {
-            let message = format!(
-                "started {id}, but its agent takes no input yet: look at it (mesa attach {id}), then ask again"
-            );
-            return Err(Failure::new("timeout", message).with(json!({"session": id})));
+        // The listener looks again each second, and a wait here would hold up the other threads.
+        let wait = thread.map_or(wake::WAKE_WAIT_MS, |_| 0);
+        if !wake::agent_started_in(Path::new(&events), &id, &home.since, wait) {
+            return Err(no_input(&id));
         }
     }
     Ok(home)
 }
 
-/// `text` typed into the Home of the bot `name`, opened first when it is not.
+fn no_input(id: &str) -> Failure {
+    let message = format!(
+        "started {id}, but its agent takes no input yet: look at it (mesa attach {id}), then ask again"
+    );
+    Failure::new("timeout", message).with(json!({"session": id}))
+}
+
+/// `text` typed into the Home of the bot `name`, or its session of `thread`, opened first when it
+/// is not.
 pub(crate) fn asked(
     call: &Call,
     name: &str,
+    thread: Option<&Thread>,
     text: &str,
     flags: send::Flags,
 ) -> Result<Asked, Failure> {
-    let home = taking_input(call, name)?;
+    let home = taking_input(call, name, thread)?;
     let id = id_of(&home.record);
     let at = crate::shared::state::now_iso();
     let sent = send::sent_with(call, &id, text, None, flags)
@@ -143,10 +162,15 @@ pub(crate) fn asked(
     })
 }
 
-/// The running, awake Home of the bot `name`: none when asking it would start or wake one.
-pub(crate) fn awake(call: &Call, name: &str) -> Result<Option<Value>, Failure> {
+/// The running, awake Home of the bot `name`, or its session of `thread`: none when asking it would
+/// start or wake one.
+pub(crate) fn awake(
+    call: &Call,
+    name: &str,
+    thread: Option<&Thread>,
+) -> Result<Option<Value>, Failure> {
     let crew = Crew::load(call)?;
-    let Some(home) = crew.home(name).filter(|h| h.get("sleeping").is_none()) else {
+    let Some(home) = found(&crew, name, thread).filter(|h| h.get("sleeping").is_none()) else {
         return Ok(None);
     };
     Ok(is_up(call, home)?.then(|| home.clone()))
@@ -156,26 +180,43 @@ fn id_of(record: &Map<String, Value>) -> String {
     record["id"].as_str().unwrap_or_default().to_owned()
 }
 
+/// When the agent of `record` was last started: at its last wake, else with the session.
 fn started_at(record: &Map<String, Value>) -> String {
-    record["startedAt"].as_str().unwrap_or_default().to_owned()
+    let at = woke_at(record).or(record["startedAt"].as_str());
+    at.unwrap_or_default().to_owned()
 }
 
-/// The Home of the bot `name`, opened by one caller at a time so it has only one.
-fn home(call: &Call, name: &str) -> Result<Home, Failure> {
+fn woke_at(record: &Map<String, Value>) -> Option<&str> {
+    let mut events = record.get("events")?.as_array()?.iter().rev();
+    events.find(|e| e["type"] == "woke")?["at"].as_str()
+}
+
+fn found<'a>(crew: &'a Crew, name: &str, thread: Option<&Thread>) -> Option<&'a Value> {
+    crew.chat(name, thread.map_or(&Value::Null, |thread| &thread.at))
+}
+
+/// The Home of the bot `name`, or its session of `thread`, opened by one caller at a time so there
+/// is only one.
+fn home(call: &Call, name: &str, thread: Option<&Thread>) -> Result<Home, Failure> {
     crate::profile::managed::rules::on("bots.enabled")?;
     let config = crate::profile::config::opened(call)?;
     alone(call, name, |bot| {
         let name = bot["name"].as_str().unwrap_or_default();
         let crew = Crew::load(call)?;
-        match crew.home(name) {
-            Some(found) if is_up(call, found)? => opened(call, config, found),
-            Some(gone) => {
-                // Its agent or its window is gone: it is ended, and a new one starts.
-                crate::bots::record::remove::stop(call, gone)?;
-                start(call, config, bot)
-            }
-            None => start(call, config, bot),
+        let Some(found) = found(&crew, name, thread) else {
+            return start(call, config, bot, thread);
+        };
+        let open = match thread {
+            Some(_) => thread::again(call, &config, bot, &crew, found)?,
+            None if is_up(call, found)? => Some(opened(call, config.clone(), found)?),
+            None => None,
+        };
+        if let Some(open) = open {
+            return Ok(open);
         }
+        // It cannot go on, as when its agent or its window is gone: it is ended, and a new one starts.
+        crate::bots::record::remove::stop(call, found)?;
+        start(call, config, bot, thread)
     })
 }
 
@@ -222,7 +263,7 @@ pub(crate) fn one_at_a_time<T>(
 }
 
 /// Whether the Home `r` can be spoken to: asleep, or its agent's window runs.
-fn is_up(call: &Call, r: &Value) -> Result<bool, Failure> {
+pub(crate) fn is_up(call: &Call, r: &Value) -> Result<bool, Failure> {
     if r.get("sleeping").is_some() {
         return Ok(true);
     }
@@ -256,13 +297,27 @@ fn unopened() -> Failure {
     Failure::internal("the bot's Home could not be opened")
 }
 
-/// A new Home of `bot`, for a caller that holds the bot's Home (`alone`).
-pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Failure> {
+/// A new Home of `bot`, or its session of `thread`, for a caller that holds the bot's Home (`alone`).
+pub(crate) fn start(
+    call: &Call,
+    config: Value,
+    bot: &Value,
+    thread: Option<&Thread>,
+) -> Result<Home, Failure> {
     let text = |key: &str| bot[key].as_str();
-    let goal = brief::goal(call, &config, bot)?;
+    let goal = brief::goal(call, &config, bot, thread.is_some())?;
     let on_project = text("project").is_some();
-    let worktree = worktree::found(call, bot)?;
     let branch = worktree::branch(bot);
+    let worktree = worktree::found(call, bot)?;
+    let makes = on_project && worktree.is_none();
+    if makes {
+        worktree::forget_gone(call, bot)?;
+    }
+    // A thread only runs in the bot's worktree: two sessions never hold one, and the Home does.
+    let (worktree, shared) = match thread {
+        Some(_) => (None, worktree),
+        None => (worktree, None),
+    };
     // Its own setting, not other sessions': a bot is talked to, so Chat is its default.
     let view = match config["sessions"]["botView"].as_str() {
         Some("terminal") => "terminal",
@@ -281,7 +336,7 @@ pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Fai
         parent: None,
         no_parent: true,
         after: None,
-        branch: (on_project && worktree.is_none()).then(|| branch.clone()),
+        branch: makes.then(|| branch.clone()),
         base: None,
         background: false,
         with: Vec::new(),
@@ -290,10 +345,11 @@ pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Fai
         checkout: None,
         worktree,
         decided: None,
-        cwd: None,
+        cwd: shared.as_ref().and_then(|w| w["path"].as_str()),
         automation: None,
         review: None,
         bot: text("name"),
+        slack: thread,
         advisor: None,
         share: None,
     };
@@ -302,7 +358,13 @@ pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Fai
             if on_project && bot["branch"] != branch.as_str() {
                 keep_branch(call, bot, &branch)?;
             }
-            proposals::outcome::follow(call, bot, &id_of(&record));
+            let record = match thread {
+                Some(_) if makes => worktree::shared(call, record)?,
+                _ => record,
+            };
+            if thread.is_none() {
+                proposals::outcome::follow(call, bot, &id_of(&record));
+            }
             Ok(Home {
                 since: started_at(&record),
                 record,

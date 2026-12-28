@@ -9,7 +9,7 @@ use crate::cli::output::Failure;
 use crate::sessions::input::send::{self, Flags};
 use crate::sessions::record::store::GENERAL_PROJECT;
 
-/// The bot whose Home the session record `r` is, when it is paused.
+/// The bot whose Home or Slack thread the session record `r` is, when it is paused.
 pub(crate) fn paused_home(call: &Call, r: &Value) -> Result<Option<Value>, Failure> {
     let Some(name) = r["bot"].as_str() else {
         return Ok(None);
@@ -35,9 +35,11 @@ pub(crate) fn to_session(
     let Some(record) = crate::sessions::record::store::get(&sessions, id) else {
         return Ok(None);
     };
-    match paused_home(call, &record.into())? {
-        Some(bot) => hold(call, &bot, text, flags),
-        None => Ok(None),
+    let record = record.into();
+    match paused_home(call, &record)? {
+        // Held, one to a Slack thread would reach the Home: the send refuses it.
+        Some(bot) if crate::bots::crew::is_home(&record) => hold(call, &bot, text, flags),
+        _ => Ok(None),
     }
 }
 

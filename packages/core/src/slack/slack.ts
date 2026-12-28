@@ -51,6 +51,8 @@ export type SlackAsk = {
   bot: string | null;
   user: SlackPerson;
   channel: { id: string; url: string };
+  /** The session its thread has now, once a bot answers there. */
+  threadSession?: string;
   /** Why it failed, in Mesa's word or Slack's code. */
   error?: string;
 };
