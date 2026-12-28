@@ -184,25 +184,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let current = crate::sessions::record::store::get(dir, id)?;
     let agent = current.get("agent")?.as_str()?.to_owned();
-    // An Antigravity window's newest conversation, which a /clear changes.
-    let newest = if agent == "antigravity" {
-        let logs = crate::profile::context::path(call, "logs")?;
-        let log = Path::new(&logs).join(format!("{id}.agy.log"));
-        crate::hooks::antigravity::conversation(log.to_str()?, true)
-    } else {
-        None
-    };
     let events = crate::profile::context::path(call, "events")?;
-    let events = crate::hooks::events::read(Path::new(&events), id)?;
-    let identity = |name: &str| events.iter().any(|e| e["event"] == name);
-    let changed = identity("SessionIdentityChanged")
-        || current
-            .get("agentSessionId")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .zip(newest.as_deref())
-            .is_some_and(|(own, newest)| own != newest);
-    let ambiguous = !changed && identity("SessionIdentityAmbiguous");
+    let events = crate::hooks::signals::read(Path::new(&events), id)?;
+    let (changed, ambiguous) =
+        crate::sessions::native::identity::conflicts(call, &current, &events)?;
     let records: Vec<Value> = crate::sessions::record::store::readable(dir)?
         .into_iter()
         .map(Value::Object)

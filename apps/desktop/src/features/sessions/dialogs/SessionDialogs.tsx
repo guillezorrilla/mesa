@@ -12,6 +12,7 @@ import { RenameDialog } from './RenameDialog';
 import { DependencyDialog } from './starting/DependencyDialog';
 import { ForkDialog } from './starting/ForkDialog';
 import { HandoffDialog } from './starting/HandoffDialog';
+import { TerminalModelDialog } from './starting/TerminalModelDialog';
 import { WorkerDialog } from './starting/WorkerDialog';
 
 /**
@@ -21,6 +22,7 @@ import { WorkerDialog } from './starting/WorkerDialog';
 export type OpenDialog =
   | {
       kind:
+        | 'terminal-model'
         | 'rename'
         | 'log'
         | 'remove'
@@ -82,6 +84,14 @@ export function SessionDialogs({
 }) {
   return (
     <>
+      {dialog?.kind === 'terminal-model' && dialog.row.agent !== 'terminal' && (
+        <TerminalModelDialog
+          agent={dialog.row.agent}
+          disabled={acting}
+          onRestart={(model) => commands.restartModel(dialog.row, model)}
+          onCancel={onClose}
+        />
+      )}
       {dialog?.kind === 'worker' && (
         <WorkerDialog
           parentAgent={dialog.row.agent}

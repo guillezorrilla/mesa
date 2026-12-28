@@ -31,6 +31,27 @@ const opensGroup = (item: Omit<ChatItem, 'first'>, last?: Omit<ChatItem, 'first'
     Date.parse(item.at) - Date.parse(last.at) > GROUP_GAP_MS);
 
 type Reply = PhoneDetail['replies'][number];
+
+/** Codex appends private memory references after its answer. Leave examples and code alone. */
+export function replySegments(reply: Reply) {
+  const last = reply.segments.at(-1);
+  if (reply.from !== 'agent' || !last || last.code) return reply.segments;
+  const start = last.text.lastIndexOf('<oai-mem-citation>');
+  if (start < 0 || (start && last.text[start - 1] !== '\n')) return reply.segments;
+  const tail = last.text.slice(start).trimEnd();
+  if (
+    !/^<oai-mem-citation>\s*<citation_entries>/.test(tail) ||
+    !(
+      tail.endsWith('</oai-mem-citation>') ||
+      (reply.streaming && !tail.includes('</oai-mem-citation>'))
+    )
+  )
+    return reply.segments;
+  const text = last.text.slice(0, start).trimEnd();
+  const before = reply.segments.slice(0, -1);
+  return text ? [...before, { code: false, text }] : before;
+}
+
 /** One gap's steps, oldest first, timed as the reply they led to (none while still working). */
 type Run = { run: PhoneStep[]; at: string | null };
 
@@ -91,7 +112,7 @@ export function chatItems(
               key: `${r.from}:${r.id}:${r.at}`,
               from: r.from,
               at: r.at,
-              segments: r.segments,
+              segments: replySegments(r),
               footer: r.footer,
               streaming: r.streaming,
               commandOutput: r.commandOutput,
@@ -111,7 +132,16 @@ export function chatItems(
         sending: echo.sending,
       })),
   ];
-  return items.map((item, index) => ({ ...item, first: opensGroup(item, items[index - 1]) }));
+  return items
+    .filter(
+      (item) =>
+        item.from !== 'agent' ||
+        item.steps ||
+        item.segments.length ||
+        item.footer ||
+        item.commandOutput,
+    )
+    .map((item, index, shown) => ({ ...item, first: opensGroup(item, shown[index - 1]) }));
 }
 
 /** How many messages came after `seen`, the newest one shown when the person scrolled away. */

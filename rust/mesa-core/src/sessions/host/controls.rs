@@ -679,6 +679,16 @@ pub fn controls(call: &Call) -> ExitCode {
 /// `mesa sessions model <session> [model] [--effort]` and `mesa sessions mode <session> <mode>`.
 pub fn set(call: &Call) -> ExitCode {
     let json = call.json;
+    if let Some(since) = call.values.value("restart-since") {
+        return match crate::sessions::start::terminal_model::change(call, since) {
+            Ok(data) => say_data(
+                json,
+                &data,
+                &format!("Resumed {} with {}", call.arg("session"), call.arg("model")),
+            ),
+            Err(failure) => failure.answer(json),
+        };
+    }
     let (model, effort, mode) = if call.name == "sessions mode" {
         (None, None, call.one("mode"))
     } else {

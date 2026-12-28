@@ -5,6 +5,7 @@ pub mod chat;
 pub mod conversation_search;
 pub mod discover;
 pub mod history;
+pub(crate) mod identity;
 pub mod responses;
 pub(crate) mod transcript;
 mod work;

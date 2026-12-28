@@ -37,7 +37,7 @@ export function SheetPicker<T extends string | undefined>({
   searchLabel?: string;
   /** When the current value is outside the list, do not claim the first option is selected. */
   placeholder?: string;
-  variant?: 'chip' | 'primary' | 'filter';
+  variant?: 'chip' | 'primary' | 'filter' | 'row';
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -66,7 +66,20 @@ export function SheetPicker<T extends string | undefined>({
   const tone = primary || picked !== choices[0] ? 'text-state-working' : 'text-muted-foreground';
   return (
     <>
-      {variant === 'chip' ? (
+      {variant === 'row' ? (
+        <Pressable
+          {...trigger}
+          accessibilityRole="button"
+          className="min-h-13 flex-row items-center gap-3 px-4 py-3 active:bg-accent"
+        >
+          <Icon as={icon} className="size-5 text-muted-foreground" />
+          <Text className="font-medium">{label}</Text>
+          <Text numberOfLines={2} className="flex-1 text-right text-muted-foreground">
+            {picked.label}
+          </Text>
+          <Icon as={ChevronDown} className="size-4 text-muted-foreground" />
+        </Pressable>
+      ) : variant === 'chip' ? (
         <Button size="sm" variant="secondary" className="shrink" {...trigger}>
           <Icon as={icon} className="size-4" />
           <Text numberOfLines={1} className="shrink">

@@ -17,6 +17,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   search: Search,
   list: Folder,
   command: SquareTerminal,
+  script: SquareTerminal,
   web: Globe,
   agent: Bot,
   plan: ListChecks,

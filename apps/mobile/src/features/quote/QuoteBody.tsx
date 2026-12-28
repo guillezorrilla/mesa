@@ -8,6 +8,7 @@ import { isSelected, type LineSelection } from '@/lib/lineSelection';
 import { cn } from '@/lib/utils';
 import { CommentForm } from '../changes/CommentForm';
 import type { MacRead } from '../mac/tryCall';
+import { replySegments } from '../sessions/chatItems';
 import { quoteLabel } from './quoteLabel';
 import { passageOf, type ReplyLine, replyLines } from './replyLines';
 
@@ -34,7 +35,7 @@ export function QuoteBody({
         <ErrorNote text={error ?? 'That reply is no longer among the latest; read it again.'} />
       </View>
     );
-  const lines = replyLines(found.segments);
+  const lines = replyLines(replySegments(found));
   const passage = selection ? passageOf(lines, selection) : '';
   return (
     <KeyboardScreen

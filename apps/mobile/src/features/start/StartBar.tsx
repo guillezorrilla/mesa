@@ -25,13 +25,15 @@ export function StartBar({
   return (
     <View className="gap-3 border-t border-border bg-background px-4 py-3">
       <StartNote outcome={outcome} onStartAnyway={onStartAnyway} />
-      <Text
-        numberOfLines={2}
-        className="font-mono text-xs text-muted-foreground"
-        accessibilityLabel={`Starts ${line}`}
-      >
-        {line}
-      </Text>
+      {ready || starting ? (
+        <Text
+          numberOfLines={2}
+          className="text-center text-sm text-muted-foreground"
+          accessibilityLabel={`Starts ${line}`}
+        >
+          {line}
+        </Text>
+      ) : null}
       <Button onPress={onStart} disabled={!ready} className="rounded-full">
         <Icon as={Play} className="size-4 text-primary-foreground" />
         <Text>{starting ? 'Starting...' : 'Start session'}</Text>

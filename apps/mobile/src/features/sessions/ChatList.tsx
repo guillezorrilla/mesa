@@ -98,13 +98,15 @@ export function ChatList({
         }}
       />
       {tail.away ? (
-        <JumpButton
-          fresh={tail.fresh}
-          onPress={() => {
-            setSelection(undefined);
-            tail.jump();
-          }}
-        />
+        <View className="py-1">
+          <JumpButton
+            fresh={tail.fresh}
+            onPress={() => {
+              setSelection(undefined);
+              tail.jump();
+            }}
+          />
+        </View>
       ) : null}
     </View>
   );

@@ -25,7 +25,11 @@ export function TerminalOutput({
       {header ? <View className="gap-3 px-4 pt-3 pb-2">{header}</View> : null}
       <View className="flex-1">
         <TerminalPage ref={terminal.page} onMessage={terminal.onMessage} />
-        {terminal.away ? <JumpButton fresh={0} onPress={terminal.jump} /> : null}
+        {terminal.away ? (
+          <View className="absolute bottom-3 self-center">
+            <JumpButton fresh={0} onPress={terminal.jump} />
+          </View>
+        ) : null}
       </View>
     </View>
   );

@@ -210,7 +210,7 @@ esac"#,
         "user",
         json!([{"type":"tool_result","tool_use_id":"poll","content":"worker aa11bb22"}]),
     );
-    transcript += r#"{"timestamp":"2026-01-01T10:10:00.000Z","type":"assistant","message":{"role":"assistant","content":"Route 20"}}
+    transcript += r#"{"timestamp":"2026-01-01T10:10:00.000Z","type":"assistant","message":{"role":"assistant","content":"Route 20\n\n<oai-mem-citation>\n<citation_entries>hidden-note</citation_entries>\n</oai-mem-citation>"}}
 "#;
     live.write(
         &format!(".claude/projects/fixture/{native}.jsonl"),
@@ -243,6 +243,8 @@ esac"#,
     assert_eq!(replies[1]["commandOutput"], "42 tokens marker");
     assert_eq!(replies[0]["segments"][0]["text"], "Route 20");
 
+    let hidden = phone.call(json!({"method":"chat-search","id":id,"query":"hidden-note"}));
+    assert_eq!(hidden["hits"], json!([]));
     let ordered = phone.call(json!({"method":"chat-search","id":id,"query":"marker"}));
     let authors: Vec<_> = ordered["hits"]
         .as_array()

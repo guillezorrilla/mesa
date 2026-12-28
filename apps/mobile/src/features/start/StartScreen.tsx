@@ -1,9 +1,10 @@
+import Bot from 'lucide-react-native/icons/bot';
 import { Suspense } from 'react';
 import { BusyLine } from '@/components/BusyLine';
-import { ChoiceChips } from '@/components/ChoiceChips';
-import { FormField } from '@/components/FormField';
+import { CardGroup } from '@/components/CardGroup';
 import { KeyboardScreen } from '@/components/KeyboardScreen';
 import { Screen } from '@/components/Screen';
+import { SheetPicker } from '@/components/SheetPicker';
 import { AfterField } from './AfterField';
 import { FromCard } from './FromCard';
 import { GoalField } from './GoalField';
@@ -33,7 +34,7 @@ export function StartScreen(props: { project?: string; from?: string; title?: st
         />
       }
     >
-      <Screen className="gap-6">
+      <Screen className="gap-5">
         {props.title ? <FromCard title={props.title} /> : null}
         <Suspense fallback={<BusyLine label="Asking for your projects..." />}>
           <ProjectField
@@ -41,20 +42,24 @@ export function StartScreen(props: { project?: string; from?: string; title?: st
             value={form.project}
             locked={Boolean(props.from)}
             onChange={(project) =>
+              project !== form.project &&
               change({ project, checkout: undefined, after: 'none', afterTitle: undefined })
             }
           />
         </Suspense>
         <GoalField goal={start.goal} onChange={start.setGoal} optional={Boolean(props.from)} />
-        <FormField label="Agent">
-          <ChoiceChips
+        <CardGroup>
+          <SheetPicker
+            variant="row"
+            icon={Bot}
             label="Agent"
             choices={AGENT_CHOICES}
             value={form.agent}
             onChange={(agent) => change({ agent })}
           />
-        </FormField>
-        <PlaceField form={form} onChange={change} />
+
+          <PlaceField form={form} onChange={change} />
+        </CardGroup>
         <Suspense fallback={null}>
           <AfterField
             sessions={start.sessions}

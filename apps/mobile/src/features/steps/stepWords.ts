@@ -9,6 +9,7 @@ const KINDS: Record<string, { running: string; done: string }> = {
   search: { running: 'Searching', done: 'Searched' },
   list: { running: 'Listing', done: 'Listed' },
   command: { running: 'Running', done: 'Ran' },
+  script: { running: 'Running', done: 'Ran' },
   web: { running: 'Searching the web', done: 'Searched the web' },
   agent: { running: 'Running', done: 'Ran' },
   plan: { running: 'Updating the plan', done: 'Updated the plan' },
@@ -22,8 +23,15 @@ export function stepLabel(step: PhoneStep): { verb: string; target: string } {
   if (step.type === 'thought') return { verb: 'Thought', target: step.line };
   if (step.type === 'edit')
     return { verb: step.status === 'running' ? 'Editing' : 'Edited', target: step.path };
-  const words = kindOf(step.kind);
+  if (step.name === 'write_stdin' && !step.target)
+    return {
+      verb: step.status === 'running' ? 'Interacting with' : 'Interacted with',
+      target: 'terminal',
+    };
+  const script = step.kind === 'script' || step.name === 'exec';
+  const words = kindOf(script ? 'script' : step.kind);
   const verb = step.status === 'running' ? words.running : words.done;
+  if (script) return { verb, target: step.target || 'script' };
   const named = step.kind === 'agent' || !KINDS[step.kind];
   return { verb, target: step.target || (named ? step.name : '') };
 }

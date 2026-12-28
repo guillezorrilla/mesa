@@ -15,3 +15,4 @@ pub mod resume;
 pub mod setup;
 pub mod swap;
 pub mod switch_view;
+pub(crate) mod terminal_model;

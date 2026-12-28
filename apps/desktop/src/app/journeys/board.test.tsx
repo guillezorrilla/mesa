@@ -651,6 +651,7 @@ test('swapping a session with a conversation hands off to that agent instead', a
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await click(byTestId('agent-switcher')[0]);
+  expect(menuItem('Change Terminal model...')).toBeTruthy();
   await click(menuItem('Swap to codex'));
   expect((byTestId('handoff-agent')[0] as HTMLSelectElement).value).toBe('codex');
   expect(calls.filter((c) => c[1] === 'swap')).toHaveLength(0);

@@ -1,8 +1,9 @@
 import type { CallResult } from '@mesa/core/phone';
+import FolderGit from 'lucide-react-native/icons/folder-git';
 import { Suspense, use } from 'react';
 import { BusyLine } from '@/components/BusyLine';
-import { ChoiceChips } from '@/components/ChoiceChips';
 import { ErrorNote } from '@/components/ErrorNote';
+import { SheetPicker } from '@/components/SheetPicker';
 import { Text } from '@/components/ui/text';
 import type { MacRead } from '../mac/tryCall';
 import { useMacRead } from '../mac/useMacRead';
@@ -14,12 +15,12 @@ export function WorktreePicker(props: Props) {
   const { answer } = useMacRead({ method: 'worktrees', project: props.project });
   return (
     <Suspense fallback={<BusyLine label="Asking for its worktrees..." />}>
-      <WorktreeChips worktrees={answer} {...props} />
+      <WorktreeChoices worktrees={answer} {...props} />
     </Suspense>
   );
 }
 
-function WorktreeChips({
+function WorktreeChoices({
   worktrees,
   value,
   onChange,
@@ -29,11 +30,17 @@ function WorktreeChips({
   const listed = result?.worktrees ?? [];
   if (!listed.length) return <Text variant="muted">This project has no other worktree.</Text>;
   return (
-    <ChoiceChips
+    <SheetPicker
+      variant="row"
+      icon={FolderGit}
       label="Worktree"
-      choices={listed.map((w) => [w.path, w.branch] as const)}
+      choices={listed.map((w) => ({ value: w.path, label: w.branch }))}
+      searchLabel="Find a worktree"
+      placeholder="Choose a worktree"
       value={value}
-      onChange={onChange}
+      onChange={(path) => {
+        if (path) onChange(path);
+      }}
     />
   );
 }

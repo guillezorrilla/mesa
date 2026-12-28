@@ -128,6 +128,7 @@ export function SelectedSessionBar({
             row={row}
             disabled={acting}
             onSwap={(agent) => onSwap(row.id, agent)}
+            onModel={() => onDialog({ kind: 'terminal-model', row })}
             onHandoff={(agent) => onDialog({ kind: 'handoff', row, agent })}
           />
         ) : (

@@ -1,7 +1,8 @@
 import { type CallResult, FINAL_STATES } from '@mesa/core/phone';
+import Clock from 'lucide-react-native/icons/clock';
 import { use } from 'react';
-import { ChoiceChips } from '@/components/ChoiceChips';
-import { FormField } from '@/components/FormField';
+import { CardGroup } from '@/components/CardGroup';
+import { SheetPicker } from '@/components/SheetPicker';
 import type { MacRead } from '../mac/tryCall';
 
 /** At once, or queued until one of the project's open sessions is over (`--after`). */
@@ -21,15 +22,22 @@ export function AfterField({
     (row) => row.project === project && !(FINAL_STATES as ReadonlySet<string>).has(row.state),
   );
   if (!open.length) return null;
-  const choices = [['none', 'Now'] as const, ...open.map((row) => [row.id, row.title] as const)];
+  const choices = [
+    { value: 'none', label: 'Now' },
+    ...open.map((row) => ({ value: row.id, label: `After ${row.title}` })),
+  ];
   return (
-    <FormField label="Start" hint="Queued until the session you pick is over.">
-      <ChoiceChips
-        label="Start after"
+    <CardGroup>
+      <SheetPicker
+        variant="row"
+        icon={Clock}
+        label="Start"
+        searchLabel={open.length > 8 ? 'Find a session' : undefined}
+        placeholder={value}
         choices={choices}
         value={value}
         onChange={(after) => onChange(after, open.find((row) => row.id === after)?.title)}
       />
-    </FormField>
+    </CardGroup>
   );
 }

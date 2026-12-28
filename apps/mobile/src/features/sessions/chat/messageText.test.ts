@@ -51,3 +51,36 @@ test('Find includes the collapsed work summary and the steps inside it', () => {
     expect(matches(items, term, () => false, false)).toHaveLength(1);
   }
 });
+
+test('phone chat hides Codex metadata and describes terminal work without changing user text or code', () => {
+  const citation =
+    '<oai-mem-citation>\n<citation_entries>\nnotes\n</citation_entries>\n<rollout_ids>\nabc\n</rollout_ids>\n</oai-mem-citation>';
+  const text = `Ready.\n\n${citation}`;
+  const reply = {
+    id: 'answer',
+    at: null,
+    from: 'agent' as const,
+    segments: [{ code: false, text }],
+  };
+  const items = chatItems(
+    [reply, { ...reply, id: 'code', segments: [{ code: true, text }] }, { ...reply, from: 'you' }],
+    [],
+    ['exec', 'write_stdin'].map((name) => ({
+      id: name,
+      name,
+      type: 'tool',
+      kind: name === 'exec' ? 'script' : 'other',
+      target: '',
+      status: 'done',
+      newer: 0,
+    })),
+  );
+  expect(items.map(messageText).slice(0, 3)).toEqual([text, `\`\`\`\n${text}\n\`\`\``, 'Ready.']);
+  const partial = [{ code: false, text: text.slice(0, -25) }];
+  expect(
+    chatItems([{ ...reply, streaming: true, segments: partial }], []).map(messageText),
+  ).toEqual(['Ready.']);
+  expect(chatItems([{ ...reply, segments: [{ code: false, text: citation }] }], [])).toEqual([]);
+  expect(matches(items, 'rollout_ids', () => false, false)).toHaveLength(2);
+  expect(items.map(messageText).at(-1)).toContain('Interacted with terminal\nRan script');
+});

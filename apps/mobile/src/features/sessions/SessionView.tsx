@@ -36,7 +36,9 @@ export function SessionView({
   // Re-read settings after a queued effort takes effect, without polling streamed tokens.
   const turn = detail?.settings
     ? [id, detail.row.state, detail.row.since, detail.replies[0]?.at].join('/')
-    : undefined;
+    : detail?.terminalModel
+      ? [id, detail.row.agent, detail.row.state === 'idle' ? detail.row.since : 'busy'].join('/')
+      : undefined;
   const needsPhotoUpdate =
     !detail?.photos && (row?.agent === 'codex' || row?.agent === 'antigravity');
   return (
@@ -48,7 +50,13 @@ export function SessionView({
           waiting={row !== undefined && needsYou(row.state)}
           since={row?.since ?? ''}
         >
-          <Composer turn={turn} id={id} reply={reply} needsPhotoUpdate={needsPhotoUpdate} />
+          <Composer
+            idleSince={row?.state === 'idle' ? row.since : undefined}
+            turn={turn}
+            id={id}
+            reply={reply}
+            needsPhotoUpdate={needsPhotoUpdate}
+          />
         </PromptDock>
       }
     >

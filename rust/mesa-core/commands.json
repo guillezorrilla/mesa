@@ -7024,6 +7024,10 @@
         "effort": {
           "type": "string",
           "description": "The effort level, one of the agent's"
+        },
+        "restart-since": {
+          "type": "string",
+          "description": "Confirm restarting an idle Terminal agent at its lastState.at timestamp with the new model's default effort. Unsent Terminal input is lost"
         }
       },
       "example": "mesa sessions model a1b2c3d4 opus --effort high"

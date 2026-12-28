@@ -144,11 +144,11 @@ fn session_response(row: &Value, mut read: Value, count: usize, newer: bool) -> 
     if row["agent"] != "terminal" {
         detail["chatSearch"] = json!(true);
     }
-    if super::supports_photos(row) {
+    if super::interactive_agent(row) {
         detail["photos"] = json!(true);
     }
-    if super::settings::supported(row) {
-        detail["settings"] = json!(true);
+    if let Some(capability) = super::settings::capability(row) {
+        detail[capability] = json!(true);
     }
     if newer {
         detail["steps"] = if structured {
@@ -240,13 +240,36 @@ fn chat_messages(read: &Value, count: usize, with_prompts: bool) -> (Vec<Value>,
     (messages, rows.len() > count)
 }
 
+/// Keep the original revision for quotes. Only a trailing prose block is Codex metadata.
+pub(super) fn visible_text(message: &Value) -> &str {
+    let text = message["text"].as_str().unwrap_or_default();
+    if message["from"] != "agent" {
+        return text;
+    }
+    let Some((body, tail)) = text.rsplit_once("<oai-mem-citation>") else {
+        return text;
+    };
+    let close = "</oai-mem-citation>";
+    if (!body.is_empty() && !body.ends_with('\n'))
+        || !tail.trim_start().starts_with("<citation_entries>")
+        || !(tail.trim_end().ends_with(close)
+            || (message["streaming"] == true && !tail.contains(close)))
+        || reply_segments(text)
+            .last()
+            .is_none_or(|s| s["code"] == true)
+    {
+        return text;
+    }
+    body.trim_end()
+}
+
 /// replies.ts `toReplies`: chat items as the phone's replies, steps and commands left out.
 fn to_replies(messages: &[Value]) -> Vec<Value> {
     messages
         .iter()
         .filter(|m| m["from"] != "steps" && m["from"] != "command")
         .map(|m| {
-            let text = m["text"].as_str().unwrap_or_default();
+            let text = visible_text(m);
             let segments = if m["from"] == "you" {
                 vec![json!({"code": false, "text": text})]
             } else {

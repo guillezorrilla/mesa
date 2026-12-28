@@ -1,7 +1,7 @@
 import { effortLabel, modelChoiceLabel } from '@mesa/core/phone';
 import Brain from 'lucide-react-native/icons/brain';
 import Cpu from 'lucide-react-native/icons/cpu';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { BusyLine } from '@/components/BusyLine';
 import { SheetPicker } from '@/components/SheetPicker';
 import { Button } from '@/components/ui/button';
@@ -9,9 +9,15 @@ import { Text } from '@/components/ui/text';
 import type { useModelSettings } from './useModelSettings';
 
 /** Only the model and effort choices the running agent offers. */
-export function ModelBar({ settings }: { settings: ReturnType<typeof useModelSettings> }) {
+export function ModelBar({
+  settings,
+  idleSince,
+}: {
+  idleSince?: string;
+  settings: ReturnType<typeof useModelSettings>;
+}) {
   const { result, error, ask, pending } = settings;
-  if (pending) return <BusyLine label="Checking model and effort..." />;
+  if (pending) return <BusyLine label="Checking model..." />;
   if (error)
     return (
       <View className="flex-row items-center gap-2">
@@ -25,6 +31,24 @@ export function ModelBar({ settings }: { settings: ReturnType<typeof useModelSet
     );
   if (!result) return null;
   const { model, effortQueued, models, efforts } = result;
+  function pick(value?: string) {
+    if (!value || value === model || !result) return;
+    if (!result.terminal) return ask({ model: value });
+    if (!idleSince)
+      return Alert.alert('Wait for the agent to finish', 'You can change the model between turns.');
+    Alert.alert(
+      `Resume with ${modelChoiceLabel(result, value)}?`,
+      "Mesa will restart the agent in this conversation with the new model's default effort. Unsent text in the Mac terminal will be lost.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Restart agent',
+          style: 'destructive',
+          onPress: () => ask({ model: value, since: idleSince }),
+        },
+      ],
+    );
+  }
   const effort = effortQueued ?? result.effort;
   return (
     <View className="flex-row items-center gap-2">
@@ -36,10 +60,13 @@ export function ModelBar({ settings }: { settings: ReturnType<typeof useModelSet
           value={model}
           placeholder={model ? modelChoiceLabel(result, model) : 'Model'}
           searchLabel={models.length > 8 ? 'Find a model' : undefined}
-          onChange={(value) => {
-            if (value && value !== model) ask({ model: value });
-          }}
+          onChange={pick}
         />
+      ) : null}
+      {result.terminal ? (
+        <Text variant="muted" className="text-xs">
+          Terminal
+        </Text>
       ) : null}
       {efforts.length ? (
         <SheetPicker

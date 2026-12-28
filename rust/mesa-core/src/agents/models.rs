@@ -28,11 +28,11 @@ const CLAUDE_FAMILIES: [(&str, &str, &str); 4] = [
 
 /// A model as a picker shows it: `id` is what the agent is started with, `resolved` the model that
 /// is now, `family` what groups its versions.
-struct Offered {
-    id: String,
-    resolved: String,
+pub(crate) struct Offered {
+    pub(crate) id: String,
+    pub(crate) resolved: String,
     family: String,
-    name: String,
+    pub(crate) name: String,
     hint: String,
     context: Option<f64>,
 }
@@ -292,15 +292,8 @@ fn listed(rows: &[Offered], default: Option<&str>) -> Value {
     list
 }
 
-/// `mesa agents models`.
-pub fn answer(call: &Call) -> ExitCode {
-    let home = crate::profile::context::home();
-    let home = Path::new(&home);
-    // Beside the others: it asks its own service, which takes a second or two.
-    let own = home.to_owned();
-    let antigravity = std::thread::spawn(move || antigravity_models(&own));
-
-    let (claude, recommended) = ask_claude(home)
+fn claude_models(home: &Path) -> (Vec<Offered>, Option<String>) {
+    ask_claude(home)
         .map(|models| claude_rows(&models))
         .filter(|(rows, _)| !rows.is_empty())
         .unwrap_or_else(|| {
@@ -313,7 +306,30 @@ pub fn answer(call: &Call) -> ExitCode {
                 context: None,
             };
             (CLAUDE_FAMILIES.map(row).into(), None)
-        });
+        })
+}
+
+/// A Terminal picker only needs its own agent's catalogue.
+pub(crate) fn choices(agent: &str) -> Vec<Offered> {
+    let home = crate::profile::context::home();
+    let home = Path::new(&home);
+    match agent {
+        "claude" => claude_models(home).0,
+        "codex" => codex_models(&crate::hooks::codex::home(home)),
+        "antigravity" => antigravity_models(home).unwrap_or_default().0,
+        _ => Vec::new(),
+    }
+}
+
+/// `mesa agents models`.
+pub fn answer(call: &Call) -> ExitCode {
+    let home = crate::profile::context::home();
+    let home = Path::new(&home);
+    // Beside the others: it asks its own service, which takes a second or two.
+    let own = home.to_owned();
+    let antigravity = std::thread::spawn(move || antigravity_models(&own));
+
+    let (claude, recommended) = claude_models(home);
     let set = crate::agents::claude::config_values::values(&["model".into()], home, home);
     let set = set["model"].as_str().filter(|m| *m != "default");
     // The person's own setting, else what the agent recommends.

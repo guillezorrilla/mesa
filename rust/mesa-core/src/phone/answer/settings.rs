@@ -1,26 +1,45 @@
-//! A live Structured session's picker uses the same controls and confirmations as desktop.
+//! Chat changes live controls. A Terminal model change explicitly resumes the conversation.
 
 use serde_json::Value;
 
 use crate::cli::dispatch::Call;
 use crate::phone::serve::rows::Kept;
 
-pub(super) fn supported(row: &Value) -> bool {
-    row["kind"] == "interactive"
-        && row["view"] == "structured"
-        && row["alive"] == true
-        && row["endedAt"].is_null()
-        && row["archivedAt"].is_null()
-        && row["agent"]
-            .as_str()
-            .and_then(crate::agents::command::binary)
-            .is_some()
+pub(super) fn capability(row: &Value) -> Option<&'static str> {
+    if !super::interactive_agent(row) || row["alive"] != true {
+        return None;
+    }
+    if row["view"] == "structured" {
+        return Some("settings");
+    }
+    crate::sessions::start::terminal_model::eligible(row).then_some("terminalModel")
 }
 
 pub(super) fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
     let id = asked["id"].as_str().unwrap_or_default();
-    if !supported(&super::managed_row(call, kept, id)?) {
-        return Err("Model and effort need a live session in Chat view on the Mac.".into());
+    let row = super::managed_row(call, kept, id)?;
+    match capability(&row) {
+        Some("terminalModel") if asked["method"] != "set-settings" => {
+            if let (Some(model), Some(since)) = (asked["model"].as_str(), asked["since"].as_str())
+                && asked["method"] == "restart-model"
+            {
+                return super::run(
+                    call,
+                    &["sessions", "model"],
+                    &[id, model],
+                    &[("restart-since", since)],
+                )
+                .map_err(|e| crate::sessions::host::client::js_string(&e["message"]));
+            }
+            return crate::sessions::start::terminal_model::controls(call, &row, None)
+                .map_err(|failure| failure.message);
+        }
+        Some("settings") if asked["method"] != "restart-model" => {}
+        _ => {
+            return Err(
+                "The session changed or is no longer running. Refresh its controls.".into(),
+            );
+        }
     }
     let mut controls = super::command(call, &["sessions", "controls"], &[id])?;
     if asked["method"] == "set-settings" {

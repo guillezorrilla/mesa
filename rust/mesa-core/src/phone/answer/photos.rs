@@ -50,7 +50,7 @@ pub(super) fn prepare(
         }
         return Ok((note.to_owned(), vec![]));
     };
-    if !super::supports_photos(row) {
+    if !super::interactive_agent(row) {
         return Err("Photos require a live Claude Code, Codex or Antigravity session.".into());
     }
     let dir = folder(call);
