@@ -12,6 +12,14 @@ pub(crate) fn signal(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.wake"))
 }
 
+pub(crate) fn notify(dir: &Path, id: &str) {
+    let _ = crate::shared::state::write_atomic(
+        &signal(dir, id),
+        crate::shared::state::now_iso().as_bytes(),
+        0o600,
+    );
+}
+
 pub(crate) fn install(ctx: &Ctx, id: &str, hooks: &mut Value) {
     let path = signal(Path::new(&ctx.sessions), id);
     let watch = json!({"hookSpecificOutput":{"hookEventName":"SessionStart","watchPaths":[path]}});

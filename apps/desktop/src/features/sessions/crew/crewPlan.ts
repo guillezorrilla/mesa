@@ -75,8 +75,9 @@ const taskPhase = (task: Task, worker: CrewRow | undefined, gated: boolean, aski
   if (task.state === 'failed') return 'failed';
   if (task.state === 'cancelled') return 'cancelled';
   if (task.state === 'ready') return 'ready';
-  if (task.state === 'pending' || task.state === 'queued') return 'waiting';
-  return worker ? workerPhase(worker, asking) : 'working';
+  if (task.state === 'pending') return 'waiting';
+  const phase = worker ? workerPhase(worker, asking) : 'working';
+  return task.state === 'queued' && phase !== 'needs-you' ? 'waiting' : phase;
 };
 
 /** What happened to a card's last action, said on it; `merged` when a merge went through. */

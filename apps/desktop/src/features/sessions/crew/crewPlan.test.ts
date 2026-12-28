@@ -60,3 +60,14 @@ test('a pending task waits for its unfinished deps by title; a failed one says w
   ]);
   expect(crewSummary(cards)).toBe('1 working, 2 waiting, 1 done, 1 failed');
 });
+
+test('a queued follow-up leaves the worker permission request visible', () => {
+  const cards = crewCards(
+    [task('t-follow', { state: 'queued', worker: 'perm0001' })],
+    [row('perm0001', 'waiting-permission')],
+    new Set(),
+    new Set(),
+    new Set(),
+  );
+  expect(crewSummary(cards)).toBe('1 needs you');
+});

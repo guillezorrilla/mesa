@@ -286,6 +286,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     }
     let copied = std::cell::RefCell::new(None::<String>);
     let sessions = ctx.sessions.clone();
+    let prepared = std::cell::Cell::new(false);
     let prepare = |created: Map<String, Value>| {
         let sid = created.get("id")?.as_str()?.to_owned();
         let path = format!("{handoffs}/{sid}.md");
@@ -304,6 +305,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             );
             true
         })
+        .inspect(|_| prepared.set(true))
     };
     let start_command = |r: &Map<String, Value>| {
         let text = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or_default();
@@ -329,9 +331,23 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         } else {
             None
         };
-    let started = crate::sessions::start::launch::launch_prepared(&ctx, fields, &start, &prepare)?;
+    let started = crate::sessions::start::launch::launch_prepared(&ctx, fields, &start, &prepare);
     let path = copied.borrow().clone();
-    let (to, warning) = match started {
+    if let Some(message) = claimed.as_deref()
+        && (!prepared.get()
+            || matches!(
+                started,
+                Some(Err(("usage" | "not_found" | "invalid_config", _)))
+            ))
+    {
+        if let Err(why) = queue::release_follow(call, message) {
+            return Some(fail(json, "internal", &why));
+        }
+        if text("agent") == Some("claude") {
+            crate::hooks::rewake::notify(Path::new(&sessions), id);
+        }
+    }
+    let (to, warning) = match started? {
         Ok(done) => done,
         Err((code, message)) => {
             if let Some(path) = path {

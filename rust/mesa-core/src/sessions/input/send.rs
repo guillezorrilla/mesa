@@ -580,7 +580,11 @@ pub fn sent_with(
             id,
             &text,
             yes,
-            (sender_id, follow),
+            super::queue::Origin {
+                sender: sender_id,
+                task: follow,
+                person: !agent && (call.name == "send" || follow.is_some()),
+            },
             native,
         ) {
             Ok(outcome) => outcome,
@@ -595,17 +599,12 @@ pub fn sent_with(
     };
     if outcome == Outcome::Retry && r["agent"] == "claude" && r.get("backgroundId").is_none() {
         // Only a change signal leaves the locked inbox. Older Terminals still use turn hooks.
-        let path = crate::hooks::rewake::signal(dir, id);
-        let _ = crate::shared::state::write_atomic(
-            &path,
-            crate::shared::state::now_iso().as_bytes(),
-            0o600,
-        );
+        crate::hooks::rewake::notify(dir, id);
     }
     let accepted = outcome == Outcome::Accepted;
     let chars = typed.chars().count();
     let problems = if accepted {
-        recorded(dir, id, sender_id, chars, None)
+        recorded(dir, id, sender_id, chars, None).1
     } else {
         Vec::new()
     };
@@ -710,7 +709,7 @@ pub(super) fn recorded(
     sender: Option<&str>,
     chars: usize,
     task: Option<&str>,
-) -> Vec<String> {
+) -> (bool, Vec<String>) {
     let at = crate::shared::state::now_iso();
     let mut problems = Vec::new();
     let mut event = json!({"type":"send", "at":at, "chars":chars});
@@ -729,7 +728,7 @@ pub(super) fn recorded(
             problems.push(format!("no sent event on {sid}"));
         }
     }
-    problems
+    (received, problems)
 }
 
 /// send.ts `addEvent`: one event onto record `id` under its lock, or why not as a problem.

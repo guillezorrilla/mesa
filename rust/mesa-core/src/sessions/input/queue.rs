@@ -67,6 +67,12 @@ fn parse(file: &Path, read: Option<Option<Value>>) -> Result<Vec<Value>, String>
             {
                 out.insert("task".into(), json!(task.as_str().ok_or_else(invalid)?));
             }
+            if file.ends_with(TERMINAL) && m.get("person").is_some() {
+                out.insert(
+                    "person".into(),
+                    json!(m["person"].as_bool().ok_or_else(invalid)?),
+                );
+            }
             if let Some(flag) = m.get("uncertain") {
                 out.insert(
                     "uncertain".into(),
@@ -114,6 +120,13 @@ fn change<R>(file: &Path, next: impl FnOnce(Vec<Value>) -> (Vec<Value>, R)) -> R
     changed.unwrap_or_else(|| Err(format!("{}: message queue is locked", file.display())))
 }
 
+#[derive(Default)]
+pub(crate) struct Origin<'a> {
+    pub sender: Option<&'a str>,
+    pub task: Option<&'a str>,
+    pub person: bool,
+}
+
 /// `add`: a reply held for `session` until its turn ends.
 pub(crate) fn add(
     call: &Call,
@@ -121,7 +134,7 @@ pub(crate) fn add(
     session: &str,
     text: &str,
     yes: bool,
-    (sender, task): (Option<&str>, Option<&str>),
+    origin: Origin,
     native: Option<Thread<'_>>,
 ) -> Result<Outcome, String> {
     let id = crate::shared::state::uuid().ok_or("no id")?;
@@ -134,10 +147,23 @@ pub(crate) fn add(
     let mut outcome = Outcome::Retry;
     let saved = change(file, |mut held| {
         let mut message = json!({"id": id, "text": text, "at": at, "session": session, "yes": yes});
-        if let Some(sender) = sender {
+        if file.ends_with(TERMINAL) {
+            // Sleep takes the same lock. Never commit to a watcher that just went away.
+            let dir = context::path_of(call, "sessions");
+            if !super::send::find(Path::new(&dir), session)
+                .flatten()
+                .is_some_and(|r| r.get("sleeping").is_none() && r.get("endedAt").is_none())
+            {
+                return (held, false);
+            }
+        }
+        if origin.person {
+            message["person"] = json!(true);
+        }
+        if let Some(sender) = origin.sender {
             message["sender"] = json!(sender);
         }
-        if let Some(task) = task {
+        if let Some(task) = origin.task {
             message["task"] = json!(task);
         }
         held.push(message);
@@ -159,8 +185,11 @@ pub(crate) fn add(
                 record(call, session, &mut held, attempted);
             }
         }
-        (held, ())
+        (held, true)
     });
+    if matches!(saved, Ok(false)) {
+        return Err("session went to sleep or became unavailable, retry the send".into());
+    }
     // A failed final save cannot undo an attempt. The checkpoint is still on disk.
     match outcome {
         Outcome::Retry => saved.map(|_| outcome),
@@ -271,6 +300,7 @@ pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
                 ));
                 m.as_object_mut().unwrap().remove("photoRevisions");
             }
+            m.as_object_mut().unwrap().remove("person");
             m.as_object_mut().unwrap().remove("task");
             m.as_object_mut().unwrap().remove("yes");
             m.as_object_mut().unwrap().remove("sender");
@@ -324,6 +354,16 @@ pub(crate) fn claim_follow(call: &Call, session: &str, task: &str) -> Result<Str
     })
 }
 
+/// A definite failure before launch leaves the original hook responsible for delivery.
+pub(crate) fn release_follow(call: &Call, id: &str) -> Result<(), String> {
+    change(&terminal(call), |mut held| {
+        if let Some(m) = held.iter_mut().find(|m| m["id"] == id) {
+            m.as_object_mut().unwrap().remove("uncertain");
+        }
+        (held, ())
+    })
+}
+
 /// Write a FIFO batch while holding the send/cancel lock. On a broken pipe keep the batch.
 /// An interrupted attempt remains inspectable and never joins a later batch.
 pub fn deliver(
@@ -362,14 +402,14 @@ fn record(call: &Call, session: &str, held: &mut Vec<Value>, delivered: Vec<Valu
             (Some(_), Some((_, body))) => body,
             _ => text,
         };
-        let problems = super::send::recorded(
+        let (received, _) = super::send::recorded(
             Path::new(&dir),
             session,
             sender,
             body.chars().count(),
             message["task"].as_str(),
         );
-        if !problems.is_empty() {
+        if !received {
             message["uncertain"] = json!(true);
             held.push(message);
         }
@@ -388,15 +428,13 @@ fn batch(
     let mut text = String::new();
     let mut messages = Vec::new();
     for message in held.iter().filter(|m| {
-        m["session"] == session
-            && m["uncertain"] != true
-            && (!person_only || m.get("sender").is_none())
+        m["session"] == session && m["uncertain"] != true && (!person_only || m["person"] == true)
     }) {
         // One native user turn must not mix a person's input with a session relay.
-        if messages
-            .first()
-            .is_some_and(|first: &Value| first.get("sender") != message.get("sender"))
-        {
+        if messages.first().is_some_and(|first: &Value| {
+            first.get("sender") != message.get("sender")
+                || first.get("person") != message.get("person")
+        }) {
             break;
         }
         let body = message["text"].as_str().unwrap();

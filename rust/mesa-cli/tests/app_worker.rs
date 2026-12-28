@@ -223,7 +223,7 @@ fn idle_claude_worker_gets_terminal_delivery_once() {
         &inside(parent),
     );
     let mut id = first["data"]["worker"].as_str().unwrap().to_owned();
-    for step in ["idle", "wake", "resume", "cancel", "transfer"] {
+    for step in ["idle", "wake", "resume", "cancel", "transfer", "remove"] {
         common::until("Claude is ready", || {
             live.home.join(format!("typed-{id}")).exists()
         });
@@ -261,8 +261,12 @@ fn idle_claude_worker_gets_terminal_delivery_once() {
             let note = live.home.join("next.md");
             let handoff = ["handoff", &id, "--note", note.to_str().unwrap(), "--json"];
             let file = ".mesa/default/session-queue.json";
+            let mut bad = handoff;
+            bad[3] = live.home.to_str().unwrap();
+            assert_ne!(live.run(&bad, "", &[]).0, Some(0));
             let pending = live.read(file);
             let mut uncertain: Value = serde_json::from_str(&pending).unwrap();
+            assert_ne!(uncertain[0]["uncertain"], true);
             uncertain[0]["uncertain"] = json!(true);
             live.write(file, &uncertain.to_string());
             assert_eq!(live.said(&handoff, "", &[])["error"]["code"], "usage");
@@ -278,6 +282,7 @@ fn idle_claude_worker_gets_terminal_delivery_once() {
                 live.json(&["queue", "list", &id, "--json"], &[])["data"],
                 json!([])
             );
+            id = next["data"]["to"].as_str().unwrap().to_owned();
             continue;
         }
         if step == "cancel" {
@@ -325,6 +330,12 @@ fn idle_claude_worker_gets_terminal_delivery_once() {
             words.starts_with("[mesa] from session ab12cd34") && words.contains(task),
             "{words}"
         );
+        if step == "remove" {
+            live.json(&["report", "done", "Counted", "--json"], &inside(&id));
+            live.json(&["rm", &id, "--force", "--json"], &[]);
+            assert_eq!(state(), "succeeded");
+            continue;
+        }
         assert_eq!(state(), "running");
         assert_eq!(callback(native).0, Some(0));
         assert_eq!(
