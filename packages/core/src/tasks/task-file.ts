@@ -4,12 +4,13 @@ import { z } from 'zod';
 
 /**
  * Where a task stands: `pending` while a dep has not succeeded, `ready` to start (no deps, or all
- * succeeded), `running` with a worker, then `succeeded`, `failed` or `cancelled`. `blocked` is how
- * a waiting or running task reads while it has an open gate (withGates); it is never written.
+ * succeeded), `queued` awaiting Terminal delivery, `running` with a worker, then `succeeded`,
+ * `failed` or `cancelled`. A waiting or running task reads `blocked` while it has an open gate.
  */
 const TASK_STATES = [
   'pending',
   'ready',
+  'queued',
   'running',
   'blocked',
   'succeeded',

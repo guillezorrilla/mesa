@@ -37,7 +37,7 @@ mesa sessions --json            # find it: id, project, state, branch, parent
 mesa send b2c3d4e5 "Which test did you change?"
 ```
 
-Chat uses the host. In Terminal, `waiting: hook` means queued. The agent can get it mid-turn or on its next turn. Only the native Codex queue can start an idle Terminal turn. If delivery is uncertain, inspect the conversation before resending. If hooks are unavailable, read your messages with `mesa queue list <your-id> --json` and remove one you handled with `mesa queue remove <message-id>`.
+Chat uses the host. In Terminal, `waiting: hook` means queued. The agent can get it mid-turn or on its next turn. Newly launched Claude Code Terminals (2.1.358+) and the native Codex queue can start an idle turn. Check your outgoing status with `mesa queue list <recipient> --json`. A follow-up task stays `queued` until handoff. If delivery is uncertain, inspect the conversation before resending. If hooks are unavailable, read your messages with `mesa queue list <your-id> --json` and remove one you handled with `mesa queue remove <message-id>`.
 
 Inside a session, `mesa sessions --json`, `mesa sessions <id> --children --json` and `mesa show <id> --json` print the agent view, a few fields per row, so the list stays cheap to reread; add `--full` only when you need a field it leaves out, such as `lastOutput`.
 

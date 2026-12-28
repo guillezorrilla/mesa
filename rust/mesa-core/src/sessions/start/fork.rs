@@ -138,7 +138,7 @@ pub(crate) fn forked(
         let message = format!("session {id}'s folder {folder} is gone");
         return Err(Failure::new("not_found", message));
     }
-    if let Some(why) = crate::sessions::start::open::probe(&agent) {
+    if let Some(why) = crate::sessions::start::open::probe(&ctx, &agent) {
         return Err(why);
     }
     let mode = text("mode").map(str::to_owned);

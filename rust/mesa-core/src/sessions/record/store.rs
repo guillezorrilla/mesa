@@ -296,6 +296,7 @@ fn event(e: &Value) -> bool {
             at(),
             ("chars", num(f64::MIN, f64::MAX)),
             ("from", opt(Matches(is_session_id))),
+            ("task", opt(text())),
         ],
         Some("exited") => vec![
             at(),
@@ -776,6 +777,7 @@ pub fn remove(dir: &Path, id: &str) -> Option<()> {
             super::privacy::remember(dir, &record)?;
         }
         let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_file(crate::hooks::rewake::signal(dir, id));
         Some(())
     })?
 }

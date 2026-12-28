@@ -224,7 +224,8 @@ fn edit(
 
 /// Refuses to move an item under the worker that is on it.
 fn free(item: &Value) -> Result<(), Failure> {
-    if item["state"] != "running" || item.get("startedAt").is_none() {
+    if item["state"] != "queued" && (item["state"] != "running" || item.get("startedAt").is_none())
+    {
         return Ok(());
     }
     let worker = item["worker"].as_str().unwrap_or("<worker>");

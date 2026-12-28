@@ -1,6 +1,6 @@
 //! `mesa worker --follow <worker> "<task>"`: more work for a worker in whatever state it is in,
 //! tracked as a new Task in its first task's graph (`follows`) that its next report settles. An idle
-//! worker gets the text typed, a sleeping one is woken first (input/send.rs), a working one gets it
+//! worker gets a guarded prompt, a sleeping one is woken first (input/send.rs), a working one gets it
 //! queued (or its turn interrupted with --interrupt, Structured only), and an ended one is resumed
 //! in its worktree (start/resume/mod.rs) and its successor gets it. Only the worker's parent or a person
 //! (no Mesa window) gives one; a worker whose worktree or branch is gone is refused.
@@ -163,23 +163,29 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
     }
     let flags = crate::sessions::input::send::Flags {
         asks: true,
+        follow: Some(&task_id),
         ..Default::default()
     };
-    match crate::sessions::input::send::sent_with(call, &to, &prompt, None, flags) {
-        Some(Ok(done)) => {
-            if done.result.contains_key("waiting") {
-                how = "queued";
-            }
-            warnings.extend(done.warning);
-        }
+    let done = match crate::sessions::input::send::sent_with(call, &to, &prompt, None, flags) {
+        Some(Ok(done)) => done,
         Some(Err(crate::sessions::input::send::Refused::Failed(failure))) => return Err(failure),
         None => return Err(Failure::internal(format!("could not send to session {to}"))),
-    }
-    // Sent: the task it is now, running on the worker that got it.
+    };
+    warnings.extend(done.warning);
+    let waiting = done.result.contains_key("waiting");
+    let state = if waiting {
+        how = "queued";
+        "queued"
+    } else {
+        "running"
+    };
     let mut task = json!({"id": task_id, "spec": crate::shared::formats::schema::js_trim(text),
         "graph": first.as_ref().map_or(json!("default"), |t| t["graph"].clone()),
-        "deps": [], "state": "running", "coordinator": parent, "createdAt": started_at,
-        "startedAt": started_at, "worker": to});
+        "deps": [], "state": state, "coordinator": parent, "createdAt": started_at,
+        "worker": to});
+    if !waiting {
+        task["startedAt"] = json!(started_at);
+    }
     if let Some(t) = &first {
         task["follows"] = t["id"].clone();
     }
@@ -204,7 +210,7 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
     });
     if !matches!(added, Some(Ok(()))) {
         warnings.push(format!(
-            "the follow-up was sent, but task {task_id} could not be written"
+            "the follow-up was {how}, but task {task_id} could not be written"
         ));
     }
     crate::sessions::record::store::edit(dir, &to, |r| {
@@ -215,7 +221,11 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
     data.insert("task".into(), json!(task_id));
     data.insert("worker".into(), json!(to));
     data.insert("delivery".into(), json!(how));
-    let mut said = format!("{task_id} running in {to} ({how})");
+    let mut said = if waiting {
+        format!("{task_id} queued for {to}")
+    } else {
+        format!("{task_id} running in {to} ({how})")
+    };
     if !warnings.is_empty() {
         let w = warnings.join("; ");
         said.push_str(&format!("\nwarning: {w}"));

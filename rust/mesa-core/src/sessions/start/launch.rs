@@ -24,6 +24,7 @@ pub struct Ctx {
     pub bin: String,
     pub socket: String,
     pub registry: String,
+    pub(crate) claude_version: std::sync::OnceLock<String>,
 }
 
 impl Ctx {
@@ -39,6 +40,7 @@ impl Ctx {
             bin: path("bin")?,
             socket: path("tmuxSocket")?,
             registry: path("registry")?,
+            claude_version: Default::default(),
         })
     }
 }
@@ -566,7 +568,15 @@ fn open_started(
                 json!({"type": "command", "command": line}),
             );
         }
-        if let Some(hooks) = crate::bots::advisor::plan::hooks(&record, &ctx.me) {
+        let mut hooks = crate::bots::advisor::plan::hooks(&record, &ctx.me).unwrap_or_default();
+        // An older client could run the command synchronously and discard its output.
+        if crate::agents::claude::installed_at_least(
+            ctx.claude_version.get().map(String::as_str),
+            "2.1.358",
+        ) {
+            crate::hooks::rewake::install(ctx, id, &mut hooks);
+        }
+        if hooks.is_object() {
             settings.insert("hooks".into(), hooks);
         }
         with_settings(&(start.command)(&given)?, &settings)

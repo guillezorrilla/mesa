@@ -225,7 +225,7 @@ fn start(
         let message = format!("unknown agent {agent}; agents are claude, codex, antigravity");
         return Some(Err(Failure::new("agent_unavailable", message)));
     }
-    if let Some(why) = crate::sessions::start::open::probe(&agent) {
+    if let Some(why) = crate::sessions::start::open::probe(ctx, &agent) {
         return Some(Err(why));
     }
     let mode = ctx.config["run"]["permissionMode"].as_str();

@@ -158,7 +158,7 @@ fn restart_model(call: &Call, row: &Value, model: &str) -> Result<(), Failure> {
     {
         return Err(Failure::usage(why));
     }
-    if let Some(why) = super::open::probe(row["agent"].as_str().unwrap_or_default()) {
+    if let Some(why) = super::open::probe(&ctx, row["agent"].as_str().unwrap_or_default()) {
         return Err(why);
     }
     super::switch_view::switch(call, &ctx, found, "terminal", false, Some(model)).map(|_| ())

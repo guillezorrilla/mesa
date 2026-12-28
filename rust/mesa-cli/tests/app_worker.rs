@@ -208,3 +208,141 @@ fn children_default_to_their_parents_agent() {
     let root = ["open", "lantern-cove", "--no-parent", "--json"];
     assert_eq!(live.json(&root, &inside)["data"]["agent"], "claude");
 }
+
+#[test]
+fn idle_claude_worker_gets_terminal_delivery_once() {
+    use common::bots::{CLAUDE, inside, once, record};
+    use serde_json::{Value, json};
+
+    let live = common::Live::new();
+    live.tool("claude", CLAUDE);
+    let parent = "ab12cd34";
+    live.session(parent, json!({}));
+    let first = live.json(
+        &["worker", "lantern-cove", "Count buoys", "--json"],
+        &inside(parent),
+    );
+    let mut id = first["data"]["worker"].as_str().unwrap().to_owned();
+    for step in ["idle", "wake", "resume", "cancel", "transfer", "remove"] {
+        common::until("Claude is ready", || {
+            live.home.join(format!("typed-{id}")).exists()
+        });
+        if step == "idle" {
+            let mut old = record(&live, &id);
+            old["lastState"]["state"] = json!("idle");
+            old["lastState"]["at"] = json!("2025-01-01T10:00:00.000Z");
+            live.session(&id, old);
+        } else if step == "wake" {
+            let mut asleep = record(&live, &id);
+            asleep["sleeping"] = json!({"at":"2026-01-01T11:00:00.000Z"});
+            live.session(&id, asleep);
+        } else if step == "resume" {
+            live.json(&["stop", &id, "--force", "--json"], &[]);
+        }
+        let follow = live.json(
+            &["worker", "--follow", &id, step, "--json"],
+            &inside(parent),
+        );
+        id = follow["data"]["worker"].as_str().unwrap().to_owned();
+        let task = follow["data"]["task"].as_str().unwrap();
+        let state = || live.json(&["tasks", "show", task, "--json"], &[])["data"]["state"].clone();
+        assert_eq!(state(), "queued", "{follow}");
+        if step == "idle" {
+            // The previous turn's late report must neither settle this task nor put it to sleep.
+            live.json(&["report", "done", "Earlier work", "--json"], &inside(&id));
+            assert_eq!(state(), "queued");
+            assert_eq!(
+                live.json(&["sleep", "--json"], &[])["data"]["slept"],
+                json!([])
+            );
+        }
+        if step == "transfer" {
+            live.write("next.md", "Finish the chart.");
+            let note = live.home.join("next.md");
+            let handoff = ["handoff", &id, "--note", note.to_str().unwrap(), "--json"];
+            let file = ".mesa/default/session-queue.json";
+            let mut bad = handoff;
+            bad[3] = live.home.to_str().unwrap();
+            assert_ne!(live.run(&bad, "", &[]).0, Some(0));
+            let pending = live.read(file);
+            let mut uncertain: Value = serde_json::from_str(&pending).unwrap();
+            assert_ne!(uncertain[0]["uncertain"], true);
+            uncertain[0]["uncertain"] = json!(true);
+            live.write(file, &uncertain.to_string());
+            assert_eq!(live.said(&handoff, "", &[])["error"]["code"], "usage");
+            assert_eq!(state(), "queued");
+            live.write(file, &pending);
+            let next = live.json(&handoff, &[]);
+            assert_eq!(state(), "running");
+            assert_eq!(
+                record(&live, next["data"]["to"].as_str().unwrap())["task"],
+                task
+            );
+            assert_eq!(
+                live.json(&["queue", "list", &id, "--json"], &[])["data"],
+                json!([])
+            );
+            id = next["data"]["to"].as_str().unwrap().to_owned();
+            continue;
+        }
+        if step == "cancel" {
+            let queue = live.json(&["queue", "list", &id, "--json"], &inside(parent));
+            let message = queue["data"][0]["id"].as_str().unwrap();
+            live.json(&["queue", "remove", message, "--json"], &inside(&id));
+            assert_eq!(state(), "cancelled");
+            continue;
+        }
+        let argv = once(&live, &format!("argv-{id}"), "--settings=");
+        let settings: Value = serde_json::from_str(
+            argv.lines()
+                .find_map(|s| s.strip_prefix("--settings="))
+                .unwrap(),
+        )
+        .unwrap();
+        let notify = &settings["hooks"]["FileChanged"][0]["hooks"][0];
+        assert_eq!(notify["asyncRewake"], true);
+        assert!(
+            notify["command"]
+                .as_str()
+                .unwrap()
+                .contains("hook claude --continues")
+        );
+        let file = live.home.join(format!(".mesa/default/sessions/{id}.wake"));
+        assert!(file.is_file());
+        let callback = |native: &Value| {
+            let payload = if step == "wake" {
+                json!({"hook_event_name":"SessionStart","source":"resume","session_id":native})
+            } else {
+                json!({"hook_event_name":"FileChanged", "session_id":native, "file_path":file,"event":"change"})
+            };
+            live.run(
+                &["hook", "claude", "--continues"],
+                &payload.to_string(),
+                &inside(&id),
+            )
+        };
+        let native = &record(&live, &id)["agentSessionId"];
+        assert_eq!(callback(&json!("other")).0, Some(0));
+        assert_eq!(state(), "queued");
+        let (code, words, err) = callback(native);
+        assert_eq!(code, Some(2), "{words}{err}");
+        assert!(
+            words.starts_with("[mesa] from session ab12cd34") && words.contains(task),
+            "{words}"
+        );
+        if step == "remove" {
+            live.json(&["report", "done", "Counted", "--json"], &inside(&id));
+            live.json(&["rm", &id, "--force", "--json"], &[]);
+            assert_eq!(state(), "succeeded");
+            continue;
+        }
+        assert_eq!(state(), "running");
+        assert_eq!(callback(native).0, Some(0));
+        assert_eq!(
+            live.json(&["queue", "list", &id, "--json"], &[])["data"],
+            json!([])
+        );
+        live.json(&["report", "done", "Counted", "--json"], &inside(&id));
+        assert_eq!(state(), "succeeded");
+    }
+}

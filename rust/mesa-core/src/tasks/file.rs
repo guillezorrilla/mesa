@@ -189,8 +189,48 @@ fn settle_at(
 ) -> Result<Vec<Value>, crate::cli::output::Failure> {
     use crate::cli::output::Failure;
     let mut ledger: Option<Value> = None;
+    let mut inbox = None;
     let mut settled = Vec::new();
-    for task in tasks {
+    for mut task in tasks {
+        if task["state"] == "queued" {
+            let worker = task["worker"].as_str().unwrap_or_default();
+            // A delivery records its receipt before removing the message. Read in the
+            // opposite order so even a cancellation before task creation is observable.
+            use crate::sessions::input::queue;
+            let held =
+                inbox.get_or_insert_with(|| queue::all(&sessions.with_file_name(queue::TERMINAL)));
+            let held = held
+                .as_ref()
+                .map_err(|why| Failure::internal(why.clone()))?;
+            let record = crate::sessions::input::send::find(sessions, worker)
+                .ok_or_else(|| crate::profile::fresh::unread(sessions))?;
+            let sent = record
+                .as_ref()
+                .and_then(|r| r["events"].as_array())
+                .and_then(|events| {
+                    events
+                        .iter()
+                        .find(|e| e["type"] == "send" && e["task"] == task["id"])
+                });
+            if let Some(event) = sent {
+                task["startedAt"] = event["at"].clone();
+                task["state"] = json!("running");
+                activity::note(
+                    std::slice::from_mut(&mut task),
+                    &[],
+                    None,
+                    event["at"].as_str().unwrap_or_default(),
+                );
+            } else if !held
+                .iter()
+                .any(|m| m["task"] == task["id"] && m["session"] == worker)
+            {
+                task["state"] = json!("cancelled");
+            } else if record.is_none_or(|r| r.get("endedAt").is_some()) {
+                task["state"] = json!("failed");
+                task["reason"] = json!("worker ended before delivery");
+            }
+        }
         if task["state"] != "running" {
             settled.push(task);
             continue;
@@ -317,7 +357,7 @@ pub fn is_open(t: &Value) -> bool {
 }
 
 pub fn is_live(t: &Value) -> bool {
-    is_open(t) || t["state"] == "running"
+    is_open(t) || t["state"] == "running" || t["state"] == "queued"
 }
 
 /// Not `!is_live`: a task with an open gate reads `blocked`, which is neither.
@@ -424,6 +464,7 @@ fn schema() -> S {
     let states = &[
         "pending",
         "ready",
+        "queued",
         "running",
         "blocked",
         "succeeded",

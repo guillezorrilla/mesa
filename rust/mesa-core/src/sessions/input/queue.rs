@@ -62,6 +62,17 @@ fn parse(file: &Path, read: Option<Option<Value>>) -> Result<Vec<Value>, String>
                     .ok_or_else(invalid)?;
                 out.insert("sender".into(), json!(id));
             }
+            if file.ends_with(TERMINAL)
+                && let Some(task) = m.get("task")
+            {
+                out.insert("task".into(), json!(task.as_str().ok_or_else(invalid)?));
+            }
+            if file.ends_with(TERMINAL) && m.get("person").is_some() {
+                out.insert(
+                    "person".into(),
+                    json!(m["person"].as_bool().ok_or_else(invalid)?),
+                );
+            }
             if let Some(flag) = m.get("uncertain") {
                 out.insert(
                     "uncertain".into(),
@@ -109,6 +120,13 @@ fn change<R>(file: &Path, next: impl FnOnce(Vec<Value>) -> (Vec<Value>, R)) -> R
     changed.unwrap_or_else(|| Err(format!("{}: message queue is locked", file.display())))
 }
 
+#[derive(Default)]
+pub(crate) struct Origin<'a> {
+    pub sender: Option<&'a str>,
+    pub task: Option<&'a str>,
+    pub person: bool,
+}
+
 /// `add`: a reply held for `session` until its turn ends.
 pub(crate) fn add(
     call: &Call,
@@ -116,7 +134,7 @@ pub(crate) fn add(
     session: &str,
     text: &str,
     yes: bool,
-    sender: Option<&str>,
+    origin: Origin,
     native: Option<Thread<'_>>,
 ) -> Result<Outcome, String> {
     let id = crate::shared::state::uuid().ok_or("no id")?;
@@ -129,31 +147,48 @@ pub(crate) fn add(
     let mut outcome = Outcome::Retry;
     let saved = change(file, |mut held| {
         let mut message = json!({"id": id, "text": text, "at": at, "session": session, "yes": yes});
-        if let Some(sender) = sender {
+        if file.ends_with(TERMINAL) {
+            // Sleep takes the same lock. Never commit to a watcher that just went away.
+            let dir = context::path_of(call, "sessions");
+            if !super::send::find(Path::new(&dir), session)
+                .flatten()
+                .is_some_and(|r| r.get("sleeping").is_none() && r.get("endedAt").is_none())
+            {
+                return (held, false);
+            }
+        }
+        if origin.person {
+            message["person"] = json!(true);
+        }
+        if let Some(sender) = origin.sender {
             message["sender"] = json!(sender);
         }
+        if let Some(task) = origin.task {
+            message["task"] = json!(task);
+        }
         held.push(message);
-        let mut earlier = Vec::new();
+
         if let Some(thread) = native {
-            let (status, mut attempted) = batch(file, &mut held, session, CONTEXT_CHARS, |text| {
-                if thread.accepted(text) {
-                    Outcome::Accepted
-                } else {
-                    Outcome::Uncertain
-                }
-            });
+            let (status, mut attempted) =
+                batch(file, &mut held, session, CONTEXT_CHARS, false, |text| {
+                    if thread.accepted(text) {
+                        Outcome::Accepted
+                    } else {
+                        Outcome::Uncertain
+                    }
+                });
             if attempted.last().is_some_and(|m| m["id"] == id) {
                 outcome = status;
                 attempted.pop();
             }
             if status == Outcome::Accepted {
-                earlier = attempted;
+                record(call, session, &mut held, attempted);
             }
         }
-        (held, earlier)
+        (held, true)
     });
-    if let Ok(earlier) = &saved {
-        record(call, session, earlier);
+    if matches!(saved, Ok(false)) {
+        return Err("session went to sleep or became unavailable, retry the send".into());
     }
     // A failed final save cannot undo an attempt. The checkpoint is still on disk.
     match outcome {
@@ -247,7 +282,14 @@ pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
     for (file, source) in [(phone, "phone"), (terminal(call), "terminal")] {
         for mut m in all(&file)? {
             if source == "terminal" && !visible(&m["session"]) {
-                continue;
+                // A sender can track its own message, never read or cancel another inbox.
+                if call.name != "queue list" || !m["sender"].is_string() || !visible(&m["sender"]) {
+                    continue;
+                }
+                m["text"] = match m["task"].as_str() {
+                    Some(task) => json!(format!("Outgoing follow-up {task}")),
+                    None => json!("Outgoing message"),
+                };
             }
             if m.get("photoRevisions").is_some() {
                 let text = m["text"].as_str().unwrap();
@@ -258,6 +300,8 @@ pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
                 ));
                 m.as_object_mut().unwrap().remove("photoRevisions");
             }
+            m.as_object_mut().unwrap().remove("person");
+            m.as_object_mut().unwrap().remove("task");
             m.as_object_mut().unwrap().remove("yes");
             m.as_object_mut().unwrap().remove("sender");
             if m["uncertain"] == true {
@@ -292,44 +336,83 @@ pub fn cancel(call: &Call, id: &str) -> Result<bool, String> {
     })
 }
 
+/// Claim the queued spec before launching a successor with it. A crash during launch must
+/// leave the attempt visible for inspection, never available to the old worker's hook.
+pub(crate) fn claim_follow(call: &Call, session: &str, task: &str) -> Result<String, String> {
+    change(&terminal(call), |mut held| {
+        let claimed = held
+            .iter_mut()
+            .find(|m| m["session"] == session && m["task"] == task && m["uncertain"] != true)
+            .map(|m| {
+                m["uncertain"] = json!(true);
+                m["id"].as_str().unwrap().to_owned()
+            });
+        (held, claimed)
+    })?
+    .ok_or_else(|| {
+        format!("Check mesa queue list {session} and the conversation before handing off {task}.")
+    })
+}
+
+/// A definite failure before launch leaves the original hook responsible for delivery.
+pub(crate) fn release_follow(call: &Call, id: &str) -> Result<(), String> {
+    change(&terminal(call), |mut held| {
+        if let Some(m) = held.iter_mut().find(|m| m["id"] == id) {
+            m.as_object_mut().unwrap().remove("uncertain");
+        }
+        (held, ())
+    })
+}
+
 /// Write a FIFO batch while holding the send/cancel lock. On a broken pipe keep the batch.
 /// An interrupted attempt remains inspectable and never joins a later batch.
-pub fn deliver(call: &Call, session: &str, budget: usize, write: impl FnOnce(&str) -> bool) {
+pub fn deliver(
+    call: &Call,
+    session: &str,
+    budget: usize,
+    person_only: bool,
+    write: impl FnOnce(&str) -> bool,
+) {
     let file = terminal(call);
     if !file.exists() || crate::signin::may_work().is_err() {
         return;
     }
-    if let Ok(delivered) = change(&file, |mut held| {
-        let (outcome, messages) = batch(&file, &mut held, session, budget, |text| {
+    let _ = change(&file, |mut held| {
+        let (outcome, messages) = batch(&file, &mut held, session, budget, person_only, |text| {
             if write(text) {
                 Outcome::Accepted
             } else {
                 Outcome::Retry
             }
         });
-        (
-            held,
-            if outcome == Outcome::Accepted {
-                messages
-            } else {
-                Vec::new()
-            },
-        )
-    }) {
-        record(call, session, &delivered);
-    }
+        if outcome == Outcome::Accepted {
+            record(call, session, &mut held, messages);
+        }
+        (held, ())
+    });
 }
 
-fn record(call: &Call, session: &str, delivered: &[Value]) {
+// Publish the receipt before releasing the inbox lock or removing the checkpoint.
+fn record(call: &Call, session: &str, held: &mut Vec<Value>, delivered: Vec<Value>) {
     let dir = context::path_of(call, "sessions");
-    for message in delivered {
+    for mut message in delivered {
         let sender = message["sender"].as_str();
         let text = message["text"].as_str().unwrap();
         let body = match (sender, text.split_once('\n')) {
             (Some(_), Some((_, body))) => body,
             _ => text,
         };
-        super::send::recorded(Path::new(&dir), session, sender, body.chars().count());
+        let (received, _) = super::send::recorded(
+            Path::new(&dir),
+            session,
+            sender,
+            body.chars().count(),
+            message["task"].as_str(),
+        );
+        if !received {
+            message["uncertain"] = json!(true);
+            held.push(message);
+        }
     }
 }
 
@@ -339,19 +422,19 @@ fn batch(
     held: &mut Vec<Value>,
     session: &str,
     mut left: usize,
+    person_only: bool,
     write: impl FnOnce(&str) -> Outcome,
 ) -> (Outcome, Vec<Value>) {
     let mut text = String::new();
     let mut messages = Vec::new();
-    for message in held
-        .iter()
-        .filter(|m| m["session"] == session && m["uncertain"] != true)
-    {
+    for message in held.iter().filter(|m| {
+        m["session"] == session && m["uncertain"] != true && (!person_only || m["person"] == true)
+    }) {
         // One native user turn must not mix a person's input with a session relay.
-        if messages
-            .first()
-            .is_some_and(|first: &Value| first.get("sender") != message.get("sender"))
-        {
+        if messages.first().is_some_and(|first: &Value| {
+            first.get("sender") != message.get("sender")
+                || first.get("person") != message.get("person")
+        }) {
             break;
         }
         let body = message["text"].as_str().unwrap();
@@ -457,7 +540,7 @@ fn a_relay_and_a_person_get_separate_turns() {
         json!({"session":"a1b2c3d4","id":"c","sender":"b2c3d4e5","text":"reply"}),
     ];
     for expected in ["report", "instruction", "reply"] {
-        let (_, sent) = batch(&file, &mut held, "a1b2c3d4", 1024, |text| {
+        let (_, sent) = batch(&file, &mut held, "a1b2c3d4", 1024, false, |text| {
             assert_eq!(text, expected);
             Outcome::Accepted
         });

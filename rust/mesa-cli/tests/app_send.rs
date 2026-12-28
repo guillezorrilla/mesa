@@ -65,7 +65,11 @@ fn terminal_delivery_never_touches_the_composer() {
         live.tool(
             "tmux",
             r#"case "$*" in
-  *list-windows*) printf 'mesa\t0\t@a1b2c3d4\t123\tagent\t/\t1\t0\t\t\tlatest\n' ;;
+  *list-windows*)
+    if [ -f "$HOME/sleep-race" ]; then
+      mv "$HOME/sleep-race" "$HOME/.mesa/default/sessions/a1b2c3d4.json"
+    fi
+    printf 'mesa\t0\t@a1b2c3d4\t123\tagent\t/\t1\t0\t\t\tlatest\n' ;;
   *) echo "$*" >> "$HOME/unexpected"; exit 97 ;;
 esac"#,
         );
@@ -86,7 +90,11 @@ esac"#,
         let reading =
             |who| live.json(&["queue", "list", id, "--json"], &inside(who))["data"].clone();
         assert_eq!(reading(id), held);
-        assert_eq!(reading("from0001"), json!([]));
+        let outgoing = reading("from0001");
+        assert_eq!(outgoing[0]["id"], held[0]["id"]);
+        assert!(!outgoing.to_string().contains("Tide"));
+        live.session("other001", json!({}));
+        assert_eq!(reading("other001"), json!([]));
         let cancel = ["queue", "remove", held[0]["id"].as_str().unwrap(), "--json"];
         assert_eq!(
             live.said(&cancel, "", &inside("from0001"))["error"]["code"],
@@ -286,6 +294,52 @@ esac"#,
                 &inside(id),
             );
             assert_eq!(list(), json!([]));
+        }
+        if agent == "claude" {
+            let question = json!({"hook_event_name":"Stop", "session_id":native,
+                "last_assistant_message":"Shall we go with A?"});
+            hook(&question, &["--continues"]);
+            live.json(
+                &["send", id, "Background news", "--json"],
+                &inside("from0001"),
+            );
+            let path = live.home.join(format!(".mesa/default/sessions/{id}.wake"));
+            let changed =
+                json!({"hook_event_name":"FileChanged", "session_id":native,"file_path":path});
+            hook(&changed, &["--continues"]);
+            assert!(
+                list()[0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Background news")
+            );
+            live.json(
+                &["send", id, "Automatic", "--no-from", "--json"],
+                &inside("from0001"),
+            );
+            hook(&changed, &["--continues"]);
+            live.json(&["send", id, "Choose A", "--json"], &[]);
+            let (code, out, _) = live.run(
+                &["hook", agent, "--continues"],
+                &changed.to_string(),
+                &inside(id),
+            );
+            assert_eq!(code, Some(2));
+            assert_eq!(out, "Choose A");
+            assert_eq!(list().as_array().unwrap().len(), 2);
+            std::fs::remove_file(live.home.join(".mesa/default/sessions/from0001.json")).unwrap();
+            stop(native, false);
+            let pending = list();
+            assert_eq!(pending.as_array().unwrap().len(), 1);
+            assert_eq!(pending[0]["text"], "Automatic");
+            // Sleep wins between the initial record read and the enqueue lock.
+            let mut asleep = common::bots::record(&live, id);
+            asleep["sleeping"] = json!({"at":"2026-01-01T11:00:00.000Z"});
+            live.write("sleep-race", &asleep.to_string());
+            let refused = live.said(&["send", id, "Too late", "--json"], "", &[]);
+            assert_eq!(refused["error"]["details"]["safeNoSend"], true, "{refused}");
+            assert_eq!(list(), pending);
+            live.session(id, json!({"agent":agent,"agentSessionId":native}));
         }
         live.write(file, "broken");
         let failed = live.said(&["send", id, "Save me", "--json"], "", &[]);

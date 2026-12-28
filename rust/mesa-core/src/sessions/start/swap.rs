@@ -66,7 +66,7 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
         let message = format!("unknown agent {to}; agents are claude, codex, antigravity");
         return Err(fail(json, "agent_unavailable", &message));
     }
-    if let Some(why) = crate::sessions::start::open::probe(to) {
+    if let Some(why) = crate::sessions::start::open::probe(&ctx, to) {
         return Err(why.answer(json));
     }
     if let Some(why) = crate::agents::permission_modes::refusal(to, text("permissionMode")) {

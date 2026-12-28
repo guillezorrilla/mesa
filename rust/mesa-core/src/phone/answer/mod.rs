@@ -232,7 +232,7 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
             if let Some(send_id) = &send_id {
                 return hold(send_id);
             }
-            queue::add(call, &file, id, text, yes, None, None)?;
+            queue::add(call, &file, id, text, yes, queue::Origin::default(), None)?;
             return Ok(json!({"status": "queued"}));
         }
         // The normal send gate records the refusal and its decision in the receipt.

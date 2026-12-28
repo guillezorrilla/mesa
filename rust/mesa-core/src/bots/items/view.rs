@@ -125,7 +125,7 @@ impl View {
         let group = match item["state"].as_str() {
             _ if is_closed(item) => "closed",
             _ if !needs.is_empty() => "needsYou",
-            Some("running") => "inProgress",
+            Some("running" | "queued") => "inProgress",
             _ => "planned",
         };
         (group, needs)

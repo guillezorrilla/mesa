@@ -212,19 +212,25 @@ pub(crate) fn active(call: &Call, id: &str) -> Result<Option<Value>, Failure> {
     let task = tasks.into_iter().filter(|t| t["id"] == id).collect();
     Ok(super::file::settle(call, task)?
         .pop()
-        .filter(|t| t["state"] == "running"))
+        .filter(|t| t["state"] == "running" || t["state"] == "queued"))
 }
 
 /// Transfer a running attempt before its old worker stops and settlement marks it failed.
 pub(crate) fn handoff(call: &Call, task: &str, from: &str, to: &str) -> Result<(), Failure> {
     let file = crate::profile::context::path_of(call, "tasks");
     super::commands::change(call, Path::new(&file), |mut tasks, gates| {
-        let Some(active) = tasks
-            .iter_mut()
-            .find(|t| t["id"] == task && t["worker"] == from && t["state"] == "running")
-        else {
+        let Some(active) = tasks.iter_mut().find(|t| {
+            t["id"] == task
+                && t["worker"] == from
+                && (t["state"] == "running" || t["state"] == "queued")
+        }) else {
             return Err(Failure::usage(format!("{from} no longer owns task {task}")));
         };
+        if active["state"] == "queued" {
+            // Handoff supplies the assigned spec as the successor's launch goal.
+            active["state"] = json!("running");
+            active["startedAt"] = json!(crate::shared::state::now_iso());
+        }
         active["worker"] = json!(to);
         Ok((tasks, gates, ()))
     })
