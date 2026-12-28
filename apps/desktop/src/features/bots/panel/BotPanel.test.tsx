@@ -137,24 +137,40 @@ test('Home shows what each session at work does now, on an item or not, and open
       group: 'inProgress',
       state: 'running',
       workers: [before, { id: 'cccccccc', name: null, state: 'working' }],
+      worker: 'cccccccc',
     }),
+    // Tried before, and to be done again.
+    testItem(41, 'Oil the hinge', { group: 'inProgress', state: 'queued', workers: [before] }),
     testItem(39, 'Count the buoys', { group: 'closed', state: 'succeeded', workers: [before] }),
   ];
   const { views, runs } = await show({ sessions, items });
   const rows = [...(group('In progress')?.querySelectorAll<HTMLElement>('li button') ?? [])];
   expect(rows.map((row) => row.getAttribute('title'))).toEqual([
     'Shorten the release notes',
+    'Oil the hinge',
     'Home chat',
     'Fix the clock',
     'Slack: Ana',
   ]);
   expect(rows[0]?.textContent).toContain('Cutting the notes');
-  expect(rows[1]?.textContent).not.toContain('All done');
-  expect(rows[2]?.textContent).toContain('Reading the clock');
-  await click(rows[2]);
+  expect(rows[2]?.textContent).not.toContain('All done');
+  expect(rows[3]?.textContent).toContain('Reading the clock');
+  await click(rows[3]);
   expect(views).toEqual([{ kind: 'session', id: 'bbbbbbbb' }]);
-  await click(rows[1]);
-  expect(runs).toEqual([['aaaaaaaa']]);
+  await click(rows[2]);
+  expect(runs).toEqual([['bbbbbbbb'], ['aaaaaaaa']]);
+});
+
+test('an item the bot does itself says what its chat is on, which has no second row', async () => {
+  const lastState = { ...home.lastState, state: 'working' as const };
+  const progress = { at: lastState.at, text: 'Cutting the notes' };
+  await show({
+    sessions: [{ ...home, lastState, progress }],
+    items: [testItem(40, 'Shorten the notes', { group: 'inProgress', state: 'running' })],
+  });
+  const rows = [...(group('In progress')?.querySelectorAll('li') ?? [])];
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.textContent).toContain('Cutting the notes');
 });
 
 test('what is at work shows also when the items cannot be read', async () => {

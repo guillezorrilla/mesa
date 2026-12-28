@@ -35,8 +35,9 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
   const { home, workers, threads } = botActivity(work.bot, work.sessions, now);
   const active = [...(home ? [home] : []), ...workers, ...threads].filter(atWork);
   const inProgress = items?.inProgress ?? [];
-  // The one on an item now is its last; one before it may be at something else.
-  const on = (item: BotItem) => active.find(({ id }) => id === item.workers.at(-1)?.id);
+  // An item running with no worker is done in the Home chat, as the phone has it too.
+  const on = ({ worker, state }: BotItem) =>
+    active.find(({ id }) => id === (worker ?? (state === 'running' ? home?.id : undefined)));
   const shown = inProgress.map(on);
   // A bot may start work without adding an item for it.
   const working = active.filter((row) => !shown.includes(row));

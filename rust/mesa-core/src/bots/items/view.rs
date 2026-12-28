@@ -138,7 +138,7 @@ impl View {
             "deps": item["deps"], "links": item.get("links").unwrap_or(&json!([])),
             "workers": self.workers(item), "needs": needs, "createdAt": item["createdAt"],
             "unread": activity::unread(item)});
-        for key in ["reason", "follows"] {
+        for key in ["reason", "follows", "worker"] {
             if let Some(value) = item.get(key) {
                 row[key] = value.clone();
             }

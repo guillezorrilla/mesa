@@ -11,7 +11,7 @@ export function WorkingRow({ row, onRun }: { row: BotSession; onRun?: OpenRun })
   const bots = useBotsContext();
   const open = () => {
     // A run may be shown in the place of the chat.
-    if (row.home) onRun?.(row.id);
+    onRun?.(row.id);
     bots?.openView({ kind: 'session', id: row.id });
   };
   return (

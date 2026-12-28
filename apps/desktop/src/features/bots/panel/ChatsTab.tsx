@@ -128,7 +128,10 @@ export function ChatsTab(props: {
                   title={crewTitle(row)}
                   said={lastWords(row)}
                   at={row.lastState.at}
-                  onOpen={() => bots.openView({ kind: 'session', id: row.id })}
+                  onOpen={() => {
+                    onRun?.(row.id);
+                    bots.openView({ kind: 'session', id: row.id });
+                  }}
                 />
               </li>
             )}

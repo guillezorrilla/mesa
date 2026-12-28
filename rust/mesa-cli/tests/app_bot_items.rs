@@ -96,6 +96,7 @@ fn an_item_tells_its_workers_whole_life() {
     let listed = items(&live);
     assert_eq!(numbers(&listed, "inProgress"), [1], "{listed}");
     assert_eq!(listed["inProgress"][0]["workers"][0]["id"], worker);
+    assert_eq!(listed["inProgress"][0]["worker"], worker);
 
     let ask = ["report", "question", "Safari only?"];
     let asked = mesa(&live, &ask, &inside(worker))["question"]["id"].clone();

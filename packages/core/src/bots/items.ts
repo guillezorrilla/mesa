@@ -25,6 +25,8 @@ export type BotItem = {
   links: ItemLink[];
   /** The sessions that worked on it, the one on it last. */
   workers: { id: string; name: string | null; state: SessionState | null }[];
+  /** The session on it now; none while the bot does it itself. */
+  worker?: string;
   needs: ItemNeed[];
   createdAt: string;
   /** Something happened to it that the person has not seen. */
