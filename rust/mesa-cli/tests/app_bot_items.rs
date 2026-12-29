@@ -476,6 +476,8 @@ fn a_monitor_delivery_identifies_older_findings_until_the_next_message() {
     scheduled(&live);
     let rule = "{name: tides, when: cron, cron: '* * * * *', run: ask, bot: scout, prompt: 'Read the tides', monitor: {source: Jenkins, scope: mobile/main, response: report}}";
     mesa(&live, &["automations", "add", rule], &[]);
+    let ready = || mesa(&live, &["tasks", "--ready"], &[])["tasks"].clone();
+    let before = ready();
     let run = tick(&live)[0].clone();
     let check = run["result"]["session"].as_str().unwrap();
     assert_eq!(
@@ -501,8 +503,7 @@ fn a_monitor_delivery_identifies_older_findings_until_the_next_message() {
     let delayed = json!({"type":"send","at":"2026-01-01T10:02:00.000Z","chars":781});
     live.session("home0001", json!({"bot":"scout","events":[delayed]}));
     assert_eq!(items(&live)["findings"].as_array().unwrap().len(), 2);
-    let ready = mesa(&live, &["tasks", "--ready"], &[]);
-    assert_eq!(ready["tasks"], json!([]));
+    assert_eq!(ready(), before);
     let next = json!({"type":"send","at":"2026-01-01T10:03:00.000Z","chars":781});
     live.session("home0001", json!({"bot":"scout","events":[delayed, next]}));
     let work = add(&live, "Independent work", &[], &inside("home0001"));
