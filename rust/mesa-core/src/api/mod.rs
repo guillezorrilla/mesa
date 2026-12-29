@@ -1,7 +1,9 @@
 //! API Studio keeps a profile's definitions separate from each live request.
 
+mod checks;
 pub mod import;
 mod model;
+mod snippet;
 mod store;
 pub mod transport;
 
@@ -70,10 +72,15 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 ),
             )
         }
-        "api send" => {
+        "api send" | "api snippet" => {
             let send: SendInput = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe JSON containing request and variables on stdin.")
             })?;
+            if call.name == "api snippet" {
+                let snippet =
+                    snippet::curl(&send.request, &send.variables).map_err(Failure::usage)?;
+                return Ok(say_data(call.json, &json!({"snippet":snippet}), &snippet));
+            }
             let response =
                 transport::send(&send.request, &send.variables).map_err(Failure::internal)?;
             (

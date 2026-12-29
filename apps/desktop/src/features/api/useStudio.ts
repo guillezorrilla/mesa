@@ -142,11 +142,11 @@ export function useStudio(initial: ApiLibrary) {
       setError('');
     });
   }
-  async function send() {
+  async function send(extra: ApiPair[] = []) {
     if (!request || sending) return;
     const id = key(request.id);
     setSending(id);
-    const result = await call('api.send', { request, variables });
+    const result = await call('api.send', { request, variables: [...variables, ...extra] });
     setHistory((old) => ({
       ...old,
       [id]: result.ok ? { response: result.data } : { error: result.error.message },

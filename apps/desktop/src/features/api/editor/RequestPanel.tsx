@@ -1,24 +1,30 @@
 import type { ApiPair, ApiRequest, ApiResponse } from '@mesa/core/browser';
-import { SendHorizontal } from 'lucide-react';
+import { CodeXml, SendHorizontal } from 'lucide-react';
 import { useId, useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { AuthorizationPanel } from './AuthorizationPanel';
 import { methodColor, methods } from './methodColor';
 import { PairTable } from './PairTable';
 import { queryParams } from './queryParams';
 import { ResponsePanel } from './ResponsePanel';
+import { missingNames, SendDialog } from './SendDialog';
 import { SettingsPanel } from './SettingsPanel';
+import { SnippetDialog } from './SnippetDialog';
+import { TestsPanel } from './TestsPanel';
 import { UrlField } from './UrlField';
 
 export function RequestPanel({
   request,
   variables,
   onChange,
-  onSend,
+  onSend: submit,
+  askTests,
   busy,
   response,
   error,
@@ -26,11 +32,18 @@ export function RequestPanel({
   request: ApiRequest;
   variables: ApiPair[];
   onChange: (request: ApiRequest) => void;
-  onSend: () => void;
+  onSend: (extra?: ApiPair[]) => void;
+  askTests: () => void;
   busy: boolean;
   response?: ApiResponse;
   error?: string;
 }) {
+  const [dialog, setDialog] = useState<'send' | 'snippet'>();
+  const names = missingNames(request, variables);
+  const onSend = () => {
+    if (names.length) setDialog('send');
+    else submit();
+  };
   const fieldId = useId();
   const [tab, setTab] = useState('Params');
   const params = queryParams(request.url);
@@ -72,7 +85,26 @@ export function RequestPanel({
         >
           {busy ? <Spinner /> : <SendHorizontal aria-hidden />} Send
         </Button>
+        <IconButton
+          label="Export cURL"
+          icon={CodeXml}
+          disabled={!request.url.trim()}
+          className="self-center"
+          onClick={() => setDialog('snippet')}
+        />
       </form>
+      {dialog === 'send' && (
+        <SendDialog
+          request={request}
+          variables={variables}
+          names={names}
+          send={submit}
+          close={() => setDialog(undefined)}
+        />
+      )}
+      {dialog === 'snippet' && (
+        <SnippetDialog request={request} variables={variables} close={() => setDialog(undefined)} />
+      )}
       <TabLine
         label="Request"
         look="pill"
@@ -81,8 +113,10 @@ export function RequestPanel({
         onChange={setTab}
         tabs={[
           ['Params', params.rows.length ? `Params ${params.rows.length}` : 'Params'],
+          ['Authorization', 'Authorization'],
           ['Headers', headers ? `Headers ${headers}` : 'Headers'],
           ['Body', 'Body'],
+          ['Tests', request.checks?.length ? `Tests ${request.checks.length}` : 'Tests'],
           ['Settings', 'Settings'],
           ['Docs', 'Docs'],
         ]}
@@ -111,6 +145,20 @@ export function RequestPanel({
               onChange={(headers) => onChange({ ...request, headers })}
             />
           </>
+        )}
+        {tab === 'Authorization' && (
+          <AuthorizationPanel
+            headers={request.headers}
+            onChange={(headers) => onChange({ ...request, headers })}
+          />
+        )}
+        {tab === 'Tests' && (
+          <TestsPanel
+            checks={request.checks ?? []}
+            change={(checks) => onChange({ ...request, checks })}
+            ask={askTests}
+            response={response}
+          />
         )}
         {tab === 'Settings' && (
           <SettingsPanel
@@ -144,7 +192,13 @@ export function RequestPanel({
           </label>
         )}
       </div>
-      <ResponsePanel busy={busy} error={error} response={response} onRetry={onSend} />
+      <ResponsePanel
+        showTests={() => setTab('Tests')}
+        busy={busy}
+        error={error}
+        response={response}
+        onRetry={onSend}
+      />
     </div>
   );
 }

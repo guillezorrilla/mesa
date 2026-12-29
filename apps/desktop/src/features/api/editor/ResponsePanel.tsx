@@ -40,11 +40,13 @@ export function ResponsePanel({
   error,
   response,
   onRetry,
+  showTests,
 }: {
   busy: boolean;
   error?: string;
   response?: ApiResponse;
   onRetry: () => void;
+  showTests: () => void;
 }) {
   const [tab, setTab] = useState('Body');
   const [mode, setMode] = useState('Pretty');
@@ -78,6 +80,19 @@ export function ResponsePanel({
             </span>
             <span>{result.elapsedMs} ms</span>
             <span>{formatBytes(result.bytes)}</span>
+            {result.outcomes?.length ? (
+              <button
+                type="button"
+                onClick={showTests}
+                className={cn(
+                  'underline underline-offset-4 focus-visible:ring-2',
+                  result.outcomes.some((t) => !t.passed) ? 'text-state-failed' : 'text-state-idle',
+                )}
+              >
+                {result.outcomes.filter((t) => t.passed).length}/{result.outcomes.length} tests
+                passed
+              </button>
+            ) : null}
           </>
         )}
       </div>

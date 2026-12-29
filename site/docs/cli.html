@@ -83,13 +83,16 @@
 <p>Example: <code>mesa api list --json</code></p>
 <h3 id="mesa-api-save"><code>mesa api save</code></h3>
 <p>Save API Studio library JSON from stdin if its revision is current</p>
-<p>Example: <code>mesa api save --json &lt; library.json</code></p>
+<p>Example: <code>cat library.json | mesa api save --json</code></p>
 <h3 id="mesa-api-import"><code>mesa api import</code></h3>
 <p>Preview a definition from stdin without saving it or sending requests</p>
-<p>Example: <code>mesa api import --json &lt; collection.json</code></p>
+<p>Example: <code>cat collection.json | mesa api import --json</code></p>
 <h3 id="mesa-api-send"><code>mesa api send</code></h3>
 <p>Send one HTTP request using request and variables JSON from stdin without saving them</p>
-<p>Example: <code>mesa api send --json &lt; request.json</code></p>
+<p>Example: <code>cat request.json | mesa api send --json</code></p>
+<h3 id="mesa-api-snippet"><code>mesa api snippet</code></h3>
+<p>Print a redacted cURL template from request and variables JSON on stdin without sending it</p>
+<p>Example: <code>cat request.json | mesa api snippet --json</code></p>
 <h2 id="archive">archive</h2>
 <h3 id="mesa-archive"><code>mesa archive &lt;session&gt; [more...]</code></h3>
 <p>End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed</p>

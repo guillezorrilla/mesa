@@ -21,10 +21,11 @@ const prompts = {
   trace:
     'Trace this request through the repository. Show the likely handler and relevant files without changing code or sending requests.',
   tests:
-    'Suggest test cases for this API, including edge cases. Do not send requests or edit files.',
+    'If a project is linked, find existing tests for this route and cite the files. Suggest missing cases with expected status, JSON pointers and timing where justified. Do not send requests or edit files.',
 };
 
 type Props = {
+  tests?: boolean;
   projects: ProjectRow[];
   request?: ApiRequest;
   response?: ApiResponse;
@@ -93,7 +94,9 @@ export function AskDialog(props: Props) {
   const session = useAskSession(props);
   const [context] = useState(() => contextOf(props.request, props.response));
   const [include, setInclude] = useState(true);
-  const [kind, setKind] = useState<keyof typeof prompts>(context ? 'explain' : 'ask');
+  const [kind, setKind] = useState<keyof typeof prompts>(
+    props.tests ? 'tests' : context ? 'explain' : 'ask',
+  );
   const [drafts, setDrafts] = useState(prompts);
   const edited = Object.entries(prompts).some(
     ([key, initial]) => drafts[key as keyof typeof prompts] !== initial,

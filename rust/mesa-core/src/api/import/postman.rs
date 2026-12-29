@@ -142,6 +142,7 @@ fn items(
             body: body(&request["body"], warnings),
             description: text(description).into(),
             settings: Settings::default(),
+            checks: vec![],
         });
     }
     Ok(())

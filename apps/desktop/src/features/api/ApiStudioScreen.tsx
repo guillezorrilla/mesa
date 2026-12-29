@@ -40,7 +40,12 @@ export function ApiStudioScreen(props: Props) {
   return <Workbench {...props} initial={read.data} />;
 }
 
-type Dialog = 'import' | 'ask' | 'reload' | { kind: NewKind; folder?: string; duplicate?: boolean };
+type Dialog =
+  | 'tests'
+  | 'import'
+  | 'ask'
+  | 'reload'
+  | { kind: NewKind; folder?: string; duplicate?: boolean };
 function Workbench({ initial, projects, onSession }: Props & { initial: ApiLibrary }) {
   const s = useStudio(initial);
   const { workspace, collection, request, environment } = s;
@@ -212,6 +217,7 @@ function Workbench({ initial, projects, onSession }: Props & { initial: ApiLibra
                 onChange={s.change}
                 busy={s.busy}
                 onSend={s.send}
+                askTests={() => setDialog('tests')}
                 response={s.last?.response}
                 error={s.last?.error}
               />
@@ -240,8 +246,9 @@ function Workbench({ initial, projects, onSession }: Props & { initial: ApiLibra
         </div>
       </div>
       {dialog === 'import' && <ImportDialog workspace={workspace} add={s.add} close={close} />}
-      {dialog === 'ask' && (
+      {(dialog === 'ask' || dialog === 'tests') && (
         <AskDialog
+          tests={dialog === 'tests'}
           projects={projects}
           request={request}
           response={s.last?.response}

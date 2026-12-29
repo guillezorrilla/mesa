@@ -55,6 +55,27 @@ pub struct Request {
     pub body: String,
     pub description: String,
     pub settings: Settings,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<Check>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    tag = "kind",
+    content = "value",
+    deny_unknown_fields
+)]
+pub enum Check {
+    Status(u16),
+    WithinMs(u32),
+    JsonPointer(String),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Outcome {
+    pub label: String,
+    pub passed: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -88,6 +109,12 @@ pub(super) fn token(text: &str) -> bool {
 
 impl Request {
     pub fn validate(&self) -> Result<(), String> {
+        if self.checks.len() > 32 {
+            return Err("Use up to 32 tests per request.".into());
+        }
+        for check in &self.checks {
+            check.validate()?;
+        }
         if !token(&self.method) {
             return Err("Enter a valid HTTP method.".into());
         }
@@ -115,6 +142,7 @@ pub struct Response {
     pub headers: Vec<Pair>,
     pub body: String,
     pub bytes: usize,
+    pub outcomes: Vec<Outcome>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

@@ -101,17 +101,22 @@
     {
       "name": "api save",
       "summary": "Save API Studio library JSON from stdin if its revision is current",
-      "example": "mesa api save --json < library.json"
+      "example": "cat library.json | mesa api save --json"
     },
     {
       "name": "api import",
       "summary": "Preview a definition from stdin without saving it or sending requests",
-      "example": "mesa api import --json < collection.json"
+      "example": "cat collection.json | mesa api import --json"
     },
     {
       "name": "api send",
       "summary": "Send one HTTP request using request and variables JSON from stdin without saving them",
-      "example": "mesa api send --json < request.json"
+      "example": "cat request.json | mesa api send --json"
+    },
+    {
+      "name": "api snippet",
+      "summary": "Print a redacted cURL template from request and variables JSON on stdin without sending it",
+      "example": "cat request.json | mesa api snippet --json"
     },
     {
       "name": "archive",

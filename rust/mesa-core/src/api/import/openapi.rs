@@ -96,6 +96,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 body: String::new(),
                 description: text(&op["description"]).into(),
                 settings: Settings::default(),
+                checks: vec![],
             });
         }
     }

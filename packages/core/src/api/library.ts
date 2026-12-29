@@ -25,7 +25,11 @@ export type ApiRequest = {
   body: string;
   description: string;
   settings: ApiSettings;
+  checks?: ApiCheck[];
 };
+export type ApiCheck =
+  | { kind: 'status' | 'withinMs'; value: number }
+  | { kind: 'jsonPointer'; value: string };
 export type ApiSettings = {
   timeoutMs: number;
   followRedirects: boolean;
@@ -39,5 +43,6 @@ export type ApiResponse = {
   headers: ApiPair[];
   body: string;
   bytes: number;
+  outcomes?: { label: string; passed: boolean }[];
 };
 export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & { warnings: string[] };
