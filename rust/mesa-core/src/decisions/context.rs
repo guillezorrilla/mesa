@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::output::Failure;
 use crate::decisions::evaluate::flat;
+use crate::shared::hash::sha256;
 use crate::vault::map::clip;
 use crate::vault::reading::{list, project_context, search};
 
@@ -28,6 +29,8 @@ const PACKET_CHARS: usize = 4096;
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
+    #[serde(skip)]
+    digest: String,
     pub id: String,
     title: String,
     excerpt: String,
@@ -37,6 +40,27 @@ pub struct Source {
     pub shared: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     related: Option<String>,
+}
+
+impl Source {
+    // The ranker may have been in flight while a note was edited or moved.
+    pub(super) fn current(&self, vault: &str) -> Option<bool> {
+        let path = self.id.strip_prefix(NOTE)?;
+        if crate::vault::save::scope(vault, path) != Some(Ok(true))
+            || !list::exact_path(vault, path)
+        {
+            return Some(false);
+        }
+        let file = Path::new(vault).join(path);
+        let text = std::fs::read_to_string(&file).ok()?;
+        let ms = crate::usage::service::mtime_ms(&std::fs::metadata(file).ok()?)?;
+        let (fields, _) = crate::vault::reading::note::parse_note(&text)?;
+        Some(
+            self.modified == crate::shared::state::iso(ms.round() as i64)
+                && self.digest == sha256(text.as_bytes())
+                && crate::vault::tidy::supersede::replaced_by(vault, &fields).is_none(),
+        )
+    }
 }
 
 /// `sourcesOf` on demand: the sources, the project hub (its path and headings), and the revision
@@ -97,6 +121,15 @@ pub fn sources_of(
     } else {
         Vec::new()
     };
+    #[cfg(debug_assertions)]
+    let pairs = if call.name == "hook"
+        && std::env::var_os("MESA_TEST_BIN").is_some()
+        && std::env::var("MESA_TEST_RECALL").as_deref() == Ok("related")
+    {
+        super::related::trial(&words)
+    } else {
+        pairs
+    };
     // Use the ordinary scoped search for candidates. Validate against the original
     // query below so two neighbors alone can never admit a note.
     let mut candidates = query.to_owned();
@@ -105,6 +138,15 @@ pub fn sources_of(
         candidates.push_str(term);
     }
     let hits = search::paths(vault, &items, &candidates);
+    // Additional terms must not reorder or displace exact hits.
+    #[cfg(debug_assertions)]
+    let hits = if call.name == "hook" && !pairs.is_empty() {
+        let mut original = search::paths(vault, &items, query);
+        original.extend(hits);
+        original
+    } else {
+        hits
+    };
     let listed = overview["decisions"]
         .as_array()?
         .iter()
@@ -177,6 +219,7 @@ pub fn sources_of(
             &mut sources
         };
         target.push(Source {
+            digest: sha256(text.as_bytes()),
             related: explanation,
             id: format!("{NOTE}{path}"),
             title,

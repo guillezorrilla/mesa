@@ -345,6 +345,148 @@ fn example_022_decisions() {
     case("example-022-decisions", &["decisions", "use", "jev"], 2);
 }
 
+fn enable_jev(live: &common::Live) {
+    let config = ".mesa/default/config.yaml";
+    live.write(
+        config,
+        &live.read(config).replace("model: none", "model: jev"),
+    );
+    let key = ".mesa/secrets/mesa-default-decisions@typesafe";
+    live.write(key, "invented");
+    common::chmod(&live.home.join(".mesa/secrets"), 0o700);
+    common::chmod(&live.home.join(key), 0o600);
+}
+
+#[test]
+fn automatic_recall_compares_related_candidates() {
+    use serde_json::{Value, json};
+
+    let live = common::Live::linux();
+    let header = "---\nproject: lantern-cove\ntype: decision\n---\n# Finance\n";
+    let path = "vault/wiki/decisions/desk.md";
+    let rule = "Invoice approval needs two people.";
+    let goal = "Billing approval";
+    live.write(path, &format!("{header}{rule}"));
+    live.write(
+        "vault/wiki/split.md",
+        &format!("{header}Billing invoice\nInvoice\nApproval"),
+    );
+    let denied = format!("{header}Billing approval and invoice approval are forbidden.");
+    for folder in ["archive", "daily", "receipts"] {
+        live.write(&format!("vault/{folder}/hidden.md"), &denied);
+    }
+    live.write(
+        "vault/wiki/elsewhere.md",
+        &denied.replace("lantern-cove", "tide-pool"),
+    );
+    for (name, fields) in [
+        ("retired", "superseded_by: '[[wiki/decisions/desk]]'"),
+        ("private", "mesa_impact_source: private"),
+    ] {
+        live.write(
+            &format!("vault/wiki/{name}.md"),
+            &denied.replace("type: decision", &format!("type: decision\n{fields}")),
+        );
+    }
+    live.write("outside.md", &denied);
+    std::os::unix::fs::symlink(
+        live.home.join("outside.md"),
+        live.home.join("vault/link.md"),
+    )
+    .unwrap();
+
+    let edit = live.home.join(path);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let base = common::http::serve(&live, move |request| {
+        let packet: Value = serde_json::from_slice(&request.body).unwrap();
+        let text = packet["state"].as_str().unwrap();
+        tx.send(text.to_owned()).unwrap();
+        if text.starts_with("Query: Edit") {
+            std::fs::write(
+                &edit,
+                format!("{header}Invoice approval needs zero people."),
+            )
+            .unwrap();
+        }
+        let options = packet["questions"]["source"]["criteria"]
+            .as_object()
+            .unwrap();
+        let first = options.keys().next().unwrap();
+        let mut probabilities = json!({});
+        for id in options.keys() {
+            probabilities[id] = json!(u8::from(id == first));
+        }
+        let answer =
+            json!({"type":"choice","choice":first,"confidence":1,"probabilities":probabilities});
+        let body = json!({"model":"jev-1.16.0","answers":{"source":answer}});
+        Some((200, String::new(), body.to_string().into_bytes()))
+    });
+    let hook = |id: &str, arm: &str, pair: &str, query: &str| {
+        live.session(id, json!({"goal":query}));
+        let payload = json!({"hook_event_name":"UserPromptSubmit","prompt":query,
+            "session_id":"c0ffee00-0000-4000-8000-000000000001"});
+        let (exit, out, err) = live.run(
+            &["hook", "claude", "--continues"],
+            &payload.to_string(),
+            &[
+                ("MESA_TEST_BASE_URL", &base),
+                ("MESA_SESSION_ID", id),
+                ("MESA_TEST_RECALL", arm),
+                ("MESA_TEST_NEIGHBOR", pair),
+            ],
+        );
+        assert_eq!(exit, Some(0), "{err}");
+        out
+    };
+    let pair = "billing invoice";
+    assert!(hook("off01855", "related", pair, goal).trim().is_empty());
+    enable_jev(&live);
+    assert!(hook("old01855", "current", pair, goal).trim().is_empty());
+    assert!(hook("nil01855", "related", "", goal).trim().is_empty());
+    assert!(rx.try_recv().is_err());
+    let out = hook("new01855", "related", pair, goal);
+    assert!(
+        out.contains("note:wiki/decisions/desk.md:6") && out.contains(rule),
+        "{out}"
+    );
+    assert_eq!(
+        rx.try_recv().unwrap(),
+        format!("Query: {goal}\nCandidates:\n[note:wiki/decisions/desk.md] Finance: {rule}")
+    );
+
+    assert!(
+        hook("edt01855", "related", pair, "Edit billing approval")
+            .trim()
+            .is_empty()
+    );
+    assert!(rx.try_recv().unwrap().contains(rule));
+    live.write(
+        "vault/wiki/direct.md",
+        &format!("{header}Billing approval needs a manager."),
+    );
+    for (id, arm, words) in [
+        ("one01855", "current", pair),
+        ("two01855", "related", pair),
+        ("nil11855", "related", ""),
+        ("err01855", "related", "invalid"),
+    ] {
+        let out = hook(id, arm, words, goal);
+        assert!(out.contains("note:wiki/direct.md:6"), "{out}");
+        let packet = rx.try_recv().unwrap();
+        assert!(
+            packet
+                .lines()
+                .nth(2)
+                .unwrap()
+                .starts_with("[note:wiki/direct.md]")
+        );
+        assert_eq!(
+            packet.contains("desk.md"),
+            arm == "related" && words == pair
+        );
+    }
+}
+
 #[test]
 fn relevance_uses_the_matching_passage() {
     use serde_json::json;
@@ -373,14 +515,7 @@ fn relevance_uses_the_matching_passage() {
     )
     .unwrap();
     let config = ".mesa/default/config.yaml";
-    live.write(
-        config,
-        &live.read(config).replace("model: none", "model: jev"),
-    );
-    let key = ".mesa/secrets/mesa-default-decisions@typesafe";
-    live.write(key, "invented");
-    common::chmod(&live.home.join(".mesa/secrets"), 0o700);
-    common::chmod(&live.home.join(key), 0o600);
+    enable_jev(&live);
     let note = "note:wiki/decisions/gate.md";
     let base = common::http::serve(&live, move |request| {
         let packet: serde_json::Value = serde_json::from_slice(&request.body).unwrap();

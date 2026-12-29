@@ -2,6 +2,24 @@
 //! shares one exact term. Never send a vault passage to the embedding provider.
 use crate::vault::reading::search;
 
+/// Only the paired spike can try a bounded lookup in an automatic hook.
+#[cfg(debug_assertions)]
+pub(super) fn trial(words: &[String]) -> Vec<(String, String)> {
+    use std::time::Duration;
+    let words = words.to_vec();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = std::thread::Builder::new().spawn(move || {
+        let pairs = if std::env::var("MESA_TEST_NEIGHBOR").as_deref() == Ok("system") {
+            system_neighbors(&words)
+        } else {
+            neighbors(&words)
+        };
+        let _ = tx.send(pairs);
+    });
+    rx.recv_timeout(Duration::from_millis(200))
+        .unwrap_or_default()
+}
+
 pub(super) fn neighbors(words: &[String]) -> Vec<(String, String)> {
     #[cfg(debug_assertions)]
     if std::env::var_os("MESA_TEST_BIN").is_some() {

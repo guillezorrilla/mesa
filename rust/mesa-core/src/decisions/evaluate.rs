@@ -627,6 +627,7 @@ pub fn evaluate_with(
         .as_ref()
         .is_some_and(|s| s.get("off") == Some(&Value::Bool(true)));
     // The relevance site's query, the project hub and the sources sent (context.ts scopedContext).
+    let mut source_vault = None;
     let mut scoped: Option<(
         String,
         Option<Value>,
@@ -668,6 +669,15 @@ pub fn evaluate_with(
             Err(failed) => return Some(Done::Refused(failed.code, failed.message)),
         };
         let (text, question, sent) = crate::decisions::context::packet(&query, &found.sources);
+        #[cfg(debug_assertions)]
+        if call.name == "hook" && std::env::var_os("MESA_TEST_RECALL").is_some() {
+            eprintln!(
+                "recall {} {}",
+                len16(&text),
+                crate::shared::hash::sha256(text.as_bytes())
+            );
+        }
+        source_vault = Some(vault.to_owned());
         scoped = Some((query, found.hub, sent));
         ("relevance".to_owned(), text, question, found.revision)
     } else {
@@ -826,6 +836,17 @@ pub fn evaluate_with(
     let shared = scoped
         .as_ref()
         .and_then(|(_, _, sent)| sent.iter().find(|s| evaluation["answer"] == s.id.as_str()));
+    if call.name == "hook"
+        && evaluation["status"] == "accepted"
+        && let Some(source) = shared
+    {
+        let file = crate::profile::context::path_of(call, "config");
+        let config = crate::profile::config::load(std::path::Path::new(&file))??;
+        let vault = config["vault"].as_str()?;
+        if Some(vault) != source_vault.as_deref() || !source.current(vault)? {
+            return None;
+        }
+    }
     let words = advice(&evaluation, shared.map_or(&[], |s| &s.shared));
     let mut how: Vec<String> = vec![evaluation["status"].as_str().unwrap_or_default().to_owned()];
     if let Some(m) = evaluation
