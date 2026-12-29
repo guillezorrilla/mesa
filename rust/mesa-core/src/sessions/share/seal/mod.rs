@@ -4,6 +4,8 @@
 pub(super) mod bundle;
 pub(crate) mod clean;
 pub(super) mod company;
+mod crew;
+pub(super) mod scope;
 pub(super) mod sealing;
 
 use std::io::{Read, Write};

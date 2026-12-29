@@ -14,7 +14,12 @@ use crate::receipts::write::{record_or_warn, recorded};
 use crate::shared::text::redact;
 
 /// Session `id` sealed into the new file `out`.
-pub(super) fn write(call: &Call, id: &str, out: &str) -> Result<ExitCode, ExitCode> {
+pub(super) fn write(
+    call: &Call,
+    id: &str,
+    out: &str,
+    scope: &super::seal::scope::Scope,
+) -> Result<ExitCode, ExitCode> {
     let refuse = |failure: Failure| failure.answer(call.json);
     if call.values.given("expires") || call.values.given("store") {
         let message = "--expires and --store are for a share by link, not a file";
@@ -25,7 +30,7 @@ pub(super) fn write(call: &Call, id: &str, out: &str) -> Result<ExitCode, ExitCo
     let audience = Audience::chosen(call.values.value("audience")).map_err(refuse)?;
     let sealed = sealed(
         call,
-        id,
+        scope,
         (&key, &audience),
         &parts(call).map_err(refuse)?,
         None,

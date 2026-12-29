@@ -488,7 +488,7 @@ Commands:
   library key                                     With signed approvals: show the code of this Mac's key, which signs what you propose and approve after a touch; --new makes it and sends its public part to the admins
   library accept-key <login>                      With signed approvals: put the key someone sent into the list of people, after you compared its code with them
   library leave                                   Leave the company library: its skills go from every project of this profile
-  share <session>                                 Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
+  share <session>                                 Share a redacted copy of a session and its crew by sealed link or file
   share link <share>                              Print the link of a share this Mac made again
   share list                                      List the shares this Mac made, with when each link ends
   share read <share>                              Open a share, by its link or from a sealed file
@@ -501,7 +501,7 @@ Commands:
   share store show                                Show where new shares go, and your own bucket
   share store test                                Put a small object in your own bucket, read it as a browser would, check that strangers cannot, and delete it
   share store use <store>                         Send new shares to Mesa's store or to your own bucket
-  share update <session>                          Send a shared session as it is now, under the same link
+  share update <session>                          Update a shared session and its crew under the same link
   show <session>                                  Print one session's record, and whether it is alive
   swap <session> <agent>                          Swap a fresh session's agent in place: same session and folder, the new agent in a new window; one with a conversation hands off instead
   skills list [project]                           List effective Mesa and native provider skill sources

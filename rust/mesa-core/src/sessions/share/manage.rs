@@ -25,7 +25,15 @@ pub(super) fn known(call: &Call, named: &str) -> Result<(String, Value), Failure
 }
 
 /// What a share holds, as `mesa share list` says it.
-pub(super) const HOLDS: [&str; 6] = ["bytes", "turns", "allTurns", "files", "added", "removed"];
+pub(super) const HOLDS: [&str; 7] = [
+    "crewCount",
+    "bytes",
+    "turns",
+    "allTurns",
+    "files",
+    "added",
+    "removed",
+];
 
 /// Share `id` of `session` dropped here, and the session's mark when it is of this share.
 pub(super) fn forget(call: &Call, id: &str, session: &str) -> Result<(), Failure> {

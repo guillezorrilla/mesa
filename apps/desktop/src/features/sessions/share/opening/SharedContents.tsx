@@ -1,6 +1,6 @@
 import type { ProjectRow, SharedSummary } from '@mesa/core';
 import { agentLabel, counted, GENERAL_PROJECT, projectLabel } from '@mesa/core/browser';
-import { Bot, CopyPlus, Folder, MessagesSquare, ShieldCheck } from 'lucide-react';
+import { Bot, CopyPlus, Folder, MessagesSquare, ShieldCheck, Users } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -149,6 +149,13 @@ export function SharedContents(props: {
       onSubmit={() => void start()}
     >
       <ul className="min-w-0 divide-y rounded-lg border bg-card" data-testid="shared-holds">
+        {shared.crewCount ? (
+          <ShareFact
+            icon={Users}
+            title={counted(shared.crewCount, 'crew session')}
+            detail="Crew conversations and reports come along as context. Only the coordinator's changes can be applied."
+          />
+        ) : null}
         <SharedFiles files={shared.files} misfits={misfits} />
         {own && shared.patch && (
           <ShareFact

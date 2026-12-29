@@ -16,17 +16,28 @@ export function previewOf(error: CommandError): SharePreview | undefined {
 export function useSharePreview(choice: ShareChoice) {
   const call = useCall();
   const key = JSON.stringify(choice);
-  const [read, setRead] = useState<{ key: string; preview?: SharePreview; error?: CommandError }>();
+  const [revision, setRevision] = useState(0);
+  const [read, setRead] = useState<{
+    revision: number;
+    key: string;
+    preview?: SharePreview;
+    error?: CommandError;
+  }>();
   useEffect(() => {
     let current = true;
     void call('share.preview', JSON.parse(key) as ShareChoice).then((result) => {
       if (!current || result.ok) return;
       const preview = previewOf(result.error);
-      setRead(preview ? { key, preview } : { key, error: result.error });
+      setRead(preview ? { revision, key, preview } : { revision, key, error: result.error });
     });
     return () => {
       current = false;
     };
-  }, [call, key]);
-  return { preview: read?.preview, error: read?.error, counting: read?.key !== key };
+  }, [call, key, revision]);
+  return {
+    preview: read?.preview,
+    error: read?.error,
+    counting: read?.key !== key || read.revision !== revision,
+    refresh: () => setRevision((n) => n + 1),
+  };
 }

@@ -180,6 +180,21 @@ export function bundle(text) {
       'This page cannot read it yet. Update Mesa and open the link there.',
       true,
     );
+  const root = session(read);
+  if (read.crew !== undefined && !Array.isArray(read.crew)) throw UNREAD();
+  root.crew = (read.crew ?? []).map((child, index) => {
+    const member = session(child);
+    if (!Number.isSafeInteger(child.parent) || child.parent < 0 || child.parent > index)
+      throw UNREAD();
+    member.parent = child.parent;
+    if (child.report)
+      member.report = { kind: words(child.report.kind), message: words(child.report.message) };
+    return member;
+  });
+  return root;
+}
+
+function session(read) {
   if (read?.version !== VERSION || !Array.isArray(read.messages)) throw UNREAD();
   return {
     title: words(read.title),

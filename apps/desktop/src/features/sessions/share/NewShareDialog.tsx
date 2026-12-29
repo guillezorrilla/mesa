@@ -7,6 +7,7 @@ import {
   LockKeyhole,
   MessageSquare,
   ShieldCheck,
+  Users,
 } from 'lucide-react';
 import { Stat } from '@/components/figures/Stat';
 import { ActionDialog } from '@/components/layout/ActionDialog';
@@ -20,6 +21,7 @@ import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { PlaceText } from '@/lib/place/PlaceText';
 import { useNow } from '@/lib/time/useNow';
 import { AudienceFact } from './AudienceFact';
+import { CrewPreview } from './CrewPreview';
 import { ShareFact } from './ShareFact';
 import { ShareTooBig } from './ShareTooBig';
 import { day, hasCompanyKey, LAST_TURNS, readers, reasonOf, shareError } from './shareWords';
@@ -112,10 +114,26 @@ export function NewShareDialog(props: {
             onShow={() => show('organization')}
           />
         )}
+        {known?.crew && (
+          <ShareFact
+            top
+            icon={Users}
+            title={`Crew, ${counted(known.crew.length, 'session')}`}
+            detail="Includes conversations, steps and latest reports."
+          >
+            <CrewPreview crew={known.crew} />
+          </ShareFact>
+        )}
         <ShareFact
           icon={MessageSquare}
           title="Conversation"
-          detail={last ? 'The newest prompts and replies' : 'Every prompt and reply'}
+          detail={
+            known?.crew
+              ? `${counted(known.turns, 'turn')} total. The limit applies to each session.`
+              : last
+                ? 'The newest prompts and replies'
+                : 'Every prompt and reply'
+          }
           control={
             <NativeSelect
               aria-label="Turns to share"
@@ -128,7 +146,7 @@ export function NewShareDialog(props: {
               }}
             >
               <NativeSelectOption value="">
-                {turns ? `All ${counted(turns, 'turn')}` : 'All turns'}
+                {turns && !known?.crew ? `All ${counted(turns, 'turn')}` : 'All turns'}
               </NativeSelectOption>
               {LAST_TURNS.filter((n) => n < (turns ?? 0)).map((n) => (
                 <NativeSelectOption key={n} value={String(n)}>
@@ -151,10 +169,14 @@ export function NewShareDialog(props: {
         />
         <ShareFact
           icon={FileDiff}
-          title="Diff"
+          title={known?.crew ? 'Diffs across all sessions' : 'Diff'}
           detail={
             withDiff?.withoutDiff ? (
-              'This session has no diff to read'
+              known?.crew ? (
+                `${counted(withDiff.files, 'file')}. ${withDiff.withoutDiff}`
+              ) : (
+                'This session has no diff to read'
+              )
             ) : withDiff ? (
               <>
                 {counted(withDiff.files, 'file')} <Stat {...withDiff} />
