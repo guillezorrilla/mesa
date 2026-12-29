@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { parseTag } from '../release/versions.mjs';
 import { macRuns, pages } from './macRuns.mjs';
 
 const seconds = (from, to) => (Date.parse(to) - Date.parse(from)) / 1000;
@@ -28,7 +29,17 @@ function byQueue(macs) {
 }
 
 function byRelease(runs, published) {
-  const releases = runs.filter((run) => run.name === 'Release' && run.head_branch?.startsWith('v'));
+  const releases = runs.filter((run) => {
+    if (run.name !== 'Release') return false;
+    // On dispatch only prepare proves that the workflow ran from a tag and not a branch.
+    if (run.event === 'workflow_dispatch' && !run.prepared) return false;
+    try {
+      parseTag(run.head_branch);
+      return true;
+    } catch {
+      return false;
+    }
+  });
   return Object.entries(Object.groupBy(releases, (run) => run.head_branch)).map(([tag, group]) => {
     const pushes = group.filter((run) => run.event === 'push').map((run) => run.created_at);
     const pushed = pushes.sort()[0];
@@ -45,7 +56,8 @@ function byRelease(runs, published) {
       runnerSeconds: incomplete
         ? null
         : signing.reduce((sum, mac) => sum + seconds(mac.queued, mac.end), 0),
-      tagToPublicationSeconds: pushed && publication ? seconds(pushed, publication) : null,
+      tagToPublicationSeconds:
+        pushed && publication >= pushed ? seconds(pushed, publication) : null,
     };
   });
 }

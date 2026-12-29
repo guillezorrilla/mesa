@@ -133,14 +133,27 @@ it('pairs each signing job with its deployment and counts approvals once across 
   });
   const run = command({
     'actions/workflows/release.yml/runs': runs(
-      { ...release, id: 4, run_attempt: 2 },
+      { ...release, id: 4, run_attempt: 1 },
       { ...release, id: 5, event: 'workflow_dispatch', run_attempt: 1 },
+      { ...release, id: 6, event: 'workflow_dispatch', run_attempt: 1 },
+      { ...release, id: 7, head_branch: 'version-update', run_attempt: 1 },
+      { ...release, id: 8, head_branch: 'v1.0.0', run_attempt: 1 },
     ),
     'actions/runs/4/jobs?filter=all': [
       { total_count: 2, jobs: [{ ...lost, name: 'release' }] },
-      { total_count: 2, jobs: [{ ...native, name: 'release', id: 7 }] },
+      { total_count: 2, jobs: [{ ...native, name: 'release', id: 7, run_attempt: 2 }] },
     ],
-    'actions/runs/5/jobs?filter=all': jobs({ ...native, name: 'release', conclusion: 'skipped' }),
+    'actions/runs/5/jobs?filter=all': jobs(
+      { name: 'prepare', labels: ['ubuntu-latest'], conclusion: 'success' },
+      { ...native, name: 'release', conclusion: 'skipped' },
+    ),
+    'actions/runs/6/jobs?filter=all': jobs({
+      name: 'prepare',
+      labels: ['ubuntu-latest'],
+      conclusion: 'failure',
+    }),
+    'actions/runs/7/jobs?filter=all': jobs(),
+    'actions/runs/8/jobs?filter=all': jobs(),
     'check-runs/2/annotations': shortage,
     'deployments?environment=release&sha=abc': [
       [
@@ -163,7 +176,12 @@ it('pairs each signing job with its deployment and counts approvals once across 
         status(2, 'waiting', '02:02:00'),
       ],
     ],
-    'releases?': [[{ tag_name: tag, published_at: at('03:30:00') }]],
+    'releases?': [
+      [
+        { tag_name: tag, published_at: at('03:30:00') },
+        { tag_name: 'v1.0.0', published_at: at('01:59:59') },
+      ],
+    ],
   });
   const data = JSON.parse(run('--json', day).stdout);
   expect(data.unreadable).toEqual([]);
@@ -175,6 +193,14 @@ it('pairs each signing job with its deployment and counts approvals once across 
       approvalSeconds: 180,
       runnerSeconds: 907,
       tagToPublicationSeconds: 5400,
+    },
+    {
+      tag: 'v1.0.0',
+      attempts: 1,
+      approvals: 0,
+      approvalSeconds: 0,
+      runnerSeconds: 0,
+      tagToPublicationSeconds: null,
     },
   ]);
   expect(data.queues).toMatchObject([

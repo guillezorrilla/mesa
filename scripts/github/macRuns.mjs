@@ -53,6 +53,13 @@ async function lost(job, get) {
 
 async function readRun(run, get) {
   const jobs = await list(get, `actions/runs/${run.id}/jobs?filter=all`, 'jobs');
+  if (run.name === 'Release') {
+    // A retry can start between listing the runs and reading their jobs.
+    for (const job of jobs) {
+      if (job.run_attempt > run.run_attempt) run.run_attempt = job.run_attempt;
+    }
+    run.prepared = jobs.some((job) => job.name === 'prepare' && job.conclusion === 'success');
+  }
   const macs = [];
   let signing;
   for (const job of jobs) {
