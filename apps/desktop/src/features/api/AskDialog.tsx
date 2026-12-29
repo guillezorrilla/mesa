@@ -25,6 +25,7 @@ const prompts = {
 };
 
 type Props = {
+  linkedProject?: string;
   tests?: boolean;
   projects: ProjectRow[];
   request?: ApiRequest;
@@ -52,11 +53,13 @@ function contextOf(request?: ApiRequest, response?: ApiResponse) {
   return parts.join(' ');
 }
 
-function useAskSession({ projects, onSession, close }: Props) {
+function useAskSession({ linkedProject, projects, onSession, close }: Props) {
   const call = useCall();
   const { act, acting } = useAct();
   const [error, setError] = useState<string>();
-  const [project, setProject] = useState<string>(GENERAL_PROJECT);
+  const [project, setProject] = useState<string>(
+    projects.find((p) => p.name === linkedProject && !p.hidden)?.name ?? GENERAL_PROJECT,
+  );
   const [runsWith, setRunsWith] = useState<RunsWith>({ agent: '', model: '' });
   const available = projects.filter((p) => !p.hidden);
   const selected = available.find((p) => p.name === project);

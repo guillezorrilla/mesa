@@ -7,14 +7,14 @@ export const limits = { files: 200, perFileMiB: 8, totalMiB: 32 };
 const mib = 1024 * 1024;
 const path = (file: File) => file.webkitRelativePath || file.name;
 
-export function useImport(workspace: ApiWorkspace) {
+export function useImport(workspace: ApiWorkspace, draft?: Preview) {
   const call = useCall();
   const [pending, start] = useTransition();
   const [error, setError] = useState('');
   const [source, setSource] = useState<File[] | string>('');
   const files = typeof source === 'string' ? [] : source;
   const text = typeof source === 'string' ? source : '';
-  const [preview, setPreview] = useState<Preview[]>();
+  const [preview, setPreview] = useState<Preview[] | undefined>(draft ? [draft] : undefined);
   const [progress, setProgress] = useState(0);
 
   const [skipped, setSkipped] = useState<string[]>([]);
@@ -95,7 +95,7 @@ export function useImport(workspace: ApiWorkspace) {
     toggle,
     all: !skipped.length ? 'copy' : skipped.length === result.conflicts.length ? 'skip' : 'mixed',
     setAll: (action: string) => setSkipped(action === 'copy' ? [] : result.conflicts),
-    fileCount: files.length,
+    fileCount: draft ? 1 : files.length,
   };
   return { selection, summary, pending, error, progress, disabled, inspect, back };
 }

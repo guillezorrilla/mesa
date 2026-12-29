@@ -1,6 +1,7 @@
 import type { ApiPair, ApiRequest } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
 
 function values(rows: ApiPair[]) {
@@ -100,7 +101,7 @@ export function SendDialog({
           </label>
         ))}
         {!request.settings.verifyTls && (
-          <p className="text-state-failed">TLS verification is off for this request.</p>
+          <ErrorLine>TLS verification is off for this request.</ErrorLine>
         )}
       </div>
     </ActionDialog>

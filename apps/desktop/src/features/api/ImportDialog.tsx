@@ -4,20 +4,30 @@ import { Button } from '@/components/ui/button';
 import { ImportPreviewPanel } from './import/ImportPreviewPanel';
 import { ImportSourceField } from './import/ImportSourceField';
 import { useImport } from './import/useImport';
+import type { SessionDraft } from './sessionDraft';
 
 type Props = {
+  draft?: SessionDraft;
   workspace: ApiWorkspace;
   add: (items: ApiImport) => void;
   close: () => void;
 };
 
-export function ImportDialog({ workspace, add, close }: Props) {
-  const { selection, summary, pending, progress, error, disabled, inspect, back } =
-    useImport(workspace);
+export function ImportDialog({ workspace, add, close, draft }: Props) {
+  const { selection, summary, pending, progress, error, disabled, inspect, back } = useImport(
+    workspace,
+    draft,
+  );
   const label = summary ? 'Add to workspace' : 'Preview import';
   return (
     <ActionDialog
-      title={summary ? 'Review import' : `Import into ${workspace.name}`}
+      title={
+        draft
+          ? `Requests from ${draft.project}`
+          : summary
+            ? 'Review import'
+            : `Import into ${workspace.name}`
+      }
       size="medium"
       testId="api-import"
       description={
@@ -29,6 +39,7 @@ export function ImportDialog({ workspace, add, close }: Props) {
       dirty={!!selection.text}
       error={error}
       aside={
+        !draft &&
         summary && (
           <Button type="button" variant="ghost" onClick={back}>
             Back

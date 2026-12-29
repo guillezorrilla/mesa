@@ -26,9 +26,15 @@ import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
 import { ImportDialog } from './ImportDialog';
 import { NewDialog, StudioLibrary } from './StudioLibrary';
+import type { SessionDraft } from './sessionDraft';
 import { type NewKind, type Studio, useStudio } from './useStudio';
 
-type Props = { projects: ProjectRow[]; onSession: (id: string) => void };
+type Props = {
+  draft?: SessionDraft;
+  clearDraft?: () => void;
+  projects: ProjectRow[];
+  onSession: (id: string) => void;
+};
 export function ApiStudioScreen(props: Props) {
   const read = useCommand('api.list');
   if (!read.data)
@@ -46,7 +52,13 @@ type Dialog =
   | 'ask'
   | 'reload'
   | { kind: NewKind; folder?: string; duplicate?: boolean };
-function Workbench({ initial, projects, onSession }: Props & { initial: ApiLibrary }) {
+function Workbench({
+  initial,
+  projects,
+  onSession,
+  draft,
+  clearDraft,
+}: Props & { initial: ApiLibrary }) {
   const s = useStudio(initial);
   const { workspace, collection, request, environment } = s;
   const [panel, setPanel] = useState(true);
@@ -209,6 +221,16 @@ function Workbench({ initial, projects, onSession }: Props & { initial: ApiLibra
                   value={request.name}
                   onChange={(e) => s.change({ ...request, name: e.target.value })}
                 />
+                {s.source && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    title={s.source.file}
+                    onClick={() => s.source && onSession(s.source.session)}
+                  >
+                    Source session
+                  </Button>
+                )}
               </div>
               <RequestPanel
                 key={request.id}
@@ -245,9 +267,19 @@ function Workbench({ initial, projects, onSession }: Props & { initial: ApiLibra
           )}
         </div>
       </div>
+      {draft && (
+        <ImportDialog
+          key={draft.data.collections[0]?.id}
+          workspace={workspace}
+          add={(items) => s.add(items, draft)}
+          close={() => clearDraft?.()}
+          draft={draft}
+        />
+      )}
       {dialog === 'import' && <ImportDialog workspace={workspace} add={s.add} close={close} />}
       {(dialog === 'ask' || dialog === 'tests') && (
         <AskDialog
+          linkedProject={s.source?.project}
           tests={dialog === 'tests'}
           projects={projects}
           request={request}

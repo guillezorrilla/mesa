@@ -9,6 +9,7 @@ import type {
 } from '@mesa/core/browser';
 import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
+import type { SessionDraft } from './sessionDraft';
 
 const first: ApiWorkspace = {
   id: 'local',
@@ -32,6 +33,9 @@ export function useStudio(initial: ApiLibrary) {
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
   const [sending, setSending] = useState('');
+  const [sources, setSources] = useState<
+    Record<string, Pick<SessionDraft, 'session' | 'file' | 'project'>>
+  >({});
   const [history, setHistory] = useState<
     Record<string, { response?: ApiResponse; error?: string }>
   >({});
@@ -75,7 +79,14 @@ export function useStudio(initial: ApiLibrary) {
     setTabs(next);
     if (current === id) select(next.at(-1) ?? collection?.id ?? '');
   }
-  function add(items: Pick<ApiImport, 'collections' | 'environments'>) {
+  function add(items: Pick<ApiImport, 'collections' | 'environments'>, source?: SessionDraft) {
+    if (source) {
+      const { project, file, session } = source;
+      setSources((old) => ({
+        ...old,
+        ...Object.fromEntries(items.collections.map((c) => [c.id, { project, file, session }])),
+      }));
+    }
     update({
       collections: [...collections, ...items.collections],
       environments: [...environments, ...items.environments],
@@ -157,6 +168,7 @@ export function useStudio(initial: ApiLibrary) {
     workspaces,
     workspace,
     collection,
+    source: collection ? sources[collection.id] : undefined,
     environment,
     activeEnv,
     activate,
