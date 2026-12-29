@@ -1,6 +1,5 @@
 import type { SourceRow } from '@mesa/core';
 import { describeSource } from '@mesa/core/browser';
-import { FolderTree } from 'lucide-react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { ConnectButton } from '@/features/sources/ConnectButton';
@@ -18,15 +17,11 @@ export function SourceCards(props: {
   onBrowse: (source: SourceRow) => void;
 }) {
   return (
-    <ul className="grid gap-3 sm:grid-cols-2">
+    <ul className="divide-y">
       {(props.sources.data?.sources ?? []).map((source) => {
         const { icon: Icon, tint } = SOURCE_MARKS[source.id];
         return (
-          <li
-            key={source.id}
-            data-testid="source-card"
-            className="flex items-start gap-3 rounded-lg border bg-card/40 p-3"
-          >
+          <li key={source.id} data-testid="source-card" className="flex items-center gap-3 py-3">
             <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${tint}`} />
             <div className="min-w-0 flex-1 space-y-1">
               <div className="font-medium text-sm">{source.label}</div>
@@ -35,11 +30,12 @@ export function SourceCards(props: {
             {source.status === 'connected' ? (
               <Button
                 size="sm"
-                variant="secondary"
+                aria-label={`Browse ${source.label}`}
+                variant="outline"
                 disabled={props.acting}
                 onClick={() => props.onBrowse(source)}
               >
-                <FolderTree aria-hidden /> Browse {source.label}
+                Browse
               </Button>
             ) : (
               <ConnectButton

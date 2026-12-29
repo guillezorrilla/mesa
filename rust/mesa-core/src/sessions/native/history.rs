@@ -55,6 +55,11 @@ pub fn history(call: &Call) -> Option<ExitCode> {
             };
             if let Some(name) = name.flatten() {
                 out["name"] = crate::shared::formats::js_json::held_text(&name);
+            } else if call.json
+                && !row.held_elsewhere
+                && let Some((Some(prompt), _)) = first_prompt(&row.file, row.agent)
+            {
+                out["prompt"] = json!(prompt);
             }
             if let Some(id) = &row.imported_as {
                 out["importedAs"] = json!(id);

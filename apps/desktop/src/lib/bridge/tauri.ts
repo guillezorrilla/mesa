@@ -192,5 +192,5 @@ export const tauriPlatform = (machine?: string): Platform => ({
     openPage: () => invoke('update_open_page'),
     quit: () => invoke('update_quit'),
   },
-  menu: { onAbout: (handler) => listen('menu://about', () => handler()) },
+  menu: { about: () => invoke('show_about') },
 });

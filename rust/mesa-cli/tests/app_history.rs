@@ -15,6 +15,23 @@ fn history_json() {
 }
 
 #[test]
+fn history_labels_an_unnamed_conversation_with_its_first_request() {
+    let live = common::Live::new();
+    let project = live.home.join("code/lantern-cove");
+    let sid = "7d1e2f30-2222-4c2d-9e8f-0a1b2c3d4e5f";
+    live.write(
+        &format!(".claude/projects/lantern-cove/{sid}.jsonl"),
+        &format!(
+            "{}\n",
+            serde_json::json!({"type":"user","sessionId":sid,"cwd":project,
+            "message":{"role":"user","content":"Chart the cove"}})
+        ),
+    );
+    let result = live.json(&["history", "lantern-cove", "--json"], &[]);
+    assert_eq!(result["data"]["rows"][0]["prompt"], "Chart the cove");
+}
+
+#[test]
 fn history_search_a_json() {
     case(
         "history-search-a-json",

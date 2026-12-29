@@ -1,7 +1,6 @@
 import { counted } from '@mesa/core/browser';
-import { ArrowUpDown, CircleCheck, SearchX, Undo2 } from 'lucide-react';
+import { Archive, ArrowUpDown, CircleCheck, SearchX } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { ListPane } from '@/components/layout/ListPane';
 import { CenteredState } from '@/components/status/CenteredState';
@@ -11,16 +10,12 @@ import { Button } from '@/components/ui/button';
 import { GitBranches } from '../branch/GitBranches';
 import { GitStashes } from '../branch/GitStashes';
 import { GitSyncPanel } from '../branch/GitSyncPanel';
+import { GitColumn } from '../column/GitColumn';
+import { useGitColumn } from '../column/useGitColumn';
 import { DiffViewMenu } from '../diff/look/DiffViewMenu';
 import { DiffStack, type OpenFile } from '../diff/stack/DiffStack';
 import { DiffSteps } from '../diff/stack/DiffSteps';
-import { TreeToggle } from '../diff/stack/ListToggles';
 import { useDiffStack } from '../diff/stack/useDiffStack';
-import { GitChangeList } from './GitChangeList';
-import { GitCommitBox } from './GitCommitBox';
-import { GitConflictBanner } from './GitConflictBanner';
-import { type DiscardRequest, GitDiscardDialog } from './GitDiscardDialog';
-import { useChangeList } from './useChangeList';
 import type { useGitChanges } from './useGitChanges';
 
 /**
@@ -33,20 +28,20 @@ export function GitUncommitted(props: {
   /** The start of its bar. */
   bar: ReactNode;
   onOpenFile?: OpenFile;
+  onHistory: (path: string) => void;
 }) {
   const { target, git, onOpenFile } = props;
-  const { status, acting, changed } = git;
+  const { status, changed } = git;
   const [panel, setPanel] = useState<'stashes' | 'remote'>();
-  const [discarding, setDiscarding] = useState<DiscardRequest>();
-  const list = useChangeList(target, git);
-  const { look, work, tree, changes, sections } = list;
+  const list = useGitColumn(target, git);
+  const { look, work, changes } = list;
   const stack = useDiffStack(list.files, `checkout:${target.project}:${target.checkout ?? ''}`, {
     ordered: true,
   });
   const { room } = stack;
   const togglePanel = (name: 'stashes' | 'remote') => setPanel(panel === name ? undefined : name);
   return (
-    <>
+    <div className="@container flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2">
         {props.bar}
         <span className="ml-auto flex items-center gap-1">
@@ -58,6 +53,12 @@ export function GitUncommitted(props: {
             onRefresh={() => void changed()}
           />
           <IconButton
+            label="Stashes"
+            icon={Archive}
+            active={panel === 'stashes'}
+            onClick={() => togglePanel('stashes')}
+          />
+          <IconButton
             label="Remote"
             icon={ArrowUpDown}
             active={panel === 'remote'}
@@ -65,51 +66,25 @@ export function GitUncommitted(props: {
           />
         </span>
       </div>
-      <GitConflictBanner target={target} status={status.data} />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: its keys walk the diff from any control inside. */}
-      <div className="flex min-h-0 flex-1" onKeyDown={stack.onKeyDown}>
-        <ListPane label="Git changes" ownScroll>
-          <div className="flex items-center gap-1 border-b p-2">
-            <FilterField
-              label="Filter files"
-              placeholder="Filter changes"
-              value={list.filter}
-              onChange={list.setFilter}
+      <div className="flex min-h-0 flex-1 @max-[650px]:flex-col" onKeyDown={stack.onKeyDown}>
+        <div className="contents @max-[650px]:flex @max-[650px]:h-[48%] @max-[650px]:w-full @max-[650px]:border-b @max-[650px]:[&>section]:w-full! @max-[650px]:[&>section]:max-w-full! @max-[650px]:[&_[role=separator]]:hidden">
+          <ListPane label="Git changes" ownScroll>
+            <GitColumn
+              target={target}
+              column={list}
+              current={stack.current}
+              onEnter={onOpenFile}
+              onOpenFile={(file, committed) =>
+                committed ? props.onHistory(file.path) : stack.pick(file.key)
+              }
+              onChecks={() => void changed()}
             />
-            <TreeToggle tree={tree} onToggle={list.toggleTree} />
-            <IconButton
-              label="Discard all"
-              icon={Undo2}
-              size="icon-xs"
-              disabled={acting || !changes.length}
-              onClick={() => setDiscarding({ changes, all: true })}
-            />
-          </div>
-          <GitChangeList
-            sections={sections}
-            files={stack.files}
-            tree={tree}
-            current={stack.current}
-            acting={acting}
-            onShow={stack.pick}
-            onOpenFile={onOpenFile}
-            onIndex={(action, paths) => void git.changeIndex(action, paths)}
-            onDiscard={(each) => setDiscarding({ changes: [each], all: false })}
-          />
-          <GitCommitBox
-            // A message generated for one checkout never lands in another's box.
-            key={target.checkout}
-            canCommit={sections.some((section) => section.title === 'Staged')}
-            acting={acting}
-            stashesOpen={panel === 'stashes'}
-            onToggleStashes={() => togglePanel('stashes')}
-            onCommit={git.commit}
-            onGenerate={git.generate}
-          />
-        </ListPane>
+          </ListPane>
+        </div>
         <section
           ref={room}
-          className="flex min-w-0 flex-1 flex-col bg-background"
+          className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
           aria-label="Git diff"
         >
           {panel && (
@@ -185,22 +160,7 @@ export function GitUncommitted(props: {
           )}
         </section>
       </div>
-      {discarding && (
-        <GitDiscardDialog
-          {...target}
-          request={discarding}
-          onDone={async () => {
-            setDiscarding(undefined);
-            await changed();
-          }}
-          onCancel={() => setDiscarding(undefined)}
-        />
-      )}
-      <GitBranches
-        key={`branches:${target.checkout}`}
-        {...target}
-        onChanged={() => void changed()}
-      />
-    </>
+      <GitBranches branch={list.branch} />
+    </div>
   );
 }

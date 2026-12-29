@@ -80,8 +80,6 @@ test('each place opens its screen, from the rows, the rail and More', async () =
     await click(labelled('More'));
     expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
       'Vault',
-      'Map',
-      'Daily',
       'Doctor',
       'Shortcuts',
     ]);

@@ -52,7 +52,7 @@ export function GitTab(props: {
         value={view}
         onChange={setView}
       />
-      {status && (
+      {status && (view === 'history' || base !== 'HEAD') && (
         <span
           className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-state-working"
           title={status.checkout.path}
@@ -116,6 +116,11 @@ export function GitTab(props: {
           key={`changes:${checkout}`}
           target={target}
           git={git}
+          onHistory={(file) => {
+            setPath(file);
+            setCommit(undefined);
+            setView('history');
+          }}
           bar={bar}
           onOpenFile={openFile}
         />

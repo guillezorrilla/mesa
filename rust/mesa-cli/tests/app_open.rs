@@ -262,6 +262,7 @@ fn open_from_a_link_imports_it_with_notes_first() {
         "claude",
         r#"printf '%s|' "$@" >> "$HOME/claude-args"; echo >> "$HOME/claude-args"
 [ "$1" = -p ] || exit 0
+test -f .claude/skills/obsidian-markdown/SKILL.md || exit 1
 note='<!-- note: wiki/notes/tide-alarms.md -->\n# Tide alarms\n\nA bell rings an hour before high tide.'
 printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","session_id":"%s","duration_ms":5}\n' "$note" "$4"
 "#,

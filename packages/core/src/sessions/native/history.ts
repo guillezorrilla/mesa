@@ -6,6 +6,8 @@ export type NativeHistoryRow = {
   updatedAt: string;
   /** Its native name (native-name.ts), when it has one. */
   name?: string;
+  /** A short first request for an unnamed conversation, never from another profile. */
+  prompt?: string;
   importedAs?: string;
   heldElsewhere?: true;
 };

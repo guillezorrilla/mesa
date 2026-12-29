@@ -46,6 +46,8 @@ test('a pasted link imports with Write notes on, and the item then lists with Re
   let items: ImportListRow[] = [];
   const { bridge, calls } = fakeBridge({
     'import list': () => envelope({ items }),
+    'vault read': () =>
+      envelope({ preview: 'markdown', body: '# Tide alarm\n\nNotify the harbour.\n\n## Sources' }),
     import: () => {
       items = [ISSUE];
       return imported(ISSUE, { ok: true, session: 's1' });
@@ -53,25 +55,20 @@ test('a pasted link imports with Write notes on, and the item then lists with Re
     'import refresh': () => imported(ISSUE, { ok: false, reason: 'claude exited with status 1' }),
     'vault open': () => envelope({ opened: true, method: 'uri', target: 'x' }),
   });
-  const started: string[] = [];
-  const byTestId = await renderWithMesa(
-    <ImportTab project="lantern-cove" onStartSession={(from) => started.push(from)} />,
-    bridge,
-  );
+  const byTestId = await renderWithMesa(<ImportTab project="lantern-cove" />, bridge);
   expect(byTestId('import-tab')[0]?.textContent).toContain('Nothing imported yet.');
-  expect(button('Write notes')?.getAttribute('aria-checked')).toBe('true');
+  expect(button('Write notes')).toBeUndefined();
 
   await type(field() as HTMLInputElement, ' LC-12 ');
-  await click(button('Import'));
+  await click(button('Add to project'));
   expect(calls).toContainEqual(['--json', 'import', '--project', 'lantern-cove', '--', 'LC-12']);
   expect(field()?.value).toBe('');
-  expect(rows().map((row) => row.textContent)).toEqual([
-    'jiraLC-12: Fix the tide alarm2026-09-24T12:00',
-  ]);
+  expect(rows()[0]?.textContent).toContain(ISSUE.title);
   expect(toasts(byTestId)).toContainEqual(['confirmation', 'Imported LC-12: Fix the tide alarm']);
 
-  await click(button('Start session from LC-12'));
-  expect(started).toEqual(['LC-12']);
+  await click(rows()[0]?.querySelector('button') ?? undefined);
+  expect(calls).toContainEqual(['--json', 'vault', 'read', '--', ISSUE.note]);
+  expect(rows()[0]?.textContent).toContain('Notify the harbour.');
   await click(button('Open LC-12 in Obsidian'));
   expect(calls).toContainEqual(['--json', 'vault', 'open', '--', ISSUE.note]);
 
@@ -92,28 +89,26 @@ test('a pasted link imports with Write notes on, and the item then lists with Re
   ]);
 });
 
-test('with Write notes off an import passes --no-notes, and an item without a note opens its snapshot', async () => {
+test('an import requests notes and a missing note can be retried or opened as a snapshot', async () => {
   const { bridge, calls } = fakeBridge({
     'import list': () => envelope({ items: [PAGE] }),
     import: () => imported(PAGE),
     'vault open': () => envelope({ opened: true, method: 'uri', target: 'x' }),
   });
-  await renderWithMesa(
-    <ImportTab project="lantern-cove" onStartSession={() => undefined} />,
-    bridge,
-  );
-  await click(button('Write notes'));
+  await renderWithMesa(<ImportTab project="lantern-cove" />, bridge);
+  expect(button('Write notes')).toBeUndefined();
   await type(field() as HTMLInputElement, 'https://example.test/');
-  await click(button('Import'));
+  await click(button('Add to project'));
   expect(calls).toContainEqual([
     '--json',
     'import',
     '--project',
     'lantern-cove',
-    '--no-notes',
     '--',
     'https://example.test/',
   ]);
+  await click(rows()[0]?.querySelector('button') ?? undefined);
+  expect(rows()[0]?.textContent).toContain('Retry note');
   await click(button('Open example-test in Obsidian'));
   expect(calls).toContainEqual(['--json', 'vault', 'open', '--', PAGE.snapshot]);
 });
@@ -130,10 +125,7 @@ test('Refresh changed items passes the explicit flag and keeps checked, skipped 
         refreshed: [],
       }),
   });
-  await renderWithMesa(
-    <ImportTab project="lantern-cove" onStartSession={() => undefined} />,
-    bridge,
-  );
+  await renderWithMesa(<ImportTab project="lantern-cove" />, bridge);
   await click(button('Refresh changed items'));
   expect(calls).toContainEqual([
     '--json',

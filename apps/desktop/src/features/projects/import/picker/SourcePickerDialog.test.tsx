@@ -89,12 +89,8 @@ async function setUp(answers: Record<string, (args: string[]) => unknown> = {}) 
     'sources browse': browse,
     ...answers,
   });
-  const started: string[] = [];
-  const byTestId = await renderWithMesa(
-    <ImportTab project="lantern-cove" onStartSession={(from) => started.push(from)} />,
-    fake.bridge,
-  );
-  return { ...fake, byTestId, started };
+  const byTestId = await renderWithMesa(<ImportTab project="lantern-cove" />, fake.bridge);
+  return { ...fake, byTestId };
 }
 
 const button = (label: string) =>
@@ -159,8 +155,8 @@ test('Browse opens the tree a node at a time; two pages and an issue ticked impo
   expect(byTestId('import-item')).toHaveLength(3);
 });
 
-test('Start session takes one ticked item: it imports it, closes, and hands on its link', async () => {
-  const { calls, byTestId, started } = await setUp();
+test('a single picked item writes a note without starting a session', async () => {
+  const { calls, byTestId } = await setUp();
   await click(button('Browse Atlassian'));
   await open('lantern-cove');
   await open('Confluence');
@@ -169,12 +165,10 @@ test('Start session takes one ticked item: it imports it, closes, and hands on i
   await open('Jira');
   await open('Lantern Cove');
   await tick('LC-12: Fix the tide alarm');
-  const start = () => byTestId('start-picked')[0] as HTMLButtonElement;
-  expect(start().disabled).toBe(true);
   await tick('Tide schedule');
   expect(count()).toBe('1 ticked');
 
-  await click(start());
+  await click(byTestId('import-picked')[0]);
   expect(calls).toContainEqual([
     '--json',
     'import',
@@ -184,7 +178,7 @@ test('Start session takes one ticked item: it imports it, closes, and hands on i
     `${SITE}/browse/LC-12`,
   ]);
   expect(byTestId('source-picker-dialog')).toHaveLength(0);
-  expect(started).toEqual([`${SITE}/browse/LC-12`]);
+  expect(byTestId('start-picked')).toHaveLength(0);
 });
 
 test('Import closes the Picker at once; the import runs in the background with its progress, and another waits', async () => {
@@ -234,7 +228,7 @@ test('Import closes the Picker at once; the import runs in the background with i
   expect(toasts(byTestId)).toContainEqual(['confirmation', 'Imported LC-12: Fix the tide alarm']);
 });
 
-test('Include them ticks every page under it, and Write notes off imports with --no-notes', async () => {
+test('Include them ticks every page under it, and imports with notes', async () => {
   const { calls, byTestId } = await setUp();
   await click(button('Browse Atlassian'));
   await open('lantern-cove');
@@ -252,20 +246,10 @@ test('Include them ticks every page under it, and Write notes off imports with -
     'page:cloud-1:9000:LC',
   ]);
   expect(count()).toBe('27 ticked');
-  await click(
-    byTestId('source-picker-dialog')[0]?.querySelector('[aria-label="Write notes"]') as HTMLElement,
-  );
   await click(byTestId('import-picked')[0]);
   const run = calls.find((c) => c[1] === 'import' && c[2] === '--project');
-  expect(run?.slice(0, 6)).toEqual([
-    '--json',
-    'import',
-    '--project',
-    'lantern-cove',
-    '--no-notes',
-    '--',
-  ]);
-  expect(run).toHaveLength(6 + 27);
+  expect(run?.slice(0, 5)).toEqual(['--json', 'import', '--project', 'lantern-cove', '--']);
+  expect(run).toHaveLength(5 + 27);
 });
 
 test('a search lists what it finds under the root, and clearing it shows the tree again', async () => {
@@ -326,7 +310,7 @@ test('a connection that needs reconnecting shows Reconnect, which signs in and l
   expect(toasts(byTestId)).toEqual([]);
 });
 
-test('with Write notes on, more than 50 ticked disables Import and says why; Write notes off clears it', async () => {
+test('more than 50 ticked disables Import and says why', async () => {
   const many = Array.from({ length: 60 }, (_, at) => page(String(9200 + at), `Wind log ${at}`));
   const { byTestId } = await setUp({
     'sources browse': (args) =>
@@ -341,13 +325,9 @@ test('with Write notes on, more than 50 ticked disables Import and says why; Wri
   await tick('Harbour home');
   await click(button('Include them'));
   expect(count()).toBe('61 ticked');
-  expect(byTestId('too-many')[0]?.textContent).toContain('Write notes takes at most 50 items');
+  expect(byTestId('too-many')[0]?.textContent).toContain('Select at most 50 items');
   expect(byTestId('import-picked')[0]?.hasAttribute('disabled')).toBe(true);
-  await click(
-    byTestId('source-picker-dialog')[0]?.querySelector('[aria-label="Write notes"]') as HTMLElement,
-  );
-  expect(byTestId('too-many')).toHaveLength(0);
-  expect(byTestId('import-picked')[0]?.hasAttribute('disabled')).toBe(false);
+  expect(button('Write notes')).toBeUndefined();
 });
 
 test('each source card offers the action that fits: Connect, Reconnect, or Browse', async () => {

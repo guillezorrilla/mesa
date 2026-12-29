@@ -25,19 +25,16 @@ export type WorkspaceView =
         | 'tasks'
         | 'doctor'
         | 'help'
-        | 'about'
         | 'shortcuts'
         | 'preferences'
         | 'prompts'
         | 'backup'
         | 'onboarding'
         | 'company'
-        | 'map'
         | 'office'
         | 'usage'
         | 'inbox';
     }
-  | { kind: 'daily' }
   /** The rules and runs of every project, or of one. */
   | { kind: 'automations'; project?: string }
   /** Every project's pull requests, or one's, with none picked. */

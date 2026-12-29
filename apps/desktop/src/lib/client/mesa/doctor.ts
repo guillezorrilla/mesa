@@ -3,7 +3,6 @@ import type {
   AgentModelsReport,
   ClaudeHooksStatus,
   CommandReference,
-  DiagnosticReport,
   DoctorReport,
   HooksStatus,
   LeftoverServer,
@@ -26,10 +25,6 @@ export const doctorCommands = {
   'agents.list': command<AgentCapabilityReport>('agents'),
   /** The models the agents offer now, as each says itself: every model picker's list. */
   'agents.models': command<AgentModelsReport>('agents', 'models'),
-  'diagnostics.list': commandWith<{ event?: string }, DiagnosticReport>(({ event }) => [
-    'diagnostics',
-    ...(event ? ['--event', event] : []),
-  ]),
   'help.reference': command<CommandReference[]>('help', '--agent', '--all'),
   'hooks.status': command<HooksStatus>('hooks', 'status'),
   /** Codex's `hint` says how to review its hooks, which Codex asks after their commands change. */

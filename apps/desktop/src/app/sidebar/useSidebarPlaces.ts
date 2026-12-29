@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Clock3, Library, ListChecks, Map as MapIcon } from 'lucide-react';
+import { Library, ListChecks } from 'lucide-react';
 import { usePendingRuns } from '@/features/automations/runs/usePendingRuns';
 import { useHasGone } from '@/features/prs/useHasGone';
 import { useSharedPrs } from '@/features/prs/usePrs';
@@ -58,8 +58,6 @@ export function useSidebarPlaces(props: {
     ],
     more: [
       place('vault', 'Vault', Library, { kind: 'vault' }),
-      place('map', 'Map', MapIcon, { kind: 'map' }),
-      place('daily', 'Daily', Clock3, { kind: 'daily' }),
       place('doctor', 'Doctor', COMMAND_ICONS.doctor, { kind: 'doctor' }),
       place('shortcuts', 'Shortcuts', COMMAND_ICONS.shortcuts, { kind: 'shortcuts' }),
     ],

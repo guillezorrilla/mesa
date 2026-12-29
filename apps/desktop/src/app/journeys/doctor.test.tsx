@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
-import type { Check, TmuxWindow } from '@mesa/core';
-import { act } from 'react';
+import type { Check, HooksStatus, TmuxWindow } from '@mesa/core';
 import { expect, test } from 'vitest';
 import {
-  cells,
   click,
   envelope,
   failure,
@@ -30,44 +28,48 @@ test('the Doctor screen shares the header run; Recheck runs doctor again', async
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
 
-  expect(byTestId('doctor-row')[0]?.textContent).toBe('tmux✓3.1');
+  expect(byTestId('doctor-row')[0]?.textContent).toContain('3.1');
   await click(byTestId('doctor-recheck')[0]);
-  expect(byTestId('doctor-row')[0]?.textContent).toBe('tmux✓3.2');
+  expect(byTestId('doctor-row')[0]?.textContent).toContain('3.2');
   expect(calls.filter((c) => c[1] === 'doctor')).toHaveLength(2);
   expect(calls.filter((c) => c[1] === 'windows')).toHaveLength(2);
 });
 
-test('Doctor shows bounded diagnostic event names and filters through the CLI bridge', async () => {
+test('Doctor shows stale and missing hooks on the collapsed agent rows without reading diagnostics', async () => {
+  const { data } = (await fakeBridge().bridge(['--json', 'hooks', 'status'])) as {
+    data: HooksStatus;
+  };
   const { bridge, calls } = fakeBridge({
-    diagnostics: (args) =>
+    doctor: () => envelope(report(['codex', 'agy'].map((name) => ({ ...check('1.0'), name })))),
+    'hooks status': () =>
       envelope({
-        total: args.includes('--event') ? 1 : 2,
-        limit: 100,
-        events: [
-          { at: '2026-09-24T12:00:00.000Z', session: 'aaaaaaaa', agent: 'claude', event: 'Stop' },
-        ],
+        ...data,
+        needsUpdate: true,
+        codex: { ...data.codex, stale: true, installed: false },
+        antigravity: { ...data.antigravity, installed: false },
       }),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
-  expect(byTestId('doctor-panel')[0]?.textContent).toContain('aaaaaaaa claude Stop');
-  const input = document.querySelector<HTMLInputElement>('[aria-label="Filter diagnostic events"]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'Stop');
-    input?.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  expect(calls.some((args) => args.includes('diagnostics') && args.includes('--event'))).toBe(true);
+  const labels = byTestId('agent-capability').map(
+    (row) => row.querySelector('button')?.textContent,
+  );
+  expect(labels[1]).toContain('Hooks need update');
+  expect(labels[2]).toContain('Hooks not installed');
+  expect(byTestId('doctor-update-hooks')).toHaveLength(1);
+  expect(calls.some((args) => args.includes('diagnostics'))).toBe(false);
 });
 
-test('Doctor shows installed and qualified versions with unsupported native operations', async () => {
+test('Doctor shows installed versions with tested versions in the details', async () => {
   const claude: Check = { name: 'claude', ok: true, status: 'ok', version: '2.1.358', hint: '' };
   const { bridge } = fakeBridge({ doctor: () => envelope(report([check('3.7c'), claude])) });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
-  const rows = byTestId('agent-capability').map((row) => row.textContent);
-  expect(rows[0]).toContain('Installed 2.1.358.Qualified on 2.1.358:');
-  expect(rows[1]).toContain('Not installed.Qualified on 0.179.0:');
-  expect(rows[2]).toContain('Unsupported natively: background, adopt, history, search.');
+  const rows = byTestId('agent-capability');
+  expect(rows[0]?.querySelector('button')?.textContent).toContain('2.1.358');
+  expect(rows[1]?.textContent).toContain('Not installed');
+  await click(rows[0]?.querySelector('button') ?? undefined);
+  expect(rows[0]?.querySelector('dl')?.textContent).toContain('Tested2.1.358');
 });
 
 test('the Doctor screen says rules only when no decision model is in use, with Set up', async () => {
@@ -81,15 +83,10 @@ test('the Doctor screen says rules only when no decision model is in use, with S
   const { bridge } = fakeBridge({ doctor: () => envelope(report([check('3.6'), decisions])) });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
-  expect(cells(byTestId('doctor-row')[1])).toEqual([
-    'decisions',
-    '✓',
-    'rules',
-    'rules only Set up',
-  ]);
+  expect(byTestId('doctor-row')[1]?.textContent).toContain('rules only');
   await click(
     [...(byTestId('doctor-row')[1]?.querySelectorAll('button') ?? [])].find(
-      (b) => b.textContent === ' Set up',
+      (b) => b.textContent?.trim() === 'Set up',
     ),
   );
   expect(
@@ -103,10 +100,11 @@ test('the Doctor screen names the decision model in use', async () => {
   const { bridge } = fakeBridge({ doctor: () => envelope(report([check('3.6'), decisions])) });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
-  expect(cells(byTestId('doctor-row')[1])).toEqual(['decisions', '✓', 'clef', hint]);
+  expect(byTestId('doctor-row')[1]?.textContent).toContain('clef');
+  expect(byTestId('doctor-row')[1]?.textContent).toContain(hint);
 });
 
-test('the Doctor screen lists the windows on the Mesa tmux server', async () => {
+test('the Doctor screen counts only live sessions under tmux', async () => {
   const window = (name: string, dead: boolean): TmuxWindow => ({
     project: 'lantern-cove',
     window: name,
@@ -119,18 +117,13 @@ test('the Doctor screen lists the windows on the Mesa tmux server', async () => 
     held: false,
   });
   const { bridge } = fakeBridge({
+    doctor: () => envelope(report([check('3.7c')])),
     windows: () => envelope([window('claude-aaaaaa', false), window('claude-bbbbbb', true)]),
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
-  expect(byTestId('tmux-window').map((li) => li.textContent)).toEqual([
-    'lantern-cove:claude-aaaaaa 2.1.282 /src/lantern-cove',
-    'lantern-cove:claude-bbbbbb (exited) /src/lantern-cove',
-  ]);
-
-  const empty = await renderWithMesa(<App />, fakeBridge().bridge);
-  await openMore('doctor');
-  expect(empty('tmux-none')).toHaveLength(1);
+  expect(byTestId('doctor-row')[0]?.textContent).toContain('1 session running');
+  expect(byTestId('doctor-panel')[0]?.textContent).not.toContain('claude-aaaaaa');
 });
 
 test('the Doctor screen shows the Claude hooks and installs them when missing', async () => {
@@ -151,14 +144,11 @@ test('the Doctor screen shows the Claude hooks and installs them when missing', 
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
-  expect(byTestId('hooks-status')[0]?.textContent).toBe(
-    'Not installed in /h/.claude/settings.json Install',
-  );
+  expect(byTestId('hooks-install')).toHaveLength(1);
   await click(byTestId('hooks-install')[0]);
   expect(calls).toContainEqual(['--json', 'hooks', 'install']);
-  expect(byTestId('hooks-status')[0]?.textContent).toBe(
-    'Installed in /h/.claude/settings.json Uninstall',
-  );
+  expect(byTestId('hooks-uninstall')).toHaveLength(1);
+  expect(byTestId('agent-capability')[0]?.textContent).toContain('/h/.claude/settings.json');
 });
 
 test('an unhealthy report shows its summary and each row by status', async () => {
@@ -194,11 +184,11 @@ test('the Doctor panel shows both kinds of hook, each with its fix when missing'
   const { bridge } = fakeBridge({ doctor: () => envelope(report(hookRows)) });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
-  const rows = byTestId('doctor-row').filter((r) => cells(r)[0]?.endsWith('hooks'));
-  expect(rows.map((r) => [cells(r)[0], r.dataset.status, cells(r)[3]])).toEqual([
-    ['claude hooks', 'warn', 'not installed: run `mesa hooks install`'],
-    ['tmux hooks', 'warn', 'not set on mesa-default: `mesa sessions` starts the server with it'],
-  ]);
+  const rows = byTestId('doctor-row');
+  for (const [i, check] of hookRows.entries()) {
+    expect(rows[i]?.dataset.status).toBe('warn');
+    expect(rows[i]?.textContent).toContain(check.hint);
+  }
 });
 
 test('installing the hooks from the Doctor panel runs doctor again, so its row agrees', async () => {
@@ -327,7 +317,7 @@ test('Doctor shows a malformed Antigravity MCP file as conflicting beside workin
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
-  expect(byTestId('hooks-status')[0]?.textContent).toContain('Installed');
+  expect(byTestId('agent-capability')[0]?.textContent).toContain('Installed');
   expect(byTestId('antigravity-mcp-status')[0]?.textContent).toContain(
     `Antigravity MCP entries: Conflicting (${conflict})`,
   );
@@ -357,10 +347,10 @@ test('Doctor installs the missing Antigravity instruction hook', async () => {
   });
   const byTestId = await renderWithMesa(<App />, bridge);
   await openMore('doctor');
-  expect(byTestId('antigravity-hooks-status')[0]?.textContent).toContain('Not installed');
+  expect(byTestId('agent-capability')[2]?.textContent).toContain('Hooks not installed');
   await click(byTestId('hooks-install')[0]);
   expect(calls).toContainEqual(['--json', 'hooks', 'install']);
-  expect(byTestId('antigravity-hooks-status')[0]?.textContent).toContain('Installed');
+  expect(byTestId('agent-capability')[2]?.textContent).toContain('Installed');
 });
 
 test('Install on a missing tmux runs doctor install, then doctor again so the row turns ok', async () => {
@@ -407,7 +397,7 @@ test('Stop them on leftover tmux servers runs doctor --fix, then the row turns o
   await openMore('doctor');
   await click(byTestId('stop-servers')[0]);
   expect(calls).toContainEqual(['--json', 'doctor', '--fix']);
-  expect(byTestId('doctor-row')[0]?.dataset.status).toBe('ok');
+  expect(byTestId('doctor-panel')[0]?.textContent).not.toContain('Deleted profiles');
   expect(byTestId('stop-servers')).toHaveLength(0);
 });
 

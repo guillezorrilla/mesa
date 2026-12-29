@@ -12,11 +12,12 @@ import { GitChangeList } from '../changes/GitChangeList';
 import { GitConflictBanner } from '../changes/GitConflictBanner';
 import { type DiscardRequest, GitDiscardDialog } from '../changes/GitDiscardDialog';
 import type { DiffFile } from '../diff/diffFiles';
+import type { OpenFile } from '../diff/stack/DiffStack';
 import { TreeToggle } from '../diff/stack/ListToggles';
 import { BranchBar } from './BranchBar';
 import { CommitForm } from './CommitForm';
 import { CommittedFiles } from './CommittedFiles';
-import { useGitColumn } from './useGitColumn';
+import type { GitColumnState } from './useGitColumn';
 
 /**
  * A checkout's Git in a slim column: its branch with Create PR, the commit, and its changes, staged
@@ -28,6 +29,9 @@ export function GitColumn(props: {
   pr?: number;
   /** The file open beside it. */
   shown?: string;
+  column: GitColumnState;
+  current?: DiffFile;
+  onEnter?: OpenFile;
   /** `committed` when its changes are in the branch's commits, not in the checkout. */
   onOpenFile: (file: DiffFile, committed: boolean) => void;
   /** Shows the whole diff, with its keys. */
@@ -36,7 +40,7 @@ export function GitColumn(props: {
   onChecks: () => void;
 }) {
   const { target, onOpenFile, all } = props;
-  const column = useGitColumn(target);
+  const { column } = props;
   const { git, changes, files, branch } = column;
   const status = git.status.data;
   const [form, setForm] = useState(false);
@@ -112,10 +116,10 @@ export function GitColumn(props: {
             sections={column.sections}
             files={files}
             tree={column.tree}
-            current={files.find((file) => file.path === props.shown)}
+            current={props.current ?? files.find((file) => file.path === props.shown)}
             acting={git.acting}
             onShow={open}
-            onOpenFile={(file) => onOpenFile(file, false)}
+            onOpenFile={props.onEnter ?? ((file) => onOpenFile(file, false))}
             onIndex={(action, paths) => void git.changeIndex(action, paths)}
             onDiscard={(each) => setDiscarding({ changes: [each], all: false })}
           />

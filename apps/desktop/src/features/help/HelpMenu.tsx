@@ -1,12 +1,14 @@
 import { FIXED_SHORTCUTS } from '@mesa/core/browser';
 import { BookOpen, CircleHelp, Info, Keyboard, MessageSquare } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
+import { useToast } from '@/components/status/Toast';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { keyCaps } from '@/lib/keyboard/shortcutKeys';
 
 /** The header's help menu: keyboard shortcuts, Mesa's command reference, feedback, and About Mesa. */
@@ -14,8 +16,9 @@ export function HelpMenu(props: {
   onShortcuts: () => void;
   onReference: () => void;
   onFeedback: () => void;
-  onAbout: () => void;
 }) {
+  const { menu } = usePlatform();
+  const toast = useToast();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -34,7 +37,9 @@ export function HelpMenu(props: {
         <DropdownMenuItem onSelect={props.onFeedback}>
           <MessageSquare aria-hidden className="size-4" /> Send feedback
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={props.onAbout}>
+        <DropdownMenuItem
+          onSelect={() => void menu.about().catch(() => toast('Could not open About Mesa'))}
+        >
           <Info aria-hidden className="size-4" /> About Mesa
         </DropdownMenuItem>
       </DropdownMenuContent>

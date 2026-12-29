@@ -1,7 +1,5 @@
 import type {
   BasesWritten,
-  DailyResult,
-  MapSaved,
   Opened,
   ProjectContext,
   ReceiptEntry,
@@ -16,12 +14,8 @@ import type {
 } from '@mesa/core';
 import { command, commandWith, type Recorded } from '../spec';
 
-/** Vault commands, with the notes Mesa writes there: the daily note, the log, the map, receipts. */
+/** Vault commands, with the notes Mesa writes there: the log and receipts. */
 export const vaultCommands = {
-  'map.update': commandWith<{ all?: boolean }, MapSaved>(({ all }) => [
-    'map',
-    ...(all ? ['--all'] : []),
-  ]),
   'log.add': commandWith<{ text: string }, { entry: string; daily: string }>(({ text }) => [
     'log',
     '--',
@@ -36,11 +30,6 @@ export const vaultCommands = {
     kind,
     ...(project ? ['--project', project] : []),
     ...(session ? ['--session', session] : []),
-  ]),
-  'daily.build': commandWith<{ date: string }, DailyResult>(({ date }) => [
-    'daily',
-    '--date',
-    date,
   ]),
   'vault.context': commandWith<{ project: string }, ProjectContext>(({ project }) => [
     'vault',

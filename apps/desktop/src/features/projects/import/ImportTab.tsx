@@ -1,8 +1,9 @@
 import type { ImportResult, SourceRow } from '@mesa/core';
-import { Download, Link, Plug } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { SectionLabel } from '@/components/layout/SectionLabel';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { type Message, said, useToast } from '@/components/status/Toast';
+import { Working } from '@/components/status/Working';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useOpenInObsidian } from '@/features/vault/obsidian/useOpenInObsidian';
@@ -30,13 +31,7 @@ function outcome(result: ImportResult & { warning?: string }): Message {
   return said(what, result);
 }
 
-/**
- * A project's Context tab (CONTEXT.md, Context tab): each Source, to connect or Browse in the Picker;
- * a pasted link, a Source's or any public web page's; the Write notes toggle all of them share;
- * and the items the project imported. Start session, on an item or from the Picker, hands the
- * item (its id or link) to `onStartSession`.
- */
-export function ImportTab(props: { project: string; onStartSession: (from: string) => void }) {
+export function ImportTab(props: { project: string }) {
   const { project } = props;
   const vault = useCommand('config.get').data?.vault;
   const list = useCommand('imports.list', { project });
@@ -45,7 +40,6 @@ export function ImportTab(props: { project: string; onStartSession: (from: strin
   const { openNote } = useOpenInObsidian();
   const { acting, act } = useAct();
   const toast = useToast();
-  const [notes, setNotes] = useState(true);
   // An import started here and not yet answered; its progress comes from `mesa import status`.
   const [starting, setStarting] = useState(false);
   const progress = useImportProgress(project, starting);
@@ -66,7 +60,7 @@ export function ImportTab(props: { project: string; onStartSession: (from: strin
   const add = async (links: string[]) => {
     setStarting(true);
     try {
-      const result = await run('imports.add', { project, links, notes });
+      const result = await run('imports.add', { project, links, notes: true });
       const message = await settle(result);
       if (message) toast(message.text, message.tone);
       return Boolean(result);
@@ -75,66 +69,94 @@ export function ImportTab(props: { project: string; onStartSession: (from: strin
     }
   };
   return (
-    <div data-testid="import-tab" className="space-y-8">
-      {importing && <ImportProgressPanel progress={progress} />}
-      <section aria-label="Sources" className="space-y-3">
-        <SectionLabel className="flex items-center gap-2">
-          <Plug aria-hidden className="size-4" /> Sources
-        </SectionLabel>
-        <Muted>Browse a connected source and tick the pages and issues to import.</Muted>
-        <SourceCards sources={sources} acting={acting} onBrowse={setBrowsing} />
-      </section>
-      <section aria-label="Paste a link" className="space-y-3">
-        <SectionLabel className="flex items-center gap-2">
-          <Link aria-hidden className="size-4" /> Paste a link
-        </SectionLabel>
-        <Muted>
-          A Jira issue or key, a Confluence or Notion page, a ClickUp task or Doc page, a Linear
-          issue, project or document, a GitHub issue, or any public web page.
-        </Muted>
-        <PasteLinkForm acting={importing} notes={notes} onNotesChange={setNotes} onImport={add} />
-      </section>
-      <section aria-label="Imported" className="space-y-3">
-        <SectionLabel className="flex items-center gap-2">
-          <Download aria-hidden className="size-4" /> Imported
-        </SectionLabel>
-        <Button
-          variant="outline"
-          disabled={acting || importing || !list.data?.items.length}
-          onClick={() =>
-            void act(async () =>
-              settle(await run('imports.refresh', { project, notes, changedOnly: true })),
-            )
-          }
-        >
-          Refresh changed items
-        </Button>
-        {lastRefresh && <Muted role="status">{lastRefresh}</Muted>}
-        {vault && (
-          <CommandScope value={vault} key={vault}>
-            <SourceReviewNotice project={project} revision={revision} />
-          </CommandScope>
-        )}
-        <ImportedItems
-          items={list.data?.items ?? []}
-          acting={acting || importing}
-          onRefresh={(id) =>
-            void act(async () => settle(await run('imports.refresh', { project, id, notes })))
-          }
-          onOpen={(item) => void openNote(item.note ?? item.snapshot)}
-          onStartSession={props.onStartSession}
-        />
-      </section>
+    <div data-testid="import-tab" className="@container w-full">
+      <div className="grid items-start gap-7 @4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,27%)] @6xl:gap-12">
+        <div className="min-w-0 space-y-8">
+          <section aria-label="Add context" className="space-y-3">
+            <h3 className="font-semibold text-lg tracking-tight">Add context</h3>
+            <Muted>
+              An agent writes a linked Obsidian note for each issue or page. Sessions in {project}{' '}
+              can find these notes when relevant.
+            </Muted>
+            <PasteLinkForm acting={acting || importing} onImport={add} />
+            {importing && <ImportProgressPanel progress={progress} />}
+          </section>
+          <section aria-label="Project notes" className="space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h3 className="flex items-center gap-2 font-medium">
+                Project notes
+                {!!list.data?.items.length && (
+                  <span className="text-sm text-muted-foreground">
+                    {list.data.items.filter((item) => item.note).length} of {list.data.items.length}{' '}
+                    ready
+                  </span>
+                )}
+              </h3>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label="Refresh changed items"
+                disabled={acting || importing || !list.data?.items.length}
+                onClick={() =>
+                  void act(async () =>
+                    settle(
+                      await run('imports.refresh', { project, notes: true, changedOnly: true }),
+                    ),
+                  )
+                }
+              >
+                <RefreshCw aria-hidden />
+                Refresh changed items
+              </Button>
+            </div>
+            {lastRefresh && <Muted role="status">{lastRefresh}</Muted>}
+            {vault && (
+              <CommandScope value={vault} key={vault}>
+                <SourceReviewNotice project={project} revision={revision} />
+              </CommandScope>
+            )}
+            {list.error && (
+              <RetryAlert
+                title="Could not read project notes"
+                message={list.error.message}
+                onRetry={list.refresh}
+              />
+            )}
+            {!list.data && list.busy && <Working>Reading project notes</Working>}
+            {list.data && (
+              <ImportedItems
+                items={list.data?.items ?? []}
+                acting={acting || importing}
+                onRefresh={(id) =>
+                  void act(async () =>
+                    settle(await run('imports.refresh', { project, id, notes: true })),
+                  )
+                }
+                onOpen={(item) => void openNote(item.note ?? item.snapshot)}
+              />
+            )}
+          </section>
+        </div>
+        <section aria-label="Sources" className="min-w-0 space-y-3 @4xl:border-l @4xl:pl-6">
+          <h3 className="font-medium">Sources</h3>
+          <Muted>Browse and import several items at once.</Muted>
+          {sources.error && (
+            <RetryAlert
+              title="Could not read sources"
+              message={sources.error.message}
+              onRetry={sources.refresh}
+            />
+          )}
+          <SourceCards sources={sources} acting={acting} onBrowse={setBrowsing} />
+        </section>
+      </div>
       {browsing && (
         <SourcePickerDialog
           source={browsing.id}
           label={browsing.label}
           project={project}
-          notes={notes}
           importing={importing}
-          onNotesChange={setNotes}
-          onImport={(links, then) => void add(links).then((ran) => ran && then?.())}
-          onStartSession={props.onStartSession}
+          onImport={add}
           onClose={() => setBrowsing(undefined)}
         />
       )}
