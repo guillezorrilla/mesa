@@ -72,6 +72,7 @@ test('its items are in groups, none of them empty, and the filter leaves the pic
     }),
     testItem(39, 'Count the buoys', { group: 'inProgress', state: 'running' }),
     testItem(42, 'Draw the chart in metres'),
+    testItem(43, 'High tide alert', { group: 'findings', itemKind: 'finding' }),
     ...closed,
   ];
   const { asked } = await show(
@@ -93,6 +94,9 @@ test('its items are in groups, none of them empty, and the filter leaves the pic
   expect(group('In progress')?.querySelector('li')?.textContent).toContain('#40Shorten');
   expect(group('In progress')?.querySelector('[aria-label="New"]')).not.toBeNull();
   expect(group('Planned')?.querySelector('[aria-label="Planned"]')).not.toBeNull();
+  expect(group('Findings')?.textContent).toContain('High tide alert');
+  expect(group('Findings')?.textContent).toContain('No work is queued');
+  expect(group('Planned')?.textContent).not.toContain('High tide alert');
   expect(group('Closed')?.querySelectorAll('li')).toHaveLength(3);
   await click(button('Show 11 more'));
   expect(group('Closed')?.querySelectorAll('li')).toHaveLength(14);
@@ -100,6 +104,7 @@ test('its items are in groups, none of them empty, and the filter leaves the pic
   await click(named('Filter groups'));
   await click(button('Planned', document.querySelector('[role="menu"]') ?? document));
   expect(group('Closed')).toBeNull();
+  expect(group('Findings')).toBeNull();
   expect(group('Planned')).not.toBeNull();
 });
 
@@ -546,7 +551,7 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   await click(button('scout Jenkins'));
   await click(button('Edit monitor'));
   expect(byTestId('monitor-dialog')[0]?.textContent).toContain('Connected');
-  expect(named('Check method for Jenkins')).toBeUndefined();
+  expect(named('Check method for Jenkins')).toBeTruthy();
   await next();
   await next();
   await choose(document.getElementById('monitor-trigger') ?? undefined, 'file');

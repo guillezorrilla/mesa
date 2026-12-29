@@ -112,6 +112,8 @@ const TaskSchema = z.strictObject({
   number: z.number().int().positive().optional(),
   title: z.string().optional(),
   doneMeans: z.string().optional(),
+  itemKind: z.enum(['finding', 'planned']).optional(),
+  nextStep: z.string().optional(),
   links: z
     .array(z.strictObject({ url: z.string(), kind: z.enum(['pull-request', 'ticket', 'link']) }))
     .optional(),

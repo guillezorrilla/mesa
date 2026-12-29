@@ -87,6 +87,7 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
     let mut stopped = Vec::new();
     // Not kept for the resume, as the Home did none of it.
     let mut threads = Vec::new();
+    let mut checks = Vec::new();
     let mut warnings = Vec::new();
     let chats = crew.live(name).into_iter().filter(|r| r["bot"] == name);
     for chat in chats
@@ -98,6 +99,9 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
         match crate::sessions::ops::interrupt_turn(call, &chat) {
             Ok(()) if crew::is_home(&chat) => {
                 stopped.push(json!({"session": chat["id"], "what": "turn"}));
+            }
+            Ok(()) if crew::is_check(&chat) => {
+                checks.push(json!({"session": chat["id"], "what": "check"}))
             }
             Ok(()) => threads.push(json!({"session": chat["id"], "what": "thread"})),
             Err(why) => warnings.push(format!("its turn was not stopped: {why}")),
@@ -166,6 +170,10 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
         ));
     }
     stopped.extend(threads);
+    if !checks.is_empty() {
+        said.push_str(&format!("; monitor checks stopped: {}", checks.len()));
+        stopped.extend(checks);
+    }
     if !running.is_empty() {
         said.push_str(&format!("; {} workers carry on", running.len()));
     }

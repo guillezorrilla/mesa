@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, SyntheticEvent } from 'react';
 import { Spinner } from '@/components/status/Spinner';
 import { cn } from '@/lib/utils';
 import { useScrollEnds } from '@/lib/window/useScrollEnds';
@@ -23,39 +23,43 @@ import {
  * scroll between the title and the buttons, with a rule where something is hidden. Leaving with
  * something typed asks first.
  */
-export function ActionDialog(props: {
-  testId: string;
-  title: ReactNode;
-  description: ReactNode;
-  /** `small` unless told; `window` has its two rules always, for columns that scroll by themselves. */
-  size?: DialogSize;
-  /** What went wrong, over the buttons. */
-  error?: ReactNode;
-  /** A third way out, far from the others: Delete, Remove. */
-  aside?: ReactNode;
-  /** A line at the footer's start, beside the buttons. */
-  note?: ReactNode;
-  submit: {
-    label: ReactNode;
+export function ActionDialog(
+  props: {
     testId: string;
-    disabled: boolean;
-    variant?: 'default' | 'destructive';
-  };
-  onSubmit: (form: HTMLFormElement) => void;
-  onCancel: () => void;
-  /** What its Cancel is called. */
-  cancel?: string;
-  /** Nothing is left to do or undo, so its one button closes it. */
-  finished?: boolean;
-  /** It has steps or keeps track of something: Escape and a click outside do not close it. */
-  setup?: boolean;
-  /** Something other than text was filled in, so leaving asks. */
-  dirty?: boolean;
-  /** What is typed is kept for next time, so leaving asks nothing. */
-  kept?: boolean;
-  returnFocus?: HTMLElement | null;
-  children?: ReactNode;
-}) {
+    title: ReactNode;
+    description: ReactNode;
+    /** `small` unless told; `window` has its two rules always, for columns that scroll by themselves. */
+    size?: DialogSize;
+    /** What went wrong, over the buttons. */
+    error?: ReactNode;
+    /** A third way out, far from the others: Delete, Remove. */
+    aside?: ReactNode;
+    /** A line at the footer's start, beside the buttons. */
+    note?: ReactNode;
+    submit: {
+      label: ReactNode;
+      testId: string;
+      disabled: boolean;
+      variant?: 'default' | 'destructive';
+    };
+    onCancel: () => void;
+    /** What its Cancel is called. */
+    cancel?: string;
+    /** It has steps or keeps track of something: Escape and a click outside do not close it. */
+    setup?: boolean;
+    /** Something other than text was filled in, so leaving asks. */
+    dirty?: boolean;
+    /** What is typed is kept for next time, so leaving asks nothing. */
+    kept?: boolean;
+    returnFocus?: HTMLElement | null;
+    children?: ReactNode;
+  } & (
+    | { onSubmit: (form: HTMLFormElement) => void; finished?: boolean }
+    /** A panel whose children own their forms has just a Close button. */
+    | { onSubmit?: never; finished: true }
+  ),
+) {
+  const Wrapper = props.onSubmit ? 'form' : 'div';
   const { submit, size = 'small' } = props;
   const framed = size === 'window';
   const guard = useTypedGuard(() => Boolean(props.dirty), props.setup);
@@ -95,13 +99,14 @@ export function ActionDialog(props: {
           <DialogTitle>{props.title}</DialogTitle>
           <DialogDescription>{props.description}</DialogDescription>
         </DialogHeader>
-        <form
+        <Wrapper
           className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]"
-          onSubmit={(e) => {
+          onSubmit={(e: SyntheticEvent<HTMLElement>) => {
             // A nested dialog's form submits through its React portal.
-            if (e.target !== e.currentTarget) return;
+            if (e.target !== e.currentTarget || !(e.currentTarget instanceof HTMLFormElement))
+              return;
             e.preventDefault();
-            props.onSubmit(e.currentTarget);
+            props.onSubmit?.(e.currentTarget);
           }}
         >
           {/* Taller fields scroll here, so the title and the buttons stay in the window. */}
@@ -134,7 +139,8 @@ export function ActionDialog(props: {
               </Button>
             )}
             <Button
-              type="submit"
+              type={props.onSubmit ? 'submit' : 'button'}
+              onClick={props.onSubmit ? undefined : cancel}
               variant={submit.variant ?? 'default'}
               data-testid={submit.testId}
               disabled={submit.disabled}
@@ -143,7 +149,7 @@ export function ActionDialog(props: {
               {submit.label}
             </Button>
           </DialogFooter>
-        </form>
+        </Wrapper>
         {guard.ask}
       </DialogContent>
     </Dialog>

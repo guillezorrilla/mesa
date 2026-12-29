@@ -23,6 +23,7 @@ export function StateMenu(props: {
   item: BotItem;
   disabled: boolean;
   onMove: (state: string) => void;
+  onKind: (kind: 'finding' | 'planned') => void;
 }) {
   const { icon: Icon, ink, label } = itemMark(props.item);
   return (
@@ -38,15 +39,29 @@ export function StateMenu(props: {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        {TO.map(([state, mark]) => (
-          <DropdownMenuItem
-            key={state}
-            disabled={mark.label === label}
-            onSelect={() => props.onMove(state)}
-          >
-            <mark.icon aria-hidden className={mark.ink} /> {mark.label}
+        {props.item.group === 'planned' && (
+          <DropdownMenuItem onSelect={() => props.onKind('finding')}>
+            Move to Findings
           </DropdownMenuItem>
-        ))}
+        )}
+        {TO.map(([state, mark]) =>
+          state === 'pending' && props.item.group === 'findings' ? (
+            <DropdownMenuItem key={state} onSelect={() => props.onKind('planned')}>
+              Move to Planned
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem
+              key={state}
+              disabled={mark.label === label}
+              onSelect={() => props.onMove(state)}
+            >
+              <mark.icon aria-hidden className={mark.ink} />{' '}
+              {state === 'pending' && props.item.itemKind === 'finding'
+                ? 'Return to Findings'
+                : mark.label}
+            </DropdownMenuItem>
+          ),
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

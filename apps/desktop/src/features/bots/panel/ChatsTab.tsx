@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import type { RunTab } from '../activity/useChatTabs';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { lastWords } from '../botActivity';
-import { type Bots, threadsOf } from '../useBots';
+import { type BotSession, type Bots, threadsOf } from '../useBots';
 import { ENDS } from './runWords';
 import type { BotWork } from './useBotWork';
 
@@ -60,8 +60,14 @@ export function ChatsTab(props: {
   const { bot, home } = work;
   const { data, refresh } = useCommand('automations.status');
   useSessionEvents(() => void refresh());
+  const checks = new Map<string, BotSession>();
+  for (const row of work.sessions) {
+    if (!row.automation || row.bot !== bot.name || row.resumedBy) continue;
+    const prior = checks.get(row.automation.run);
+    if (!prior || prior.startedAt < row.startedAt) checks.set(row.automation.run, row);
+  }
   const runs = (data?.runs ?? [])
-    .filter((run) => run.rule.bot === bot.name && run.status !== 'pending')
+    .filter((run) => run.status !== 'pending' && (run.rule.bot === bot.name || checks.has(run.id)))
     .sort((a, b) => b.trigger.at.localeCompare(a.trigger.at));
   const threads = threadsOf(bot.name, bots.sessions);
   const openChat = () => {
@@ -76,12 +82,18 @@ export function ChatsTab(props: {
         ? MessageCircle
         : (TRIGGERS.find(([when]) => when === run.trigger.kind)?.[2] ?? Clock);
     const note = [ENDS[run.status], run.reason].filter(Boolean).join(': ');
-    // A chat resumed or gone since is the Home's now.
-    const chat = bots.sessions.some(
-      (row) => row.managed && row.id === run.result?.session && !row.resumedBy,
-    )
-      ? (run.result?.session as string)
-      : home?.id;
+    const check = checks.get(run.id);
+    const checkId =
+      check?.id ??
+      (run.result?.check && typeof run.result.session === 'string'
+        ? run.result.session
+        : undefined);
+    // A non-monitor chat resumed or gone since is the Home's now.
+    const chat = checkId
+      ? undefined
+      : bots.sessions.some((row) => row.managed && row.id === run.result?.session && !row.resumedBy)
+        ? (run.result?.session as string)
+        : home?.id;
     return (
       <li key={run.id}>
         <ChatLine
@@ -93,10 +105,17 @@ export function ChatsTab(props: {
             />
           }
           title={run.rule.name}
-          said={upperFirst(note)}
+          said={check?.lastReply ? lastWords(check) : upperFirst(note)}
           at={run.endedAt ?? run.trigger.at}
           onOpen={
-            chat && onRun ? () => onRun(chat, { id: run.id, name: run.rule.name, note }) : undefined
+            checkId
+              ? () => {
+                  onRun?.(checkId);
+                  bots.openView({ kind: 'session', id: checkId });
+                }
+              : chat && onRun
+                ? () => onRun(chat, { id: run.id, name: run.rule.name, note })
+                : undefined
           }
         />
       </li>

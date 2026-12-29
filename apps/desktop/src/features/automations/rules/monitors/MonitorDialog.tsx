@@ -1,4 +1,4 @@
-import { GENERAL_PROJECT, monitorSources } from '@mesa/core/browser';
+import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { StepStack } from '@/components/steps/StepStack';
@@ -19,12 +19,9 @@ export function MonitorDialog(props: MonitorProps) {
   const { step, go, watch, rows, project, detail, servers, acting, installs, scheduler } = state;
   const { rule } = props;
   const needsProject = state.file || state.response === 'pr';
-  const ready =
-    step === 0
-      ? !!watch.trim() && sourcesReady(rows)
-      : step === 1
-        ? !!state.title.trim() && (!needsProject || project !== GENERAL_PROJECT)
-        : true;
+  const sourcesValid = !!watch.trim() && sourcesReady(rows);
+  const responseValid = !!state.title.trim() && (!needsProject || project !== GENERAL_PROJECT);
+  const ready = sourcesValid && (step === 0 || responseValid);
   const save = rule ? 'Save monitor' : 'Add monitor';
   const label =
     step < 2
@@ -64,11 +61,7 @@ export function MonitorDialog(props: MonitorProps) {
             body: (
               <>
                 <MonitorScope
-                  allowStatus={
-                    !state.file &&
-                    (!rule ||
-                      (!!rule.monitor && monitorSources(rule.monitor).some((row) => row.check)))
-                  }
+                  allowStatus={!state.file}
                   rows={rows}
                   onChange={state.setRows}
                   watch={watch}
@@ -95,7 +88,7 @@ export function MonitorDialog(props: MonitorProps) {
             id: 'response',
             title: step > 1 ? responses[state.response] : 'Choose a response',
             done: step > 1,
-            opens: step > 1 && !acting,
+            opens: !acting && (step > 1 || (!!rule && sourcesValid)),
             body: (
               <>
                 <div className="space-y-1">
@@ -149,7 +142,7 @@ export function MonitorDialog(props: MonitorProps) {
             id: 'timing',
             title: 'Set timing and permission',
             done: false,
-            opens: false,
+            opens: !!rule && sourcesValid && responseValid && !acting,
             body: (
               <>
                 {!state.relay && (

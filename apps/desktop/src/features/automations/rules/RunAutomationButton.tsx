@@ -40,7 +40,13 @@ export function RunAutomationButton({
     });
   return (
     <>
-      <Button size="sm" variant="outline" disabled={disabled || acting} onClick={plan}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={disabled || acting}
+        onClick={plan}
+      >
         <Play /> Run now
       </Button>
       {pending && (

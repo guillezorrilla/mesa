@@ -20,6 +20,7 @@ import type { Bots } from '../../useBots';
 import { since } from '../../when';
 import type { OpenRun } from '../ChatsTab';
 import type { BotWork } from '../useBotWork';
+import { FindingStep } from './FindingStep';
 import { ItemAsk } from './ItemAsk';
 import { StateMenu } from './StateMenu';
 import { Timeline } from './Timeline';
@@ -31,7 +32,14 @@ const CHIP =
 function added({ activity, createdAt }: BotItemDetail, work: BotWork, now: number) {
   const by = activity.find(({ kind }) => kind === 'added')?.by;
   const row = work.sessions.find(({ id }) => id === by);
-  const spot = !row || row.home ? 'in Home chat' : row.slack ? 'in a Slack thread' : 'by a worker';
+  const spot =
+    !row || row.home
+      ? 'in Home chat'
+      : row.slack
+        ? 'in a Slack thread'
+        : row.automation
+          ? 'in a monitor check'
+          : 'by a worker';
   const where = by === 'person' ? 'by you' : spot;
   const day = since(createdAt, now);
   return `Added ${where}, ${day === 'today' ? '' : `${day} `}${clock(createdAt)}`;
@@ -94,6 +102,12 @@ export function ItemView(props: {
                 <StateMenu
                   item={item}
                   disabled={acting}
+                  onKind={(kind) =>
+                    void act(async () => {
+                      if (await run('bots.itemKind', { id, kind })) await both.refresh();
+                      return undefined;
+                    })
+                  }
                   onMove={(state) =>
                     void act(async () => {
                       if (await run('bots.itemState', { id, state })) await both.refresh();
@@ -129,6 +143,9 @@ export function ItemView(props: {
               )}
             </header>
             <div className="space-y-4 p-4 text-sm">
+              {(item.group === 'findings' || item.nextStep) && (
+                <FindingStep key={id} item={item} bot={work.bot} />
+              )}
               <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-2">
                 <dt className="text-muted-foreground">Chat</dt>
                 <dd>

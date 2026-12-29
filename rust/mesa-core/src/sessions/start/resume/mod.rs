@@ -80,7 +80,7 @@ pub fn resume(
         return Some(Err(("not_found", message)));
     }
     let values: Vec<Value> = records.into_iter().map(Value::Object).collect();
-    if let Some(bot) = text("bot") {
+    if let Some(bot) = text("bot").filter(|_| !old.contains_key("automation")) {
         let crew = crate::bots::crew::Crew::of(values.clone());
         let slack = old.get("slack").unwrap_or(&Value::Null);
         if let Some(now) = crew.chat(bot, slack).filter(|now| now["id"] != id.as_str()) {
@@ -173,6 +173,9 @@ pub fn resume(
         if let Some(v) = old.get(key) {
             fields.insert(key.into(), v.clone());
         }
+    }
+    if let Some(run) = old.get("automation").filter(|_| old.contains_key("bot")) {
+        fields.insert("automation".into(), run.clone());
     }
     for key in ["brief", "adopted", "keepAwake"] {
         if let Some(v) = old

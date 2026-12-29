@@ -2,6 +2,7 @@
 //! graph with a number, a title and what done means (tasks/activity.rs keeps what happened to it).
 //! The bot's own sessions and the person change them; bots/items/view.rs shows them.
 
+pub(crate) mod findings;
 pub mod home_activity;
 pub mod view;
 
@@ -115,10 +116,12 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
                 "done" => {
                     item["doneMeans"] = json!(checked(value, "what done means", DONE_CHARS)?);
                 }
+                "next" => return findings::next(item, value),
+                "kind" => return findings::kind(item, value),
                 "state" => return move_to(item, gates, value),
                 key => {
                     return Err(Failure::usage(format!(
-                        "set title, done or state, not {key}"
+                        "set title, done, next, kind or state, not {key}"
                     )));
                 }
             }
@@ -172,6 +175,10 @@ fn add(call: &Call) -> Result<ExitCode, Failure> {
     let id = format!("t-{}", crate::tasks::create::short_id());
     let mut item = json!({"id": id, "graph": graph, "deps": [], "state": "pending",
         "createdAt": crate::shared::state::now_iso(), "title": title, "doneMeans": done});
+    if let Some(step) = call.values.value("next") {
+        item["itemKind"] = json!("finding");
+        findings::next(&mut item, step)?;
+    }
     item["spec"] = spec(&item);
     if let Some(home) = home(call, &bot)? {
         item["coordinator"] = json!(home);

@@ -1710,6 +1710,12 @@ fn prs_start_by_a_bot_is_its_worker() {
         (&made["review"]["round"], &made["review"]["mode"]),
         (&json!(2), &json!("drafts"))
     );
+    let goal = made["goal"].as_str().unwrap();
+    assert!(
+        goal.contains("Leave private review drafts unsigned"),
+        "{goal}"
+    );
+    assert!(!goal.contains("(from a Mesa bot)"), "{goal}");
     let words = bots::argv(&live, made["id"].as_str().unwrap());
     assert!(words.contains("Bash(gh pr review:*)"), "{words}");
 

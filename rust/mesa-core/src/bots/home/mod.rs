@@ -3,6 +3,7 @@
 //! opened and spoken to the same way.
 
 pub mod brief;
+pub(crate) mod check;
 pub mod fresh;
 pub mod held;
 pub mod pause;
@@ -102,7 +103,10 @@ pub(crate) fn taking_input(
     name: &str,
     thread: Option<&Thread>,
 ) -> Result<Home, Failure> {
-    let home = home(call, name, thread)?;
+    input(call, home(call, name, thread)?, thread.is_some())
+}
+
+fn input(call: &Call, home: Home, nonblocking: bool) -> Result<Home, Failure> {
     let id = id_of(&home.record);
     let started = crate::shared::formats::schema::iso_ms(&home.since).unwrap_or_default();
     let new = crate::shared::state::now_ms() - started < STARTING_MS;
@@ -112,7 +116,7 @@ pub(crate) fn taking_input(
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         crate::sessions::host::client::await_listening(&socket);
         // What becomes of one that ended as it woke is settled at the next look.
-        if thread.is_some() && !is_up(call, &home.record.clone().into())? {
+        if nonblocking && !is_up(call, &home.record.clone().into())? {
             return Err(no_input(&id));
         }
     } else if new {
@@ -120,7 +124,7 @@ pub(crate) fn taking_input(
         // to trust the folder).
         let events = crate::profile::context::path_of(call, "events");
         // The listener looks again each second, and a wait here would hold up the other threads.
-        let wait = thread.map_or(wake::WAKE_WAIT_MS, |_| 0);
+        let wait = if nonblocking { 0 } else { wake::WAKE_WAIT_MS };
         if !wake::agent_started_in(Path::new(&events), &id, &home.since, wait) {
             return Err(no_input(&id));
         }
@@ -311,8 +315,22 @@ pub(crate) fn start(
     bot: &Value,
     thread: Option<&Thread>,
 ) -> Result<Home, Failure> {
+    launch(call, config, bot, thread, None)
+}
+
+fn launch(
+    call: &Call,
+    config: Value,
+    bot: &Value,
+    thread: Option<&Thread>,
+    automation: Option<Value>,
+) -> Result<Home, Failure> {
     let text = |key: &str| bot[key].as_str();
-    let goal = brief::goal(call, &config, bot, thread.is_some())?;
+    let borrows = thread.is_some() || automation.is_some();
+    let goal = automation
+        .is_none()
+        .then(|| brief::goal(call, &config, bot, thread.is_some()))
+        .transpose()?;
     let on_project = text("project").is_some();
     let branch = worktree::branch(bot);
     let worktree = worktree::found(call, bot)?;
@@ -320,14 +338,16 @@ pub(crate) fn start(
     if makes {
         worktree::forget_deleted(call, bot)?;
     }
-    // A thread only runs in the bot's worktree: two sessions never hold one, and the Home does.
-    let (worktree, shared) = match thread {
-        Some(_) => (None, worktree),
-        None => (worktree, None),
+    // Only Home owns the bot's worktree, even when a check or thread starts first.
+    let (worktree, shared) = if borrows {
+        (None, worktree)
+    } else {
+        (worktree, None)
     };
     // Its own setting, not other sessions': a bot is talked to, so Chat is its default.
     let view = match config["sessions"]["botView"].as_str() {
-        Some("terminal") => "terminal",
+        // A fresh unattended check needs a host that accepts its first prompt without a wake hook.
+        Some("terminal") if automation.is_none() => "terminal",
         _ => "structured",
     };
     let open = Open {
@@ -339,7 +359,7 @@ pub(crate) fn start(
         model: text("model"),
         effort: text("effort"),
         view: Some(view),
-        goal: Some(goal),
+        goal,
         parent: None,
         no_parent: true,
         after: None,
@@ -353,7 +373,7 @@ pub(crate) fn start(
         worktree,
         decided: None,
         cwd: shared.as_ref().and_then(|w| w["path"].as_str()),
-        automation: None,
+        automation,
         review: None,
         bot: text("name"),
         slack: thread,
@@ -365,11 +385,12 @@ pub(crate) fn start(
             if on_project && bot["branch"] != branch.as_str() {
                 keep_branch(call, bot, &branch)?;
             }
-            let record = match thread {
-                Some(_) if makes => worktree::shared(call, record)?,
-                _ => record,
+            let record = if borrows && makes {
+                worktree::shared(call, record)?
+            } else {
+                record
             };
-            if thread.is_none() {
+            if !borrows {
                 proposals::outcome::follow(call, bot, &id_of(&record));
             }
             Ok(Home {

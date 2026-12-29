@@ -8,7 +8,7 @@ pub(crate) const MARK: &str = "(from a Mesa bot)";
 /// What a bot and each of its workers are told of it.
 pub(crate) fn told() -> String {
     format!(
-        "End every comment you write on a ticket or a pull request with a line of its own: {MARK}. It tells Mesa the comment is not the person's, so it asks no bot."
+        "End each comment you post directly on a ticket or a pull request with a line of its own: {MARK}. It tells Mesa the comment is not the person's, so it asks no bot. Omit this marker and any bot signature from private review drafts left for the person to publish."
     )
 }
 

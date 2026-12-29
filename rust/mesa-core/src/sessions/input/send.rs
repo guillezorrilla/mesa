@@ -83,6 +83,15 @@ pub enum Refused {
     Failed(Failure),
 }
 
+/// A refusal before anything was typed. Other errors can follow a successful send.
+pub(crate) fn typed_nothing(failure: &Failure) -> bool {
+    matches!(failure.code, "guardrail_blocked" | "usage")
+        || failure
+            .details
+            .as_ref()
+            .is_some_and(|d| d["safeNoSend"] == true)
+}
+
 /// `mesa send`'s refusal of a session whose agent is gone.
 fn ended() -> Failure {
     Failure::new("not_found", "session ended; use mesa resume").with(json!({"safeNoSend": true}))

@@ -140,7 +140,7 @@ impl Crew {
     /// record keeps it; with null, its Home.
     pub fn chat(&self, bot: &str, slack: &Value) -> Option<&Value> {
         let mut live = self.live(bot).into_iter();
-        live.find(|r| r["bot"] == bot && r["slack"] == *slack)
+        live.find(|r| r["bot"] == bot && r["slack"] == *slack && !is_check(r))
     }
 
     /// Every session of `bot` there was: each Home it had and the sessions under them.
@@ -165,7 +165,8 @@ impl Crew {
                 && r["agent"] != "terminal"
                 // A review's worktree is on the branch of the pull request it reads.
                 && r.get("review").is_none()
-                // A Slack thread's session only looks at its bot's branch.
+                // A Slack thread or a check only borrows its bot's branch.
+                && !is_check(r)
                 && r.get("slack").is_none()
         };
         let mut found: Vec<&Value> = self.records().filter(on).collect();
@@ -199,7 +200,11 @@ impl Crew {
 
 /// Whether `r` is a bot's Home, not one of its Slack threads or a session under them.
 pub(crate) fn is_home(r: &Value) -> bool {
-    r["bot"].is_string() && r.get("slack").is_none()
+    r["bot"].is_string() && r.get("slack").is_none() && !is_check(r)
+}
+
+pub(crate) fn is_check(r: &Value) -> bool {
+    r["bot"].is_string() && r["automation"].is_object()
 }
 
 pub(crate) fn is_over(r: &Value) -> bool {

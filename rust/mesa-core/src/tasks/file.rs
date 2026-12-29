@@ -500,6 +500,8 @@ fn schema() -> S {
         ("number", opt(int(1.0, 9_007_199_254_740_991.0))),
         ("title", opt(text())),
         ("doneMeans", opt(text())),
+        ("itemKind", opt(Enum(&["finding", "planned"]))),
+        ("nextStep", opt(text())),
         (
             "links",
             opt(list(obj(vec![

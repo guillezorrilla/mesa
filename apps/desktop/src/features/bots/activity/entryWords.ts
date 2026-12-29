@@ -48,8 +48,25 @@ export function entryWords(entry: ItemEntry): {
   const { kind, text: said } = entry;
   switch (kind) {
     case 'added':
-      return { icon: ListPlus, parts: ['Added', ITEM, `to ${mark(entry.to).label}`] };
+      return {
+        icon: ListPlus,
+        parts:
+          entry.to === 'ready' || entry.to === 'pending'
+            ? ['Added', ITEM]
+            : ['Added', ITEM, `to ${mark(entry.to).label}`],
+      };
     case 'state': {
+      if (entry.to === 'ready' || entry.to === 'pending')
+        return {
+          icon: MoveRight,
+          parts: [
+            ['succeeded', 'failed', 'cancelled'].includes(entry.from ?? '')
+              ? 'Reopened'
+              : 'Returned',
+            ITEM,
+          ],
+          said,
+        };
       const { icon, ink, label } = mark(entry.to);
       return { icon, ink, parts: ['Moved', ITEM, `to ${label}`], said };
     }
@@ -80,6 +97,11 @@ export function entryWords(entry: ItemEntry): {
 export function telling<T extends ItemEntry>(entries: readonly T[], itemOf: (entry: T) => string) {
   return entries.filter((entry) => {
     if (entry.kind !== 'state') return true;
+    if (
+      (entry.from === 'pending' && entry.to === 'ready') ||
+      (entry.from === 'ready' && entry.to === 'pending')
+    )
+      return false;
     const own = entries.filter((other) => itemOf(other) === itemOf(entry));
     const at = own.indexOf(entry);
     const started = entry.to === 'running' && own[at + 1]?.kind === 'started';

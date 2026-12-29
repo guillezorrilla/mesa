@@ -22,6 +22,9 @@ pub(crate) fn changed(
     let at = store::position(bots, name).ok_or_else(|| store::unknown(name))?;
     let mut next = bots[at].clone();
     for (key, value) in pairs.iter().filter(|(key, _)| *key != "purpose") {
+        if *key == "advisorMode" && bots[at].get("advisorMode").is_none() {
+            return Err(Failure::usage("only a session advisor has an advisorMode"));
+        }
         fields::put(&mut next, key, value)?;
     }
     let now = words(&next["name"]);

@@ -428,3 +428,110 @@ fn a_followed_home_says_what_happens_to_its_items() {
     drop(follow.stdin.take());
     follow.wait().unwrap();
 }
+
+#[test]
+fn findings_and_plans_can_share_a_bot_without_starting_work() {
+    let live = Live::new();
+    scout(&live);
+    let next = "Compare the failed run with the last successful build.";
+    let finding = add(&live, "High water", &["--next", next], &[]);
+    assert_eq!(finding["group"], "findings");
+    assert_eq!(finding["nextStep"], next);
+    assert_eq!(finding["workers"], json!([]));
+    add(&live, "Prepare tide tables", &[], &[]);
+    let listed = items(&live);
+    assert_eq!(numbers(&listed, "findings"), [1]);
+    assert_eq!(numbers(&listed, "planned"), [2]);
+    assert_eq!(
+        mesa(
+            &live,
+            &["bots", "items", "set", "2", "next", "Check tides"],
+            &[]
+        )["group"],
+        "planned"
+    );
+    let set = |key, value| mesa(&live, &["bots", "items", "set", "1", key, value], &[]);
+    assert_eq!(
+        set("next", "Check the gauge")["nextStep"],
+        "Check the gauge"
+    );
+    assert_eq!(set("kind", "planned")["group"], "planned");
+    assert_eq!(set("kind", "finding")["group"], "findings");
+    assert_eq!(set("state", "running")["group"], "inProgress");
+    assert_eq!(set("state", "succeeded")["group"], "closed");
+    let shown = mesa(&live, &["bots", "items", "show", "1"], &[]);
+    assert_eq!(shown["nextStep"], "Check the gauge");
+    assert_eq!(shown["doneMeans"], "It is so");
+    for (key, value) in [("kind", "unknown"), ("next", "  ")] {
+        assert_eq!(
+            refused(&live, &["bots", "items", "set", "2", key, value], &[]).0,
+            "usage"
+        );
+    }
+}
+
+#[test]
+fn a_monitor_delivery_identifies_older_findings_until_the_next_message() {
+    let live = with_claude();
+    scheduled(&live);
+    let rule = "{name: tides, when: cron, cron: '* * * * *', run: ask, bot: scout, prompt: 'Read the tides', monitor: {source: Jenkins, scope: mobile/main, response: report}}";
+    mesa(&live, &["automations", "add", rule], &[]);
+    let ready = || mesa(&live, &["tasks", "--ready"], &[])["tasks"].clone();
+    let before = ready();
+    let run = tick(&live)[0].clone();
+    let check = run["result"]["session"].as_str().unwrap();
+    assert_eq!(
+        add(&live, "New check", &[], &inside(check))["group"],
+        "findings"
+    );
+    // The same delivery as it looked in an earlier Mesa, in Home.
+    let at = "2026-01-01T10:01:00.000Z";
+    let mut past = run.clone();
+    past["trigger"] = json!({"kind": "manual", "at": at, "value":"manual"});
+    past["startedAt"] = json!(at);
+    past["endedAt"] = json!("2026-01-01T10:01:01.000Z");
+    past["result"] = json!({"session":"home0001","at":at,"home":"started"});
+    live.write(
+        LEDGER,
+        &json!({"installed":true,"observations":{},"runs":[past]}).to_string(),
+    );
+    let sent = json!({"type":"send","at":at,"chars":22});
+    live.session("home0001", json!({"bot":"scout","events":[sent]}));
+    let old = add(&live, "Older check", &[], &inside("home0001"));
+    assert_eq!(old["group"], "findings", "{old} {run}");
+    // The 1.6.6 manual Jenkins prompt for lantern-cove was 781 characters.
+    let delayed = json!({"type":"send","at":"2026-01-01T10:02:00.000Z","chars":781});
+    live.session("home0001", json!({"bot":"scout","events":[delayed]}));
+    assert_eq!(items(&live)["findings"].as_array().unwrap().len(), 2);
+    assert_eq!(ready(), before);
+    let next = json!({"type":"send","at":"2026-01-01T10:03:00.000Z","chars":781});
+    live.session("home0001", json!({"bot":"scout","events":[delayed, next]}));
+    let work = add(&live, "Independent work", &[], &inside("home0001"));
+    assert_eq!(work["group"], "planned");
+}
+
+#[test]
+fn bulk_workers_skip_findings_until_promoted() {
+    let live = with_claude();
+    let (home, _) = chat(&live);
+    let env = inside(&home);
+    let finding = add(
+        &live,
+        "Observe water level",
+        &["--next", "Read the gauge"],
+        &env,
+    );
+    let plan = add(&live, "Prepare the chart", &[], &env);
+    let ready = || mesa(&live, &["tasks", "--ready"], &env)["tasks"].clone();
+    assert_eq!(ready()[0]["id"], plan["id"]);
+    let bulk = mesa(&live, &["worker", "lantern-cove", "--ready"], &env);
+    assert_eq!(bulk["started"].as_array().unwrap().len(), 1, "{bulk}");
+    assert_eq!(bulk["started"][0]["task"], plan["id"]);
+    assert_eq!(ready(), json!([]));
+    mesa(
+        &live,
+        &["bots", "items", "set", "1", "kind", "planned"],
+        &[],
+    );
+    assert_eq!(ready()[0]["id"], finding["id"]);
+}

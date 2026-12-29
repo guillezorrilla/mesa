@@ -170,8 +170,13 @@ fn list_tasks(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     };
     let tasks: Vec<Value> = super::verification::for_display(call, tasks, visible)
         .into_iter()
-        .filter(|t| visible(t) && (!ready || t["state"] == "ready"))
+        .filter(visible)
         .collect();
+    let tasks = if ready {
+        crate::bots::items::findings::ready(call, tasks)?
+    } else {
+        tasks
+    };
     let tasks: Vec<Value> = match window {
         Some(_) => tasks.iter().map(short_row).collect(),
         None => tasks,

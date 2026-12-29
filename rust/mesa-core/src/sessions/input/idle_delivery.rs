@@ -131,11 +131,9 @@ pub fn deliver_idle(
             }
         }
         Err(Refused::Failed(f)) => {
-            let typed_nothing =
-                f.code == "usage" || f.details.as_ref().is_some_and(|d| d["safeNoSend"] == true);
             let status = match f.code {
                 "guardrail_blocked" => "blocked",
-                _ if typed_nothing => "failed",
+                _ if super::send::typed_nothing(&f) => "failed",
                 _ => "uncertain",
             };
             out.insert("status".into(), json!(status));

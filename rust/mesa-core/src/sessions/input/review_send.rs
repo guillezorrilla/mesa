@@ -163,12 +163,7 @@ fn delivered(call: &Call, id: &str, kind: &str, checked: &Value) -> Result<Value
         Ok(done) => done,
         Err(Refused::Failed(failure)) => {
             let blocked = failure.code == "guardrail_blocked";
-            let safe_no_send = failure
-                .details
-                .as_ref()
-                .is_some_and(|d| d["safeNoSend"] == true);
-            // typedNothing: refused before anything was typed.
-            let safe = blocked || failure.code == "usage" || safe_no_send;
+            let safe = super::send::typed_nothing(&failure);
             let status = if safe { "failed" } else { "uncertain" };
             if !set_status(dir, id, key, status, Some(&failure.message)) {
                 return Err(crate::profile::fresh::unchanged(&file).answer(json));

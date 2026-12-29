@@ -16,8 +16,10 @@ import { advisorsOf, isAdvisor } from '../advisor/advisors';
 import { AvatarButton } from '../avatar/AvatarPicker';
 import { BotDialogFrame } from '../BotDialogFrame';
 import { botLabel, botName } from '../botName';
+import { ScheduleTab } from '../panel/schedule/ScheduleTab';
 import type { Bots } from '../useBots';
 import { BotSettings } from './BotSettings';
+import { BotWorkDialog } from './BotWorkDialog';
 import { Waits } from './SettingLine';
 import { useBotChange } from './useBotChange';
 
@@ -35,7 +37,23 @@ export function EditBotDialog(props: Props & { name: string }) {
       setRead(reply.ok ? { bot: reply.data } : { failed: reply.error.message }),
     );
   }, [call, props.name, again]);
-  if (read.bot) return <EditBot {...props} bot={read.bot} />;
+  const refresh = async () => {
+    const reply = await call('bots.show', { name: props.name });
+    if (reply.ok)
+      setRead((last) => ({
+        bot: last.bot && {
+          ...last.bot,
+          rules: reply.data.rules,
+          proactive: reply.data.proactive,
+          goals: reply.data.goals,
+          asks: reply.data.asks,
+        },
+      }));
+    else setRead((last) => ({ ...last, failed: reply.error.message }));
+    await props.bots.refresh();
+  };
+  if (read.bot)
+    return <EditBot {...props} bot={read.bot} refresh={refresh} scheduleError={read.failed} />;
   return (
     <BotDialogFrame
       testId="edit-bot-dialog"
@@ -62,7 +80,13 @@ export function EditBotDialog(props: Props & { name: string }) {
  * the right, and one Save. What waits for its next session says so, and a change that lets it do
  * more unasked has to be ticked first.
  */
-function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
+function EditBot({
+  bots,
+  projects,
+  bot,
+  refresh,
+  scheduleError,
+}: Props & { bot: BotDetail; refresh: () => Promise<void>; scheduleError?: string }) {
   const run = useRun();
   const { act, acting } = useAct();
   const draft = useBotChange(bot);
@@ -70,7 +94,13 @@ function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
   const [agreedTo, setAgreedTo] = useState('');
   const widens = checked?.widens.join(',') ?? '';
   // A yes is to what the warning says now: another widening asks again.
-  const agreed = !!widens && agreedTo === `${widens} ${words.permissionMode} ${words.maxWorkers}`;
+  const confirmation = JSON.stringify([
+    widens,
+    words.permissionMode,
+    words.maxWorkers,
+    words.advisorMode,
+  ]);
+  const agreed = !!widens && agreedTo === confirmation;
   const unagreed = !!widens && !agreed;
   const ready = change.length > 0 && !!checked && !unagreed;
   const waiting = checked?.changes.some(({ applies }) => applies === 'next-session');
@@ -130,19 +160,17 @@ function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
         </>
       }
       footer={
-        <>
-          {refused ? (
-            <ErrorLine className="min-w-0 flex-1">{refused}</ErrorLine>
-          ) : (
-            <Muted size="xs" className="min-w-0 flex-1">
-              {unagreed
-                ? 'Tick the box to save.'
-                : waiting
-                  ? 'What is marked waits for its next session. The rest applies now.'
-                  : ''}
-            </Muted>
-          )}
-        </>
+        refused ? (
+          <ErrorLine className="min-w-0 flex-1">{refused}</ErrorLine>
+        ) : (
+          <Muted size="xs" className="min-w-0 flex-1">
+            {unagreed
+              ? 'Tick the box to save.'
+              : waiting
+                ? 'What is marked waits for its next session. The rest applies now.'
+                : ''}
+          </Muted>
+        )
       }
       dirty={change.length > 0}
       buttons={(cancel) => (
@@ -156,6 +184,20 @@ function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
         </>
       )}
     >
+      <section className="mb-6 space-y-2 border-b pb-4" aria-label="Schedule and connectors">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="mr-auto font-semibold text-sm">Schedule and connectors</h3>
+          <BotWorkDialog bot={bot} refresh={refresh} />
+        </div>
+        <Muted size="xs">
+          Changes in this section save separately. Cancel only discards changes to the bot settings.
+        </Muted>
+        {scheduleError ? (
+          <RetryState message={scheduleError} onRetry={refresh} />
+        ) : (
+          <ScheduleTab editing work={{ bot, detail: bot, refresh }} />
+        )}
+      </section>
       <BotSettings
         draft={draft}
         projects={projects}
@@ -163,9 +205,7 @@ function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
         advisors={isAdvisor(bot) ? [] : advisorsOf(bots.bots)}
         advisor={isAdvisor(bot) ? bot : undefined}
         agreed={agreed}
-        onAgree={(yes) =>
-          setAgreedTo(yes ? `${widens} ${words.permissionMode} ${words.maxWorkers}` : '')
-        }
+        onAgree={(yes) => setAgreedTo(yes ? confirmation : '')}
       />
     </BotDialogFrame>
   );

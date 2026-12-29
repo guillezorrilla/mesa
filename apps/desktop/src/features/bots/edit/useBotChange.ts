@@ -23,6 +23,8 @@ const wordsOf = (bot: BotDetail) => ({
   skills: bot.skills.join(','),
   branchPrefix: bot.branchPrefix,
   showInSessions: String(bot.showInSessions),
+  advisorMode: bot.advisorMode ?? ('' as const),
+  advisorLines: bot.advisorLines ? String(bot.advisorLines) : '',
   advisor: bot.advisor ?? '',
   advisorChecks: checksWord(bot.advisorChecks),
   advises: (bot.advises ?? []).join(','),

@@ -136,6 +136,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         }
         claimed = true;
         current.shift_remove("sleeping");
+        current.shift_remove("finalReply");
         // What the old agent says as it goes is not the woken one's, as in a switch.
         current.insert("switching".into(), json!({"at": at}));
         true

@@ -32,7 +32,7 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
   const decided = work.advice.filter(
     (entry) => entry.state !== 'waiting' && !work.waits.advice.includes(entry),
   );
-  const { home, workers, threads } = botActivity(work.bot, work.sessions, now);
+  const { home, workers, threads, checks } = botActivity(work.bot, work.sessions, now);
   const active = [...(home ? [home] : []), ...workers, ...threads].filter(atWork);
   const inProgress = items?.inProgress ?? [];
   // An item running with no worker is done in the Home chat, as the phone has it too.
@@ -63,12 +63,34 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
       'In progress',
       <ul key="p">
         {inProgress.map((item) => (
-          <ItemRow key={item.id} item={item} doing={saysNow(on(item))} />
+          <ItemRow
+            key={item.id}
+            item={item}
+            doing={item.state === 'queued' ? 'Awaiting delivery' : saysNow(on(item))}
+          />
         ))}
         {working.map((row) => (
           <WorkingRow key={row.id} row={row} onRun={onRun} />
         ))}
       </ul>,
+    ]);
+  const recent = checks.filter((row) => !active.includes(row));
+  if (!only.length && recent.length)
+    groups.push([
+      'Latest checks',
+      <ul key="checks">
+        {recent.map((row) => (
+          <WorkingRow key={row.id} row={row} onRun={onRun} />
+        ))}
+      </ul>,
+    ]);
+  if (items?.findings?.length && shows('findings'))
+    groups.push([
+      'Findings',
+      <div key="findings">
+        <Muted size="xs">Reported for review. No work is queued on these items.</Muted>
+        {rows(items.findings)}
+      </div>,
     ]);
   if (items?.planned.length && shows('planned')) groups.push(['Planned', rows(items.planned)]);
   if (items?.closedCount && shows('closed'))

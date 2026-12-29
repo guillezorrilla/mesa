@@ -17,9 +17,10 @@ use crate::tasks::file::is_closed;
 /// How many closed items are listed without `--all`.
 const CLOSED: usize = 12;
 /// Each group's key and what a person reads above it.
-const GROUPS: [(&str, &str); 4] = [
+const GROUPS: [(&str, &str); 5] = [
     ("needsYou", "Needs you"),
     ("inProgress", "In progress"),
+    ("findings", "Findings"),
     ("planned", "Planned"),
     ("closed", "Closed"),
 ];
@@ -37,7 +38,9 @@ impl View {
     /// The profile's tasks, and what the sessions on those that `wanted` takes are doing.
     fn load(call: &Call, wanted: impl Fn(&Value) -> bool) -> Result<View, Failure> {
         let read = crate::tasks::commands::read(call, &items::file(call))?;
-        View::of(call, read, wanted)
+        let mut view = View::of(call, read, &wanted)?;
+        super::findings::recognize(call, &view.crew, &mut view.tasks, wanted);
+        Ok(view)
     }
 
     fn of(
@@ -126,6 +129,7 @@ impl View {
             _ if is_closed(item) => "closed",
             _ if !needs.is_empty() => "needsYou",
             Some("running" | "queued") => "inProgress",
+            _ if item["itemKind"] == "finding" => "findings",
             _ => "planned",
         };
         (group, needs)
@@ -138,7 +142,7 @@ impl View {
             "deps": item["deps"], "links": item.get("links").unwrap_or(&json!([])),
             "workers": self.workers(item), "needs": needs, "createdAt": item["createdAt"],
             "unread": activity::unread(item)});
-        for key in ["reason", "follows", "worker"] {
+        for key in ["reason", "follows", "worker", "nextStep", "itemKind"] {
             if let Some(value) = item.get(key) {
                 row[key] = value.clone();
             }

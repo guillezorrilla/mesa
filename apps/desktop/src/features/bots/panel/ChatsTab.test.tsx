@@ -59,3 +59,46 @@ test("its Home chat, its Slack threads and its rules' runs, newest first, each o
   await click(button('Home chat', panel()));
   expect(runs[1]).toEqual(['aaaaaaaa']);
 });
+
+test('a check opens its own transcript from Home and Chats even after it sleeps', async () => {
+  const check = managedRow('cccccccc', {
+    bot: 'scout',
+    automation: { rule: 'morning-digest', run: 'latest' },
+    name: 'Check: morning-digest',
+    // The sleeping marker can reach the board before its last working state clears.
+    sleeping: { at: '2026-12-15T10:00:00.000Z' },
+    lastReply: { at: '2026-12-15T09:05:00.000Z', text: 'Two builds recovered' },
+  });
+  const { runs, views } = await show(
+    { sessions: [home, check] },
+    {
+      'automations status': () =>
+        envelope({
+          loaded: true,
+          installed: true,
+          runs: [
+            run('archived', 13, {
+              rule: { name: 'old-check', bot: 'scout', run: 'ask' },
+              result: { session: 'dddddddd', check: 'started' },
+            }),
+            run('latest', 15, {
+              rule: { name: 'morning-digest', bot: 'old-name', run: 'ask' },
+              status: 'done',
+              result: { session: check.id, check: 'started' },
+            }),
+          ],
+        }),
+    },
+  );
+  expect(group('Latest checks')?.textContent).toContain('Two builds recovered');
+  await click(button('Check: morning-digest', group('Latest checks') ?? undefined));
+  await openTab('Chats');
+  await click(button('morning-digest', group('Runs') ?? undefined));
+  await click(button('old-check', group('Runs') ?? undefined));
+  expect(runs).toEqual([[check.id], [check.id], ['dddddddd']]);
+  expect(views).toEqual([
+    { kind: 'session', id: check.id },
+    { kind: 'session', id: check.id },
+    { kind: 'session', id: 'dddddddd' },
+  ]);
+});
