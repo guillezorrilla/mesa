@@ -36,6 +36,9 @@ export const botWorkCommands = {
     '--',
     id,
   ]),
+  'bots.itemKind': commandWith<{ id: string; kind: 'finding' | 'planned' }, BotItem>(
+    ({ id, kind }) => ['bots', 'items', 'set', '--', id, 'kind', kind],
+  ),
   'bots.itemState': commandWith<{ id: string; state: string }, BotItem>(({ id, state }) => [
     'bots',
     'items',

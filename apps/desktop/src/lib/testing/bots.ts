@@ -70,6 +70,7 @@ export const itemGroups = (bot: string, items: readonly BotItem[]): BotItems => 
     bot,
     needsYou: of('needsYou'),
     inProgress: of('inProgress'),
+    findings: of('findings'),
     planned: of('planned'),
     closed: closed.slice(0, 12),
     closedCount: closed.length,

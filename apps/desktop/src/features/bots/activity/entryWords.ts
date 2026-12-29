@@ -48,8 +48,16 @@ export function entryWords(entry: ItemEntry): {
   const { kind, text: said } = entry;
   switch (kind) {
     case 'added':
-      return { icon: ListPlus, parts: ['Added', ITEM, `to ${mark(entry.to).label}`] };
+      return {
+        icon: ListPlus,
+        parts:
+          entry.to === 'ready' || entry.to === 'pending'
+            ? ['Added', ITEM]
+            : ['Added', ITEM, `to ${mark(entry.to).label}`],
+      };
     case 'state': {
+      if (entry.to === 'ready' || entry.to === 'pending')
+        return { icon: MoveRight, parts: ['Reopened', ITEM], said };
       const { icon, ink, label } = mark(entry.to);
       return { icon, ink, parts: ['Moved', ITEM, `to ${label}`], said };
     }

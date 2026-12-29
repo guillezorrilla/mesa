@@ -874,18 +874,19 @@ Example: `mesa bots forget scout 2`
 
 ### `mesa bots items <name> [--all]`
 
-The work a bot owns, as numbered items in four groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, planned and closed (newest first, the last 12)
+The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)
 
 - `--all`: Every closed item, not only the last 12
 
 Example: `mesa bots items scout`
 
-### `mesa bots items add <name> <title> --done <string> [--deps <string>]`
+### `mesa bots items add <name> <title> --done <string> [--deps <string>] [--next <string>]`
 
 Add an item to a bot's work, with what done means; a worker starts on it with mesa worker <project> --task <id>. For the bot's own sessions and you
 
 - `--done <string>` (required): What must be true for it to be done
 - `--deps <string>`: The items it waits on, comma separated, by number or id
+- `--next <string>`: Record a finding with a suggested next step for the person
 
 Example: `mesa bots items add scout "Tide chart shows metres" --done "Every height on the chart is in metres, with a test"`
 
@@ -897,7 +898,7 @@ Example: `mesa bots items show 41`
 
 ### `mesa bots items set <id> <key> <value>`
 
-Change an item's title, done (what done means) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
+Change an item's title, done (what done means), next (suggested step), kind (finding or planned) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
 
 Example: `mesa bots items set 41 done "The chart and the table are in metres"`
 

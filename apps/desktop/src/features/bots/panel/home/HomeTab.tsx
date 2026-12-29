@@ -63,7 +63,11 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
       'In progress',
       <ul key="p">
         {inProgress.map((item) => (
-          <ItemRow key={item.id} item={item} doing={saysNow(on(item))} />
+          <ItemRow
+            key={item.id}
+            item={item}
+            doing={item.state === 'queued' ? 'Awaiting delivery' : saysNow(on(item))}
+          />
         ))}
         {working.map((row) => (
           <WorkingRow key={row.id} row={row} onRun={onRun} />
@@ -79,6 +83,14 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
           <WorkingRow key={row.id} row={row} onRun={onRun} />
         ))}
       </ul>,
+    ]);
+  if (items?.findings?.length && shows('findings'))
+    groups.push([
+      'Findings',
+      <div key="findings">
+        <Muted size="xs">Reported for review. No work is queued on these items.</Muted>
+        {rows(items.findings)}
+      </div>,
     ]);
   if (items?.planned.length && shows('planned')) groups.push(['Planned', rows(items.planned)]);
   if (items?.closedCount && shows('closed'))

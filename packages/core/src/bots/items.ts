@@ -10,7 +10,7 @@ export type ItemNeed =
   | { kind: 'question'; question: Question }
   | { kind: 'prompt'; session: string; state: SessionState };
 
-export type ItemGroup = 'needsYou' | 'inProgress' | 'planned' | 'closed';
+export type ItemGroup = 'needsYou' | 'inProgress' | 'findings' | 'planned' | 'closed';
 export type ItemLink = { url: string; kind: 'pull-request' | 'ticket' | 'link' };
 
 /** One item: shown to the person by its `number`. */
@@ -19,6 +19,8 @@ export type BotItem = {
   number: number;
   title: string;
   group: ItemGroup;
+  itemKind?: Task['itemKind'];
+  nextStep?: string;
   state: Task['state'];
   doneMeans: string | null;
   deps: string[];

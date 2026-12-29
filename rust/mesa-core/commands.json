@@ -1686,7 +1686,7 @@
     },
     {
       "name": "bots items",
-      "summary": "The work a bot owns, as numbered items in four groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, planned and closed (newest first, the last 12)",
+      "summary": "The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)",
       "args": [
         "name"
       ],
@@ -1714,6 +1714,10 @@
         "deps": {
           "type": "string",
           "description": "The items it waits on, comma separated, by number or id"
+        },
+        "next": {
+          "type": "string",
+          "description": "Record a finding with a suggested next step for the person"
         }
       },
       "example": "mesa bots items add scout \"Tide chart shows metres\" --done \"Every height on the chart is in metres, with a test\""
@@ -1728,7 +1732,7 @@
     },
     {
       "name": "bots items set",
-      "summary": "Change an item's title, done (what done means) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops",
+      "summary": "Change an item's title, done (what done means), next (suggested step), kind (finding or planned) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops",
       "args": [
         "id",
         "key",

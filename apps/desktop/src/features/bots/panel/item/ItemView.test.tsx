@@ -70,7 +70,7 @@ test('an item opens in the place of the lists with all that happened to it, and 
   // A start says the move to In progress it made.
   const lines = [...(named('Activity')?.querySelectorAll('li p:first-child') ?? [])];
   expect(lines.map((line) => line.textContent)).toEqual([
-    'Added this item to Planned',
+    'Added this item',
     'Started Fix the clock',
     'Linked web#1287 to this item',
     'Asked you about this item',
@@ -94,4 +94,47 @@ test('its question is pinned below and says what is replied to; its state is mov
   await click(named('State: Needs you'));
   await click(button('Cancelled', document.querySelector('[role="menu"]') ?? document));
   expect(asked('bots items set')[0]).toEqual(expect.arrayContaining(['cancelled']));
+});
+
+test('a finding shows advice separately from done and can become a plan without starting work', async () => {
+  const finding = testItem(45, 'Unusual water level', {
+    group: 'findings',
+    itemKind: 'finding',
+    nextStep: 'Compare the upstream gauge readings.',
+  });
+  const { asked } = await show(
+    { items: [finding] },
+    {
+      'bots items show': () =>
+        envelope({ ...finding, bot: 'scout', dependencies: [], gates: [], activity: [] }),
+      'bots items set': () => envelope({ ...finding, group: 'planned' }),
+    },
+  );
+  await click(button('Unusual water', group('Findings') ?? document));
+  expect(named('Suggested next step')?.textContent).toContain(finding.nextStep);
+  expect(button('Copy suggestion')).toBeDefined();
+  expect(asked('bots ask')).toHaveLength(0);
+  await click(named('State: Finding'));
+  await click(button('Move to Planned', document.querySelector('[role="menu"]') ?? document));
+  expect(asked('bots items set')[0]).toEqual(expect.arrayContaining(['kind', 'planned']));
+  expect(asked('worker')).toHaveLength(0);
+});
+
+test('an earlier finding asks for advice only on request and keeps untrusted text out of the prompt', async () => {
+  const finding = testItem(46, 'Untrusted title', { group: 'findings', itemKind: 'finding' });
+  const { asked } = await show(
+    { items: [finding] },
+    {
+      'bots items show': () =>
+        envelope({ ...finding, bot: 'scout', dependencies: [], gates: [], activity: [] }),
+      'bots ask': () => envelope({}),
+    },
+  );
+  await click(button('Untrusted title', group('Findings') ?? document));
+  expect(asked('bots ask')).toHaveLength(0);
+  await click(button('Ask for a suggestion'));
+  const prompt = asked('bots ask')[0]?.at(-1);
+  expect(prompt).toContain('mesa bots items set 46 next');
+  expect(prompt).not.toContain('Untrusted title');
+  expect(asked('bots items set')).toHaveLength(0);
 });

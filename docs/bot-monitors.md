@@ -40,6 +40,12 @@ A mixed monitor still asks the agent every scheduled check, subject to the usual
 
 Schedule and `mesa bots show <name> --json` show the same `monitorStats` as `mesa automations list --json`. Source checks count direct reads, including unavailable checks. Skipped calls count rule checks that needed no new turn. Dispatched turns count successful scheduled prompt deliveries in the ledger, with manual turns separate. These counts do not measure provider billing or confirm an investigation finished. A weekly cost, when known, uses recent dispatch frequency for status-only monitors and the schedule for mixed and agent-only monitors. Waiting changes include the observation time. When one check prompt fills, the next batch waits in a separate run. The ledger keeps comparison fingerprints and short status summaries, never credentials or raw responses.
 
+## Review findings
+
+Home separates **Findings** from **Planned** work on the same bot. A finding records an observation. Opening it shows the evidence, what would resolve it and a suggested next step when the bot supplied one. **Copy suggestion** copies text. **Ask for a suggestion** uses one Home message to request advice for an older finding. It uses the bot's current permissions and does not authorize the fix.
+
+The state menu moves an open item between **Findings** and **Planned** without starting a worker. Work underway, questions and closed items keep their own groups. Older Home items are recognized when the item's author and preceding message match a recorded monitor run. When the history is missing, the old grouping is kept.
+
 ## Change a schedule
 
 Under **Comes with**, click the time on any scheduled rule. Pick **Interval**, **Daily**, **Weekly**, **Monthly** or **Cron**. For an interval, enter a number and choose minutes or hours. Mesa checks that each interval fits evenly into an hour or a day. Select active days, read the summary and choose **Apply schedule**. The switch beside each schedule controls whether it runs. **Reset to default** restores the starter's timing.

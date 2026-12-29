@@ -9,6 +9,7 @@ import {
   CircleX,
   LoaderCircle,
   type LucideIcon,
+  Search,
 } from 'lucide-react';
 
 type Mark = { label: string; icon: LucideIcon; ink: string };
@@ -24,6 +25,8 @@ export const MARKS: Record<BotItem['state'], Mark> = {
   cancelled: { label: 'Cancelled', icon: CircleSlash, ink: 'text-muted-foreground' },
 };
 
+const FINDING: Mark = { label: 'Finding', icon: Search, ink: 'text-muted-foreground' };
+
 /** In progress with a worker at it: the ring is open and turns. */
 const AT_WORK: Mark = {
   ...MARKS.running,
@@ -32,8 +35,9 @@ const AT_WORK: Mark = {
 };
 
 /** An item's state as its mark: a word, a shape and a colour. */
-export function itemMark(item: Pick<BotItem, 'state' | 'needs' | 'workers'>) {
+export function itemMark(item: Pick<BotItem, 'state' | 'needs' | 'workers' | 'group'>) {
   if (item.needs.length) return MARKS.blocked;
+  if (item.group === 'findings') return FINDING;
   const working = item.workers.some(({ state }) => state === 'working');
   return item.state === 'running' && working ? AT_WORK : MARKS[item.state];
 }
