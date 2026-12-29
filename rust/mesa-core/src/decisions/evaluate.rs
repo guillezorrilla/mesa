@@ -627,11 +627,7 @@ pub fn evaluate_with(
         .as_ref()
         .is_some_and(|s| s.get("off") == Some(&Value::Bool(true)));
     // The relevance site's query, the project hub and the sources sent (context.ts scopedContext).
-    let mut scoped: Option<(
-        String,
-        Option<Value>,
-        Vec<crate::decisions::context::Source>,
-    )> = None;
+    let mut scoped = None;
     let (site, text, mut question, revision) = if request["site"] == "relevance" {
         let query = request
             .get("query")
@@ -668,7 +664,15 @@ pub fn evaluate_with(
             Err(failed) => return Some(Done::Refused(failed.code, failed.message)),
         };
         let (text, question, sent) = crate::decisions::context::packet(&query, &found.sources);
-        scoped = Some((query, found.hub, sent));
+        #[cfg(debug_assertions)]
+        if call.values.given("recall-trial") {
+            eprintln!(
+                "recall {} {}",
+                len16(&text),
+                crate::shared::hash::sha256(text.as_bytes())
+            );
+        }
+        scoped = Some((query, found.hub, sent, vault.to_owned()));
         ("relevance".to_owned(), text, question, found.revision)
     } else {
         match packet(session, &request) {
@@ -825,7 +829,7 @@ pub fn evaluate_with(
     // At relevance the picked source's words shared with the query are the advice's reason.
     let shared = scoped
         .as_ref()
-        .and_then(|(_, _, sent)| sent.iter().find(|s| evaluation["answer"] == s.id.as_str()));
+        .and_then(|(_, _, sent, _)| sent.iter().find(|s| evaluation["answer"] == s.id.as_str()));
     let words = advice(&evaluation, shared.map_or(&[], |s| &s.shared));
     let mut how: Vec<String> = vec![evaluation["status"].as_str().unwrap_or_default().to_owned()];
     if let Some(m) = evaluation
@@ -842,7 +846,13 @@ pub fn evaluate_with(
         how.push("ready answer".into());
     }
     let (mut data, mut lines) = match scoped {
-        Some((query, hub, sent)) => {
+        Some((query, hub, mut sent, vault)) => {
+            if call.name == "hook" && evaluation["status"] == "accepted" {
+                sent.retain(|source| {
+                    evaluation["answer"] != source.id.as_str()
+                        || source.current_for(call, session, &vault) == Some(true)
+                });
+            }
             let (mut context, sources) =
                 crate::decisions::context::context(session, &query, hub, &sent, &evaluation);
             context.insert("evaluation".into(), evaluation);

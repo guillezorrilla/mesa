@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::output::Failure;
 use crate::decisions::evaluate::flat;
+use crate::shared::hash::sha256;
 use crate::vault::map::clip;
 use crate::vault::reading::{list, project_context, search};
 
@@ -28,6 +29,8 @@ const PACKET_CHARS: usize = 4096;
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
+    #[serde(skip)]
+    digest: String,
     pub id: String,
     title: String,
     excerpt: String,
@@ -37,6 +40,49 @@ pub struct Source {
     pub shared: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     related: Option<String>,
+}
+
+impl Source {
+    // The ranker may have been in flight while a note was edited or moved.
+    pub(super) fn current_for(
+        &self,
+        call: &crate::cli::dispatch::Call,
+        session: &Record,
+        vault: &str,
+    ) -> Option<bool> {
+        let file = crate::profile::context::path_of(call, "config");
+        let config = crate::profile::config::load(Path::new(&file))??;
+        // Background windows retain their original ID after a resume.
+        let live = super::scope::binding(call, None)?.ok()?;
+        if config["vault"] != vault
+            || live.get("id") != session.get("id")
+            || live.get("project") != session.get("project")
+            || live.get("agentSessionId") != session.get("agentSessionId")
+        {
+            return Some(false);
+        }
+        let path = self.id.strip_prefix(NOTE)?;
+        if crate::vault::scope::out_of_scope(vault, path)?.0.is_some()
+            || !list::exact_path(vault, path)
+        {
+            return Some(false);
+        }
+        let file = Path::new(vault).join(path);
+        let meta = std::fs::metadata(&file).ok()?;
+        if !meta.is_file() {
+            return Some(false);
+        }
+        let ms = crate::usage::service::mtime_ms(&meta)?;
+        if self.modified != crate::shared::state::iso(ms.round() as i64) {
+            return Some(false);
+        }
+        let text = std::fs::read_to_string(&file).ok()?;
+        let (fields, _) = crate::vault::reading::note::parse_note(&text)?;
+        Some(
+            self.digest == sha256(text.as_bytes())
+                && crate::vault::tidy::supersede::replaced_by(vault, &fields).is_none(),
+        )
+    }
 }
 
 /// `sourcesOf` on demand: the sources, the project hub (its path and headings), and the revision
@@ -97,6 +143,11 @@ pub fn sources_of(
     } else {
         Vec::new()
     };
+    #[cfg(debug_assertions)]
+    let pairs = match call.values.value("recall-trial") {
+        Some(provider) if provider != "current" => super::related::trial(&words, provider),
+        _ => pairs,
+    };
     // Use the ordinary scoped search for candidates. Validate against the original
     // query below so two neighbors alone can never admit a note.
     let mut candidates = query.to_owned();
@@ -110,6 +161,16 @@ pub fn sources_of(
         .iter()
         .chain(overview["notes"].as_array()?)
         .filter_map(|item| item["path"].as_str());
+    // The trial keeps even exact hits found only through the project overview ahead of new hits.
+    #[cfg(debug_assertions)]
+    let hits = if call.name == "hook" && !pairs.is_empty() {
+        let mut original = search::paths(vault, &items, query);
+        original.extend(listed.clone());
+        original.extend(hits);
+        original
+    } else {
+        hits
+    };
     let mut related = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut sources = Vec::new();
@@ -177,6 +238,11 @@ pub fn sources_of(
             &mut sources
         };
         target.push(Source {
+            digest: if call.name == "hook" {
+                sha256(text.as_bytes())
+            } else {
+                String::new()
+            },
             related: explanation,
             id: format!("{NOTE}{path}"),
             title,

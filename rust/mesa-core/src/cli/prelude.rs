@@ -21,6 +21,8 @@ pub fn run(hook_output: impl std::io::Write) -> ExitCode {
             crate::cli::help::answer(&call).unwrap_or_else(|| crate::cli::unanswered::run(&argv))
         }
         Some(Step::Run(call)) if call.name.split(' ').next() == Some("hook") => {
+            #[cfg(debug_assertions)]
+            let call = recall_trial(call);
             crate::hooks::command::run(&call, hook_output)
         }
         _ => crate::cli::unanswered::run(&argv),
@@ -33,4 +35,18 @@ fn hook_outside_session(argv: &[OsString]) -> bool {
     argv.first().is_some_and(|w| w == "hook")
         && argv.get(1).is_none_or(|w| w != "tmux")
         && std::env::var_os("MESA_SESSION_ID").is_none_or(|id| id.is_empty())
+}
+
+/// Internal fixture option, never parsed from argv or present in a release.
+#[cfg(debug_assertions)]
+fn recall_trial(mut call: dispatch::Call) -> dispatch::Call {
+    if call.name == "hook" && std::env::var_os("MESA_TEST_BIN").is_some() {
+        let provider = match std::env::var("MESA_TEST_RECALL").as_deref() {
+            Ok("current") => "current".to_owned(),
+            Ok("related") => std::env::var("MESA_TEST_NEIGHBOR").unwrap_or_default(),
+            _ => return call,
+        };
+        call.values = call.values.with("recall-trial", &provider);
+    }
+    call
 }
