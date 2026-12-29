@@ -943,6 +943,52 @@ kbd {
   }
   #menu {
     order: 3;
+    position: relative;
+    flex: 0 0 44px;
+    height: 44px;
+    margin-right: -12px;
+    /* Keep the button text as its accessible name. */
+    font-size: 0;
+    background: linear-gradient(currentColor 0 0) center / 20px 2px no-repeat;
+  }
+  #menu::before,
+  #menu::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 20px;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+    transform: translateY(-6px);
+  }
+  #menu::after {
+    transform: translateY(6px);
+  }
+  #menu[aria-expanded="true"] {
+    background-size: 0 2px;
+  }
+  #menu[aria-expanded="true"]::before {
+    transform: rotate(45deg);
+  }
+  #menu[aria-expanded="true"]::after {
+    transform: rotate(-45deg);
+  }
+  @media (forced-colors: active) {
+    #menu {
+      forced-color-adjust: none;
+      color: ButtonText;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #menu {
+      transition: background-size 150ms var(--ease);
+    }
+    #menu::before,
+    #menu::after {
+      transition: transform 220ms var(--ease);
+    }
   }
   #links {
     display: none;
@@ -1498,7 +1544,6 @@ a:not(.button):hover {
     font-size: 13px;
     padding: 8px 12px;
   }
-  #menu,
   .repo {
     font-size: 14px;
   }
