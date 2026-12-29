@@ -289,6 +289,12 @@ fn commands(shortcuts: &Value, can_start: bool) -> Vec<Value> {
         ),
         hit(
             "navigation",
+            "api",
+            "API Studio",
+            "Browse collections and send HTTP requests",
+        ),
+        hit(
+            "navigation",
             "grid",
             "Open Grid View",
             "View all sessions in a grid",

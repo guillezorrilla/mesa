@@ -2,6 +2,7 @@ import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@me
 import { useState } from 'react';
 import { KeptScreen } from '@/components/layout/KeptScreen';
 import { Muted } from '@/components/text/Muted';
+import { ApiStudioScreen } from '@/features/api/ApiStudioScreen';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
 import { BackupScreen } from '@/features/backup/BackupScreen';
 import { CompanyGuideScreen } from '@/features/company/guide/CompanyGuideScreen';
@@ -86,7 +87,7 @@ export function WorkspaceMain(props: {
   return (
     <main
       className={
-        sessionView || isReviews(view) || view.kind === 'tasks'
+        sessionView || view.kind === 'api' || isReviews(view) || view.kind === 'tasks'
           ? 'min-w-0 flex-1 overflow-hidden'
           : logsView
             ? 'flex min-w-0 flex-1 overflow-hidden'
@@ -160,6 +161,12 @@ export function WorkspaceMain(props: {
           <Muted>Project unavailable. Choose another project from the sidebar.</Muted>
         ))}
       {view.kind === 'doctor' && <DoctorScreen doctor={props.doctor} />}
+      <KeptScreen shown={view.kind === 'api'}>
+        <ApiStudioScreen
+          projects={projects.data ?? []}
+          onSession={(id) => navigate({ kind: 'session', id })}
+        />
+      </KeptScreen>
       {/* Logs stays mounted, hidden, once visited, so it is as left when shown again. */}
       <div className={logsView ? 'flex min-w-0 flex-1 flex-col px-6 py-5' : 'hidden'}>
         <CloudLogsKeptScreen

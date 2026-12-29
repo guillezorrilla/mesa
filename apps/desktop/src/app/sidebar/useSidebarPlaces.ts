@@ -55,6 +55,7 @@ export function useSidebarPlaces(props: {
         count: pendingRuns,
       },
       place('logs', 'Cloud logs', COMMAND_ICONS.logs, { kind: 'logs' }),
+      place('api', 'API Studio', COMMAND_ICONS.api, { kind: 'api' }),
     ],
     more: [
       place('vault', 'Vault', Library, { kind: 'vault' }),

@@ -10,6 +10,10 @@ Commands:
   agents sign-in <agent>                          Sign an agent in on this Linux machine, installing it when it is not there: it prints the page to open, and reads the code the page gives from stdin (mesa machines sign-in runs it from a Mac)
   agents trust <answer>                           Answer once for all agents on this computer whether they run in your projects' folders without asking first: projects, or ask to be asked for each folder (mesa machines setup --trust runs it from a Mac)
   agents welcome <agent>                          Show an agent's own first questions, such as its terms, in this terminal until you answered them (mesa machines welcome runs it from a Mac)
+  api list                                        List this profile's API Studio workspaces and return the library with --json
+  api save                                        Save API Studio library JSON from stdin if its revision is current
+  api import                                      Preview a definition from stdin without saving it or sending requests
+  api send                                        Send one HTTP request using request and variables JSON from stdin without saving them
   archive <session> [more...]                     End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
   attach <session>                                Attach to a session's tmux window here, or in your terminal app with --app
   awake [mode]                                    Print when the app keeps the Mac awake (sessions.keepAwake), whether it wants to now, and how many sessions are working; off, on or working sets it

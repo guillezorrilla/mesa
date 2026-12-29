@@ -19,7 +19,7 @@ pub fn dispatch(command: &str, hook_output: impl std::io::Write) -> Option<ExitC
         | "statusline" | "type" | "update" | "usage" | "view" | "windows" | "worker" | "chat"
         | "awake" | "sleep" | "wait" | "init" | "attach" | "serve" | "feedback" | "host"
         | "bots" | "advisor" | "slack" | "share" | "library" | "audit" | "sign-in" | "sign-out"
-        | "company" | "machines" | "code" | "scrollback" => {
+        | "api" | "company" | "machines" | "code" | "scrollback" => {
             Some(crate::cli::commands::run(command))
         }
         "about" | "whats-new" => Some(crate::release::about::run(command)),

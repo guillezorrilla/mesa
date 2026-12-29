@@ -18,6 +18,7 @@ import { installsCommands } from './mesa/installs';
 import { machineMovesCommands } from './mesa/machineMoves';
 import { machinesCommands } from './mesa/machines';
 import { updateCommands } from './mesa/update';
+import { apiCommands } from './profile/api';
 import { decisionsCommands } from './profile/decisions';
 import { impactCommands } from './profile/impact';
 import { movesCommands } from './profile/moves';
@@ -67,6 +68,7 @@ const STOP_AFTER_MS = 180_000;
 /** Every command the app runs: its mesa argv and the type of its data. The client adds --json. */
 const COMMANDS = {
   ...aboutCommands,
+  ...apiCommands,
   ...auditCommands,
   ...movesCommands,
   ...automationsCommands,

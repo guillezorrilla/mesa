@@ -94,6 +94,26 @@
       "example": "mesa agents welcome antigravity"
     },
     {
+      "name": "api list",
+      "summary": "List this profile's API Studio workspaces and return the library with --json",
+      "example": "mesa api list --json"
+    },
+    {
+      "name": "api save",
+      "summary": "Save API Studio library JSON from stdin if its revision is current",
+      "example": "mesa api save --json < library.json"
+    },
+    {
+      "name": "api import",
+      "summary": "Preview a definition from stdin without saving it or sending requests",
+      "example": "mesa api import --json < collection.json"
+    },
+    {
+      "name": "api send",
+      "summary": "Send one HTTP request using request and variables JSON from stdin without saving them",
+      "example": "mesa api send --json < request.json"
+    },
+    {
       "name": "archive",
       "summary": "End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed",
       "args": [
