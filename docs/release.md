@@ -130,6 +130,14 @@ If a failed stable tag needs a code fix, merge the fix and wait for verified mai
 
 After publication, refresh a full clone and run `pnpm site:releases` with dependencies installed and GitHub CLI read access. Review `site/changelog.html` and `site/changelog/` for the next website update. This command makes no deployment. A regular `pnpm site` leaves the changelog alone.
 
+### Mac runner waits
+
+Run `node scripts/github/mac-waits.mjs 2026-12-24` with an authenticated GitHub CLI. Add `--json` for the same data as JSON. This reads CI, CodeQL and Release runs created since the start of that UTC date. It reads jobs for each run, so a busy week can take several minutes. Check `unreadable` before using the totals. It lists runs excluded because GitHub did not return complete data.
+
+Each row groups Mac requests by runner label, job and three-hour UTC window across days. The window starts at job creation, or at the deployment's first queued status for signing. The p50 and p90 are nearest-rank seconds for jobs that got a runner. Only confirmed acquisition failures count as lost. Skipped jobs, copied results, unfinished jobs and other cancellations are excluded.
+
+Each tag combines all its attempts in the window. For signing, approval time runs from waiting to queued, and runner time from queued to in progress or a confirmed loss. These columns total seconds across attempts. Publication time starts at the first tag push's Release run creation, the timestamp available for a lightweight tag. A dash (JSON `null`) means the measurement is unavailable, including a missing push or publication.
+
 ### Timing a hotfix
 
 Use a patch from main if everything on main can ship. Otherwise follow the [isolated hotfix guide](hotfix.md), including the first stable and protection prerequisites.
