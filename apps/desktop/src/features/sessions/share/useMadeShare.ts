@@ -1,4 +1,4 @@
-import type { ShareRow } from '@mesa/core';
+import type { SharePreview, ShareRow } from '@mesa/core';
 import { useEffect, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { shareError } from './shareWords';
@@ -17,8 +17,8 @@ export function useMadeShare(props: {
   const { share, off } = props;
   const call = useCall();
   const [link, setLink] = useState<string>();
-  /** Turns the session has now that the copy at the store does not. */
-  const [since, setSince] = useState<number>();
+  const [preview, setPreview] = useState<SharePreview>();
+  const since = preview && Math.max(0, preview.allTurns - (share.allTurns ?? preview.allTurns));
   const [doing, setDoing] = useState<'update' | 'stop'>();
   const [failure, setFailure] = useState<string>();
   useEffect(() => {
@@ -37,8 +37,10 @@ export function useMadeShare(props: {
     if (off) return;
     let current = true;
     void call('share.updatePreview', { session: share.session }).then((result) => {
-      const now = result.ok ? undefined : previewOf(result.error)?.allTurns;
-      if (current && now !== undefined) setSince(Math.max(0, now - (share.allTurns ?? now)));
+      if (!current || result.ok) return;
+      const next = previewOf(result.error);
+      setPreview(next);
+      if (!next) setFailure(shareError(result.error));
     });
     return () => {
       current = false;
@@ -49,7 +51,7 @@ export function useMadeShare(props: {
     setFailure(undefined);
     const done =
       what === 'update'
-        ? await call('share.update', { session: share.session })
+        ? await call('share.update', { session: share.session, expect: preview?.expect })
         : await call('share.remove', { share: share.id });
     if (!done.ok) setFailure(shareError(done.error));
     // A share the store no longer has is dropped by the CLI, so the list is read again either way.
@@ -57,5 +59,5 @@ export function useMadeShare(props: {
     setDoing(undefined);
     if (done.ok && what === 'stop') props.onClose();
   };
-  return { link, since, doing, failure, act };
+  return { link, since, preview, doing, failure, act };
 }

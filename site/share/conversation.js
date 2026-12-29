@@ -51,7 +51,7 @@ function turnView({ prompt, rest }) {
 const firstLine = (text) => (text.trim().split('\n')[0] || 'No words').slice(0, 90);
 
 /** The index and the turns. */
-export function conversationView(bundle) {
+export function conversationView(bundle, signal) {
   const turns = turnsOf(bundle.messages);
   const prompts = turns.flatMap(({ prompt }, at) =>
     prompt ? [{ at, text: firstLine(prompt.text) }] : [],
@@ -115,11 +115,19 @@ export function conversationView(bundle) {
     },
     { rootMargin: '1500px' },
   );
+  signal?.addEventListener('abort', () => {
+    near.disconnect();
+    seen.disconnect();
+  });
   draw(PAGE);
   if (drawn.length < turns.length) near.observe(end);
   if (prompts.length) here(prompts[0].at);
   const older = bundle.older ? [el('p', { class: 'quiet' }, 'Older turns were not shared.')] : [];
-  const main = el('main', {}, older, list, end);
+  const report = bundle.report
+    ? [el('p', { class: 'prompt' }, `Report (${bundle.report.kind}) ${bundle.report.message}`)]
+    : [];
+  const empty = turns.length ? [] : [el('p', { class: 'quiet' }, 'No transcript was available.')];
+  const main = el('main', {}, report, older, empty, list, end);
   if (prompts.length < 2) return [main];
   return [
     el('nav', { class: 'index', 'aria-label': 'Prompts' }, menu, [...buttons.values()]),

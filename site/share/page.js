@@ -38,7 +38,7 @@ function shut(title, detail, app, there) {
   page.replaceChildren(el('main', { class: 'notice', role: 'alert' }, said));
 }
 
-function continueView(share) {
+function continueView(share, crew) {
   // The app's form of the link, which names no site, so a Mesa from before mesaai.dev reads it too.
   const command = `mesa open --from-share "${share.app}"`;
   const auto = el('input', { type: 'checkbox', checked: byItself() });
@@ -47,7 +47,13 @@ function continueView(share) {
   return el(
     'section',
     { class: 'continue', id: 'continue-here', tabindex: '-1' },
-    el('h2', {}, 'Continue in your own Mesa'),
+    el(
+      'h2',
+      {},
+      crew
+        ? 'Continue from the coordinator with the whole crew as context'
+        : 'Continue in your own Mesa',
+    ),
     el(
       'p',
       {},
@@ -114,7 +120,33 @@ const view = (name, label, content) => ({
   ),
 });
 
-function draw(share, bundle, expires) {
+function draw(share, root, expires) {
+  if (!root.crew.length) return showSession(share, root, expires);
+  const sessions = [root, ...root.crew];
+  const picker = el(
+    'select',
+    { class: 'crew', 'aria-label': 'Shared session' },
+    sessions.map((item, position) =>
+      el(
+        'option',
+        { value: String(position) },
+        position
+          ? `#${position} ${item.title || item.project}${item.parent ? `, reports to #${item.parent}` : ''}`
+          : `Coordinator and ${counted(root.crew.length, 'crew session')}`,
+      ),
+    ),
+  );
+  let reading = new AbortController();
+  picker.addEventListener('change', () => {
+    reading.abort();
+    reading = new AbortController();
+    showSession(share, sessions[Number(picker.value)], expires, picker, reading.signal);
+    picker.focus();
+  });
+  showSession(share, root, expires, picker, reading.signal);
+}
+
+function showSession(share, bundle, expires, picker, signal) {
   const files = filesOf(bundle);
   const agent = [AGENTS[bundle.agent] ?? bundle.agent, bundle.model].filter(Boolean).join(', ');
   const facts = [
@@ -124,7 +156,7 @@ function draw(share, bundle, expires) {
     expires === undefined ? '' : `Link works until ${day.format(expires)}`,
     share.host ? `Kept at ${share.host}` : '',
   ].filter(Boolean);
-  const views = [view('talk', ['Conversation'], conversationView(bundle))];
+  const views = [view('talk', ['Conversation'], conversationView(bundle, signal))];
   if (files.length) {
     const label = [`Changes, ${counted(files.length, 'file')} `, counts(total(files))];
     views.push(view('changes', label, changesView(files)));
@@ -134,6 +166,7 @@ function draw(share, bundle, expires) {
     el(
       'div',
       { class: 'head' },
+      picker ?? [],
       el('h1', {}, bundle.title || 'A shared session'),
       el(
         'p',
@@ -149,7 +182,7 @@ function draw(share, bundle, expires) {
       tabList(views),
     ),
     ...views.map((v) => v.panel),
-    continueView(share),
+    continueView(share, Boolean(picker)),
   );
   continues.hidden = false;
   continues.onclick = () => {

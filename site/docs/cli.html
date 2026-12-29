@@ -3023,15 +3023,16 @@
 <p>Leave the company library: its skills go from every project of this profile</p>
 <p>Example: <code>mesa library leave</code></p>
 <h2 id="share">share</h2>
-<h3 id="mesa-share"><code>mesa share &lt;session&gt; [--out &lt;string&gt;] [--no-diff] [--last &lt;string&gt;] [--expires &lt;string&gt;] [--store &lt;string&gt;] [--audience &lt;string&gt;] [--yes]</code></h3>
-<p>Share a redacted copy of a session by link, sealed so only the link opens it, or into a file</p>
+<h3 id="mesa-share"><code>mesa share &lt;session&gt; [--out &lt;string&gt;] [--no-diff] [--last &lt;string&gt;] [--expires &lt;string&gt;] [--store &lt;string&gt;] [--audience &lt;string&gt;] [--expect &lt;string&gt;] [--yes]</code></h3>
+<p>Share a redacted copy of a session and its crew by sealed link or file</p>
 <ul>
 <li><code>--out &lt;string&gt;</code>: Seal it into this new file instead, and print its key</li>
-<li><code>--no-diff</code>: Leave the session's diff out</li>
-<li><code>--last &lt;string&gt;</code>: Only the newest turns, this many: what you said, each with all that followed</li>
+<li><code>--no-diff</code>: Leave all session diffs out</li>
+<li><code>--last &lt;string&gt;</code>: Only this many newest turns from each session</li>
 <li><code>--expires &lt;string&gt;</code>: Days until the link opens nothing, 1 to 30, or to 7 in your own bucket (default 7)</li>
 <li><code>--store &lt;string&gt;</code>: mesa for Mesa's store, or own for your bucket (default: the profile's choice)</li>
 <li><code>--audience &lt;string&gt;</code>: company for the people of your company alone, or link for anyone with the link (default: company where this Mac has a company key)</li>
+<li><code>--expect &lt;string&gt;</code>: With --yes, confirm the crew IDs shown in the preview, separated by commas</li>
 <li><code>--yes</code>: Send it without asking</li>
 </ul>
 <p>Example: <code>mesa share a1b2c3d4 --no-diff</code></p>
@@ -3102,12 +3103,13 @@
 <h3 id="mesa-share-store-use"><code>mesa share store use &lt;store&gt;</code></h3>
 <p>Send new shares to Mesa's store or to your own bucket</p>
 <p>Example: <code>mesa share store use own</code></p>
-<h3 id="mesa-share-update"><code>mesa share update &lt;session&gt; [--no-diff] [--last &lt;string&gt;] [--expires &lt;string&gt;] [--yes]</code></h3>
-<p>Send a shared session as it is now, under the same link</p>
+<h3 id="mesa-share-update"><code>mesa share update &lt;session&gt; [--no-diff] [--last &lt;string&gt;] [--expires &lt;string&gt;] [--expect &lt;string&gt;] [--yes]</code></h3>
+<p>Update a shared session and its crew under the same link</p>
 <ul>
-<li><code>--no-diff</code>: Leave the session's diff out; what was left out of the share stays out</li>
-<li><code>--last &lt;string&gt;</code>: Only the newest turns, this many: what you said, each with all that followed</li>
+<li><code>--no-diff</code>: Leave all session diffs out; what was left out of the share stays out</li>
+<li><code>--last &lt;string&gt;</code>: Only this many newest turns from each session</li>
 <li><code>--expires &lt;string&gt;</code>: Days from now until the link opens nothing, 1 to 30 (default: as it was shared); not for a share in your own bucket, whose link ends when it was made to</li>
+<li><code>--expect &lt;string&gt;</code>: With --yes, confirm the crew IDs shown in the preview, separated by commas</li>
 <li><code>--yes</code>: Send it without asking</li>
 </ul>
 <p>Example: <code>mesa share update a1b2c3d4</code></p>

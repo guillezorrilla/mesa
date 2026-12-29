@@ -9,7 +9,7 @@ use crate::shared::formats::schema::*;
 use crate::shared::text::untrusted::short;
 
 /// The fields a reader takes; any other is dropped.
-fn schema() -> S {
+fn schema(child: bool) -> S {
     let or_null = |s| Nullable(Box::new(s));
     let count = || int(0.0, 9_007_199_254_740_991.0);
     let step = Strip(vec![("line", text()), ("status", text())]);
@@ -35,7 +35,7 @@ fn schema() -> S {
         ("files", list(file())),
         ("patch", text()),
     ]);
-    Strip(vec![
+    let mut fields = vec![
         ("version", Any),
         ("title", text()),
         ("project", text()),
@@ -48,7 +48,17 @@ fn schema() -> S {
         ("older", Bool),
         ("messages", list(message)),
         ("diff", or_null(diff)),
-    ])
+    ];
+    if child {
+        fields.push(("parent", count()));
+        fields.push((
+            "report",
+            opt(Strip(vec![("kind", text()), ("message", text())])),
+        ));
+    } else {
+        fields.push(("crew", opt(list(schema(true)))));
+    }
+    Strip(fields)
 }
 
 /// The bundle in `plain`, an opened share's bytes: anyone may have written it.
@@ -63,19 +73,37 @@ pub(super) fn read(plain: &[u8]) -> Result<Value, Failure> {
     if value["version"] != VERSION {
         return Err(broken());
     }
-    let mut bundle = parse(&schema(), Some(&value))
+    let mut bundle = parse(&schema(false), Some(&value))
         .flatten()
         .ok_or_else(broken)?;
-    // An address is only ever one Mesa could have written.
-    let address = bundle["repository"].as_str();
-    let address = address.filter(|a| crate::git::remote::is_address(a));
-    bundle["repository"] = json!(address);
-    let messages = bundle["messages"].as_array().map_or(&[][..], Vec::as_slice);
-    bundle["turns"] = json!(turns(messages));
+    normalize(&mut bundle);
+    for (index, child) in bundle
+        .get_mut("crew")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        if child["version"] != VERSION || child["parent"].as_u64().is_none_or(|p| p > index as u64)
+        {
+            return Err(broken());
+        }
+        normalize(child);
+    }
+    // Only the selected session's patch can be applied.
     if bundle["diff"].is_object() {
         bundle["diff"]["files"] = json!(told(&bundle["diff"]));
     }
     Ok(bundle)
+}
+
+fn normalize(bundle: &mut Value) {
+    let address = bundle["repository"]
+        .as_str()
+        .filter(|a| crate::git::remote::is_address(a));
+    bundle["repository"] = json!(address);
+    let messages = bundle["messages"].as_array().map_or(&[][..], Vec::as_slice);
+    bundle["turns"] = json!(turns(messages));
 }
 
 /// The files of a diff someone else wrote: those its patch really changes, then the ones it says
@@ -103,7 +131,7 @@ pub(in crate::sessions::share) fn summary(bundle: &Value) -> Value {
                 "leftOut": f["leftOut"] == true})
         })
         .collect();
-    json!({
+    let mut summary = json!({
         "title": line(&bundle["title"]),
         "project": line(&bundle["project"]),
         "agent": line(&bundle["agent"]),
@@ -112,7 +140,11 @@ pub(in crate::sessions::share) fn summary(bundle: &Value) -> Value {
         "older": bundle["older"],
         "files": files,
         "patch": bundle["diff"]["patch"].as_str().is_some_and(|p| !p.is_empty()),
-    })
+    });
+    if let Some(crew) = bundle["crew"].as_array() {
+        summary["crewCount"] = json!(crew.len());
+    }
+    summary
 }
 
 /// The conversation of a share a session goes on from, for its person to read; its patch stays out,
@@ -125,6 +157,19 @@ pub(super) fn shown(bundle: &Value, applied: bool) -> Value {
     shown["added"] = json!(added);
     shown["removed"] = json!(removed);
     shown["applied"] = json!(applied);
+    if let Some(crew) = bundle["crew"].as_array() {
+        shown["crew"] = crew
+            .iter()
+            .map(|child| {
+                let mut member = summary(child);
+                member["parent"] = child["parent"].clone();
+                member["report"] = child["report"].clone();
+                member["messages"] = child["messages"].clone();
+                member["changes"] = child["diff"]["patch"].clone();
+                member
+            })
+            .collect();
+    }
     shown
 }
 

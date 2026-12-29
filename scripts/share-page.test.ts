@@ -381,3 +381,17 @@ test("the pages run and fetch only what is Mesa's, by header and by tag", () => 
       /innerHTML|insertAdjacentHTML|document\.write|eval\(/,
     );
 });
+
+test('a share keeps crew conversations separate and checks their parent links', async () => {
+  const { bundle } = await load('open.js');
+  const report = { kind: 'done', message: 'Repaired', details: '/private/notes' };
+  const child = { ...BUNDLE, parent: 0, title: 'Check the rope', report, crew: [BUNDLE] };
+  const read = (parent: number) =>
+    bundle(JSON.stringify({ ...BUNDLE, crew: [child, { ...child, parent }] }));
+  const opened = read(1);
+  expect(opened.title).toBe('Mend the net');
+  expect(opened.crew[1].parent).toBe(1);
+  expect(opened.crew[0].report).toEqual({ kind: 'done', message: 'Repaired' });
+  expect(opened.crew[0]).not.toHaveProperty('crew');
+  expect(() => read(2)).toThrow('cannot be read');
+});

@@ -461,3 +461,32 @@ fn a_shared_session_swaps_only_to_an_agent_mesa_can_tell() {
     let said = refused(&live, &["swap", id, "codex"], 7);
     assert!(said.contains("would not be told of the share"), "{said}");
 }
+
+#[test]
+fn updating_a_link_shows_the_crew_as_context_in_one_session() {
+    let (theirs, store, url) = shared(&["--no-diff"]);
+    let root: Value =
+        serde_json::from_str(&theirs.read(&format!(".mesa/default/sessions/{ID}.json"))).unwrap();
+    theirs.session(
+        "ropetest",
+        json!({"name":"Check the rope","parent":ID,"agentSessionId":root["agentSessionId"]}),
+    );
+    let update = ["share", "update", ID, "--yes", "--json"];
+    let preview = theirs.said(&update, "", &store.env());
+    assert_eq!(preview["error"]["details"]["expect"], "ropetest");
+    let updated = theirs.json(
+        &[&update[..], &["--expect=ropetest"]].concat(),
+        &store.env(),
+    );
+    assert_eq!(updated["data"]["url"], url);
+    assert_eq!(updated["data"]["crewCount"], 1);
+    let live = other_mac();
+    let started = opened(&live, &store, &url, &[]);
+    let session = started["data"]["id"].as_str().unwrap();
+    let shown = live.json(&["share", "show", session, "--json"], &[]);
+    let member = &shown["data"]["crew"][0];
+    assert_eq!(member["title"], "Check the rope");
+    assert_eq!(member["messages"][2]["text"], "It is lit.");
+    assert!(member["changes"].is_null());
+    assert_eq!(sessions_of(&live), 1);
+}

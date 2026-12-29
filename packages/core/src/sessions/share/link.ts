@@ -20,6 +20,7 @@ export const isAppShareLink = (url: string): boolean => url.startsWith('mesa:') 
 
 /** What `mesa share read --summary` prints: another person's words, each cut to one line. */
 export type SharedSummary = {
+  crewCount?: number;
   title: string | null;
   project: string | null;
   agent: string | null;
@@ -52,14 +53,23 @@ export type SharedMessage = {
 };
 
 /** What `mesa share show` prints: the shared conversation a session here goes on from. */
-export type SharedConversation = Pick<
-  SharedSummary,
-  'title' | 'project' | 'agent' | 'model' | 'turns' | 'older' | 'files' | 'patch'
-> & {
+export type SharedConversation = SharedTalk & {
+  /** Parent zero is the selected session. Other parents are numbered from one. */
+  crew?: (SharedTalk & {
+    parent: number;
+    report: { kind: string; message: string } | null;
+    changes: string | null;
+  })[];
   startedAt: string | null;
-  messages: SharedMessage[];
   added: number;
   removed: number;
   /** Its changes went into the session's worktree as it started. */
   applied: boolean;
+};
+
+type SharedTalk = Pick<
+  SharedSummary,
+  'title' | 'project' | 'agent' | 'model' | 'turns' | 'older' | 'files' | 'patch'
+> & {
+  messages: SharedMessage[];
 };

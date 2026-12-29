@@ -64,6 +64,9 @@ export function shareError(error: CommandError): string {
   const again =
     typeof resetsAt === 'string' ? `Try again after ${hour(resetsAt)}` : 'Try again later';
   switch (reason) {
+    case 'not_agreed':
+    case 'crew_changed':
+      return 'The crew changed. Review the updated list before sharing.';
     case 'too_large':
       return `${
         typeof bytes === 'number' && typeof maxBytes === 'number'
