@@ -44,20 +44,40 @@ pub struct Source {
 
 impl Source {
     // The ranker may have been in flight while a note was edited or moved.
-    pub(super) fn current(&self, vault: &str) -> Option<bool> {
+    pub(super) fn current_for(
+        &self,
+        call: &crate::cli::dispatch::Call,
+        session: &Record,
+        vault: &str,
+    ) -> Option<bool> {
+        let file = crate::profile::context::path_of(call, "config");
+        let config = crate::profile::config::load(Path::new(&file))??;
+        let live = super::scope::binding(call, session.get("id")?.as_str())?.ok()?;
+        if config["vault"] != vault
+            || live.get("project") != session.get("project")
+            || live.get("agentSessionId") != session.get("agentSessionId")
+        {
+            return Some(false);
+        }
         let path = self.id.strip_prefix(NOTE)?;
-        if crate::vault::save::scope(vault, path) != Some(Ok(true))
+        if crate::vault::scope::out_of_scope(vault, path)?.0.is_some()
             || !list::exact_path(vault, path)
         {
             return Some(false);
         }
         let file = Path::new(vault).join(path);
+        let meta = std::fs::metadata(&file).ok()?;
+        if !meta.is_file() {
+            return Some(false);
+        }
+        let ms = crate::usage::service::mtime_ms(&meta)?;
+        if self.modified != crate::shared::state::iso(ms.round() as i64) {
+            return Some(false);
+        }
         let text = std::fs::read_to_string(&file).ok()?;
-        let ms = crate::usage::service::mtime_ms(&std::fs::metadata(file).ok()?)?;
         let (fields, _) = crate::vault::reading::note::parse_note(&text)?;
         Some(
-            self.modified == crate::shared::state::iso(ms.round() as i64)
-                && self.digest == sha256(text.as_bytes())
+            self.digest == sha256(text.as_bytes())
                 && crate::vault::tidy::supersede::replaced_by(vault, &fields).is_none(),
         )
     }
@@ -138,20 +158,21 @@ pub fn sources_of(
         candidates.push_str(term);
     }
     let hits = search::paths(vault, &items, &candidates);
-    // Additional terms must not reorder or displace exact hits.
-    #[cfg(debug_assertions)]
-    let hits = if call.name == "hook" && !pairs.is_empty() {
-        let mut original = search::paths(vault, &items, query);
-        original.extend(hits);
-        original
-    } else {
-        hits
-    };
     let listed = overview["decisions"]
         .as_array()?
         .iter()
         .chain(overview["notes"].as_array()?)
         .filter_map(|item| item["path"].as_str());
+    // The trial keeps even exact hits found only through the project overview ahead of new hits.
+    #[cfg(debug_assertions)]
+    let hits = if call.name == "hook" && !pairs.is_empty() {
+        let mut original = search::paths(vault, &items, query);
+        original.extend(listed.clone());
+        original.extend(hits);
+        original
+    } else {
+        hits
+    };
     let mut related = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut sources = Vec::new();
@@ -219,7 +240,11 @@ pub fn sources_of(
             &mut sources
         };
         target.push(Source {
-            digest: sha256(text.as_bytes()),
+            digest: if call.name == "hook" {
+                sha256(text.as_bytes())
+            } else {
+                String::new()
+            },
             related: explanation,
             id: format!("{NOTE}{path}"),
             title,

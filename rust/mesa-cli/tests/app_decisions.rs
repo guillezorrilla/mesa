@@ -468,7 +468,8 @@ fn automatic_recall_compares_related_candidates() {
         ("one01855", "current", pair),
         ("two01855", "related", pair),
         ("nil11855", "related", ""),
-        ("err01855", "related", "invalid"),
+        ("err01855", "related", "error"),
+        ("lag01855", "related", "timeout"),
     ] {
         let out = hook(id, arm, words, goal);
         assert!(out.contains("note:wiki/direct.md:6"), "{out}");

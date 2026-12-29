@@ -9,10 +9,14 @@ pub(super) fn trial(words: &[String]) -> Vec<(String, String)> {
     let words = words.to_vec();
     let (tx, rx) = std::sync::mpsc::channel();
     let _ = std::thread::Builder::new().spawn(move || {
-        let pairs = if std::env::var("MESA_TEST_NEIGHBOR").as_deref() == Ok("system") {
-            system_neighbors(&words)
-        } else {
-            neighbors(&words)
+        let pairs = match std::env::var("MESA_TEST_NEIGHBOR").as_deref() {
+            Ok("system") => system_neighbors(&words),
+            Ok("timeout") => {
+                std::thread::sleep(Duration::from_secs(1));
+                Vec::new()
+            }
+            Ok("error") => return,
+            _ => neighbors(&words),
         };
         let _ = tx.send(pairs);
     });
