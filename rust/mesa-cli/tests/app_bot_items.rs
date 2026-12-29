@@ -486,10 +486,7 @@ fn a_monitor_delivery_identifies_older_findings_until_the_next_message() {
     let at = "2026-01-01T10:01:00.000Z";
     let mut past = run.clone();
     past["trigger"] = json!({"kind": "manual", "at": at, "value":"manual"});
-    past["rule"]
-        .as_object_mut()
-        .unwrap()
-        .shift_remove("project");
+    past["startedAt"] = json!(at);
     past["endedAt"] = json!("2026-01-01T10:01:01.000Z");
     past["result"] = json!({"session":"home0001","at":at,"home":"started"});
     live.write(
@@ -500,12 +497,13 @@ fn a_monitor_delivery_identifies_older_findings_until_the_next_message() {
     live.session("home0001", json!({"bot":"scout","events":[sent]}));
     let old = add(&live, "Older check", &[], &inside("home0001"));
     assert_eq!(old["group"], "findings", "{old} {run}");
-    let delayed = json!({"type":"send","at":"2026-01-01T10:02:00.000Z","chars":776});
+    // The 1.6.6 manual Jenkins prompt for lantern-cove was 781 characters.
+    let delayed = json!({"type":"send","at":"2026-01-01T10:02:00.000Z","chars":781});
     live.session("home0001", json!({"bot":"scout","events":[delayed]}));
     assert_eq!(items(&live)["findings"].as_array().unwrap().len(), 2);
     let ready = mesa(&live, &["tasks", "--ready"], &[]);
     assert_eq!(ready["tasks"], json!([]));
-    let next = json!({"type":"send","at":"2026-01-01T10:03:00.000Z","chars":776});
+    let next = json!({"type":"send","at":"2026-01-01T10:03:00.000Z","chars":781});
     live.session("home0001", json!({"bot":"scout","events":[delayed, next]}));
     let work = add(&live, "Independent work", &[], &inside("home0001"));
     assert_eq!(work["group"], "planned");
