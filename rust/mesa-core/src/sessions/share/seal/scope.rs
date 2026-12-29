@@ -3,7 +3,7 @@
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::formats::js_json::str_of;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -12,6 +12,30 @@ pub(in crate::sessions::share) struct Scope {
     pub crew: Vec<(Value, usize)>,
     pub pinned: Option<String>,
     pub expected: String,
+}
+
+impl Scope {
+    fn records(&self) -> impl Iterator<Item = &Value> {
+        std::iter::once(&self.root).chain(self.crew.iter().map(|(r, _)| r))
+    }
+
+    pub(super) fn check_privacy(&self, call: &Call) -> Result<(), Failure> {
+        let sessions = crate::profile::context::path_of(call, "sessions");
+        let dir = Path::new(&sessions);
+        for record in self.records() {
+            if crate::sessions::record::privacy::private(
+                dir,
+                record.as_object().expect("a session"),
+            ) || crate::sessions::record::privacy::protected(dir, str_of(record, "id"))
+            {
+                return Err(Failure::usage(format!(
+                    "session {} received private task decisions and cannot be shared",
+                    str_of(record, "id")
+                )));
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(in crate::sessions::share) fn scope(call: &Call, id: &str) -> Result<Scope, Failure> {
@@ -52,21 +76,21 @@ pub(in crate::sessions::share) fn scope(call: &Call, id: &str) -> Result<Scope, 
     if let Some(given) = call.values.value("expect")
         && given != expected
     {
-        return Err(Failure::usage("the crew changed, review the share again"));
+        return Err(Failure::usage("the crew changed, review the share again")
+            .with(json!({"reason":"crew_changed"})));
     }
+    let mut scope = Scope {
+        root,
+        crew,
+        pinned: None,
+        expected,
+    };
+    scope.check_privacy(call)?;
     let registry = crate::profile::context::path_of(call, "registry");
     let registry = crate::projects::registry::registry_read(Path::new(&registry))?;
     let mut pinned = None;
     let mut checked = HashSet::new();
-    for record in std::iter::once(&root).chain(crew.iter().map(|(r, _)| r)) {
-        if crate::sessions::record::privacy::private(dir, record.as_object().expect("a session"))
-            || crate::sessions::record::privacy::protected(dir, str_of(record, "id"))
-        {
-            return Err(Failure::usage(format!(
-                "session {} received private task decisions and cannot be shared",
-                str_of(record, "id")
-            )));
-        }
+    for record in scope.records() {
         let additional = record.get("additional").and_then(Value::as_array);
         let additional = additional.into_iter().flatten().map(|a| &a["project"]);
         for name in record.get("project").into_iter().chain(additional) {
@@ -94,10 +118,6 @@ pub(in crate::sessions::share) fn scope(call: &Call, id: &str) -> Result<Scope, 
             }
         }
     }
-    Ok(Scope {
-        root,
-        crew,
-        pinned,
-        expected,
-    })
+    scope.pinned = pinned;
+    Ok(scope)
 }

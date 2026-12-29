@@ -333,22 +333,50 @@ test('another session chosen while it is open is the one that is shared', async 
 });
 
 test('Share names the crew and confirms exactly the sessions previewed', async () => {
+  let changed = false;
   const { byTestId, sent } = await dialog({
+    make: () => {
+      if (changed) return;
+      changed = true;
+      return failure('crew changed', 'usage', { reason: 'crew_changed' });
+    },
     preview: () =>
-      preview({
-        crew: [
-          { title: 'Wick', project: 'cove', repository: null, parent: 0, turns: 2 },
-          {
-            title: 'Flame',
-            project: 'lamp',
-            repository: 'example.org/team/lamp',
-            parent: 1,
-            turns: 1,
-          },
-        ],
-        expect: 'wicktest,subcheck',
-        maxTurns: 3,
-      }),
+      changed
+        ? preview({
+            expect: 'wicktest',
+            crew: [
+              {
+                title: 'Wick',
+                project: 'cove',
+                repository: null,
+                parent: 0,
+                turns: 2,
+                hasReport: true,
+              },
+            ],
+          })
+        : preview({
+            crew: [
+              {
+                title: 'Wick',
+                project: 'cove',
+                repository: null,
+                parent: 0,
+                turns: 2,
+                hasReport: true,
+              },
+              {
+                title: 'Flame',
+                project: 'lamp',
+                repository: 'example.org/team/lamp',
+                parent: 1,
+                hasReport: false,
+                turns: 1,
+              },
+            ],
+            expect: 'wicktest,subcheck',
+            maxTurns: 3,
+          }),
   });
   const leaves = byTestId('share-leaves')[0]?.textContent;
   expect(leaves).toContain('Crew, 2 sessions');
@@ -357,4 +385,9 @@ test('Share names the crew and confirms exactly the sessions previewed', async (
   expect(sent()).toEqual([]);
   await click(byTestId('share-submit')[0]);
   expect(sent()[0]).toContain('--expect=wicktest,subcheck');
+  expect(sent()).toHaveLength(1);
+  expect(byTestId('share-leaves')[0]?.textContent).toContain('Wick (cove), 2 turns, latest report');
+  expect(byTestId('share-leaves')[0]?.textContent).not.toContain('Flame');
+  await click(byTestId('share-submit')[0]);
+  expect(sent()[1]).toContain('--expect=wicktest');
 });

@@ -76,16 +76,18 @@ export function SharedDialog(props: {
             <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="text-sm">
-                  {since
-                    ? `${counted(since, 'turn')} since you shared`
-                    : 'No new turns since you shared'}
+                  {share.crewCount || preview?.crew
+                    ? `Update includes ${counted(preview?.turns ?? 0, 'turn')} in total`
+                    : since
+                      ? `${counted(since, 'turn')} since you shared`
+                      : 'No new turns since you shared'}
                 </p>
                 <Muted size="xs">The link shows the session as it was then.</Muted>
                 {preview?.crew && (
                   <>
                     <p className="mt-2 text-sm">
-                      Update includes {counted(preview.crew.length, 'crew session')} with
-                      conversations, steps, reports{share.diff ? ' and diffs' : ''}.
+                      {counted(preview.crew.length, 'crew session')} with conversations, steps,
+                      reports{share.diff ? ' and diffs' : ''}.
                     </p>
                     <CrewPreview crew={preview.crew} />
                   </>

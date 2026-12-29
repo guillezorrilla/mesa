@@ -1,6 +1,5 @@
 //! One flat list of conversations, so a reader never has to recurse into untrusted data.
 
-use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -22,11 +21,9 @@ pub(super) fn make(call: &Call, scope: &Scope, parts: &Parts) -> Result<Made, Ex
     if scope.crew.is_empty() {
         return Ok(made);
     }
-    let file = crate::profile::context::path_of(call, "reports");
-    let reports = crate::reports::ledger::read(Path::new(&file))
-        .and_then(Result::ok)
+    let (reports, _) = crate::sessions::board::crew_news::crew_reports(call)
         .ok_or_else(|| Failure::usage("cannot read the crew's reports").answer(call.json))?
-        .unwrap_or_default();
+        .map_err(|failure| failure.answer(call.json))?;
     let mut crew = Vec::new();
     let mut bytes = made.bundle.to_string().len();
     let mut warnings = Vec::from_iter(made.warning.take());
@@ -35,10 +32,9 @@ pub(super) fn make(call: &Call, scope: &Scope, parts: &Parts) -> Result<Made, Ex
         let mut session = child.bundle;
         session["parent"] = json!(parent);
         let id = str_of(record, "id");
-        let report = reports["latest"]
-            .get(id)
-            .unwrap_or(&reports["explicit"][id]);
-        if let Some(message) = report["message"].as_str() {
+        if let Some(report) = reports.get(id)
+            && let Some(message) = report["message"].as_str()
+        {
             session["report"] = json!({"kind":report["kind"], "message":clean.cut(message)});
         }
         if let Some(warning) = child.warning {

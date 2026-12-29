@@ -87,7 +87,14 @@ impl Sealed {
             } else {
                 counted(turns as usize, "turn")
             };
-            notes.push_str(&format!("\nCrew: {title} ({project}), {talk} {repository}"));
+            let report = if child["report"].is_object() {
+                ", latest report"
+            } else {
+                ""
+            };
+            notes.push_str(&format!(
+                "\nCrew: {title} ({project}), {talk}{report} {repository}"
+            ));
         }
         notes
     }
@@ -108,7 +115,7 @@ impl Sealed {
             data["crewCount"] = json!(self.crew().len());
             data["maxTurns"] = json!(self.made.max_turns);
             data["crew"] = self.crew().iter().map(|s|json!({
-                "title":s["title"],"project":s["project"],"repository":s["repository"],"turns":s["turns"],"parent":s["parent"]
+                "title":s["title"],"project":s["project"],"repository":s["repository"],"turns":s["turns"],"parent":s["parent"], "hasReport":s["report"].is_object()
             })).collect();
         }
         if let Some(warning) = &self.made.warning {
@@ -142,6 +149,8 @@ pub(in crate::sessions::share) fn sealed(
 ) -> Result<Sealed, ExitCode> {
     let refuse = |failure: Failure| failure.answer(call.json);
     let made = super::crew::make(call, scope, parts)?;
+    // A worker can receive private context while another transcript is being collected.
+    scope.check_privacy(call).map_err(refuse)?;
     let plain = made.bundle.to_string();
     let bytes = audience.seal(key, plain.as_bytes()).map_err(refuse)?;
     // The store is asked only about a share that Mesa's own would not take.

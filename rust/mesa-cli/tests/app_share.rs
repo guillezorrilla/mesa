@@ -494,7 +494,10 @@ fn sharing_a_coordinator_includes_only_its_current_crew() {
     assert!(markdown.contains("Crew member 2, reporting to crew member 1"));
     assert!(markdown.contains("Report (done): Checked ***"));
     let preview = live.said(&["share", ID, "--json"], "", &[]);
-    assert_eq!(preview["error"]["details"]["expect"], "wicktest,subcheck");
+    let details = &preview["error"]["details"];
+    assert_eq!(details["expect"], "wicktest,subcheck");
+    assert_eq!(details["crew"][1]["hasReport"], true);
+    assert!(!details.to_string().contains("Checked"));
     let small = sealed(&live, "small.share", &["--no-diff", "--last", "1"]);
     assert_eq!(small["turns"], 3);
     let limited = read(&live, "small.share", &small["key"]);
@@ -508,4 +511,11 @@ fn sharing_a_coordinator_includes_only_its_current_crew() {
     let why = refused(&live, &["share", ID, "--out", "private.share"], 2);
     assert!(why.contains("private task decisions"), "{why}");
     assert!(!live.cwd.join("private.share").exists());
+    live.session("subcheck", json!({"parent":"wicktest","project":"my-app"}));
+    live.write("code/my-app/mesa.yaml", "name: my-app\nsharing: false\n");
+    let blocked = refused(&live, &["share", ID, "--out", "blocked.share"], 2);
+    assert!(
+        blocked.contains("project my-app keeps its sessions unshared"),
+        "{blocked}"
+    );
 }

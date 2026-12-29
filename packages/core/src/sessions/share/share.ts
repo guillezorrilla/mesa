@@ -26,6 +26,7 @@ export type SharePreview = Holds & {
     repository: string | null;
     turns: number;
     parent: number;
+    hasReport: boolean;
   }[];
   /** The largest conversation, for the per-session limit. */
   maxTurns?: number;

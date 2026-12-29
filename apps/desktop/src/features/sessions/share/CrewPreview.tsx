@@ -10,6 +10,7 @@ export function CrewPreview({ crew }: { crew: NonNullable<SharePreview['crew']> 
         <li key={index}>
           {member.title} ({member.repository ?? member.project}),{' '}
           {member.turns ? counted(member.turns, 'turn') : 'no transcript'}
+          {member.hasReport && ', latest report'}
           {member.parent > 0 && `, reports to #${member.parent}`}
         </li>
       ))}
