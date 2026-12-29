@@ -76,6 +76,8 @@ async function readRun(run, get) {
     if (cancelled && !(await lost(job, get))) continue;
     if (!cancelled && !job.runner_id) continue;
     if (job.name !== 'release') {
+      if (!job.created_at || (!cancelled && !job.started_at))
+        throw Error(`Missing runner times for job ${job.id}`);
       macs.push({
         label,
         job: job.name,

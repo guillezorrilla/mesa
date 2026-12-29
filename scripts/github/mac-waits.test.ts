@@ -69,7 +69,7 @@ esac
 
 it('counts real Mac requests by label, job and UTC window, retaining partial results on read errors', () => {
   const run = command({
-    'actions/workflows/ci.yml/runs': runs({ id: 1 }, { id: 2 }, { id: 3 }),
+    'actions/workflows/ci.yml/runs': runs({ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }),
     'actions/runs/1/jobs?filter=all': jobs(
       native,
       lost,
@@ -90,6 +90,12 @@ it('counts real Mac requests by label, job and UTC window, retaining partial res
       },
     ),
     'actions/runs/2/jobs?filter=all': jobs({ ...lost, id: 99 }),
+    'actions/runs/4/jobs?filter=all': jobs({
+      ...native,
+      id: 10,
+      conclusion: 'failure',
+      started_at: null,
+    }),
     'check-runs/2/annotations': shortage,
     'check-runs/5/annotations': [
       [{ message: 'Canceling since a higher priority waiting request exists' }],
@@ -118,7 +124,7 @@ it('counts real Mac requests by label, job and UTC window, retaining partial res
       p90Seconds: 40,
     },
   ]);
-  expect(data.unreadable.map(({ run }: { run: number }) => run)).toEqual([2, 3]);
+  expect(data.unreadable.map(({ run }: { run: number }) => run)).toEqual([2, 3, 4]);
   const text = run(day).stdout;
   expect(text).toContain('macos-latest\tnative\t00-03\t3\t1\t4\t40');
   expect(text).toContain('unreadable');
@@ -133,11 +139,12 @@ it('pairs each signing job with its deployment and counts approvals once across 
   });
   const run = command({
     'actions/workflows/release.yml/runs': runs(
-      { ...release, id: 4, run_attempt: 1 },
+      { ...release, id: 4, event: 'workflow_dispatch', run_attempt: 1 },
       { ...release, id: 5, event: 'workflow_dispatch', run_attempt: 1 },
       { ...release, id: 6, event: 'workflow_dispatch', run_attempt: 1 },
       { ...release, id: 7, head_branch: 'version-update', run_attempt: 1 },
       { ...release, id: 8, head_branch: 'v1.0.0', run_attempt: 1 },
+      { ...release, id: 9, run_attempt: 1 },
     ),
     'actions/runs/4/jobs?filter=all': [
       { total_count: 2, jobs: [{ ...lost, name: 'release' }] },
@@ -154,6 +161,7 @@ it('pairs each signing job with its deployment and counts approvals once across 
     }),
     'actions/runs/7/jobs?filter=all': jobs(),
     'actions/runs/8/jobs?filter=all': jobs(),
+    'actions/runs/9/jobs?filter=all': jobs(),
     'check-runs/2/annotations': shortage,
     'deployments?environment=release&sha=abc': [
       [
@@ -188,7 +196,7 @@ it('pairs each signing job with its deployment and counts approvals once across 
   expect(data.releases).toEqual([
     {
       tag,
-      attempts: 3,
+      attempts: 4,
       approvals: 2,
       approvalSeconds: 180,
       runnerSeconds: 907,

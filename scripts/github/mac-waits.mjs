@@ -31,8 +31,9 @@ function byQueue(macs) {
 function byRelease(runs, published) {
   const releases = runs.filter((run) => {
     if (run.name !== 'Release') return false;
-    // On dispatch only prepare proves that the workflow ran from a tag and not a branch.
-    if (run.event === 'workflow_dispatch' && !run.prepared) return false;
+    // Older tags predate prepare. Their protected deployment also proves the ref.
+    if (run.event === 'workflow_dispatch' && !run.prepared && !run.macs?.some((mac) => mac.waiting))
+      return false;
     try {
       parseTag(run.head_branch);
       return true;
