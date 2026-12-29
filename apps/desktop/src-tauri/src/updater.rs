@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, Url};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub use state::Trigger;
@@ -199,6 +200,31 @@ pub fn start(app: &AppHandle) {
 #[tauri::command]
 pub fn update_status(updates: tauri::State<'_, Updates>) -> Status {
     updates.read(|state| state.status.clone())
+}
+
+/// The native menu has no status line. The updater dialog already covers downloads and revocations.
+pub async fn check_from_menu(app: AppHandle) {
+    update_check(app.clone()).await;
+    let status = update_status(app.state());
+    if status.revoked.is_some() {
+        return;
+    }
+    let (message, kind) = match status.phase {
+        state::Phase::UpToDate => ("Mesa is up to date.", MessageDialogKind::Info),
+        state::Phase::Failed => (
+            status
+                .message
+                .as_deref()
+                .unwrap_or("The update check failed."),
+            MessageDialogKind::Warning,
+        ),
+        _ => return,
+    };
+    app.dialog()
+        .message(message)
+        .title("Check for Updates")
+        .kind(kind)
+        .show(|_| {});
 }
 
 #[tauri::command]

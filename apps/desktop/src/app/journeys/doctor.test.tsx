@@ -60,6 +60,21 @@ test('Doctor shows stale and missing hooks on the collapsed agent rows without r
   expect(calls.some((args) => args.includes('diagnostics'))).toBe(false);
 });
 
+test('an unreadable hooks file keeps individual Doctor warnings visible', async () => {
+  const { bridge } = fakeBridge({
+    doctor: () =>
+      envelope(
+        report([
+          { name: 'codex hooks Stop', status: 'warn', ok: false, hint: 'Trust the Stop hook' },
+        ]),
+      ),
+    'hooks status': () => failure('Settings could not be read', 'internal'),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await openMore('doctor');
+  expect(byTestId('doctor-panel')[0]?.textContent).toContain('Trust the Stop hook');
+});
+
 test('Doctor shows installed versions with tested versions in the details', async () => {
   const claude: Check = { name: 'claude', ok: true, status: 'ok', version: '2.1.358', hint: '' };
   const { bridge } = fakeBridge({ doctor: () => envelope(report([check('3.7c'), claude])) });

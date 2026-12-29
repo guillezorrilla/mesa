@@ -1571,7 +1571,10 @@ test('a session and its project page keep the same live session and expand the g
   await click(byTestId('sidebar-project')[0]);
   expect(byTestId('project-workspace')).toHaveLength(1);
   expect(byTestId('project-active-session')).toHaveLength(2);
-  expect(byTestId('project-workspace')[0]?.textContent).toContain('finished');
+  const history = byTestId('project-recent-session')[0]?.textContent;
+  expect(history).toContain('Claude Code session');
+  expect(history).toContain('failed');
+  expect(history).not.toContain('finished');
   expect(byTestId('project-active-session')[1]?.getAttribute('aria-label')).toContain('queuedone');
   expect(
     byTestId('project-active-session')[0]?.querySelector('[data-state="waiting-permission"]'),

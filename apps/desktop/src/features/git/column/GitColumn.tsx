@@ -37,7 +37,7 @@ export function GitColumn(props: {
   /** Shows the whole diff, with its keys. */
   all?: { shortcut: string; show: () => void };
   /** Shows the pull request's checks. */
-  onChecks: () => void;
+  onChecks: (number: number) => void;
 }) {
   const { target, onOpenFile, all } = props;
   const { column } = props;
@@ -60,26 +60,27 @@ export function GitColumn(props: {
     if (file) onOpenFile(file, false);
   };
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [&>:not(section)]:shrink-0">
       <BranchBar
         project={target.project}
         branch={branch}
         changed={changes.length}
         pr={props.pr}
-        creating={form}
+        creating={form && !props.pr}
         onChecks={props.onChecks}
         onCreate={() => setForm(true)}
       />
       <GitConflictBanner target={target} status={status} />
-      {form && branch.name ? (
+      {form && !props.pr && branch.name ? (
         <PrForm
+          key={branch.name}
           {...target}
           branch={branch.name}
           uncommitted={changes.length}
           onClose={() => setForm(false)}
-          onMade={() => {
+          onMade={(number) => {
             setForm(false);
-            props.onChecks();
+            props.onChecks(number);
           }}
         />
       ) : (

@@ -33,7 +33,25 @@ function outcome(result: ImportResult & { warning?: string }): Message {
 
 export function ImportTab(props: { project: string }) {
   const { project } = props;
-  const vault = useCommand('config.get').data?.vault;
+  const config = useCommand('config.get');
+  if (config.error)
+    return (
+      <RetryAlert
+        title="Could not read the vault location"
+        message={config.error.message}
+        onRetry={config.refresh}
+      />
+    );
+  if (!config.data) return <Working>Reading the vault location</Working>;
+  const vault = config.data.vault;
+  return (
+    <CommandScope value={vault} key={vault}>
+      <ProjectImports project={project} vault={vault} />
+    </CommandScope>
+  );
+}
+
+function ProjectImports({ project, vault }: { project: string; vault: string }) {
   const list = useCommand('imports.list', { project });
   const sources = useCommand('sources.list');
   const run = useRun();
@@ -110,11 +128,7 @@ export function ImportTab(props: { project: string }) {
               </Button>
             </div>
             {lastRefresh && <Muted role="status">{lastRefresh}</Muted>}
-            {vault && (
-              <CommandScope value={vault} key={vault}>
-                <SourceReviewNotice project={project} revision={revision} />
-              </CommandScope>
-            )}
+            {vault && <SourceReviewNotice project={project} revision={revision} />}
             {list.error && (
               <RetryAlert
                 title="Could not read project notes"

@@ -19,9 +19,9 @@ import { StopServersButton } from './StopServersButton';
 const icons = { tmux: SquareTerminal, gh: FolderGit2, git: GitBranch, vault: BookOpenCheck };
 const labels = { tmux: 'tmux', gh: 'GitHub CLI', git: 'Git', vault: 'Vault' };
 const agents = new Set<string>(Object.values(AGENT_EXECUTABLES));
-function visible(check: Check) {
+function visible(check: Check, hasHooks: boolean) {
   if (agents.has(check.name)) return false;
-  if (check.name.startsWith('codex hooks ')) return false;
+  if (hasHooks && check.name.startsWith('codex hooks ')) return false;
   return (
     !check.ok ||
     !!check.install ||
@@ -35,14 +35,16 @@ export function DoctorChecksPanel({
   report,
   onInstalled,
   sessions,
+  hasHooks,
 }: {
   report: DoctorReport;
   onInstalled: () => Promise<void>;
   sessions?: number;
+  hasHooks: boolean;
 }) {
   const openSettings = useOpenSettings();
   const leftover = report.checks.find((c) => c.stoppable);
-  const checks = report.checks.filter(visible);
+  const checks = report.checks.filter((c) => visible(c, hasHooks));
   const tmux = checks.some((c) => c.name === 'tmux');
   const stop = leftover && (
     <Notice

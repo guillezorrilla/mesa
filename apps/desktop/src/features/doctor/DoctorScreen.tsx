@@ -116,6 +116,7 @@ export function DoctorScreen({ doctor }: { doctor: CommandState<DoctorReport> })
       </section>
       {data && (
         <DoctorChecksPanel
+          hasHooks={!!files && !hooks.error}
           report={data}
           onInstalled={recheck}
           sessions={windows.error ? undefined : windows.data?.filter((w) => !w.dead).length}

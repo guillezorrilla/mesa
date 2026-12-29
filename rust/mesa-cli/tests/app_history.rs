@@ -29,6 +29,12 @@ fn history_labels_an_unnamed_conversation_with_its_first_request() {
     );
     let result = live.json(&["history", "lantern-cove", "--json"], &[]);
     assert_eq!(result["data"]["rows"][0]["prompt"], "Chart the cove");
+
+    live.write(".mesa/work/sessions/abcdefgh.json", "{}");
+    let result = live.json(&["history", "lantern-cove", "--json"], &[]);
+    let row = &result["data"]["rows"][0];
+    assert_eq!(row["id"], sid);
+    assert!(row.get("prompt").is_none());
 }
 
 #[test]

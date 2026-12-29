@@ -16,6 +16,7 @@ import {
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
+import { NavigateContext } from '@/lib/window/useNavigate';
 import { GitTab } from './GitTab';
 
 const checkout = { project: 'lantern-cove', path: '/h/src/lantern-cove', registered: true };
@@ -72,6 +73,32 @@ const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (each) => each.textContent?.trim() === label || each.getAttribute('aria-label') === label,
   );
+
+test('the checkout branch opens its existing pull request at Checks', async () => {
+  const { bridge, calls } = fakeBridge({
+    'git status': () => envelope({ checkout, branch: 'feat/tide', changes: [] }),
+    'git branches': () => envelope({ checkout, branches: [], default: 'origin/main' }),
+    'prs checks': () => envelope({ pr: { number: 14, state: 'open' }, state: 'passing' }),
+  });
+  const views: unknown[] = [];
+  await renderWithMesa(
+    <NavigateContext value={(view) => views.push(view)}>
+      <GitTab project="lantern-cove" />
+    </NavigateContext>,
+    bridge,
+  );
+  expect(calls).toContainEqual([
+    '--json',
+    'prs',
+    'checks',
+    '--branch=feat/tide',
+    '--',
+    'lantern-cove',
+  ]);
+  expect(button('Create PR')).toBeUndefined();
+  await click(button('#14'));
+  expect(views).toEqual([{ kind: 'pr', project: 'lantern-cove', number: 14, at: 'checks' }]);
+});
 
 test('the diff, both layouts, and the change list use the profile diff and tree sizes', async () => {
   const byTestId = await renderWithMesa(<GitTab project="lantern-cove" />, bridge());

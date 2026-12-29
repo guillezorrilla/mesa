@@ -71,7 +71,7 @@ pub fn install(app: &App) -> tauri::Result<()> {
                 eprintln!("About Mesa: {error}");
             }
         } else if event.id() == UPDATE {
-            tauri::async_runtime::spawn(updater::update_check(app.clone()));
+            tauri::async_runtime::spawn(updater::check_from_menu(app.clone()));
         } else if event.id() == QUIT {
             quit::ask(app);
         }

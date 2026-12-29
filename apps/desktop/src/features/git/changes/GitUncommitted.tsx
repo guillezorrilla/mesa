@@ -7,6 +7,8 @@ import { CenteredState } from '@/components/status/CenteredState';
 import { RetryState } from '@/components/status/RetryState';
 import { WorkingState } from '@/components/status/WorkingState';
 import { Button } from '@/components/ui/button';
+import { useBranchPr } from '@/features/prs/checks/useBranchPr';
+import { useNavigate } from '@/lib/window/useNavigate';
 import { GitBranches } from '../branch/GitBranches';
 import { GitStashes } from '../branch/GitStashes';
 import { GitSyncPanel } from '../branch/GitSyncPanel';
@@ -35,6 +37,8 @@ export function GitUncommitted(props: {
   const [panel, setPanel] = useState<'stashes' | 'remote'>();
   const list = useGitColumn(target, git);
   const { look, work, changes } = list;
+  const navigate = useNavigate();
+  const pr = useBranchPr(target.project, list.branch.name);
   const stack = useDiffStack(list.files, `checkout:${target.project}:${target.checkout ?? ''}`, {
     ordered: true,
   });
@@ -78,7 +82,11 @@ export function GitUncommitted(props: {
               onOpenFile={(file, committed) =>
                 committed ? props.onHistory(file.path) : stack.pick(file.key)
               }
-              onChecks={() => void changed()}
+              key={list.branch.name}
+              pr={pr?.number}
+              onChecks={(number) =>
+                navigate?.({ kind: 'pr', project: target.project, number, at: 'checks' })
+              }
             />
           </ListPane>
         </div>

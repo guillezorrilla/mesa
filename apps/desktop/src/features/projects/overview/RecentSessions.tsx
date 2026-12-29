@@ -36,7 +36,8 @@ function historyEntry(session: TreeRow & ManagedRow) {
       doingNow(session) ||
       `${agent} session · ${new Date(at).toLocaleString()}`,
   );
-  const pr = session.pr && `#${session.pr.number}`;
+  const number = session.review?.pr ?? session.pr?.number;
+  const pr = number && `#${number}`;
   return { session, branch, at, agent, title, pr };
 }
 
