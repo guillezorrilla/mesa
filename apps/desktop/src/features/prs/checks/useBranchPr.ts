@@ -26,8 +26,11 @@ export function useBranchPr(project?: string, branch?: string, shown?: boolean) 
     const read = async () => {
       const result = await look('prs.checks', { project, branch });
       if (over) return;
-      if (result.ok) setFound({ key: `${project} ${branch}`, pr: glance(result.data) });
-      else if (!PASSING.includes(result.error.code)) window.clearInterval(timer);
+      if (result.ok) setFound({ key, pr: glance(result.data) });
+      else {
+        setFound((last) => (last?.key === key ? last : { key }));
+        if (!PASSING.includes(result.error.code)) window.clearInterval(timer);
+      }
     };
     const timer = window.setInterval(() => void read(), EVERY_MS);
     void read();
@@ -35,6 +38,9 @@ export function useBranchPr(project?: string, branch?: string, shown?: boolean) 
       over = true;
       window.clearInterval(timer);
     };
-  }, [look, project, branch, shown]);
-  return found?.key === key ? found.pr : undefined;
+  }, [look, project, branch, shown, key]);
+  return {
+    pr: found?.key === key ? found.pr : undefined,
+    pending: Boolean(project && branch && !shown && found?.key !== key),
+  };
 }

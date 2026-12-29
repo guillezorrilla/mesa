@@ -2,11 +2,9 @@ import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@me
 import { useState } from 'react';
 import { KeptScreen } from '@/components/layout/KeptScreen';
 import { Muted } from '@/components/text/Muted';
-import { AboutScreen } from '@/features/about/AboutScreen';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
 import { BackupScreen } from '@/features/backup/BackupScreen';
 import { CompanyGuideScreen } from '@/features/company/guide/CompanyGuideScreen';
-import { DailyScreen } from '@/features/daily/DailyScreen';
 import { DoctorScreen } from '@/features/doctor/DoctorScreen';
 import type { FileRequest } from '@/features/files/quick/useQuickOpen';
 import { HelpScreen } from '@/features/help/HelpScreen';
@@ -14,7 +12,6 @@ import { HooksUpdateCard } from '@/features/hooks/HooksUpdateCard';
 import { ImpactScreen } from '@/features/impact/ImpactScreen';
 import { CloudLogsKeptScreen } from '@/features/logs/cloud/CloudLogsKeptScreen';
 import { MachineNotSetUp } from '@/features/machines/MachineNotSetUp';
-import { MapScreen } from '@/features/map/MapScreen';
 import { OfficeScreen } from '@/features/office/OfficeScreen';
 import { OnboardingScreen } from '@/features/onboarding/OnboardingScreen';
 import { namesSessions } from '@/features/organization/company';
@@ -214,21 +211,12 @@ export function WorkspaceMain(props: {
           onSession={(id) => navigate({ kind: 'session', id })}
         />
       )}
-      {view.kind === 'map' && (
-        <MapScreen
-          onSession={(id) => navigate({ kind: 'session', id })}
-          onVaultItem={(path) => navigate({ kind: 'vault', path })}
-        />
-      )}
       {view.kind === 'office' && (
         <OfficeScreen
           sessions={props.sessions}
           projects={projects.data}
           onSession={(id) => navigate({ kind: 'session', id })}
         />
-      )}
-      {view.kind === 'daily' && (
-        <DailyScreen onVaultItem={(path) => navigate({ kind: 'vault', path })} />
       )}
       {view.kind === 'impact' && (
         <ImpactScreen
@@ -248,7 +236,6 @@ export function WorkspaceMain(props: {
         />
       )}
       {view.kind === 'help' && <HelpScreen />}
-      {view.kind === 'about' && <AboutScreen />}
       {view.kind === 'prompts' && <SavedPromptsScreen />}
       {view.kind === 'automations' && <AutomationsScreen opened={view} />}
       {view.kind === 'backup' && <BackupScreen />}

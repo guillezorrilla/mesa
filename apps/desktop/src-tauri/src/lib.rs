@@ -140,6 +140,7 @@ pub fn run() {
         })
         .invoke_handler(main_only(tauri::generate_handler![
             run_mesa,
+            menu::show_about,
             machines::machine_show,
             machines::machine_connect,
             awake::awake_hold,

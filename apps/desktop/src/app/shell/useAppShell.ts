@@ -28,7 +28,6 @@ import { useInitialView } from '../navigation/useInitialView';
 import { useMesaLinks } from '../navigation/useMesaLinks';
 import { useWorkspaceNavigation } from '../navigation/useWorkspaceNavigation';
 import { useAppearance } from '../useAppearance';
-import { useAppMenu } from '../useAppMenu';
 import { useCloseGuard } from '../useCloseGuard';
 import { useGlobalShortcuts } from '../useGlobalShortcuts';
 import { useNewProjects } from '../useNewProjects';
@@ -173,7 +172,6 @@ export function useAppShell() {
   usePhonePush();
   usePhoneListenerOnLaunch();
   const unread = useUnread(view, sessions);
-  useAppMenu(navigateLatest);
   useExternalLinks();
   useGlobalShortcuts({
     shortcuts,

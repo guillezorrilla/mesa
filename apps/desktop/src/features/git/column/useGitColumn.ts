@@ -1,20 +1,20 @@
 import { useCommand } from '@/lib/calls/useCommand';
-import { useEvery } from '@/lib/time/useEvery';
+import { useRefreshOnStamp } from '@/lib/calls/useRefreshOnStamp';
 import { useBranches } from '../branch/useBranches';
 import { gitSections } from '../changes/gitChanges';
 import { useChangeList } from '../changes/useChangeList';
-import { useGitChanges } from '../changes/useGitChanges';
-
-/** The agent writes meanwhile, so what shows is read again. */
-const EVERY_MS = 10_000;
+import type { useGitChanges } from '../changes/useGitChanges';
 
 /** A checkout's branch and uncommitted changes as the Git column lists them, with what acts on them. */
-export function useGitColumn(target: { project: string; checkout?: string }) {
+export function useGitColumn(
+  target: { project: string; checkout?: string },
+  git: ReturnType<typeof useGitChanges>,
+) {
   const listed = useCommand('git.branches', target);
-  const git = useGitChanges(target, () => void listed.refresh());
-  const branch = useBranches(target, listed, () => void git.changed());
+  useRefreshOnStamp(git.revision, listed.refresh);
+  const branch = useBranches(target, git.changed);
   const list = useChangeList(target, git);
-  useEvery(git.changed, EVERY_MS);
+
   const status = git.status.data;
   const all = gitSections(list.changes, '');
   const name = status?.branch ?? undefined;

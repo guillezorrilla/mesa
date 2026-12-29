@@ -194,8 +194,8 @@ export type Platform = {
   /** Keep awake (CONTEXT.md): Rust's one `caffeinate` child, held and released by the app. */
   awake: { hold: () => Promise<void>; release: () => Promise<void> };
   updates: UpdateHost;
-  /** The macOS app menu's items that open a screen: About Mesa. Returns the unsubscribe. */
-  menu: { onAbout: (handler: () => void) => Promise<() => void> };
+  /** Show the same native About panel as the macOS application menu. */
+  menu: { about: () => Promise<void> };
   /** Relaunches the app on another profile (profile.rs): this window closes. */
   profiles: { switch: (name: string) => Promise<void> };
 };

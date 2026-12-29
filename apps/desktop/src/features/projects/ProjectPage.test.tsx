@@ -52,7 +52,7 @@ test('a project name in the sidebar opens its page: no Impact or Tickets tab, an
   ]);
   await fromMenu(pageMenu(), 'Add context');
   expect(shownTab()?.textContent).toBe('Context');
-  for (const part of ['Sources', 'Paste a link', 'Imported'])
+  for (const part of ['Sources', 'Add context', 'Project notes'])
     expect(find(`[data-testid="import-tab"] [aria-label="${part}"]`)).toBeDefined();
 
   // Asked for again from the sidebar, with another tab open since.

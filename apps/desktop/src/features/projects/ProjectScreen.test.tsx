@@ -30,7 +30,6 @@ const ISSUE: ImportListRow = {
 };
 /** A third project, whose folder is there. */
 const TIDE_POOL = { ...PROJECT, name: 'tide-pool', label: 'tide-pool', path: '/src/tide-pool' };
-const GOAL = 'Work on the imported Jira issue LC-12: Fix the tide alarm\nSource: x';
 
 /** The project screen on PROJECT, with no sessions, over `bridge`. */
 const renderScreen = (bridge: ReturnType<typeof fakeBridge>['bridge']) =>
@@ -50,17 +49,14 @@ const renderScreen = (bridge: ReturnType<typeof fakeBridge>['bridge']) =>
     bridge,
   );
 
-test('Context opens imported items; Start session fills the Overview composer and keeps the item', async () => {
+test('Context offers a missing note retry and stays on the project', async () => {
   const { bridge, calls } = fakeBridge({
     'import list': () => envelope({ items: [ISSUE] }),
-    'import goal': () => envelope({ source: 'jira', id: 'LC-12', title: ISSUE.title, goal: GOAL }),
     'sources list': () => envelope({ sources: [] }),
     'worktrees list': () => envelope([]),
     open: () => envelope(managedRow('newnewne')),
   });
   const byTestId = await renderScreen(bridge);
-  const goal = () => byTestId('project-goal')[0] as HTMLTextAreaElement;
-
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('nav button')];
   const context = tabs.find((button) => button.textContent === 'Context');
   expect(context).toBeDefined();
@@ -69,44 +65,11 @@ test('Context opens imported items; Start session fills the Overview composer an
   expect(context?.getAttribute('aria-current')).toBe('page');
   expect(byTestId('import-tab')).toHaveLength(1);
 
-  await click(
-    document.querySelector<HTMLButtonElement>('button[aria-label="Start session from LC-12"]') ??
-      undefined,
-  );
-
-  expect(calls).toContainEqual([
-    '--json',
-    'import',
-    'goal',
-    '--project',
-    'lantern-cove',
-    '--',
-    'LC-12',
-  ]);
-  expect(byTestId('import-tab')).toHaveLength(0);
-  expect(byTestId('project-goal-from')[0]?.textContent).toContain(ISSUE.title);
-  expect(goal().value).toBe(GOAL);
-  expect(document.activeElement).toBe(goal());
-
-  // Edited, it starts with the edit as its whole goal, and the item kept.
-  goal().value = `${GOAL}\n\nOnly the alarm.`;
-  const form = byTestId('project-session-form')[0] as HTMLFormElement;
-  await act(async () => form.requestSubmit());
-  expect(calls).toContainEqual([
-    '--json',
-    'open',
-    '--from=LC-12',
-    '--exact-goal',
-    '--no-parent',
-    '--agent',
-    'claude',
-    `--goal=${GOAL}\n\nOnly the alarm.`,
-    '--',
-    'lantern-cove',
-  ]);
-  // Started, the composer is blank again.
-  expect(byTestId('project-goal-from')).toHaveLength(0);
-  expect(goal().value).toBe('');
+  expect(byTestId('import-item')[0]?.textContent).toContain('Note missing');
+  await click(byTestId('import-item')[0]?.querySelector('button') ?? undefined);
+  expect(byTestId('import-tab')[0]?.textContent).toContain('Retry note');
+  expect(byTestId('import-tab')[0]?.textContent).not.toContain('Start session');
+  expect(calls.some((args) => args[1] === 'open')).toBe(false);
 });
 
 test('the composer adds another project: its chip shows, Start in is its own worktree, and Start sends --with', async () => {
@@ -209,7 +172,12 @@ test('the Overview lists a session where the project is additional, marked from 
         project={TIDE_POOL}
         sessions={[
           managedRow('aaaaaaaa', placed),
-          managedRow('bbbbbbbb', { ...placed, alive: false, lastState: ended }),
+          managedRow('bbbbbbbb', {
+            ...placed,
+            goal: 'Fix the tide alarm',
+            alive: false,
+            lastState: ended,
+          }),
         ]}
         onSession={() => undefined}
         onChanged={() => undefined}
@@ -223,6 +191,8 @@ test('the Overview lists a session where the project is additional, marked from 
   );
   expect(byTestId('project-active-session')).toHaveLength(1);
   expect(byTestId('project-recent-session')).toHaveLength(1);
+  expect(byTestId('project-recent-session')[0]?.textContent).toContain('Fix the tide alarm');
+  expect(byTestId('project-recent-session')[0]?.textContent).not.toContain('bbbbbbbb');
   expect(
     byTestId('project-active-session')[0]?.querySelector('[data-logo="claude"]'),
   ).not.toBeNull();

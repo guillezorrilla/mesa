@@ -2,6 +2,7 @@ import type { RefObject } from 'react';
 import { useState } from 'react';
 import { useKept } from '@/lib/keptValue';
 import { useElementWidth } from '@/lib/window/useElementSize';
+import type { SideTab } from '../side/SideColumn';
 
 /** From this many pixels the three columns fit beside each other. */
 const THREE = 960;
@@ -15,8 +16,20 @@ export function usePrColumns(row: RefObject<HTMLElement | null>, asked: boolean)
   const [files, keepFiles] = useKept('mesa.pr.files');
   const [side, keepSide] = useKept('mesa.pr.side');
   const [open, setOpen] = useState(asked);
+  const [tab, setTab] = useState<SideTab>(asked ? 'checks' : 'comments');
+  // The same review can be kept while another screen asks to open Checks again.
+  const [wasAsked, setWasAsked] = useState(asked);
+  if (asked !== wasAsked) {
+    setWasAsked(asked);
+    if (asked) {
+      setOpen(true);
+      setTab('checks');
+    }
+  }
   const hidden = (shown: boolean) => (shown ? undefined : 'hidden');
   return {
+    tab,
+    setTab,
     files: files !== 'hidden',
     showFiles: (shown: boolean) => keepFiles(hidden(shown)),
     side: open || (three && side !== 'hidden'),

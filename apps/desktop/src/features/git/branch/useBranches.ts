@@ -1,22 +1,14 @@
 import { warningOf } from '@/components/status/Toast';
 import { useAct } from '@/lib/calls/useAct';
-import { type useCommand, useRun } from '@/lib/calls/useCommand';
+import { useRun } from '@/lib/calls/useCommand';
 
-/**
- * Creates, checks out and deletes a checkout's local branches, and reads `branches` again after.
- * `onDone` runs once Git has done it, before that read.
- */
+/** Runs the checkout's branch actions. The column refreshes status and branches together. */
 export function useBranches(
   target: { project: string; checkout?: string },
-  branches: ReturnType<typeof useCommand<'git.branches'>>,
-  onChanged: () => void,
+  changed: () => Promise<void>,
 ) {
   const run = useRun();
   const { acting, act } = useAct();
-  const changed = async () => {
-    await branches.refresh();
-    onChanged();
-  };
   const create = (name: string, base: string, onDone: () => void) =>
     act(async () => {
       const result = await run('git.branchCreate', { ...target, name, base: base || undefined });

@@ -274,7 +274,6 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
     } satisfies ProjectContext),
   'vault mcp': () => envelope({ tools: [] }),
   doctor: () => envelope({ healthy: true, summary: 'ready', checks: [] } satisfies DoctorReport),
-  diagnostics: () => envelope({ events: [], total: 0, limit: 100 }),
   projects: () => envelope([] satisfies ProjectRow[]),
   receipts: () => envelope([]),
   // Nothing the phone queued (CONTEXT.md, Queued message), so a session panel lists none.

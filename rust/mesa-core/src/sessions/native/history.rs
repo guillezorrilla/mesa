@@ -36,7 +36,7 @@ pub(crate) struct Row {
 
 /// mesa history <project>.
 pub fn history(call: &Call) -> Option<ExitCode> {
-    let rows = match listed(call) {
+    let (rows, ownership_known) = match listed(call) {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
@@ -55,6 +55,12 @@ pub fn history(call: &Call) -> Option<ExitCode> {
             };
             if let Some(name) = name.flatten() {
                 out["name"] = crate::shared::formats::js_json::held_text(&name);
+            } else if call.json
+                && ownership_known
+                && !row.held_elsewhere
+                && let Some((Some(prompt), _)) = first_prompt(&row.file, row.agent)
+            {
+                out["prompt"] = json!(prompt);
             }
             if let Some(id) = &row.imported_as {
                 out["importedAs"] = json!(id);
@@ -113,7 +119,7 @@ pub fn search(call: &Call) -> Option<ExitCode> {
             "conversation search needs 2-200 characters",
         ));
     }
-    let rows = match listed(call) {
+    let (rows, _) = match listed(call) {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
@@ -177,7 +183,7 @@ pub(crate) fn codex_home(home: &str) -> PathBuf {
 /// nativeHistory's rows for the project the call names, newest first: ctx.open(), then
 /// findProject, then this profile's records (store.list, which refuses one that does not read),
 /// other profiles' agent session ids, and the conversations whose cwd is in the project's folder.
-fn listed(call: &Call) -> Result<Vec<Row>, ExitCode> {
+fn listed(call: &Call) -> Result<(Vec<Row>, bool), ExitCode> {
     let json = call.json;
     let name = call.arg("project");
     let file = crate::profile::context::path_of(call, "registry");
@@ -215,7 +221,8 @@ fn listed(call: &Call) -> Result<Vec<Row>, ExitCode> {
         }
     }
     let lost = |what: &str| crate::cli::output::fail(json, "internal", what);
-    let elsewhere = elsewhere(call).ok_or_else(|| lost("other profiles' records do not read"))?;
+    let (elsewhere, complete) =
+        other_profiles(call).ok_or_else(|| lost("other profiles' records do not read"))?;
     let home = crate::profile::context::home();
     let mut rows =
         conversations(&home, None).ok_or_else(|| lost("the native conversations do not read"))?;
@@ -230,16 +237,22 @@ fn listed(call: &Call) -> Result<Vec<Row>, ExitCode> {
             .map(|(_, id)| id.clone());
         row.held_elsewhere = elsewhere.contains(&row.id);
     }
-    Ok(rows)
+    Ok((rows, complete))
 }
 
 /// otherProfilesSessions: the agent session ids the records of this home's other profiles hold.
 pub(crate) fn elsewhere(call: &Call) -> Option<Vec<String>> {
+    other_profiles(call).map(|(ids, _)| ids)
+}
+
+// The list can still identify known owners when an unreadable record makes previews unsafe.
+fn other_profiles(call: &Call) -> Option<(Vec<String>, bool)> {
+    let mut complete = true;
     let home = crate::profile::context::home();
     let profile = crate::profile::context::current(call);
     let mut ids = Vec::new();
     let Ok(entries) = fs::read_dir(Path::new(&home).join(".mesa")) else {
-        return Some(ids);
+        return Some((ids, false));
     };
     for entry in entries {
         let entry = entry.ok()?;
@@ -248,8 +261,9 @@ pub(crate) fn elsewhere(call: &Call) -> Option<Vec<String>> {
             continue;
         }
         let paths: Value = profile_paths::port::profile_paths(home.clone(), name).ok()?;
-        let (records, _) =
+        let (records, unreadable) =
             crate::sessions::record::store::scan(Path::new(paths["sessions"].as_str()?))?;
+        complete &= unreadable == 0;
         ids.extend(
             records
                 .iter()
@@ -258,7 +272,7 @@ pub(crate) fn elsewhere(call: &Call) -> Option<Vec<String>> {
                 .map(str::to_owned),
         );
     }
-    Some(ids)
+    Some((ids, complete))
 }
 
 /// readdirSync's names, sorted as libuv's scandir sorts them (strcmp).

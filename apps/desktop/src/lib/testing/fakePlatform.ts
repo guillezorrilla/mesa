@@ -271,7 +271,7 @@ export const fakePlatform = ({
   },
   lifecycle = { onCloseRequested: async () => () => {}, close: async () => {} },
   updates = fakeUpdates().host,
-  menu = { onAbout: async () => () => {} },
+  menu = { about: async () => {} },
   fileDrops = fakeFileDrops().host,
   sessions = fakeSessionEvents().host,
   files = fakeFileWatch().host,

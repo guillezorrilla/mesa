@@ -44,7 +44,7 @@ export function GitChangeList(
     <section
       ref={list}
       aria-label="Changed files"
-      className="min-h-0 flex-1 overflow-y-auto"
+      className="min-h-28 flex-1 overflow-y-auto"
       style={{ fontSize }}
       onKeyDown={(event) =>
         treeKeys(event, (key, pressed) => {

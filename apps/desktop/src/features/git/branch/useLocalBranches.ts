@@ -1,17 +1,12 @@
 import { useState } from 'react';
-import { useCommand } from '@/lib/calls/useCommand';
-import { useBranches } from './useBranches';
+import type { GitColumnState } from '../column/useGitColumn';
 
 /** A checkout's local branches, the new one being named, and the one whose delete asks to be confirmed. */
-export function useLocalBranches(
-  target: { project: string; checkout?: string },
-  onChanged: () => void,
-) {
+export function useLocalBranches(branch: GitColumnState['branch']) {
   const [name, setName] = useState('');
   const [base, setBase] = useState('');
   const [deleteName, setDeleteName] = useState<string>();
-  const branches = useCommand('git.branches', target);
-  const { acting, create, change } = useBranches(target, branches, onChanged);
+  const { branches, acting, create, change } = branch;
   const stopDelete = () => setDeleteName(undefined);
   return {
     branches,

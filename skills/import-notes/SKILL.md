@@ -24,6 +24,8 @@ Mesa fetched some items into the vault's `raw/` and asks for one wiki note per i
 
 ## A note
 
+Use the `obsidian-markdown` skill for the note body. Use exact vault paths for wikilinks and keep external URLs as Markdown links. Mesa supplies the properties and project hub links when it saves the note.
+
 - Starts with `# <the snapshot's title>`, then two or three sentences on what the item is and why it matters to the project.
 - A Jira issue: what it asks for, its status and owner, and the decisions and open questions in its comments.
 - A Confluence page: what it is for, its key facts, and its decisions.

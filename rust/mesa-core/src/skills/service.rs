@@ -597,6 +597,9 @@ pub fn run_linker(call: &Call, project: Option<&str>, run: Option<&str>) -> Opti
     if let Some(skill) = run.filter(|s| pipeline.contains(s) && !enabled.iter().any(|e| e == s)) {
         enabled.push(skill.to_owned());
     }
+    if run == Some("import-notes") && !enabled.iter().any(|name| name == "obsidian-markdown") {
+        enabled.push("obsidian-markdown".to_owned());
+    }
     let library = read_library(&library_dir).ok()?;
     Some(Linker {
         library_dir,

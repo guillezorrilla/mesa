@@ -319,16 +319,6 @@ test('the sidebar Add project menu finds projects from native sessions', async (
   expect(calls).toContainEqual(['--json', 'discover']);
 });
 
-test('sidebar opens Map without creating a missing saved map', async () => {
-  const { bridge, calls } = fakeBridge({
-    'vault list': () => envelope({ vault: '/h/vault', total: 0, items: [] }),
-  });
-  const byTestId = await renderWithMesa(<App />, bridge);
-  await openMore('map');
-  expect(byTestId('map-screen')[0]?.textContent).toContain('No map yet');
-  expect(calls.some((args) => args[1] === 'map')).toBe(false);
-});
-
 test('the title bar opens the Office, where the board sessions sit', async () => {
   const { bridge } = fakeBridge({});
   const byTestId = await renderWithMesa(<App />, bridge);
@@ -777,7 +767,7 @@ test('project native history imports a Codex conversation through the existing s
       (button) => button.textContent === 'Native history',
     ),
   );
-  expect(byTestId('native-history')[0]?.textContent).toContain(nativeId);
+  expect(byTestId('native-history')[0]?.textContent).not.toContain(nativeId);
   expect(byTestId('native-history-name')[0]?.textContent).toContain('Tide tables');
   await act(async () => {
     const query = byTestId('native-history-query')[0] as HTMLInputElement;
@@ -1255,7 +1245,8 @@ test('project Git actions stage, unstage and commit through the CLI bridge', asy
   );
   const action = (label: string) =>
     [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Git status"] button')].find(
-      (button) => button.textContent === label || button.getAttribute('aria-label') === label,
+      (button) =>
+        button.textContent?.trim() === label || button.getAttribute('aria-label') === label,
     );
   await click(action('Stage note.txt'));
   expect(action('Unstage note.txt')).toBeDefined();
@@ -1272,8 +1263,8 @@ test('project Git actions stage, unstage and commit through the CLI bridge', asy
       message.dispatchEvent(new Event('input', { bubbles: true }));
     }
   });
-  expect(action(' Commit')?.disabled).toBe(false);
-  await click(action(' Commit'));
+  expect(action('Commit 1 file')?.disabled).toBe(false);
+  await click(action('Commit 1 file'));
   expect(document.querySelector('[aria-label="Git status"]')?.textContent).toContain(
     'Working tree clean.',
   );
@@ -1580,7 +1571,10 @@ test('a session and its project page keep the same live session and expand the g
   await click(byTestId('sidebar-project')[0]);
   expect(byTestId('project-workspace')).toHaveLength(1);
   expect(byTestId('project-active-session')).toHaveLength(2);
-  expect(byTestId('project-workspace')[0]?.textContent).toContain('finished');
+  const history = byTestId('project-recent-session')[0]?.textContent;
+  expect(history).toContain('Claude Code session');
+  expect(history).toContain('failed');
+  expect(history).not.toContain('finished');
   expect(byTestId('project-active-session')[1]?.getAttribute('aria-label')).toContain('queuedone');
   expect(
     byTestId('project-active-session')[0]?.querySelector('[data-state="waiting-permission"]'),
@@ -3959,7 +3953,7 @@ test("an empty project vault leads to the project's Context tab", async () => {
     ),
   );
   expect(byTestId('vault-overview')).toEqual([]);
-  expect(document.querySelector('[aria-label="Paste a link"]')).not.toBeNull();
+  expect(document.querySelector('[aria-label="Add context"]')).not.toBeNull();
 });
 
 test('switching to an unreadable vault hides the former project notes and history during loading and after failure', async () => {

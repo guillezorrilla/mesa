@@ -1,82 +1,121 @@
 import type { Check, DoctorReport } from '@mesa/core';
-import { Sparkles } from 'lucide-react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { AGENT_EXECUTABLES, counted } from '@mesa/core/browser';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+  BookOpenCheck,
+  CircleCheck,
+  FolderGit2,
+  GitBranch,
+  Sparkles,
+  SquareTerminal,
+  TriangleAlert,
+  Wrench,
+} from 'lucide-react';
+import { Notice } from '@/components/status/Notice';
+import { Button } from '@/components/ui/button';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
-import { cn } from '@/lib/utils';
 import { InstallButton } from './InstallButton';
 import { StopServersButton } from './StopServersButton';
 
-const MARK: Record<Check['status'], string> = { ok: '✓', warn: '!', fail: '✗' };
-const TONE: Record<Check['status'], string> = {
-  ok: 'text-state-idle',
-  warn: 'text-state-waiting',
-  fail: 'text-state-failed',
-};
+const icons = { tmux: SquareTerminal, gh: FolderGit2, git: GitBranch, vault: BookOpenCheck };
+const labels = { tmux: 'tmux', gh: 'GitHub CLI', git: 'Git', vault: 'Vault' };
+const agents = new Set<string>(Object.values(AGENT_EXECUTABLES));
+function visible(check: Check, hasHooks: boolean) {
+  if (agents.has(check.name)) return false;
+  if (hasHooks && check.name.startsWith('codex hooks ')) return false;
+  return (
+    !check.ok ||
+    !!check.install ||
+    !!check.stoppable ||
+    check.name in icons ||
+    check.name === 'decisions'
+  );
+}
 
-/**
- * A doctor report's checks, one row each, under its summary when it is not healthy. A missing
- * binary Mesa can install offers Install, and tmux servers left by deleted profiles offer Stop
- * them; `onInstalled` reruns the doctor after either. Decisions on rules
- * only offers Set up, which opens Settings on Smarter decisions.
- */
 export function DoctorChecksPanel({
   report,
   onInstalled,
+  sessions,
+  hasHooks,
 }: {
-  report: DoctorReport | undefined;
+  report: DoctorReport;
   onInstalled: () => Promise<void>;
+  sessions?: number;
+  hasHooks: boolean;
 }) {
   const openSettings = useOpenSettings();
+  const leftover = report.checks.find((c) => c.stoppable);
+  const checks = report.checks.filter((c) => visible(c, hasHooks));
+  const tmux = checks.some((c) => c.name === 'tmux');
+  const stop = leftover && (
+    <Notice
+      tone="warning"
+      title="Deleted profiles still have tmux servers"
+      className="my-2"
+      action={<StopServersButton onStopped={onInstalled} />}
+    >
+      {leftover.hint}
+    </Notice>
+  );
   return (
-    <>
-      {report && !report.healthy && (
-        <Alert variant="destructive">
-          <AlertDescription data-testid="doctor-summary">{report.summary}</AlertDescription>
-        </Alert>
+    <section className="space-y-3">
+      <h2 className="font-semibold">System checks</h2>
+      {!report.healthy && (
+        <Notice title={<span data-testid="doctor-summary">{report.summary}</span>} />
       )}
-      <Card className="py-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Check</TableHead>
-              <TableHead>OK</TableHead>
-              <TableHead>Version</TableHead>
-              <TableHead>Hint</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {report?.checks.map((c) => (
-              <TableRow key={c.name} data-testid="doctor-row" data-status={c.status}>
-                <TableCell className="font-medium">{c.name}</TableCell>
-                <TableCell aria-label={c.status} className={cn('font-mono', TONE[c.status])}>
-                  {MARK[c.status]}
-                </TableCell>
-                <TableCell className="font-mono text-xs">{c.version ?? ''}</TableCell>
-                <TableCell className="space-y-2 whitespace-normal text-muted-foreground text-xs">
-                  <p>{c.hint}</p>
-                  {c.install && <InstallButton name={c.name} onInstalled={onInstalled} />}
-                  {c.stoppable && <StopServersButton onStopped={onInstalled} />}
+      <ul className="divide-y border-y">
+        {checks.map((c) => {
+          if (c.stoppable && tmux) return null;
+          const key = c.name as keyof typeof icons;
+          const Icon = icons[key] ?? Wrench;
+          return (
+            <li
+              key={c.name}
+              data-status={c.status}
+              data-testid="doctor-row"
+              className="px-2 py-3 text-sm"
+            >
+              {c.stoppable ? (
+                stop
+              ) : (
+                <div className="flex items-center gap-3">
+                  <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1 wrap-anywhere">
+                    <p className="font-medium">{labels[key] ?? c.name}</p>
+                    {c.name === 'tmux' && sessions !== undefined && (
+                      <p className="text-[13px] text-muted-foreground">
+                        {counted(sessions, 'session')} running
+                      </p>
+                    )}
+                    {c.hint && <p className="text-[13px] text-muted-foreground">{c.hint}</p>}
+                    {c.install && <InstallButton name={c.name} onInstalled={onInstalled} />}
+                  </div>
+                  {c.version && (
+                    <span className="text-muted-foreground text-[13px]">{c.version}</span>
+                  )}
                   {c.name === 'decisions' && c.version === 'rules' && openSettings && (
                     <Button size="sm" variant="secondary" onClick={() => openSettings('decisions')}>
                       <Sparkles aria-hidden /> Set up
                     </Button>
                   )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Card>
-    </>
+                  {c.ok ? (
+                    <CircleCheck aria-label="Passed" className="size-4 shrink-0 text-state-idle" />
+                  ) : (
+                    <TriangleAlert
+                      aria-label={c.status}
+                      className={
+                        c.status === 'fail'
+                          ? 'size-4 text-state-failed'
+                          : 'size-4 text-state-waiting'
+                      }
+                    />
+                  )}
+                </div>
+              )}
+              {c.name === 'tmux' && stop}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

@@ -73,7 +73,7 @@ export function ProjectScreen(props: {
           onChanged={props.onChanged}
         />
       ) : tab === 'import' ? (
-        <ImportTab key={project.name} project={project.name} onStartSession={page.startFrom} />
+        <ImportTab key={project.name} project={project.name} />
       ) : tab === 'git' ? (
         <div className="space-y-3">
           <PutOnGitHub project={project.name} shape="banner" />

@@ -1,11 +1,16 @@
 import type { ConversationSearch, NativeHistoryRow } from '@mesa/core';
+import { agentLabel } from '@mesa/core/browser';
 import { useState } from 'react';
+import { AgoTime } from '@/components/figures/AgoTime';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { CappedList } from '@/components/lists/CappedList';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { warningOf } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SessionAgentIcon } from '@/features/sessions/state/SessionAgentIcon';
 import { useAct } from '@/lib/calls/useAct';
 import { useCommand, useRun } from '@/lib/calls/useCommand';
 
@@ -37,10 +42,17 @@ export function NativeHistory(props: { project: string; onSession: (id: string) 
       return warningOf(adopted);
     });
   return (
-    <div
-      data-testid="native-history"
-      className="space-y-2 rounded-lg border bg-card/35 p-3 text-sm"
-    >
+    <div data-testid="native-history" className="space-y-3 text-sm">
+      <Muted>
+        Import a Claude Code or Codex conversation from this checkout to continue it in Mesa.
+      </Muted>
+      {history.error && (
+        <RetryAlert
+          title="Could not read conversations"
+          message={history.error.message}
+          onRetry={history.refresh}
+        />
+      )}
       <form
         className="flex gap-2"
         onSubmit={(event) => {
@@ -59,6 +71,7 @@ export function NativeHistory(props: { project: string; onSession: (id: string) 
             setQuery(event.currentTarget.value);
             setMatches(undefined);
           }}
+          disabled={acting}
           minLength={2}
           maxLength={200}
           placeholder="Search conversation text..."
@@ -92,7 +105,7 @@ export function NativeHistory(props: { project: string; onSession: (id: string) 
               }}
             >
               <span className="font-mono">
-                {hit.agent} · {hit.id} · {hit.role}
+                {agentLabel(hit.agent)} · {hit.role}
               </span>
               <span className="block truncate text-muted-foreground">{hit.excerpt}</span>
             </button>
@@ -100,37 +113,43 @@ export function NativeHistory(props: { project: string; onSession: (id: string) 
         </div>
       )}
       {history.busy && !history.data && <p className="text-muted-foreground">Loading history…</p>}
-      {history.data?.rows.map((row) => (
-        <div
-          key={`${row.agent}:${row.id}`}
-          className="flex items-center gap-3 border-b py-2 last:border-b-0"
-        >
-          <span className="min-w-0 flex-1 truncate text-xs" title={row.cwd}>
-            {row.name && <span data-testid="native-history-name">{row.name} </span>}
-            <span className={row.name ? 'font-mono text-muted-foreground' : 'font-mono'}>
-              {row.agent} · {row.id}
-            </span>
-          </span>
-          <time className="text-xs text-muted-foreground" dateTime={row.updatedAt}>
-            {new Date(row.updatedAt).toLocaleDateString()}
-          </time>
-          {row.importedAs ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => row.importedAs && props.onSession(row.importedAs)}
-            >
-              Open
-            </Button>
-          ) : row.heldElsewhere ? (
-            <span className="text-xs text-muted-foreground">Other profile</span>
-          ) : (
-            <Button size="sm" variant="outline" onClick={() => setSelected(row)}>
-              Import
-            </Button>
+      {history.data && (
+        <CappedList
+          items={history.data.rows}
+          cap={5}
+          noun="conversations"
+          className="divide-y border-y"
+          render={(row) => (
+            <li key={`${row.agent}:${row.id}`} className="flex items-center gap-3 px-2 py-3">
+              <SessionAgentIcon agent={row.agent} decorative className="size-5" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium" data-testid="native-history-name">
+                  {row.name ||
+                    row.prompt ||
+                    `${agentLabel(row.agent)} session · ${new Date(row.updatedAt).toLocaleString()}`}
+                </span>
+                <span className="text-xs text-muted-foreground">{agentLabel(row.agent)}</span>
+              </span>
+              <AgoTime at={row.updatedAt} />
+              {row.importedAs ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => row.importedAs && props.onSession(row.importedAs)}
+                >
+                  Open
+                </Button>
+              ) : row.heldElsewhere ? (
+                <span className="text-xs text-muted-foreground">Other profile</span>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => setSelected(row)}>
+                  Import
+                </Button>
+              )}
+            </li>
           )}
-        </div>
-      ))}
+        />
+      )}
       {history.data?.rows.length === 0 && (
         <p className="text-muted-foreground">No native conversations found in this checkout.</p>
       )}

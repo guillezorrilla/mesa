@@ -91,7 +91,6 @@ export function TitleBar(props: {
           onShortcuts={() => props.onOverlay('shortcuts')}
           onReference={() => navigate({ kind: 'help' })}
           onFeedback={() => props.onOverlay('feedback')}
-          onAbout={() => navigate({ kind: 'about' })}
         />
         <NotificationsMenu
           open={props.overlay === 'inbox'}

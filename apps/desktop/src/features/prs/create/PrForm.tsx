@@ -22,6 +22,8 @@ export function PrForm(props: {
   branch: string;
   /** The changed files a pull request leaves out, where they are known. */
   uncommitted?: number;
+  /** A pull request discovered while the person was writing. Keep their draft to copy. */
+  existing?: number;
   onClose: () => void;
   onMade: (number: number) => void;
 }) {
@@ -54,7 +56,7 @@ export function PrForm(props: {
       className="grid grid-cols-[minmax(0,1fr)] gap-3 px-3 pb-3"
       onSubmit={(event) => {
         event.preventDefault();
-        void create({ title: title.trim(), body, base, draft });
+        if (!props.existing) void create({ title: title.trim(), body, base, draft });
       }}
     >
       <div className="flex items-center justify-between">
@@ -125,9 +127,15 @@ export function PrForm(props: {
           Draft
         </Label>
       </div>
-      <Button type="submit" disabled={off || !title.trim() || !base}>
+      <Button type="submit" disabled={off || !!props.existing || !title.trim() || !base}>
         <GitPullRequest aria-hidden />
-        {acting ? 'Creating...' : draft ? 'Create draft' : 'Create PR'}
+        {acting
+          ? 'Creating...'
+          : props.existing
+            ? `Already open as #${props.existing}`
+            : draft
+              ? 'Create draft'
+              : 'Create PR'}
       </Button>
       {uncommitted > 0 && (
         <Muted size="xs">

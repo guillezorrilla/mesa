@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import type { About, CommandReference } from '@mesa/core';
-import { act } from 'react';
 import { expect, test } from 'vitest';
 import {
   click,
@@ -75,13 +74,12 @@ const ABOUT: About = {
   attributions: [],
 };
 
-test('About Mesa opens from the Help menu and from the macOS app menu', async () => {
-  let aboutMenu = () => {};
+test('Help requests the native About panel without navigating', async () => {
+  let opened = false;
   const platform = fakePlatform({
     menu: {
-      onAbout: async (handler) => {
-        aboutMenu = handler;
-        return () => {};
+      about: async () => {
+        opened = true;
       },
     },
   });
@@ -93,17 +91,8 @@ test('About Mesa opens from the Help menu and from the macOS app menu', async ()
       (item) => item.textContent?.trim() === 'About Mesa',
     ),
   );
-  expect(byTestId('about-screen')[0]?.textContent).toContain('Version 0.1.0-beta.6 (build 512)');
-
-  await click(byTestId('nav-help')[0]);
-  await click(
-    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent?.trim() === 'Command reference',
-    ),
-  );
+  expect(opened).toBe(true);
   expect(byTestId('about-screen')).toEqual([]);
-  await act(async () => aboutMenu());
-  expect(byTestId('about-screen')).toHaveLength(1);
 });
 
 const helpItem = (label: string) =>

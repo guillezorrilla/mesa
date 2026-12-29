@@ -12,7 +12,7 @@ export function BranchBar(props: {
   changed: number;
   pr?: number;
   creating: boolean;
-  onChecks: () => void;
+  onChecks: (number: number) => void;
   onCreate: () => void;
 }) {
   const { project, branch, changed, pr } = props;
@@ -28,7 +28,7 @@ export function BranchBar(props: {
               size="sm"
               variant="outline"
               title="Show its checks and comments"
-              onClick={props.onChecks}
+              onClick={() => props.onChecks(pr)}
             >
               #{pr}
             </Button>

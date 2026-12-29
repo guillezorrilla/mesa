@@ -16,6 +16,7 @@ import {
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
+import { NavigateContext } from '@/lib/window/useNavigate';
 import { GitTab } from './GitTab';
 
 const checkout = { project: 'lantern-cove', path: '/h/src/lantern-cove', registered: true };
@@ -72,6 +73,37 @@ const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (each) => each.textContent?.trim() === label || each.getAttribute('aria-label') === label,
   );
+
+test('the checkout waits for the branch lookup and opens its existing pull request at Checks', async () => {
+  const checks = deferred();
+  const { bridge, calls } = fakeBridge({
+    'git status': () => envelope({ checkout, branch: 'feat/tide', changes: [] }),
+    'git branches': () => envelope({ checkout, branches: [], default: 'origin/main' }),
+    'prs checks': () => checks.promise,
+  });
+  const views: unknown[] = [];
+  await renderWithMesa(
+    <NavigateContext value={(view) => views.push(view)}>
+      <GitTab project="lantern-cove" />
+    </NavigateContext>,
+    bridge,
+  );
+  expect(calls).toContainEqual([
+    '--json',
+    'prs',
+    'checks',
+    '--branch=feat/tide',
+    '--',
+    'lantern-cove',
+  ]);
+  expect(button('Create PR')?.disabled).toBe(true);
+  await act(async () =>
+    checks.resolve(envelope({ pr: { number: 14, state: 'open' }, state: 'passing' })),
+  );
+  expect(button('Create PR')).toBeUndefined();
+  await click(button('#14'));
+  expect(views).toEqual([{ kind: 'pr', project: 'lantern-cove', number: 14, at: 'checks' }]);
+});
 
 test('the diff, both layouts, and the change list use the profile diff and tree sizes', async () => {
   const byTestId = await renderWithMesa(<GitTab project="lantern-cove" />, bridge());
@@ -148,10 +180,7 @@ const staged = (message: () => unknown) =>
     'git commit': () => envelope({ result: { checkout, oid: 'c'.repeat(40), summary: 'x' } }),
     'worktrees list': () => envelope([]),
   });
-const commitButton = () =>
-  [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].find(
-    (each) => each.textContent?.trim() === 'Commit',
-  );
+const commitButton = () => button('Commit 1 file');
 const box = () => document.querySelector<HTMLTextAreaElement>('[aria-label="Commit message"]');
 const generated = (message: string) =>
   envelope({ message, run: { session: 'aaaaaaaa', durationMs: 900 } });
@@ -160,7 +189,7 @@ test('Generate fills an empty message from mesa git message, spinning with Commi
   const answer = deferred();
   const { bridge, calls } = staged(() => answer.promise);
   await renderWithMesa(<GitTab project="lantern-cove" />, bridge);
-  const generate = button('Generate commit message');
+  const generate = button('Write it for me');
   expect(generate?.disabled).toBe(false);
   await click(generate);
   expect(calls).toContainEqual(['--json', 'git', 'message', '--', 'lantern-cove']);
@@ -179,16 +208,16 @@ test('Generate replaces a typed message only once confirmed, and a failed run sa
   const { bridge } = staged(() => reply());
   const byTestId = await renderWithMesa(<GitTab project="lantern-cove" />, bridge);
   await fill(box(), 'my words');
-  await click(button('Generate commit message'));
+  await click(button('Write it for me'));
   expect(box()?.value).toBe('my words');
   await click(button('Cancel'));
   expect(box()?.value).toBe('my words');
-  await click(button('Generate commit message'));
+  await click(button('Write it for me'));
   await click(byTestId('replace-commit-message-submit')[0]);
   expect(box()?.value).toBe('Add the tide table');
   reply = () =>
     failure('the git-text run bbbbbbbb wrote no text: claude exited with status 1', 'internal');
-  await click(button('Generate commit message'));
+  await click(button('Write it for me'));
   expect(toastTexts(byTestId)).toContain(
     'the git-text run bbbbbbbb wrote no text: claude exited with status 1',
   );
@@ -197,7 +226,7 @@ test('Generate replaces a typed message only once confirmed, and a failed run sa
 
 test('Generate is off while nothing is staged', async () => {
   await renderWithMesa(<GitTab project="lantern-cove" />, bridge());
-  expect(button('Generate commit message')?.disabled).toBe(true);
+  expect(button('Write it for me')?.disabled).toBe(true);
 });
 
 test('a commit its pre-commit hook fails offers Fix with AI, which hands it over and names the session', async () => {

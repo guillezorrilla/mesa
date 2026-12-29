@@ -4,7 +4,7 @@ import type { FileRequest } from '@/features/files/quick/useQuickOpen';
 import { useFilesHeld } from '@/features/files/tabs/useFileTabs';
 import { useGitChangeCount } from '@/features/git/changes/useGitChangeCount';
 import { useAct } from '@/lib/calls/useAct';
-import { useCommand, useRun } from '@/lib/calls/useCommand';
+import { useCommand } from '@/lib/calls/useCommand';
 import type { GitPlace, ProjectTab, WorkspaceView } from '@/lib/window/workspaceView';
 import { useOverviewState } from './overview/useOverviewState';
 import { useLeaveDocument } from './useLeaveDocument';
@@ -75,20 +75,6 @@ export function useProjectPage(props: {
   const worktrees = useCommand('worktrees.list', { project: project.name });
   const gitChanges = useGitChangeCount(project.name, gitRevision);
   const { acting, act } = useAct();
-  const run = useRun();
-  // Start session on an imported item: its goal fills in the Overview's composer, to edit there.
-  const startFrom = (from: string) =>
-    void act(async () => {
-      const built = await run('imports.goal', { project: project.name, from });
-      if (!built) return undefined;
-      overview.setDraft({
-        from: built.selector ?? built.id,
-        title: built.title,
-        goal: built.goal,
-      });
-      setTab('overview');
-      return undefined;
-    });
   return {
     tab,
     changeTab,
@@ -109,6 +95,5 @@ export function useProjectPage(props: {
     },
     acting,
     act,
-    startFrom,
   };
 }

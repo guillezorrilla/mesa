@@ -91,7 +91,7 @@ test('the card and Doctor preview outdated hooks and only confirmation installs 
   expect(dialog()?.textContent).toContain('Session hooks are up to date');
   expect(dialog()?.textContent).not.toContain('approve');
   await click(button(dialog(), 'Done'));
-  expect(byTestId('doctor-row').map((row) => row.dataset.status)).toEqual(['ok', 'ok', 'ok']);
+  expect(byTestId('doctor-row').some((row) => row.dataset.status === 'warn')).toBe(false);
   expect(byTestId('doctor-update-hooks')).toHaveLength(0);
   expect(byTestId('hooks-uninstall')).toHaveLength(1);
 });

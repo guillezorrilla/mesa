@@ -45,7 +45,6 @@ export function OverviewTab(props: {
     props.act(async () => {
       const session = await run('sessions.open', { project: project.name, ...input });
       if (!session) return undefined;
-      if (input.from) props.state.setDraft(undefined);
       props.state.setAdditional([]);
       props.state.setAdvisor('');
       props.state.setAdvisorChecks('');
