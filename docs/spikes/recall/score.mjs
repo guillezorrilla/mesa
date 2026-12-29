@@ -4,6 +4,12 @@ import { armTotals, armsVerdict, PAIRED_GATE } from '../../../packages/core/src/
 import { tasks } from './tasks.mjs';
 
 const rows = readFileSync(0, 'utf8').trim().split('\n').map(JSON.parse);
+for (const row of rows) {
+  assert(row.calls === 0 ? row.status === 'skipped' && row.packet === 0 :
+    row.calls === 1 && ['accepted', 'abstained'].includes(row.status), 'Incomplete ranking evidence');
+  assert(Number.isFinite(row.wall) && typeof row.success === 'boolean');
+  assert(!row.failedTurn || (!row.success && !row.action));
+}
 assert.equal(tasks.length, PAIRED_GATE.tasks);
 assert.equal(rows.length, 4 * tasks.length * PAIRED_GATE.repetitions);
 

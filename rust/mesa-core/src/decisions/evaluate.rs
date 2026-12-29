@@ -665,10 +665,7 @@ pub fn evaluate_with(
         };
         let (text, question, sent) = crate::decisions::context::packet(&query, &found.sources);
         #[cfg(debug_assertions)]
-        if call.name == "hook"
-            && std::env::var_os("MESA_TEST_BIN").is_some()
-            && std::env::var_os("MESA_TEST_RECALL").is_some()
-        {
+        if call.values.given("recall-trial") {
             eprintln!(
                 "recall {} {}",
                 len16(&text),

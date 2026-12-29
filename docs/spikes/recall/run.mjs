@@ -69,19 +69,34 @@ function invoke(home, arm, prompt) {
   const r = spawnSync(agent, args, { cwd: home + '/work', env, input: prompt,
     encoding: 'utf8', timeout: 120000 });
   const wall = Math.ceil(performance.now() - start);
-  if (!existsSync(home + '/measurement') || r.status !== 0) {
-    const reason = (r.stdout + r.stderr).match(/not logged in|rate limit|usage limit|quota|invalid model|unauthorized|401|403|429|unknown (?:option|feature)[^\n]{0,70}/i);
-    throw Error(`${agent} exit ${r.status}, hook=${existsSync(home + '/measurement')}, ${reason?.[0] ?? 'check CLI setup'}`);
+  assert(existsSync(home + '/measurement'), 'Native hook did not run');
+  if (r.error || r.signal) throw Error(`${agent} launch or timeout failure`);
+  return outcome(agent, r, wall);
+}
+
+function outcome(agent, r, wall) {
+  const failed = () => {
+    if (/not logged in|authenticat|unauthorized|rate.?limit|usage.?limit|quota|unavailable|network|timed? ?out|invalid model|\bHTTP\s*(401|403|429|5\d\d)\b/i.test(r.stdout + r.stderr)) {
+      throw Error(`${agent} infrastructure or access failure`);
+    }
+    // A failed turn still costs wall time. Do not invent missing token counts.
+    return { wall, result: '', failedTurn: true };
+  };
+  if (r.status !== 0) {
+    assert(/"type"\s*:\s*"(turn.failed|result)"/.test(r.stdout), 'No completed agent attempt');
+    return failed();
   }
   if (agent === 'claude') {
     const { result, usage: u, is_error, total_cost_usd, modelUsage } = JSON.parse(r.stdout);
-    assert(!is_error && modelUsage['claude-sonnet-5-6']);
+    if (is_error) return failed();
+    assert(modelUsage['claude-sonnet-5-6']);
     return { wall, result, input: u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens,
       cached: u.cache_read_input_tokens, output: u.output_tokens, usd: total_cost_usd };
   }
   const events = r.stdout.trim().split('\n').map(JSON.parse);
+  if (events.some(e => e.type === 'turn.failed')) return failed();
   const u = events.find(e => e.type === 'turn.completed').usage;
-  const result = events.findLast(e => e.item?.type === 'agent_message').item.text;
+  const result = events.findLast(e => e.item?.type === 'agent_message')?.item.text ?? '';
   return { wall, result, input: u.input_tokens, cached: u.cached_input_tokens, output: u.output_tokens };
 }
 
@@ -103,7 +118,7 @@ function recall(home, prompt, task) {
   const uses = existsSync(file) ? json(file).use : [];
   assert.equal(uses.length, empty ? 0 : 1);
   const use = uses[0];
-  if (use?.status === 'unavailable' && /key|429|quota|401|403/i.test(use.reason)) throw Error('Check Jev access');
+  assert(empty || ['accepted', 'abstained'].includes(use?.status), 'Incomplete Jev evaluation');
   return { ms, status: use?.status ?? 'skipped', packet: empty ? 0 : Number(units), advice: advice.length, citation,
     unexpectedPacket: !empty && !expected, wrong: !!advice && !right, missed: !!task.citation && !right,
     calls: uses.length, tokens: use?.inputTokens ?? (empty ? 0 : null),

@@ -421,10 +421,9 @@ fn automatic_recall_compares_related_candidates() {
         let body = json!({"model":"jev-1.16.0","answers":{"source":answer}});
         Some((200, String::new(), body.to_string().into_bytes()))
     });
-    let hook = |id: &str, arm: &str, pair: &str, query: &str| {
-        live.session(id, json!({"goal":query}));
+    let submit = |id: &str, arm: &str, pair: &str, query: &str, conversation: &str| {
         let payload = json!({"hook_event_name":"UserPromptSubmit","prompt":query,
-            "session_id":"c0ffee00-0000-4000-8000-000000000001"});
+            "session_id":conversation});
         let (exit, out, err) = live.run(
             &["hook", "claude", "--continues"],
             &payload.to_string(),
@@ -437,6 +436,10 @@ fn automatic_recall_compares_related_candidates() {
         );
         assert_eq!(exit, Some(0), "{err}");
         out
+    };
+    let hook = |id: &str, arm: &str, pair: &str, query: &str| {
+        live.session(id, json!({"goal":query}));
+        submit(id, arm, pair, query, "c0ffee00-0000-4000-8000-000000000001")
     };
     let pair = "billing invoice";
     assert!(hook("off01855", "related", pair, goal).trim().is_empty());
@@ -486,6 +489,19 @@ fn automatic_recall_compares_related_candidates() {
             arm == "related" && words == pair
         );
     }
+    let conversation = "c0ffee00-0000-4000-8000-000000000002";
+    live.session(
+        "was01855",
+        json!({"background":true, "resumedBy":"now01855",
+            "endedAt":"2026-01-01T10:05:00.000Z","agentSessionId":conversation}),
+    );
+    live.session(
+        "now01855",
+        json!({"resumedFrom":"was01855","agentSessionId":conversation}),
+    );
+    assert!(
+        submit("was01855", "current", "", goal, conversation).contains("note:wiki/direct.md:6")
+    );
 }
 
 #[test]

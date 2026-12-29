@@ -4,19 +4,20 @@ use crate::vault::reading::search;
 
 /// Only the paired spike can try a bounded lookup in an automatic hook.
 #[cfg(debug_assertions)]
-pub(super) fn trial(words: &[String]) -> Vec<(String, String)> {
+pub(super) fn trial(words: &[String], provider: &str) -> Vec<(String, String)> {
     use std::time::Duration;
     let words = words.to_vec();
+    let provider = provider.to_owned();
     let (tx, rx) = std::sync::mpsc::channel();
     let _ = std::thread::Builder::new().spawn(move || {
-        let pairs = match std::env::var("MESA_TEST_NEIGHBOR").as_deref() {
-            Ok("system") => system_neighbors(&words),
-            Ok("timeout") => {
+        let pairs = match provider.as_str() {
+            "system" => system_neighbors(&words),
+            "timeout" => {
                 std::thread::sleep(Duration::from_secs(1));
                 Vec::new()
             }
-            Ok("error") => return,
-            _ => neighbors(&words),
+            "error" => return,
+            pair => fixed(&words, pair),
         };
         let _ = tx.send(pairs);
     });
@@ -27,19 +28,21 @@ pub(super) fn trial(words: &[String]) -> Vec<(String, String)> {
 pub(super) fn neighbors(words: &[String]) -> Vec<(String, String)> {
     #[cfg(debug_assertions)]
     if std::env::var_os("MESA_TEST_BIN").is_some() {
-        return std::env::var("MESA_TEST_NEIGHBOR")
-            .ok()
-            .and_then(|pair| {
-                let (term, near) = pair.split_once(' ')?;
-                words
-                    .iter()
-                    .any(|w| w == term)
-                    .then(|| (term.to_owned(), near.to_owned()))
-            })
-            .into_iter()
-            .collect();
+        return fixed(
+            words,
+            &std::env::var("MESA_TEST_NEIGHBOR").unwrap_or_default(),
+        );
     }
     system_neighbors(words)
+}
+
+#[cfg(debug_assertions)]
+fn fixed(words: &[String], pair: &str) -> Vec<(String, String)> {
+    pair.split_once(' ')
+        .filter(|(term, _)| words.iter().any(|w| w == term))
+        .map(|(term, near)| (term.to_owned(), near.to_owned()))
+        .into_iter()
+        .collect()
 }
 
 #[cfg(target_os = "macos")]

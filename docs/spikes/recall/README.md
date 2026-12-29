@@ -54,7 +54,7 @@ local embedding lookup itself uses no hosted call. Claude input includes
 cache writes. Claude and Jev amounts are provider reports. Codex CLI gave
 tokens only, so Codex USD estimates use [Mesa's rates](../../../rust/mesa-core/src/usage/pricing.rs)
 of $8/$0.40/$40 per million uncached input/cached input/output tokens.
-These are usage equivalents, not billing changes. The tables exclude
+These estimates do not imply changes to billing. The tables exclude
 setup attempts, preflight and review.
 
 ## Experiment
@@ -102,7 +102,7 @@ From the repository root, score the published measurements offline with
 node docs/spikes/recall/score.mjs < docs/spikes/recall/live.jsonl
 ```
 
-For a new live comparison, run in a clean checkout of the measured commit.
+For a new live comparison, use a clean checkout of this branch.
 Keep results outside the repository.
 
 ```sh
@@ -138,9 +138,11 @@ cargo test -p mesa-cli --test app app_decisions::local_recall_checks_a_question_
 ```
 
 After measurement, the delivery check also verifies the live conversation
-and project, respects normal read scope for in-vault links and preserves
+and project (including resumed windows), respects normal read scope for in-vault links and preserves
 the decision log on a rejected source. The debug treatment also keeps
 overview-only exact hits ahead of expanded search hits. The live comparison
 predates these refinements. They did not change the corpus or scoring.
-Release builds have no automatic neighbor switch. The only shipped change
+The runner now retains failed model turns and rejects incomplete ranker
+evidence. The 48 recorded rows contain neither failure. Release builds
+have no automatic neighbor switch. The only shipped change
 is to withhold stale or inaccessible automatic advice. There is no new UI.

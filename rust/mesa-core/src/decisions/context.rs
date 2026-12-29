@@ -52,8 +52,10 @@ impl Source {
     ) -> Option<bool> {
         let file = crate::profile::context::path_of(call, "config");
         let config = crate::profile::config::load(Path::new(&file))??;
-        let live = super::scope::binding(call, session.get("id")?.as_str())?.ok()?;
+        // Background windows retain their original ID after a resume.
+        let live = super::scope::binding(call, None)?.ok()?;
         if config["vault"] != vault
+            || live.get("id") != session.get("id")
             || live.get("project") != session.get("project")
             || live.get("agentSessionId") != session.get("agentSessionId")
         {
@@ -142,13 +144,9 @@ pub fn sources_of(
         Vec::new()
     };
     #[cfg(debug_assertions)]
-    let pairs = if call.name == "hook"
-        && std::env::var_os("MESA_TEST_BIN").is_some()
-        && std::env::var("MESA_TEST_RECALL").as_deref() == Ok("related")
-    {
-        super::related::trial(&words)
-    } else {
-        pairs
+    let pairs = match call.values.value("recall-trial") {
+        Some(provider) if provider != "current" => super::related::trial(&words, provider),
+        _ => pairs,
     };
     // Use the ordinary scoped search for candidates. Validate against the original
     // query below so two neighbors alone can never admit a note.
