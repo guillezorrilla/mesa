@@ -24,12 +24,16 @@ pub fn show_about(app: AppHandle) -> Result<(), String> {
         if app.modalWindow().is_some() {
             return;
         }
+        // The About panel may appear before AppKit assigns a key window.
+        let visible_panels = || {
+            app.windows()
+                .iter()
+                .filter(|w| w.isVisible() && w.isKindOfClass(NSPanel::class()))
+                .collect::<Vec<_>>()
+        };
+        let before = visible_panels();
         app.orderFrontStandardAboutPanel(None);
-        // Never run another window (especially the main webview) as a modal.
-        let Some(panel) = app
-            .keyWindow()
-            .filter(|w| w.isKindOfClass(NSPanel::class()))
-        else {
+        let Some(panel) = visible_panels().into_iter().find(|w| !before.contains(w)) else {
             return;
         };
         let center = NSNotificationCenter::defaultCenter();

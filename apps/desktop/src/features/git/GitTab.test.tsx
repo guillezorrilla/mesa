@@ -74,11 +74,12 @@ const button = (label: string) =>
     (each) => each.textContent?.trim() === label || each.getAttribute('aria-label') === label,
   );
 
-test('the checkout branch opens its existing pull request at Checks', async () => {
+test('the checkout waits for the branch lookup and opens its existing pull request at Checks', async () => {
+  const checks = deferred();
   const { bridge, calls } = fakeBridge({
     'git status': () => envelope({ checkout, branch: 'feat/tide', changes: [] }),
     'git branches': () => envelope({ checkout, branches: [], default: 'origin/main' }),
-    'prs checks': () => envelope({ pr: { number: 14, state: 'open' }, state: 'passing' }),
+    'prs checks': () => checks.promise,
   });
   const views: unknown[] = [];
   await renderWithMesa(
@@ -95,6 +96,10 @@ test('the checkout branch opens its existing pull request at Checks', async () =
     '--',
     'lantern-cove',
   ]);
+  expect(button('Create PR')?.disabled).toBe(true);
+  await act(async () =>
+    checks.resolve(envelope({ pr: { number: 14, state: 'open' }, state: 'passing' })),
+  );
   expect(button('Create PR')).toBeUndefined();
   await click(button('#14'));
   expect(views).toEqual([{ kind: 'pr', project: 'lantern-cove', number: 14, at: 'checks' }]);

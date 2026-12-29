@@ -38,7 +38,7 @@ export function GitUncommitted(props: {
   const list = useGitColumn(target, git);
   const { look, work, changes } = list;
   const navigate = useNavigate();
-  const pr = useBranchPr(target.project, list.branch.name);
+  const { pr, pending } = useBranchPr(target.project, list.branch.name);
   const stack = useDiffStack(list.files, `checkout:${target.project}:${target.checkout ?? ''}`, {
     ordered: true,
   });
@@ -84,6 +84,7 @@ export function GitUncommitted(props: {
               }
               key={list.branch.name}
               pr={pr?.number}
+              checkingPr={pending}
               onChecks={(number) =>
                 navigate?.({ kind: 'pr', project: target.project, number, at: 'checks' })
               }

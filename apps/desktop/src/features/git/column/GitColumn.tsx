@@ -27,6 +27,7 @@ export function GitColumn(props: {
   target: { project: string; checkout?: string };
   /** Its open pull request's number. */
   pr?: number;
+  checkingPr?: boolean;
   /** The file open beside it. */
   shown?: string;
   column: GitColumnState;
@@ -66,16 +67,17 @@ export function GitColumn(props: {
         branch={branch}
         changed={changes.length}
         pr={props.pr}
-        creating={form && !props.pr}
+        creating={form || Boolean(props.checkingPr)}
         onChecks={props.onChecks}
         onCreate={() => setForm(true)}
       />
       <GitConflictBanner target={target} status={status} />
-      {form && !props.pr && branch.name ? (
+      {form && branch.name ? (
         <PrForm
           key={branch.name}
           {...target}
           branch={branch.name}
+          existing={props.pr}
           uncommitted={changes.length}
           onClose={() => setForm(false)}
           onMade={(number) => {

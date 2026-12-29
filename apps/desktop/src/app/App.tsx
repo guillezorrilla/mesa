@@ -94,7 +94,7 @@ function AppShell() {
                 </p>
               )}
               <PrsContext value={prs}>
-                <NavigateContext value={navigate}>
+                <NavigateContext value={navigateLatest}>
                   <div className="flex min-h-0 flex-1">
                     <UnreadContext value={unread}>
                       <div className="contents" hidden={guiding}>

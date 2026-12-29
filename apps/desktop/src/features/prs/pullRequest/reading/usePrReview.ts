@@ -30,7 +30,7 @@ export function usePrReview(
   kept: boolean,
 ) {
   const columns = usePrColumns(row, at === 'checks');
-  const [tab, setTab] = useState<SideTab>(at === 'checks' ? 'checks' : 'comments');
+  const { tab, setTab } = columns;
   const [whole, setWhole] = useState<DiffFile>();
   const showTab = (to: SideTab) => {
     setTab(to);

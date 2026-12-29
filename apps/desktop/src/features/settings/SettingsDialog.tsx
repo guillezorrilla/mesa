@@ -74,14 +74,14 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
         if (!saved) return undefined;
         warned = warningOf(saved) ?? warned;
       }
-      await config.refresh();
+      await config.refreshEverywhere();
       props.onChanged();
       setSaved((n) => n + 1);
       return warned;
     });
   const save = (path: string, value: unknown) => saveAll([[path, value]]);
   const reload = async () => {
-    await config.refresh();
+    await config.refreshEverywhere();
     props.onChanged();
   };
   const go = (to: SettingsDestination) => {
